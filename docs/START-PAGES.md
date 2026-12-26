@@ -35,7 +35,23 @@ Where Docker has no guide (openSUSE Leap, Arch) a box installs it from the distr
 The systems have no marks in the host guide, because Canonical asks for written permission before the Ubuntu one is used (read on 2026-12-26).
 The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
 The question where somebody moves from shows the marks of Discord and Slack (`scripts/lib/site_marks.py`), which the owner decided on 2026-12-26.
-Discord asks for permission before its marks are used and Slack for its own unaltered logo, so they stay in their own shape and colours, name the service and nothing else, and the page says whose they are.
+The same two marks are on the switch at the top of `/move/` and `/move/slack/`.
+Discord asks for permission before its marks are used and Slack for its own unaltered logo, so they stay in their own shape and colours, name the service and nothing else, and every page that shows one says whose they are.
+`test_site_shell.py` checks that.
+
+The start pages say "Step 2 of 3" beside Back.
+`start_pages.py` counts it from the way the pages lead back, and leaves it out where the routes from a page differ in length.
+
+The host guide shows one path.
+`home/kept.js` takes it from the address (`?on=home`, or `#home`) and else shows a rented server, with the other two behind the cards.
+`/host/?on=all` shows everything, and so does a browser without scripts.
+
+On a phone the menu's "Get started" is plain, so the page has the one solid button.
+The drawings are only there from 64rem on.
+At a height of 96 px their words cannot be read, tried on 2026-12-26.
+
+The name slim-m never breaks at its hyphen: `site_shell.unbroken` wraps it in the text of every page.
+Write it plainly in a page and run the build script.
 
 ## What is where
 
@@ -48,8 +64,8 @@ Discord asks for permission before its marks are used and Slack for its own unal
 | `scripts/lib/site_art.py` | The drawings in the heads |
 | `deploy/style/` | The style of the whole site, in six files |
 | `deploy/start/plans.js`, `plans.css` | The plan step, copied into the site only while hosting is on |
-| `scripts/lib/start_slack.py`, `deploy/start/slack-guide.html` | The guide at `/move/slack/` and the lines on other pages that point to it |
-| `scripts/lib/compare_table.py` | The table on `/move/` of what comes over, with the reason in the row, and where each cell was read |
+| `scripts/lib/start_slack.py`, `deploy/start/slack-guide.html` | The guide at `/move/slack/` and what other pages say with and without it |
+| `scripts/lib/compare_table.py` | What comes over, on `/move/` from Discord and on `/move/slack/` from Slack, with the reason in the row, and where each was read |
 | `deploy/site/start/` | The pages, written by `scripts/build-start-pages.py`, never by hand |
 | `deploy/site/home/start.js` | Reads a pasted invite; nothing that is typed leaves the browser |
 | `deploy/site/home/choice.js` | Which system is shown, on get the app and in the host guide |
@@ -57,7 +73,7 @@ Discord asks for permission before its marks are used and Slack for its own unal
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
 | `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
 | `deploy/site/home/copy.js` | A copy button on every box whose label starts with "Command" |
-| `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
+| `deploy/site/home/kept.js` | Shows one path of the host guide, from the answers or the cards |
 
 After a change run `scripts/build-start-pages.py`.
 `scripts/lib/test_start_pages.py` fails when the pages are not what the switches say, and walks every link in every state.
@@ -75,7 +91,7 @@ Changed labels need `docker compose up -d` for the service, a restart does not p
 - `hosting` adds "Hosted by us" and the plan step.
 - `our_bot` adds "Our bot". It writes into a Space we host, so it needs `hosting` too.
 
-- `slack` adds "Slack" to "Where are you moving from?", the guide at `/move/slack/`, and one line each on the homepage, `/move/` and `/host/`.
+- `slack` adds "Slack" to "Where are you moving from?", the guide at `/move/slack/`, the switch on `/move/`, and a line each on the homepage and `/host/`.
 
 `slack` is on, the other two are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
 
@@ -88,7 +104,7 @@ To switch one on:
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
 
 `slack` has been on since client 0.167.0, the first with the import.
-It also fills the empty `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
+It also fills the `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
 When switching it off, delete `move/slack/` on the host.
 
 The facts about Slack were read on these pages on 2026-12-25; read them again from time to time, since Slack changes its menus and limits:

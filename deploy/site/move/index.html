@@ -18,7 +18,7 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/site.css?v=dc591cd9">
+<link rel="stylesheet" href="/home/site.css?v=ae4f4f5e">
 <script src="/home/rail.js?v=27b1430b" defer></script>
 </head>
 <body>
@@ -30,7 +30,7 @@
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
 <span>slim-m</span></a>
 <nav id="menu" popover aria-label="Pages">
-<a href="/move/" aria-current="page">Move from Discord</a>
+<a href="/move/" aria-current="page"><span class="nb">Move to slim-m</span></a>
 <a href="/host/">Host your own</a>
 <a href="/start/app/">Get the app</a>
 <a href="/support">Support</a>
@@ -45,6 +45,12 @@
 <div class="board">
 <div class="wrap">
 <div class="words">
+<!--slack:services-->
+<nav class="choice services" aria-label="Where you move from">
+<a href="/move/" aria-current="page"><svg class="mark" viewBox="0 0 256 199" aria-hidden="true"><path fill="#5865f2" d="M216.856 16.597A208.5 208.5 0 0 0 164.042 0c-2.275 4.113-4.933 9.645-6.766 14.046q-29.538-4.442-58.533 0c-1.832-4.4-4.55-9.933-6.846-14.046a207.8 207.8 0 0 0-52.855 16.638C5.618 67.147-3.443 116.4 1.087 164.956c22.169 16.555 43.653 26.612 64.775 33.193A161 161 0 0 0 79.735 175.3a136.4 136.4 0 0 1-21.846-10.632a109 109 0 0 0 5.356-4.237c42.122 19.702 87.89 19.702 129.51 0a132 132 0 0 0 5.355 4.237a136 136 0 0 1-21.886 10.653c4.006 8.02 8.638 15.67 13.873 22.848c21.142-6.58 42.646-16.637 64.815-33.213c5.316-56.288-9.08-105.09-38.056-148.36M85.474 135.095c-12.645 0-23.015-11.805-23.015-26.18s10.149-26.2 23.015-26.2s23.236 11.804 23.015 26.2c.02 14.375-10.148 26.18-23.015 26.18m85.051 0c-12.645 0-23.014-11.805-23.014-26.18s10.148-26.2 23.014-26.2c12.867 0 23.236 11.804 23.015 26.2c0 14.375-10.148 26.18-23.015 26.18"/></svg>Discord</a>
+<a href="/move/slack/"><svg class="mark" viewBox="0 0 256 256" aria-hidden="true"><path fill="#e01e5a" d="M53.841 161.32c0 14.832-11.987 26.82-26.819 26.82S.203 176.152.203 161.32c0-14.831 11.987-26.818 26.82-26.818H53.84zm13.41 0c0-14.831 11.987-26.818 26.819-26.818s26.819 11.987 26.819 26.819v67.047c0 14.832-11.987 26.82-26.82 26.82c-14.83 0-26.818-11.988-26.818-26.82z"/><path fill="#36c5f0" d="M94.07 53.638c-14.832 0-26.82-11.987-26.82-26.819S79.239 0 94.07 0s26.819 11.987 26.819 26.819v26.82zm0 13.613c14.832 0 26.819 11.987 26.819 26.819s-11.987 26.819-26.82 26.819H26.82C11.987 120.889 0 108.902 0 94.069c0-14.83 11.987-26.818 26.819-26.818z"/><path fill="#2eb67d" d="M201.55 94.07c0-14.832 11.987-26.82 26.818-26.82s26.82 11.988 26.82 26.82s-11.988 26.819-26.82 26.819H201.55zm-13.41 0c0 14.832-11.988 26.819-26.82 26.819c-14.831 0-26.818-11.987-26.818-26.82V26.82C134.502 11.987 146.489 0 161.32 0s26.819 11.987 26.819 26.819z"/><path fill="#ecb22e" d="M161.32 201.55c14.832 0 26.82 11.987 26.82 26.818s-11.988 26.82-26.82 26.82c-14.831 0-26.818-11.988-26.818-26.82V201.55zm0-13.41c-14.831 0-26.818-11.988-26.818-26.82c0-14.831 11.987-26.818 26.819-26.818h67.25c14.832 0 26.82 11.987 26.82 26.819s-11.988 26.819-26.82 26.819z"/></svg>Slack</a>
+</nav>
+<!--/slack:services-->
 <h1>Move from Discord</h1>
 <p>A bot copies your server into your Space. Your Discord server stays as it is.</p>
 <div class="actions"><a class="btn main" href="/start/own/">Start the move</a> <a class="btn" href="#steps">See the steps</a></div>
@@ -56,7 +62,7 @@
 <div class="wrap guide">
 <!--shell:rail-->
 <details class="rail">
-<summary>On this page</summary>
+<summary>Guides</summary>
 <nav aria-label="Guides">
 <ul>
 <li><a href="/move/" aria-current="page">Move from Discord</a>
@@ -78,31 +84,29 @@
 </details>
 <!--/shell:rail-->
 
-<div class="article"><!--slack:move-->
-<p>Moving from Slack? <a href="/move/slack/">Move from Slack</a></p><!--/slack:move-->
+<div class="article">
 <section id="compare" aria-labelledby="compare-title">
 <h2 id="compare-title">What comes over</h2>
 <!--compare-->
-<div class="panel table compare two">
-<table aria-labelledby="compare-title">
-<thead><tr><th scope="col">What</th><th scope="col">Discord</th><th scope="col">Slack</th></tr></thead>
-<tbody>
-<tr><th scope="row">Text channels</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td></tr>
-<tr><th scope="row">Voice channels</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="none"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><span class="sr">No such thing there</span><span>Slack has none</span></div></td></tr>
-<tr><th scope="row">Threads</th><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Archived and locked ones arrive open</span></div></td><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td></tr>
-<tr><th scope="row">Private channels</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Only in a full export, with approval</span></div></td></tr>
-<tr><th scope="row">Messages</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Free plan: nothing older than a year</span></div></td></tr>
-<tr><th scope="row">Reactions</th><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Totals, not who reacted</span></div></td><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Totals, not who reacted</span></div></td></tr>
-<tr><th scope="row">Files and pictures</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>While links work. Free plan: 90 days</span></div></td></tr>
-<tr><th scope="row">Custom emoji</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span><span>The export has no pictures of them</span></div></td></tr>
-<tr><th scope="row">Pinned messages</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td></tr>
-<tr><th scope="row">Names and pictures</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td></tr>
-<tr><th scope="row">Roles</th><td class="partly"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span class="sr">Partly</span><span>Some rights have no match here</span></div></td><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span><span>You set them up again in your Space</span></div></td></tr>
-<tr><th scope="row">Claim old messages</th><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td><td class="yes"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="sr">Comes over</span></div></td></tr>
-<tr><th scope="row">Bots</th><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span><span>Many keep working through our interface</span></div></td><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span class="sr">Not copied</span><span>Their messages arrive as plain ones</span></div></td></tr>
-<tr><th scope="row">Direct messages</th><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span>Not copied</span></div></td><td class="no"><div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span>Not copied</span></div></td></tr>
-</tbody>
-</table>
+<div class="panel compare">
+<ul class="whole-list">
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Text channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Voice channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Private channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Messages<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Files and pictures<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Custom emoji<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Pinned messages<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Names and pictures<span class="sr">: Comes over</span></div></li>
+</ul>
+<ul>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Claim old messages <span>Once people join</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Threads<span class="sr">: Partly</span> <span>Archived and locked ones arrive open</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Reactions<span class="sr">: Partly</span> <span>Totals, not who reacted</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Roles<span class="sr">: Partly</span> <span>Some rights have no match here</span></div></li>
+<li class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><div>Bots<span class="sr">: Not copied</span> <span>Many keep working through our interface</span></div></li>
+<li class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><div>Direct messages <span>Not copied</span></div></li>
+</ul>
 </div>
 <!--/compare-->
 <div id="copied">
@@ -156,7 +160,7 @@
 <h3>Open the move screen</h3>
 <p>In the app, open your Space's menu, then "Space settings" and "Move from Discord or Slack".</p>
 <details>
-<summary>Show screenshot</summary>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -188,7 +192,7 @@
 <h3>Approve the copy</h3>
 <p>In the Discord server, the owner types <code>/move start</code> and enters the code from the app. The bot shows the address your server will be copied to. If it matches the one in the app, press "Copy this server". If not, stop.</p>
 <details>
-<summary>Show screenshot</summary>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -204,7 +208,7 @@
 <h3>Choose what to copy</h3>
 <p>Pick the channels and press "Start copying". Let your members know first. The messages are theirs too.</p>
 <details>
-<summary>Show screenshot</summary>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -220,7 +224,7 @@
 <h3>Let it run</h3>
 <p>You can close the app. Discord and your Space keep working in the meantime.</p>
 <details>
-<summary>Show screenshot</summary>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -236,7 +240,7 @@
 <h3>Read the report</h3>
 <p>It lists what's different. Check the permissions before you invite people, then delete the bot on Discord.</p>
 <details>
-<summary>Show screenshot</summary>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -332,6 +336,8 @@
 </details>
 </div>
 </section>
+<!--slack:marks-->
+<p class="soft marks">Discord is a trademark of Discord Inc. and Slack of Slack Technologies, LLC. <span class="nb">slim-m</span> is not affiliated with either.</p><!--/slack:marks-->
 </div>
 </div>
 </main>
@@ -340,15 +346,12 @@
 <footer>
 <div class="wrap">
 <ul>
-<li><a href="/">Home</a></li>
-<li><a href="/start/">Get started</a></li>
-<li><a href="/move/" aria-current="page">Move from Discord</a></li>
+<li><a href="/move/" aria-current="page"><span class="nb">Move to slim-m</span></a></li>
 <li><a href="/host/">Host your own</a></li>
 <li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
 </ul>
 </div>
 </footer>

@@ -208,6 +208,11 @@ strong {
   clip-path: inset(50%);
 }
 
+/* The name of the app, which has a hyphen but is one word. */
+.nb {
+  white-space: nowrap;
+}
+
 .skip {
   position: absolute;
   top: var(--s2);

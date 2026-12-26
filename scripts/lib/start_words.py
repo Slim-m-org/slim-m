@@ -50,18 +50,15 @@ PAGE = """<!doctype html>
 
 WHAT_IS_A_SPACE = "A Space is your group's own place, with its own channels, calls and members."
 
-COPY_NOTE = 'Your Discord server stays as it is. <a href="/move/">What gets copied</a>'
-
-COPY_NOTE_SLACK = ('Your Discord server or Slack workspace stays as it is. '
-                   'What gets copied: <a href="/move/">from Discord</a>, <a href="/move/slack/">from Slack</a>.')
+COPY_NOTE = {
+    False: 'Your Discord server stays as it is. <a href="/move/">What gets copied</a>',
+    True: 'Your Discord server or Slack workspace stays as it is. <a href="/move/">What gets copied</a>',
+}
 
 BOT_NOTE = """
 <p>Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
-WHOSE_MARKS = {
-    False: "\n<p class='soft'>Discord is a trademark of its owner. We're not connected with it.</p>",
-    True: "\n<p class='soft'>Discord and Slack are trademarks of their owners. We're not connected with either.</p>",
-}
+JOIN_LEAD = "A Space is your group's own place for chat and calls. Nothing you type here leaves your browser."
 
 JOIN = """<div class="beside">
 <div class="panel">
@@ -89,7 +86,7 @@ JOIN = """<div class="beside">
 # The name in the address (#mac), the name a person knows, the download, what the button says, a line, the closed row.
 SYSTEMS = (
     ("linux", "Linux", "/get/linux", "Download<span> for Linux</span>",
-     f'Other formats: <a href="{NOTES}#other-linux">Flatpak</a> <a href="{NOTES}#fedora">RPM</a> <a href="{NOTES}#other-linux">Tarball</a>', None),
+     f'<span class="label">Other ways to install:</span> <a href="{NOTES}#fedora">Fedora</a> <a href="{NOTES}#other-linux">Other Linux</a>', None),
     ("windows", "Windows", "/get/windows", "Download<span> for Windows</span>", "",
      ("Windows shows a warning", """<p>The app isn't signed yet, so Windows shows "Windows protected your PC".</p>
 <ol>
@@ -99,7 +96,7 @@ SYSTEMS = (
     ("mac", "Mac", "/get/macos", "Download<span> for Mac</span>", "",
      ("macOS blocks it the first time", """<p>The app isn't signed yet, so you allow it once:</p>
 <ol>
-<li>Open the app and close the warning.</li>
+<li>Drag the app into Applications, open it and close the warning.</li>
 <li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
 <li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
 </ol>""")),

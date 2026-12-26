@@ -2,7 +2,7 @@
 """The marks of Discord and Slack, in their own shapes and colours.
 
 They belong to their owners and only name the service somebody moves from. Do not recolour, crop or redraw them.
-The drawings are from gilbarbara/logos (CC0).
+The drawings are from gilbarbara/logos (CC0). Every page that shows one also says whose they are, with `whose`.
 """
 
 MARKS = {
@@ -36,3 +36,18 @@ MARKS = {
 def mark(name: str) -> str:
     box, body = MARKS[name]
     return f'<svg class="mark" viewBox="{box}" aria-hidden="true">{body}</svg>'
+
+
+def whose(slack: bool) -> str:
+    said = "Discord is a trademark of Discord Inc. slim-m is not affiliated with it."
+    if slack:
+        said = "Discord is a trademark of Discord Inc. and Slack of Slack Technologies, LLC. slim-m is not affiliated with either."
+    return f'\n<p class="soft marks">{said}</p>'
+
+
+def services(address: str) -> str:
+    """The two guides for moving, side by side, with the one that is open marked."""
+    rows = "\n".join(
+        f'<a href="{to}"{' aria-current="page"' if to == address else ""}>{mark(name)}{name.title()}</a>'
+        for name, to in (("discord", "/move/"), ("slack", "/move/slack/")))
+    return f'\n<nav class="choice services" aria-label="Where you move from">\n{rows}\n</nav>\n'

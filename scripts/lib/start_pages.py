@@ -8,6 +8,7 @@ import hashlib
 import html
 import re
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -16,7 +17,7 @@ import site_art
 import site_choice
 import site_shell as shell
 import start_words as words
-from site_marks import MARKS, mark
+from site_marks import MARKS, mark, whose
 
 ROOT = Path(__file__).resolve().parents[2]
 START = ROOT / "deploy/start"
@@ -79,6 +80,19 @@ def first_step(way: Way, switches: Switches) -> str:
     return f"/start/{way.name}/" if switches.hosting else f"/start/{way.name}/server/"
 
 
+def step(path: str, backs: dict[str, str]) -> str:
+    """Where a page stands among the questions, or nothing while the routes from here differ in length."""
+    def depth(page: str) -> int:
+        return 1 + depth(backs[page]) if backs.get(page, "/") != "/" else 1
+
+    def ends(page: str) -> set[int]:
+        after = [other for other, back in backs.items() if back == page]
+        return set().union(*map(ends, after)) if after else {depth(page)}
+
+    last = ends(path)
+    return f"Step {depth(path)} of {last.pop()}" if len(last) == 1 else ""
+
+
 def answers(rows: list[tuple[str, str, str, str]]) -> str:
     items = "\n".join(
         f'<li><a class="tile" href="{html.escape(href)}">{mark(name) if name in MARKS else shell.icon(name)}'
@@ -91,6 +105,8 @@ def answers(rows: list[tuple[str, str, str, str]]) -> str:
 def files(switches: Switches, site: Path) -> dict[str, str]:
     """Every file the switches ask for, by its path below the site's folder."""
     found: dict[str, str] = {}
+    backs: dict[str, str] = {}
+    waiting: dict[str, Callable[[], str]] = {}
     if switches.hosting:
         for name in ("plans.js", "plans.css"):
             found[f"home/{name}"] = (START / name).read_text(encoding="utf-8")
@@ -106,30 +122,31 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         head += [f'<script src="{stamped(f"home/{n}.js")}" defer></script>' for n in scripts]
         if choice:
             head.append(site_choice.script(choice).replace("/home/choice.js", stamped("home/choice.js")))
-        found[f"{path[1:]}index.html"] = words.PAGE.format(
+        if back:
+            backs[path] = back
+        waiting[path] = lambda: words.PAGE.format(
             title=title, about=words.ABOUT, address=path, head="\n".join(head), menu=shell.menu(path), foot=shell.foot(path),
-            board=shell.head(question, lead, art(), back=back), body=body)
+            board=shell.head(question, lead, art(), back=back, step=step(path, backs)), body=body)
 
     add("/start/", "Get started with slim-m", "What would you like to do?", answers([
         ("/start/join/", "join", "Join a Space", "I have an invite."),
         ("/start/own/", "own", "Start my own", "A new Space for your group."),
     ]), art=site_art.start, lead=words.WHAT_IS_A_SPACE, back="/")
     add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
-        art=site_art.join, lead="Paste your invite. Nothing you type here leaves your browser.", back="/start/", scripts=("start",))
+        art=site_art.join, lead=words.JOIN_LEAD, back="/start/", scripts=("start",))
     add("/start/app/", "Get the slim-m app", "Get the app", words.app(),
         art=site_art.app, lead="For Linux, Windows, Mac, iPhone, iPad and Android.", choice=words.SYSTEM_NAMES)
 
     ways_in = ways(switches)
     fresh, own_bot = ways_in[0], ways_in[-1]
     discord = "/start/discord/" if switches.our_bot else first_step(own_bot, switches)
-    moving = [(discord, "discord", "Discord", "Bring your channels, roles, emoji and old messages.")]
+    moving = [(discord, "discord", "From Discord", "Channels, roles, emoji and old messages.")]
     if switches.slack:
         slack = next(way for way in ways_in if way.origin == "slack")
-        moving.append((first_step(slack, switches), "slack", "Slack", "Bring your channels and old messages from an export file."))
-    later = f"You can still copy a Discord server{' or a Slack workspace' if switches.slack else ''} later."
-    moving.append((first_step(fresh, switches), "own", "Somewhere else or starting fresh", f"Begin with an empty Space. {later}"))
-    add("/start/own/", "Start your own Space on slim-m", "Where are you moving from?",
-        answers(moving) + words.WHOSE_MARKS[switches.slack], art=site_art.own, lead=words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE, back="/start/")
+        moving.append((first_step(slack, switches), "slack", "From Slack", "Channels and old messages, from an export file."))
+    moving.append((first_step(fresh, switches), "own", "No, start fresh", "An empty Space. You can still bring a group in later."))
+    add("/start/own/", "Start your own Space on slim-m", "Are you bringing a group with you?",
+        answers(moving) + whose(switches.slack), art=site_art.own, lead=words.COPY_NOTE[switches.slack], back="/start/")
     if switches.our_bot:
         add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
             ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
@@ -158,4 +175,6 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
         ]) + words.SERVER_ASIDE[way.origin], art=site_art.places, lead=words.SERVER_LEAD[way.origin], back=before)
+    # The count needs the whole tree, so the pages are written last.
+    found.update({f"{path[1:]}index.html": shell.unbroken(write()) for path, write in waiting.items()})
     return found

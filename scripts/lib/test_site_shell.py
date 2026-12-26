@@ -21,6 +21,11 @@ def shown(state: Switches) -> dict[str, str]:
             for name, page in made.items() if name.endswith(".html")}
 
 
+def bare(page: str) -> str:
+    """The page without the span that keeps the name in one piece."""
+    return re.sub(r'<span class="nb">([^<]*)</span>', r"\1", page)
+
+
 class SiteShell(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -41,13 +46,40 @@ class SiteShell(unittest.TestCase):
             self.assertEqual(page.count('<svg class="art"'), 0 if address == "/" else 1, address)
 
     def test_the_menu_marks_where_you_are(self) -> None:
-        marked = {address: re.findall(r'<a [^>]*aria-current="(\w+)">([^<]+)</a>', site_shell.menu(address)) for address in self.pages}
-        self.assertEqual(marked["/move/"], [("page", "Move from Discord")])
+        marked = {address: re.findall(r'<a [^>]*aria-current="(\w+)">([^<]+)</a>', bare(site_shell.menu(address))) for address in self.pages}
+        self.assertEqual(marked["/move/"], [("page", "Move to slim-m")])
         self.assertEqual(marked["/host/care/"], [("true", "Host your own")])
         self.assertEqual(marked["/start/app/"], [("page", "Get the app")])
         self.assertEqual(marked["/start/own/"], [("true", "Get started")])
         for address, marks in marked.items():
             self.assertEqual(len(marks), 0 if address in ("/", "/privacy") else 1, address)
+
+    def test_the_foot_is_two_rows_of_three(self) -> None:
+        self.assertEqual(site_shell.foot("/").count("<li>"), 6)
+
+    def test_the_name_never_breaks_and_is_wrapped_once(self) -> None:
+        for address, page in self.pages.items():
+            body = page[page.index("<body>"):]
+            seen = re.sub(r"<pre.*?</pre>|<!--.*?-->|<[^>]+>", "", re.sub(r'<span class="nb">.*?</span>|<span>slim-m</span>', "", body), flags=re.S)
+            self.assertNotRegex(seen, r"(?<![\w/-])slim-m(?![\w/-])", address)
+            self.assertEqual(site_shell.unbroken(page), page, address)
+        self.assertEqual(site_shell.unbroken('<pre>cd slim-m</pre><a title="slim-m">x</a>'), '<pre>cd slim-m</pre><a title="slim-m">x</a>')
+
+    def test_a_page_with_a_mark_says_whose_it_is(self) -> None:
+        marked = [address for address, page in self.pages.items() if '<svg class="mark"' in page]
+        self.assertLessEqual({"/start/own/", "/move/slack/"}, set(marked))
+        for address in marked:
+            self.assertRegex(self.pages[address], r"Discord is a trademark of", address)
+
+    def test_the_two_guides_for_moving_have_one_switch(self) -> None:
+        pages = shown(Switches(slack=True))
+        for address in ("/move/", "/move/slack/"):
+            switch = re.search(r'<nav class="choice services".*?</nav>', pages[address], re.S).group()
+            self.assertEqual(re.findall(r'<a href="([^"]+)"', switch), ["/move/", "/move/slack/"])
+            self.assertEqual(re.findall(r'<a href="([^"]+)" aria-current="page"', switch), [address])
+            self.assertIn("slim-m is not affiliated with either", bare(pages[address]))
+            self.assertIn("""open your Space's menu, then "Space settings" and "Move from Discord or Slack".""", pages[address])
+        self.assertNotIn("choice services", shown(Switches())["/move/"])
 
     def test_every_page_has_the_one_style(self) -> None:
         for address, page in self.pages.items():

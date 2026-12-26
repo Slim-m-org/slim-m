@@ -25,9 +25,47 @@
   }
 }
 
+@media (max-width: 39.99rem) {
+  .article > section {
+    margin-top: var(--s6);
+  }
+
+  .parts,
+  .calls,
+  .know,
+  .last {
+    padding-block: 2rem;
+  }
+
+  .last {
+    padding-top: 0;
+  }
+
+  .parts .shot {
+    margin-block: var(--s5) 0;
+  }
+
+  .hero .shot {
+    margin-block: 0 var(--s5);
+  }
+
+  .compare {
+    font-size: 0.875rem;
+  }
+
+  .whole-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr));
+  }
+}
+
 @media (min-width: 40rem) {
   :root {
     --gutter: 1.5rem;
+  }
+
+  .trail {
+    justify-content: flex-start;
+    gap: var(--s4);
   }
 
   .tiles {
@@ -109,7 +147,8 @@
   }
 
   /* The title fills the second row of the board and the line the third, so no line of the grid runs through a word. */
-  .words {
+  .words,
+  .words:not(:has(.trail, .services)) {
     padding: 4rem 0 0.75rem;
   }
 
@@ -260,32 +299,42 @@
     display: none;
   }
 
-  /* With large letters a name breaks, so that the reason beside it is never pushed out of sight. */
-  .compare:not(.two) tbody th {
-    width: min(9.75rem, 50vw);
-    white-space: normal;
+  /* Two rows of three, down to the narrowest phone. */
+  footer ul {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: 0;
   }
 
-  .compare td div {
+  /* One of three to pick, so only the picked one explains itself. */
+  [data-on] .ways {
     gap: var(--s2);
   }
 
-  .compare.two th:first-child {
-    width: 30%;
+  .tile {
+    padding-block: var(--s4);
   }
 
-  .compare.two :is(th, td) {
-    padding-right: var(--s2);
-    font-size: 0.875rem;
+  .page {
+    padding-block: var(--s5) var(--s6);
   }
 
-  .two td div {
-    flex-direction: column;
-    gap: 0;
+  [data-on] .ways .tile {
+    padding: var(--s3) var(--s4);
+    box-shadow: none;
+  }
+
+  [data-on] .ways a:not([aria-current]) span span {
+    display: none;
   }
 
   .system {
     column-gap: var(--s3);
+  }
+
+  .system .label {
+    display: block;
   }
 
   html:not([data-show]) .system > :is(p, details) {

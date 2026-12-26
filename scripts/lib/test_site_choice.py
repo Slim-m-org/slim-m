@@ -50,6 +50,15 @@ class SiteChoice(unittest.TestCase):
         for part in ("dataset.show", ".choice a", "currentScript.dataset"):
             self.assertIn(part, SCRIPT)
 
+    def test_one_path_is_shown_and_the_whole_guide_is_a_click_away(self) -> None:
+        kept = (ROOT / "deploy/site/home/kept.js").read_text(encoding="utf-8")
+        cards = re.search(r'<ul class="tiles ways">.*?</ul>', PAGE, re.S).group()
+        paths = re.findall(r'href="#(\w+)"', cards)
+        self.assertIn(f'paths = {str(paths).replace(chr(39), chr(34))}', kept)
+        for path in paths:
+            self.assertRegex(PAGE, rf'<section id="{path}" class="for-{path}"')
+        self.assertIn('<a class="whole" href="/host/?on=all">Show the full guide</a>', PAGE)
+
 
 if __name__ == "__main__":
     unittest.main()
