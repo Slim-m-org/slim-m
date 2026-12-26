@@ -154,7 +154,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             return f"/host/?{urlencode({**hints, 'on': on})}"
 
         add(f"/start/{way.name}/server/", "Run your own slim-m Space", "Where will it run?", answers([
-            (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The easiest way to start."),
+            (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month, plus a domain name. The easiest way to start."),
             (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
         ]) + words.SERVER_ASIDE[way.origin], art=site_art.places, lead=words.SERVER_LEAD[way.origin], back=before)

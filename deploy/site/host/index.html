@@ -90,7 +90,7 @@
 <p class="note kept-slack">You're moving from Slack. Set up your Space first, then <a href="/move/slack/">bring your export in</a>.</p><!--/slack:host-kept-->
 <p class="note chosen">These are the steps for your setup. <a href="/host/">Show the full guide</a></p>
 <ul class="tiles ways">
-<li><a class="tile" href="#rented"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></span></a></li>
+<li><a class="tile" href="#rented"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><strong>A rented server</strong><span>A few euros or dollars a month, plus a domain name. The easiest way to start.</span></span></a></li>
 <li><a class="tile" href="#home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></span></a></li>
 <li><a class="tile" href="#try"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg><span><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></span></a></li>
 </ul>
@@ -276,7 +276,7 @@ cp deploy/.env.example .env</code></pre>
 <h3>Fill in three settings</h3>
 <pre class="commands" tabindex="0" aria-label="Command to edit the settings"><code>nano .env</code></pre>
 <p>Find these lines and enter your own values after the <code>=</code>, with no spaces.</p>
-<pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=0.130.0
+<pre class="commands" tabindex="0" aria-label="The three settings to fill in"><code>SLIMM_VERSION=0.134.0
 SLIMM_API_DOMAIN=chat.example.com
 ACME_EMAIL=you@example.com</code></pre>
 <p>For the version, use the number after the latest <code>server-v</code> on the <a href="https://github.com/Slim-m-org/slim-m/releases">releases page</a>. Press Ctrl+O and Enter to save, then Ctrl+X to exit.</p>
@@ -344,8 +344,8 @@ docker compose ps</code></pre>
 <section id="invite" class="for-server" aria-labelledby="invite-title">
 <h2 id="invite-title">Invite people</h2>
 <ol>
-<li>Open the menu of your Space (its name at the top) and choose "Invite a friend". It copies a link.</li>
-<li>Send it to one person. It works once and expires after 24 hours.</li>
+<li>Open the menu of your Space (its name at the top) and choose "Invite a friend".</li>
+<li>Choose who can use the link and for how long, then copy it and send it.</li>
 <li>They open the link and press "Open in browser" or "Open in slim-m".</li>
 </ol>
 <p>The browser version runs beside the server and updates with it. To offer the apps only, add <code>SLIMM_WEB_CLIENT=0</code> to <code>.env</code> and run <code>docker compose up -d</code>.</p>
@@ -414,7 +414,7 @@ docker compose ps</code></pre>
 <ol class="steps">
 <li>
 <h3>Install Docker and Git</h3>
-<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> and <a href="https://git-scm.com/downloads">Git</a> on Mac or Windows. On Linux, use the first command in <a href="/host/#install">Set it up</a>. On Windows, run the commands below in Git Bash, which comes with Git.</p>
+<p><a href="https://docs.docker.com/get-started/get-docker/">Docker Desktop</a> and <a href="https://git-scm.com/downloads">Git</a> on Mac or Windows. On Linux, install Git and follow <a href="https://docs.docker.com/engine/install/">Docker's guide</a> for your system. On Windows, run the commands below in Git Bash, which comes with Git.</p>
 </li>
 <li>
 <h3>Start it</h3>
