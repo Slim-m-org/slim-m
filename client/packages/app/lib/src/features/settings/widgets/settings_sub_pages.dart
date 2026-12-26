@@ -19,6 +19,7 @@ class SettingsSubPage {
     required this.builder,
     this.urlId,
     this.ownsHeader = false,
+    this.actions,
   });
 
   final String id;
@@ -33,6 +34,9 @@ class SettingsSubPage {
 
   /// The page draws its own [SettingsSubPageHeader] and gets no insets.
   final bool ownsHeader;
+
+  /// Buttons at the right of the title, on a page that leaves its header to the pane.
+  final List<Widget> Function(BuildContext context)? actions;
 }
 
 /// Asked before the page it was set for is left.

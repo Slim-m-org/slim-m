@@ -51,6 +51,12 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'customize',
+    'Default theme',
+    description: 'What members see until they pick their own.',
+    keywords: ['appearance', 'colours', 'colors', 'look', 'space default'],
+  ),
+  SettingsEntry(
+    'customize',
     'Welcome message',
     keywords: ['greeter', 'greeting', 'new member', 'join'],
   ),

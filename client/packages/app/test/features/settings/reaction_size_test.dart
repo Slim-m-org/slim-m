@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/widgets/reactions_row.dart';
 import 'package:slimm_app/src/features/settings/providers/display_density.dart';
-import 'package:slimm_app/src/features/settings/widgets/display_settings_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/display_settings_page.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -123,9 +123,7 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const Scaffold(
-            body: SingleChildScrollView(child: DisplaySettingsSection()),
-          ),
+          home: const Scaffold(body: DisplaySettingsPage()),
         ),
       ),
     );

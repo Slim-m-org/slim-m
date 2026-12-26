@@ -505,7 +505,7 @@ void main() {
     String location(GoRouter router) =>
         router.routeInformationProvider.value.uri.toString();
 
-    testWidgets('Browse themes opens Themes in the pane and the link says so', (
+    testWidgets('All themes opens Themes in the pane and the link says so', (
       tester,
     ) async {
       final router = await open(
@@ -514,7 +514,7 @@ void main() {
         Routes.personalSettingsPane('appearance'),
       );
 
-      await _tap(tester, find.text('Browse themes'));
+      await _tap(tester, find.text('All themes'));
       expect(find.byKey(const Key('themes-page-list')), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget, reason: 'the nav stays');
       expect(
@@ -523,7 +523,7 @@ void main() {
       );
 
       await _tap(tester, find.byTooltip('Back to Appearance'));
-      expect(find.text('Browse themes'), findsOneWidget);
+      expect(find.text('All themes'), findsOneWidget);
       expect(location(router), Routes.personalSettingsPane('appearance'));
     });
 
@@ -537,7 +537,7 @@ void main() {
       );
       expect(find.text('New theme'), findsOneWidget);
 
-      await _tap(tester, find.byTooltip('Back to Themes'));
+      await _tap(tester, find.byTooltip('Back'));
       expect(find.byKey(const Key('themes-page-list')), findsOneWidget);
       expect(
         location(router),
@@ -545,7 +545,7 @@ void main() {
       );
 
       await _tap(tester, find.byTooltip('Back to Appearance'));
-      expect(find.text('Browse themes'), findsOneWidget);
+      expect(find.text('All themes'), findsOneWidget);
     });
   });
 }

@@ -11,6 +11,9 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../ids.dart';
 import '../../../providers/preference_controller.dart';
 import '../../../providers/providers.dart' show preferencesProvider;
+import '../../background/providers/theme_picture_ref.dart';
+import 'theme_slot.dart';
+import 'theme_source.dart';
 
 const myThemesKey = 'slimm.appearance.my_themes';
 
@@ -18,11 +21,22 @@ const myThemesKey = 'slimm.appearance.my_themes';
 const myThemesMax = 50;
 
 class MyTheme {
-  const MyTheme({required this.id, required this.document});
+  const MyTheme({required this.id, required this.document, this.picture});
 
   final String id;
+
+  /// The file, with the picture's treatment but never its bytes.
   final ThemeDocument document;
+
+  /// The name its picture has in the device's store.
+  final String? picture;
 }
+
+ThemeSlot slotOfMine(MyTheme theme) => ThemeSlot(
+  source: MineThemeSource(theme.id),
+  document: theme.document,
+  picture: theme.picture == null ? null : KeptPicture(theme.picture!),
+);
 
 class MyThemesController extends Notifier<List<MyTheme>>
     implements RestorablePreference {
@@ -40,7 +54,7 @@ class MyThemesController extends Notifier<List<MyTheme>>
       final prefs = await ref.read(preferencesProvider.future);
       final text = prefs.getString(myThemesKey);
       if (text == null || _disposed) return;
-      state = _decode(text);
+      state = decodeMyThemes(text);
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
@@ -51,22 +65,41 @@ class MyThemesController extends Notifier<List<MyTheme>>
     }
   }
 
-  /// Stores [document] under [id], or as a new entry when [id] is null or unknown.
+  /// Stores [document] under [id], or as a new entry when [id] is null or
+  /// unknown, with the picture kept as [picture].
   /// Returns the id, or null when the device already holds [myThemesMax].
-  Future<String?> save(ThemeDocument document, {String? id}) async {
-    final kept = document.copyWith(dropPicture: true);
+  Future<String?> save(
+    ThemeDocument document, {
+    String? id,
+    String? picture,
+  }) async {
+    final kept = picture == null
+        ? document.copyWith(dropPicture: true)
+        : document.withoutPictureData();
     final index = state.indexWhere((t) => t.id == id);
     if (index < 0 && state.length >= myThemesMax) return null;
-    final saved = MyTheme(id: index < 0 ? newThemeId() : id!, document: kept);
-    final next = [...state];
-    if (index < 0) {
-      next.add(saved);
-    } else {
-      next[index] = saved;
-    }
-    await _write(next);
+    final saved = MyTheme(
+      id: index < 0 ? newThemeId() : id!,
+      document: kept,
+      picture: picture,
+    );
+    await _put(saved);
     return saved.id;
   }
+
+  /// Adds [themes] whatever the count, over what is stored rather than what
+  /// this has read so far: startup restores run side by side.
+  Future<void> adopt(List<MyTheme> themes) async {
+    await restore();
+    for (final theme in themes) {
+      await _put(theme);
+    }
+  }
+
+  Future<void> _put(MyTheme theme) => _write([
+    for (final t in state) t.id == theme.id ? theme : t,
+    if (!state.any((t) => t.id == theme.id)) theme,
+  ]);
 
   Future<void> remove(String id) => _write([
     for (final t in state)
@@ -82,10 +115,17 @@ class MyThemesController extends Notifier<List<MyTheme>>
 }
 
 String _encode(List<MyTheme> themes) => jsonEncode([
-  for (final t in themes) {'id': t.id, 'theme': t.document.toJson()},
+  for (final t in themes)
+    {
+      'id': t.id,
+      'theme': t.document.toJson(),
+      if (t.picture != null) 'picture': t.picture,
+    },
 ]);
 
-List<MyTheme> _decode(String text) {
+/// The themes [text] holds, leaving out any this version cannot read.
+List<MyTheme> decodeMyThemes(String? text) {
+  if (text == null) return const [];
   final raw = jsonDecode(text);
   if (raw is! List) return const [];
   final themes = <MyTheme>[];
@@ -93,8 +133,15 @@ List<MyTheme> _decode(String text) {
     if (entry is! Map<String, dynamic>) continue;
     final id = entry['id'];
     final document = parseThemeJson(entry['theme']).document;
+    final picture = entry['picture'];
     if (id is String && document != null) {
-      themes.add(MyTheme(id: id, document: document));
+      themes.add(
+        MyTheme(
+          id: id,
+          document: document,
+          picture: picture is String ? picture : null,
+        ),
+      );
     }
   }
   return themes;

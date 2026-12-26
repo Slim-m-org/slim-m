@@ -1,28 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Puts the personal background picture behind the shell's panes.
+/// Puts the picture of the theme in use behind the shell's panes.
 ///
-/// The tree is the same with or without a picture, so turning it on or off
-/// from settings never remounts the conversation under it.
+/// The tree is the same with or without a picture, so changing the
+/// theme never remounts the conversation under it.
 library;
-
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/providers/display_preferences.dart';
-import '../providers/app_background_controller.dart';
+import '../../settings/providers/resolved_theme.dart';
+import '../../settings/providers/theme_pictures.dart';
 
-/// Whether a picture shows behind the panes: there is one, and neither this
-/// app's high contrast nor the platform's is asking for plain surfaces.
-bool backgroundWanted(WidgetRef ref, BuildContext context) {
-  final settings = ref.watch(appBackgroundControllerProvider);
-  final highContrast =
-      ref.watch(highContrastControllerProvider) ||
-      MediaQuery.highContrastOf(context);
-  return settings.hasImage && !highContrast;
-}
+/// Whether pictures may show behind the panes: neither this app's high
+/// contrast nor the platform's is asking for plain surfaces.
+bool picturesAllowed(WidgetRef ref, BuildContext context) =>
+    !ref.watch(highContrastControllerProvider) &&
+    !MediaQuery.highContrastOf(context);
 
 class AppBackgroundHost extends ConsumerWidget {
   const AppBackgroundHost({super.key, required this.child});
@@ -31,9 +26,14 @@ class AppBackgroundHost extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final picture = backgroundWanted(ref, context)
-        ? ref.watch(backgroundPictureProvider).valueOrNull
+    final theme = Theme.of(context);
+    final tokens = theme.extension<AppTokens>()!;
+    final slot = ref.watch(
+      wornThemeProvider.select((worn) => worn.showing(theme.brightness)),
+    );
+    final treatment = slot.treatment;
+    final picture = treatment != null && picturesAllowed(ref, context)
+        ? ref.watch(appPictureProvider(slot.picture!)).valueOrNull
         : null;
     return Stack(
       fit: StackFit.expand,
@@ -41,7 +41,13 @@ class AppBackgroundHost extends ConsumerWidget {
         Positioned.fill(
           child: ColoredBox(
             color: tokens.surfaceBase,
-            child: picture == null ? null : _layer(ref, tokens, picture),
+            child: picture == null
+                ? null
+                : AppBackgroundLayer(
+                    image: picture.image,
+                    base: tokens.surfaceBase,
+                    style: themePictureStyle(tokens, treatment!, picture.range),
+                  ),
           ),
         ),
         AppBackgroundScope(
@@ -49,15 +55,6 @@ class AppBackgroundHost extends ConsumerWidget {
           child: child,
         ),
       ],
-    );
-  }
-
-  Widget _layer(WidgetRef ref, AppTokens tokens, ui.Image picture) {
-    final settings = ref.watch(appBackgroundControllerProvider);
-    return AppBackgroundLayer(
-      image: picture,
-      base: tokens.surfaceBase,
-      style: settings.styleFor(tokens),
     );
   }
 }

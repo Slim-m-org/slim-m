@@ -11,7 +11,9 @@ import 'package:flutter/material.dart' show Brightness;
 import 'package:slimm_design_system/design_system.dart'
     show AppDensity, AppTokens, ThemeDocument;
 import 'package:slimm_app/src/features/settings/providers/display_density.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/providers/providers.dart'
     show preferencesProvider;
 import 'package:slimm_app/src/providers/space_scoped_preferences.dart';
@@ -58,24 +60,27 @@ void main() {
 
   test('each Space keeps its own copy of its default theme', () async {
     SharedPreferences.setMockInitialValues({});
-    ThemeDocument named(String name) => ThemeDocument.of(
-      AppTokens.forest,
-      name: name,
-      author: 'Ren',
-      base: 'forest',
-      brightness: Brightness.dark,
+    ThemeSlot named(String name) => ThemeSlot(
+      source: const SpaceThemeSource('t1'),
+      document: ThemeDocument.of(
+        AppTokens.forest,
+        name: name,
+        author: 'Ren',
+        base: 'forest',
+        brightness: Brightness.dark,
+      ),
     );
     final a = _containerFor(_a);
     final b = _containerFor(_b);
     addTearDown(a.dispose);
     addTearDown(b.dispose);
-    await a.read(spaceDefaultThemeProvider.notifier).set(named('Pine'));
-    await b.read(spaceDefaultThemeProvider.notifier).set(named('Dune'));
+    await a.read(spaceDefaultSlotProvider.notifier).set(named('Pine'));
+    await b.read(spaceDefaultSlotProvider.notifier).set(named('Dune'));
 
     final freshA = _containerFor(_a);
     addTearDown(freshA.dispose);
-    await freshA.read(spaceDefaultThemeProvider.notifier).restore();
-    expect(freshA.read(spaceDefaultThemeProvider)?.name, 'Pine');
+    await freshA.read(spaceDefaultSlotProvider.notifier).restore();
+    expect(freshA.read(spaceDefaultSlotProvider)?.name, 'Pine');
   });
 
   test('values saved before the change become every Space\'s values', () async {
@@ -108,23 +113,23 @@ void main() {
   test(
     'removing a value keeps the device-level one from coming back',
     () async {
-      SharedPreferences.setMockInitialValues({spaceDefaultThemeKey: '{}'});
+      SharedPreferences.setMockInitialValues({spaceDefaultSlotKey: '{}'});
       final c = _containerFor(_a);
       addTearDown(c.dispose);
       final prefs = await c.read(preferencesProvider.future);
-      expect(prefs.getString(spaceDefaultThemeKey), '{}');
+      expect(prefs.getString(spaceDefaultSlotKey), '{}');
 
-      await prefs.remove(spaceDefaultThemeKey);
-      expect(prefs.getString(spaceDefaultThemeKey), isNull);
-      expect(prefs.containsKey(spaceDefaultThemeKey), isFalse);
+      await prefs.remove(spaceDefaultSlotKey);
+      expect(prefs.getString(spaceDefaultSlotKey), isNull);
+      expect(prefs.containsKey(spaceDefaultSlotKey), isFalse);
 
       final other = _containerFor(_b);
       addTearDown(other.dispose);
       final otherPrefs = await other.read(preferencesProvider.future);
-      expect(otherPrefs.getString(spaceDefaultThemeKey), '{}');
+      expect(otherPrefs.getString(spaceDefaultSlotKey), '{}');
 
-      await prefs.setString(spaceDefaultThemeKey, '{"a":1}');
-      expect(prefs.getString(spaceDefaultThemeKey), '{"a":1}');
+      await prefs.setString(spaceDefaultSlotKey, '{"a":1}');
+      expect(prefs.getString(spaceDefaultSlotKey), '{"a":1}');
     },
   );
 
@@ -134,21 +139,21 @@ void main() {
     addTearDown(c.dispose);
     final prefs = await c.read(preferencesProvider.future);
 
-    final pending = prefs.setString(spaceDefaultThemeKey, '{"a":1}');
-    expect(prefs.getString(spaceDefaultThemeKey), '{"a":1}');
+    final pending = prefs.setString(spaceDefaultSlotKey, '{"a":1}');
+    expect(prefs.getString(spaceDefaultSlotKey), '{"a":1}');
     await pending;
   });
 
   test('a write after a removal clears the removal marker', () async {
-    SharedPreferences.setMockInitialValues({spaceDefaultThemeKey: '{}'});
+    SharedPreferences.setMockInitialValues({spaceDefaultSlotKey: '{}'});
     final c = _containerFor(_a);
     addTearDown(c.dispose);
     final prefs = await c.read(preferencesProvider.future);
-    await prefs.remove(spaceDefaultThemeKey);
-    await prefs.setString(spaceDefaultThemeKey, '{"a":1}');
+    await prefs.remove(spaceDefaultSlotKey);
+    await prefs.setString(spaceDefaultSlotKey, '{"a":1}');
 
     final raw = await SharedPreferences.getInstance();
-    final scoped = spaceScopedKey(_a, spaceDefaultThemeKey);
+    final scoped = spaceScopedKey(_a, spaceDefaultSlotKey);
     expect(raw.containsKey('$scoped.removed'), isFalse);
   });
 
@@ -206,6 +211,7 @@ const _deviceKeys = <String>{
   'slimm.appearance.background.tone',
   'slimm.appearance.background.vignette',
   'slimm.appearance.background_from',
+  'slimm.appearance.background_carried',
   'slimm.canvas.recent_colours',
   'slimm.canvas.self_bubble.hidden',
   'slimm.canvas.snap_to_grid',

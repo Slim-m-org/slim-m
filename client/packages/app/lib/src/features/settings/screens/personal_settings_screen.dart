@@ -23,6 +23,7 @@ import '../widgets/connections_section.dart';
 import '../widgets/data_export_card.dart';
 import '../widgets/data_export_copy.dart';
 import '../widgets/desktop_settings_section.dart';
+import '../widgets/display_settings_page.dart';
 import '../widgets/performance_settings_section.dart';
 import '../../members/widgets/avatar_settings_section.dart';
 import '../widgets/personal_account_sections.dart';
@@ -32,7 +33,7 @@ import '../../members/widgets/report_status_section.dart';
 import '../widgets/settings_panes.dart';
 import '../widgets/settings_profile_preview.dart';
 import '../widgets/theme_editor_page.dart';
-import '../widgets/theme_gallery.dart';
+import '../widgets/themes_page.dart';
 import '../widgets/totp_section.dart';
 import '../widgets/troubleshooting_pane.dart';
 import '../../auth/widgets/change_password_section.dart';
@@ -142,6 +143,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
               builder: (context) => const AppearanceSettingsSection(),
               subPages: {
                 'themes': () => [themesSubPage()],
+                'display': () => [displaySubPage()],
                 'new-theme': () => [themesSubPage(), themeEditorSubPage(null)],
               },
             ),

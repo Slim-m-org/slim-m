@@ -1,0 +1,62 @@
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
+# 0164 - One light and one dark theme, and a picture belongs to its theme
+
+Status: accepted, 2026-12-26.
+Changes [0104](0104-personal-background-picture.md), [0106](0106-space-theme-store.md) and [0122](0122-theme-gallery.md).
+
+## The question
+
+The owner found the theme screens messy, mostly the settings part, and asked for ten good themes made by slim-m.
+Three things made them messy.
+System was a theme among the themes, so nobody could have a dark theme of their own by night and a light one by day.
+A background picture was a setting beside the theme, so one could cover the other and nobody could say which.
+Appearance held the controls of both.
+
+## Decision
+
+### Mode first, then two themes
+
+Light, Dark or System is the first row of Appearance.
+A device keeps one light and one dark theme, and Mode says which one shows.
+Picking a theme fills the place of its own kind.
+Light and Dark move along with the pick, System stays System, and a theme that waits for the device to change says so.
+The choice is one stored value, `theme_selection`, holding both themes with their files, so a theme somebody uses stays when it is removed from the Space.
+
+The Space default is followed until somebody picks anything.
+Afterwards a switch at the top of From this Space brings it back.
+
+### A picture is part of a theme
+
+Own themes have a picture with its strength and blur, set in the editor.
+There is no background setting any more.
+The picture of an own theme stays on the device and only leaves it when the person shares the theme or saves it as a file.
+
+A background somebody had set before is moved once into an own theme that looks the same.
+Under System it goes into a light and a dark one.
+The old values stay stored, so an older version still finds them.
+
+### The ten themes ship with the app
+
+They are assets, so they work in every Space, offline and with older servers, and nobody can remove them.
+Nothing of them is read before a screen shows them, and tiles read the small preview only.
+"About this picture" in a tile's menu names the photographer, the licence and the page it is from.
+
+An admin makes one the Space default in one step.
+The server only knows shared themes, so the app shares a copy for it, under the author slim-m.
+That copy takes one of the Space's 50 places and one of the admin's five.
+It shows on the theme's own tile and never a second time, and it is taken away when another default replaces it.
+
+### See it in the app
+
+The page can show the whole app in a theme before it is used.
+The app is laid out above a bar, so the bar covers nothing.
+It can be scrolled and not pressed, nothing is stored, and Cancel, Escape, Back, a swipe from the left edge and an answered call all bring the old theme back.
+
+### Halloween leaves the page
+
+The plain themes are Light, Dark, Soft dark, True black, Catppuccin and Forest.
+Whoever uses Halloween keeps it, webs included.
+
+## What was left out
+
+A filter, a search, counts, icons for light and dark on tiles, a picture credit on tiles, and picture controls on Appearance.

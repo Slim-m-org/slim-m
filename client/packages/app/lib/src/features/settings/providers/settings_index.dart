@@ -30,6 +30,7 @@ class SettingsEntry {
     this.pane,
     this.label, {
     this.description,
+    this.page,
     this.keywords = const [],
     this.conditional = false,
     this.available,
@@ -51,6 +52,9 @@ class SettingsEntry {
   /// The pane id it lives on, as `?pane=` names it.
   final String pane;
 
+  /// The pane's page it is on, a key of `SettingsPane.subPages`; null is the pane itself.
+  final String? page;
+
   /// The row's own label, which is also how the pane finds it to highlight.
   final String label;
   final String? description;
@@ -63,6 +67,7 @@ class SettingsEntry {
     pane,
     label,
     description: description,
+    page: page,
     keywords: [...keywords, ...more],
     conditional: conditional,
     available: available,

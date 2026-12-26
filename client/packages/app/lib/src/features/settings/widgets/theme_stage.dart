@@ -1,72 +1,80 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The theme in use, large: a stretch of a real channel with real text, over
+/// A theme, large: a stretch of a real channel with real text, over
 /// its picture with the same fade and the same half-open panes the app uses.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../providers/theme_look.dart';
+import '../providers/theme_pictures.dart';
+import 'theme_picture_layer.dart';
 
 /// Below this the channel list narrows and the stage gets shorter.
 const _narrow = 480.0;
 
-class ThemeStage extends StatelessWidget {
-  const ThemeStage({super.key, required this.look});
+/// The hairline and rounding a stage has where no card gives it one.
+class ThemeStageFrame extends StatelessWidget {
+  const ThemeStageFrame({super.key, required this.child});
 
-  final ThemeLook look;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final picture = look.picture;
-    final base = look.tokens.surfaceBase;
-    return ExcludeSemantics(
-      child: RepaintBoundary(
-        // A picture of the app, not text to read: it keeps its proportions at every text size.
-        child: MediaQuery.withNoTextScaling(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final narrow = box.maxWidth < _narrow;
-              return SizedBox(
-                height: narrow ? 208 : 256,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ColoredBox(color: base),
-                    if (picture != null) ...[
-                      Image(
-                        image: picture,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                      ColoredBox(color: base.withValues(alpha: look.dim)),
-                    ],
-                    AppBackgroundScope(
-                      paneAlpha: picture == null ? null : kBackgroundPaneAlpha,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _Channels(look.tokens, width: narrow ? 112 : 168),
-                          Expanded(
-                            child: _Chat(
-                              look.tokens,
-                              narrow: narrow,
-                              full: picture == null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final radius = BorderRadius.circular(AppRadii.card);
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.all(color: tokens.borderSubtle),
+        borderRadius: radius,
       ),
+      child: ClipRRect(borderRadius: radius, child: child),
     );
   }
+}
+
+class ThemeStage extends StatelessWidget {
+  const ThemeStage({
+    super.key,
+    required this.tokens,
+    this.picture,
+    this.treatment,
+  });
+
+  final AppTokens tokens;
+  final ThemePictureData? picture;
+  final ThemePicture? treatment;
+
+  static double heightFor(double width) => width < _narrow ? 168 : 200;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      // A picture of the app, not text to read: it keeps its proportions at every text size.
+      child: MediaQuery.withNoTextScaling(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final narrow = box.maxWidth < _narrow;
+            return SizedBox(
+              height: heightFor(box.maxWidth),
+              child: ThemeGround(
+                tokens: tokens,
+                picture: picture,
+                treatment: treatment,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Channels(tokens, width: narrow ? 112 : 168),
+                    Expanded(child: _Chat(tokens, narrow: narrow)),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 class _Channels extends StatelessWidget {
@@ -144,13 +152,10 @@ class _Channels extends StatelessWidget {
 }
 
 class _Chat extends StatelessWidget {
-  const _Chat(this.tokens, {required this.narrow, required this.full});
+  const _Chat(this.tokens, {required this.narrow});
 
   final AppTokens tokens;
   final bool narrow;
-
-  /// No picture to leave room for, so the conversation fills the pane.
-  final bool full;
 
   @override
   Widget build(BuildContext context) => PaneSurface(
@@ -172,8 +177,6 @@ class _Chat extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   spacing: AppSpacing.s12,
                   children: [
-                    if (full && !narrow)
-                      _message('Mika', '9:38', 'Who is around tonight?'),
                     _message('Ada', '9:41', 'Photos from the trip are up.'),
                     _message(
                       'Grace',

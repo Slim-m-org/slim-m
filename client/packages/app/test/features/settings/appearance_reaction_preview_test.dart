@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_app/src/features/settings/widgets/display_density_preview.dart';
-import 'package:slimm_app/src/features/settings/widgets/display_settings_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/display_settings_page.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -26,9 +26,7 @@ Future<ProviderContainer> _pump(WidgetTester tester) async {
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
-          body: SingleChildScrollView(child: DisplaySettingsSection()),
-        ),
+        home: const Scaffold(body: DisplaySettingsPage()),
       ),
     ),
   );
@@ -69,8 +67,8 @@ void main() {
     final preview = tester.getRect(
       find.byKey(DisplayDensityPreview.reactionsKey),
     );
-    final density = tester.getRect(find.text('Density'));
-    expect(preview.bottom, lessThan(density.top));
-    expect(density.bottom, lessThan(780));
+    final spacing = tester.getRect(find.text('Space between groups'));
+    expect(preview.bottom, lessThan(spacing.top));
+    expect(spacing.bottom, lessThan(780));
   });
 }

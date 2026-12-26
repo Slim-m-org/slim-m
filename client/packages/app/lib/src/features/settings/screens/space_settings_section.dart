@@ -40,7 +40,7 @@ import 'admin/soundboard_create.dart';
 import 'admin/soundboard_screen.dart';
 import 'admin/export_screen.dart';
 import 'admin/invites_screen.dart';
-import 'admin/customize_screen.dart';
+import '../widgets/customize_pane.dart';
 import 'admin/performance_screen.dart';
 import 'admin/space_voice_screen.dart';
 import 'admin/last_online_pane.dart';
@@ -195,7 +195,6 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           wide: true,
           label: 'Customize',
           icon: AppIcons.appearance,
-          compactRoute: Routes.adminCustomize,
           builder: (_) => const CustomizePane(),
         ),
       if (access.isOwner)

@@ -1,124 +1,160 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Themes gallery's model: every built-in, Mine and Space theme with what
-/// its card shows, the one in use, and the source filter.
+/// The Themes page's model: the slim-m set, the plain themes, the person's
+/// own and the Space's, each once.
 library;
 
 import 'dart:convert';
-import 'dart:ui' show Brightness;
 
+import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart' show AppThemeChoice;
+import '../../background/providers/theme_picture_ref.dart';
 import 'my_themes.dart';
-import 'resolved_theme.dart';
+import 'official_themes.dart';
 import 'theme_labels.dart';
+import 'theme_selection.dart';
+import 'theme_slot.dart';
 import 'theme_source.dart';
 import 'theme_store.dart';
 
-/// The built-in themes in the order the gallery shows them.
-const themeGalleryBuiltIns = [
-  AppThemeChoice.system,
+/// The plain themes, in the order the page shows them. Halloween is a
+/// built-in too but no longer offered; whoever wears it keeps it.
+const plainThemes = [
+  AppThemeChoice.light,
   AppThemeChoice.dark,
   AppThemeChoice.softDark,
-  AppThemeChoice.light,
   AppThemeChoice.trueBlack,
   AppThemeChoice.catppuccin,
   AppThemeChoice.forest,
-  AppThemeChoice.halloween,
 ];
 
-enum ThemeGalleryKind { builtIn, mine, space, unsaved }
+enum ThemeKind { official, plain, mine, unsaved, space }
 
-/// Why a Space theme cannot be applied.
+/// Why a Space theme cannot be used.
 enum ThemeBroken { contrast, unreadable }
 
-enum ThemeGallerySpaceState { loading, failed, loaded }
+enum SpaceThemesState { loading, failed, loaded }
 
-enum ThemeGalleryFilter { all, builtIn, mine, space }
-
-class ThemeGalleryEntry {
-  const ThemeGalleryEntry({
-    required this.source,
+class ThemeEntry {
+  const ThemeEntry({
     required this.kind,
     required this.name,
-    this.tokens,
-    this.split,
-    this.brightness = Brightness.dark,
+    this.slot,
     this.author,
     this.authorId,
+    this.spaceId,
     this.isSpaceDefault = false,
-    this.pictureId,
     this.broken,
-    this.document,
-    this.inUse = false,
-    this.lost,
+    this.copyable,
+    this.credit,
   });
 
-  /// What applying this card records; a Not saved card's is a file.
-  final ThemeSource source;
-  final ThemeGalleryKind kind;
+  final ThemeKind kind;
   final String name;
 
-  /// What the miniature paints with; null for a file that cannot be read.
-  final AppTokens? tokens;
+  /// What using it wears; null for a theme that cannot be used.
+  final ThemeSlot? slot;
 
-  /// System's dark half.
-  final AppTokens? split;
-  final Brightness brightness;
+  /// The member who shared a Space theme.
   final String? author;
   final String? authorId;
-  final bool isSpaceDefault;
 
-  /// The store theme whose picture shows in the miniature.
-  final String? pictureId;
+  /// Its id in the Space, also for a slim-m or plain theme an admin made the
+  /// default, whose shared copy is not listed a second time.
+  final String? spaceId;
+  final bool isSpaceDefault;
   final ThemeBroken? broken;
 
-  /// The file, for a Mine, Space or Not saved theme; a theme that fails only
-  /// contrast keeps it so Edit a copy can open it.
-  final ThemeDocument? document;
-  final bool inUse;
+  /// The file a copy starts from, also when only the contrast floors stop its use.
+  final ThemeDocument? copyable;
+  final ThemeCredit? credit;
 
-  /// A Not saved theme's Mine or Space entry, now gone.
-  final ThemeSource? lost;
+  /// Stable across rebuilds, for keys.
+  String get id => slot?.source.key ?? 'space:$spaceId';
 
-  AppThemeChoice? get choice => switch (source) {
-    BuiltInThemeSource(:final choice) => choice,
-    _ => null,
-  };
+  Brightness? get brightness => slot?.brightness ?? copyable?.brightness;
 
-  /// The Mine or Space id, for a key or an action.
-  String? get id => switch (source) {
-    MineThemeSource(:final id) || SpaceThemeSource(:final id) => id,
-    _ => null,
-  };
+  /// Whether [worn] is this theme, by its own source or its copy in the Space.
+  bool isWorn(ThemeSlot worn) {
+    final source = worn.source;
+    if (slot?.source == source) return true;
+    return spaceId != null &&
+        source is SpaceThemeSource &&
+        source.id == spaceId;
+  }
+
+  ThemeEntry _inSpace(api.SpaceTheme shared, {required bool isDefault}) =>
+      ThemeEntry(
+        kind: kind,
+        name: name,
+        slot: slot,
+        spaceId: shared.id,
+        authorId: shared.authorId,
+        isSpaceDefault: isDefault,
+        copyable: copyable,
+        credit: credit,
+      );
 }
 
 class ThemeGallery {
   const ThemeGallery({
-    required this.builtIn,
+    required this.official,
+    required this.plain,
+    required this.unsaved,
     required this.mine,
     required this.space,
     required this.spaceState,
-    this.unsaved,
   });
 
-  final List<ThemeGalleryEntry> builtIn;
+  final List<ThemeEntry> official;
+  final List<ThemeEntry> plain;
 
-  /// The theme in use when nothing on this device or in the Space holds it.
-  final ThemeGalleryEntry? unsaved;
-  final List<ThemeGalleryEntry> mine;
-  final List<ThemeGalleryEntry> space;
-  final ThemeGallerySpaceState spaceState;
+  /// Worn here, while nothing on this device or in the Space holds them.
+  final List<ThemeEntry> unsaved;
+  final List<ThemeEntry> mine;
+  final List<ThemeEntry> space;
+  final SpaceThemesState spaceState;
+
+  /// Every theme in the page's order.
+  List<ThemeEntry> get all => [
+    ...official,
+    ...plain,
+    ...unsaved,
+    ...mine,
+    ...space,
+  ];
+
+  ThemeEntry? get spaceDefault =>
+      all.where((e) => e.isSpaceDefault).firstOrNull;
+
+  ThemeEntry? entryOf(ThemeSlot worn) =>
+      all.where((e) => e.isWorn(worn)).firstOrNull;
+
+  /// Only the themes of one [kind], for the Light theme and Dark theme pages.
+  ThemeGallery only(Brightness? kind) {
+    if (kind == null) return this;
+    List<ThemeEntry> keep(List<ThemeEntry> entries) => [
+      for (final e in entries)
+        if (e.brightness == null || e.brightness == kind) e,
+    ];
+    return ThemeGallery(
+      official: keep(official),
+      plain: keep(plain),
+      unsaved: keep(unsaved),
+      mine: keep(mine),
+      space: keep(space),
+      spaceState: spaceState,
+    );
+  }
 }
 
-/// A Space theme's file as a card needs it: the document, and why it cannot
-/// be applied when it cannot.
+/// A Space theme's file: the document, and why it cannot be used if so.
 typedef _SpaceRead = ({ThemeDocument? document, ThemeBroken? broken});
 
-/// Each Space theme's file, read once per id and text: applying a theme
-/// rebuilds the gallery, and only a file that changed is read again.
+/// Each Space theme's file, read once per id and text.
 class _SpaceReads {
   final _byId = <String, ({String text, _SpaceRead read})>{};
 
@@ -145,146 +181,140 @@ class _SpaceReads {
 final _spaceReadsProvider = Provider.autoDispose((ref) => _SpaceReads());
 
 final themeGalleryProvider = Provider.autoDispose<ThemeGallery>((ref) {
-  final applied = ref.watch(appliedThemeProvider);
   final store = ref.watch(spaceThemesProvider);
   final list = store.valueOrNull;
   final reads = ref.watch(_spaceReadsProvider);
+  final shipped = ref.watch(officialThemesProvider);
+  final set = shipped.valueOrNull ?? const <OfficialTheme>[];
+  final mine = ref.watch(myThemesProvider);
+  final folded = <api.SpaceTheme>{};
+  ThemeEntry fold(ThemeEntry entry) {
+    final copies = [
+      for (final t in list?.themes ?? const <api.SpaceTheme>[])
+        if (_sameTheme(reads.of(t).document, entry.copyable!)) t,
+    ];
+    if (copies.isEmpty) return entry;
+    folded.addAll(copies);
+    final asDefault = copies
+        .where((t) => t.id == list?.defaultThemeId)
+        .firstOrNull;
+    return entry._inSpace(
+      asDefault ?? copies.first,
+      isDefault: asDefault != null,
+    );
+  }
+
+  final official = [for (final t in set) fold(_official(t))];
+  final plain = [for (final choice in plainThemes) fold(_plain(choice))];
+  final chosen = ref.watch(themeSelectionProvider);
   return ThemeGallery(
-    builtIn: [for (final choice in themeGalleryBuiltIns) _builtIn(choice)],
-    unsaved: _unsaved(applied),
-    mine: [
-      for (final t in ref.watch(myThemesProvider))
-        _document(t.document, MineThemeSource(t.id), ThemeGalleryKind.mine),
+    official: official,
+    plain: plain,
+    unsaved: [
+      for (final slot in [chosen.light, chosen.dark])
+        if (_lost(slot, set, mine, shipped.isLoading ? null : list))
+          _unsaved(slot),
     ],
+    mine: [for (final t in mine) _mine(t)],
     space: [
       for (final t in list?.themes ?? const <api.SpaceTheme>[])
-        _space(t, reads.of(t), isDefault: t.id == list?.defaultThemeId),
+        if (!folded.contains(t))
+          _space(t, reads.of(t), isDefault: t.id == list?.defaultThemeId),
     ],
     spaceState: store.hasValue
-        ? ThemeGallerySpaceState.loaded
+        ? SpaceThemesState.loaded
         : store.hasError
-        ? ThemeGallerySpaceState.failed
-        : ThemeGallerySpaceState.loading,
-  ).withInUse(applied.unsaved ? null : applied.source);
+        ? SpaceThemesState.failed
+        : SpaceThemesState.loading,
+  );
 });
 
-ThemeGalleryEntry _builtIn(AppThemeChoice choice) {
-  final system = choice == AppThemeChoice.system;
-  return ThemeGalleryEntry(
-    source: BuiltInThemeSource(choice),
-    kind: ThemeGalleryKind.builtIn,
-    name: themeLabel(choice),
-    tokens: builtInThemeTokens(choice) ?? AppTokens.light,
-    split: system ? AppTokens.dark : null,
-    brightness: choice == AppThemeChoice.light || system
-        ? Brightness.light
-        : Brightness.dark,
-  );
+/// The Space's copy of a shipped theme: the same look under the same name.
+/// Whoever's name the server put on it says nothing about that.
+bool _sameTheme(ThemeDocument? shared, ThemeDocument shipped) {
+  if (shared == null) return false;
+  if (themeMatchText(shared.copyWith(author: '')) !=
+      themeMatchText(shipped.copyWith(author: ''))) {
+    return false;
+  }
+  final a = shared.picture;
+  final b = shipped.picture;
+  if (a == null || b == null) return a == null && b == null;
+  return (a.dim - b.dim).abs() < 0.001 &&
+      (a.blur - b.blur).abs() < 0.001 &&
+      a.vignette == b.vignette;
 }
 
-ThemeGalleryEntry _document(
-  ThemeDocument document,
-  ThemeSource source,
-  ThemeGalleryKind kind, {
-  String? author,
-  ThemeSource? lost,
-}) => ThemeGalleryEntry(
-  source: source,
-  kind: kind,
-  name: document.name,
-  tokens: document.tokens,
-  brightness: document.brightness,
-  author: author,
-  document: document,
-  lost: lost,
+/// Whether nothing holds the theme worn in [slot] any more. While a list has
+/// not loaded, nothing is said to be gone from it.
+bool _lost(
+  ThemeSlot slot,
+  List<OfficialTheme> set,
+  List<MyTheme> mine,
+  api.SpaceThemeList? list,
+) => switch (slot.source) {
+  BuiltInThemeSource() => false,
+  OfficialThemeSource(:final id) => list != null && !set.any((t) => t.id == id),
+  MineThemeSource(:final id) => !mine.any((t) => t.id == id),
+  SpaceThemeSource(:final id) =>
+    list != null && !list.themes.any((t) => t.id == id),
+  FileThemeSource() => true,
+};
+
+ThemeSlot slotOfOfficial(OfficialTheme theme) => ThemeSlot(
+  source: OfficialThemeSource(theme.id),
+  document: theme.document,
+  picture: theme.picture == null ? null : OfficialPicture(theme.id),
 );
 
-ThemeGalleryEntry _space(
+ThemeEntry _official(OfficialTheme theme) => ThemeEntry(
+  kind: ThemeKind.official,
+  name: theme.document.name,
+  slot: slotOfOfficial(theme),
+  copyable: theme.document,
+  credit: theme.credit,
+);
+
+ThemeEntry _plain(AppThemeChoice choice) => ThemeEntry(
+  kind: ThemeKind.plain,
+  name: themeLabel(choice),
+  slot: ThemeSlot(source: BuiltInThemeSource(choice)),
+  copyable: builtInDocument(choice),
+);
+
+ThemeEntry _mine(MyTheme theme) => ThemeEntry(
+  kind: ThemeKind.mine,
+  name: theme.document.name,
+  slot: slotOfMine(theme),
+  copyable: theme.document,
+);
+
+ThemeEntry _unsaved(ThemeSlot slot) => ThemeEntry(
+  kind: ThemeKind.unsaved,
+  name: slot.name,
+  slot: slot,
+  copyable: slot.document,
+);
+
+ThemeEntry _space(
   api.SpaceTheme theme,
   _SpaceRead read, {
   required bool isDefault,
 }) {
   final (:document, :broken) = read;
-  final author = theme.authorName.trim().isNotEmpty
-      ? theme.authorName.trim()
-      : document?.author.trim();
-  return ThemeGalleryEntry(
-    source: SpaceThemeSource(theme.id),
-    kind: ThemeGalleryKind.space,
+  final author = [
+    theme.authorName.trim(),
+    document?.author.trim() ?? '',
+  ].where((name) => name.isNotEmpty).firstOrNull;
+  return ThemeEntry(
+    kind: ThemeKind.space,
     name: theme.name,
-    tokens: document?.tokens,
-    brightness: document?.brightness ?? Brightness.dark,
-    author: author == null || author.isEmpty ? null : author,
-    authorId: theme.authorId,
-    isSpaceDefault: isDefault,
-    pictureId: theme.hasPicture && broken == null ? theme.id : null,
-    broken: broken,
-    document: document,
-  );
-}
-
-ThemeGalleryEntry? _unsaved(AppliedTheme applied) {
-  final document = applied.document;
-  if (!applied.unsaved || document == null) return null;
-  return _document(
-    document,
-    const FileThemeSource(),
-    ThemeGalleryKind.unsaved,
-    lost: applied.lost,
-  );
-}
-
-extension on ThemeGallery {
-  /// Marks the card whose source is [inUse]; a Not saved theme is always in use.
-  ThemeGallery withInUse(ThemeSource? inUse) {
-    List<ThemeGalleryEntry> mark(List<ThemeGalleryEntry> entries) => [
-      for (final e in entries) e.source == inUse ? e._inUse() : e,
-    ];
-    return ThemeGallery(
-      builtIn: mark(builtIn),
-      unsaved: unsaved?._inUse(),
-      mine: mark(mine),
-      space: mark(space),
-      spaceState: spaceState,
-    );
-  }
-}
-
-extension on ThemeGalleryEntry {
-  ThemeGalleryEntry _inUse() => ThemeGalleryEntry(
-    source: source,
-    kind: kind,
-    name: name,
-    tokens: tokens,
-    split: split,
-    brightness: brightness,
+    slot: broken == null ? slotOfSpace(theme) : null,
     author: author,
-    authorId: authorId,
-    isSpaceDefault: isSpaceDefault,
-    pictureId: pictureId,
+    authorId: theme.authorId,
+    spaceId: theme.id,
+    isSpaceDefault: isDefault,
     broken: broken,
-    document: document,
-    inUse: true,
-    lost: lost,
+    copyable: document,
   );
-}
-
-/// Which sections the gallery shows; it lasts while the page is open.
-class ThemeGalleryFilterController
-    extends AutoDisposeNotifier<ThemeGalleryFilter> {
-  @override
-  ThemeGalleryFilter build() => ThemeGalleryFilter.all;
-
-  void select(ThemeGalleryFilter filter) => state = filter;
-}
-
-final themeGalleryFilterProvider =
-    NotifierProvider.autoDispose<
-      ThemeGalleryFilterController,
-      ThemeGalleryFilter
-    >(ThemeGalleryFilterController.new);
-
-extension ThemeGalleryFilterShows on ThemeGalleryFilter {
-  bool shows(ThemeGalleryFilter section) =>
-      this == ThemeGalleryFilter.all || this == section;
 }

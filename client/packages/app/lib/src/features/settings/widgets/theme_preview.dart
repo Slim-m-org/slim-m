@@ -1,54 +1,95 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A theme as a small picture of the app: the theme's own picture edge to
-/// edge under a few pieces of interface, or, without one, a fuller
-/// conversation in its colours, so both kinds weigh the same in one grid.
+/// A theme as a small picture of the app: its ground at the app's own
+/// strength, and the same stretch of conversation for every theme.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../providers/theme_look.dart';
+import '../providers/theme_pictures.dart';
+import '../providers/theme_slot.dart';
+import 'theme_picture_layer.dart';
 
 const kThemePreviewAspect = 16 / 10;
 
-/// A picture stands for itself here, so it fades less than behind real text.
-const _cardFade = 0.45;
+class ThemePreview extends ConsumerWidget {
+  const ThemePreview({super.key, required this.slot});
 
-class ThemePreview extends StatelessWidget {
-  const ThemePreview({super.key, required this.look});
+  final ThemeSlot slot;
 
-  final ThemeLook look;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picture = slot.picture;
+    final data = picture == null
+        ? null
+        : ref.watch(themePictureProvider(picture)).valueOrNull;
+    return ThemePreviewDrawing(
+      tokens: slot.tokens,
+      picture: data,
+      treatment: slot.treatment,
+    );
+  }
+}
+
+/// [ThemePreview] from its parts, for a theme that is not kept yet.
+class ThemePreviewDrawing extends StatelessWidget {
+  const ThemePreviewDrawing({
+    super.key,
+    required this.tokens,
+    this.picture,
+    this.treatment,
+  });
+
+  final AppTokens tokens;
+  final ThemePictureData? picture;
+  final ThemePicture? treatment;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: RepaintBoundary(
+      child: AspectRatio(
+        aspectRatio: kThemePreviewAspect,
+        child: ThemeGround(
+          tokens: tokens,
+          picture: picture,
+          treatment: treatment,
+          child: CustomPaint(
+            painter: _PreviewPainter(
+              tokens,
+              picture == null || treatment == null ? 1 : kBackgroundPaneAlpha,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// A preview at thumbnail size, in a hairline frame.
+class ThemeThumb extends StatelessWidget {
+  const ThemeThumb({super.key, required this.child, this.width = 40});
+
+  ThemeThumb.of(ThemeSlot slot, {super.key, this.width = 40})
+    : child = ThemePreview(slot: slot);
+
+  /// The preview, or what stands in for a theme that cannot be drawn.
+  final Widget child;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
-    final picture = look.picture;
-    return ExcludeSemantics(
-      child: RepaintBoundary(
-        child: AspectRatio(
-          aspectRatio: kThemePreviewAspect,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: look.tokens.surfaceBase),
-              if (picture != null) ...[
-                Image(
-                  image: picture,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
-                ColoredBox(
-                  color: look.tokens.surfaceBase.withValues(
-                    alpha: look.dim * _cardFade,
-                  ),
-                ),
-              ],
-              CustomPaint(
-                painter: _PreviewPainter(look.tokens, picture != null),
-              ),
-            ],
-          ),
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final radius = BorderRadius.circular(AppRadii.control / 2);
+    return SizedBox(
+      width: width,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: tokens.borderSubtle),
         ),
+        child: ClipRRect(borderRadius: radius, child: child),
       ),
     );
   }
@@ -57,10 +98,12 @@ class ThemePreview extends StatelessWidget {
 /// Every length is a share of the width, so a 70 px tile and a 280 px card
 /// are the same picture.
 class _PreviewPainter extends CustomPainter {
-  const _PreviewPainter(this.t, this.overPicture);
+  const _PreviewPainter(this.t, this.pane);
 
   final AppTokens t;
-  final bool overPicture;
+
+  /// How much of their own surface the two panes keep.
+  final double pane;
 
   static const _list = 27.0;
   static const _selected = 1;
@@ -70,23 +113,15 @@ class _PreviewPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 100);
     final height = size.height / size.width * 100;
+    canvas.drawRect(
+      Rect.fromLTRB(_list, 0, 100, height),
+      _fill(t.surfaceBase, pane),
+    );
     _channels(canvas, height);
-    if (overPicture) {
-      _message(canvas, 29, name: 13, lines: const [38]);
-      _message(canvas, 39, name: 10, lines: const [27], link: true, lit: true);
-    } else {
-      _message(canvas, 5, name: 13, lines: const [50, 34]);
-      _message(
-        canvas,
-        18.5,
-        name: 10,
-        lines: const [27],
-        link: true,
-        lit: true,
-      );
-      _card(canvas, 27);
-      _message(canvas, 40.5, name: 13, lines: const [42]);
-    }
+    _message(canvas, 5, name: 13, lines: const [50, 34]);
+    _message(canvas, 18.5, name: 10, lines: const [27], link: true, lit: true);
+    _card(canvas, 27);
+    _message(canvas, 40.5, name: 13, lines: const [42]);
     _composer(canvas, height);
     canvas.restore();
   }
@@ -106,14 +141,12 @@ class _PreviewPainter extends CustomPainter {
   void _channels(Canvas canvas, double height) {
     canvas.drawRect(
       Rect.fromLTWH(0, 0, _list, height),
-      _fill(t.surfaceSunken, overPicture ? 0.72 : 1),
+      _fill(t.surfaceSunken, pane),
     );
-    if (!overPicture) {
-      canvas.drawRect(
-        Rect.fromLTWH(_list - 0.35, 0, 0.35, height),
-        _fill(t.borderSubtle),
-      );
-    }
+    canvas.drawRect(
+      Rect.fromLTWH(_list - 0.35, 0, 0.35, height),
+      _fill(t.borderSubtle),
+    );
     _pill(canvas, const Rect.fromLTWH(4, 5.4, 12, 2.2), _fill(t.textPrimary));
     const widths = [9.0, 11.0, 8.0, 12.0];
     for (final (i, width) in widths.indexed) {
@@ -189,16 +222,14 @@ class _PreviewPainter extends CustomPainter {
 
   void _composer(Canvas canvas, double height) {
     final box = Rect.fromLTRB(_list + 4, height - 12, 96, height - 4);
-    _pill(canvas, box, _fill(t.surfaceRaised, overPicture ? 0.92 : 1), 2);
-    if (!overPicture) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(box.deflate(0.2), const Radius.circular(2)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.4
-          ..color = t.borderSubtle,
-      );
-    }
+    _pill(canvas, box, _fill(t.surfaceRaised), 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box.deflate(0.2), const Radius.circular(2)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.4
+        ..color = t.borderSubtle,
+    );
     _pill(
       canvas,
       Rect.fromLTWH(box.left + 3, box.center.dy - 0.9, 16, 1.8),
@@ -213,6 +244,5 @@ class _PreviewPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PreviewPainter old) =>
-      old.t != t || old.overPicture != overPicture;
+  bool shouldRepaint(_PreviewPainter old) => old.t != t || old.pane != pane;
 }

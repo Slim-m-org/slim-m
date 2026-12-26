@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0122 - Theme gallery: themes as live miniatures inside Settings
 
-Status: accepted
+Status: accepted, changed by [0164](0164-one-light-and-one-dark-theme.md)
 Date: 2026-11-16
 Extends [0106](0106-space-theme-store.md).
 

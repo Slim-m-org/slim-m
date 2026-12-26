@@ -1,58 +1,48 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The appearance pane: the theme and high contrast, the background, text and
-/// layout, then the message display controls.
-///
+/// The appearance pane: the theme, then text and layout. What is chosen once
+/// and forgotten is a page further, under More display options.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../channels/providers/dm_list.dart';
 import '../providers/display_density.dart';
 import '../providers/display_preferences.dart';
 import 'appearance_theme_card.dart';
-import 'background_settings_card.dart';
-import 'display_settings_section.dart';
+import 'display_settings_page.dart';
 import 'settings_control_column.dart';
+import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 import 'settings_segmented_row.dart';
 import 'settings_select_row.dart';
 import 'settings_slider_row.dart';
-import 'theme_screens_draft.dart';
+import 'settings_sub_pages.dart';
+import 'settings_toggle_row.dart';
 
 class AppearanceSettingsSection extends ConsumerWidget {
   const AppearanceSettingsSection({super.key});
 
+  static const Key scaleSliderKey = Key('ui_scale_slider');
+  static const Key moreKey = Key('appearance-more-display');
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final draft = ref.watch(themeScreensDraftProvider);
-    if (draft != null) return AppearanceDraft(data: draft);
-    return SettingsControlColumn(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const AppearanceThemeCard(),
-          const BackgroundSettingsCard(),
-          _textAndLayoutCard(ref),
-          const DisplaySettingsSection(),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => SettingsControlColumn(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [const AppearanceThemeCard(), _textAndLayout(context, ref)],
+    ),
+  );
 
-  Widget _textAndLayoutCard(WidgetRef ref) {
+  Widget _textAndLayout(BuildContext context, WidgetRef ref) {
     final scale = ref.watch(uiScaleControllerProvider);
-    final timeFormat = ref.watch(timeFormatControllerProvider);
-    final motion = ref.watch(motionPreferenceControllerProvider);
-    final dmRows = ref.watch(railDmRowsControllerProvider);
-
+    final density = ref.watch(messageDensityControllerProvider);
     return SettingsSectionCard(
       title: 'Text and layout',
       children: [
         SettingsSliderRow(
-          sliderKey: DisplaySettingsSection.scaleSliderKey,
-          label: 'Interface scale',
+          sliderKey: scaleSliderKey,
+          label: 'Interface size',
           valueLabel: '$scale%',
           value: scale.toDouble(),
           min: uiScaleMin.toDouble(),
@@ -63,53 +53,42 @@ class AppearanceSettingsSection extends ConsumerWidget {
           onChanged: (v) =>
               ref.read(uiScaleControllerProvider.notifier).select(v.round()),
         ),
-        SettingsSliderRow(
-          label: 'Direct messages shown',
-          description: 'How many recent conversations the channel list shows.',
-          valueLabel: dmRows == railDmRowsAll ? 'All' : '$dmRows',
-          value: dmRows.toDouble(),
-          min: 1,
-          max: railDmRowsAll.toDouble(),
-          minLabel: '1',
-          maxLabel: 'All',
-          divisions: railDmRowsAll - 1,
-          onChanged: (v) =>
-              ref.read(railDmRowsControllerProvider.notifier).select(v.round()),
-        ),
-        SettingsSegmentedRow<TimeFormatPreference>(
-          label: 'Clock',
-          value: timeFormat,
+        SettingsSegmentedRow<AppDensity>(
+          label: 'Message density',
+          value: density,
           choices: [
-            for (final option in TimeFormatPreference.values)
-              SettingsChoice(value: option, label: _timeFormatLabel(option)),
+            for (final option in AppDensity.values)
+              SettingsChoice(value: option, label: _label(option)),
           ],
           onChanged: (next) =>
-              ref.read(timeFormatControllerProvider.notifier).select(next),
+              ref.read(messageDensityControllerProvider.notifier).select(next),
         ),
-        SettingsSegmentedRow<MotionOverride>(
-          label: 'Motion',
-          value: motion,
-          choices: [
-            for (final option in MotionOverride.values)
-              SettingsChoice(value: option, label: _motionLabel(option)),
-          ],
-          onChanged: (next) => ref
-              .read(motionPreferenceControllerProvider.notifier)
-              .select(next),
+        SettingsToggleRow(
+          label: 'High contrast',
+          description: 'Stronger text and borders. Hides the picture.',
+          value: ref.watch(highContrastControllerProvider),
+          semanticLabel: 'High contrast',
+          onChanged: (next) =>
+              ref.read(highContrastControllerProvider.notifier).select(next),
+        ),
+        SettingsDetailRow(
+          key: moreKey,
+          title: 'More display options',
+          detail: 'Messages, clock, motion and reactions.',
+          trailing: Icon(
+            AppIcons.chevronRight,
+            size: AppSizes.icon16,
+            color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+          ),
+          onTap: () => SettingsSubPages.of(context).push(displaySubPage()),
         ),
       ],
     );
   }
 
-  String _timeFormatLabel(TimeFormatPreference pref) => switch (pref) {
-    TimeFormatPreference.system => 'System',
-    TimeFormatPreference.h12 => '12-hour',
-    TimeFormatPreference.h24 => '24-hour',
-  };
-
-  String _motionLabel(MotionOverride choice) => switch (choice) {
-    MotionOverride.system => 'System',
-    MotionOverride.alwaysReduce => 'Reduced',
-    MotionOverride.neverReduce => 'Full',
+  String _label(AppDensity d) => switch (d) {
+    AppDensity.compact => 'Compact',
+    AppDensity.normal => 'Default',
+    AppDensity.spacious => 'Spacious',
   };
 }

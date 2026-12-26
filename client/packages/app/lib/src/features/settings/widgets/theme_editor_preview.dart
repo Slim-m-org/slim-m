@@ -1,142 +1,71 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The draft's preview at the top of the theme editor's column. On a page
-/// tall enough it stays pinned, folding its extra rows away as the column
-/// scrolls under it, so the colours keep most of the page.
+/// The editor's preview: the same stretch of conversation Appearance shows, in
+/// the draft's colours, pinned over the cards where there is room.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/theme_draft.dart';
-import 'theme_miniature.dart';
+import '../providers/theme_pictures.dart';
+import 'theme_stage.dart';
+
+/// The picture [draft] holds, chosen here or kept already.
+ThemePictureData? watchDraftPicture(WidgetRef ref, ThemeDraft draft) {
+  final kept = draft.picture;
+  return draft.chosenPicture ??
+      (kept == null ? null : ref.watch(themePictureProvider(kept)).valueOrNull);
+}
 
 class ThemeEditorPreview extends StatelessWidget {
   const ThemeEditorPreview({
     super.key,
     required this.draft,
-    required this.scroll,
     required this.inset,
-    required this.roomy,
     required this.pinned,
   });
 
   final ThemeDraft draft;
-
-  /// The column's controller; how far it has scrolled is how far the
-  /// preview has folded.
-  final ScrollController scroll;
   final double inset;
 
-  /// The full draft with its channel list; the short strip when false.
-  final bool roomy;
-
-  /// Pinned and folding; when false it scrolls away whole.
+  /// Kept in view while the cards scroll; when false it scrolls away.
   final bool pinned;
 
   static const previewKey = Key('theme-editor-preview');
 
   @override
   Widget build(BuildContext context) {
-    if (!pinned) return SliverToBoxAdapter(child: _framed(context, open: 1));
-    return SliverResizingHeader(
-      minExtentPrototype: _framed(context, open: 0, live: false),
-      maxExtentPrototype: _framed(context, open: 1, live: false),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final scrolled = scroll.hasClients
-              ? math.max(0.0, scroll.offset)
-              : 0.0;
-          // The header hands its folded height down as the minimum.
-          final room = box.maxHeight - box.minHeight;
-          return _framed(
-            context,
-            open: room <= 0 ? 0 : room / (room + scrolled),
-            under: scrolled > 0,
-          );
-        },
-      ),
-    );
-  }
-
-  /// [live] repaints with the draft; a prototype only measures a height.
-  Widget _framed(
-    BuildContext context, {
-    required double open,
-    bool live = true,
-    bool under = false,
-  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final vertical = inset > AppSpacing.s16 ? AppSpacing.s16 : AppSpacing.s12;
-    final detail = roomy
-        ? ThemeMiniatureDetail.draft
-        : ThemeMiniatureDetail.draftStrip;
     final framed = DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceBase,
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(inset, vertical, inset, vertical),
+        padding: EdgeInsets.symmetric(
+          horizontal: inset,
+          vertical: AppSpacing.s12,
+        ),
         child: AppContentColumn(
-          child: live
-              ? ListenableBuilder(
-                  listenable: draft,
-                  builder: (_, _) => ThemeMiniature.forDocument(
-                    draft.document,
-                    key: previewKey,
-                    detail: detail,
-                    open: open,
-                  ),
-                )
-              : ThemeMiniature.forDocument(
-                  draft.document,
-                  detail: detail,
-                  open: open,
+          child: ThemeStageFrame(
+            child: ListenableBuilder(
+              listenable: draft,
+              builder: (_, _) => Consumer(
+                builder: (_, ref, _) => ThemeStage(
+                  key: previewKey,
+                  tokens: draft.document.tokens,
+                  picture: watchDraftPicture(ref, draft),
+                  treatment: draft.document.picture,
                 ),
+              ),
+            ),
+          ),
         ),
       ),
     );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        framed,
-        if (under)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: -_Fade.height,
-            height: _Fade.height,
-            child: _Fade(colour: tokens.surfaceBase),
-          ),
-      ],
-    );
+    return pinned
+        ? PinnedHeaderSliver(child: framed)
+        : SliverToBoxAdapter(child: framed);
   }
-}
-
-/// Softens the rows that slide under the pinned preview.
-class _Fade extends StatelessWidget {
-  const _Fade({required this.colour});
-
-  final Color colour;
-
-  static const height = AppSpacing.s12;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: SizedBox(
-      key: const Key('theme-editor-preview-fade'),
-      height: height,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [colour, colour.withValues(alpha: 0)],
-          ),
-        ),
-      ),
-    ),
-  );
 }

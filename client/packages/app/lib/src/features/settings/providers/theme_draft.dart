@@ -8,17 +8,27 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../background/providers/theme_picture_ref.dart';
+import 'my_themes.dart';
 import 'theme_links.dart';
+import 'theme_pictures.dart';
 
-/// A theme to open the editor on, and the "Mine" entry it replaces when saved.
+/// A theme to open the editor on, and the own theme it replaces when saved.
 class ThemeEditorSeed {
-  const ThemeEditorSeed(this.document, {this.mineId, this.startedFrom});
+  const ThemeEditorSeed(
+    this.document, {
+    this.mineId,
+    this.picture,
+    this.startedFrom,
+  });
 
   final ThemeDocument document;
   final String? mineId;
 
-  /// The Start from choice it came from (`base:dark`, `mine:<id>`,
-  /// `space:<id>`); its own preset when null.
+  /// The picture it opens with, treated as [document] says.
+  final ThemePictureRef? picture;
+
+  /// The key of the theme it came from; its own preset's when null.
   final String? startedFrom;
 
   /// A new theme that starts as a copy of a built-in preset.
@@ -30,7 +40,6 @@ class ThemeEditorSeed {
       base: base,
       brightness: base == 'light' ? Brightness.light : Brightness.dark,
     ),
-    startedFrom: 'base:$base',
   );
 }
 
@@ -40,13 +49,20 @@ typedef ThemeDraftMark = ({ThemeDocument document, ThemeLinks links});
 /// Enough rounds for a fix that moves a main colour to settle its followers too.
 const _fixRounds = 24;
 
+const _freshTreatment = ThemePicture(
+  dim: kBackgroundDefaultDim,
+  vignette: true,
+  blur: 0,
+);
+
 class ThemeDraft extends ChangeNotifier {
   ThemeDraft(ThemeEditorSeed seed)
     : _document = seed.document,
       _saved = seed.document.toJsonText(),
       _savedName = seed.document.name.trim(),
       _links = ThemeLinks.start(seed.document.colours),
-      _startedFrom = seed.startedFrom ?? 'base:${seed.document.base}',
+      _picture = seed.picture,
+      _startedFrom = seed.startedFrom ?? 'builtin:${seed.document.base}',
       mineId = seed.mineId;
 
   ThemeDocument _document;
@@ -54,13 +70,48 @@ class ThemeDraft extends ChangeNotifier {
   String _savedName;
   ThemeLinks _links;
   String _startedFrom;
+  ThemePictureRef? _picture;
+  ThemePictureData? _chosen;
+  bool _pictureChanged = false;
+
+  /// The picture it opened with, until another is chosen or it is removed.
+  ThemePictureRef? get picture => _picture;
+
+  /// A picture chosen here, not kept anywhere yet.
+  ThemePictureData? get chosenPicture => _chosen;
+
+  /// The kept picture's name while this own theme still shows it.
+  String? get keptPicture => switch (_picture) {
+    KeptPicture(:final id) when mineId != null => id,
+    _ => null,
+  };
+
+  bool get hasPicture => _picture != null || _chosen != null;
+
+  /// Takes [chosen] as the picture, treated like the last one.
+  void choosePicture(ThemePictureData chosen) {
+    _chosen = chosen;
+    _picture = null;
+    _pictureChanged = true;
+    _replace(_document.copyWith(picture: _document.picture ?? _freshTreatment));
+  }
+
+  void removePicture() {
+    _chosen = null;
+    _picture = null;
+    _pictureChanged = true;
+    _replace(_document.copyWith(dropPicture: true));
+  }
+
+  void treatPicture(ThemePicture treatment) =>
+      _replace(_document.copyWith(picture: treatment));
 
   ThemeLinks get links => _links;
 
   /// The Start from choice the colours came from.
   String get startedFrom => _startedFrom;
 
-  /// The "Mine" entry this saves over; null until the first save of a new theme.
+  /// The own theme this saves over; null until the first save of a new theme.
   String? mineId;
 
   ThemeDocument get document => _document;
@@ -85,12 +136,9 @@ class ThemeDraft extends ChangeNotifier {
 
   bool get canSave => nameValid && failing.isEmpty;
 
-  bool get dirty => _document.toJsonText() != _saved;
+  bool get dirty => _pictureChanged || _document.toJsonText() != _saved;
 
-  /// The file text as last saved, to tell whether the theme in use is this one.
-  String get savedText => _saved;
-
-  /// The name as last saved, which is what Mine shows while the field is edited.
+  /// The name as last saved, which is what the Themes page shows while the field is edited.
   String get savedName => _savedName;
 
   void setName(String name) => _replace(_document.copyWith(name: name));
@@ -118,12 +166,20 @@ class ThemeDraft extends ChangeNotifier {
     _document.colours[token]!.withValues(alpha: opacity.clamp(0.0, 1.0)),
   );
 
-  /// Replaces the colours, mode and preset with [other]'s, keeping this name,
+  /// Replaces the colours, mode and preset with [other]'s, keeping this name
+  /// and picture,
   /// and turns every link back on. [key] names the choice; its preset when null.
   void startFrom(ThemeDocument other, {String? key}) {
-    _startedFrom = key ?? 'base:${other.base}';
+    _startedFrom = key ?? 'builtin:${other.base}';
     _links = ThemeLinks.start(other.colours);
-    _replace(other.copyWith(name: _document.name, author: _document.author));
+    _replace(
+      other.copyWith(
+        name: _document.name,
+        author: _document.author,
+        picture: _document.picture,
+        dropPicture: !hasPicture,
+      ),
+    );
   }
 
   /// Changes the check's colour the least that passes it, moving any followers.
@@ -160,8 +216,11 @@ class ThemeDraft extends ChangeNotifier {
     _setColours(mark.document.colours);
   }
 
-  void markSaved(String id) {
-    mineId = id;
+  void markSaved(MyTheme theme) {
+    mineId = theme.id;
+    _picture = slotOfMine(theme).picture;
+    _chosen = null;
+    _pictureChanged = false;
     _saved = _document.toJsonText();
     _savedName = _document.name.trim();
     notifyListeners();

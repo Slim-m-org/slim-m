@@ -8,15 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
 
-import 'appearance_rig.dart';
+import 'themes_rig.dart';
 
 void main() {
   testWidgets('says five by default, moves by keys to any number and to All, '
       'and keeps it', (tester) async {
-    final rig = AppearanceRig();
-    await rig.pump(tester);
+    final rig = ThemesRig();
+    await rig.open(tester, page: 'display');
     final label = find.text('Direct messages shown');
-    await revealOnAppearance(tester, label);
+    await tester.ensureVisible(label);
+    await settle(tester);
     expect(label, findsOneWidget);
     expect(
       find.text('How many recent conversations the channel list shows.'),

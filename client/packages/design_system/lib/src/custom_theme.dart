@@ -71,6 +71,19 @@ class ThemePicture {
 
   /// Null in a store listing, which carries `present: true` instead.
   final Uint8List? data;
+
+  ThemePicture copyWith({
+    double? dim,
+    bool? vignette,
+    double? blur,
+    Uint8List? data,
+  }) =>
+      ThemePicture(
+        dim: dim ?? this.dim,
+        vignette: vignette ?? this.vignette,
+        blur: blur ?? this.blur,
+        data: data ?? this.data,
+      );
 }
 
 class ThemeDocument {
@@ -175,6 +188,7 @@ class ThemeDocument {
     String? base,
     Brightness? brightness,
     Map<String, Color>? colours,
+    ThemePicture? picture,
     bool dropPicture = false,
   }) =>
       ThemeDocument(
@@ -184,7 +198,7 @@ class ThemeDocument {
         brightness: brightness ?? this.brightness,
         colours: colours ?? this.colours,
         effect: effect,
-        picture: dropPicture ? null : picture,
+        picture: dropPicture ? null : picture ?? this.picture,
       );
 
   /// The same theme with the picture's bytes dropped, keeping its settings.
