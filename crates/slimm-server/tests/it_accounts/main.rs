@@ -75,6 +75,7 @@ mod new_device_sign_in;
 mod participant_guard;
 mod password_change;
 mod picture_uploads;
+mod portal_link;
 mod profile_edit_fanout;
 mod profile_pictures;
 mod reauth_throttle;

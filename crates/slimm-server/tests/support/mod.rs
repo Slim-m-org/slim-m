@@ -31,6 +31,10 @@ pub mod discord_link;
 #[allow(dead_code)]
 pub mod slack_link;
 
+/// The real sign-in portal beside a made-up Discord.
+#[allow(dead_code)]
+pub mod portal;
+
 /// A local fake of Steam's OpenID endpoint, Web API and store.
 #[allow(dead_code)]
 pub mod steam;

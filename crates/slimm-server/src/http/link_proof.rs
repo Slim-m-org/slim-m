@@ -38,6 +38,8 @@ pub(super) struct Proven {
 pub(super) struct Service {
     pub name: &'static str,
     pub label: &'static str,
+    /// The longest answer taken from its callback.
+    pub longest_code: usize,
 }
 
 #[derive(Serialize)]
@@ -65,9 +67,9 @@ pub(super) async fn begin(
 
 #[derive(Deserialize)]
 pub(super) struct CallbackQuery {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
 }
 
 /// What the browser tab shows when there is nothing to hand back. Fixed text
@@ -113,7 +115,10 @@ where
             "Linking was cancelled. You can close this tab.",
         ));
     }
-    let Some(code) = query.code.filter(|c| !c.is_empty() && c.len() <= 256) else {
+    let Some(code) = query
+        .code
+        .filter(|c| !c.is_empty() && c.len() <= service.longest_code)
+    else {
         let words = format!("{label} sent no code. Start again from slim-m.");
         return Ok(page(StatusCode::BAD_REQUEST, &words));
     };

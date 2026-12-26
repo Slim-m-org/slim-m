@@ -28,6 +28,7 @@ use super::link_handoff;
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_avatar;
 use super::messages::parse_uuid;
+use super::portal_link::PortalLinks;
 use super::slack_link::SLACK;
 use crate::config::Config;
 use crate::ids::UserId;
@@ -36,9 +37,10 @@ use crate::store::LinkedAccount;
 
 pub(super) const DISCORD: &str = "discord";
 pub(super) const STEAM: &str = "steam";
-const SERVICE: Service = Service {
+pub(super) const SERVICE: Service = Service {
     name: DISCORD,
     label: "Discord",
+    longest_code: 256,
 };
 const DISCORD_API: &str = "https://discord.com/api";
 const DISCORD_CDN: &str = "https://cdn.discordapp.com";
@@ -211,6 +213,7 @@ pub fn routes() -> Router<AppState> {
         )
         .merge(link_handoff::routes())
         .merge(super::steam_link::routes())
+        .merge(super::portal_link::routes())
         .merge(super::slack_link::routes())
 }
 
@@ -242,9 +245,13 @@ async fn start(
     parts: Parts,
     Authed(ctx): Authed,
     discord: Option<Extension<DiscordLinks>>,
+    portal: Option<Extension<PortalLinks>>,
 ) -> Result<Json<StartDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AccountLink)?;
     let Some(Extension(discord)) = discord else {
+        if let Some(Extension(portal)) = portal {
+            return portal.begin(&state, ctx.user_id).await;
+        }
         return Err(ApiError::NotConfigured(
             "Discord linking is not set up on this server",
         ));

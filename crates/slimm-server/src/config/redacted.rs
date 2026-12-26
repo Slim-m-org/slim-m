@@ -61,6 +61,8 @@ impl fmt::Debug for Config {
             discord_client_id,
             discord_client_secret,
             discord_redirect_uri,
+            link_portal,
+            public_address,
             discord_api,
             discord_api_url,
             discord_cdn_url,
@@ -126,6 +128,8 @@ impl fmt::Debug for Config {
             .field("discord_client_id", discord_client_id)
             .field("discord_client_secret", &Redacted(discord_client_secret))
             .field("discord_redirect_uri", discord_redirect_uri)
+            .field("link_portal", link_portal)
+            .field("public_address", public_address)
             .field("discord_api", discord_api)
             .field("discord_api_url", discord_api_url)
             .field("discord_cdn_url", discord_cdn_url)

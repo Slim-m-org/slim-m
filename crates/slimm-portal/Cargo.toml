@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+[package]
+name = "slimm-portal"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "One sign-in page that tells a slim-m Space who somebody is on Discord (decision 0166)"
+publish = false
+
+[lib]
+name = "slimm_portal"
+path = "src/lib.rs"
+
+[[bin]]
+name = "slimm-portal"
+path = "src/main.rs"
+
+# Every crate here is already in the server's tree; the list stays short enough to review.
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chacha20poly1305.workspace = true
+ed25519-dalek.workspace = true
+envy.workspace = true
+hkdf.workspace = true
+rand_core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+slimm-fake-discord = { path = "../slimm-fake-discord" }
+tower = { version = "0.5", features = ["util"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+redundant_closure_for_method_calls = "warn"

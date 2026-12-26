@@ -37,6 +37,7 @@ pub(super) const SLACK: &str = "slack";
 const SERVICE: Service = Service {
     name: SLACK,
     label: "Slack",
+    longest_code: 256,
 };
 const SLACK_ADDRESS: &str = "https://slack.com";
 /// Who signs, wherever a test points the address.

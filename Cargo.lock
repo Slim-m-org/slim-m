@@ -3067,6 +3067,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "slimm-portal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "envy",
+ "hkdf 0.12.4",
+ "rand_core 0.6.4",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "slimm-fake-discord",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "slimm-server"
 version = "0.133.0"
 dependencies = [
@@ -3108,6 +3132,7 @@ dependencies = [
  "slimm-discord-reader",
  "slimm-fake-discord",
  "slimm-fake-slack",
+ "slimm-portal",
  "slimm-slack-reader",
  "socket2",
  "sqlx",

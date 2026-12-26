@@ -219,7 +219,10 @@ struct ServerIdentityDto {
 pub(super) async fn version(
     _limited: RateLimited<READ>,
     State(state): State<AppState>,
-    discord: Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+    (discord, portal): (
+        Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+        Option<axum::Extension<super::portal_link::PortalLinks>>,
+    ),
     slack: Option<axum::Extension<super::slack_link::SlackLinks>>,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
@@ -246,7 +249,7 @@ pub(super) async fn version(
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
-        discord_link_enabled: discord.is_some(),
+        discord_link_enabled: discord.is_some() || portal.is_some(),
         slack_link_enabled: slack.is_some(),
         steam_link_enabled: steam.is_some(),
         managed: managed.is_some(),

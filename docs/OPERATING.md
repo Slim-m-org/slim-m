@@ -57,6 +57,8 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DISCORD_CLIENT_ID` | unset | The Discord application members link their accounts through. Set all three Discord variables or none; with none, there is no Discord link. | yes |
 | `SLIMM_DISCORD_CLIENT_SECRET` | unset | That application's client secret. | yes |
 | `SLIMM_DISCORD_REDIRECT_URI` | unset | The redirect registered with Discord: this server's public `/links/discord/callback`. | yes |
+| `SLIMM_LINK_PORTAL` | unset | The https address of a sign-in portal that says who somebody is on Discord, for a server without a Discord application of its own ([portal.md](portal.md)). Needs `SLIMM_PUBLIC_ADDRESS`. With the three variables above set, it is not used. | yes |
+| `SLIMM_PUBLIC_ADDRESS` | unset | This server's own https address as members open it, without a path. Only the sign-in portal needs it. | yes |
 | `SLIMM_DISCORD_API` | `on` | Whether bots written for Discord can connect: the addresses `/api`, `/gateway` and `/cdn`. `off` closes them all and the app hides what is for such bots; pictures those bots linked under `/cdn` stop showing. Copying a Discord server and linking accounts do not depend on it. Any other word stops startup. | yes |
 | `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link. | yes |
 | `SLIMM_SLACK_CLIENT_SECRET` | unset | That app's client secret. | yes |

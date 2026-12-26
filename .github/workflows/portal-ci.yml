@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: portal-ci
+
+# The sign-in portal's image (decision 0166); its tests run in server-ci with the workspace. See docs/ci.md.
+on:
+  pull_request:
+    paths:
+      - "crates/slimm-portal/**"
+      - "crates/slimm-fake-discord/**"
+      - "docker/portal.Dockerfile"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/portal-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/slimm-portal/**"
+      - "crates/slimm-fake-discord/**"
+      - "docker/portal.Dockerfile"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/portal-ci.yml"
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+# On main, keyed per commit: a group shared across pushes lets GitHub cancel an older still-queued run outright, which cancel-in-progress cannot prevent; see docs/ci.md.
+  group: portal-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  image:
+    name: portal image
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Native per architecture, never QEMU; nothing is pushed.
+      - run: docker build -f docker/portal.Dockerfile -t slimm-portal:ci .
+      - run: docker run --rm slimm-portal:ci --version
+      - name: The image starts and says it is healthy
+        run: |
+          key=$(docker run --rm slimm-portal:ci new-key)
+          docker run -d --name portal --read-only --cap-drop ALL -e PORTAL_KEYS="$key" \
+            -e PORTAL_ADDRESS=https://id.example.com -e PORTAL_DISCORD_CLIENT_ID=1 \
+            -e PORTAL_DISCORD_CLIENT_SECRET=made-up-for-this-check slimm-portal:ci
+          sleep 2
+          docker exec portal /usr/local/bin/slimm-portal --healthcheck
