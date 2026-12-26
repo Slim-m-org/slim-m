@@ -58,9 +58,6 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DISCORD_CLIENT_SECRET` | unset | That application's client secret. | yes |
 | `SLIMM_DISCORD_REDIRECT_URI` | unset | The redirect registered with Discord: this server's public `/links/discord/callback`. | yes |
 | `SLIMM_DISCORD_API` | `on` | Whether bots written for Discord can connect: the addresses `/api`, `/gateway` and `/cdn`. `off` closes them all and the app hides what is for such bots; pictures those bots linked under `/cdn` stop showing. Copying a Discord server and linking accounts do not depend on it. Any other word stops startup. | yes |
-| `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link. | yes |
-| `SLIMM_SLACK_CLIENT_SECRET` | unset | That app's client secret. | yes |
-| `SLIMM_SLACK_REDIRECT_URI` | unset | This server's `/links/slack/callback` under its public https address, exactly as registered at Slack. | yes |
 | `SLIMM_SLACK_IMPORT` | `on` | Whether the owner of the Space can copy a Slack workspace from its export file ([slack-import.md](slack-import.md)). `off` closes the two addresses it uses and the app does not offer it; what was copied stays, and can be removed. Any other word stops startup. | yes |
 | `SLIMM_SLACK_IMPORT_MAX_BYTES` | `8589934592` (8 GiB) | The largest export file taken. It lies under the media directory while it is read, next to an index of its messages, so the server asks for free room of seven times the file. | yes |
 | `SLIMM_STEAM_API_KEY` | unset | Your Steam Web API key, from steamcommunity.com/dev/apikey. Set it with the redirect URI or neither; with neither, members cannot link Steam or show what they play (decision 0115). | yes |

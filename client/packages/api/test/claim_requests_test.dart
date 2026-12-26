@@ -39,33 +39,57 @@ void main() {
   });
 
   test('an administrator reads who asks and answers', () async {
-    final requests = await answering([
-      {
-        'id': 'r1',
-        'member': {
-          'user_id': 'm1',
-          'username': 'benjamin',
-          'display_name': 'Benjamin',
-          'avatar_updated_at': null,
-          'created_at': 3,
-        },
-        'person': {
-          'user_id': 'u9',
-          'username': 'ben@slack',
-          'display_name': 'Ben',
-          'messages': 1204,
-        },
-        'created_at': 5,
+    final request = {
+      'id': 'r1',
+      'member': {
+        'user_id': 'm1',
+        'username': 'benjamin',
+        'display_name': 'Benjamin',
+        'avatar_updated_at': null,
+        'created_at': 3,
       },
-    ]).listClaimRequests();
-    expect(sent.url.path, '/claim-requests');
-    expect(requests.single.memberSince, 3);
-    expect(requests.single.messages, 1204);
+      'created_at': 5,
+      'needs': 'password',
+    };
+    final part = await answering({
+      'people': [
+        {
+          'person': {
+            'user_id': 'u9',
+            'username': 'ben@slack',
+            'display_name': 'Ben',
+            'messages': 1204,
+          },
+          'waiting': 4,
+          'requests': [request],
+          'next': 'r1',
+        },
+      ],
+      'next': 'r7',
+    }).listClaimRequests(after: 'r0');
+    expect(sent.url.toString(), endsWith('/claim-requests?after=r0'));
+    final person = part.items.single;
+    expect((person.name, person.messages, person.waiting), ('Ben', 1204, 4));
+    expect(part.next, 'r7');
+    expect(person.requests.items.single.memberSince, 3);
+    expect(person.requests.items.single.needs, ClaimRequestNeeds.password);
+    final more = await answering({
+      'requests': [request],
+      'next': null,
+    }).listMembersAskingFor('u9', after: 'r1');
+    expect(sent.url.toString(), endsWith('/claim-requests/people/u9?after=r1'));
+    final all = person.withRequests(person.requests.followedBy(more));
+    expect(all.requests.items, hasLength(2));
+    expect(all.requests.next, isNull);
+    expect(
+      ClaimRequestNeeds.parse('another_administrator'),
+      ClaimRequestNeeds.anotherAdministrator,
+    );
     final held = await answering({
       'held_back': ['Admins'],
-    }).answerClaimRequest('r1', accept: true);
+    }).answerClaimRequest('r1', accept: true, password: 'pw');
     expect(sent.url.path, '/claim-requests/r1/answer');
-    expect(jsonDecode(sent.body), {'accept': true});
+    expect(jsonDecode(sent.body), {'accept': true, 'password': 'pw'});
     expect(held, ['Admins']);
   });
 }

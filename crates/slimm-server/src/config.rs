@@ -291,8 +291,8 @@ pub struct Config {
     pub slack_files_url: Option<String>,
 
     /// The Slack app members link their accounts through (`/me/links/slack/start`,
-    /// docs/slack-import.md), like the Discord one above: all three or no Slack link. The redirect
-    /// URI ends in `/links/slack/callback` on this server's public address.
+    /// docs/decisions/0164-linking-slack.md), like the Discord one above: all three or no Slack
+    /// link. The redirect URI ends in `/links/slack/callback` on this server's public address.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub slack_client_id: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]

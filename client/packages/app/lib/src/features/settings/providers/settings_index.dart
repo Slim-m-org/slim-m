@@ -119,12 +119,6 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
-    'Slack',
-    keywords: ['connections', 'link', 'unlink'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    connectionsPane,
     'Steam',
     keywords: ['connections', 'link', 'unlink', 'game'],
     conditional: true,

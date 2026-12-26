@@ -358,6 +358,7 @@ impl Store {
         // Whoever goes must not come back as a stranger with the next copy of their Discord server.
         let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
         super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
+        super::discord_import::block_slack_link(&mut tx, &discord_key, user_id).await?;
 
         // Before the tombstone takes the username.
         let rewritten = if rewrite_welcome {

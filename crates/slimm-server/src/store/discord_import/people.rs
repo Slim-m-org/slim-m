@@ -7,7 +7,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
-use super::blocks::blocked_among;
+use super::blocks::{blocked_among, recognise_slack_people};
 use super::claims::{claim_person, welcome};
 use super::rules::keep_out_by_waiting_roles;
 use super::{Origin, from_column, to_column};
@@ -52,7 +52,7 @@ fn hidden_name(origin: Origin) -> String {
     format!("{} member", origin.name())
 }
 
-fn shown(name: &str) -> String {
+pub(super) fn shown(name: &str) -> String {
     let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
     if name.is_empty() || crate::hidden_chars::draws_nothing(&name) {
         return "Unnamed".to_owned();
@@ -246,6 +246,11 @@ impl Store {
     ) -> anyhow::Result<Vec<(Snowflake, UserId)>> {
         let shown = self.imported_names_shown().await?;
         let mut tx = self.begin_write().await?;
+        let of_slack = people
+            .iter()
+            .filter(|person| person.origin == Origin::Slack);
+        let of_slack = of_slack.map(|person| (person.workspace, person.snowflake));
+        recognise_slack_people(&mut tx, key, of_slack).await?;
         let ids = people.iter().map(|person| Snowflake(person.snowflake));
         let blocked = blocked_among(&mut tx, key, ids).await?;
         let mut saved = Vec::with_capacity(people.len());

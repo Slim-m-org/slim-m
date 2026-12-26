@@ -44,6 +44,18 @@ class MyClaimRequest {
       };
 }
 
+/// What a yes to the caller's own request takes beyond their rights.
+enum ClaimRequestNeeds {
+  password,
+  anotherAdministrator;
+
+  static ClaimRequestNeeds? parse(String? wire) => switch (wire) {
+        'password' => password,
+        'another_administrator' => anotherAdministrator,
+        _ => null,
+      };
+}
+
 /// A member's request that waits for an administrator.
 class ClaimRequest {
   const ClaimRequest({
@@ -53,10 +65,7 @@ class ClaimRequest {
     required this.memberUsername,
     required this.memberSince,
     this.memberAvatarUpdatedAt,
-    required this.personId,
-    required this.personName,
-    required this.personUsername,
-    required this.messages,
+    this.needs,
     required this.createdAt,
   });
 
@@ -66,17 +75,13 @@ class ClaimRequest {
   final String memberUsername;
   final int memberSince;
   final int? memberAvatarUpdatedAt;
-  final String personId;
-  final String personName;
 
-  /// Ends in `@discord` or `@slack`.
-  final String personUsername;
-  final int messages;
+  /// Set on the caller's own request only.
+  final ClaimRequestNeeds? needs;
   final int createdAt;
 
   factory ClaimRequest.fromJson(Map<String, dynamic> json) {
     final member = json['member'] as Map<String, dynamic>;
-    final person = json['person'] as Map<String, dynamic>;
     return ClaimRequest(
       id: json['id'] as String,
       memberId: member['user_id'] as String,
@@ -84,11 +89,75 @@ class ClaimRequest {
       memberUsername: member['username'] as String,
       memberSince: member['created_at'] as int,
       memberAvatarUpdatedAt: member['avatar_updated_at'] as int?,
-      personId: person['user_id'] as String,
-      personName: person['display_name'] as String,
-      personUsername: person['username'] as String,
-      messages: person['messages'] as int? ?? 0,
+      needs: ClaimRequestNeeds.parse(json['needs'] as String?),
       createdAt: json['created_at'] as int? ?? 0,
+    );
+  }
+}
+
+/// A part of a longer list; [next] asks for the one after it, null at the end.
+class ClaimRequestPart<T> {
+  const ClaimRequestPart(this.items, this.next);
+
+  final List<T> items;
+  final String? next;
+
+  /// This part with the one after it.
+  ClaimRequestPart<T> followedBy(ClaimRequestPart<T> more) =>
+      ClaimRequestPart([...items, ...more.items], more.next);
+}
+
+ClaimRequestPart<ClaimRequest> claimRequestsFromJson(
+  Map<String, dynamic> json,
+) =>
+    ClaimRequestPart([
+      for (final request in json['requests'] as List)
+        ClaimRequest.fromJson(request as Map<String, dynamic>),
+    ], json['next'] as String?);
+
+/// A copied person and the members who say they were them.
+class ClaimedPerson {
+  const ClaimedPerson({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.messages,
+    required this.waiting,
+    required this.requests,
+  });
+
+  final String id;
+
+  /// What they were called there, also while names are hidden here.
+  final String name;
+
+  /// Ends in `@discord` or `@slack`.
+  final String username;
+  final int messages;
+
+  /// All who ask, loaded or not.
+  final int waiting;
+  final ClaimRequestPart<ClaimRequest> requests;
+
+  ClaimedPerson withRequests(ClaimRequestPart<ClaimRequest> requests) =>
+      ClaimedPerson(
+        id: id,
+        name: name,
+        username: username,
+        messages: messages,
+        waiting: waiting,
+        requests: requests,
+      );
+
+  factory ClaimedPerson.fromJson(Map<String, dynamic> json) {
+    final person = json['person'] as Map<String, dynamic>;
+    return ClaimedPerson(
+      id: person['user_id'] as String,
+      name: person['display_name'] as String,
+      username: person['username'] as String,
+      messages: person['messages'] as int? ?? 0,
+      waiting: json['waiting'] as int? ?? 0,
+      requests: claimRequestsFromJson(json),
     );
   }
 }

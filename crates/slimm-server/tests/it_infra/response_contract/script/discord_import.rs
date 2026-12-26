@@ -222,7 +222,13 @@ async fn ask_to_be_somebody(c: &mut Contract, root: &str) {
         c.json("askToClaim", "POST", mine, &token, body).await;
         c.get("getMyClaimRequest", mine, &token).await;
         let waiting = c.get("listClaimRequests", "/claim-requests", root).await;
-        let path = format!("/claim-requests/{}/answer", text(&waiting[0], "id"));
+        let first = &waiting["people"][0]["requests"][0];
+        let more = format!(
+            "/claim-requests/people/{person}?after={}",
+            uuid::Uuid::nil()
+        );
+        c.get("listMembersAskingFor", &more, root).await;
+        let path = format!("/claim-requests/{}/answer", text(first, "id"));
         let body = json!({ "accept": accept });
         c.json("answerClaimRequest", "POST", &path, root, body)
             .await;

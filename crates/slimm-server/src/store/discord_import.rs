@@ -43,10 +43,10 @@ mod structure;
 mod topics;
 mod unshown;
 
-pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
+pub(crate) use blocks::{block_people, block_slack_link, discord_ids_of, person_tag};
 pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
 pub(crate) use claim_codes::{Claimable, NoClaim, NoCode};
-pub(crate) use claim_requests::{NoAnswer, NoRequest, WaitingRequest};
+pub(crate) use claim_requests::{NoAnswer, NoRequest};
 pub(super) use claims::claim_person;
 pub(crate) use claims::{Claim, POWERS, is_still_linked};
 pub(crate) use counts::Uneven;

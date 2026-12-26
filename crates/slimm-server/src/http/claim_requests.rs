@@ -11,7 +11,7 @@ use super::AppState;
 use super::discord_claims::may_issue;
 use super::error::ApiError;
 use super::extract::{
-    AUTHED_READ, AuthedLimited, CLAIM_CODE, Json, WRITE, require_base_permission,
+    AUTHED_READ, AuthedLimited, CLAIM_CODE, Json, Query, WRITE, require_base_permission,
 };
 use super::messages::parse_uuid;
 use super::space_owner::turn_for;
@@ -19,7 +19,7 @@ use crate::admin_alerts::{Notifier, settle_claim_requests};
 use crate::discord::import;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::store::discord_import::{NoAnswer, NoRequest, WaitingRequest};
+use crate::store::discord_import::{NoAnswer, NoClaim, NoRequest};
 
 const BODY_LIMIT: usize = 4 * 1024;
 const NOT_WAITING: ApiError = ApiError::NotFound("that request does not wait any more");
@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/me/claim-request", get(mine).post(ask).delete(close))
         .route("/claim-requests", get(list))
+        .route("/claim-requests/people/{person_id}", get(more))
         .route("/claim-requests/{request_id}/answer", post(answer))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -50,6 +51,9 @@ impl From<NoAnswer> for ApiError {
             NoAnswer::NotWaiting => NOT_WAITING,
             NoAnswer::MemberLeft => Self::Conflict("that member is not here any more"),
             NoAnswer::NotOpen(why) => why.into(),
+            NoAnswer::MayNot(NoClaim::LinkedToAnother) => Self::Conflict(
+                "that member has linked an account that is not that person's, they have to unlink it first",
+            ),
             NoAnswer::MayNot(why) => match why.into() {
                 Self::Internal => Self::Internal,
                 _ => Self::Conflict("that member cannot take an old account, or has another one"),
@@ -127,25 +131,85 @@ struct AskerDto {
 }
 
 #[derive(Serialize)]
-struct AskedForDto {
+struct PersonDto {
     user_id: String,
     username: String,
     display_name: String,
     messages: i64,
 }
 
+/// What the caller has to bring for a yes to their own request.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Needs {
+    /// They are the only administrator.
+    Password,
+    AnotherAdministrator,
+}
+
+async fn needs(state: &AppState, by: UserId, member: UserId) -> Result<Option<Needs>, ApiError> {
+    if by != member {
+        return Ok(None);
+    }
+    Ok(Some(match state.store.count_administrators().await? {
+        0 | 1 => Needs::Password,
+        _ => Needs::AnotherAdministrator,
+    }))
+}
+
 #[derive(Serialize)]
 struct RequestDto {
     id: String,
     member: AskerDto,
-    person: AskedForDto,
     created_at: i64,
+    needs: Option<Needs>,
 }
 
-impl From<WaitingRequest> for RequestDto {
-    fn from(request: WaitingRequest) -> Self {
-        Self {
+/// Who asks for one person, as far as they were loaded.
+#[derive(Serialize)]
+struct RequestsDto {
+    requests: Vec<RequestDto>,
+    next: Option<String>,
+}
+
+#[derive(Serialize)]
+struct AskedForDto {
+    person: PersonDto,
+    /// All who ask for them, shown here or not.
+    waiting: i64,
+    #[serde(flatten)]
+    asking: RequestsDto,
+}
+
+#[derive(Serialize)]
+struct PeopleDto {
+    people: Vec<AskedForDto>,
+    next: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AfterQuery {
+    after: Option<String>,
+}
+
+impl AfterQuery {
+    fn read(&self) -> Result<Option<uuid::Uuid>, ApiError> {
+        self.after.as_deref().map(parse_uuid).transpose()
+    }
+}
+
+async fn asking(
+    state: &AppState,
+    by: UserId,
+    person: UserId,
+    after: Option<uuid::Uuid>,
+) -> Result<RequestsDto, ApiError> {
+    let part = state.store.who_asks_for(person, after).await?;
+    let mut requests = Vec::with_capacity(part.items.len());
+    for request in part.items {
+        requests.push(RequestDto {
             id: request.id.to_string(),
+            needs: needs(state, by, request.member_id).await?,
             member: AskerDto {
                 user_id: request.member_id.to_string(),
                 username: request.member_username,
@@ -153,29 +217,59 @@ impl From<WaitingRequest> for RequestDto {
                 avatar_updated_at: request.member_avatar_updated_at,
                 created_at: request.member_since,
             },
-            person: AskedForDto {
-                user_id: request.person_id.to_string(),
-                username: request.person_username,
-                display_name: request.person_name,
-                messages: request.messages,
-            },
             created_at: request.created_at,
-        }
+        });
     }
+    Ok(RequestsDto {
+        requests,
+        next: part.next.map(|next| next.to_string()),
+    })
 }
 
 async fn list(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
-) -> Result<Json<Vec<RequestDto>>, ApiError> {
+    Query(query): Query<AfterQuery>,
+) -> Result<Json<PeopleDto>, ApiError> {
     require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
-    let waiting = state.store.waiting_claim_requests().await?;
-    Ok(Json(waiting.into_iter().map(Into::into).collect()))
+    let part = state.store.people_asked_for(query.read()?).await?;
+    let mut people = Vec::with_capacity(part.items.len());
+    for person in part.items {
+        people.push(AskedForDto {
+            asking: asking(&state, ctx.user_id, person.person_id, None).await?,
+            waiting: person.waiting,
+            person: PersonDto {
+                user_id: person.person_id.to_string(),
+                username: person.username,
+                display_name: person.display_name,
+                messages: person.messages,
+            },
+        });
+    }
+    Ok(Json(PeopleDto {
+        people,
+        next: part.next.map(|next| next.to_string()),
+    }))
+}
+
+/// The rest of those who ask for one person.
+async fn more(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    Path(person_id): Path<String>,
+    State(state): State<AppState>,
+    Query(query): Query<AfterQuery>,
+) -> Result<Json<RequestsDto>, ApiError> {
+    require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    let person = UserId(parse_uuid(&person_id)?);
+    let part = asking(&state, ctx.user_id, person, query.read()?).await?;
+    Ok(Json(part))
 }
 
 #[derive(Deserialize)]
 struct AnswerBody {
     accept: bool,
+    /// Only for a yes of the only administrator to their own request.
+    password: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -184,7 +278,8 @@ struct AnsweredDto {
     held_back: Vec<String>,
 }
 
-/// Yes needs the rank a claim code needs; no needs only an administrator.
+/// Yes needs the rank a claim code needs, and somebody else than who asked, or the password of
+/// the only administrator there is. No needs only an administrator.
 async fn answer(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     Path(request_id): Path<String>,
@@ -192,7 +287,9 @@ async fn answer(
     Json(body): Json<AnswerBody>,
 ) -> Result<Json<AnsweredDto>, ApiError> {
     let request = parse_uuid(&request_id)?;
-    may_answer(&state, ctx.user_id, request, body.accept).await?;
+    if may_answer(&state, ctx.user_id, request, body.accept).await? == Some(Needs::Password) {
+        super::reauth::require_password(&state, ctx.user_id, body.password.as_deref()).await?;
+    }
     let (judge, turn) = turn_for(&state, &ctx).await?;
     may_answer(&judge, ctx.user_id, request, body.accept).await?;
     let held_back = if body.accept {
@@ -210,17 +307,24 @@ async fn answer(
     Ok(Json(AnsweredDto { held_back }))
 }
 
+/// Answers what else a yes needs, so that the password is asked for outside the turn.
 async fn may_answer(
     state: &AppState,
     by: UserId,
     request: uuid::Uuid,
     is_yes: bool,
-) -> Result<(), ApiError> {
+) -> Result<Option<Needs>, ApiError> {
     require_base_permission(state, by, Permissions::ADMINISTRATOR).await?;
     let parties = state.store.claim_request_parties(request).await?;
-    let (_, person) = parties.ok_or(NOT_WAITING)?;
-    match is_yes {
-        true => may_issue(state, by, person).await,
-        false => Ok(()),
+    let (member, person) = parties.ok_or(NOT_WAITING)?;
+    if !is_yes {
+        return Ok(None);
+    }
+    may_issue(state, by, person).await?;
+    match needs(state, by, member).await? {
+        Some(Needs::AnotherAdministrator) => Err(ApiError::ForbiddenBecause(
+            "you asked for this account yourself, so another administrator has to say yes",
+        )),
+        needs => Ok(needs),
     }
 }

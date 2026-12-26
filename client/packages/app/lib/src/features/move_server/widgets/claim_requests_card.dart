@@ -10,7 +10,9 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../auth/widgets/reauth_sheet.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
@@ -33,36 +35,168 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
   /// What an administrator still has to give after a yes.
   String? _left;
 
-  Future<void> _answer(api.ClaimRequest request, {required bool accept}) async {
+  Future<List<String>> _send(
+    ProviderContainer container,
+    api.ClaimRequest request, {
+    required bool accept,
+    String? password,
+  }) => container
+      .read(claimRequestActionsProvider)
+      .answer(request.id, accept: accept, password: password);
+
+  /// Marks [id] busy while [action] runs, and says what is left after a yes.
+  Future<void> _run(
+    String id,
+    String whatFailed,
+    Future<List<String>> Function() action, {
+    String member = '',
+  }) async {
     if (_busy != null) return;
     setState(() {
-      _busy = request.id;
+      _busy = id;
       _left = null;
     });
-    final container = ProviderScope.containerOf(context, listen: false);
     var held = const <String>[];
     await guard(
-      whatFailed: 'answer ${request.memberName}',
-      action: () async => held = await container
-          .read(claimRequestActionsProvider)
-          .answer(request.id, accept: accept),
+      whatFailed: whatFailed,
+      action: () async => held = await action(),
     );
     if (!mounted) return;
     setState(() {
       _busy = null;
-      if (held.isNotEmpty) {
-        _left = 'Still to give ${request.memberName}: ${held.join(', ')}.';
-      }
+      _tellLeft(member, held);
     });
   }
+
+  void _tellLeft(String member, List<String> held) {
+    if (held.isNotEmpty) _left = 'Still to give $member: ${held.join(', ')}.';
+  }
+
+  Future<void> _no(api.ClaimRequest request) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    return _run(
+      request.id,
+      'answer @${request.memberUsername}',
+      () => _send(container, request, accept: false),
+    );
+  }
+
+  /// A yes cannot be taken back, so it is said again next to what it gives away.
+  Future<void> _yes(api.ClaimedPerson person, api.ClaimRequest request) async {
+    if (_busy != null) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final member = '@${request.memberUsername}';
+    final title = 'Was $member really ${_named(person)}?';
+    final message = _whatAYesGives(person, member);
+    if (request.needs == api.ClaimRequestNeeds.password) {
+      return _yesWithPassword(container, request, title, message);
+    }
+    final sure = await confirmChoice(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: 'Yes, that is them',
+    );
+    if (!sure || !mounted) return;
+    await _run(
+      request.id,
+      'answer $member',
+      () => _send(container, request, accept: true),
+      member: member,
+    );
+  }
+
+  /// The only administrator has nobody else to ask.
+  Future<void> _yesWithPassword(
+    ProviderContainer container,
+    api.ClaimRequest request,
+    String title,
+    String message,
+  ) async {
+    const what = 'answer your own request';
+    var held = const <String>[];
+    await showReauthSheet(
+      context,
+      title: title,
+      description: message,
+      submitLabel: 'Yes, that was me',
+      onSubmit: (password, _) async {
+        try {
+          held = await _send(
+            container,
+            request,
+            accept: true,
+            password: password,
+          );
+          return null;
+        } on api.ApiException catch (e, stack) {
+          api.reportFailure(api.LogTag.ui, what, e, stack);
+          return reauthFailure(e, what);
+        }
+      },
+    );
+    if (mounted) setState(() => _tellLeft('@${request.memberUsername}', held));
+  }
+
+  Future<void> _more(
+    String id,
+    Future<void> Function(WaitingClaimRequests list) load,
+  ) {
+    final list = ref.read(waitingClaimRequestsProvider.notifier);
+    return _run(id, 'load more requests', () async {
+      await load(list);
+      return const [];
+    });
+  }
+
+  Widget _moreButton(
+    String id,
+    String label,
+    Future<void> Function(WaitingClaimRequests list) load,
+  ) => SettingsCardBlock(
+    children: [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: AppButton(
+          label: label,
+          size: AppButtonSize.sm,
+          busy: _busy == id,
+          onPressed: () => unawaited(_more(id, load)),
+        ),
+      ),
+    ],
+  );
+
+  List<Widget> _personRows(api.ClaimedPerson person) => [
+    if (person.waiting > 1)
+      SettingsInfoLine(
+        '${countOf(person.waiting, 'member asks', 'members ask')} for '
+        '${_named(person)}. Only one can be them.',
+      ),
+    for (final request in person.requests.items)
+      _RequestRow(
+        key: ValueKey(request.id),
+        person: person,
+        request: request,
+        busy: _busy == request.id,
+        onNo: () => unawaited(_no(request)),
+        onYes: () => unawaited(_yes(person, request)),
+      ),
+    if (person.requests.next != null)
+      _moreButton(
+        person.id,
+        'More who ask for ${person.name}',
+        (list) => list.loadMoreMembers(person),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final waiting = ref.watch(waitingClaimRequestsProvider);
-    final requests = waiting.valueOrNull ?? const [];
+    final people = waiting.valueOrNull?.items ?? const [];
     final failed = waiting.hasError && !waiting.hasValue;
     final error = actionError;
-    if (requests.isEmpty && !failed && error == null && _left == null) {
+    if (people.isEmpty && !failed && error == null && _left == null) {
       return const SizedBox.shrink();
     }
     return SettingsSectionCard(
@@ -78,20 +212,12 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
               ),
             ],
           ),
-        for (final request in requests)
-          _RequestRow(
-            key: ValueKey(request.id),
-            request: request,
-            rivals: requests
-                .where((other) => other.personId == request.personId)
-                .length,
-            busy: _busy == request.id,
-            onAnswer: (accept) => unawaited(_answer(request, accept: accept)),
-          ),
-        if (requests.isNotEmpty)
+        for (final person in people) ..._personRows(person),
+        if (waiting.valueOrNull?.next != null)
+          _moreButton('people', 'More people', (list) => list.loadMorePeople()),
+        if (people.isNotEmpty)
           const SettingsInfoLine(
-            'A yes makes the messages theirs for good. Ask them something '
-            'only that person knows if you are not sure.',
+            'Not sure? Ask them something only that person knows.',
           ),
         if (_left case final left?) SettingsInfoLine(left),
         if (error != null)
@@ -105,41 +231,57 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
   }
 }
 
+/// Both names from there: several people can share the shown one.
+String _named(api.ClaimedPerson person) =>
+    switch (nameBeforeOrigin(person.username)) {
+      final name? when name != person.name => '${person.name} ($name)',
+      _ => person.name,
+    };
+
+String _whatAYesGives(api.ClaimedPerson person, String member) {
+  final origin = originOfUsername(person.username);
+  final roles = origin == api.ImportOrigin.discord ? ' and roles' : '';
+  return '$member gets ${countOf(person.messages, 'message', 'messages')} from '
+      '${origin.label} and can delete them for good. They also get into the '
+      'private channels ${person.name} was in$roles. This cannot be undone.';
+}
+
 class _RequestRow extends StatelessWidget {
   const _RequestRow({
     super.key,
+    required this.person,
     required this.request,
-    required this.rivals,
     required this.busy,
-    required this.onAnswer,
+    required this.onNo,
+    required this.onYes,
   });
 
+  final api.ClaimedPerson person;
   final api.ClaimRequest request;
-
-  /// How many ask for the same person, this one included.
-  final int rivals;
   final bool busy;
-  final ValueChanged<bool> onAnswer;
+  final VoidCallback onNo;
+  final VoidCallback onYes;
 
   @override
   Widget build(BuildContext context) {
-    final member = request.memberName;
-    final person = request.personName;
-    final origin = originOfUsername(request.personUsername).label;
+    // Anybody can take any display name, so the question goes by the username.
+    final member = '@${request.memberUsername}';
+    final needsAnother =
+        request.needs == api.ClaimRequestNeeds.anotherAdministrator;
     return SettingsDetailRow(
       leading: UserAvatar.known(
         userId: request.memberId,
-        name: member,
+        name: request.memberName,
         avatarUpdatedAt: request.memberAvatarUpdatedAt,
         size: AppAvatarSize.s32,
       ),
-      title: '$member was $person?',
+      title: '$member was ${_named(person)}?',
       detail: [
-        '$person wrote ${countOf(request.messages, 'message', 'messages')} on '
-            '$origin.',
-        '$member (@${request.memberUsername}) is a member since '
+        '${countOf(person.messages, 'message', 'messages')} on '
+            '${originOfUsername(person.username).label}.',
+        'Called ${request.memberName} here, joined '
             '${formatDay(request.memberSince)}.',
-        if (rivals > 1) '$rivals members ask for $person.',
+        if (needsAnother) 'This is you. Another administrator has to say yes.',
       ].join('\n'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -147,19 +289,20 @@ class _RequestRow extends StatelessWidget {
         children: [
           AppButton(
             label: 'No',
-            semanticLabel: 'No, $member was not $person',
+            semanticLabel: 'No, $member was not ${person.name}',
             size: AppButtonSize.sm,
             disabled: busy,
-            onPressed: () => onAnswer(false),
+            onPressed: onNo,
           ),
-          AppButton(
-            label: 'Yes',
-            semanticLabel: 'Yes, $member was $person',
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.sm,
-            busy: busy,
-            onPressed: () => onAnswer(true),
-          ),
+          if (!needsAnother)
+            AppButton(
+              label: 'Yes...',
+              semanticLabel: 'Yes, $member was ${person.name}',
+              variant: AppButtonVariant.primary,
+              size: AppButtonSize.sm,
+              busy: busy,
+              onPressed: onYes,
+            ),
         ],
       ),
       stackTrailingWhenNarrow: true,

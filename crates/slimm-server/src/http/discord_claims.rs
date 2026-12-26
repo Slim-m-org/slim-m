@@ -52,7 +52,7 @@ impl From<NoClaim> for ApiError {
             NoClaim::NotAPerson => Self::ForbiddenBecause("a bot cannot claim an account"),
             NoClaim::Trial => Self::ForbiddenBecause("a trial account cannot claim an old one"),
             NoClaim::LinkedToAnother => {
-                Self::Conflict("the account you have linked is not that person's")
+                Self::Conflict("the account you have linked is not that person's, unlink it first")
             }
             NoClaim::SomebodyAlready => {
                 Self::Conflict("you have claimed another old account already")

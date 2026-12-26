@@ -52,8 +52,11 @@ The app hides it until `capabilities` holds `claim_requests` ([decision 0165](..
 | `GET /me/claim-request` | any member | their one request, waiting or answered |
 | `POST /me/claim-request` | any member | asks for a copied person |
 | `DELETE /me/claim-request` | any member | takes it back, or puts the answer away |
-| `GET /claim-requests` | administrators | what waits, oldest first |
+| `GET /claim-requests` | administrators | the copied people asked for, each with the first members who ask |
+| `GET /claim-requests/people/{id}` | administrators | the rest of the members who ask for one person |
 | `POST /claim-requests/{id}/answer` | administrators | yes or no |
+
+`needs` on a request says what a yes takes when it is the administrator's own: their password, or another administrator.
 
 ## Claim codes
 

@@ -69,8 +69,9 @@ class ImportedMemberSection extends ConsumerWidget {
           ),
           child: Text(
             _about(
+              // Until the server said what it offers, no way is named.
               ref.watch(serverInfoProvider).valueOrNull == null
-                  ? ClaimWay.link
+                  ? ClaimWay.ask
                   : ref.watch(claimWayProvider(originOf(profile))),
             ),
             style: AppText.caption.copyWith(color: tokens.textSecondary),

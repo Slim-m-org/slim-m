@@ -3,6 +3,7 @@
 /// under Connections, and an administrator answers under Account recovery.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -39,7 +40,7 @@ const _cat = api.UserProfile(
   isImported: true,
 );
 
-Map<String, Object?> _asks(String id, String member) => {
+Map<String, Object?> _asks(String id, String member, {String? needs}) => {
   'id': id,
   'member': {
     'user_id': 'm-$id',
@@ -48,19 +49,35 @@ Map<String, Object?> _asks(String id, String member) => {
     'avatar_updated_at': null,
     'created_at': DateTime(2026, 12, 3).millisecondsSinceEpoch,
   },
+  'needs': needs,
+  'created_at': 5,
+};
+
+/// The administrators' list with [requests], all for Ben of Slack.
+Map<String, Object?> _forBen(
+  List<Map<String, Object?>> requests, {
+  int? waiting,
+  String? next,
+}) => {
   'person': {
     'user_id': _ben.id,
-    'username': _ben.username,
+    'username': 'ben.okoro@slack',
     'display_name': 'Ben',
     'messages': 1204,
   },
-  'created_at': 5,
+  'waiting': waiting ?? requests.length,
+  'requests': requests,
+  'next': next,
 };
 
 class _Server {
   /// The caller's own request.
   Map<String, Object?>? mine;
-  List<Map<String, Object?>> waiting = [];
+  List<Map<String, Object?>> people = [];
+
+  /// What each later part of a list answers with, by its path and query.
+  Map<String, Object> parts = {};
+  String? next;
   List<String> heldBack = const [];
   int askStatus = 200;
   final writes = <String>[];
@@ -71,6 +88,7 @@ class _Server {
     int permissions = 0,
     bool links = false,
     bool requests = true,
+    bool answered = true,
   }) async {
     tester.view.physicalSize = const Size(420, 1200);
     tester.view.devicePixelRatio = 1;
@@ -80,17 +98,19 @@ class _Server {
         overrides: [
           myPermissionsProvider.overrideWithValue(permissions),
           serverInfoProvider.overrideWith(
-            (ref) async => api.Version(
-              name: 'slim-m',
-              version: '1',
-              protocol: 1,
-              discordLinkEnabled: false,
-              slackLinkEnabled: links,
-              capabilities: [
-                api.discordClaimCodes,
-                if (requests) api.claimRequests,
-              ],
-            ),
+            (ref) async => !answered
+                ? await Completer<api.Version>().future
+                : api.Version(
+                    name: 'slim-m',
+                    version: '1',
+                    protocol: 1,
+                    discordLinkEnabled: false,
+                    slackLinkEnabled: links,
+                    capabilities: [
+                      api.discordClaimCodes,
+                      if (requests) api.claimRequests,
+                    ],
+                  ),
           ),
           apiProvider.overrideWith((ref) {
             final client = testApi((request) async {
@@ -118,10 +138,18 @@ class _Server {
                   return jsonHttpResponse({}, 204);
                 case ('GET', '/me/claim-request'):
                   return jsonHttpResponse({'request': mine});
+                case ('GET', _) when request.url.query.startsWith('after='):
+                  return jsonHttpResponse(parts['$path?${request.url.query}']!);
                 case ('GET', '/claim-requests'):
-                  return jsonHttpResponse(waiting);
+                  return jsonHttpResponse({'people': people, 'next': next});
                 case ('POST', _) when path.startsWith('/claim-requests/'):
-                  waiting = [];
+                  final body = jsonDecode(request.body) as Map;
+                  if (body['password'] == 'wrong') {
+                    return jsonHttpResponse({
+                      'error': 'that password is not correct',
+                    }, 403);
+                  }
+                  people = [];
                   return jsonHttpResponse({'held_back': heldBack});
               }
               return jsonHttpResponse(const <Object>[]);
@@ -149,6 +177,10 @@ Widget Function(BuildContext context) _cardOf(api.UserProfile profile) =>
       host: context,
       onDone: () {},
     );
+
+final _passwordField = find.byWidgetPredicate(
+  (w) => w is EditableText && w.obscureText,
+);
 
 /// That [first] stands above [second].
 void _isAbove(WidgetTester tester, Finder first, Finder second) =>
@@ -187,6 +219,21 @@ void main() {
     _isAbove(tester, find.text('Slack'), above);
     _isAbove(tester, above, find.text('This was me'));
     _isAbove(tester, find.text('This was me'), find.text('I have a code'));
+  });
+
+  testWidgets('signing in with Slack is named only where it is offered', (
+    tester,
+  ) async {
+    for (final answered in [true, false]) {
+      await tester.pumpWidget(const SizedBox());
+      await _Server().show(tester, _cardOf(_ben), answered: answered);
+      expect(find.textContaining('Link'), findsNothing);
+      expect(find.textContaining('can become yours'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await _Server().show(tester, (_) => const ConnectionsSection());
+    expect(find.text('Slack'), findsNothing);
+    expect(find.textContaining('Linking Slack'), findsNothing);
   });
 
   testWidgets('one request at a time, also on the card of somebody else', (
@@ -243,44 +290,162 @@ void main() {
     expect(find.textContaining('claim code'), findsOneWidget);
   });
 
-  testWidgets('an administrator sees who asks for whom and says yes', (
-    tester,
-  ) async {
+  testWidgets('a yes says who gets what before it counts', (tester) async {
     final server = _Server()
-      ..waiting = [_asks('r1', 'Benjamin'), _asks('r2', 'Mallory')]
+      ..people = [
+        _forBen([_asks('r1', 'Benjamin'), _asks('r2', 'Mallory')]),
+      ]
       ..heldBack = ['Admins'];
     await server.show(
       tester,
       (_) => const AccountRecoveryPane(),
       permissions: Perm.all,
     );
-    expect(find.text('Benjamin was Ben?'), findsOneWidget);
+    expect(find.text('@benjamin was Ben (ben.okoro)?'), findsOneWidget);
     expect(find.textContaining('1,204 messages on Slack'), findsNWidgets(2));
     expect(
-      find.textContaining('(@benjamin) is a member since 2026-12-03'),
+      find.textContaining('Called Benjamin here, joined 2026-12-03'),
       findsOneWidget,
     );
-    expect(find.textContaining('2 members ask for Ben'), findsNWidgets(2));
-    await tester.tap(find.bySemanticsLabel('Yes, Benjamin was Ben'));
+    expect(find.textContaining('2 members ask for Ben'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Yes, @benjamin was Ben'));
+    await settle(tester);
+    expect(server.writes, isEmpty);
+    expect(find.text('Was @benjamin really Ben (ben.okoro)?'), findsOneWidget);
+    expect(
+      find.text(
+        '@benjamin gets 1,204 messages from Slack and can delete them for '
+        'good. They also get into the private channels Ben was in. This '
+        'cannot be undone.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(server.writes, isEmpty);
+
+    await tester.tap(find.bySemanticsLabel('Yes, @benjamin was Ben'));
+    await settle(tester);
+    await tester.tap(find.text('Yes, that is them'));
     await settle(tester);
     expect(server.writes, ['POST /claim-requests/r1/answer {"accept":true}']);
-    expect(find.text('Benjamin was Ben?'), findsNothing);
-    expect(find.text('Still to give Benjamin: Admins.'), findsOneWidget);
+    expect(find.text('@benjamin was Ben (ben.okoro)?'), findsNothing);
+    expect(find.text('Still to give @benjamin: Admins.'), findsOneWidget);
   });
 
   testWidgets('a no is one tap, and nothing waiting shows no card', (
     tester,
   ) async {
-    final server = _Server()..waiting = [_asks('r1', 'Mallory')];
+    final server = _Server()
+      ..people = [
+        _forBen([_asks('r1', 'Mallory')]),
+      ];
     await server.show(
       tester,
       (_) => const ClaimRequestsCard(),
       permissions: Perm.all,
     );
     expect(find.textContaining('members ask for Ben'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('No, Mallory was not Ben'));
+    await tester.tap(find.bySemanticsLabel('No, @mallory was not Ben'));
     await settle(tester);
     expect(server.writes, ['POST /claim-requests/r1/answer {"accept":false}']);
+    expect(find.text('Old messages'), findsNothing);
+  });
+
+  testWidgets('a long list says how many ask and loads the rest', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..people = [
+        _forBen([_asks('r1', 'Ann')], waiting: 2, next: 'r1'),
+      ]
+      ..next = 'p1'
+      ..parts = {
+        '/claim-requests/people/u9?after=r1': {
+          'requests': [_asks('r2', 'Bo')],
+          'next': null,
+        },
+        '/claim-requests?after=p1': {
+          'people': [
+            {
+              'person': {
+                'user_id': _cat.id,
+                'username': _cat.username,
+                'display_name': 'Cat',
+                'messages': 1,
+              },
+              'waiting': 1,
+              'requests': [_asks('r3', 'Cy')],
+              'next': null,
+            },
+          ],
+          'next': null,
+        },
+      };
+    await server.show(
+      tester,
+      (_) => const ClaimRequestsCard(),
+      permissions: Perm.all,
+    );
+    expect(find.textContaining('2 members ask for Ben'), findsOneWidget);
+    await tester.tap(find.text('More who ask for Ben'));
+    await settle(tester);
+    expect(find.text('@bo was Ben (ben.okoro)?'), findsOneWidget);
+    expect(find.text('More who ask for Ben'), findsNothing);
+    await tester.tap(find.text('More people'));
+    await settle(tester);
+    expect(find.text('@ann was Ben (ben.okoro)?'), findsOneWidget);
+    expect(find.text('@cy was Cat (cat)?'), findsOneWidget);
+    expect(find.text('More people'), findsNothing);
+  });
+
+  testWidgets('an own request is for another administrator', (tester) async {
+    final server = _Server()
+      ..people = [
+        _forBen([_asks('r1', 'Ann', needs: 'another_administrator')]),
+      ];
+    await server.show(
+      tester,
+      (_) => const ClaimRequestsCard(),
+      permissions: Perm.all,
+    );
+    expect(
+      find.textContaining('Another administrator has to say yes.'),
+      findsOneWidget,
+    );
+    expect(find.text('Yes...'), findsNothing);
+    expect(find.text('No'), findsOneWidget);
+  });
+
+  testWidgets('the only administrator confirms an own request by password', (
+    tester,
+  ) async {
+    final server = _Server()
+      ..people = [
+        _forBen([_asks('r1', 'Ann', needs: 'password')]),
+      ];
+    await server.show(
+      tester,
+      (_) => const ClaimRequestsCard(),
+      permissions: Perm.all,
+    );
+    await tester.tap(find.bySemanticsLabel('Yes, @ann was Ben'));
+    await settle(tester);
+    expect(find.textContaining('can delete them for good'), findsOneWidget);
+    await tester.enterText(_passwordField, 'wrong');
+    await tester.pump();
+    await tester.tap(find.text('Yes, that was me'));
+    await settle(tester);
+    expect(find.text('That password is not correct.'), findsOneWidget);
+    await tester.enterText(_passwordField, 'right');
+    await tester.pump();
+    await tester.tap(find.text('Yes, that was me'));
+    await settle(tester);
+    expect(
+      server.writes.last,
+      'POST /claim-requests/r1/answer {"accept":true,"password":"right"}',
+    );
     expect(find.text('Old messages'), findsNothing);
   });
 

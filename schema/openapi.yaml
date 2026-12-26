@@ -17931,18 +17931,52 @@ paths:
     get:
       operationId: listClaimRequests
       tags: [imports]
-      summary: Requests for old accounts that wait for an administrator, oldest first.
+      summary: Copied people whom members ask for, those who wait longest first.
       description: >
-        Requires ADMINISTRATOR. At most 100. Several can be for the same person.
+        Requires ADMINISTRATOR. At most 20 people, each with the first three members who
+        ask for them. `listMembersAskingFor` has the rest of the members. People go by
+        the name they had where they were copied from, also while names are hidden.
+      parameters:
+        - $ref: "#/components/parameters/AfterClaimRequest"
       responses:
         "200":
           description: What waits.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ClaimRequest"
+                $ref: "#/components/schemas/ClaimRequestPeople"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/people/{person_id}:
+    get:
+      operationId: listMembersAskingFor
+      tags: [imports]
+      summary: The members who ask for one copied person, oldest first.
+      description: Requires ADMINISTRATOR. At most 50 after `after`, and three without it.
+      parameters:
+        - name: person_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/AfterClaimRequest"
+      responses:
+        "200":
+          description: Who asks. Empty for somebody nobody asks for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimRequestMembers"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -17961,6 +17995,8 @@ paths:
         that moment, and ends every other request for the same person. Written to the
         moderation audit log as `claim_request_accept` and `discord_claim`, or as
         `claim_request_decline`. 404 when the request does not wait any more.
+        Nobody says yes to their own request where there is another administrator; the
+        only one does it with their password.
       parameters:
         - name: request_id
           in: path
@@ -18307,6 +18343,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AfterClaimRequest:
+      name: after
+      in: query
+      required: false
+      description: The `next` of the part before.
+      schema:
+        type: string
+        format: uuid
     AppCommandId:
       name: commandId
       in: path
@@ -27265,7 +27309,7 @@ components:
 
     ClaimRequest:
       type: object
-      required: [id, member, person, created_at]
+      required: [id, member, created_at, needs]
       properties:
         id:
           type: string
@@ -27288,24 +27332,70 @@ components:
               type: integer
               format: int64
               description: When they made their account.
-        person:
-          type: object
-          required: [user_id, username, display_name, messages]
-          properties:
-            user_id:
-              type: string
-              format: uuid
-            username:
-              type: string
-              description: Ends in `@discord` or `@slack`.
-            display_name:
-              type: string
-            messages:
-              type: integer
-              format: int64
         created_at:
           type: integer
           format: int64
+        needs:
+          type: [string, "null"]
+          enum: [password, another_administrator, null]
+          description: >
+            What a yes takes beyond the caller's rights, set on their own request only:
+            their password when they are the only administrator, or somebody else.
+
+    ClaimRequestMembers:
+      type: object
+      required: [requests, next]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClaimRequest"
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` of the next part, null at the end.
+
+    ClaimRequestPeople:
+      type: object
+      required: [people, next]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            required: [person, waiting, requests, next]
+            properties:
+              person:
+                type: object
+                required: [user_id, username, display_name, messages]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                    description: Ends in `@discord` or `@slack`.
+                  display_name:
+                    type: string
+                  messages:
+                    type: integer
+                    format: int64
+              waiting:
+                type: integer
+                format: int64
+                description: How many members ask for this person.
+              requests:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimRequest"
+              next:
+                type: [string, "null"]
+                format: uuid
+                description: The `after` for more members, null when all are here.
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` for more people, null at the end.
 
     AnswerClaimRequest:
       type: object
@@ -27313,6 +27403,9 @@ components:
       properties:
         accept:
           type: boolean
+        password:
+          type: string
+          description: Only where `needs` of the request says so.
 
     AnsweredClaimRequest:
       type: object
