@@ -14,7 +14,7 @@ So the back button, a sent link and a browser without scripts all keep the choic
 | `scripts/lib/start_words.py` | The markup and the texts |
 | `deploy/start/plans.js`, `plans.css` | The plan step, copied into the site only while hosting is on |
 | `scripts/lib/start_slack.py`, `deploy/start/slack-guide.html` | The guide at `/move/slack/` and the lines on other pages that point to it |
-| `scripts/lib/compare_table.py` | The table on `/move/` of what comes over, with where each cell was read; it is written into `move/index.html` |
+| `scripts/lib/compare_table.py` | The short table on `/move/` of what comes over, its list of what partly means, and where each cell was read |
 | `deploy/site/start/` | The pages, written by `scripts/build-start-pages.py`, never by hand |
 | `deploy/site/home/start.js` | Reads a pasted invite; nothing that is typed leaves the browser |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |

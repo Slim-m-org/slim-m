@@ -129,15 +129,21 @@ class StartPages(unittest.TestCase):
         self.assertIn(f"{SIGNUP}?from=slack&people=10", links(hosted["/start/slack/plan/"]))
         self.assertNotRegex(hosted["/start/slack/server/"], r"(?i)\bbot\b")
 
-    def test_the_table_of_what_comes_over_has_a_column_per_place_on_offer(self) -> None:
+    def test_the_table_of_what_comes_over_is_short_and_has_a_column_per_place_on_offer(self) -> None:
         for state, places in ((OFF, ["Discord"]), (SLACK, ["Discord", "Slack"])):
             page = start_slack.files(state, SITE)["move/index.html"]
-            table = page[page.index('<div class="table compare">'):page.index("</table>", page.index('<div class="table compare">'))]
-            self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', table), ["What", *places])
-            rows = re.findall(r'<tr><th scope="row">.*</tr>', table)
-            self.assertGreater(len(rows), 15)
-            for row in rows:
-                self.assertEqual(len(re.findall(r'<td class="\w+">.*?<span class="sr">[^<]+</span></td>', row)), len(places), row)
+            section = page[page.index('<section id="compare"'):page.index("<!--/compare-->")]
+            tables = re.findall(r"<table .*?</table>", section, re.S)
+            self.assertEqual(len(tables), 2)
+            for table in tables:
+                self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', table), ["What", *places])
+                rows = re.findall(r'<tr><th scope="row">.*</tr>', table)
+                self.assertEqual(len(rows), 7)
+                for row in rows:
+                    self.assertEqual(len(re.findall(r'<td class="\w+">.*?<span class="sr">[^<]+</span></td>', row)), len(places), row)
+            means = re.findall(r"<li>[^<]+</li>", section[section.index("<details>"):])
+            self.assertTrue(0 < len(means) <= 12)
+            self.assertNotIn("<details open", section)
 
     def test_the_slack_guide_stands_on_its_own(self) -> None:
         written = start_slack.files(SLACK, SITE)
