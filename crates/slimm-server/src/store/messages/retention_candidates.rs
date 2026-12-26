@@ -15,7 +15,8 @@
 //!
 //! `CROSS JOIN` is load-bearing in all three: it pins which table is the
 //! outer loop, which a database without `ANALYZE` statistics would otherwise
-//! be free to flip into a walk of every message.
+//! be free to flip into a walk of every message. `INDEXED BY` is as well: statistics from
+//! when a Space had two channels had every one of 100,000 threads looked up by a scan.
 
 use sqlx::SqliteConnection;
 
@@ -52,7 +53,7 @@ async fn in_gone_channels(
         r#"SELECT m.id AS "id!: MessageId", m.created_at AS "created_at!: i64"
            FROM channels c
            LEFT JOIN messages pm ON pm.id = c.parent_message_id
-           LEFT JOIN channels p ON p.id = pm.channel_id
+           LEFT JOIN channels p INDEXED BY sqlite_autoindex_channels_1 ON p.id = pm.channel_id
            CROSS JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
            WHERE (c.deleted_at IS NOT NULL OR p.deleted_at IS NOT NULL)
              AND NOT (c.parent_message_id IS NULL

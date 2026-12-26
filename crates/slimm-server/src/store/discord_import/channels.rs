@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Where the walk through each channel and thread stands.
 
+use futures_util::TryStreamExt;
 use sqlx::{Row, SqliteConnection};
 
 use super::blocks::LeftOut;
@@ -156,11 +157,12 @@ impl Store {
         let sql = format!(
             "SELECT {COLUMNS} FROM discord_channels WHERE guild_id = ? ORDER BY expected DESC, snowflake"
         );
-        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(guild)
-            .fetch_all(&self.pool)
-            .await?;
-        rows.iter().map(channel_of).collect()
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(guild);
+        // Row by row: a hundred thousand threads as raw rows take far more than what is kept.
+        let rows = rows.fetch(&self.pool).map_err(anyhow::Error::from);
+        rows.and_then(async |row| channel_of(&row))
+            .try_collect()
+            .await
     }
 
     /// A channel with its threads, the channel first.

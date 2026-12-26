@@ -47,7 +47,7 @@ Notices, unread marks and push stay quiet, as with a copy from Discord. Search f
 | direct and group messages, even in a full export | the people in them never agreed to hand them to the owner of a Space; the screen says so and the report counts them |
 | lines by Slack itself, such as who joined | they say nothing about the conversation; counted |
 | deleted messages and earlier versions, where a workspace keeps them | whoever deleted them wanted them gone; counted |
-| files whose link is missing or dead | Slack has no more to give; the message names the file and the report lists it |
+| files whose link is missing or dead | Slack has no more to give; each dead link is tried once, the message names the file and the report lists it |
 | pictures of custom emoji | not in the export; add them here under the same name first, and reactions use them |
 | user groups | not in the export; a mention stays as text |
 | canvases, lists, workflows, apps, reminders | no counterpart here |

@@ -33,6 +33,9 @@ pub(super) const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const SHUT_OUT: &str =
     "Discord refuses to hand out more files for now; go on later, nothing is lost";
 
+/// Slack's answer to a link that ran out and to one that was withdrawn is the same.
+const RAN_OUT: &str = "its link in the export does not work any more";
+
 /// A fetched file, on disk under a name of its own.
 struct Fetched {
     id: i64,
@@ -273,9 +276,18 @@ async fn one(job: &Job, file: &OpenFile) -> Result<Outcome, Stop> {
         Err(Failure::Refused(wait)) => return Ok(Outcome::Refused(wait)),
         Err(Failure::Never(why)) => (Some(why), Outcome::Failed),
         Err(Failure::Slow(why)) => (is_last.then_some(why), Outcome::Slow),
-        Err(Failure::Again(why)) => (is_last.then_some(why), Outcome::Failed),
+        Err(Failure::Again(why)) if job.source.is_live() => {
+            (is_last.then_some(why), Outcome::Failed)
+        }
+        // An export says the same every time, unless this address is from an earlier one.
+        Err(Failure::Again(why)) => {
+            let is_other = !is_last && renew(job, file).await?;
+            let is_shut = why == ReadError::Forbidden.to_string();
+            let why = if is_shut { RAN_OUT.to_owned() } else { why };
+            ((!is_other).then_some(why), Outcome::Failed)
+        }
     };
-    if problem.is_none() {
+    if problem.is_none() && job.source.is_live() {
         renew(job, file).await?;
     }
     store.fail_discord_file(file.id, problem.as_deref()).await?;
@@ -339,20 +351,20 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
     })
 }
 
-/// Reads the message again for addresses that have not run out.
-async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
+/// Reads the message again for addresses that have not run out. Whether there is another one.
+async fn renew(job: &Job, file: &OpenFile) -> Result<bool, Stop> {
     let Some(id) = Snowflake::imported_from(file.message_id.0, Kind::Message, &job.key) else {
-        return Ok(());
+        return Ok(false);
     };
     let value = match job.source.message(file.channel.0, id.0).await {
         Ok(value) => value,
         Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
-        Err(_) => return Ok(()),
+        Err(_) => return Ok(false),
     };
     // Its files would be missing as well, and pass for gone.
     super::words::are_missing(job, std::slice::from_ref(&value)).await?;
     let Some(message) = Message::read(&value) else {
-        return Ok(());
+        return Ok(false);
     };
     let uploads = message
         .files
@@ -367,11 +379,14 @@ async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
         .filter_map(|url| super::map::uploaded(url.as_str()?))
         .map(|file| (file.snowflake, file.address));
     let fresh: Vec<_> = uploads.chain(pictures).collect();
+    if fresh.iter().any(|(_, address)| *address == file.address) {
+        return Ok(false);
+    }
     job.state
         .store
         .renew_discord_files(file.message_id, &fresh)
         .await?;
-    Ok(())
+    Ok(true)
 }
 
 /// The stop for a server whose storage limit is reached: the copy waits and can be started again.

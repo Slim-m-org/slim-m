@@ -178,7 +178,7 @@ impl SlackSource {
         found.pop().ok_or(ReadError::NotFound)
     }
 
-    /// A file, and not the page Slack shows instead to whoever has no key for it.
+    /// A file. To a key that ran out Slack shows the page for signing in instead.
     async fn stored(&self, address: &str) -> Result<FileStream, ReadError> {
         let stream = self.files.open(address).await?;
         let path = address
@@ -191,7 +191,7 @@ impl SlackSource {
             .as_deref()
             .is_some_and(|kind| kind.starts_with("text/html"));
         match is_page && !path.ends_with(".html") && !path.ends_with(".htm") {
-            true => Err(ReadError::NotFound),
+            true => Err(ReadError::Forbidden),
             false => Ok(stream),
         }
     }

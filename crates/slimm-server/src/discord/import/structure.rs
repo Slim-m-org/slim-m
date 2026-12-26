@@ -64,14 +64,10 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     roles(job, &guild).await?;
     // From before the list: whatever is said later is not history any more.
     let seen_at = now_ms();
-    let mut channels = job.patiently(|| job.source.channels()).await?;
-    let read: Vec<Channel> = channels.iter().filter_map(Channel::read).collect();
-    let (threads, raw_threads) = threads(job, &read).await?;
-    channels.extend(raw_threads);
-    let raws: HashMap<Snowflake, String> = channels
-        .iter()
-        .filter_map(|value| Some((slimm_discord::inbound::id(&value["id"])?, value.to_string())))
-        .collect();
+    let mut raws = HashMap::new();
+    let channels = job.patiently(|| job.source.channels()).await?;
+    let read = taken_apart(channels, &mut raws);
+    let threads = threads(job, &read, &mut raws).await?;
     let listing = Listing {
         newest: read
             .iter()
@@ -123,8 +119,7 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
         .into_iter()
         .map(|row| {
             let raw = raws
-                .get(&row.snowflake)
-                .cloned()
+                .remove(&row.snowflake)
                 .unwrap_or_else(|| "{}".to_owned());
             let readers = readers.get(&row.snowflake).cloned().unwrap_or_default();
             ListedChannel { row, raw, readers }
@@ -133,6 +128,7 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     store
         .save_discord_channels((job.guild_column(), seen_at), &known)
         .await?;
+    drop((known, raws));
     closed::look(job, &laying, &guild, &read).await?;
     store.note_discord_import(job.id, &rows.notes).await?;
     job.state.hub.publish(Event::CategoryChanged);
@@ -302,9 +298,26 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What is needed of each, and how it came as text. A hundred thousand parsed ones take
+/// hundreds of megabytes, so each goes as soon as it is read.
+fn taken_apart(list: Vec<Value>, raws: &mut HashMap<Snowflake, String>) -> Vec<Channel> {
+    let mut read = Vec::with_capacity(list.len());
+    for value in list {
+        read.extend(Channel::read(&value));
+        let id = slimm_discord::inbound::id(&value["id"]);
+        raws.extend(id.map(|id| (id, value.to_string())));
+    }
+    read
+}
+
 /// Every thread there is: the running ones in one list, the archived ones per channel.
-async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<Value>), Stop> {
-    let mut raw = job.patiently(|| job.source.active_threads()).await?;
+async fn threads(
+    job: &Job,
+    channels: &[Channel],
+    raws: &mut HashMap<Snowflake, String>,
+) -> Result<Vec<Channel>, Stop> {
+    let active = job.patiently(|| job.source.active_threads()).await?;
+    let mut found = taken_apart(active, raws);
     let holders = channels
         .iter()
         .filter(|c| matches!(c.kind, 0 | 5 | 15 | 16) && chosen(job, c.id));
@@ -327,7 +340,7 @@ async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<V
                             .last()
                             .and_then(Channel::read)
                             .and_then(|t| t.archived_at);
-                        raw.extend(page.threads);
+                        found.extend(taken_apart(page.threads, raws));
                         if !page.has_more || last.is_none() || last == before {
                             break;
                         }
@@ -351,12 +364,8 @@ async fn threads(job: &Job, channels: &[Channel]) -> Result<(Vec<Channel>, Vec<V
         }
     }
     let mut seen = HashSet::new();
-    let read: Vec<Channel> = raw
-        .iter()
-        .filter_map(Channel::read)
-        .filter(|t| seen.insert(t.id))
-        .collect();
-    Ok((read, raw))
+    found.retain(|thread| seen.insert(thread.id));
+    Ok(found)
 }
 
 #[cfg(test)]
