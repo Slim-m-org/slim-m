@@ -51,7 +51,7 @@ fn a_message_brings_everything_beside_its_words() {
     );
     assert_eq!(
         body["attachments"][0]["url"],
-        "https://files.slack.com/a.png?t=xoxe-1"
+        "https://files.slack.com/a.png"
     );
 }
 
@@ -121,4 +121,21 @@ fn lines_nobody_said_are_told_apart() {
         one(json!({ "subtype": "assistant_app_thread", "user": "U9", "ts": ts, "text": "" }));
     assert_eq!(new_kind.body["content"], "_a message without words_");
     assert_eq!(new_kind.body["author"]["global_name"], "Somebody at Slack");
+}
+
+#[test]
+fn the_key_to_the_files_stands_in_no_message() {
+    let whole = "https://files.slack.com/a.png?t=xoxe-1";
+    let value = json!({ "user": "U1", "ts": "1500000000.0001",
+        "text": format!("<{whole}> <{whole}|here> <https://a.example/?t=1>"),
+        "files": [{ "id": "F1", "name": "a.png", "url_private": whole },
+                  { "id": "F2", "is_external": true, "title": "Plan", "url_private": whole }],
+        "attachments": [{ "title": "Shot", "title_link": whole, "image_url": whole }] });
+    let (said, beside) = read(&value, "C1", &names()).unwrap();
+    let text = Value::Object(said[0].body.clone()).to_string();
+    assert!(!text.contains("xoxe"), "{text}");
+    assert!(text.contains("https://a.example/?t=1"), "{text}");
+    let address = "https://files.slack.com/a.png".to_owned();
+    let whole = whole.to_owned();
+    assert_eq!(beside.links, [Link { address, whole }]);
 }

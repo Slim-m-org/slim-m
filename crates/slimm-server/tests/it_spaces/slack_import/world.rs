@@ -187,6 +187,21 @@ impl Desk {
         sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
     }
 
+    /// Whether the database or its log holds `text` anywhere, deleted rows as well.
+    pub async fn database_holds(&self, text: &str) -> bool {
+        let path: String =
+            sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        ["", "-wal"].iter().any(|end| {
+            let bytes = std::fs::read(format!("{path}{end}")).unwrap_or_default();
+            bytes
+                .windows(text.len())
+                .any(|part| part == text.as_bytes())
+        })
+    }
+
     pub fn left_files(&self) -> Vec<String> {
         let files = std::fs::read_dir(self.media.join("imports")).unwrap();
         let mut names: Vec<_> = files

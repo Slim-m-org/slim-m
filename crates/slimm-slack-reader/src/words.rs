@@ -58,8 +58,17 @@ pub fn plain(text: &str, at_start: bool) -> String {
     out
 }
 
+/// `url` without the key to the files of a workspace, which nobody who reads it may have.
+pub fn without_key(url: &str) -> &str {
+    match url.split_once('?') {
+        Some((bare, query)) if query.contains("t=xox") => bare,
+        _ => url,
+    }
+}
+
 /// A link with its words, or only the address where they are the same.
 pub fn link(url: &str, label: &str) -> String {
+    let (url, label) = (without_key(url), without_key(label));
     let label = label.trim();
     let bare = url.strip_prefix("mailto:").unwrap_or(url);
     let is_web = url.starts_with("https://") || url.starts_with("http://");

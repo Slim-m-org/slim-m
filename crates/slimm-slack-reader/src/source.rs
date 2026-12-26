@@ -180,7 +180,8 @@ impl SlackSource {
 
     /// A file. To a key that ran out Slack shows the page for signing in instead.
     async fn stored(&self, address: &str) -> Result<FileStream, ReadError> {
-        let stream = self.files.open(address).await?;
+        let whole = index::whole_link(&self.pool, address).await.map_err(here)?;
+        let stream = self.files.open(&whole).await?;
         let path = address
             .split(['?', '#'])
             .next()

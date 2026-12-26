@@ -10,7 +10,7 @@ use slimm_discord::ids::Snowflake;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{QueryBuilder, Row, SqliteConnection, SqlitePool};
 
-use crate::message::Said;
+use crate::message::{Link, Said};
 use crate::numbers::{self, STEP};
 use crate::zip::Entry;
 
@@ -24,7 +24,8 @@ CREATE TABLE threads (number INTEGER PRIMARY KEY, head INTEGER NOT NULL, ts TEXT
     owner TEXT, first INTEGER, UNIQUE (head, ts)) STRICT;
 CREATE TABLE messages (number INTEGER PRIMARY KEY, place INTEGER NOT NULL, head INTEGER NOT NULL, body TEXT NOT NULL) STRICT;
 CREATE TABLE pins (place INTEGER NOT NULL, number INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (place, number)) STRICT, WITHOUT ROWID;
-CREATE TABLE places (place INTEGER PRIMARY KEY, count INTEGER NOT NULL, newest INTEGER NOT NULL) STRICT;";
+CREATE TABLE places (place INTEGER PRIMARY KEY, count INTEGER NOT NULL, newest INTEGER NOT NULL) STRICT;
+CREATE TABLE links (address TEXT PRIMARY KEY, whole TEXT NOT NULL) STRICT, WITHOUT ROWID;";
 const AFTERWARDS: &str = "
 CREATE INDEX messages_place ON messages (place, number);
 CREATE INDEX messages_head ON messages (head, number);
@@ -169,8 +170,15 @@ impl<'a> Writer<'a> {
         }
     }
 
-    pub async fn add(&mut self, messages: Vec<Said>) -> sqlx::Result<()> {
+    pub async fn add(&mut self, messages: Vec<Said>, links: &[Link]) -> sqlx::Result<()> {
         let mut tx = self.pool.begin().await?;
+        for Link { address, whole } in links {
+            sqlx::query("INSERT OR REPLACE INTO links (address, whole) VALUES (?, ?)")
+                .bind(address)
+                .bind(whole)
+                .execute(&mut *tx)
+                .await?;
+        }
         for some in messages.chunks(ROWS) {
             self.some(&mut tx, some).await?;
         }
@@ -355,6 +363,13 @@ impl<'a> Writer<'a> {
         }
         tx.commit().await
     }
+}
+
+/// The whole of an address that a message shows without its key; as it is when it had none.
+pub async fn whole_link(pool: &SqlitePool, address: &str) -> sqlx::Result<String> {
+    let known = sqlx::query_scalar("SELECT whole FROM links WHERE address = ?");
+    let known: Option<String> = known.bind(address).fetch_optional(pool).await?;
+    Ok(known.unwrap_or_else(|| address.to_owned()))
 }
 
 /// Messages as rows hold them, each with its number and the thread that hangs off it.

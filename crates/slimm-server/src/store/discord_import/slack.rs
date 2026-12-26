@@ -85,13 +85,6 @@ impl Store {
         )
         .execute(&self.writer)
         .await?;
-        // What failed keeps its address for the next export, without the key to the workspace.
-        sqlx::query(
-            "UPDATE discord_import_files SET address = substr(address, 1, instr(address, '?') - 1)
-              WHERE address LIKE '%?%t=xoxe-%' AND NOT EXISTS (SELECT 1 FROM slack_exports)",
-        )
-        .execute(&self.writer)
-        .await?;
         Ok(sqlx::query_scalar("SELECT import_id FROM slack_exports")
             .fetch_optional(&self.pool)
             .await?)

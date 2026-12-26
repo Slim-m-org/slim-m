@@ -69,7 +69,7 @@ While names are switched off, the placeholders show as "Slack member" without a 
 - The parts go straight to disk. Size, limit and free room (seven times the file, for it and its index) are checked before the first one, and the limit at every one.
 - `crates/slimm-slack-reader` reads the .zip once, front to back, into an index: an SQLite file of its own next to it. Then the .zip is deleted. Files are never unpacked under the names the .zip gives them, so a name with `../` in it is only a name.
 - The index implements `Source`, which the copy from Discord reads from as well. Pause, resume, report, claiming, removal and progress are the same code; `Origin` keeps the two apart in words and `is_live` in behaviour, as nothing new can arrive from a file.
-- A file that could not be fetched keeps its address without the key, and a newer export brings it if its link works again.
+- The key in a link stays in the index. The database, its backups and the messages hold addresses without it. A newer export brings a file that could not be fetched, if its link works again.
 - The index goes when the copy is over, stopped or cancelled. A copy nobody starts is thrown away after 7 days.
 
 ### Numbers

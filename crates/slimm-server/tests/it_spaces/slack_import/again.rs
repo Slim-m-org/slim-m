@@ -91,13 +91,19 @@ async fn a_newer_export_brings_files_whose_link_had_run_out() {
     desk.nothing_lies_around().await;
     let attached = "SELECT COUNT(*) FROM message_attachments";
     assert_eq!(desk.count(attached).await, 0);
-    let with_key = "SELECT COUNT(*) FROM discord_import_files WHERE address LIKE '%xoxe%'";
-    assert_eq!(desk.count(with_key).await, 0);
+    assert!(
+        !desk.database_holds("xoxe").await,
+        "the key was written down"
+    );
     let once = "SELECT COUNT(*) FROM discord_import_files
         WHERE tries = 1 AND problem = 'its link in the export does not work any more'";
     assert_eq!(desk.count(once).await, 2, "a dead link is tried once");
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.count(attached).await, 1);
+    assert!(
+        !desk.database_holds("xoxe").await,
+        "the key was written down"
+    );
 }
 
 /// Short threads are written many at once; the long one goes by itself.

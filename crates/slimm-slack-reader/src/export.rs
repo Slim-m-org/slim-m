@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 use crate::Broken;
 use crate::elements::{self, Ending, Part};
 use crate::index::{self, Day, Writer};
-use crate::message::{self, LeftOut, Said};
+use crate::message::{self, LeftOut, Link, Said};
 use crate::numbers::timeless;
 use crate::roster::{Channel, Person, archive_category, guild};
 use crate::summary::{Summary, workspace_of};
@@ -360,6 +360,7 @@ async fn place(
 #[derive(Default)]
 struct Batch {
     said: Vec<Said>,
+    links: Vec<Link>,
     system: u64,
     earlier: u64,
     unreadable: u64,
@@ -374,10 +375,11 @@ impl Batch {
             return;
         };
         match message::read(value, channel, names) {
-            Ok((said, lost)) => {
+            Ok((said, beside)) => {
                 let files = said.last().and_then(|said| said.body.get("attachments"));
                 self.files += files.and_then(Value::as_array).map_or(0, Vec::len) as u64;
-                self.files_gone += lost.files;
+                self.files_gone += beside.files_gone;
+                self.links.extend(beside.links);
                 self.said.extend(said);
             }
             Err(LeftOut::System) => self.system += 1,
@@ -467,7 +469,7 @@ async fn some_days(
             summary.unreadable += batch.unreadable;
             summary.files += batch.files;
             summary.files_gone += batch.files_gone;
-            writer.add(batch.said).await?;
+            writer.add(batch.said, &batch.links).await?;
         }
         Ok(())
     };
