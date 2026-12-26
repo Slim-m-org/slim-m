@@ -804,6 +804,11 @@ The same for somebody who had chosen Strongest, three times off and on: 157 to 9
 On the clean network Standard cut 8% of that person's 20 ms frames by more than 20 dB while both people talked at once, against 1.5 to 7% for Strongest.
 With Standard on both sides of the switch there was no such difference, so it is the suppressor and not the short delay.
 
+Measured again on 2026-12-26 with the plugin commit the app pins, clean network, load 13 to 48, always off first and then on.
+Fifteen pairs inside running calls gained 21 ms in the median, from -7 to 48; the playback buffer only grows, which counts against the second half of each pair.
+Separate calls had 166 [120-242] ms off (17 calls) and 126 [88-183] ms on (18 calls).
+In one of those calls both directions stalled for about 15 s and both clients reconnected; 17 further launches did not repeat it, and the cause was not found.
+
 A listener gains nothing by turning it on, because it changes only what is sent.
 The jitter buffer is untouched, and grows on the bad networks by the same 50 to 80 ms with the setting on as with it off.
 
