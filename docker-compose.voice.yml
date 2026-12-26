@@ -55,7 +55,7 @@ services:
     environment:
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN in .env to enable voice}
     volumes:
-      - ./deploy/caddy-voice:/etc/caddy/conf.d:ro
+      - ./deploy/caddy-voice:/etc/caddy/conf.d:ro,z
 
   livekit:
     <<: *hardened
