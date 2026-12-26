@@ -17,6 +17,7 @@ import 'package:slimm_platform/platform.dart';
 
 import '../../../providers/auto_update_preference.dart';
 import 'picture_credits_page.dart';
+import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 import 'settings_sub_pages.dart';
 import 'settings_toggle_row.dart';
@@ -65,10 +66,10 @@ class AppInfoSection extends ConsumerWidget {
         ),
         SettingsSectionCard(
           children: [
-            AppListRow(
+            SettingsDetailRow(
               key: pictureCreditsKey,
-              label: 'Picture credits',
-              subtitle: 'Who made the pictures in the themes.',
+              title: 'Picture credits',
+              detail: 'Who made the pictures in the themes.',
               trailing: const Icon(
                 AppIcons.chevronRight,
                 size: AppSizes.icon16,
