@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -344,7 +345,10 @@ void main() {
           reason: 'the only authenticated call this test makes',
         );
         refreshAttempts++;
-        return http.Response('{"error":"revoked"}', 401);
+        return http.Response(
+          '{"error":"invalid credentials","code":"session_signed_out"}',
+          401,
+        );
       }, session: session);
       addTearDown(api.close);
 
@@ -451,38 +455,46 @@ void main() {
       );
     });
 
-    test('a write that fails drops the stored session rather than leaving a '
-        'stale, already-spent token behind', () async {
-      final inner = InMemoryKeyStore();
-      await inner.put(sessionTokenHandle, jsonEncode(_tokens.toJson()));
-      final keyStore = _FlakyKeyStore(inner)..failNextPut = true;
+    test(
+      'a write that fails keeps the stored session and is repeated',
+      () async {
+        final inner = InMemoryKeyStore();
+        await inner.put(sessionTokenHandle, jsonEncode(_tokens.toJson()));
+        final keyStore = _FlakyKeyStore(inner)..failNextPut = true;
 
-      final container = ProviderContainer(
-        overrides: [keyStoreProvider.overrideWithValue(keyStore)],
-      );
-      addTearDown(container.dispose);
+        final container = ProviderContainer(
+          overrides: [keyStoreProvider.overrideWithValue(keyStore)],
+        );
+        addTearDown(container.dispose);
 
-      // A rotation whose persistence write fails.
-      container
-          .read(sessionProvider)
-          .set(
-            const TokenPair(
-              userId: 'user-1',
-              accessToken: 'access-rotated',
-              refreshToken: 'refresh-rotated',
-              accessExpiresAt: 0,
-            ),
-          );
-      await pumpEventQueue();
+        // A rotation whose persistence write fails.
+        fakeAsync((time) {
+          container
+              .read(sessionProvider)
+              .set(
+                const TokenPair(
+                  userId: 'user-1',
+                  accessToken: 'access-rotated',
+                  refreshToken: 'refresh-rotated',
+                  accessExpiresAt: 0,
+                ),
+              );
+          String? stored;
+          void read() {
+            unawaited(inner.read(sessionTokenHandle).then((v) => stored = v));
+            time.flushMicrotasks();
+          }
 
-      expect(
-        await inner.read(sessionTokenHandle),
-        isNull,
-        reason:
-            'the old, now-spent refresh token must not survive on '
-            'disk for the next launch to replay',
-      );
-    });
+          time.flushMicrotasks();
+          read();
+          expect(stored, contains(_tokens.refreshToken));
+
+          time.elapse(const Duration(seconds: 10));
+          read();
+          expect(stored, contains('refresh-rotated'));
+        });
+      },
+    );
   });
 
   group('sign-out', () {

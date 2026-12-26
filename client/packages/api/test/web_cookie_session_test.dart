@@ -17,6 +17,11 @@ const _noRefreshBody = {
   'access_expires_at': 7,
 };
 
+const _signedOut = {
+  'error': 'invalid credentials',
+  'code': 'session_signed_out',
+};
+
 SlimmApi _api(
   List<http.Request> seen,
   http.Response Function(http.Request) respond, {
@@ -125,7 +130,7 @@ void main() {
       final seen = <http.Request>[];
       final api = _api(
         seen,
-        (_) => _json({'error': 'unauthorized'}, 401),
+        (_) => _json(_signedOut, 401),
         webSession: true,
         session: _hint(),
       );
@@ -160,14 +165,14 @@ void main() {
     });
 
     test('a rejected cookie ends the session', () async {
-      final api = _api([], (_) => _json({'error': 'unauthorized'}, 401),
+      final api = _api([], (_) => _json(_signedOut, 401),
           webSession: true, session: _hint());
 
       await expectLater(api.refresh(), throwsA(isA<UnauthorizedException>()));
       expect(api.session.isSignedIn, isFalse);
     });
 
-    test('a refreshed pair for another account is refused and ends the session',
+    test('a refreshed pair for another account is refused and not taken up',
         () async {
       final api = _api(
           [],
@@ -181,7 +186,8 @@ void main() {
 
       await expectLater(api.refresh(), throwsA(isA<UnauthorizedException>()));
 
-      expect(api.session.isSignedIn, isFalse);
+      expect(api.session.tokens?.userId, 'user-1');
+      expect(api.session.tokens?.accessToken, isEmpty);
     });
 
     test('a pre-cookie refresh token is sent once, to move it into the cookie',

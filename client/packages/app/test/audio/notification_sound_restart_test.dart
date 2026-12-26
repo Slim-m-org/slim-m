@@ -21,6 +21,8 @@ const _interrupted = {
   'safari': 'AbortError: The operation was aborted.',
 };
 
+final _browserError = RegExp('AbortError|NotSupportedError');
+
 class _BrowserPlayer implements AudioPlayer {
   _BrowserPlayer([this.says = '']);
 
@@ -56,8 +58,13 @@ class _Records implements LogSink {
   @override
   void write(LogRecord record) => records.add(record);
 
-  Iterable<LogRecord> get loud =>
-      records.where((r) => r.level.index >= LogLevel.warning.index);
+  /// Only what a browser player said: a bundled run shares the log with
+  /// earlier files, whose last lines may still arrive.
+  Iterable<LogRecord> get loud => records.where(
+    (r) =>
+        r.level.index >= LogLevel.warning.index &&
+        _browserError.hasMatch('${r.error}'),
+  );
 }
 
 void main() {

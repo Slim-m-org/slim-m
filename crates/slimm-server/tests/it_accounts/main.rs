@@ -81,6 +81,7 @@ mod reauth_throttle;
 mod recovery;
 mod recovery_expired;
 mod refresh_dropped;
+mod refresh_refusals;
 mod register_display_name_optional;
 mod registration_gate;
 mod saved_messages;

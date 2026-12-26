@@ -59,10 +59,13 @@ enum SignOutChoice { cancel, signOut, deleteTrial }
 
 /// [confirmSignOutLosingUnsent], and for a trial account first the question
 /// its sign-out is really about: it has no password to come back with.
+///
+/// [keepsUnsent] when the same person signs in again, which deletes nothing to warn about.
 Future<SignOutChoice> askSignOut(
   BuildContext context,
-  ProviderReader read,
-) async {
+  ProviderReader read, {
+  bool keepsUnsent = false,
+}) async {
   var choice = SignOutChoice.signOut;
   if (await _isTrial(read)) {
     if (!context.mounted) return SignOutChoice.cancel;
@@ -75,7 +78,7 @@ Future<SignOutChoice> askSignOut(
     if (choice == SignOutChoice.cancel) return choice;
   }
   if (!context.mounted) return SignOutChoice.cancel;
-  if (choice == SignOutChoice.deleteTrial) return choice;
+  if (keepsUnsent || choice == SignOutChoice.deleteTrial) return choice;
   return await confirmSignOutLosingUnsent(context, read)
       ? choice
       : SignOutChoice.cancel;

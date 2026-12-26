@@ -73,6 +73,8 @@ Future<Player> _player() async {
   // A small read-ahead, so a seek has to go back to the server.
   await platform.setProperty('demuxer-max-bytes', '65536');
   await platform.setProperty('demuxer-max-back-bytes', '0');
+  // By default the player reads on instead when the target fits the socket's buffer, which grows on a slow machine.
+  await platform.setProperty('stream-lavf-o', 'short_seek_size=65536');
   return player;
 }
 

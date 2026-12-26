@@ -396,4 +396,27 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.166.0',
+    headline: 'Calls send your microphone every time',
+    points: [
+      WhatsNewPoint(
+        'Joining a call could leave your microphone unsent while the app '
+        'looked fine. That is fixed.',
+      ),
+      WhatsNewPoint(
+        'You stay signed in when your server restarts or something in front '
+        'of it answers wrongly. If a sign-in does end, the app says why and '
+        'keeps your drafts.',
+      ),
+      WhatsNewPoint(
+        'The call history leaves out calls nobody else joined, and shows a '
+        'running call on top.',
+      ),
+      WhatsNewPoint(
+        'Large text no longer cuts names or crowds small camera tiles in '
+        'calls.',
+      ),
+    ],
+  ),
 ];

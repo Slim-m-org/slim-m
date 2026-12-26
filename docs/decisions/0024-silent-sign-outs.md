@@ -1,7 +1,7 @@
 # 0024 - Silent sign-outs are diagnosed before they are fixed
 
 Date: 2026-09-13
-Status: accepted (diagnosis); the remedy is deliberately deferred
+Status: accepted (diagnosis); the remedy is in 0162, which also ends the rule that any 401 to a refresh signs out
 
 ## Context
 

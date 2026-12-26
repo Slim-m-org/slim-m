@@ -294,6 +294,7 @@
 "test/features/auth/server_scheme_policy_test.dart": 0.4,
 "test/features/auth/server_version_probe_test.dart": 0.8,
 "test/features/auth/session_cross_tab_test.dart": 0.5,
+"test/features/auth/session_ended_test.dart": 1.2,
 "test/features/auth/session_persistence_test.dart": 0.7,
 "test/features/auth/session_reidentification_test.dart": 0.7,
 "test/features/auth/session_relogin_providers_test.dart": 0.6,

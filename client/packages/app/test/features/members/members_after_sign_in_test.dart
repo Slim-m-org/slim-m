@@ -55,7 +55,10 @@ void main() {
                   },
                 ]);
               }
-              return _json({'error': 'unauthorized'}, 401);
+              return _json({
+                'error': 'unauthorized',
+                'code': 'session_signed_out',
+              }, 401);
             }),
           );
           ref.onDispose(api.close);

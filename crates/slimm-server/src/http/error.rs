@@ -179,7 +179,8 @@ const COMMAND_REFUSED_CODE: &str = "command_refused";
 const INVALID_CREDENTIALS: &str = "invalid credentials";
 
 impl ApiError {
-    /// A 401 for a bearer token that is no longer good: `token_expired` or `token_invalid`.
+    /// A 401 for a token that is no longer good: `token_expired` or `token_invalid` for a bearer
+    /// token, one of the `session_*` words or `account_deleted` for a refresh token.
     pub(crate) fn bad_token(code: &'static str) -> Self {
         ApiError::Coded {
             status: StatusCode::UNAUTHORIZED,

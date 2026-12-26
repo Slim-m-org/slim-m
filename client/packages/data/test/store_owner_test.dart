@@ -157,4 +157,42 @@ void main() {
     expect(await store.drafts(), {'c1': 'half a thought'});
     expect(await _unsent(store), {'unsent-bob'});
   });
+
+  test(
+      'an end nobody asked for keeps what only this device has, for them alone',
+      () async {
+    for (final next in ['alice', 'bob']) {
+      final store = await _store();
+      await settleStoreOwner(store, 'alice');
+      await _fill(store, unsentBy: 'alice');
+
+      expect(await clearStoreOf(store, 'alice', keepUnsent: true), ['c1']);
+      expect(await store.allChannels(), isEmpty);
+      await settleStoreOwner(store, next);
+
+      final hers = next == 'alice';
+      expect(await store.drafts(), hers ? {'c1': 'half a thought'} : isEmpty);
+      expect(await _unsent(store), hers ? {'unsent-alice'} : isEmpty);
+      final files = await store.db.select(store.db.pendingAttachments).get();
+      expect(files, hasLength(hers ? 1 : 0));
+    }
+  });
+
+  test('drafts kept in a store with no owner on record go to nobody else',
+      () async {
+    final store = await _store();
+    await _fill(store);
+    expect(await clearStoreOf(store, 'alice', keepUnsent: true), ['c1']);
+    await settleStoreOwner(store, 'bob');
+    expect(await store.drafts(), isEmpty);
+  });
+
+  test('a sign-out keeps nothing', () async {
+    final store = await _store();
+    await settleStoreOwner(store, 'alice');
+    await _fill(store, unsentBy: 'alice');
+    expect(await clearStoreOf(store, 'alice'), ['c1']);
+    expect(await store.drafts(), isEmpty);
+    expect(await _unsent(store), isEmpty);
+  });
 }

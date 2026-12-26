@@ -29,6 +29,7 @@ use super::messages::row::{NewRow, insert_message_row};
 use super::read_state::mark_read_by_author;
 use super::{Message, Sent, Store, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::voice::OpenCall;
 
 /// How a DM call ended, and how long it lasted if it happened at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +52,27 @@ pub struct CallLength {
 }
 
 impl Store {
+    /// The newest answered call in `channel_id`, where it still has no length.
+    pub async fn unfinished_answered_call(
+        &self,
+        channel_id: ChannelId,
+    ) -> anyhow::Result<Option<OpenCall>> {
+        let newest = sqlx::query!(
+            r#"SELECT message_id AS "message_id!: MessageId", duration_ms, created_at
+               FROM call_records WHERE channel_id = ? AND outcome = 'answered'
+               ORDER BY created_at DESC LIMIT 1"#,
+            channel_id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(newest
+            .filter(|row| row.duration_ms.is_none())
+            .map(|row| OpenCall {
+                message_id: row.message_id,
+                answered_at_ms: row.created_at,
+            }))
+    }
+
     /// Gives an answered call's record its length, unless it already holds one at least as long.
     ///
     /// The record is a message, so this is an edit in the channel's op stream. `None` when
