@@ -18,12 +18,17 @@ COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
+COPY crates/slimm-slack-reader/Cargo.toml crates/slimm-slack-reader/Cargo.toml
+COPY crates/slimm-fake-slack/Cargo.toml crates/slimm-fake-slack/Cargo.toml
 RUN mkdir -p crates/slimm-supervisor/src crates/slimm-server/src crates/slimm-server/benches \
         crates/slimm-discord/src crates/slimm-discord-reader/src crates/slimm-fake-discord/src \
+        crates/slimm-slack-reader/src crates/slimm-fake-slack/src \
     && touch crates/slimm-supervisor/src/lib.rs crates/slimm-server/src/lib.rs \
         crates/slimm-discord/src/lib.rs crates/slimm-discord-reader/src/lib.rs crates/slimm-fake-discord/src/lib.rs \
+        crates/slimm-slack-reader/src/lib.rs crates/slimm-fake-slack/src/lib.rs \
     && echo 'fn main() {}' \
         | tee crates/slimm-supervisor/src/main.rs crates/slimm-server/src/main.rs crates/slimm-fake-discord/src/main.rs \
+            crates/slimm-fake-slack/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && cargo build --locked --release --bin slimm-supervisor \
     && cargo clean --release --package slimm-supervisor
