@@ -97,6 +97,7 @@ html:not([data-show]) .others,[data-show] .for{display:none}
 .tile:hover{border-color:var(--accent);outline:1px solid var(--accent)}
 .tile:focus-visible{outline:2px solid var(--accent);border-radius:var(--r2)}
 .tile .icon{width:1.5rem;height:1.5rem;color:var(--accent)}
+.tile .mark{flex:none;width:1.5rem;height:1.5rem}
 .tile > span{min-width:0;overflow-wrap:anywhere}
 .tile strong{display:block;font-size:var(--h3);line-height:1.4}
 .tile span span{display:block;margin-top:var(--s1);color:var(--soft);line-height:1.5}

@@ -170,6 +170,12 @@ html:not([data-show]) .others,
   color: var(--accent);
 }
 
+.tile .mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
 .tile > span {
   min-width: 0;
   overflow-wrap: anywhere;

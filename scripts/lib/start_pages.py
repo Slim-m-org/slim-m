@@ -16,6 +16,7 @@ import site_art
 import site_choice
 import site_shell as shell
 import start_words as words
+from site_marks import MARKS, mark
 
 ROOT = Path(__file__).resolve().parents[2]
 START = ROOT / "deploy/start"
@@ -80,7 +81,7 @@ def first_step(way: Way, switches: Switches) -> str:
 
 def answers(rows: list[tuple[str, str, str, str]]) -> str:
     items = "\n".join(
-        f'<li><a class="tile" href="{html.escape(href)}">{shell.icon(name)}'
+        f'<li><a class="tile" href="{html.escape(href)}">{mark(name) if name in MARKS else shell.icon(name)}'
         f"<span><strong>{title}</strong><span>{line}</span></span></a></li>"
         for href, name, title, line in rows
     )
@@ -121,14 +122,14 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
     ways_in = ways(switches)
     fresh, own_bot = ways_in[0], ways_in[-1]
     discord = "/start/discord/" if switches.our_bot else first_step(own_bot, switches)
-    moving = [(discord, "copy", "Discord", "Bring your channels, roles, emoji and old messages.")]
+    moving = [(discord, "discord", "Discord", "Bring your channels, roles, emoji and old messages.")]
     if switches.slack:
         slack = next(way for way in ways_in if way.origin == "slack")
-        moving.append((first_step(slack, switches), "file", "Slack", "Bring your channels and old messages from an export file."))
-    later = "You can still copy a Discord server later."
+        moving.append((first_step(slack, switches), "slack", "Slack", "Bring your channels and old messages from an export file."))
+    later = f"You can still copy a Discord server{' or a Slack workspace' if switches.slack else ''} later."
     moving.append((first_step(fresh, switches), "own", "Somewhere else or starting fresh", f"Begin with an empty Space. {later}"))
     add("/start/own/", "Start your own Space on slim-m", "Where are you moving from?",
-        answers(moving), art=site_art.own, lead=words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE, back="/start/")
+        answers(moving) + words.WHOSE_MARKS[switches.slack], art=site_art.own, lead=words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE, back="/start/")
     if switches.our_bot:
         add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
             ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
