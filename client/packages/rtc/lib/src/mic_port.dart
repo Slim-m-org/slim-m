@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 import 'held_capture.dart';
 import 'mic_recovery.dart' show senderLevelToDb;
 import 'replaced_captures.dart';
+import 'restart_wait.dart';
 
 /// Keeps one microphone published: a second one, left by a recovery that ran
 /// while a full restart was still republishing, is removed as soon as it lands.
@@ -94,13 +95,12 @@ class LiveKitMicPort implements MicPort {
   @override
   Stream<void> get lost => _lost.stream;
 
-  /// A full restart is under way, whose republish still needs the track that has no publication.
-  bool _restarting = false;
+  /// The full restart under way, whose republish still needs the track that has no publication.
+  final _restart = RestartWait();
 
   @override
   void onRoomEvent(lk.RoomEvent event) {
-    if (event is lk.RoomReconnectingEvent) _restarting = true;
-    if (event is lk.RoomReconnectedEvent) _restarting = false;
+    _restart.onRoomEvent(event);
     if (event is lk.LocalTrackUnpublishedEvent &&
         event.publication.source == lk.TrackSource.microphone) {
       _lost.add(null);
@@ -251,13 +251,19 @@ class LiveKitMicPort implements MicPort {
   @override
   Future<void> setEnabled(bool enabled, lk.AudioCaptureOptions? options) async {
     final ask = ++_asks;
-    if (!enabled) _silence();
+    if (!enabled) {
+      _silence();
+      if (_restart.awaited) await _restart.giveUp();
+    } else if (!hasTrack && _restart.pending) {
+      await _restart.wait();
+      if (ask != _asks) return;
+    }
     if (enabled && options != null && options.stopAudioCaptureOnMute) {
       // The reopen uses the track's own options, so they must be current.
       adoptOptions(options);
     }
     // A fresh publish opens a new capture, so an orphaned one must not keep running beside it.
-    if (enabled && !hasTrack && !_restarting) await stopUnpublished();
+    if (enabled && !hasTrack && !_restart.running) await stopUnpublished();
     if (!enabled && (options?.stopAudioCaptureOnMute ?? true)) {
       _publications.map((p) => p.track).forEach(_hold);
     }

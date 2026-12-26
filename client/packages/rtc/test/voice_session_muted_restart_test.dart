@@ -46,6 +46,9 @@ class _Track extends Fake implements lk.LocalAudioTrack {
   /// Whether a connection carries it, which is what opens the device.
   bool sending = false;
 
+  /// The connection it was last published on; the server leaves a second request there unanswered.
+  int? connection;
+
   /// Whether the server's answer that starts the sending is still under way.
   bool answered = true;
 
@@ -140,6 +143,11 @@ class _Me extends SessionMe {
     track.isActive = true;
     // The request reaches the server and its answer comes back.
     await fake.answer?.future;
+    if (track.connection == fake.connection) {
+      await track.stop();
+      return;
+    }
+    track.connection = fake.connection;
     track.sending = true;
     final publication = _Publication('mic-${_sid++}', track);
     published.add(publication);
@@ -203,7 +211,12 @@ class _Room extends ConnectlessRoom {
 
   void lose() => emit(const lk.RoomReconnectingEvent());
 
-  void reach() => emit(lk.RoomConnectedEvent(room: this, metadata: null));
+  int connection = 0;
+
+  void reach() {
+    connection++;
+    emit(lk.RoomConnectedEvent(room: this, metadata: null));
+  }
 
   Future<void> restart() async {
     lose();
@@ -323,7 +336,61 @@ void main() {
     ];
     room.answer!.complete();
     await republishing;
+    room.emit(const lk.RoomReconnectedEvent());
     await Future.wait(asks);
+    await pumpEventQueue();
+
+    expect(room.me.heard, isTrue);
+  });
+
+  /// Muted, with the connection back but nothing published again yet.
+  Future<void> reachedMuted() async {
+    await join();
+    await session.setMicrophoneEnabled(false);
+    room.lose();
+    await pumpEventQueue();
+    room.reach();
+    await pumpEventQueue();
+  }
+
+  test('an unmute ahead of the republish is published once, and heard',
+      () async {
+    await reachedMuted();
+    final unmuting = session.setMicrophoneEnabled(true);
+    await pumpEventQueue();
+    await room.me.republish();
+    room.emit(const lk.RoomReconnectedEvent());
+    await unmuting;
+    await pumpEventQueue();
+
+    expect(room.me.heard, isTrue);
+    expect(room.me.published, hasLength(1));
+  });
+
+  test('a mute takes back an unmute still held for the republish', () async {
+    await reachedMuted();
+    final unmuting = session.setMicrophoneEnabled(true);
+    await pumpEventQueue();
+    await session.setMicrophoneEnabled(false);
+    await unmuting;
+    await room.me.republish();
+    room.emit(const lk.RoomReconnectedEvent());
+    await pumpEventQueue();
+
+    expect(room.me.recording, isFalse);
+    expect(session.participants.single.isMuted, isTrue);
+  });
+
+  test('leaving in the middle of a restart does not hold up the next call',
+      () async {
+    await reachedMuted();
+    final unmuting = session.setMicrophoneEnabled(true);
+    await pumpEventQueue();
+    await session.leave();
+    await unmuting;
+
+    room = _Room();
+    await session.join(url: 'wss://a.invalid', token: 't');
     await pumpEventQueue();
 
     expect(room.me.heard, isTrue);

@@ -504,6 +504,7 @@ class VoiceCallFlow {
     _core.stall.stop();
     _core.stats.release();
     _core.micRecovery.stopWatch();
+    _core.mic.onRoomEvent(lk.RoomDisconnectedEvent());
     _core.readiness.release.reset();
     _core.healthWatch.stop();
     _core.setupLog.stop();
