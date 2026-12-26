@@ -24,9 +24,10 @@ api.UserProfile _profile({
   bool isWebhook = false,
   bool isImported = false,
   bool isBot = false,
+  String username = 'webhook-w1',
 }) => api.UserProfile(
   id: 'w1',
-  username: 'webhook-w1',
+  username: username,
   displayName: 'CI Bot',
   createdAt: 0,
   isWebhook: isWebhook,
@@ -183,14 +184,17 @@ void main() {
       expect(find.text('CI Bot'), findsOneWidget);
     });
 
-    testWidgets('somebody copied from Discord is badged as that', (
-      tester,
-    ) async {
-      await pumpRow(tester, _profile(isImported: true));
+    for (final from in ['Discord', 'Slack']) {
+      testWidgets('somebody copied from $from is badged as that', (
+        tester,
+      ) async {
+        final username = 'ada@${from.toLowerCase()}';
+        await pumpRow(tester, _profile(isImported: true, username: username));
 
-      expect(find.text('FROM DISCORD'), findsOneWidget);
-      expect(find.text('CI Bot'), findsOneWidget);
-    });
+        expect(find.text('FROM ${from.toUpperCase()}'), findsOneWidget);
+        expect(find.text('CI Bot'), findsOneWidget);
+      });
+    }
 
     testWidgets('a message from a person is not badged', (tester) async {
       await pumpRow(tester, _profile());

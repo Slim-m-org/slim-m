@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../move_server/providers/move_server_words.dart';
 import '../providers/posted_as.dart';
 import 'preview_emoji_text.dart';
 
@@ -137,9 +138,9 @@ List<Widget> authorBadges(api.UserProfile? profile) {
       const SizedBox(width: AppSpacing.s4),
       const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
     ],
-    if (profile?.isImported ?? false) ...[
+    if (profile case final person? when person.isImported) ...[
       const SizedBox(width: AppSpacing.s4),
-      const AppBadge(variant: AppBadgeVariant.tag, label: 'From Discord'),
+      AppBadge(variant: AppBadgeVariant.tag, label: cameFrom(person)),
     ],
     if (profile?.trial ?? false) ...[
       const SizedBox(width: AppSpacing.s4),

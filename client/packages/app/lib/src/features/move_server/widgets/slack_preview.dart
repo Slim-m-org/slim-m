@@ -62,7 +62,7 @@ class SlackPreview extends StatelessWidget {
         if (p.filesGone > 0)
           SettingsInfoLine(
             'Slack does not hand out ${countOf(p.filesGone, 'more file', 'more files')}. '
-            'The messages name them.',
+            'Each is named in its message.',
             warn: true,
           ),
         if (p.direct > 0)

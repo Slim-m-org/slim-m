@@ -18,6 +18,9 @@ extension OriginWords on ImportOrigin {
 ImportOrigin originOf(UserProfile person) =>
     ImportOrigin.parse(person.username.split('@').last);
 
+/// The badge of somebody copied who has not joined.
+String cameFrom(UserProfile person) => 'From ${originOf(person).label}';
+
 /// `1 channel`, `1,204 channels`.
 String countOf(int n, String one, String many) =>
     '${formatCount(n)} ${n == 1 ? one : many}';
