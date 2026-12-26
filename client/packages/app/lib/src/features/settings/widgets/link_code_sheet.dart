@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The sheet that finishes a Discord or Steam link with the code the browser
+/// The sheet that finishes a link with the code the browser
 /// page shows, for when its "Open slim-m" button does not reach the app.
 library;
 
@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../widgets/labeled_field.dart';
 import '../providers/discord_link_finish.dart';
 import '../providers/link_finish.dart';
+import '../providers/slack_link_finish.dart';
 import '../providers/steam_link_finish.dart';
 
 const _maxPasteChars = 128;
@@ -23,6 +24,15 @@ Future<void> showDiscordLinkCodeSheet(BuildContext context) =>
         finisher: (ref) => ref.read(discordLinkFinisherProvider),
       ),
     );
+
+/// Opens the code prompt for a Slack link.
+Future<void> showSlackLinkCodeSheet(BuildContext context) => showAppSheet<void>(
+  context,
+  builder: (_) => _LinkCodeSheet(
+    service: 'Slack',
+    finisher: (ref) => ref.read(slackLinkFinisherProvider),
+  ),
+);
 
 /// Opens the code prompt for a Steam link.
 Future<void> showSteamLinkCodeSheet(BuildContext context) => showAppSheet<void>(

@@ -16,9 +16,11 @@ import '../../../providers/server_info.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_moderation_error.dart';
+import '../providers/claim_requests.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 import 'claim_code_sheet.dart';
+import 'claim_request_row.dart';
 
 class ImportedMemberSection extends ConsumerWidget {
   const ImportedMemberSection({
@@ -36,17 +38,18 @@ class ImportedMemberSection extends ConsumerWidget {
 
   bool get _isPerson => !profile.isBot && !profile.isWebhook;
 
-  /// [signIn] when this server lets people link their Discord account.
-  String _about({required bool signIn}) {
+  String _about(ClaimWay way) {
     final origin = originOf(profile);
-    final links = signIn && origin == api.ImportOrigin.discord;
     if (!_isPerson) {
       final what = profile.isBot ? 'bot' : 'webhook';
       return 'A $what on ${origin.label}. What it wrote came with the copy.';
     }
     return 'Wrote on ${origin.label} and has not joined yet. Is this you? '
-        '${links ? 'Link Discord under $connectionsPlace' : 'Ask an administrator for a claim code'}, '
-        'and the messages become yours.';
+        '${switch (way) {
+          ClaimWay.link => 'Link ${origin.label} under $connectionsPlace, and the messages become yours.',
+          ClaimWay.ask => 'The messages can become yours.',
+          ClaimWay.code => 'Ask an administrator for a claim code, and the messages become yours.',
+        }}';
   }
 
   @override
@@ -66,14 +69,34 @@ class ImportedMemberSection extends ConsumerWidget {
           ),
           child: Text(
             _about(
-              signIn: switch (ref.watch(serverInfoProvider).valueOrNull) {
-                final server? => server.discordLinkEnabled ?? false,
-                null => true,
-              },
+              // Until the server said what it offers, no way is named.
+              ref.watch(serverInfoProvider).valueOrNull == null
+                  ? ClaimWay.ask
+                  : ref.watch(claimWayProvider(originOf(profile))),
             ),
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ),
+        if (_isPerson) ...[
+          if (ref.watch(claimRequestsOfferedProvider))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+              child: ClaimRequestRow(person: profile),
+            ),
+          if (ref.watch(claimCodesOfferedProvider))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: AppMenuItem(
+                label: 'I have a code...',
+                leading: AppIcons.resetCode,
+                submenu: true,
+                onTap: () {
+                  onDone();
+                  unawaited(showClaimAccountSheet(host));
+                },
+              ),
+            ),
+        ],
         if (admin)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),

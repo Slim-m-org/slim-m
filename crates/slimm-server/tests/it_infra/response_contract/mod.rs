@@ -121,6 +121,16 @@ const UNCOVERED: &[(&str, &str)] = &[
          links nothing itself; tests/it_accounts/discord_link.rs drives every outcome of it.",
     ),
     (
+        "startSlackLink",
+        "needs a configured Slack app, which this fixture's router has none of, so it can only \
+         answer 501 here; tests/it_accounts/slack_link.rs covers both against a made-up Slack.",
+    ),
+    (
+        "slackLinkCallback",
+        "answers HTML to a browser, not JSON, and needs a state minted by startSlackLink; \
+         tests/it_accounts/slack_link.rs drives every outcome of it.",
+    ),
+    (
         "startSteamLink",
         "needs a configured Steam key and redirect, which this fixture's router has \
          none of, so it can only answer 501 here. Its outcomes are covered by \

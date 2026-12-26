@@ -33,8 +33,11 @@ On 2026-12-26 the whole guide (install, first account, calls, restart, backup, r
   Ubuntu's own `docker.io` and `docker-compose-v2` work as well, so a server that has them can stay as it is.
 - **Podman does not replace Docker here.** `podman-docker` provides a `docker` command without `docker compose`.
 - **Docker starts at boot by itself on Ubuntu and Debian only.** Elsewhere run `sudo systemctl enable --now docker`.
-- **firewalld and ufw need no extra rule for the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
+- **firewalld and ufw need no extra rule to reach the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
+  The exception is TURN with ufw on a server that has the public address itself, as rented ones do: LiveKit's relay reaches its own media port through the host, and ufw drops that.
+  `sudo ufw allow 50000:50003/udp`, or your own `LIVEKIT_UDP_PORTS`, opens it. Tested on 2026-12-26; it was the same with the older files.
 - **SELinux** stays on. The mounts of host files in the compose files carry the `z` option, so Docker labels `deploy/`, `scripts/` and the backup folder for containers; on a computer without SELinux it does nothing.
+  That label goes on everything below the folder, so `SLIMM_BACKUP_DIR` and `SLIMM_AGE_DIR` must each be a folder of their own, never a home folder or the top of a disk with other things on it.
   A mount you add yourself needs it too. `docker-compose.connectors.yml` mounts the Docker socket and was not tried with SELinux enforced for containers.
 
 ### If you are behind CGNAT, or have no public IP
@@ -232,7 +235,7 @@ A Parakeet file that does not match its checksum is fetched again.
 With `WHISPER_LANGUAGE=en` it moves to Parakeet by itself, downloads the 663 MB at its first start and no longer uses `WHISPER_MODEL`, `WHISPER_MODEL_URL` or `WHISPER_THREADS`.
 Every other language, and no language, stays on whisper with the same settings as before.
 `LISTENER_ENGINE=whisper` goes back, and the old model is still in the volume.
-If you took the listener off `default`, give it a way out for that first start, or it stays on whisper.
+The listener needs its `default` network for that, or it stays on whisper.
 
 Parakeet is licensed by NVIDIA Corporation under the NVIDIA Open Model License, and by running it you accept that agreement.
 The agreement and the notice are beside the model and in the image at `/usr/share/licenses/slimm-listener/`.
@@ -583,8 +586,9 @@ They only carry traffic between LiveKit's relay and LiveKit itself, inside its c
 
 **An `.env` from before this** has `LIVEKIT_UDP_PORT_START` and `_END`, and `LIVEKIT_TURN_RELAY_PORT_START` and `_END`.
 Nothing has to be done: calls use the first port of the old media range, which your router and firewall already let through, and the relay settings are ignored.
-To use more than one port, set `LIVEKIT_UDP_PORTS` to a part of the old range, such as `50000-50003`.
-The rest of the old range and the relay range can be closed in the router.
+Better on a computer with several cores: set `LIVEKIT_UDP_PORTS` to the first four ports of your old range, such as `50000-50003`, which your router lets through already.
+A single port is written `50000`; with `50000-50000` LiveKit does not start.
+The rest of the old range and the relay range can be closed in the router, but wait until you are happy with the update: the old files need them again if you go back.
 
 Move any of these if something on the host already holds the port.
 A UniFi controller publishes 3478 for its own STUN, and a second SFU on the same box already holds 7881.
@@ -1023,13 +1027,14 @@ Each of the three also stays on `default`, because each needs something outside:
 - LiveKit publishes its media ports and looks up its public address over STUN.
   Docker decides by chance which of the two networks becomes `eth0`, and LiveKit's TCP fallback works only on its first interface, so the overlay's entrypoint names the interface with the route out.
   Before that, about half of all starts had a dead `LIVEKIT_TCP_PORT` (2026-12-26: with `internal` as `eth0` it failed 6 times out of 6, otherwise it worked 10 times out of 10).
-- The listener downloads its speech model once.
+- The listener downloads its speech model once, and joins calls: LiveKit offers call media on `default` only.
 
 The voice bridge, when it runs, is on both as well: the server reaches it at `voice-bridge-api` on `internal`, and its UDP port is published on `default`.
 
 Caddy is on `default` only: it publishes 80 and 443 and reaches the server and LiveKit's signalling port there.
 The connectors overlay adds its own egress network to the server and leaves `internal` alone.
-Once the listener has its models you can take it off `default` in your own override, so it has no route out.
+Leave the listener on `default`: without it, it can no longer join calls.
+LiveKit could offer media on both networks, but only by telling every caller its private container addresses too.
 
 A deployment that already set `SLIMM_LISTENER_URL=ws://listener:9400` or `SLIMM_LISTENER_LIVEKIT_URL=ws://livekit:7880` keeps working, because the service names still resolve on `default`.
 Move them to `listener-api` and `livekit-api` to put those hops on `internal`.
@@ -1114,6 +1119,14 @@ The web image of a new release appears some minutes after the server's.
 Until then compose builds one from the newest web client (`deploy/web-newest/Dockerfile`), so the server's update goes on.
 `docker compose pull web && docker compose up -d` fetches the release's own later.
 If the web client ever holds up an update, for example on a full disk, `docker compose up -d server caddy` updates the server without it.
+
+**Upgrading files from before 2026-12-26, calls use fewer ports.**
+An `.env` you leave alone keeps working, see [Voice and screen share](#voice-and-screen-share) for the better setting.
+Two setups of your own need a change:
+
+- An override that takes the listener off `default`: remove it, or captions and other listening stop, because LiveKit offers call media on `default` only now.
+- An own `LIVEKIT_CONFIG` with `port_range_start` and `port_range_end`: LiveKit then opens ports that are no longer published.
+  Replace the two lines with `udp_port` and the value of `LIVEKIT_UDP_PORTS`, or publish your range yourself under `ports:`.
 
 **Upgrading from before 0.66.0, voice needs one line.**
 Voice moved out of `docker-compose.yml` into the overlay in that release.

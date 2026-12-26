@@ -252,6 +252,18 @@ The drop does it before the call reads as failed, because the level in Voice set
 A held capture costs a copy of one 10 ms frame each time and nothing else.
 The cure belongs in the engine; the workaround can go once it is there.
 
+### A full reconnect while muted
+
+After a full restart of the connection livekit publishes again what the call had, and publishing a track opens the device even when the track is muted.
+Until 2026-12-26 the device therefore recorded again under a muted button; what went out was digital silence, measured on Linux, and the media server passes nothing on for a muted track.
+Now `MutedMicRestart` unpublishes a muted microphone when the restart has reached the server, before livekit publishes again, and once more when one lands anyway because the mute came in between.
+The same goes for a mute that lands after a publish but before its first sound: the engine closes the device at the mute of a sending track, and would open it for this one a moment later.
+The next unmute publishes a fresh track, as after joining muted.
+An unmute that comes before livekit has published again waits for that (`RestartWait`): a track published just ahead of it is asked for twice, and the unanswered second request took it off the call ten seconds later.
+The wait lasts as long as the engine works on the restart, and at most five seconds more for the republish, because one that failed is never announced.
+Push to talk is left alone: it holds the device open by design, silenced.
+A mute also silences the capture directly, because livekit's own mute waits behind a running publish.
+
 ## Resource use
 
 Owner, 2026-10-18: "make sure we arent loading those mic indicators and meters when they are not in focus or not needed".

@@ -4,6 +4,7 @@
 
 pub mod files;
 pub mod large;
+pub mod signin;
 pub mod small;
 pub mod zip;
 

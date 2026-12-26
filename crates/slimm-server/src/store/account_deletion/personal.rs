@@ -142,6 +142,12 @@ pub(super) async fn purge_personal_data(
         "DELETE FROM discord_claim_codes WHERE issued_by = ?",
         user_id
     );
+    exec!(
+        tx,
+        "DELETE FROM imported_claim_requests WHERE member_id = ? OR imported_id = ?",
+        user_id,
+        user_id
+    );
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);

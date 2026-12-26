@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../routing/routes.dart';
 import '../../../widgets/banner_host_layout.dart';
 import '../providers/admin_alerts.dart';
 
@@ -72,7 +71,7 @@ class AdminAlertBanner extends ConsumerWidget {
           label: 'View',
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.sm,
-          onPressed: () => context.push(Routes.adminStorage),
+          onPressed: () => context.push(adminAlertPlace(alerts.first)),
         ),
         AppButton(
           key: const Key('admin-alert-dismiss'),

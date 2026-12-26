@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM imported_claim_requests WHERE member_id = ? OR imported_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e2279b6495d67257523d8733261e751688ab41a4c17416671e116a9f45b3c32c"
+}

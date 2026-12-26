@@ -177,6 +177,14 @@ String? _systemAct(api.AuditLogAction action, String subject) =>
     AppBadgeVariant.warn,
     'Bot links revoked',
   ),
+  api.AuditLogAction.claimRequestAccept => (
+    AppBadgeVariant.tag,
+    'Old account confirmed',
+  ),
+  api.AuditLogAction.claimRequestDecline => (
+    AppBadgeVariant.tag,
+    'Old account declined',
+  ),
   api.AuditLogAction.unknown => (AppBadgeVariant.tag, 'Other action'),
 };
 

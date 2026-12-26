@@ -176,6 +176,12 @@ enum AuditLogAction {
 
   /// A removal revoked invites and webhooks of a bot but no token of it; the reason has the counts.
   botItemsRevoked,
+
+  /// Yes to a member who asked for the subject, a copied account.
+  claimRequestAccept,
+
+  /// No to the subject, who asked for a copied account.
+  claimRequestDecline,
   unknown;
 
   static AuditLogAction parse(String wire) => switch (wire) {
@@ -208,6 +214,8 @@ enum AuditLogAction {
         'discord_claim_code_issue' => AuditLogAction.discordClaimCodeIssue,
         'discord_claim' => AuditLogAction.discordClaim,
         'bot_items_revoked' => AuditLogAction.botItemsRevoked,
+        'claim_request_accept' => AuditLogAction.claimRequestAccept,
+        'claim_request_decline' => AuditLogAction.claimRequestDecline,
         _ => AuditLogAction.unknown,
       };
 }

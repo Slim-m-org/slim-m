@@ -356,6 +356,16 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(CREDENTIAL),
     ),
     (
+        "imported_claim_requests",
+        "member_id",
+        Fate::Excluded("a question to the administrators, gone once the answer was seen"),
+    ),
+    (
+        "imported_claim_requests",
+        "imported_id",
+        Fate::Excluded("the copied account that was asked for, not the member"),
+    ),
+    (
         "discord_vouched",
         "user_id",
         Fate::Excluded("which copied account became theirs; its messages export as their own"),

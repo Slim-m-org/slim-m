@@ -17,7 +17,7 @@ use crate::Broken;
 use crate::elements::{self, Ending, Part};
 use crate::index::{self, Day, Writer};
 use crate::message::{self, LeftOut, Link, Said};
-use crate::numbers::timeless;
+use crate::numbers::workspace;
 use crate::roster::{Channel, Person, archive_category, guild};
 use crate::summary::{Summary, workspace_of};
 use crate::words::Names;
@@ -124,12 +124,9 @@ async fn fill(reading: &Reading, file: &Arc<File>, pool: &SqlitePool) -> Result<
     let private = channels.iter().filter(|channel| channel.is_private);
     names.private = private.map(|channel| channel.id.clone()).collect();
     let oldest = channels.iter().map(|c| c.id.as_str()).min();
-    let workspace = timeless(
-        "workspace",
-        team.as_deref().or(oldest).ok_or(Broken::NoExport)?,
-    );
+    let home = workspace(team.as_deref().or(oldest).ok_or(Broken::NoExport)?);
     channels.sort_by_key(Channel::order);
-    place(pool, (workspace, &reading.file_name), &channels, &names).await?;
+    place(pool, (home, &reading.file_name), &channels, &names).await?;
     summary.workspace = workspace_of(&reading.file_name).unwrap_or_default();
     summary.people = names.people.len() as u64;
     summary.channels = channels.len() as u64;

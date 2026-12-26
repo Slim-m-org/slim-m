@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/toasts.dart';
-import '../../settings/widgets/connections_section.dart' show discordLabel;
+import '../../settings/widgets/copied_service_rows.dart' show discordLabel;
 import '../providers/user_linked_accounts.dart';
 import 'linked_account_picture.dart';
 

@@ -48,6 +48,27 @@ extension SlimmApiLinkedAccounts on SlimmApi {
   Future<void> unlinkDiscord() =>
       send('DELETE', '/me/links/discord', expectNoContent: true);
 
+  /// Slack's sign-in URL, to open in a browser. Throws
+  /// [NotConfiguredException] when the server has no Slack application.
+  Future<String> startSlackLink() async {
+    final json = await send('POST', '/me/links/slack/start');
+    return (json as Map<String, dynamic>)['url'] as String;
+  }
+
+  /// Finishes a Slack link with the handoff [code] the browser page showed,
+  /// failing the same ways [completeDiscordLink] does.
+  Future<LinkedAccount> completeSlackLink(String code) async {
+    final json = await send(
+      'POST',
+      '/me/links/slack/complete',
+      body: {'code': code},
+    );
+    return LinkedAccount.fromJson(json as Map<String, dynamic>);
+  }
+
+  Future<void> unlinkSlack() =>
+      send('DELETE', '/me/links/slack', expectNoContent: true);
+
   /// Steam's sign-in URL, to open in a browser. Throws
   /// [NotConfiguredException] when the server has no Steam key.
   Future<String> startSteamLink() async {
