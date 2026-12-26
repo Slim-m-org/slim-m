@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.166.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.165.0...client-v0.166.0) (2026-12-26)
+
+
+### Features
+
+* keep a sign-in until the server really ends it, and list calls truthfully ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
+
+### Bug Fixes
+
+* **client:** send the microphone on every join ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
 ## [0.165.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.164.0...client-v0.165.0) (2026-12-25)
 
 
