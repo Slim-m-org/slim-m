@@ -19,12 +19,15 @@ import 'settings_section_header.dart';
 import 'settings_segmented_row.dart';
 import 'settings_select_row.dart';
 import 'settings_slider_row.dart';
+import 'theme_screens_draft.dart';
 
 class AppearanceSettingsSection extends ConsumerWidget {
   const AppearanceSettingsSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final draft = ref.watch(themeScreensDraftProvider);
+    if (draft != null) return AppearanceDraft(data: draft);
     return SettingsControlColumn(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -23,6 +23,7 @@ import 'theme_gallery_layout.dart';
 import 'theme_gallery_menu.dart';
 import 'theme_gallery_section_header.dart';
 import 'theme_gallery_unsaved_card.dart';
+import 'theme_screens_draft.dart';
 
 /// The Themes page, opened from Appearance's Browse themes or `?page=themes`.
 SettingsSubPage themesSubPage() => SettingsSubPage(
@@ -30,7 +31,13 @@ SettingsSubPage themesSubPage() => SettingsSubPage(
   title: 'Themes',
   backLabel: 'Back to Appearance',
   urlId: 'themes',
-  builder: (_) => const ThemeGalleryPage(),
+  builder: (_) => Consumer(
+    builder: (context, ref, _) =>
+        switch (ref.watch(themeScreensDraftProvider)) {
+          final draft? => ThemesDraft(data: draft),
+          null => const ThemeGalleryPage(),
+        },
+  ),
 );
 
 const _filters = {
