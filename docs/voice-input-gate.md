@@ -240,6 +240,15 @@ The fallback to another device (`MicFallback`, on by default) runs only when rec
 It is never started by silence or by a stalled counter on a device that is still listed.
 A candidate is kept when its capture counter moves after a short settle, whatever level it sends.
 
+### Why a replaced capture is freed only after the call
+
+On Linux and Windows the prebuilt engine can lock up for good when a microphone source is freed while the recording runs.
+Its `LocalAudioSource` destructor takes the source's lock and then the transport's, while the capture thread takes them the other way round for every 10 ms of sound, and the window's thread waits on the free.
+Every restart of the microphone in a call did that, because livekit's `replaceTrack` drops the last reference with the new capture already recording.
+So `holdCapture` moves the freeing to the session's `ReplacedCaptures` before livekit stops or restarts a capture, and the teardown frees them once the room is gone.
+A held capture costs a copy of one 10 ms frame each time and nothing else.
+The cure belongs in the engine; the workaround can go once it is there.
+
 ## Resource use
 
 Owner, 2026-10-18: "make sure we arent loading those mic indicators and meters when they are not in focus or not needed".

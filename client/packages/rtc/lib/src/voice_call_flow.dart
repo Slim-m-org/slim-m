@@ -526,6 +526,7 @@ class VoiceCallFlow {
     await teardownStep(_core.share.control.dispose);
     // The disconnect stops only published tracks.
     await _releaseCapture(videos);
+    if (callEpoch == _callEpoch) await teardownStep(_core.replaced.free);
   }
 
   void _setState(VoiceSessionState next) {

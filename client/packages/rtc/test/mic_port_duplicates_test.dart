@@ -5,11 +5,32 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
 
+class _Capture extends Fake implements rtc.MediaStreamTrack {}
+
+class _Stream extends Fake implements rtc.MediaStream {
+  @override
+  String get id => 'stream';
+  @override
+  String get ownerTag => 'local';
+}
+
 class _Track extends Fake implements lk.LocalAudioTrack {
   int stops = 0;
+
+  @override
+  rtc.MediaStreamTrack mediaStreamTrack = _Capture();
+  @override
+  rtc.MediaStream mediaStream = _Stream();
+  @override
+  void updateMediaStreamAndTrack(
+      rtc.MediaStream stream, rtc.MediaStreamTrack track) {
+    mediaStream = stream;
+    mediaStreamTrack = track;
+  }
 
   @override
   lk.TrackProcessor? processor = _Processor();
