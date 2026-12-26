@@ -16,7 +16,10 @@ pub async fn portal_links(day: &str) -> anyhow::Result<()> {
     let store = crate::store::Store::new(crate::db::open(&config).await?);
     for proof in store.portal_proofs_since(since).await? {
         let at = Timestamp::from_millisecond(proof.proven_at)?.strftime("%Y-%m-%d %H:%M");
-        let now = proof.external_id.as_deref().unwrap_or("not linked");
+        let now = match (&proof.linked, &proof.external_id) {
+            (Some(name), Some(id)) => format!("{name}\t{id}"),
+            _ => "not linked".to_owned(),
+        };
         println!("{at}\t{}\t{}\t{now}", proof.provider, proof.username);
     }
     Ok(())

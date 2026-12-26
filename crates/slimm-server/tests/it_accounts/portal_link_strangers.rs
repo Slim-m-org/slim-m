@@ -190,9 +190,9 @@ async fn the_operator_can_list_who_a_portal_vouched_for() {
     let found = space.state.store.portal_proofs_since(0).await.unwrap();
     let found = found
         .iter()
-        .map(|one| (&*one.provider, &*one.username, one.external_id.as_deref()));
+        .map(|one| (&*one.provider, &*one.username, one.linked.as_deref()));
     let expected = [
-        ("discord", "ada", Some(ANN.0)),
+        ("discord", "ada", Some(ANN.1)),
         // Begun, but the app never finished it.
         ("slack", "ada", None),
     ];
@@ -207,6 +207,13 @@ async fn the_operator_can_list_who_a_portal_vouched_for() {
     assert!(left.iter().all(|one| one.external_id.is_none()));
     let later = left[1].proven_at + 1;
     assert!(store.portal_proofs_since(later).await.unwrap().is_empty());
+
+    let bob = store.live_user_id_by_username("bob").await.unwrap();
+    let bob = bob.unwrap();
+    store.note_portal_proof(bob, "slack").await.unwrap();
+    assert_eq!(store.portal_proofs_since(0).await.unwrap().len(), 3);
+    store.delete_account(bob).await.unwrap();
+    assert_eq!(store.portal_proofs_since(0).await.unwrap(), left);
 
     let list = |day: &str| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_slimm-server"));

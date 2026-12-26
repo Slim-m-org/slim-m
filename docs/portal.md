@@ -77,7 +77,7 @@ So tell the people who run servers since when the key may have been out, and the
 docker compose exec server /usr/local/bin/slimm-server portal-links 2026-12-31
 ```
 
-It prints one line for each time the portal vouched for a member: when (UTC), the service, the member and the id linked now.
+It prints one line for each time the portal vouched for a member: when (UTC), the service, the member, and the account linked now: its name (at Slack the id there) and the id this server knows it by.
 `not linked` means that the link was never finished or was removed since.
 The list goes back a year.
 Ask a member whose line looks wrong; they can remove the link under Settings, Connections.

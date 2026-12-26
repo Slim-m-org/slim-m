@@ -13,7 +13,8 @@ pub struct PortalProof {
     pub proven_at: i64,
     pub provider: String,
     pub username: String,
-    /// `None` when the link was never finished, or was removed.
+    /// The name of the account there; `None` when the link was never finished, or was removed.
+    pub linked: Option<String>,
     pub external_id: Option<String>,
 }
 
@@ -41,7 +42,8 @@ impl Store {
     pub async fn portal_proofs_since(&self, since: i64) -> anyhow::Result<Vec<PortalProof>> {
         let rows = sqlx::query_as!(
             PortalProof,
-            r#"SELECT p.proven_at, p.provider, u.username, l.external_id AS "external_id?"
+            r#"SELECT p.proven_at, p.provider, u.username,
+                      l.username AS "linked?", l.external_id AS "external_id?"
                FROM portal_proofs p
                JOIN users u ON u.id = p.user_id
                LEFT JOIN linked_accounts l ON l.user_id = p.user_id AND l.provider = p.provider

@@ -148,6 +148,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/me/links/discord/start", OWN_ACCOUNT),
     ("POST", "/me/links/slack/complete", OWN_ACCOUNT),
     ("POST", "/me/links/slack/start", OWN_ACCOUNT),
+    ("POST", "/links/portal/callback", OWN_ACCOUNT),
     ("POST", "/me/links/steam/complete", OWN_ACCOUNT),
     ("POST", "/me/links/steam/start", OWN_ACCOUNT),
     (
