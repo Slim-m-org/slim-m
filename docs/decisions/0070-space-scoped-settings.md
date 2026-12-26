@@ -71,6 +71,7 @@ A Space added later starts from the same old values, which is the closest thing 
 | Own themes | `slimm.appearance.my_themes` | Device | one copy of each theme file on this device |
 | UI scale | `slimm.appearance.ui_scale` | Device | the display |
 | Which earlier background became an own theme | `slimm.appearance.background_carried` | Device | it is moved once, see [0167](0167-one-light-and-one-dark-theme.md) |
+| Which accounts may still take the earlier background over | `slimm.appearance.background_carry_accounts` | Device | noted once for every account on it, see [0167](0167-one-light-and-one-dark-theme.md) |
 | Motion, high contrast | `slimm.appearance.motion`, `.high_contrast` | Device | accessibility needs follow the person's eyes and OS, not the community |
 | Image cache limit, preview quality, message page size | `slimm.performance.*` | Device | memory and bandwidth |
 | Splash on and duration | `slimm.performance.desktop_splash_*` | Device | startup of the app |

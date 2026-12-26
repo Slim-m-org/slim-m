@@ -39,7 +39,19 @@ const Set<String> spaceScopedKeys = {
 };
 
 /// Where [key] is stored for the Space at [origin].
-String spaceScopedKey(String origin, String key) => 'slimm.space.$origin.$key';
+String spaceScopedKey(String origin, String key) => '$_prefix$origin.$key';
+
+const _prefix = 'slimm.space.';
+
+/// Every Space that has a value of its own here, signed in or not.
+Set<String> originsWithPreferences(SharedPreferences prefs) => {
+  for (final stored in prefs.getKeys())
+    if (stored.startsWith(_prefix))
+      for (final key in spaceScopedKeys)
+        if (stored.endsWith('.$key') &&
+            stored.length > _prefix.length + key.length + 1)
+          stored.substring(_prefix.length, stored.length - key.length - 1),
+};
 
 String _removedMarker(String scoped) => '$scoped.removed';
 
