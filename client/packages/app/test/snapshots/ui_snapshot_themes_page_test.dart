@@ -35,7 +35,7 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
         )
         .first,
   );
-  await tester.ensureVisible(finder);
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
   await tester.pump();
   await decodePictures(tester);
 }
