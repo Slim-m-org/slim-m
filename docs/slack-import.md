@@ -106,7 +106,7 @@ Measured on 2026-12-26 on a desktop with a release build capped at 512 MB, with 
 | 1,000,000 messages in 100,040 channels and threads, 50,000 files | 5 and a half minutes | 281 MB |
 
 Threads cost more than messages: each is a channel of its own.
-Taking a copy with 10,000 threads out again takes about 14 minutes, in the background.
+Taking a copy with 10,000 threads and 100,000 messages out again takes about 35 seconds, in the background. A message somebody else writes meanwhile waits 15 ms as a rule and 134 ms at most.
 
 ### Switching it off
 
