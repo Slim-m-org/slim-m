@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The settings, all from the environment. Without them the portal does not start.
 
-use std::collections::HashSet;
-
 use anyhow::{Context, bail, ensure};
 use serde::Deserialize;
 use slimm_slack_signin::SLACK;
@@ -33,7 +31,7 @@ pub struct Settings {
     pub slack_client_id: Option<String>,
     #[serde(default)]
     pub slack_client_secret: Option<String>,
-    /// `PORTAL_BLOCKED`: Space hosts that are turned away, by commas.
+    /// `PORTAL_BLOCKED`: Spaces that are turned away with every name below theirs, by commas.
     #[serde(default)]
     pub blocked: String,
     /// `PORTAL_TRUSTED_PROXY_HOPS`: how many proxies in front add to `X-Forwarded-For`.
@@ -60,11 +58,12 @@ pub struct App {
 
 /// The checked settings.
 pub struct Config {
-    pub address: String,
+    pub address: Space,
     pub keys: Keys,
     pub discord: Option<App>,
     pub slack: Option<App>,
-    pub blocked: HashSet<String>,
+    /// Hosts.
+    pub blocked: Vec<String>,
     pub trusted_proxy_hops: usize,
     pub privacy_url: String,
     pub local_spaces: bool,
@@ -102,6 +101,24 @@ fn app(
     }))
 }
 
+/// Takes a host or a whole address, and refuses what could never match.
+fn blocked(text: &str) -> anyhow::Result<Vec<String>> {
+    let entries = text.split(',').map(str::trim);
+    entries
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            let bare = entry.trim_end_matches(['.', '/']);
+            let address = match bare.contains("://") {
+                true => bare.to_owned(),
+                false => format!("https://{bare}"),
+            };
+            let space = Space::parse(&address, false);
+            let space = space.with_context(|| format!("PORTAL_BLOCKED has a wrong entry: {entry}"));
+            Ok(space?.host)
+        })
+        .collect()
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let settings = envy::prefixed("PORTAL_").from_env::<Settings>();
@@ -129,16 +146,11 @@ impl Config {
             "PORTAL_DISCORD or PORTAL_SLACK has to be on"
         );
         Ok(Self {
-            address: address.origin,
+            address,
             keys: Keys::read(&settings.keys)?,
             discord,
             slack,
-            blocked: settings
-                .blocked
-                .split(',')
-                .map(|host| host.trim().to_ascii_lowercase())
-                .filter(|host| !host.is_empty())
-                .collect(),
+            blocked: blocked(&settings.blocked)?,
             trusted_proxy_hops: settings.trusted_proxy_hops,
             privacy_url: given(settings.privacy_url).unwrap_or_else(|| PRIVACY.to_owned()),
             local_spaces,

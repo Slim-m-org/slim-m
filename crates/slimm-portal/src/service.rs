@@ -68,7 +68,7 @@ fn slack(app: &App, back: &str) -> anyhow::Result<SlackApp> {
 
 impl Services {
     pub fn new(config: &Config) -> anyhow::Result<Self> {
-        let back = format!("{}/callback", config.address);
+        let back = format!("{}/callback", config.address.origin);
         let discord = config.discord.as_ref().map(|app| Discord::new(app, &back));
         let slack = config.slack.as_ref().map(|app| slack(app, &back));
         Ok(Self {

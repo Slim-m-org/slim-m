@@ -131,6 +131,11 @@ const UNCOVERED: &[(&str, &str)] = &[
          tests/it_accounts/portal_link.rs drives it against the real portal.",
     ),
     (
+        "portalLinkCancelled",
+        "answers HTML to a browser, not JSON, and needs a state minted by startDiscordLink; \
+         tests/it_accounts/portal_link.rs drives it.",
+    ),
+    (
         "slackLinkCallback",
         "answers HTML to a browser, not JSON, and needs a state minted by startSlackLink; \
          tests/it_accounts/slack_link.rs drives every outcome of it.",

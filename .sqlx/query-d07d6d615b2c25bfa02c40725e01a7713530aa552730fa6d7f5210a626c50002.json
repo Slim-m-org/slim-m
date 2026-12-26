@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.proven_at, p.provider, u.username, l.external_id AS \"external_id?\"\n               FROM portal_proofs p\n               JOIN users u ON u.id = p.user_id\n               LEFT JOIN linked_accounts l ON l.user_id = p.user_id AND l.provider = p.provider\n               WHERE p.proven_at >= ? ORDER BY p.proven_at, u.username",
+  "describe": {
+    "columns": [
+      {
+        "name": "proven_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "portal_proofs",
+            "name": "proven_at"
+          }
+        }
+      },
+      {
+        "name": "provider",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_proofs",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "username",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "name": "external_id?",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "linked_accounts",
+            "name": "external_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "d07d6d615b2c25bfa02c40725e01a7713530aa552730fa6d7f5210a626c50002"
+}

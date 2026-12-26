@@ -2,7 +2,8 @@
 //! Linking through the sign-in portal: the real portal, a made-up Discord and Slack, and every
 //! way a Space or a stranger could try to turn somebody's yes into something else.
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
 use axum::{Extension, Router};
 use serde_json::{Value, json};
 use slimm_fake_discord::signin::PEOPLE;
@@ -20,25 +21,25 @@ use support::portal::{self, Running, agree, agree_at_slack, sign, value};
 use support::slack_link::{self, with_slack};
 use tower::ServiceExt as _;
 
-const HERE: &str = "https://chat.example";
+pub(crate) const HERE: &str = "https://chat.example";
 const ELSEWHERE: &str = "https://other.example";
-const ANN: (&str, &str) = PEOPLE[0];
+pub(crate) const ANN: (&str, &str) = PEOPLE[0];
 
-struct Space {
-    app: Router,
-    state: AppState,
-    ada: String,
-    bob: String,
+pub(crate) struct Space {
+    pub(crate) app: Router,
+    pub(crate) state: AppState,
+    pub(crate) ada: String,
+    pub(crate) bob: String,
     _guard: support::TestDbGuard,
 }
 
-async fn token(store: &Store, name: &str) -> String {
+pub(crate) async fn token(store: &Store, name: &str) -> String {
     let user = store.create_user(name, name).await.unwrap();
     let session = store.open_session(user.id, "laptop").await;
     session.unwrap().access_token
 }
 
-async fn space(at: &str, portal: &str) -> Space {
+pub(crate) async fn space(at: &str, portal: &str) -> Space {
     let (store, guard) = support::new_store("slimm-portal-link").await;
     let links = PortalLinks::at(portal, at).unwrap();
     links.look().await;
@@ -52,17 +53,17 @@ async fn space(at: &str, portal: &str) -> Space {
     }
 }
 
-async fn start(space: &Space) -> String {
+pub(crate) async fn start(space: &Space) -> String {
     start_of(space, "discord").await
 }
 
-async fn start_of(space: &Space, service: &str) -> String {
+pub(crate) async fn start_of(space: &Space, service: &str) -> String {
     let (status, body) = tries(space, service).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     body["url"].as_str().unwrap().to_owned()
 }
 
-async fn tries(space: &Space, service: &str) -> (StatusCode, Value) {
+pub(crate) async fn tries(space: &Space, service: &str) -> (StatusCode, Value) {
     let path = format!("/me/links/{service}/start");
     call_as(&space.app, "POST", &path, &space.ada, None::<Value>).await
 }
@@ -73,21 +74,28 @@ async fn is_offered(space: &Space, service: &str) -> bool {
     body[format!("{service}_link_enabled")] == true
 }
 
-/// The browser arrives at this server with whatever stands behind the `?` of `at`.
-async fn arrive(space: &Space, at: &Url) -> (StatusCode, String) {
-    let uri = format!("/links/portal/callback?{}", at.query().unwrap());
-    let asked = request_bare("GET", &uri, None);
-    let page = space.app.clone().oneshot(asked).await.unwrap();
+/// The browser brings what stands behind the `?` of `at`: a proof as a form, a no in the address.
+pub(crate) async fn arrive(space: &Space, at: &Url) -> (StatusCode, String) {
+    let values = at.query().unwrap().to_owned();
+    let path = "/links/portal/callback";
+    let asked = match at.query_pairs().any(|(name, _)| name == "proof") {
+        true => Request::post(path)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .header("origin", "null")
+            .body(Body::from(values)),
+        false => Request::get(format!("{path}?{values}")).body(Body::empty()),
+    };
+    let page = space.app.clone().oneshot(asked.unwrap()).await.unwrap();
     (page.status(), text_body(page).await)
 }
 
-fn with_proof(proof: &str, state: &str) -> Url {
+pub(crate) fn with_proof(proof: &str, state: &str) -> Url {
     let values = [("service", "discord"), ("proof", proof), ("state", state)];
     Url::parse_with_params("https://chat.example/links/portal/callback", values).unwrap()
 }
 
 /// What the portal would say of Ann in the visit `start` began, for a test to change.
-fn claims(running: &Running, start: &str) -> Value {
+pub(crate) fn claims(running: &Running, start: &str) -> Value {
     let start = Url::parse(start).unwrap();
     let now = std::time::SystemTime::now();
     let now = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
@@ -215,12 +223,35 @@ async fn a_proof_for_one_space_is_worth_nothing_at_another() {
 }
 
 #[tokio::test]
+async fn a_proof_in_the_address_is_not_taken_and_spends_nothing() {
+    let running = portal::run().await;
+    let space = space(HERE, &running.at).await;
+    let landed = agree(&start(&space).await, ANN).await;
+    let uri = format!("/links/portal/callback?{}", landed.query().unwrap());
+    let asked = request_bare("GET", &uri, None);
+    let page = space.app.clone().oneshot(asked).await.unwrap();
+    assert_eq!(page.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(arrive(&space, &landed).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_proof_works_once() {
     let running = portal::run().await;
     let space = space(HERE, &running.at).await;
     let landed = agree(&start(&space).await, ANN).await;
     assert_eq!(arrive(&space, &landed).await.0, StatusCode::OK);
     assert_eq!(arrive(&space, &landed).await.0, StatusCode::BAD_REQUEST);
+
+    let landed = agree(&start(&space).await, PEOPLE[1]).await;
+    let (a, b, c) = tokio::join!(
+        arrive(&space, &landed),
+        arrive(&space, &landed),
+        arrive(&space, &landed)
+    );
+    let counted = [a, b, c]
+        .into_iter()
+        .filter(|page| page.0 == StatusCode::OK);
+    assert_eq!(counted.count(), 1, "also when it comes three times at once");
 }
 
 #[tokio::test]

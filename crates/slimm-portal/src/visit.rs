@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! One visit, carried by the browser itself: sealed, for ten minutes, and tied to a cookie.
-//! So the portal keeps nothing, and a value from one browser is worth nothing in another.
+//! So the portal stores nothing, and a value from one browser is worth nothing in another.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

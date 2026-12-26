@@ -110,5 +110,19 @@ async fn agree_with(start: &str, code: impl FnOnce(&Url) -> String) -> Url {
         .append_pair("code", &code(&away))
         .append_pair("state", &value(&away, "state"));
     let done = browser.get(back).header("cookie", &cookie);
-    location(&done.send().await.unwrap())
+    sent(&done.send().await.unwrap().text().await.unwrap())
+}
+
+/// The form the portal has the browser send to the server, as an address so a test can change it.
+fn sent(html: &str) -> Url {
+    let after = |mark: &str, from: &str| -> String {
+        let rest = from.split(mark).nth(1).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let mut to = Url::parse(&after("action=\"", html)).unwrap();
+    for field in html.split("type=\"hidden\"").skip(1) {
+        let (name, value) = (after("name=\"", field), after("value=\"", field));
+        to.query_pairs_mut().append_pair(&name, &value);
+    }
+    to
 }

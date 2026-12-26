@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use anyhow::{Context, ensure};
 use axum::Router;
-use axum::extract::{Extension, State};
+use axum::extract::rejection::FormRejection;
+use axum::extract::{Extension, Form, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
@@ -76,20 +77,33 @@ struct Keys {
     asked_at: Option<i64>,
 }
 
+/// The same addresses that the portal takes, so a wrong one shows at the start and not on its page.
 fn origin(text: &str) -> anyhow::Result<String> {
+    ensure!(text.len() <= 300, "the address is too long");
     let url = Url::parse(text)?;
+    let bare = url.path() == "/" && url.query().is_none() && url.fragment().is_none();
+    ensure!(
+        bare && url.username().is_empty() && url.password().is_none(),
+        "more than an address"
+    );
+    let is_public = url.scheme() == "https" && url.domain().is_some_and(is_plain);
     let is_here = match url.host() {
         Some(url::Host::Domain(name)) => name == "localhost",
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     };
-    ensure!(url.scheme() == "https" || is_here, "not an https address");
-    ensure!(
-        url.path() == "/" && url.query().is_none(),
-        "more than an address"
-    );
+    ensure!(is_public || is_here, "not an https address with a name");
     Ok(url.origin().ascii_serialization())
+}
+
+/// Letters, digits and hyphens, which is what the name of a server on the internet is made of.
+fn is_plain(name: &str) -> bool {
+    let is_label = |label: &str| {
+        let mut bytes = label.bytes();
+        !label.is_empty() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    name.contains('.') && name.split('.').all(is_label)
 }
 
 impl PortalLinks {
@@ -345,7 +359,10 @@ impl Claims {
         if self.service == SLACK.name {
             let (team, user) = self.sub.split_once(':').context("it does not say where")?;
             ensure!(is_id(team) && is_id(user), "it does not say who");
-            return Ok(slack_link::proven(team, user));
+            return Ok(Proven {
+                by_portal: true,
+                ..slack_link::proven(team, user)
+            });
         }
         let is_number = self.sub.bytes().all(|b| b.is_ascii_digit());
         let is_right = is_number && (1..=20).contains(&self.sub.len());
@@ -356,35 +373,74 @@ impl Claims {
             display_name: self.name.as_deref().map(short),
             external_id: self.sub,
             avatar_hash: None,
+            by_portal: true,
         })
     }
 }
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route("/links/portal/callback", get(callback))
+    Router::new().route("/links/portal/callback", get(cancelled).post(proven))
 }
 
+/// What the portal sends back: a proof in the body of a form, or in the address that there is none.
 #[derive(Deserialize)]
-struct ProofQuery {
+struct Answer {
     service: Option<String>,
     proof: Option<String>,
     state: Option<String>,
     error: Option<String>,
 }
 
-async fn callback(
+fn not_valid() -> Response {
+    link_proof::page(
+        StatusCode::BAD_REQUEST,
+        "This link is not valid. Start again from slim-m.",
+    )
+}
+
+/// The person said no. A proof counts only in a body, where no log and no history has it.
+async fn cancelled(
     State(state): State<AppState>,
     parts: Parts,
     portal: Option<Extension<PortalLinks>>,
-    Query(query): Query<ProofQuery>,
+    Query(answer): Query<Answer>,
 ) -> Result<Response, ApiError> {
     enforce(&state, &parts, None, Class::InviteCheck)?;
-    let named = |service: &Service| query.service.as_deref() == Some(service.name);
-    let Some(service) = [DISCORD, SLACK].into_iter().find(named) else {
+    if answer.error.is_none() {
+        return Ok(not_valid());
+    }
+    arrive(&state, &parts, portal, answer).await
+}
+
+async fn proven(
+    State(state): State<AppState>,
+    parts: Parts,
+    portal: Option<Extension<PortalLinks>>,
+    answer: Result<Form<Answer>, FormRejection>,
+) -> Result<Response, ApiError> {
+    enforce(&state, &parts, None, Class::InviteCheck)?;
+    let Ok(Form(answer)) = answer else {
+        return Ok(not_valid());
+    };
+    arrive(&state, &parts, portal, answer).await
+}
+
+async fn arrive(
+    state: &AppState,
+    parts: &Parts,
+    portal: Option<Extension<PortalLinks>>,
+    answer: Answer,
+) -> Result<Response, ApiError> {
+    if state.hub.is_read_only() {
+        // A proof is old within minutes, so opening the page again would not do.
         return Ok(link_proof::page(
-            StatusCode::BAD_REQUEST,
-            "This link is not valid. Start again from slim-m.",
+            StatusCode::SERVICE_UNAVAILABLE,
+            "This Space is read-only at the moment. Start again from slim-m later.",
         ));
+    }
+    let named = |service: &Service| answer.service.as_deref() == Some(service.name);
+    let Some(service) = [DISCORD, SLACK].into_iter().find(named) else {
+        return Ok(not_valid());
     };
     let secret = state.store.link_portal_key().await?;
     let prove = portal.map(|Extension(portal)| {
@@ -399,11 +455,11 @@ async fn callback(
         ..service
     };
     let query = CallbackQuery {
-        code: query.proof,
-        state: query.state,
-        error: query.error,
+        code: answer.proof,
+        state: answer.state,
+        error: answer.error,
     };
-    link_proof::arrive(&state, &parts, service, query, prove).await
+    link_proof::arrive(state, parts, service, query, prove).await
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! One sign-in page for all Spaces: it asks Discord or Slack who somebody is and tells the one Space
-//! that person agreed to. It keeps nothing. The design is in decision 0166.
+//! that person agreed to. It stores nothing. The design is in decision 0166.
 
 pub mod config;
 mod discord;
@@ -14,7 +14,7 @@ mod visit;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::extract::rejection::{FormRejection, QueryRejection};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequestParts, Query, State};
@@ -27,7 +27,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use config::Config;
-use limits::{Kind, Limits, caller};
+use limits::{Caller, Limits};
 use pages::words;
 use service::{Person, Service, Services};
 use space::Space;
@@ -37,6 +37,7 @@ use visit::{LIFETIME_SECONDS, Seal, Step, Visit, new_cookie};
 const COOKIE: &str = "__Host-portal";
 const PROOF_SECONDS: u64 = 120;
 const BODY_LIMIT: usize = 8 * 1024;
+const TIDY_EVERY: Duration = Duration::from_secs(10);
 
 pub struct Portal {
     config: Config,
@@ -54,9 +55,9 @@ fn now() -> u64 {
 }
 
 /// Who asks, for the limits only: the peer, or what the trusted proxies say.
-struct Caller(String);
+struct Asking(Caller);
 
-impl FromRequestParts<Arc<Portal>> for Caller {
+impl FromRequestParts<Arc<Portal>> for Asking {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(
@@ -66,7 +67,7 @@ impl FromRequestParts<Arc<Portal>> for Caller {
         let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
         let told = forwarded(&parts.headers, portal.config.trusted_proxy_hops);
         let ip = told.or(peer.map(|peer| peer.0.ip()));
-        Ok(Self(ip.map_or_else(|| "unknown".to_owned(), caller)))
+        Ok(Self(ip.map_or(Caller::Unknown, Caller::from)))
     }
 }
 
@@ -106,10 +107,16 @@ impl Portal {
         }))
     }
 
-    pub async fn write_numbers(&self) {
+    /// Forgets the callers of a minute that is over, and writes the numbers now and then.
+    pub async fn tidy(&self) {
+        let mut written = Instant::now();
         loop {
-            tokio::time::sleep(tally::EVERY).await;
-            self.tally.write();
+            tokio::time::sleep(TIDY_EVERY).await;
+            self.limits.forget(now());
+            if written.elapsed() >= tally::EVERY {
+                written = Instant::now();
+                self.tally.write();
+            }
         }
     }
 
@@ -120,9 +127,12 @@ impl Portal {
 
     fn space(&self, address: &str) -> Option<Space> {
         let space = Space::parse(address, self.config.local_spaces).ok()?;
-        let is_welcome =
-            !self.config.blocked.contains(&space.host) && space.origin != self.config.address;
-        is_welcome.then_some(space)
+        let is_blocked = self.config.blocked.iter().any(|host| space.is_under(host));
+        let here = &self.config.address;
+        // Ports share a cookie, and only a test has both on one machine.
+        let is_self =
+            space.origin == here.origin || (space.host == here.host && !self.config.local_spaces);
+        (!is_blocked && !is_self).then_some(space)
     }
 
     fn refused(&self) -> Response {
@@ -145,10 +155,10 @@ impl Portal {
         )
     }
 
-    /// Back at the Space, which has to know the service as well.
-    fn answer(space: &Space, visit: &Visit, name: &str, value: &str) -> String {
+    /// Back at the Space without a proof.
+    fn cancelled(space: &Space, visit: &Visit) -> String {
         let service = ("service", visit.service.name());
-        space.answer(&[service, (name, value), ("state", &visit.state)])
+        space.answer(&[service, ("error", "cancelled"), ("state", &visit.state)])
     }
 
     fn limited(&self) -> Response {
@@ -166,7 +176,7 @@ impl Portal {
     fn proof(&self, visit: &Visit, person: &Person) -> String {
         let now = now();
         self.config.keys.sign(&json!({
-            "iss": self.config.address,
+            "iss": self.config.address.origin,
             "aud": visit.space,
             "service": visit.service.name(),
             "sub": person.id,
@@ -183,7 +193,7 @@ impl Portal {
 /// Leaves for another address, with the same headers a page has.
 fn leave(to: &str) -> Response {
     let mut response = Redirect::to(to).into_response();
-    pages::guard(&mut response, "'none'");
+    pages::guard(&mut response, "'none'", "'none'");
     response
 }
 
@@ -197,11 +207,11 @@ struct Start {
 
 async fn start(
     State(portal): Shared,
-    Caller(who): Caller,
+    Asking(who): Asking,
     headers: HeaderMap,
     asked: Result<Query<Start>, QueryRejection>,
 ) -> Response {
-    if !portal.limits.allows(Kind::Start, &who, now()) {
+    if !portal.limits.allows_start(who, now()) {
         return portal.limited();
     }
     let Ok(Query(asked)) = asked else {
@@ -219,7 +229,7 @@ async fn start(
     let begun = (&*space.origin, &*asked.state, &*asked.challenge);
     let visit = Visit::new(asked.service, begun, &cookie, now());
     let sealed = portal.seal.close(Step::Asked, &visit);
-    let cancel = Portal::answer(&space, &visit, "error", "cancelled");
+    let cancel = Portal::cancelled(&space, &visit);
     let privacy = &portal.config.privacy_url;
     let mut page = pages::question(
         asked.service,
@@ -244,11 +254,11 @@ struct Go {
 /// The tap. Only the page of this browser has the value it needs.
 async fn go(
     State(portal): Shared,
-    Caller(who): Caller,
+    Asking(who): Asking,
     headers: HeaderMap,
     asked: Result<Form<Go>, FormRejection>,
 ) -> Response {
-    if !portal.limits.allows(Kind::Answer, &who, now()) {
+    if !portal.limits.allows_answer(who, now()) {
         return portal.limited();
     }
     let (Ok(Form(asked)), Some(cookie)) = (asked, cookie(&headers)) else {
@@ -258,9 +268,6 @@ async fn go(
     let Some(visit) = opened else {
         return portal.refused();
     };
-    if !portal.limits.allows(Kind::Space, &visit.space, now()) {
-        return portal.limited();
-    }
     let state = portal.seal.close(Step::Away, &visit);
     match portal.services.sign_in(visit.service, &state) {
         Some(address) => leave(&address),
@@ -277,11 +284,11 @@ struct Back {
 
 async fn callback(
     State(portal): Shared,
-    Caller(who): Caller,
+    Asking(who): Asking,
     headers: HeaderMap,
     asked: Result<Query<Back>, QueryRejection>,
 ) -> Response {
-    if !portal.limits.allows(Kind::Answer, &who, now()) {
+    if !portal.limits.allows_answer(who, now()) {
         return portal.limited();
     }
     let (Ok(Query(asked)), Some(cookie)) = (asked, cookie(&headers)) else {
@@ -294,7 +301,7 @@ async fn callback(
     };
     if asked.error.is_some() {
         count(&portal.tally.cancelled);
-        return leave(&Portal::answer(&space, &visit, "error", "cancelled"));
+        return leave(&Portal::cancelled(&space, &visit));
     }
     let Some(code) = asked.code.filter(|code| (1..=256).contains(&code.len())) else {
         return portal.refused();
@@ -304,7 +311,7 @@ async fn callback(
         Ok(person) => {
             count(&portal.tally.proven);
             let proof = portal.proof(&visit, &person);
-            leave(&Portal::answer(&space, &visit, "proof", &proof))
+            pages::back(&space, &visit, &proof)
         }
         Err(error) => {
             count(&portal.tally.failed);
@@ -322,8 +329,8 @@ async fn callback(
 async fn published(State(portal): Shared) -> Response {
     let mut published = portal.config.keys.published();
     published["services"] = json!(portal.services.offered());
-    let hour = [(header::CACHE_CONTROL, "public, max-age=3600")];
-    (hour, Json(published)).into_response()
+    // A key that was taken away must not live on in a cache.
+    ([(header::CACHE_CONTROL, "no-store")], Json(published)).into_response()
 }
 
 async fn front() -> Response {

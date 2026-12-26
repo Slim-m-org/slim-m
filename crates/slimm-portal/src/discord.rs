@@ -66,7 +66,6 @@ impl Discord {
             ("scope", "identify"),
             ("redirect_uri", &self.back),
             ("state", state),
-            ("prompt", "none"),
         ];
         Url::parse_with_params(&base, values).map_or(base, Into::into)
     }

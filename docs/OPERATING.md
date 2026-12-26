@@ -393,6 +393,15 @@ The username is matched without regard to letter case.
 It is safe to run beside the server, but a device that is already connected can stay connected until it next reconnects.
 The member then signs in with their password alone and can enrol again.
 
+## Links made through a sign-in portal
+
+With `SLIMM_LINK_PORTAL` set, a portal says who a member is at Discord or Slack.
+If you hear that a portal's key was stolen, list the links made since that day:
+
+    docker compose exec server /usr/local/bin/slimm-server portal-links 2026-12-31
+
+[portal.md](portal.md) says what the columns mean and what to do then.
+
 What else is true here:
 
 - If another member holds ADMINISTRATOR, they can clear yours from your card without the command.

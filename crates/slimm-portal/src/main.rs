@@ -26,8 +26,8 @@ async fn healthcheck() -> anyhow::Result<()> {
 async fn serve() -> anyhow::Result<()> {
     tracing_subscriber::fmt().json().init();
     let portal = Portal::new(Config::from_env()?)?;
-    let writes = portal.clone();
-    tokio::spawn(async move { writes.write_numbers().await });
+    let tidies = portal.clone();
+    tokio::spawn(async move { tidies.tidy().await });
     let at = (Ipv4Addr::UNSPECIFIED, port()?);
     let listener = tokio::net::TcpListener::bind(at).await?;
     let mut stop = signal(SignalKind::terminate())?;

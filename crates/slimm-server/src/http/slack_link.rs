@@ -84,6 +84,7 @@ pub(super) fn proven(team: &str, user: &str) -> Proven {
         username: user.to_owned(),
         display_name: None,
         avatar_hash: None,
+        by_portal: false,
     }
 }
 

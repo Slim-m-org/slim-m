@@ -2126,41 +2126,32 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
   /links/portal/callback:
     get:
-      operationId: portalLinkCallback
+      operationId: portalLinkCancelled
       tags: [users]
-      summary: Where a sign-in portal sends the browser back.
+      summary: Where a sign-in portal sends the browser back when somebody said no.
       description: >
-        For a server with SLIMM_LINK_PORTAL. The portal says in `proof`, a token
-        it signed, who somebody is at `service`, `discord` or `slack`. The proof
-        counts only from this server's portal, for this server's own address, for
-        the `state` it was asked with, once and for two minutes. From there on it
-        is as after `discordLinkCallback`: nothing is linked yet, and the page
-        shows a code that only the member who began can use.
+        For a server with SLIMM_LINK_PORTAL. Spends the state and answers a short
+        HTML page. A proof is not taken here, only by `portalLinkCallback`.
       security: []
       parameters:
         - name: service
           in: query
-          required: false
-          schema:
-            type: string
-        - name: proof
-          in: query
-          required: false
+          required: true
           schema:
             type: string
         - name: state
           in: query
-          required: false
+          required: true
           schema:
             type: string
         - name: error
           in: query
-          required: false
+          required: true
           schema:
             type: string
       responses:
         "200":
-          description: The page that hands back to the app, or a cancelled link.
+          description: The page that says the link was cancelled.
           content:
             text/html:
               schema:
@@ -2171,6 +2162,62 @@ paths:
             text/html:
               schema:
                 type: string
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This server uses no sign-in portal.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      operationId: portalLinkCallback
+      tags: [users]
+      summary: Where a sign-in portal has the browser bring who somebody is.
+      description: >
+        For a server with SLIMM_LINK_PORTAL. The portal's page posts a form, so
+        that nothing about the person is in an address. `proof` is a token the
+        portal signed: who somebody is at `service`, `discord` or `slack`. It
+        counts only from this server's portal, for this server's own address, for
+        the `state` it was asked with, once and for two minutes. From there on it
+        is as after `discordLinkCallback`: nothing is linked yet, and the page
+        shows a code that only the member who began can use.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [service, state, proof]
+              properties:
+                service:
+                  type: string
+                state:
+                  type: string
+                proof:
+                  type: string
+      responses:
+        "200":
+          description: The page that hands back to the app.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: The link expired, was used already, or names no service.
+          content:
+            text/html:
+              schema:
+                type: string
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "501":

@@ -14,7 +14,7 @@ For that, whoever runs a server had to register an application at Discord or Sla
 
 A small service, the portal (`crates/slimm-portal`), holds one official application at Discord and one at Slack, for every server that asks for it.
 Its purpose is proving who somebody is: it confirms that a Discord or Slack account is yours, so that your own old messages can be put under your name.
-It cannot read or send messages, and it keeps nothing.
+It cannot read or send messages, and it stores nothing about anybody.
 Each service has a switch of its own, so one can be taken out without touching the other.
 A server uses the portal only when its operator sets `SLIMM_LINK_PORTAL` and `SLIMM_PUBLIC_ADDRESS`, and an application of the server's own goes first, for each service by itself.
 
@@ -23,7 +23,7 @@ A server uses the portal only when its operator sets `SLIMM_LINK_PORTAL` and `SL
 1. The member taps Link. Their server makes a `state`, good once and for ten minutes, and sends the browser to the portal with its own address, the `state` and a `challenge`.
 2. The portal shows the address of the server and what it will learn. Nothing goes on without a tap.
 3. Discord asks the person with the `identify` scope alone, Slack with `openid` alone, and answers the portal.
-4. The portal reads the id (with the names at Discord, with the workspace at Slack), drops the token, and sends the browser to `/links/portal/callback` on the address it showed, with a signed proof.
+4. The portal reads the id (with the names at Discord, with the workspace at Slack), drops the token, and has the browser post a form with a signed proof to `/links/portal/callback` on the address it showed. No address has an id or a name in it, so neither has the history of the browser or the log of a proxy.
 5. The server checks the proof and goes on as with its own application: a page with a code that only the app of the member who began can use.
 
 ### What a proof is
@@ -40,7 +40,7 @@ The server takes only this kind of token, from its portal, for its own configure
 | A proof of one service is used for the other | It names its service, and the two kinds of id are not alike |
 | Somebody else reads a proof and is quicker | They get a code that only the member who began can use |
 | Somebody begins and sends another person to the portal | The portal names the server, the page after it names the account that gets the link, and the code stays with the person who was sent |
-| An address that looks like another | Other letters are shown in their ASCII form, and no name a server gives itself is shown |
+| An address that looks like another | Other letters are shown in their ASCII form, the part somebody had to register is in bold, and no name a server gives itself is shown |
 | Another site drives the portal | The visit is sealed, tied to a cookie of this browser, and no page can be framed |
 
 A server does learn the real id of whoever says yes, because that id finds their messages.
@@ -54,7 +54,9 @@ Rust and not Go, because everything it needs is in this repository already: the 
 
 Nothing on disk.
 A token lives for one request.
-The log has counts every ten minutes, and never an id, a name, an address of a server or of a person.
+Calls are counted per visitor in memory, under a hash of their address, for about a minute.
+The log has counts every ten minutes and a line for each failure of a service, and never an id, a name, an address of a server or of a person.
+A server notes when the portal vouched for a member, for a year, so that its operator can look at the links made since a day (`slimm-server portal-links`).
 
 ### When it is away
 

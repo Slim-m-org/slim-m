@@ -196,6 +196,7 @@ impl From<DiscordUser> for Proven {
             avatar_hash: user
                 .avatar
                 .filter(|hash| linked_avatar::is_path_safe(&user.id, hash)),
+            by_portal: false,
         }
     }
 }

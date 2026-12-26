@@ -31,6 +31,8 @@ pub(super) struct Proven {
     pub username: String,
     pub display_name: Option<String>,
     pub avatar_hash: Option<String>,
+    /// A sign-in portal said so, which the operator can look up later.
+    pub by_portal: bool,
 }
 
 /// A service by its wire name and the one people read.
@@ -133,6 +135,10 @@ where
             return Ok(page(StatusCode::BAD_GATEWAY, &words));
         }
     };
+    if proven.by_portal {
+        let noted = state.store.note_portal_proof(user_id, service.name);
+        noted.await?;
+    }
     let pending = PendingLink {
         user_id,
         external_id: proven.external_id,

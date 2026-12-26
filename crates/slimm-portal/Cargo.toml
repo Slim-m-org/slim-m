@@ -17,7 +17,7 @@ path = "src/lib.rs"
 name = "slimm-portal"
 path = "src/main.rs"
 
-# Every crate here is already in the server's tree; the list stays short enough to review.
+# All but `psl` are already in the server's tree; the list stays short enough to review.
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
@@ -26,6 +26,7 @@ chacha20poly1305.workspace = true
 ed25519-dalek.workspace = true
 envy.workspace = true
 hkdf.workspace = true
+psl = "2.1.284"
 rand_core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
