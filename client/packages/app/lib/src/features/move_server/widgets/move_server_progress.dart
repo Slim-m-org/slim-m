@@ -19,6 +19,7 @@ import '../../settings/widgets/settings_meter_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_steps.dart';
+import '../providers/move_server_words.dart' show OriginWords;
 import 'move_server_step_list.dart';
 
 class MoveServerProgress extends ConsumerStatefulWidget {
@@ -50,7 +51,8 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
       title: 'Stop this copy?',
       message:
           'What is here already stays, and you can remove it afterwards. A new '
-          'copy goes on from there; the owner on Discord agrees again.',
+          'copy goes on from there; '
+          '${widget.import.origin == api.ImportOrigin.slack ? 'you choose the export again' : 'the owner on Discord agrees again'}.',
       confirmLabel: 'Stop copying',
       cancelLabel: 'Keep going',
     );
@@ -86,7 +88,9 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
       children: [
         if (pauseWords(import) case final words? when paused && !wantsToken)
           SettingsCardBlock(
-            children: [AppErrorState(message: sentenceCase(words))],
+            children: [
+              AppErrorState(message: import.origin.told(sentenceCase(words))),
+            ],
           ),
         SettingsMeterRow(
           label:
@@ -98,7 +102,7 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
         if (waitWords(import.progress) case final words? when !paused)
           Semantics(
             liveRegion: true,
-            child: SettingsInfoLine(words, warn: true),
+            child: SettingsInfoLine(import.origin.told(words), warn: true),
           ),
         MoveServerSteps(import),
         SettingsCardBlock(

@@ -30,7 +30,7 @@ void main() {
   ) async {
     await pumpMoveServer(tester, (world) => world.knows = false);
     expect(
-      find.text('This server cannot copy from Discord yet.'),
+      find.text('This server cannot copy from elsewhere yet.'),
       findsOneWidget,
     );
     expect(find.byKey(_token), findsNothing);

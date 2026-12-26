@@ -9,16 +9,25 @@ import 'package:slimm_api/api.dart';
 import '../../../action_labels.dart';
 import '../../../format.dart';
 
+/// The words of a copy are written for Discord, where most come from.
+extension OriginWords on ImportOrigin {
+  String told(String words) => words.replaceAll('Discord', label);
+}
+
+/// Where [person] was copied from, which their username ends in.
+ImportOrigin originOf(UserProfile person) =>
+    ImportOrigin.parse(person.username.split('@').last);
+
 /// `1 channel`, `1,204 channels`.
 String countOf(int n, String one, String many) =>
     '${formatCount(n)} ${n == 1 ? one : many}';
 
-/// What somebody copied is called at Discord besides their shown name, which
-/// several can share; null while names are hidden.
-String? usernameAtDiscord(UserProfile person) {
+/// What somebody copied was called where they come from, besides their shown
+/// name, which several can share; null while names are hidden.
+String? usernameElsewhere(UserProfile person) {
   // The server appends the account's number when the name was taken here.
   final name = person.username.replaceFirst(
-    RegExp(r'(-\d{17,20})?@discord$'),
+    RegExp(r'(-\d{17,20})?@(discord|slack)$'),
     '',
   );
   final isStandIn = RegExp(r'^([0-9a-f]{32}|\d*)$').hasMatch(name);
@@ -42,6 +51,11 @@ const String botAfterwards =
     "Reset your bot's token at Discord now, or delete the bot if you no "
     'longer need it.';
 
+/// Said once the file is of no more use here.
+const String exportAfterwards =
+    'The export is deleted from this server. Delete your own copy too once '
+    'you no longer need it.';
+
 /// "about 3 minutes": what is known this roughly should not look exact.
 String roughTime(int seconds) {
   if (seconds < 60) return 'less than a minute';
@@ -52,6 +66,11 @@ String roughTime(int seconds) {
 
 /// Discord hands out this many messages a second for each channel.
 const _messagesPerSecond = 100;
+
+/// How long the messages of an export take here, files left aside.
+const _exportedPerSecond = 1500;
+
+int secondsForExport(int messages) => (messages / _exportedPerSecond).ceil();
 
 /// Channels are read side by side, so the largest decides; null when Discord
 /// counted none of them.
@@ -147,18 +166,20 @@ bool confirmsRemoval(String typed, String phrase) =>
     _bare(typed) == _bare(phrase);
 
 /// How somebody gets their old messages, said to them by the owner.
-String claimingWords(bool canLink) =>
+String claimingWords({required bool canLink}) =>
     'Your old messages can be yours again: '
     '${canLink ? 'link Discord under $connectionsPlace' : 'ask me for a claim code'}.';
 
 /// The same, said by the app to somebody who just joined.
-String oldMessagesWords(bool canLink) =>
-    'Were you on the Discord server? Your old messages are here. '
+String oldMessagesWords(ImportOrigin origin, {required bool canLink}) =>
+    'Were you ${origin == ImportOrigin.slack ? 'in the Slack workspace' : 'on the Discord server'}? '
+    'Your old messages are here. '
     '${canLink ? 'Link Discord' : 'Ask an administrator for a claim code and enter it'} '
     'under $connectionsPlace to make them yours.';
 
-/// What the owner pastes at Discord.
-String inviteForDiscord({
+/// What the owner pastes where their people still are.
+String inviteForOldPlace(
+  ImportOrigin origin, {
   required String space,
   required String link,
   required String? claiming,
@@ -167,6 +188,6 @@ String inviteForDiscord({
   link,
   '',
   'Our channels and old messages are already there. '
-      'You make a new account; your Discord login is not needed.',
+      'You make a new account; your ${origin.label} login is not needed.',
   ?claiming,
 ].join('\n');

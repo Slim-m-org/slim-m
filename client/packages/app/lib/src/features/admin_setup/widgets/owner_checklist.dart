@@ -112,7 +112,7 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
         if (ref.watch(roleLadderProvider).isOwner)
           _step(
             AppIcons.moveIntoCategory,
-            'Move from Discord',
+            'Move from Discord or Slack',
             () => unawaited(router.push(Routes.adminMoveServer)),
           ),
         _step(

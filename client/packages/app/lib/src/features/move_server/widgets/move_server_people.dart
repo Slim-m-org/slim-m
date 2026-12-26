@@ -196,8 +196,9 @@ class _HeldBackRowState extends ConsumerState<_HeldBackRow>
 
 /// The names and pictures of copied people who have no account here.
 class MoveServerNames extends ConsumerStatefulWidget {
-  const MoveServerNames({super.key, required this.shown});
+  const MoveServerNames({super.key, required this.shown, required this.origin});
 
+  final api.ImportOrigin origin;
   final bool shown;
 
   @override
@@ -231,7 +232,9 @@ class _MoveServerNamesState extends ConsumerState<MoveServerNames>
       SettingsToggleRow(
         label: 'Show their names',
         semanticLabel: 'Show names of people who have not joined',
-        description: 'Off shows them as Discord member, without a picture.',
+        description: widget.origin.told(
+          'Off shows them as Discord member, without a picture.',
+        ),
         value: _wanted ?? widget.shown,
         onChanged: _wanted == null ? (on) => unawaited(_set(on)) : null,
       ),

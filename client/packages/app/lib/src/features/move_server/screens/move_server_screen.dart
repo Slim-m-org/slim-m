@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Moving a Discord server into this Space, from the bot's token to the
-/// report. One pane whose cards follow the state of the copy
+/// Moving a Discord server or a Slack workspace into this Space, from the
+/// bot's token or the export file to the report. One pane whose cards follow the state of the copy
 /// (docs/discord-compat/import-screens.md); for the Space owner only.
 library;
 
@@ -20,7 +20,7 @@ import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_news.dart';
 import '../providers/move_server_words.dart';
-import '../widgets/move_server_begin.dart';
+import '../widgets/move_server_from.dart';
 import '../widgets/move_server_choose.dart';
 import '../widgets/move_server_claiming.dart';
 import '../widgets/move_server_consent.dart';
@@ -31,8 +31,10 @@ import '../widgets/move_server_progress.dart';
 import '../widgets/move_server_ready.dart';
 import '../widgets/move_server_removal.dart';
 import '../widgets/move_server_token.dart';
+import '../widgets/slack_preview.dart';
+import '../widgets/slack_upload_card.dart';
 
-const moveServerTitle = 'Move from Discord';
+const moveServerTitle = 'Move from Discord or Slack';
 
 class MoveServerScreen extends StatelessWidget {
   const MoveServerScreen({super.key});
@@ -79,7 +81,7 @@ class MoveServerPane extends ConsumerWidget {
       data: (context, answer) => answer.overview == null
           ? const _Nothing(
               icon: AppIcons.moveIntoCategory,
-              title: 'This server cannot copy from Discord yet.',
+              title: 'This server cannot copy from elsewhere yet.',
               detail: 'Update it first.',
             )
           : _States(answer.overview!),
@@ -124,9 +126,16 @@ class _States extends StatelessWidget {
             import?.state != api.DiscordImportState.waiting)
           MoveServerNewToken(import!),
         ...switch (import?.state) {
-          api.DiscordImportState.waiting => [MoveServerConsent(import!)],
+          api.DiscordImportState.waiting => [
+            switch (import!.export) {
+              final export? => SlackUploadCard(import, export),
+              null => MoveServerConsent(import),
+            },
+          ],
           api.DiscordImportState.ready => [
-            MoveServerChoose(import!, key: ValueKey(import.id)),
+            if (import!.export?.preview case final preview?)
+              SlackPreview(preview),
+            MoveServerChoose(import, key: ValueKey(import.id)),
           ],
           api.DiscordImportState.running ||
           api.DiscordImportState.paused => [MoveServerProgress(import!)],
@@ -134,7 +143,8 @@ class _States extends StatelessWidget {
         },
         // The server that is here, which the newest copy need not be about.
         if (overview.copied case final copied?) ...[
-          if (copied.hasPeople) MoveServerNames(shown: overview.namesShown),
+          if (copied.hasPeople)
+            MoveServerNames(shown: overview.namesShown, origin: copied.origin),
           if (import == null || import.state.isOver) MoveServerRemoval(copied),
         ],
       ],
@@ -159,27 +169,41 @@ class _States extends StatelessWidget {
         !(removal != null && _isNews(removal, import));
     final newer = isNewerEnded ? import : null;
     final hasPeople = overview.copied?.hasPeople ?? false;
-    final claiming = MoveServerClaiming(namesShown: overview.namesShown);
+    final origin = overview.copied?.origin ?? last?.origin;
+    final claiming = MoveServerClaiming(
+      namesShown: overview.namesShown,
+      origin: origin ?? api.ImportOrigin.discord,
+    );
     final isReady = newer == null && last?.state == api.DiscordImportState.done;
     return [
-      if (isReady) MoveServerReady(hasPeople: hasPeople),
+      if (isReady) MoveServerReady(hasPeople: hasPeople, origin: last!.origin),
       if (isReady && hasPeople) claiming,
       if (last != null)
         MoveServerOutcome(last, newer: newer)
       else ...[
         if (newer != null)
           SettingsSectionCard(
-            title: newer.guildName ?? 'The last copy',
+            title: switch (newer.guildName) {
+              final name? when name.isNotEmpty => name,
+              _ => 'The last copy',
+            },
             children: [
               MoveServerNewerEnded(newer),
-              const SettingsInfoLine(botAfterwards),
+              if (newer.origin == api.ImportOrigin.discord)
+                const SettingsInfoLine(botAfterwards),
             ],
           ),
-        const MoveServerContents(),
       ],
       if (!isReady && hasPeople) claiming,
       MoveServerHeldBack(overview),
-      MoveServerBegin(lastBot: import?.botName),
+      MoveServerFrom(
+        key: ValueKey(import?.id),
+        last: import?.origin,
+        lastBot: import?.origin == api.ImportOrigin.discord
+            ? import?.botName
+            : null,
+        withContents: last == null,
+      ),
     ];
   }
 }

@@ -13,7 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../move_server/providers/move_server_words.dart'
-    show usernameAtDiscord;
+    show originOf, usernameElsewhere;
 import '../../palette/widgets/command_palette_items.dart'
     show memberMatchReason, memberMatchesQuery;
 import '../../palette/widgets/command_palette_rows.dart' show PaletteRowShell;
@@ -188,9 +188,9 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
 
   /// Copied people often share a shown name, and a code for one is for good.
   static String? _atDiscord(api.UserProfile member) =>
-      switch (usernameAtDiscord(member)) {
+      switch (usernameElsewhere(member)) {
         null => null,
-        final name => '$name on Discord',
+        final name => '$name on ${originOf(member).label}',
       };
 
   /// One height for every row, with room for a second line when any has one.

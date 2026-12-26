@@ -34,7 +34,10 @@ class MoveServerOutcome extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
-          title: import.guildName ?? 'The last copy',
+          title: switch (import.guildName) {
+            final name? when name.isNotEmpty => name,
+            _ => 'The last copy',
+          },
           children: [
             _summary(report),
             if (newer case final newer?)
@@ -45,7 +48,8 @@ class MoveServerOutcome extends StatelessWidget {
                 children: [AppErrorState(message: sentenceCase(problem))],
               ),
             if (newer != null || import.state != api.DiscordImportState.done)
-              const SettingsInfoLine(botAfterwards),
+              if (import.origin == api.ImportOrigin.discord)
+                const SettingsInfoLine(botAfterwards),
           ],
         ),
         if (groups.isNotEmpty)
@@ -56,7 +60,7 @@ class MoveServerOutcome extends StatelessWidget {
                 : null,
             children: [
               for (final MapEntry(:key, :value) in groups.entries)
-                _Group(key, value),
+                _Group(key, value, import.origin),
             ],
           ),
       ],
@@ -122,21 +126,22 @@ class MoveServerNewerEnded extends StatelessWidget {
 }
 
 class _Group extends StatelessWidget {
-  const _Group(this.group, this.differences);
+  const _Group(this.group, this.differences, this.origin);
 
   final ReportGroup group;
   final List<api.DiscordImportDifference> differences;
+  final api.ImportOrigin origin;
 
   @override
   Widget build(BuildContext context) {
     final more = differences.length - _maxShown;
     return SettingsDisclosure(
-      title: group.title,
+      title: origin.told(group.title),
       summary: formatCount(differences.length),
       children: [
-        SettingsInfoLine(group.hint, warn: group.warn),
+        SettingsInfoLine(origin.told(group.hint), warn: group.warn),
         for (final difference in differences.take(_maxShown))
-          _Difference(difference),
+          _Difference(difference, origin),
         if (more > 0) SettingsInfoLine('And ${formatCount(more)} more.'),
       ],
     );
@@ -144,16 +149,20 @@ class _Group extends StatelessWidget {
 }
 
 class _Difference extends StatelessWidget {
-  const _Difference(this.difference);
+  const _Difference(this.difference, this.origin);
 
   final api.DiscordImportDifference difference;
+  final api.ImportOrigin origin;
 
   @override
   Widget build(BuildContext context) {
     final line = reportLine(difference);
     return SettingsDetailRow(
-      title: line.title,
-      detail: line.detail,
+      title: origin.told(line.title),
+      detail: switch (line.detail) {
+        final detail? => origin.told(detail),
+        null => null,
+      },
       trailing: difference.count > 1
           ? Text(
               formatCount(difference.count),

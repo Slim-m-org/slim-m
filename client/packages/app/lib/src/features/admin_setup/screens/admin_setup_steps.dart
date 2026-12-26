@@ -93,8 +93,8 @@ class _MoveHint extends StatelessWidget {
   Widget build(BuildContext context) => const SettingsSectionCard(
     children: [
       SettingsInfoLine(
-        'Coming from Discord? Skip this step. After the setup, open Move from '
-        'Discord in the Space settings; it brings the name and picture.',
+        'Coming from Discord or Slack? Skip this step. After the setup, open '
+        'Move from Discord or Slack in the Space settings; it brings the name.',
       ),
     ],
   );

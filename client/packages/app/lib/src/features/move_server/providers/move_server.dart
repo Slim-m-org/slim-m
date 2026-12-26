@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The copy of a Discord server into this Space: where it stands, asked again
-/// while it can change by itself, and everything the screens do to it.
+/// The copy of a Discord server or a Slack workspace into this Space: where it
+/// stands, asked again while it can change by itself, and everything the
+/// screens do to it.
 library;
 
 import 'dart:async';
@@ -11,6 +12,7 @@ import 'package:slimm_api/api.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import 'move_server_news.dart' show latestDiscordImportProvider;
+import 'move_server_words.dart' show originOf;
 
 /// How often a copy that goes on is asked for; tests shrink it.
 final moveServerPollIntervalProvider = Provider<Duration>(
@@ -49,7 +51,7 @@ final discordImportProvider =
         if (poll.changing) rethrow;
         AppLog.swallowed(
           LogTag.ui,
-          'This server cannot copy from Discord',
+          'This server cannot copy from elsewhere',
           error,
           stack,
         );
@@ -107,15 +109,18 @@ final copiedPeopleProvider = FutureProvider.autoDispose
           .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
 
-/// Whether somebody new here may find their own old messages from Discord.
-final hasCopiedPeopleProvider = FutureProvider.autoDispose<bool>((ref) async {
+/// Where somebody new here may find their own old messages from; null when
+/// nobody waits to be claimed.
+final copiedFromProvider = FutureProvider.autoDispose<ImportOrigin?>((
+  ref,
+) async {
   final info = await ref.watch(serverInfoProvider.future);
   final codes = info.capabilities?.contains(discordClaimCodes) ?? false;
-  if (!codes && !(info.discordLinkEnabled ?? false)) return false;
+  if (!codes && !(info.discordLinkEnabled ?? false)) return null;
   final people = await ref
       .watch(apiProvider)
       .listImportedPeople(limit: 1, peopleOnly: true);
-  return people.isNotEmpty;
+  return people.isEmpty ? null : originOf(people.first);
 });
 
 /// Whether this server hands out codes for claiming a copied account.
@@ -157,6 +162,26 @@ class MoveServerActions {
 
   Future<void> begin(String token) =>
       _then(_api.beginDiscordImport(token: token));
+
+  /// Announces the export of a Slack workspace.
+  Future<DiscordImport> beginSlack(String fileName, int size) =>
+      _then(_api.beginSlackImport(fileName: fileName, size: size));
+
+  Future<void> sendSlack(
+    DiscordImport import,
+    UploadSource source, {
+    required UploadCancelToken cancel,
+    required void Function(int sent) onProgress,
+    required void Function(bool retrying) onRetrying,
+  }) => _then(
+    _api.sendSlackExport(
+      import,
+      source,
+      cancel: cancel,
+      onProgress: onProgress,
+      onRetrying: onRetrying,
+    ),
+  );
 
   Future<void> replaceToken(String token) async {
     await _then(_api.replaceDiscordImportToken(token));

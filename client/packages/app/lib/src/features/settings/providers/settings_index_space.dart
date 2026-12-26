@@ -80,9 +80,23 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     _moveServerPage,
     'What is copied',
-    description: 'Your server on Discord stays as it is.',
+    description: 'Your server or workspace stays as it is.',
     conditional: true,
-    keywords: ['discord', 'import', 'move server', 'migrate', 'copy'],
+    keywords: ['discord', 'slack', 'import', 'move server', 'migrate', 'copy'],
+  ),
+  SettingsEntry(
+    _moveServerPage,
+    'Where are you moving from?',
+    description: 'Nothing changes there, and the copy can be removed again.',
+    conditional: true,
+    keywords: ['discord', 'slack', 'import', 'migrate'],
+  ),
+  SettingsEntry(
+    _moveServerPage,
+    'Your Slack export',
+    description: 'Only an owner or administrator of the workspace can make it.',
+    conditional: true,
+    keywords: ['slack', 'import', 'zip', 'workspace', 'migrate'],
   ),
   SettingsEntry(
     _moveServerPage,
@@ -96,14 +110,14 @@ const spaceSettingsIndex = <SettingsEntry>[
     'Copy again',
     description: 'Brings what is new and fills what is missing.',
     conditional: true,
-    keywords: ['discord', 'import'],
+    keywords: ['discord', 'slack', 'import'],
   ),
   SettingsEntry(
     _moveServerPage,
     'Show their names',
-    description: 'Off shows them as Discord member, without a picture.',
+    description: 'Off shows them as members without a name or picture.',
     conditional: true,
-    keywords: ['discord', 'privacy', 'imported people'],
+    keywords: ['discord', 'slack', 'privacy', 'imported people'],
   ),
   SettingsEntry(
     'export',
