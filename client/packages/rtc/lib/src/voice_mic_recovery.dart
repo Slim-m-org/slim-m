@@ -17,6 +17,7 @@ import 'mic_failure.dart';
 import 'mic_port.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
+import 'muted_mic_restart.dart';
 import 'voice_device_follow.dart';
 import 'voice_models.dart';
 import 'voice_session_mic_fallback.dart';
@@ -123,6 +124,14 @@ class VoiceMicRecovery {
       onStatus: _onRecoveryStatus,
       log: _log,
     );
+    _mutedRestart = MutedMicRestart(
+      mic: mic,
+      release: release,
+      wanted: () => _wanted,
+      close: _close,
+      reconnecting: _host.reconnecting,
+      log: _log,
+    );
     _watchdog = MicStallWatchdog(
       timing: timing,
       onStalled: () {
@@ -169,6 +178,7 @@ class VoiceMicRecovery {
   late final VoiceDeviceFollow _follow;
   late final MicRecovery _recovery;
   late final MicStallWatchdog _watchdog;
+  late final MutedMicRestart _mutedRestart;
 
   bool _wanted = false;
 
@@ -285,6 +295,7 @@ class VoiceMicRecovery {
       reportFailure(LogTag.voice, 'turn the microphone on or off', e, stack);
       // A later ask stands; putting this one's old intent back would undo it.
       if (ask == _asks) _wanted = intent;
+      if (ask == _asks && !enabled) _mutedRestart.muteFailed();
       if (enabled && mic.hasTrack) release.onMuted();
       if (enabled && revokes == _revokes) {
         unawaited(noteFailure(classifyMicFailure(e)));
@@ -293,7 +304,7 @@ class VoiceMicRecovery {
       _host.refresh();
       return false;
     } finally {
-      _setting--;
+      if (--_setting == 0) _mutedRestart.settled();
     }
   }
 
@@ -311,10 +322,15 @@ class VoiceMicRecovery {
     return _close();
   }
 
-  /// Closes a microphone that landed open though nobody wants it on.
-  void onPublished() {
-    if (!_wanted && _setting == 0 && mic.open) unawaited(_close());
+  /// Lets a muted microphone go once a full restart reached the server, ahead of livekit republishing what the call had.
+  void onRoomEvent(lk.RoomEvent event) {
+    if (event is lk.RoomConnectedEvent && _host.reconnecting()) {
+      unawaited(_mutedRestart.drop());
+    }
   }
+
+  /// Closes a microphone that landed though nobody wants it on; an ask in flight does it when it ends.
+  void onPublished() => _mutedRestart.landed(whileSetting: _setting > 0);
 
   /// Mutes behind any publish still in flight, whatever that one ends as.
   Future<void> _close() async {
@@ -325,7 +341,7 @@ class VoiceMicRecovery {
     } on Object catch (e, stack) {
       reportFailure(LogTag.voice, 'close the microphone', e, stack);
     } finally {
-      _setting--;
+      if (--_setting == 0) _mutedRestart.settled();
     }
     _host.refresh();
   }
@@ -467,6 +483,7 @@ class VoiceMicRecovery {
     _captureProgress.reset();
     _unpublishedProbes = 0;
     _lostUnpublished = false;
+    _mutedRestart.reset();
     _restartSeen = null;
     fallback.reset();
     _follow.stop();

@@ -42,6 +42,9 @@ class MicRelease {
   /// Push to talk wants instant key-down, so the device stays open.
   bool get keepReady => _keepReady;
 
+  /// Whether the device stays open under a mute; a phone in the background never keeps it.
+  bool get holdsOpen => _keepReady && !(mobile && _backgrounded);
+
   void onMuted() {
     _muted = true;
     _schedule();
@@ -84,7 +87,7 @@ class MicRelease {
   /// released it; gives it back now, unless push to talk keeps it ready.
   Future<void> releaseReopened() async {
     _released = false;
-    if (_keepReady && !(mobile && _backgrounded)) return;
+    if (holdsOpen) return;
     await releaseNow();
   }
 
