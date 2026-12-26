@@ -20,12 +20,8 @@ use crate::discord::native::Native;
 use crate::discord::origin::Origin;
 use crate::discord::view::{AuditSight, View};
 use crate::discord::voice;
-use crate::hub::{Event, Listening, Outdated};
+use crate::hub::{AWAY, Event, Listening, Outdated};
 use crate::store::AuditLine;
-
-/// How long the server is gone for a bot told of it anew. Some delete what they keep about it
-/// and make it again in two tasks side by side, and with no time between, the deletion may end last.
-const AWAY: Duration = Duration::from_secs(1);
 
 async fn due(at: Option<Instant>) {
     match at {
