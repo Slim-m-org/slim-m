@@ -29,6 +29,7 @@ CLIENT_RELEASE_PR = f"startsWith(github.head_ref, 'release-please--') && endsWit
 VERSION_BLIND = {
     "packages/rtc/test/desktop_dependency_floor_test.dart",
     "packages/app/test/audio/lounge_tracks_assets_test.dart",
+    "packages/app/test/features/settings/official_themes_test.dart",
     "packages/app/test/gates/presence_fragmentation_gate_test.dart",
 }
 

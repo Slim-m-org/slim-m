@@ -19143,7 +19143,7 @@ components:
             `member_kick` means `removeMember` takes `may_return`; a server
             without it ignores the field and bans, so a client must not send it.
             `theme_picture_placement` means a shared theme's picture may carry
-            `focus`, `panelDim` and `fade`; a server without it refuses them.
+            focus, panelDim and fade; a server without it refuses them.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -22334,7 +22334,7 @@ components:
                 `data` (base64), `dim` and `blur` from 0 to 1, and `vignette`.
                 Optional, on a server with `theme_picture_placement`: `focus`,
                 an `[x, y]` pair from 0 to 1 that a crop keeps in view;
-                `panelDim`, the side lists' own `dim`; and `fade`, from 0
+                panelDim, the side lists' own `dim`; and `fade`, from 0
                 (even) to 1 (gone by the bottom of the conversation).
                 A store listing carries `present: true` instead of `data`.
     SpaceTheme:

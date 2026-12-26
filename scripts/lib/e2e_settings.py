@@ -5,6 +5,7 @@ The split is recent: one screen used to carry both, so a member with no
 permissions saw a Space section they could do nothing with. These check the
 two are reachable independently, and that what they change actually changes.
 """
+import json
 import time
 
 import e2e_labels as L
@@ -39,23 +40,21 @@ def change_theme(client):
     """A preference that persists is a preference that was actually stored.
 
     The control relabelling itself is a local Riverpod state change and would
-    say the same thing whether or not `ThemeController.select` ever reached
+    say the same thing whether or not `ThemeSelectionController` ever reached
     `SharedPreferences`; the storage key it writes is read back directly.
     """
     _open_personal(client)
     client.click(L.APPEARANCE_PANE, settle=2)
-    client.wait_for(L.THEME_ROW)
-    client.click(L.THEME_ROW, settle=2)
     client.wait_for(L.THEME_DARK)
     client.click(L.THEME_DARK, settle=2)
 
-    # Theme is per Space: the key is flutter.slimm.space.<origin>.slimm.appearance.theme.
+    # Theme is per Space: the key is flutter.slimm.space.<origin>.slimm.appearance.theme_selection.
     stored = client.ev(
         "(function(){var k=Object.keys(localStorage).find(function(k){"
-        "return k.indexOf('flutter.')===0&&k.endsWith('slimm.appearance.theme');});"
+        "return k.indexOf('flutter.')===0&&k.endsWith('slimm.appearance.theme_selection');});"
         "return k?JSON.parse(localStorage.getItem(k)):null;})()")
-    assert stored == 'dark', f'nothing durable recorded the choice: {stored!r}'
-    client.click(L.BACK_TO_APPEARANCE, settle=2)
+    assert stored and json.loads(stored)['mode'] == 'dark', \
+        f'nothing durable recorded the choice: {stored!r}'
     print('  theme changed to Dark, and it was actually written to storage')
 
 
