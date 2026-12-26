@@ -290,6 +290,19 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub slack_files_url: Option<String>,
 
+    /// The Slack app members link their accounts through (`/me/links/slack/start`,
+    /// docs/decisions/0164-linking-slack.md), like the Discord one above: all three or no Slack
+    /// link. The redirect URI ends in `/links/slack/callback` on this server's public address.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_client_id: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_client_secret: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_redirect_uri: Option<String>,
+    /// Where people sign in with Slack. Blank means Slack itself; only a test points it elsewhere.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_url: Option<String>,
+
     /// Steam linking and "now playing" (decision 0115). The Web API key is
     /// from steamcommunity.com/dev/apikey; the redirect URI is this server's
     /// public `/links/steam/callback`. Both set turns it on; blank reads as
@@ -452,6 +465,10 @@ impl Default for Config {
             slack_import: on(),
             slack_import_max_bytes: slack_max_bytes(),
             slack_files_url: None,
+            slack_client_id: None,
+            slack_client_secret: None,
+            slack_redirect_uri: None,
+            slack_url: None,
             discord_api_url: None,
             discord_cdn_url: None,
             steam_api_key: None,
@@ -471,51 +488,10 @@ impl Default for Config {
     }
 }
 
-/// The shortest LiveKit API secret accepted.
-pub const MIN_LIVEKIT_SECRET_CHARS: usize = 32;
-
 impl Config {
-    /// The LiveKit URL, key and secret, but only when all three carry a value.
-    ///
-    /// Blank is absent rather than configured. `envy` reads
-    /// `SLIMM_LIVEKIT_URL=` as `Some("")` rather than `None` - the same
-    /// behaviour `an_empty_origin_list_is_read_as_an_empty_string_not_dropped`
-    /// pins for CORS - so a compose file that helpfully defaults the trio to
-    /// empty strings would otherwise light up the enabled path and kill the
-    /// process on a URL with no scheme. A text-only deployment must not be
-    /// able to break itself by leaving voice alone, so the trimming lives
-    /// here rather than at the call site. A secret under `MIN_LIVEKIT_SECRET_CHARS` only warns, see
-    /// [`crate::sidecar_url::livekit_warnings`], so an upgrade never stops a working server.
-    pub fn livekit_settings(&self) -> anyhow::Result<Option<(String, String, String)>> {
-        let present = |value: &Option<String>| {
-            value
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-        let (Some(url), Some(key), Some(secret)) = (
-            present(&self.livekit_url),
-            present(&self.livekit_api_key),
-            present(&self.livekit_api_secret),
-        ) else {
-            return Ok(None);
-        };
-        Ok(Some((url, key, secret)))
-    }
-
     /// Where the HTTP and WebSocket surface listens.
     pub fn listen_addr(&self) -> SocketAddr {
         SocketAddr::new(self.bind_address, self.port)
-    }
-
-    /// The room service address override, blank read as absent like the trio.
-    pub fn livekit_service_url(&self) -> Option<String> {
-        self.livekit_service_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
     }
 
     /// The official registry slugs the Dock tries, in order. Either of the
@@ -547,12 +523,14 @@ impl Config {
 
 mod call_sidecars;
 mod deserialize;
+mod livekit;
 mod redacted;
 
 use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
 use deserialize::{slack_max_bytes, slack_max_bytes_or_blank};
 
 pub use deserialize::PreUpdateCopy;
+pub use livekit::MIN_LIVEKIT_SECRET_CHARS;
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};
 

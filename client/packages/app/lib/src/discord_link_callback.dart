@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Discord and Steam links' hand-back from the browser page: the
+/// The Discord, Slack and Steam links' hand-back from the browser page: the
 /// `slimm://discord-link?code=&server=` link the OS delivers (see
 /// `deep_links.dart`), and the web client's `/link/discord?code=` redirect.
 /// Both only finish the link for the account that is signed in; the server
@@ -10,17 +10,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'features/settings/providers/discord_link_finish.dart';
 import 'features/settings/providers/link_finish.dart' show linkCodeQuery;
+import 'features/settings/providers/slack_link_finish.dart';
 import 'features/settings/providers/steam_link_finish.dart';
 import 'link_query.dart';
 import 'routing/routes.dart';
 
-enum LinkService { discord, steam }
+enum LinkService { discord, slack, steam }
 
 /// A code the browser page handed back, and the server that issued it when the link names one.
 typedef LinkHandBack = ({LinkService service, String code, Uri? server});
 
 bool isDiscordLinkDelivery(Uri uri) =>
     uri.scheme == 'slimm' && uri.host == discordLinkHost;
+
+bool isSlackLinkDelivery(Uri uri) =>
+    uri.scheme == 'slimm' && uri.host == slackLinkHost;
 
 bool isSteamLinkDelivery(Uri uri) =>
     uri.scheme == 'slimm' && uri.host == steamLinkHost;
@@ -38,10 +42,12 @@ LinkHandBack? parseLinkHandBack(Uri uri) {
 
 LinkService? _serviceOf(Uri uri) {
   if (isDiscordLinkDelivery(uri)) return LinkService.discord;
+  if (isSlackLinkDelivery(uri)) return LinkService.slack;
   if (isSteamLinkDelivery(uri)) return LinkService.steam;
   if (uri.scheme == 'slimm') return null;
   return switch (uri.path) {
     discordLinkWebPath => LinkService.discord,
+    slackLinkWebPath => LinkService.slack,
     steamLinkWebPath => LinkService.steam,
     _ => null,
   };
@@ -72,6 +78,9 @@ Future<void> finishLinkHandBack(
 ) => switch (handBack.service) {
   LinkService.discord => read(
     discordLinkFinisherProvider,
+  ).completeDelivered(handBack.code),
+  LinkService.slack => read(
+    slackLinkFinisherProvider,
   ).completeDelivered(handBack.code),
   LinkService.steam => read(
     steamLinkFinisherProvider,

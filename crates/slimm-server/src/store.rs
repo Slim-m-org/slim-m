@@ -83,6 +83,7 @@ mod profile_files;
 mod sealed_blobs;
 mod sealed_pictures;
 mod sealed_secrets;
+pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
 use messages::{

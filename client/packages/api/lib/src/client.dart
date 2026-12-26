@@ -39,6 +39,7 @@ export 'client_tts.dart' show SlimmApiTts;
 export 'client_screen_stamps.dart' show SlimmApiScreenStamps;
 export 'client_space_themes.dart' show SlimmApiSpaceThemes;
 export 'client_download_links.dart' show DownloadLink, SlimmApiDownloadLinks;
+export 'client_claim_requests.dart' show SlimmApiClaimRequests;
 export 'client_discord_claims.dart' show SlimmApiDiscordClaims;
 export 'client_history_copy.dart' show SlimmApiHistoryCopy, historyCopy;
 export 'client_discord_import.dart' show SlimmApiDiscordImport;

@@ -52,12 +52,15 @@ GoRouter _lightRouter() {
 }
 
 class _Rig {
-  _Rig(this.container, this.links, this.db, this.completions);
+  _Rig(this.container, this.links, this.db, this.completions, this.sent);
 
   final ProviderContainer container;
   final StreamController<Uri> links;
   final SlimmDatabase db;
   final List<String> completions;
+
+  /// The path of every request.
+  final List<String> sent;
 
   String get location => container.read(routerProvider).state.uri.toString();
 }
@@ -70,6 +73,7 @@ Future<_Rig> _pump(
   final links = StreamController<Uri>.broadcast(sync: true);
   final db = SlimmDatabase(NativeDatabase.memory());
   final completions = <String>[];
+  final sent = <String>[];
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
@@ -81,8 +85,11 @@ Future<_Rig> _pump(
           baseUrl: ref.watch(serverUrlProvider),
           session: ref.watch(sessionProvider),
           httpClient: MockClient((request) async {
+            sent.add(request.url.path);
             if (request.url.path == '/me/links/steam/complete') {
               completions.add(request.body);
+            }
+            if (request.url.path.endsWith('/complete')) {
               return http.Response(
                 jsonEncode({
                   'provider': 'steam',
@@ -116,7 +123,7 @@ Future<_Rig> _pump(
       ),
     ),
   );
-  return _Rig(container, links, db, completions);
+  return _Rig(container, links, db, completions, sent);
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -162,6 +169,20 @@ void main() {
       {'code': _code},
     ]);
     expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+    await _teardown(tester, rig);
+  });
+
+  testWidgets('a Slack link goes to Slack alone', (tester) async {
+    final rig = await _pump(tester);
+    await _settle(tester);
+    rig.links.add(Uri.parse('slimm://slack-link?code=$_code'));
+    await _settle(tester);
+    expect(rig.sent, contains('/me/links/slack/complete'));
+    expect(rig.completions, isEmpty);
+    expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+
+    final web = Uri.parse('https://chat.example/link/slack?code=$_code');
+    expect(parseLinkHandBack(web)?.service, LinkService.slack);
     await _teardown(tester, rig);
   });
 

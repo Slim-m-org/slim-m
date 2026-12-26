@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Operator alerts for holders of `MANAGE_SERVER`: LiveKit down, a full disk, a failing sweep,
 //! a stale backup, a tripped module breaker, a module whose checks run out of time or keep failing for one member, a push relay that stopped answering, plain-http callers from
-//! outside the local network and a data key that is not safely stored.
+//! outside the local network a data key that is not safely stored and members who ask for their old accounts.
 //!
 //! Each condition is one row (kind plus subject) that opens, stays one row while it lasts, and
 //! recovers. Opening tells the in-app clients over the hub and pushes at most once per kind per
@@ -9,15 +9,18 @@
 //! lives in docs/decisions/0108-admin-alerts.md.
 
 pub mod backup_status;
+mod claim_requests;
 mod monitor;
 pub mod plain_http;
 pub mod watch;
 
+pub(crate) use claim_requests::settle as settle_claim_requests;
 pub use monitor::{Monitor, MonitorSettings, spawn_monitor};
 
 use crate::hub::{Event, Hub};
+use crate::permissions::Permissions;
 use crate::push::{AdminAlertPush, PushSender};
-use crate::store::{Raised, Store, now_ms};
+use crate::store::{AdminAlert, Raised, Store, now_ms};
 
 /// One push per kind in this window, however often the condition flaps.
 pub const PUSH_WINDOW_MS: i64 = 6 * 60 * 60 * 1000;
@@ -38,6 +41,7 @@ pub enum AlertKind {
     PushRelay,
     PlainHttp,
     DataKey,
+    ClaimRequests,
 }
 
 impl AlertKind {
@@ -53,6 +57,7 @@ impl AlertKind {
             Self::PushRelay => "push_relay",
             Self::PlainHttp => "plain_http",
             Self::DataKey => "data_key",
+            Self::ClaimRequests => "claim_requests",
         }
     }
 
@@ -68,7 +73,27 @@ impl AlertKind {
             Self::PushRelay => "Push relay is failing",
             Self::PlainHttp => "Plain http from the internet",
             Self::DataKey => "The data key needs attention",
+            Self::ClaimRequests => "Somebody asks for their old messages",
         }
+    }
+
+    /// Who can do something about it.
+    pub(crate) const fn needs(self) -> Permissions {
+        match self {
+            Self::ClaimRequests => Permissions::ADMINISTRATOR,
+            _ => Permissions::MANAGE_SERVER,
+        }
+    }
+
+    /// Whether its end is news. A question that was answered is only over.
+    const fn recovers(self) -> bool {
+        !matches!(self, Self::ClaimRequests)
+    }
+
+    /// Whether somebody with these rights sees `alert` in the list.
+    pub(crate) fn is_shown(alert: &AdminAlert, rights: Permissions) -> bool {
+        let asks = Self::ClaimRequests;
+        alert.kind != asks.as_str() || alert.resolved_at.is_none() && rights.contains(asks.needs())
     }
 }
 
@@ -152,9 +177,9 @@ impl Notifier {
             .await?;
         if let Some(resolved) = resolved {
             self.hub.publish(Event::AdminAlertsChanged);
-            if resolved.notified {
+            if resolved.notified && kind.recovers() {
                 let title = format!("Recovered: {}", kind.title());
-                self.push_to_recipients(&title, &resolved.alert.detail)
+                self.push_to_recipients(kind, &title, &resolved.alert.detail)
                     .await;
             }
         }
@@ -174,17 +199,17 @@ impl Notifier {
             .claim_admin_alert_push(kind.as_str(), subject, now, PUSH_WINDOW_MS)
             .await
         {
-            Ok(true) => self.push_to_recipients(title, body).await,
+            Ok(true) => self.push_to_recipients(kind, title, body).await,
             Ok(false) => {}
             Err(err) => tracing::warn!(error = %err, "could not claim an admin alert push"),
         }
     }
 
-    async fn push_to_recipients(&self, title: &str, body: &str) {
+    async fn push_to_recipients(&self, kind: AlertKind, title: &str, body: &str) {
         if !self.push.is_enabled() {
             return;
         }
-        match self.store.admin_alert_recipients().await {
+        match self.store.admin_alert_recipients(kind.needs()).await {
             Ok(recipients) if !recipients.is_empty() => self.push.notify_admin_alert(
                 self.store.clone(),
                 recipients,

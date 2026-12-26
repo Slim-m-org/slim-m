@@ -105,6 +105,8 @@ const Map<String, String> _allowlist = {
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '
       'back; the browser loads it, never this client',
+  'GET /links/slack/callback': 'where Slack sends the member\'s browser '
+      'back; the browser loads it, never this client',
   'GET /links/discord/callback': 'where Discord sends the member\'s browser '
       'back; the browser loads it, never this client',
   'GET /emoji/{}/image': 'reads raw bytes through SlimmApi._fetchBytes, the '

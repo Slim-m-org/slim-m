@@ -335,6 +335,9 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     if let Some(discord) = http::linked_accounts::DiscordLinks::new(&config)? {
         router = router.layer(axum::Extension(discord));
     }
+    if let Some(slack) = http::slack_link::SlackLinks::new(&config)? {
+        router = router.layer(axum::Extension(slack));
+    }
     if let Some(steam) = steam {
         router = router.layer(axum::Extension(steam));
     }

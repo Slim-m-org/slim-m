@@ -247,7 +247,7 @@ fn author(value: &Value, body: &mut Map<String, Value>, names: &Names) {
         && (value["bot_id"].is_null() || shown.is_none())
     {
         let number = names.people.get(user).map(|known| known.number);
-        let number = number.unwrap_or_else(|| timeless("user", user));
+        let number = number.unwrap_or_else(|| crate::numbers::person(user));
         let profile = &value["user_profile"];
         let name = text(&profile["display_name"]).or_else(|| text(&profile["real_name"]));
         body.insert(

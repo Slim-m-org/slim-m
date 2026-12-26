@@ -252,6 +252,7 @@ fn config_holding_every_secret() -> Config {
         gif_api_key: Some("gif-key-VALUE".to_owned()),
         listener_secret: Some("listener-secret-VALUE".to_owned()),
         discord_client_secret: Some("discord-secret-VALUE".to_owned()),
+        slack_client_secret: Some("slack-secret-VALUE".to_owned()),
         ..Config::default()
     }
 }

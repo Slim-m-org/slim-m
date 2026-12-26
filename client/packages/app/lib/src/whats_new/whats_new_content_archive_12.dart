@@ -429,13 +429,18 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'It is in the Space settings, next to moving from Discord.',
       ),
       WhatsNewPoint(
-        'Everybody can claim their own old messages with a code from an '
-        'administrator. Direct messages are never copied.',
+        'Get your own old messages back: open the profile on one of them and '
+        'tap "This was me". An administrator confirms it when they have time. '
+        'A code from them still works. Direct messages are never copied.',
       ),
       WhatsNewPoint(
         'On Linux and Windows, the app should no longer freeze when your '
         'microphone restarts during a call, like when you change noise '
         'suppression.',
+      ),
+      WhatsNewPoint(
+        'When the connection comes back while you are muted, the app no longer '
+        'opens your microphone again. Nobody could hear you before either.',
       ),
     ],
   ),

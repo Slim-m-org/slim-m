@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -100,6 +101,14 @@ class _AlertRow extends StatelessWidget {
             variant: AppBadgeVariant.tag,
             label: 'Recovered',
           ),
+    trailing: alert.isOpen && alert.kind == claimRequestsAlert
+        ? AppButton(
+            label: 'View',
+            semanticLabel: 'View who asks for old messages',
+            size: AppButtonSize.sm,
+            onPressed: () => context.push(adminAlertPlace(alert)),
+          )
+        : null,
   );
 }
 
@@ -113,5 +122,6 @@ String adminAlertTitle(String kind) => switch (kind) {
   'push_relay' => 'Push relay',
   'plain_http' => 'Plain http',
   'data_key' => 'Data key',
+  claimRequestsAlert => 'Old messages',
   _ => kind,
 };
