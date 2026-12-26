@@ -33,7 +33,9 @@ On 2026-12-26 the whole guide (install, first account, calls, restart, backup, r
   Ubuntu's own `docker.io` and `docker-compose-v2` work as well, so a server that has them can stay as it is.
 - **Podman does not replace Docker here.** `podman-docker` provides a `docker` command without `docker compose`.
 - **Docker starts at boot by itself on Ubuntu and Debian only.** Elsewhere run `sudo systemctl enable --now docker`.
-- **firewalld and ufw need no extra rule for the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
+- **firewalld and ufw need no extra rule to reach the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
+  The exception is TURN with ufw on a server that has the public address itself, as rented ones do: LiveKit's relay reaches its own media port through the host, and ufw drops that.
+  `sudo ufw allow 50000:50003/udp`, or your own `LIVEKIT_UDP_PORTS`, opens it. Tested on 2026-12-26; it was the same with the older files.
 - **SELinux** stays on. The mounts of host files in the compose files carry the `z` option, so Docker labels `deploy/`, `scripts/` and the backup folder for containers; on a computer without SELinux it does nothing.
   That label goes on everything below the folder, so `SLIMM_BACKUP_DIR` and `SLIMM_AGE_DIR` must each be a folder of their own, never a home folder or the top of a disk with other things on it.
   A mount you add yourself needs it too. `docker-compose.connectors.yml` mounts the Docker socket and was not tried with SELinux enforced for containers.

@@ -18,6 +18,7 @@ Check:
   With an older `.env`, the media port is its `LIVEKIT_UDP_PORT_START`.
 - TURN over TLS is not configured by default, so a network that allows only outbound 443 cannot reach the server for media.
   [deploy/README.md](../deploy/README.md#turntls-needs-443-and-a-router-that-splits-it-by-name) says how to turn it on; LiveKit only advertises it on 443, whatever `tls_port` says.
+- With ufw on, allow the media ports there too (`sudo ufw allow 50000:50003/udp`), or people who need TURN cannot connect.
 - `docker compose ps` should show `livekit` as healthy.
 
 If LiveKit exits at startup with `could not resolve external IP`, that is the host's DNS, not the firewall; see the same section of the deploy guide.

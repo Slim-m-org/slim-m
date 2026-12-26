@@ -207,7 +207,7 @@ The shipped compose publishes four UDP media ports, and all people in all calls 
 LiveKit opens as many of them as the computer has cores.
 
 Until 2026-12-26 it was a range of 101 ports, and there LiveKit takes ports per person: 50 people used 100 of them.
-In a test client that could only use UDP, the next people could not join; the app would fall back to TCP or TURN.
+In a test client that could only use UDP, the next people could not join; the app should fall back to TCP or TURN, which was not tested.
 An earlier measurement on this page put thirty people on eleven ports without a failure and concluded that the range is a pool.
 It did not check whether they were all on UDP, so do not rely on it for a range.
 
