@@ -1,22 +1,28 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # Running the sign-in portal
 
-The portal tells a slim-m server who somebody is on Discord, so that the server needs no Discord application of its own.
-[Decision 0166](decisions/0166-discord-sign-in-portal.md) says why it exists and what it guards against.
-Nobody runs one for others yet, and most operators never need this page: a server with its own Discord application works without it.
+The portal confirms that a Discord or Slack account is yours, so that your own old messages can be put under your name on a slim-m server.
+It cannot read or send messages, and it keeps nothing.
+A server that uses it needs no application of its own at Discord or Slack.
+[Decision 0166](decisions/0166-sign-in-portal.md) says why it exists and what it guards against.
+Nobody runs one for others yet, and most operators never need this page: a server with its own applications works without it.
 
 ## What it needs
 
 - A name of its own with https, for example `id.example.com`, and a proxy in front that brings the certificate.
-- A Discord application with one redirect, `https://id.example.com/callback`.
+- An application at Discord, at Slack or at both, each with one redirect address, `https://id.example.com/callback`.
+  Discord is asked for `identify` and Slack for `openid`, and nothing else.
+  At Slack the application has to be distributed to other workspaces, or only people of its own can sign in.
 - No disk, no database. 64 MB of memory are plenty.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `PORTAL_ADDRESS` | needed | The portal's own https address, without a path |
 | `PORTAL_KEYS` | needed | Signing keys, by commas. The first one signs, all are published |
-| `PORTAL_DISCORD_CLIENT_ID` | needed | The Discord application |
-| `PORTAL_DISCORD_CLIENT_SECRET` | needed | Its secret. Visits under way are sealed with it as well |
+| `PORTAL_DISCORD` | `off` | `on` offers Discord. At least one of the two services has to be on |
+| `PORTAL_DISCORD_CLIENT_ID`, `PORTAL_DISCORD_CLIENT_SECRET` | needed when on | The application at Discord |
+| `PORTAL_SLACK` | `off` | `on` offers Slack |
+| `PORTAL_SLACK_CLIENT_ID`, `PORTAL_SLACK_CLIENT_SECRET` | needed when on | The application at Slack |
 | `PORTAL_TRUSTED_PROXY_HOPS` | `0` | How many proxies in front add to `X-Forwarded-For`. Too low, and everybody shares one limit |
 | `PORTAL_BLOCKED` | empty | Hosts of servers that are turned away, by commas |
 | `PORTAL_PRIVACY_URL` | `https://slim-m.space/privacy` | The privacy page linked under the question |
@@ -34,11 +40,20 @@ The proxy must not log paths with their query, nor addresses of visitors: the po
 ## What a server sets
 
 `SLIMM_LINK_PORTAL=https://id.example.com` and `SLIMM_PUBLIC_ADDRESS`, its own https address as members open it.
-Neither works alone, and with a Discord application of its own a server does not use the portal.
+Neither works alone.
+An application of the server's own goes before the portal, for Discord and Slack each by itself.
+
+## Taking one service out
+
+Set `PORTAL_SLACK` or `PORTAL_DISCORD` to `off` and restart.
+The other one goes on.
+Servers notice within about ten minutes and stop offering it; until then the member reads that it is not available and that "This was me" works without it.
 
 ## Changing the key
 
 Servers keep the published keys for a day, and ask again at most once a minute for a key they do not know.
+
+Visits under way are sealed with the first key, so whoever is signing in during a change of it starts again.
 
 1. Print a new key and put it second in `PORTAL_KEYS`. Restart.
 2. After two days put it first. Restart. The new key signs, proofs of the old one still count.

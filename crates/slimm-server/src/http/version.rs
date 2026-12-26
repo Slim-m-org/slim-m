@@ -205,6 +205,13 @@ struct ServerIdentityDto {
     color_strip: [u8; 4],
 }
 
+/// Where a proof of an account elsewhere can come from on this server.
+type LinkSources = (
+    Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+    Option<axum::Extension<super::slack_link::SlackLinks>>,
+    Option<axum::Extension<super::portal_link::PortalLinks>>,
+);
+
 /// Build version, the wire-protocol envelope version a client negotiates,
 /// whether this deployment can deliver push at all, what optional features it
 /// serves, and the server's trust-on-first-use identity.
@@ -219,11 +226,7 @@ struct ServerIdentityDto {
 pub(super) async fn version(
     _limited: RateLimited<READ>,
     State(state): State<AppState>,
-    (discord, portal): (
-        Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
-        Option<axum::Extension<super::portal_link::PortalLinks>>,
-    ),
-    slack: Option<axum::Extension<super::slack_link::SlackLinks>>,
+    (discord, slack, portal): LinkSources,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
     claim: Option<axum::Extension<super::ClaimToken>>,
@@ -233,6 +236,7 @@ pub(super) async fn version(
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
     let claimed = state.store.is_bootstrapped().await?;
+    let offered = |service| portal.as_ref().is_some_and(|portal| portal.offers(service));
     Ok(Json(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
@@ -249,8 +253,8 @@ pub(super) async fn version(
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
-        discord_link_enabled: discord.is_some() || portal.is_some(),
-        slack_link_enabled: slack.is_some(),
+        discord_link_enabled: discord.is_some() || offered(super::linked_accounts::DISCORD),
+        slack_link_enabled: slack.is_some() || offered(super::slack_link::SLACK),
         steam_link_enabled: steam.is_some(),
         managed: managed.is_some(),
         read_only: state.hub.is_read_only(),

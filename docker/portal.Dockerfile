@@ -12,6 +12,7 @@ FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
 COPY crates/slimm-portal/Cargo.toml crates/slimm-portal/Cargo.toml
+COPY crates/slimm-slack-signin/Cargo.toml crates/slimm-slack-signin/Cargo.toml
 # The other manifests too, with stubs, so the workspace matches Cargo.lock; only the portal is built.
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
@@ -20,7 +21,7 @@ COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.to
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
 COPY crates/slimm-slack-reader/Cargo.toml crates/slimm-slack-reader/Cargo.toml
 COPY crates/slimm-fake-slack/Cargo.toml crates/slimm-fake-slack/Cargo.toml
-RUN for crate in portal server supervisor discord discord-reader fake-discord slack-reader fake-slack; do \
+RUN for crate in portal slack-signin server supervisor discord discord-reader fake-discord slack-reader fake-slack; do \
         mkdir -p "crates/slimm-$crate/src" && touch "crates/slimm-$crate/src/lib.rs" || exit 1; \
     done \
     && mkdir -p crates/slimm-server/benches \
@@ -29,9 +30,10 @@ RUN for crate in portal server supervisor discord discord-reader fake-discord sl
             crates/slimm-fake-discord/src/main.rs crates/slimm-fake-slack/src/main.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && cargo build --locked --release --bin slimm-portal \
-    && cargo clean --release --package slimm-portal
+    && cargo clean --release --package slimm-portal --package slimm-slack-signin
 
 FROM deps AS release
+COPY crates/slimm-slack-signin/src crates/slimm-slack-signin/src
 COPY crates/slimm-portal/src crates/slimm-portal/src
 RUN cargo build --locked --release --bin slimm-portal \
     && cp target/release/slimm-portal /slimm-portal

@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "One sign-in page that tells a slim-m Space who somebody is on Discord (decision 0166)"
+description = "One sign-in page that tells a slim-m Space who somebody is on Discord or Slack (decision 0166)"
 publish = false
 
 [lib]
@@ -31,6 +31,7 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+slimm-slack-signin = { path = "../slimm-slack-signin" }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -38,6 +39,7 @@ url.workspace = true
 
 [dev-dependencies]
 slimm-fake-discord = { path = "../slimm-fake-discord" }
+slimm-fake-slack = { path = "../slimm-fake-slack" }
 tower = { version = "0.5", features = ["util"] }
 
 [lints.clippy]

@@ -10,6 +10,8 @@ use rand_core::{OsRng, RngCore as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
+use crate::service::Service;
+
 pub const LIFETIME_SECONDS: u64 = 600;
 const NONCE_BYTES: usize = 12;
 
@@ -17,11 +19,13 @@ const NONCE_BYTES: usize = 12;
 #[derive(Clone, Copy)]
 pub enum Step {
     Asked,
-    AtDiscord,
+    /// At Discord or Slack.
+    Away,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Visit {
+    pub service: Service,
     pub space: String,
     pub state: String,
     pub challenge: String,
@@ -45,8 +49,14 @@ pub fn new_cookie() -> String {
 }
 
 impl Visit {
-    pub fn new((space, state, challenge): (&str, &str, &str), cookie: &str, now: u64) -> Self {
+    pub fn new(
+        service: Service,
+        (space, state, challenge): (&str, &str, &str),
+        cookie: &str,
+        now: u64,
+    ) -> Self {
         Self {
+            service,
             space: space.to_owned(),
             state: state.to_owned(),
             challenge: challenge.to_owned(),
@@ -59,12 +69,7 @@ impl Visit {
 pub struct Seal(ChaCha20Poly1305);
 
 impl Seal {
-    /// The key comes from the Discord secret, so that there is no second secret to look after.
-    pub fn new(secret: &str) -> Self {
-        let mut key = [0u8; 32];
-        hkdf::Hkdf::<Sha256>::new(None, secret.as_bytes())
-            .expand(b"slimm-portal visit v1", &mut key)
-            .expect("32 bytes are a valid length");
+    pub fn new(key: [u8; 32]) -> Self {
         Self(ChaCha20Poly1305::new(&key.into()))
     }
 
@@ -95,17 +100,22 @@ impl Seal {
 
 #[cfg(test)]
 mod tests {
-    use super::{LIFETIME_SECONDS, Seal, Step, Visit};
+    use super::{LIFETIME_SECONDS, Seal, Service, Step, Visit};
 
     #[test]
     fn a_visit_opens_only_in_its_browser_at_its_step_and_in_time() {
-        let seal = Seal::new("a secret of the application");
-        let visit = Visit::new(("https://chat.example", "state", "challenge"), "one", 100);
+        let seal = Seal::new([1; 32]);
+        let visit = Visit::new(
+            Service::Slack,
+            ("https://chat.example", "state", "challenge"),
+            "one",
+            100,
+        );
         let sealed = seal.close(Step::Asked, &visit);
         let open = |step, sealed: &str, cookie, now| seal.open(step, sealed, cookie, now);
         assert_eq!(open(Step::Asked, &sealed, "one", 100), Some(visit.clone()));
         assert_eq!(open(Step::Asked, &sealed, "two", 100), None);
-        assert_eq!(open(Step::AtDiscord, &sealed, "one", 100), None);
+        assert_eq!(open(Step::Away, &sealed, "one", 100), None);
         assert_eq!(
             open(Step::Asked, &sealed, "one", 100 + LIFETIME_SECONDS),
             None
@@ -116,7 +126,7 @@ mod tests {
         assert_eq!(open(Step::Asked, &changed, "one", 100), None);
         assert_eq!(open(Step::Asked, "", "one", 100), None);
         assert!(!sealed.contains("chat"));
-        let other = Seal::new("a secret of somebody else");
+        let other = Seal::new([2; 32]);
         assert_eq!(other.open(Step::Asked, &sealed, "one", 100), None);
     }
 }

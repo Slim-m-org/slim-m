@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! One sign-in page for all Spaces: it asks Discord who somebody is and tells the one Space
+//! One sign-in page for all Spaces: it asks Discord or Slack who somebody is and tells the one Space
 //! that person agreed to. It keeps nothing. The design is in decision 0166.
 
 pub mod config;
@@ -7,6 +7,7 @@ mod discord;
 pub mod keys;
 mod limits;
 mod pages;
+mod service;
 mod space;
 mod tally;
 mod visit;
@@ -26,21 +27,20 @@ use serde::Deserialize;
 use serde_json::json;
 
 use config::Config;
-use discord::{Discord, Person};
 use limits::{Kind, Limits, caller};
 use pages::words;
+use service::{Person, Service, Services};
 use space::Space;
 use tally::{Tally, count};
 use visit::{LIFETIME_SECONDS, Seal, Step, Visit, new_cookie};
 
-const SERVICE: &str = "discord";
 const COOKIE: &str = "__Host-portal";
 const PROOF_SECONDS: u64 = 120;
 const BODY_LIMIT: usize = 8 * 1024;
 
 pub struct Portal {
     config: Config,
-    discord: Discord,
+    services: Services,
     seal: Seal,
     limits: Limits,
     tally: Tally,
@@ -98,8 +98,8 @@ fn is_token(text: &str, length: std::ops::RangeInclusive<usize>) -> bool {
 impl Portal {
     pub fn new(config: Config) -> anyhow::Result<Arc<Self>> {
         Ok(Arc::new(Self {
-            discord: Discord::new(&config)?,
-            seal: Seal::new(&config.discord_client_secret),
+            services: Services::new(&config)?,
+            seal: Seal::new(config.keys.visit_key()),
             limits: Limits::default(),
             tally: Tally::default(),
             config,
@@ -107,7 +107,10 @@ impl Portal {
     }
 
     pub async fn write_numbers(&self) {
-        self.tally.write_now_and_then().await;
+        loop {
+            tokio::time::sleep(tally::EVERY).await;
+            self.tally.write();
+        }
     }
 
     /// The last numbers, when the portal stops.
@@ -131,6 +134,23 @@ impl Portal {
         )
     }
 
+    /// Said calmly: the service is off here, and the Space has another way.
+    fn not_offered(&self, service: Service) -> Response {
+        count(&self.tally.off);
+        let label = service.label();
+        words(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &format!("{label} is not available here right now"),
+            pages::OTHER_WAY,
+        )
+    }
+
+    /// Back at the Space, which has to know the service as well.
+    fn answer(space: &Space, visit: &Visit, name: &str, value: &str) -> String {
+        let service = ("service", visit.service.name());
+        space.answer(&[service, (name, value), ("state", &visit.state)])
+    }
+
     fn limited(&self) -> Response {
         count(&self.tally.limited);
         let mut page = words(
@@ -148,10 +168,10 @@ impl Portal {
         self.config.keys.sign(&json!({
             "iss": self.config.address,
             "aud": visit.space,
-            "service": SERVICE,
+            "service": visit.service.name(),
             "sub": person.id,
             "username": person.username,
-            "name": person.global_name,
+            "name": person.name,
             "state": visit.state,
             "challenge": visit.challenge,
             "iat": now,
@@ -169,7 +189,7 @@ fn leave(to: &str) -> Response {
 
 #[derive(Deserialize)]
 struct Start {
-    service: String,
+    service: Service,
     space: String,
     state: String,
     challenge: String,
@@ -187,20 +207,26 @@ async fn start(
     let Ok(Query(asked)) = asked else {
         return portal.refused();
     };
-    let is_complete = asked.service == SERVICE
-        && is_token(&asked.state, 32..=128)
-        && is_token(&asked.challenge, 43..=43);
+    let is_complete = is_token(&asked.state, 32..=128) && is_token(&asked.challenge, 43..=43);
     let Some(space) = portal.space(&asked.space).filter(|_| is_complete) else {
         return portal.refused();
+    };
+    let Some(address) = portal.services.address(asked.service) else {
+        return portal.not_offered(asked.service);
     };
     count(&portal.tally.asked);
     let cookie = cookie(&headers).unwrap_or_else(new_cookie);
     let begun = (&*space.origin, &*asked.state, &*asked.challenge);
-    let visit = Visit::new(begun, &cookie, now());
+    let visit = Visit::new(asked.service, begun, &cookie, now());
     let sealed = portal.seal.close(Step::Asked, &visit);
-    let cancel = space.answer(&[("error", "cancelled"), ("state", &asked.state)]);
+    let cancel = Portal::answer(&space, &visit, "error", "cancelled");
     let privacy = &portal.config.privacy_url;
-    let mut page = pages::question(&space, &sealed, &cancel, privacy, portal.discord.address());
+    let mut page = pages::question(
+        asked.service,
+        &space,
+        (&sealed, &cancel),
+        (privacy, address),
+    );
     let kept = format!(
         "{COOKIE}={cookie}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={LIFETIME_SECONDS}"
     );
@@ -235,8 +261,11 @@ async fn go(
     if !portal.limits.allows(Kind::Space, &visit.space, now()) {
         return portal.limited();
     }
-    let state = portal.seal.close(Step::AtDiscord, &visit);
-    leave(&portal.discord.sign_in(&state))
+    let state = portal.seal.close(Step::Away, &visit);
+    match portal.services.sign_in(visit.service, &state) {
+        Some(address) => leave(&address),
+        None => portal.not_offered(visit.service),
+    }
 }
 
 #[derive(Deserialize)]
@@ -258,49 +287,47 @@ async fn callback(
     let (Ok(Query(asked)), Some(cookie)) = (asked, cookie(&headers)) else {
         return portal.refused();
     };
-    let opened = portal
-        .seal
-        .open(Step::AtDiscord, &asked.state, &cookie, now());
+    let opened = portal.seal.open(Step::Away, &asked.state, &cookie, now());
     let found = opened.and_then(|visit| Some((portal.space(&visit.space)?, visit)));
     let Some((space, visit)) = found else {
         return portal.refused();
     };
     if asked.error.is_some() {
         count(&portal.tally.cancelled);
-        return leave(&space.answer(&[("error", "cancelled"), ("state", &visit.state)]));
+        return leave(&Portal::answer(&space, &visit, "error", "cancelled"));
     }
     let Some(code) = asked.code.filter(|code| (1..=256).contains(&code.len())) else {
         return portal.refused();
     };
-    match portal.discord.person(&code).await {
+    let came = (&*code, &*asked.state);
+    match portal.services.person(visit.service, came, now()).await {
         Ok(person) => {
             count(&portal.tally.proven);
             let proof = portal.proof(&visit, &person);
-            leave(&space.answer(&[("proof", &proof), ("state", &visit.state)]))
+            leave(&Portal::answer(&space, &visit, "proof", &proof))
         }
         Err(error) => {
-            count(&portal.tally.discord_failed);
-            tracing::warn!(%error, "discord did not say who somebody is");
+            count(&portal.tally.failed);
+            let service = visit.service.name();
+            tracing::warn!(%error, service, "no answer to who somebody is");
             words(
                 StatusCode::BAD_GATEWAY,
-                "Discord did not answer",
-                "Wait a moment, then start again from slim-m.",
+                &format!("{} did not say who you are", visit.service.label()),
+                pages::OTHER_WAY,
             )
         }
     }
 }
 
 async fn published(State(portal): Shared) -> Response {
+    let mut published = portal.config.keys.published();
+    published["services"] = json!(portal.services.offered());
     let hour = [(header::CACHE_CONTROL, "public, max-age=3600")];
-    (hour, Json(portal.config.keys.published())).into_response()
+    (hour, Json(published)).into_response()
 }
 
 async fn front() -> Response {
-    words(
-        StatusCode::OK,
-        "Nothing to do here",
-        "slim-m opens this page when somebody links their Discord account.",
-    )
+    words(StatusCode::OK, "Nothing to do here", pages::ABOUT)
 }
 
 pub fn router(portal: Arc<Portal>) -> Router {

@@ -4,6 +4,7 @@
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 
+use crate::service::Service;
 use crate::space::Space;
 
 /// The colours and corners of the app, as in the server's `page_shell.rs`.
@@ -34,6 +35,15 @@ const BRAND: &str = "<div class=\"brand\"><svg viewBox=\"4 4 24 24\" fill=\"curr
 aria-hidden=\"true\"><circle cx=\"9\" cy=\"9\" r=\"3.2\"/><circle cx=\"21\" cy=\"9\" r=\"3.2\"/>\
 <circle cx=\"9\" cy=\"21\" r=\"3.2\"/><rect x=\"15\" y=\"15\" width=\"11\" height=\"11\" rx=\"3.5\"/>\
 </svg>slim-m</div>";
+
+/// What the portal is, in the words the applications at Discord and Slack use too.
+pub const ABOUT: &str = "slim-m is a group chat. This page confirms that a Discord or Slack \
+account is yours, so that your own old messages can be put under your name. It cannot read or \
+send messages, and it keeps nothing. slim-m does not belong to Discord or Slack.";
+
+/// For whoever cannot sign in.
+pub const OTHER_WAY: &str = "You can try again later from slim-m, or pick \"This was me\" on the \
+profile of your old name there. An administrator then confirms it.";
 
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -84,36 +94,34 @@ pub fn words(status: StatusCode, title: &str, text: &str) -> Response {
 }
 
 /// The one question of the portal. A form's policy covers every redirect after it,
-/// so it names Discord and the Space as well.
+/// so it names the service and the Space as well.
 pub fn question(
+    service: Service,
     space: &Space,
-    visit: &str,
-    cancel: &str,
-    privacy: &str,
-    discord: &str,
+    (visit, cancel): (&str, &str),
+    (privacy, address): (&str, &str),
 ) -> Response {
+    let (label, told) = (service.label(), service.told());
+    let title = format!("Confirm your {label} account?");
     let inner = format!(
-        "<h1>Show who you are on Discord?</h1>\
+        "<h1>{title}</h1>\
          <p class=\"space\">{shown}</p>\
-         <p>wants to know who you are on Discord. It learns your Discord id and name, nothing else.</p>\
-         <p class=\"muted\">Go on only if you just started this in slim-m and know this address.</p>\
+         <p>gets {told}, so that your own old messages can be put under your name there.</p>\
+         <p class=\"muted\">This cannot read or send messages, and it keeps nothing. \
+         Go on only if you just started this in slim-m and know the address above.</p>\
          <form class=\"actions\" method=\"post\" action=\"/go\">\
          <input type=\"hidden\" name=\"visit\" value=\"{visit}\">\
-         <button class=\"btn primary\" type=\"submit\">Continue to Discord</button>\
+         <button class=\"btn primary\" type=\"submit\">Sign in with {label}</button>\
          <a class=\"btn\" href=\"{cancel}\">Cancel</a></form>\
-         <p class=\"muted foot\">This page keeps nothing about you. <a href=\"{privacy}\">Privacy</a></p>",
+         <p class=\"muted foot\">slim-m is a group chat and does not belong to {label}. \
+         <a href=\"{privacy}\">Privacy</a></p>",
         shown = escape(&space.shown),
         visit = escape(visit),
         cancel = escape(cancel),
         privacy = escape(privacy),
     );
-    let form_to = format!("'self' {discord} {}", space.origin);
-    shell(
-        StatusCode::OK,
-        "Show who you are on Discord?",
-        &inner,
-        &form_to,
-    )
+    let form_to = format!("'self' {address} {}", space.origin);
+    shell(StatusCode::OK, &title, &inner, &form_to)
 }
 
 #[cfg(test)]

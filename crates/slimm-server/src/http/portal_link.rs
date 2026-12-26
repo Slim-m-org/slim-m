@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Linking Discord through a sign-in portal, for a server without a Discord application of its
-//! own (decision 0166). The portal sends the browser back with a signed proof of who that is.
+//! Linking Discord or Slack through a sign-in portal, for a server without an application of its
+//! own there (decision 0166). The portal sends the browser back with a signed proof of who that is.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, ensure};
@@ -19,6 +19,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use hmac::{Hmac, Mac as _};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
+use slimm_slack_signin::is_id;
 use tokio::sync::Mutex;
 use url::Url;
 
@@ -26,7 +27,8 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{Json, Query, enforce};
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
-use super::linked_accounts::SERVICE;
+use super::linked_accounts::SERVICE as DISCORD;
+use super::slack_link::{self, SERVICE as SLACK};
 use crate::config::Config;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
@@ -41,8 +43,11 @@ const SKEW_S: i64 = 120;
 /// Keys count for a day, so a key the portal takes away is forgotten by then.
 const KEYS_LAST_MS: i64 = 24 * 60 * 60 * 1000;
 const ASK_AGAIN_AFTER_MS: i64 = 60 * 1000;
+/// What the portal offers is looked at this often while people use the app.
+const OFFER_LASTS_MS: i64 = 10 * 60 * 1000;
 
-/// The configured portal, or nothing. An `Extension` like `DiscordLinks`, which goes before it.
+/// The configured portal, or nothing. An `Extension` like `DiscordLinks` and `SlackLinks`, each
+/// of which goes before it.
 #[derive(Clone)]
 pub struct PortalLinks {
     inner: Arc<Portal>,
@@ -54,6 +59,14 @@ struct Portal {
     own: String,
     http: reqwest::Client,
     keys: Mutex<Keys>,
+    /// The services it offered when last asked, readable while it is being asked.
+    offer: std::sync::Mutex<Offer>,
+}
+
+#[derive(Default)]
+struct Offer {
+    services: Vec<String>,
+    looked_at: Option<i64>,
 }
 
 #[derive(Default)]
@@ -80,15 +93,11 @@ fn origin(text: &str) -> anyhow::Result<String> {
 }
 
 impl PortalLinks {
-    /// `None` without a portal in the settings, or with a Discord application of our own.
+    /// `None` without a portal in the settings.
     pub fn new(config: &Config) -> anyhow::Result<Option<Self>> {
         let Some(portal) = config.link_portal.as_deref() else {
             return Ok(None);
         };
-        if super::linked_accounts::DiscordLinks::new(config)?.is_some() {
-            tracing::info!("SLIMM_LINK_PORTAL is not used: there is a Discord application here");
-            return Ok(None);
-        }
         let own = config.public_address.as_deref();
         let own = own.context("SLIMM_LINK_PORTAL needs SLIMM_PUBLIC_ADDRESS as well")?;
         Self::at(portal, own).map(Some)
@@ -106,28 +115,55 @@ impl PortalLinks {
                 own: origin(own).context("SLIMM_PUBLIC_ADDRESS")?,
                 http,
                 keys: Mutex::default(),
+                offer: std::sync::Mutex::default(),
             }),
         })
     }
 
-    /// Asks for the keys first, so a portal that is down is noticed here and not on a dead page.
+    /// Whether the portal offered this service when last asked. It is asked again beside this,
+    /// so nobody waits for it.
+    pub(super) fn offers(&self, service: &str) -> bool {
+        let now = now_ms();
+        let mut offer = self.inner.offer();
+        let is_old = offer.looked_at.is_none_or(|at| now - at >= OFFER_LASTS_MS);
+        if is_old {
+            offer.looked_at = Some(now);
+            let portal = self.inner.clone();
+            tokio::spawn(async move { portal.look(now).await });
+        }
+        offer.services.iter().any(|one| one == service)
+    }
+
+    /// Asks the portal once, before the first client wants to know.
+    pub async fn look(&self) {
+        if let Err(error) = self.inner.look(now_ms()).await {
+            tracing::warn!(%error, "the sign-in portal does not answer");
+        }
+    }
+
+    /// Asks the portal first, so one that is down is noticed here and not on a dead page.
     pub(super) async fn begin(
         &self,
         state: &AppState,
         member: UserId,
+        service: Service,
     ) -> Result<Json<StartDto>, ApiError> {
-        if let Err(error) = self.inner.key(None, now_ms()).await {
+        if let Err(error) = self.inner.look(now_ms()).await {
             tracing::warn!(%error, "the sign-in portal does not answer");
-            return Err(ApiError::Later {
-                status: StatusCode::SERVICE_UNAVAILABLE,
-                message: "the Discord sign-in does not answer, try again later",
+            return Err(ApiError::Coded {
+                status: StatusCode::BAD_GATEWAY,
+                message: "the sign-in page does not answer, \"This was me\" works without it",
                 code: "sign_in_down",
-                retry_after_seconds: ASK_AGAIN_AFTER_MS / 1000,
             });
         }
+        if !self.offers(service.name) {
+            return Err(ApiError::Conflict(
+                "this sign-in is not offered at the moment, \"This was me\" works without it",
+            ));
+        }
         let secret = state.store.link_portal_key().await?;
-        let address = |link_state: &str| self.inner.start_url(link_state, &secret);
-        link_proof::begin(state, member, SERVICE, address).await
+        let address = |link_state: &str| self.inner.start_url(service, link_state, &secret);
+        link_proof::begin(state, member, service, address).await
     }
 }
 
@@ -151,7 +187,8 @@ struct Claims {
     aud: String,
     service: String,
     sub: String,
-    username: String,
+    /// Slack tells no names.
+    username: Option<String>,
     name: Option<String>,
     state: String,
     challenge: String,
@@ -162,6 +199,8 @@ struct Claims {
 #[derive(Deserialize)]
 struct Published {
     keys: Vec<PublishedKey>,
+    /// Ours, not of the standard: what people can sign in with there.
+    services: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -184,36 +223,65 @@ fn part<T: serde::de::DeserializeOwned>(text: &str) -> anyhow::Result<T> {
 }
 
 impl Portal {
-    fn start_url(&self, state: &str, secret: &[u8; 32]) -> String {
+    fn start_url(&self, service: Service, state: &str, secret: &[u8; 32]) -> String {
         let mut url = Url::parse(&format!("{}/start", self.address))
             .expect("the address was parsed when it was set");
         url.query_pairs_mut()
-            .append_pair("service", SERVICE.name)
+            .append_pair("service", service.name)
             .append_pair("space", &self.own)
             .append_pair("state", state)
             .append_pair("challenge", &challenge_of(state, secret));
         url.into()
     }
 
-    /// The key of this name, or only a look at whether there are keys at all.
-    async fn key(&self, name: Option<&str>, now: i64) -> anyhow::Result<Option<VerifyingKey>> {
+    fn offer(&self) -> std::sync::MutexGuard<'_, Offer> {
+        self.offer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Reads what the portal publishes, unless that was done within the last minute.
+    async fn look(&self, now: i64) -> anyhow::Result<()> {
+        let mut keys = self.keys.lock().await;
+        if keys
+            .asked_at
+            .is_none_or(|at| now - at >= ASK_AGAIN_AFTER_MS)
+        {
+            return self.read(&mut keys, now).await;
+        }
+        ensure!(
+            keys.read_at == keys.asked_at,
+            "the portal did not answer a moment ago"
+        );
+        Ok(())
+    }
+
+    async fn read(&self, keys: &mut Keys, now: i64) -> anyhow::Result<()> {
+        keys.asked_at = Some(now);
+        let (known, services) = self.published().await?;
+        keys.known = known;
+        keys.read_at = Some(now);
+        *self.offer() = Offer {
+            services,
+            looked_at: Some(now),
+        };
+        Ok(())
+    }
+
+    async fn key(&self, name: &str, now: i64) -> anyhow::Result<Option<VerifyingKey>> {
         let mut keys = self.keys.lock().await;
         let is_fresh = keys.read_at.is_some_and(|at| now - at < KEYS_LAST_MS);
-        let is_known = name.is_none_or(|name| keys.known.contains_key(name));
+        let is_known = keys.known.contains_key(name);
         let may_ask = keys
             .asked_at
             .is_none_or(|at| now - at >= ASK_AGAIN_AFTER_MS);
         if (!is_fresh || !is_known) && may_ask {
-            keys.asked_at = Some(now);
-            keys.known = self.published().await?;
-            keys.read_at = Some(now);
+            self.read(&mut keys, now).await?;
         } else {
             ensure!(is_fresh, "the portal gave no keys a moment ago");
         }
-        Ok(name.and_then(|name| keys.known.get(name).copied()))
+        Ok(keys.known.get(name).copied())
     }
 
-    async fn published(&self) -> anyhow::Result<HashMap<String, VerifyingKey>> {
+    async fn published(&self) -> anyhow::Result<(HashMap<String, VerifyingKey>, Vec<String>)> {
         let asked = self
             .http
             .get(format!("{}/.well-known/jwks.json", self.address));
@@ -230,12 +298,13 @@ impl Portal {
             .filter_map(PublishedKey::read)
             .collect();
         ensure!(!keys.is_empty(), "no key that can be used");
-        Ok(keys)
+        Ok((keys, published.services))
     }
 
     /// Who the proof says somebody is, if this portal made it for this server and this visit.
     async fn prove(
         &self,
+        service: Service,
         proof: &str,
         state: &str,
         secret: &[u8; 32],
@@ -248,7 +317,7 @@ impl Portal {
             header.alg == "EdDSA" && header.typ == TOKEN_TYPE,
             "another kind of token"
         );
-        let key = self.key(Some(&header.kid), now).await?;
+        let key = self.key(&header.kid, now).await?;
         let key = key.context("signed with an unknown key")?;
         let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature)?).ok();
         let signature = signature.context("a signature of another length")?;
@@ -257,7 +326,7 @@ impl Portal {
         let claims: Claims = part(claims)?;
         ensure!(claims.iss == self.address, "from another portal");
         ensure!(claims.aud == self.own, "meant for another server");
-        ensure!(claims.service == SERVICE.name, "of another service");
+        ensure!(claims.service == service.name, "of another service");
         ensure!(claims.state == state, "from another visit");
         ensure!(
             claims.challenge == challenge_of(state, secret),
@@ -266,14 +335,26 @@ impl Portal {
         let now = now / 1000;
         ensure!(claims.exp + SKEW_S >= now, "too old");
         ensure!(claims.iat - SKEW_S <= now, "from the future");
-        let is_id =
-            (1..=20).contains(&claims.sub.len()) && claims.sub.bytes().all(|b| b.is_ascii_digit());
-        ensure!(is_id, "it does not say who");
+        claims.person()
+    }
+}
+
+impl Claims {
+    /// Who that is, in the shape a link through an own application has.
+    fn person(self) -> anyhow::Result<Proven> {
+        if self.service == SLACK.name {
+            let (team, user) = self.sub.split_once(':').context("it does not say where")?;
+            ensure!(is_id(team) && is_id(user), "it does not say who");
+            return Ok(slack_link::proven(team, user));
+        }
+        let is_number = self.sub.bytes().all(|b| b.is_ascii_digit());
+        let is_right = is_number && (1..=20).contains(&self.sub.len());
+        ensure!(is_right, "it does not say who");
         let short = |text: &str| text.chars().take(MAX_NAME_CHARS).collect();
         Ok(Proven {
-            username: short(&claims.username),
-            display_name: claims.name.as_deref().map(short),
-            external_id: claims.sub,
+            username: short(self.username.as_deref().context("it does not say who")?),
+            display_name: self.name.as_deref().map(short),
+            external_id: self.sub,
             avatar_hash: None,
         })
     }
@@ -285,6 +366,7 @@ pub(super) fn routes() -> Router<AppState> {
 
 #[derive(Deserialize)]
 struct ProofQuery {
+    service: Option<String>,
     proof: Option<String>,
     state: Option<String>,
     error: Option<String>,
@@ -297,16 +379,24 @@ async fn callback(
     Query(query): Query<ProofQuery>,
 ) -> Result<Response, ApiError> {
     enforce(&state, &parts, None, Class::InviteCheck)?;
+    let named = |service: &Service| query.service.as_deref() == Some(service.name);
+    let Some(service) = [DISCORD, SLACK].into_iter().find(named) else {
+        return Ok(link_proof::page(
+            StatusCode::BAD_REQUEST,
+            "This link is not valid. Start again from slim-m.",
+        ));
+    };
     let secret = state.store.link_portal_key().await?;
     let prove = portal.map(|Extension(portal)| {
         move |proof: String, link_state: String| async move {
             let portal = portal.inner;
-            portal.prove(&proof, &link_state, &secret, now_ms()).await
+            let proven = portal.prove(service, &proof, &link_state, &secret, now_ms());
+            proven.await
         }
     });
     let service = Service {
         longest_code: LONGEST_PROOF,
-        ..SERVICE
+        ..service
     };
     let query = CallbackQuery {
         code: query.proof,

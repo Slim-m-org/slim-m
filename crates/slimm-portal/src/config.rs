@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use anyhow::{Context, bail, ensure};
 use serde::Deserialize;
+use slimm_slack_signin::SLACK;
 
 use crate::keys::Keys;
 use crate::space::Space;
@@ -19,8 +20,19 @@ pub struct Settings {
     pub address: String,
     /// `PORTAL_KEYS`: signing keys from `slimm-portal new-key`, by commas. The first one signs.
     pub keys: String,
-    pub discord_client_id: String,
-    pub discord_client_secret: String,
+    /// `PORTAL_DISCORD=on` and `PORTAL_SLACK=on`: what people can sign in with. Each needs its app.
+    #[serde(default)]
+    pub discord: Option<String>,
+    #[serde(default)]
+    pub discord_client_id: Option<String>,
+    #[serde(default)]
+    pub discord_client_secret: Option<String>,
+    #[serde(default)]
+    pub slack: Option<String>,
+    #[serde(default)]
+    pub slack_client_id: Option<String>,
+    #[serde(default)]
+    pub slack_client_secret: Option<String>,
     /// `PORTAL_BLOCKED`: Space hosts that are turned away, by commas.
     #[serde(default)]
     pub blocked: String,
@@ -29,21 +41,29 @@ pub struct Settings {
     pub trusted_proxy_hops: usize,
     #[serde(default)]
     pub privacy_url: Option<String>,
-    /// `PORTAL_DISCORD_URL`: only a test points this elsewhere.
+    /// `PORTAL_DISCORD_URL` and `PORTAL_SLACK_URL`: only a test points these elsewhere.
     #[serde(default)]
     pub discord_url: Option<String>,
+    #[serde(default)]
+    pub slack_url: Option<String>,
     /// `PORTAL_LOCAL_SPACES=on`: also answers to http on this machine, for tests.
     #[serde(default)]
     pub local_spaces: Option<String>,
+}
+
+/// The official application at one service.
+pub struct App {
+    pub client_id: String,
+    pub client_secret: String,
+    pub url: String,
 }
 
 /// The checked settings.
 pub struct Config {
     pub address: String,
     pub keys: Keys,
-    pub discord_client_id: String,
-    pub discord_client_secret: String,
-    pub discord_url: String,
+    pub discord: Option<App>,
+    pub slack: Option<App>,
     pub blocked: HashSet<String>,
     pub trusted_proxy_hops: usize,
     pub privacy_url: String,
@@ -54,6 +74,34 @@ fn given(value: Option<String>) -> Option<String> {
     value.filter(|text| !text.trim().is_empty())
 }
 
+fn switch(name: &str, value: Option<String>) -> anyhow::Result<bool> {
+    match given(value).as_deref() {
+        None | Some("off") => Ok(false),
+        Some("on") => Ok(true),
+        Some(_) => bail!("{name} is on or off"),
+    }
+}
+
+/// The application of a service that is on; without an id and a secret nothing starts.
+fn app(
+    name: &str,
+    is_on: Option<String>,
+    (id, secret): (Option<String>, Option<String>),
+    url: String,
+) -> anyhow::Result<Option<App>> {
+    if !switch(name, is_on)? {
+        return Ok(None);
+    }
+    let (Some(client_id), Some(client_secret)) = (given(id), given(secret)) else {
+        bail!("{name}=on needs {name}_CLIENT_ID and {name}_CLIENT_SECRET");
+    };
+    Ok(Some(App {
+        client_id,
+        client_secret,
+        url,
+    }))
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let settings = envy::prefixed("PORTAL_").from_env::<Settings>();
@@ -61,23 +109,30 @@ impl Config {
     }
 
     pub fn check(settings: Settings) -> anyhow::Result<Self> {
-        let local_spaces = match given(settings.local_spaces).as_deref() {
-            None | Some("off") => false,
-            Some("on") => true,
-            Some(_) => bail!("PORTAL_LOCAL_SPACES is on or off"),
-        };
+        let local_spaces = switch("PORTAL_LOCAL_SPACES", settings.local_spaces)?;
         let address = Space::parse(&settings.address, local_spaces)
             .context("PORTAL_ADDRESS has to be an https address without a path")?;
+        let discord = app(
+            "PORTAL_DISCORD",
+            settings.discord,
+            (settings.discord_client_id, settings.discord_client_secret),
+            given(settings.discord_url).unwrap_or_else(|| DISCORD.to_owned()),
+        )?;
+        let slack = app(
+            "PORTAL_SLACK",
+            settings.slack,
+            (settings.slack_client_id, settings.slack_client_secret),
+            given(settings.slack_url).unwrap_or_else(|| SLACK.to_owned()),
+        )?;
         ensure!(
-            settings.discord_client_secret.len() >= 16 && !settings.discord_client_id.is_empty(),
-            "PORTAL_DISCORD_CLIENT_ID and PORTAL_DISCORD_CLIENT_SECRET are needed"
+            discord.is_some() || slack.is_some(),
+            "PORTAL_DISCORD or PORTAL_SLACK has to be on"
         );
         Ok(Self {
             address: address.origin,
             keys: Keys::read(&settings.keys)?,
-            discord_client_id: settings.discord_client_id,
-            discord_client_secret: settings.discord_client_secret,
-            discord_url: given(settings.discord_url).unwrap_or_else(|| DISCORD.to_owned()),
+            discord,
+            slack,
             blocked: settings
                 .blocked
                 .split(',')

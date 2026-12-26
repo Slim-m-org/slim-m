@@ -336,6 +336,8 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         router = router.layer(axum::Extension(discord));
     }
     if let Some(portal) = http::portal_link::PortalLinks::new(&config)? {
+        let asked = portal.clone();
+        tokio::spawn(async move { asked.look().await });
         router = router.layer(axum::Extension(portal));
     }
     if let Some(slack) = http::slack_link::SlackLinks::new(&config)? {

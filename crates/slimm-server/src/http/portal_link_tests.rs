@@ -26,10 +26,12 @@ async fn portal(answer: Answer) -> PortalLinks {
                     serde_json::json!({ "kty": "OKP", "crv": "Ed25519", "kid": kid, "x": x })
                 })
                 .collect();
-            Ok::<_, StatusCode>(serde_json::json!({ "keys": keys }).to_string())
+            Ok::<_, StatusCode>(
+                serde_json::json!({ "keys": keys, "services": ["discord"] }).to_string(),
+            )
         }
     };
-    let app = Router::new().route("/.well-known/jwks.json", get(keys));
+    let app = Router::new().fallback(get(keys));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -40,7 +42,7 @@ async fn portal(answer: Answer) -> PortalLinks {
 async fn an_unknown_key_is_asked_for_once_a_minute_at_most() {
     let answer: Answer = Arc::new(Mutex::new(Some(vec![("old", 1)])));
     let links = portal(answer.clone()).await;
-    let key = async |name, now| links.inner.key(Some(name), now).await.unwrap().is_some();
+    let key = async |name, now| links.inner.key(name, now).await.unwrap().is_some();
     assert!(key("old", 0).await);
     *answer.lock().unwrap() = Some(vec![("old", 1), ("new", 2)]);
     assert!(!key("new", ASK_AGAIN_AFTER_MS - 1).await);
@@ -52,7 +54,7 @@ async fn an_unknown_key_is_asked_for_once_a_minute_at_most() {
 async fn a_key_the_portal_took_away_is_forgotten_within_a_day() {
     let answer: Answer = Arc::new(Mutex::new(Some(vec![("stolen", 1)])));
     let links = portal(answer.clone()).await;
-    let key = async |now| links.inner.key(Some("stolen"), now).await;
+    let key = async |now| links.inner.key("stolen", now).await;
     assert!(key(0).await.unwrap().is_some());
     *answer.lock().unwrap() = Some(vec![("new", 2)]);
     assert!(key(KEYS_LAST_MS - 1).await.unwrap().is_some());
@@ -63,7 +65,7 @@ async fn a_key_the_portal_took_away_is_forgotten_within_a_day() {
 async fn old_keys_do_not_outlive_a_portal_that_is_down() {
     let answer: Answer = Arc::new(Mutex::new(Some(vec![("old", 1)])));
     let links = portal(answer.clone()).await;
-    let key = async |now| links.inner.key(Some("old"), now).await;
+    let key = async |now| links.inner.key("old", now).await;
     assert!(key(0).await.is_ok());
     *answer.lock().unwrap() = None;
     assert!(key(KEYS_LAST_MS).await.is_err());
@@ -71,7 +73,7 @@ async fn old_keys_do_not_outlive_a_portal_that_is_down() {
 }
 
 #[test]
-fn a_portal_needs_the_address_of_this_server_and_steps_back_for_an_own_application() {
+fn a_portal_needs_the_address_of_this_server() {
     let mut config = Config::default();
     assert!(PortalLinks::new(&config).unwrap().is_none());
     config.link_portal = Some("https://id.example".to_owned());
@@ -87,8 +89,17 @@ fn a_portal_needs_the_address_of_this_server_and_steps_back_for_an_own_applicati
     config.public_address = Some("https://chat.example/".to_owned());
     let links = PortalLinks::new(&config).unwrap().unwrap();
     assert_eq!(links.inner.own, "https://chat.example");
-    config.discord_client_id = Some("1".to_owned());
-    config.discord_client_secret = Some("2".to_owned());
-    config.discord_redirect_uri = Some("https://chat.example/links/discord/callback".to_owned());
-    assert!(PortalLinks::new(&config).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn what_is_offered_follows_the_portal_and_outlives_a_short_outage() {
+    let answer: Answer = Arc::new(Mutex::new(Some(vec![("old", 1)])));
+    let links = portal(answer.clone()).await;
+    assert!(!links.offers("discord"), "not before it was asked");
+    links.inner.look(ASK_AGAIN_AFTER_MS).await.unwrap();
+    assert!(links.offers("discord") && !links.offers("slack"));
+    *answer.lock().unwrap() = None;
+    assert!(links.inner.look(2 * ASK_AGAIN_AFTER_MS).await.is_err());
+    assert!(links.inner.look(2 * ASK_AGAIN_AFTER_MS + 1).await.is_err());
+    assert!(links.inner.offer().services.contains(&"discord".to_owned()));
 }

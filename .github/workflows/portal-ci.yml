@@ -6,7 +6,7 @@ on:
   pull_request:
     paths:
       - "crates/slimm-portal/**"
-      - "crates/slimm-fake-discord/**"
+      - "crates/slimm-slack-signin/**"
       - "docker/portal.Dockerfile"
       - "Cargo.lock"
       - "Cargo.toml"
@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths:
       - "crates/slimm-portal/**"
-      - "crates/slimm-fake-discord/**"
+      - "crates/slimm-slack-signin/**"
       - "docker/portal.Dockerfile"
       - "Cargo.lock"
       - "Cargo.toml"
@@ -49,7 +49,7 @@ jobs:
         run: |
           key=$(docker run --rm slimm-portal:ci new-key)
           docker run -d --name portal --read-only --cap-drop ALL -e PORTAL_KEYS="$key" \
-            -e PORTAL_ADDRESS=https://id.example.com -e PORTAL_DISCORD_CLIENT_ID=1 \
+            -e PORTAL_ADDRESS=https://id.example.com -e PORTAL_DISCORD=on -e PORTAL_DISCORD_CLIENT_ID=1 \
             -e PORTAL_DISCORD_CLIENT_SECRET=made-up-for-this-check slimm-portal:ci
           sleep 2
           docker exec portal /usr/local/bin/slimm-portal --healthcheck

@@ -25,6 +25,7 @@ unicode-normalization = "0.1"
 slimm-discord = { path = "../slimm-discord" }
 slimm-discord-reader = { path = "../slimm-discord-reader" }
 slimm-slack-reader = { path = "../slimm-slack-reader" }
+slimm-slack-signin = { path = "../slimm-slack-signin" }
 # Forms with files on the Discord-shaped API: axum has no reader that outlives a request.
 multer = "3"
 # The Discord-shaped live connection's zlib stream; already in the lockfile through lopdf.

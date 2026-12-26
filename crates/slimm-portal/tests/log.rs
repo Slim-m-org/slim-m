@@ -38,12 +38,17 @@ async fn the_log_names_nobody() {
     let config = Config::check(Settings {
         address: "https://id.example".to_owned(),
         keys: keys::new_key(),
-        discord_client_id: signin::CLIENT.to_owned(),
-        discord_client_secret: signin::SECRET.to_owned(),
+        discord: Some("on".to_owned()),
+        discord_client_id: Some(signin::CLIENT.to_owned()),
+        discord_client_secret: Some(signin::SECRET.to_owned()),
+        slack: None,
+        slack_client_id: None,
+        slack_client_secret: None,
         blocked: String::new(),
         trusted_proxy_hops: 1,
         privacy_url: None,
         discord_url: Some("http://127.0.0.1:9".to_owned()),
+        slack_url: None,
         local_spaces: None,
     });
     let portal = Portal::new(config.unwrap()).unwrap();
@@ -81,7 +86,7 @@ async fn the_log_names_nobody() {
     let ours: Vec<&str> = log.lines().filter(|l| l.contains("slimm_portal")).collect();
     let numbers = ours.iter().find(|line| line.contains("visits")).unwrap();
     assert!(numbers.contains("asked=1"), "{numbers}");
-    assert!(numbers.contains("discord_failed=1"), "{numbers}");
+    assert!(numbers.contains("failed=1"), "{numbers}");
     for private in [
         "chat.example",
         state,

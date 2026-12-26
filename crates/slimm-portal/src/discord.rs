@@ -7,7 +7,8 @@ use anyhow::ensure;
 use serde::Deserialize;
 use url::Url;
 
-use crate::config::Config;
+use crate::config::App;
+use crate::service::Person;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_NAME_CHARS: usize = 64;
@@ -20,12 +21,12 @@ pub struct Discord {
     http: reqwest::Client,
 }
 
-/// What the proof says of a person. Nothing else that Discord answers is read.
+/// Nothing else that Discord answers is read.
 #[derive(Deserialize)]
-pub struct Person {
-    pub id: String,
-    pub username: String,
-    pub global_name: Option<String>,
+struct Me {
+    id: String,
+    username: String,
+    global_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -39,12 +40,12 @@ fn short(text: &str) -> String {
 }
 
 impl Discord {
-    pub fn new(config: &Config) -> anyhow::Result<Self> {
+    pub fn new(app: &App, back: &str) -> anyhow::Result<Self> {
         Ok(Self {
-            client_id: config.discord_client_id.clone(),
-            client_secret: config.discord_client_secret.clone(),
-            address: config.discord_url.trim_end_matches('/').to_owned(),
-            back: format!("{}/callback", config.address),
+            client_id: app.client_id.clone(),
+            client_secret: app.client_secret.clone(),
+            address: app.url.trim_end_matches('/').to_owned(),
+            back: back.to_owned(),
             http: reqwest::Client::builder()
                 .timeout(TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
@@ -108,14 +109,13 @@ impl Discord {
     async fn read(&self, api: &str, token: &Token) -> anyhow::Result<Person> {
         let asked = self.http.get(format!("{api}/users/@me"));
         let answer = asked.bearer_auth(&token.access_token).send().await?;
-        let person: Person = answer.error_for_status()?.json().await?;
-        let is_id =
-            (1..=20).contains(&person.id.len()) && person.id.bytes().all(|b| b.is_ascii_digit());
+        let me: Me = answer.error_for_status()?.json().await?;
+        let is_id = (1..=20).contains(&me.id.len()) && me.id.bytes().all(|b| b.is_ascii_digit());
         ensure!(is_id, "the answer has no id");
         Ok(Person {
-            username: short(&person.username),
-            global_name: person.global_name.as_deref().map(short),
-            id: person.id,
+            username: Some(short(&me.username)),
+            name: me.global_name.as_deref().map(short),
+            id: me.id,
         })
     }
 }

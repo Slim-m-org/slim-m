@@ -142,6 +142,7 @@ pub(super) fn handoff_page(
     Service {
         name: provider,
         label,
+        ..
     }: Service,
     code: &str,
     member: &str,
@@ -183,6 +184,7 @@ mod tests {
     const DISCORD_LINK: Service = Service {
         name: "discord",
         label: "Discord",
+        longest_code: 256,
     };
 
     #[test]
@@ -223,6 +225,7 @@ mod tests {
         let steam = Service {
             name: "steam",
             label: "Steam",
+            longest_code: 256,
         };
         let html = handoff_page(steam, "ABCDEFGHJKLMNPQRSTUVWXYZ2", "ada", None);
         assert!(html.contains("slimm://steam-link?code="));

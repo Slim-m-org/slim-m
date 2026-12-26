@@ -3083,6 +3083,8 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "slimm-fake-discord",
+ "slimm-fake-slack",
+ "slimm-slack-signin",
  "tokio",
  "tower",
  "tracing",
@@ -3134,6 +3136,7 @@ dependencies = [
  "slimm-fake-slack",
  "slimm-portal",
  "slimm-slack-reader",
+ "slimm-slack-signin",
  "socket2",
  "sqlx",
  "tikv-jemallocator",
@@ -3171,6 +3174,18 @@ dependencies = [
  "sqlx",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "slimm-slack-signin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

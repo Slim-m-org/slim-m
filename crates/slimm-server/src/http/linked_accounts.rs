@@ -250,7 +250,7 @@ async fn start(
     enforce(&state, &parts, Some(&ctx), Class::AccountLink)?;
     let Some(Extension(discord)) = discord else {
         if let Some(Extension(portal)) = portal {
-            return portal.begin(&state, ctx.user_id).await;
+            return portal.begin(&state, ctx.user_id, SERVICE).await;
         }
         return Err(ApiError::NotConfigured(
             "Discord linking is not set up on this server",

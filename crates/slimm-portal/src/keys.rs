@@ -64,6 +64,15 @@ impl Keys {
         format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature))
     }
 
+    /// A second key for the visits under way, from the one that signs, so there is one less to keep.
+    pub fn visit_key(&self) -> [u8; 32] {
+        let mut key = [0u8; 32];
+        hkdf::Hkdf::<Sha256>::new(None, self.0[0].secret.as_bytes())
+            .expand(b"slimm-portal visit v1", &mut key)
+            .expect("32 bytes are a valid length");
+        key
+    }
+
     /// The public halves, for `/.well-known/jwks.json`.
     pub fn published(&self) -> Value {
         let keys: Vec<Value> = self

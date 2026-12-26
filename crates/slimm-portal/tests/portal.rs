@@ -9,8 +9,9 @@ use axum::http::{Request, StatusCode, header};
 use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use serde_json::Value;
+use serde_json::{Value, json};
 use slimm_fake_discord::signin::{self, PEOPLE, Signin};
+use slimm_fake_slack::signin as slack;
 use slimm_portal::config::{Config, Settings};
 use slimm_portal::{Portal, keys, router};
 use tower::ServiceExt as _;
@@ -25,23 +26,34 @@ struct Rig {
     discord: Signin,
 }
 
-fn settings(discord: &str) -> Settings {
+fn settings(discord: &str, slack_at: &str) -> Settings {
     Settings {
         address: PORTAL.to_owned(),
         keys: keys::new_key(),
-        discord_client_id: signin::CLIENT.to_owned(),
-        discord_client_secret: signin::SECRET.to_owned(),
+        discord: Some("on".to_owned()),
+        discord_client_id: Some(signin::CLIENT.to_owned()),
+        discord_client_secret: Some(signin::SECRET.to_owned()),
+        slack: Some("on".to_owned()),
+        slack_client_id: Some(slack::CLIENT.to_owned()),
+        slack_client_secret: Some(slack::SECRET.to_owned()),
         blocked: "bad.example, worse.example".to_owned(),
         trusted_proxy_hops: 1,
         privacy_url: None,
         discord_url: Some(discord.to_owned()),
+        slack_url: Some(slack_at.to_owned()),
         local_spaces: None,
     }
 }
 
 async fn rig() -> Rig {
+    rig_with(|_| ()).await
+}
+
+async fn rig_with(change: fn(&mut Settings)) -> Rig {
     let (at, discord) = signin::serve(0).await.unwrap();
-    let portal: Arc<Portal> = Portal::new(Config::check(settings(&at)).unwrap()).unwrap();
+    let mut settings = settings(&at, &slack::serve().await.unwrap());
+    change(&mut settings);
+    let portal: Arc<Portal> = Portal::new(Config::check(settings).unwrap()).unwrap();
     Rig {
         app: router(portal),
         discord,
@@ -80,7 +92,11 @@ impl Rig {
 
     /// Opens the page: the cookie this browser now has, and the value behind its button.
     async fn open(&self) -> (String, String) {
-        let page = self.get(&start_at(SPACE), "").await;
+        self.open_at(&start_at(SPACE)).await
+    }
+
+    async fn open_at(&self, start: &str) -> (String, String) {
+        let page = self.get(start, "").await;
         assert_eq!(page.status(), StatusCode::OK);
         let cookie = page.headers()[header::SET_COOKIE].to_str().unwrap();
         let cookie = cookie.split(';').next().unwrap().to_owned();
@@ -130,6 +146,7 @@ async fn the_answer_goes_to_the_space_that_was_shown_and_says_only_id_and_name()
     assert_eq!(landed.origin().ascii_serialization(), SPACE);
     assert_eq!(landed.path(), "/links/portal/callback");
     assert_eq!(value(&landed, "state"), STATE);
+    assert_eq!(value(&landed, "service"), "discord");
 
     let proof = value(&landed, "proof");
     let claims = URL_SAFE_NO_PAD.decode(proof.split('.').nth(1).unwrap());
@@ -141,6 +158,60 @@ async fn the_answer_goes_to_the_space_that_was_shown_and_says_only_id_and_name()
     assert_eq!(lasts, 120);
     assert!(!claims.to_string().contains("never@read.example"));
     assert_eq!(rig.discord.tokens_out(), 0, "the token was given back");
+}
+
+fn at_slack() -> String {
+    start_at(SPACE).replace("discord", "slack")
+}
+
+#[tokio::test]
+async fn slack_says_who_and_in_which_workspace_and_nothing_else() {
+    let rig = rig().await;
+    let html = text(rig.get(&at_slack(), "").await).await;
+    assert!(html.contains("your Slack id and the id of your workspace"));
+    assert!(!html.contains("Discord"), "{html}");
+    let (cookie, visit) = rig.open_at(&at_slack()).await;
+    let away = location(&rig.tap(&visit, &cookie).await);
+    assert_eq!(away.path(), "/openid/connect/authorize");
+    assert_eq!(value(&away, "scope"), "openid");
+    assert_eq!(value(&away, "redirect_uri"), "https://id.example/callback");
+    let state = value(&away, "state");
+    let code = |nonce: &str| format!("code={}", slack::code("T0HARBOUR", "U0BEN", nonce));
+
+    let other = rig.back(&code("of another visit"), &state, &cookie).await;
+    assert_eq!(other.status(), StatusCode::BAD_GATEWAY);
+    let words = text(other).await;
+    assert!(words.contains("This was me"), "{words}");
+    let landed = location(
+        &rig.back(&code(&value(&away, "nonce")), &state, &cookie)
+            .await,
+    );
+    assert_eq!(value(&landed, "service"), "slack");
+    let claims = value(&landed, "proof");
+    let claims = URL_SAFE_NO_PAD.decode(claims.split('.').nth(1).unwrap());
+    let claims: Value = serde_json::from_slice(&claims.unwrap()).unwrap();
+    assert_eq!(claims["service"], "slack");
+    assert_eq!(claims["sub"], "T0HARBOUR:U0BEN");
+    assert_eq!(
+        (&claims["username"], &claims["name"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn one_service_can_be_taken_out_without_the_other() {
+    let rig = rig_with(|s| s.slack = Some("off".to_owned())).await;
+    let page = rig.get(&at_slack(), "").await;
+    assert_eq!(page.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let words = text(page).await;
+    assert!(words.contains("Slack is not available here right now"));
+    assert!(words.contains("This was me"), "{words}");
+    let published = text(rig.get("/.well-known/jwks.json", "").await).await;
+    let published: Value = serde_json::from_str(&published).unwrap();
+    assert_eq!(published["services"], json!(["discord"]));
+    let (cookie, state) = rig.at_discord().await;
+    let answer = rig.back(&code(), &state, &cookie).await;
+    assert_eq!(answer.status(), StatusCode::SEE_OTHER);
 }
 
 #[tokio::test]
@@ -162,10 +233,12 @@ async fn only_a_public_https_space_gets_a_page() {
         assert_eq!(page.status(), StatusCode::BAD_REQUEST, "{wrong}");
         assert!(!text(page).await.contains(wrong), "{wrong}");
     }
+    // Another portal, since ten starts a minute are all one caller gets.
+    let rig = rig_with(|_| ()).await;
     for uri in [
         "/start",
         "/start?service=slack&space=https://chat.example&state=x&challenge=y",
-        &start_at(SPACE).replace("discord", "slack"),
+        &start_at(SPACE).replace("discord", "steam"),
         &format!("{}&space=https://evil.example", start_at(SPACE)),
         &start_at(SPACE).replace(STATE, "short"),
     ] {
@@ -279,13 +352,14 @@ async fn the_keys_are_public_and_the_health_check_answers() {
     let published: Value = serde_json::from_str(&published).unwrap();
     assert_eq!(published["keys"][0]["crv"], "Ed25519");
     assert_eq!(published["keys"][0]["d"], Value::Null);
+    assert_eq!(published["services"], json!(["discord", "slack"]));
     assert_eq!(rig.get("/healthz", "").await.status(), StatusCode::OK);
 }
 
 #[test]
 fn wrong_settings_stop_the_start() {
     let with = |change: fn(&mut Settings)| {
-        let mut given = settings("https://discord.example");
+        let mut given = settings("https://discord.example", "https://slack.example");
         change(&mut given);
         Config::check(given).is_err()
     };
@@ -293,6 +367,10 @@ fn wrong_settings_stop_the_start() {
     assert!(with(|s| s.address = "http://id.example".to_owned()));
     assert!(with(|s| s.address = "https://id.example/portal".to_owned()));
     assert!(with(|s| s.keys = String::new()));
-    assert!(with(|s| s.discord_client_secret = String::new()));
+    assert!(with(|s| s.discord_client_secret = None));
+    assert!(with(|s| s.slack_client_id = Some(" ".to_owned())));
+    assert!(with(|s| s.slack = Some("true".to_owned())));
+    assert!(with(|s| (s.discord, s.slack) = (None, None)));
+    assert!(!with(|s| (s.slack, s.slack_client_id) = (None, None)));
     assert!(with(|s| s.local_spaces = Some("yes".to_owned())));
 }
