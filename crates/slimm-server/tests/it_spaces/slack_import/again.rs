@@ -78,3 +78,21 @@ async fn a_removal_leaves_nothing() {
     }
     desk.copy(&desk.small(true)).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_export_brings_files_whose_link_had_run_out() {
+    let desk = Desk::new("slack-files-again").await;
+    let mut files = small::export(&desk.at, false);
+    for (_, value) in &mut files {
+        let old = value.to_string().replace("xoxe-made-up", "xoxe-expired");
+        *value = serde_json::from_str(&old).unwrap();
+    }
+    desk.copy(&small::packed(&files)).await;
+    desk.nothing_lies_around().await;
+    let attached = "SELECT COUNT(*) FROM message_attachments";
+    assert_eq!(desk.count(attached).await, 0);
+    let with_key = "SELECT COUNT(*) FROM discord_import_files WHERE address LIKE '%xoxe%'";
+    assert_eq!(desk.count(with_key).await, 0);
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(desk.count(attached).await, 1);
+}

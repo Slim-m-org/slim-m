@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound::{self, From as Origin, Message};
 use slimm_discord_reader::ReadError;
 use tokio::sync::watch;
@@ -340,10 +341,7 @@ async fn fetch(job: &Job, file: &OpenFile) -> Result<Fetched, Failure> {
 
 /// Reads the message again for addresses that have not run out.
 async fn renew(job: &Job, file: &OpenFile) -> Result<(), Stop> {
-    if !job.source.is_live() {
-        return Ok(());
-    }
-    let Some(id) = slimm_discord::ids::Snowflake::from_uuid(file.message_id.0) else {
+    let Some(id) = Snowflake::imported_from(file.message_id.0, Kind::Message, &job.key) else {
         return Ok(());
     };
     let value = match job.source.message(file.channel.0, id.0).await {

@@ -241,7 +241,7 @@ impl Store {
                 .execute(&self.writer)
                 .await?;
         }
-        let number = Snowflake::from_uuid(id.0);
+        let number = Snowflake::imported_from(id.0, Kind::Message, key);
         let of = self.discord_number_of(channel).await?;
         if let (Some(number), Some(of)) = (number, of) {
             self.note_uneven_discord_messages(key, of, &[(number, Uneven::Gone)])

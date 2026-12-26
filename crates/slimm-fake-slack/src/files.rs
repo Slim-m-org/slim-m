@@ -26,7 +26,8 @@ pub fn picture() -> Vec<u8> {
 }
 
 async fn file(Path((id, name)): Path<(String, String)>, uri: Uri) -> Response {
-    if !uri.query().is_some_and(|query| query.contains("t=xoxe-")) {
+    let is_let_in = |query: &str| query.contains("t=xoxe-") && !query.contains("expired");
+    if !uri.query().is_some_and(is_let_in) {
         return (
             [(header::CONTENT_TYPE, "text/html")],
             "<title>Sign in</title>",
