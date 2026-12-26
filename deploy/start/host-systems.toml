@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# What differs in "Set it up" on /host/ from one system to the next. Only systems the whole guide was tried on.
+# With two or more, the page asks "Your system"; the first one is shown until somebody chooses.
+# `name` is the address (/host/#ubuntu). Every other key fills the place <!--system:key--> of the page.
+
+[[system]]
+name = "ubuntu"
+title = "Ubuntu"
+install = '''
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
+sudo apt install -y docker.io docker-compose-v2 git &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+'''

@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+import site_art
+import site_choice
+import site_shell as shell
 import start_words as words
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,11 +80,11 @@ def first_step(way: Way, switches: Switches) -> str:
 
 def answers(rows: list[tuple[str, str, str, str]]) -> str:
     items = "\n".join(
-        f'<li><a class="answer" href="{html.escape(href)}">{words.icon(name)}'
+        f'<li><a class="tile" href="{html.escape(href)}">{shell.icon(name)}'
         f"<span><strong>{title}</strong><span>{line}</span></span></a></li>"
         for href, name, title, line in rows
     )
-    return f'<ul class="answers">\n{items}\n</ul>'
+    return f'<ul class="tiles">\n{items}\n</ul>'
 
 
 def files(switches: Switches, site: Path) -> dict[str, str]:
@@ -96,23 +99,24 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         data = text.encode() if text is not None else (site / name).read_bytes()
         return f"/{name}?v={hashlib.sha256(data).hexdigest()[:8]}"
 
-    def add(path: str, title: str, question: str, body: str, *, lead: str = "", back: str = "",
-            scripts: tuple[str, ...] = (), styles: tuple[str, ...] = ()) -> None:
-        head = [f'<link rel="stylesheet" href="{stamped(f"home/{n}.css")}">' for n in ("base", "home", "start", *styles)]
+    def add(path: str, title: str, question: str, body: str, *, art, lead: str = "", back: str = "",
+            scripts: tuple[str, ...] = (), styles: tuple[str, ...] = (), choice: tuple[str, ...] = ()) -> None:
+        head = [f'<link rel="stylesheet" href="{stamped(f"home/{n}.css")}">' for n in ("site", *styles)]
         head += [f'<script src="{stamped(f"home/{n}.js")}" defer></script>' for n in scripts]
+        if choice:
+            head.append(site_choice.script(choice).replace("/home/choice.js", stamped("home/choice.js")))
         found[f"{path[1:]}index.html"] = words.PAGE.format(
-            title=title, about=words.ABOUT, address=path, head="\n".join(head), question=question,
-            header=words.HEADER.replace(f'href="{path}"', f'href="{path}" aria-current="page"'), footer=words.FOOTER,
-            lead=f"\n<p>{lead}</p>" if lead else "",
-            back=f'<a class="back" href="{back}">{words.icon("back")}Back</a>\n' if back else "", body=body)
+            title=title, about=words.ABOUT, address=path, head="\n".join(head), menu=shell.menu(path), foot=shell.foot(path),
+            board=shell.head(question, lead, art(), back=back), body=body)
 
     add("/start/", "Get started with slim-m", "What would you like to do?", answers([
         ("/start/join/", "join", "Join a Space", "I have an invite."),
         ("/start/own/", "own", "Start my own", "A new Space for your group."),
-    ]) + words.WHAT_IS_A_SPACE, back="/")
+    ]), art=site_art.start, lead=words.WHAT_IS_A_SPACE, back="/")
     add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
-        back="/start/", scripts=("start",))
-    add("/start/app/", "Get the slim-m app", "Get the app", words.APP, back="/", scripts=("os", "start"))
+        art=site_art.join, lead="Paste your invite. Nothing you type here leaves your browser.", back="/start/", scripts=("start",))
+    add("/start/app/", "Get the slim-m app", "Get the app", words.app(),
+        art=site_art.app, lead="For Linux, Windows, Mac, iPhone, iPad and Android.", choice=words.SYSTEM_NAMES)
 
     ways_in = ways(switches)
     fresh, own_bot = ways_in[0], ways_in[-1]
@@ -124,12 +128,12 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
     later = "You can still copy a Discord server later."
     moving.append((first_step(fresh, switches), "own", "Somewhere else or starting fresh", f"Begin with an empty Space. {later}"))
     add("/start/own/", "Start your own Space on slim-m", "Where are you moving from?",
-        answers(moving) + (words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE), back="/start/")
+        answers(moving), art=site_art.own, lead=words.COPY_NOTE_SLACK if switches.slack else words.COPY_NOTE, back="/start/")
     if switches.our_bot:
         add("/start/discord/", "Bring your Discord server to slim-m", "Which bot should copy your server?", answers([
             ("/start/our-bot/", "ours", "Our bot", "Recommended. Add it to your server and we do the rest."),
             ("/start/own-bot/", "bot", "My own bot", "Create one on Discord with a short guide."),
-        ]) + words.BOT_NOTE, back="/start/own/")
+        ]) + words.BOT_NOTE, art=site_art.own, back="/start/own/")
     for way in ways_in:
         before = way.back
         if switches.hosting:
@@ -139,9 +143,9 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             add(before, "Where your slim-m Space runs", "Where should your Space run?", answers([
                 (f"{before}plan/", "cloud", "Hosted by us", "Nothing to install. Pay by month or by year."),
                 (server, "server", "On my own hardware", free),
-            ]), back=way.back)
+            ]), art=site_art.places, back=way.back)
             add(f"{before}plan/", "A plan for your slim-m Space", words.PLAN_QUESTION,
-                words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD if way.origin == "fresh" else words.PLAN_LEAD_MOVING,
+                art=site_art.plan, body=words.plans(f"{switches.signup}?{urlencode(way.hints)}", switches.plans), lead=words.PLAN_LEAD if way.origin == "fresh" else words.PLAN_LEAD_MOVING,
                 back=before, scripts=("plans",), styles=("plans",))
         if way.name == "our-bot":
             continue
@@ -152,5 +156,5 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
             (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month. The easiest way to start."),
             (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
-        ]) + words.SERVER_ASIDE[way.origin], lead=words.SERVER_LEAD[way.origin], back=before)
+        ]) + words.SERVER_ASIDE[way.origin], art=site_art.places, lead=words.SERVER_LEAD[way.origin], back=before)
     return found

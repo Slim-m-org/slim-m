@@ -1,0 +1,299 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* The parts, each made once: button, panel, choice, tile, list, closed rows. The parts of a guide are in the next file. */
+
+/* Part: button */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text);
+  font: 600 1rem/1.3 var(--sans);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--text);
+}
+
+.btn.main,
+[data-show] .system .btn {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn.main:hover,
+[data-show] .system .btn:hover {
+  border-color: var(--text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s5);
+}
+
+/* Part: panel, something you read or use */
+.panel,
+.rows {
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.panel {
+  padding: var(--s5) min(var(--s5), 5vw);
+}
+
+.panel > :first-child {
+  margin-top: 0;
+}
+
+/* Part: choice, the links that swap the boxes of a page. The rules for each name are written by site_choice.py. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-block: var(--s4);
+}
+
+.choice h3 {
+  flex-basis: 100%;
+}
+
+.choice a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding-inline: var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r1);
+  background: var(--raised);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.choice a:hover {
+  border-color: var(--accent);
+}
+
+.choice [aria-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.others {
+  column-gap: var(--s5);
+  row-gap: 0;
+  margin-bottom: 0;
+}
+
+html:not([data-show]) .others,
+[data-show] .for {
+  display: none;
+}
+
+.others h3 {
+  flex-basis: auto;
+}
+
+.others a {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.others a:hover {
+  text-decoration: underline;
+}
+
+.for {
+  margin: var(--s4) 0 var(--s2);
+  font-size: 1rem;
+}
+
+[data-show] .steps [data-for] {
+  scroll-margin-top: 18rem;
+}
+
+/* Part: tile, a choice you click */
+.tiles {
+  display: grid;
+  gap: var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles li {
+  margin: 0;
+}
+
+.tile {
+  display: flex;
+  gap: var(--s4);
+  height: 100%;
+  padding: var(--s5) min(var(--s5), 5vw);
+  border: 1px solid var(--edge);
+  border-radius: var(--r2);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.tile:hover {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: var(--r2);
+}
+
+.tile .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--accent);
+}
+
+.tile > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tile strong {
+  display: block;
+  font-size: var(--h3);
+  line-height: 1.4;
+}
+
+.tile span span {
+  display: block;
+  margin-top: var(--s1);
+  color: var(--soft);
+  line-height: 1.5;
+}
+
+/* Part: list, short things to read under each other */
+.list {
+  margin: var(--s5) 0 0;
+  padding-block: 0;
+  list-style: none;
+}
+
+.list > * {
+  margin: 0;
+  padding-block: var(--s4);
+}
+
+.list > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.list h2,
+.list h3 {
+  font-size: var(--h3);
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+.list p {
+  margin-top: var(--s1);
+}
+
+.list + p {
+  margin-top: var(--s4);
+}
+
+.icons > li {
+  display: flex;
+  gap: var(--s4);
+}
+
+.icons .icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--accent);
+}
+
+/* Part: closed rows */
+.rows {
+  margin-top: var(--s4);
+}
+
+.rows details {
+  padding-inline: min(var(--s5), 5vw);
+}
+
+.rows details + details {
+  border-top: 1px solid var(--line);
+}
+
+.rows details[open] {
+  padding-bottom: var(--s4);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: fit-content;
+  min-height: 44px;
+  padding-block: var(--s2);
+  color: var(--accent);
+  list-style: none;
+  cursor: pointer;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+.rows summary {
+  justify-content: space-between;
+  width: auto;
+  color: var(--text);
+  font-weight: 600;
+}
+
+summary::after {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem var(--s1) 0;
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+[open] > summary::after {
+  margin-top: 0.25rem;
+  transform: rotate(225deg);
+}
+
+summary:hover {
+  text-decoration: underline;
+}
+
+.rows details > p:first-of-type {
+  margin-top: 0;
+}
+
+.rows details > ul {
+  margin-top: 0;
+}

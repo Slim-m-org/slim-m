@@ -18,46 +18,62 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/guide.css?v=a5ffe12f">
+<link rel="stylesheet" href="/home/site.css?v=f721910d">
+<script src="/home/rail.js?v=27b1430b" defer></script>
 </head>
 <body>
 <!--email_off-->
+<!--shell:menu-->
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/">Move from Discord</a>
-<a class="more" href="/host/">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/">Move from Discord</a>
+<a href="/host/" aria-current="true">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
+<!--/shell:menu-->
 
 <main id="main">
-<div class="guide-top">
+<div class="board">
 <div class="wrap">
+<div class="words">
 <h1>Look after your server</h1>
 <p>Backups, updates and storage. Run all commands in the <code>slim-m</code> folder on the server.</p>
+</div>
+<!--shell:art--><svg class="art" viewBox="0 0 448 256" aria-hidden="true"><path class="blue" d="M56 104Q77 103 95 104Q115 103 133 104Q134 117 134 133Q113 133 95 132Q76 132 57 132Q56 117 55 104M56 137Q74 137 95 137Q113 136 133 136Q134 151 134 164Q115 164 95 164Q75 164 56 164Q57 149 56 135M96 118Q107 119 122 118M96 150Q110 149 121 151M70 114Q71 116 72 117Q72 118 72 119Q72 120 71 120Q70 120 69 120Q68 120 67 120Q66 120 66 119Q67 118 67 118Q67 117 68 116Q68 115 70 114M70 148Q71 148 71 148Q71 149 72 150Q72 151 71 152Q70 152 69 152Q68 153 68 152Q67 152 66 151Q66 150 66 150Q66 149 67 148Q68 148 70 147"/><path class="blue" d="M312 104Q331 102 351 104Q370 105 390 104Q390 118 391 132Q371 132 351 132Q332 133 312 132Q312 117 311 103M313 136Q331 137 351 136Q371 137 389 136Q392 149 390 164Q371 163 351 164Q332 164 311 164Q311 149 312 135M353 118Q363 119 378 118M352 149Q366 149 378 150M326 115Q327 116 327 116Q327 117 328 118Q328 119 327 120Q326 120 325 121Q324 122 324 121Q323 120 322 119Q322 118 322 117Q322 116 323 116Q324 116 325 115M325 147Q327 148 328 149Q329 150 328 151Q328 152 327 152Q326 153 326 153Q325 153 324 153Q323 153 322 152Q322 151 322 150Q322 148 322 148Q323 147 325 146"/><path class="yellow" d="M144 114Q183 84 217 84Q251 85 299 110M291 109L300 110L297 102"/><path class="yellow" d="M302 160Q263 190 228 190Q192 191 149 164M157 164L148 164L152 172"/><path class="red" d="M225 121Q238 127 240 132Q243 136 242 140Q241 145 236 149Q231 153 225 154Q219 154 212 151Q206 148 204 144Q201 141 202 136Q203 130 208 127Q212 124 225 122M211 123Q216 116 222 116Q229 117 233 123M222 110Q225 112 225 112Q225 113 225 114Q225 115 224 116Q223 117 222 117Q222 117 221 116Q220 116 220 114Q219 113 220 112Q220 112 220 111Q220 110 223 110M202 131Q188 128 188 138Q189 148 204 145M242 143Q251 142 251 133Q251 124 255 124Q259 123 256 126Q253 130 250 140Q248 149 239 149M215 154Q214 156 214 160Q212 161 210 160M229 155Q231 158 229 160Q233 160 234 159M217 133v4M228 133v4M217 142Q222 146 228 142"/><rect class="purple on" x="180" y="32" width="88" height="33" rx="6"/><text x="190" y="54">Backups</text><path class="green" d="M333 195Q338 202 344 210Q357 195 372 179"/></svg><!--/shell:art-->
 </div>
 </div>
 
 <div class="wrap guide">
-<nav class="contents" aria-labelledby="contents-title">
-<h2 id="contents-title">On this page</h2>
+<!--shell:rail-->
+<details class="rail">
+<summary>On this page</summary>
+<nav aria-label="Guides">
+<ul>
+<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/host/">Host your own</a></li>
+<li><a href="/host/care/" aria-current="page">Look after your server</a>
 <ul>
 <li><a href="#backup">Backups</a></li>
 <li><a href="#restore">Restoring</a></li>
 <li><a href="#update">Updates</a></li>
 <li><a href="#limits">Storage and limits</a></li>
 <li><a href="#moving">Moving to a new computer</a></li>
-<li><a href="/host/#broken">Troubleshooting</a></li>
+</ul>
+</li>
 </ul>
 </nav>
+</details>
+<!--/shell:rail-->
 
 <div class="article">
 <section id="backup" aria-labelledby="backup-title">
@@ -137,8 +153,8 @@ nano .env</code></pre>
 
 <section id="limits" aria-labelledby="limits-title">
 <h2 id="limits-title">Storage and limits</h2>
-<div class="table">
-<table>
+<div class="panel table facts">
+<table aria-labelledby="limits-title">
 <tbody>
 <tr><th scope="row">Total file storage</th><td>The example settings stop at 2 GB. To change that, edit <code>SLIMM_MAX_TOTAL_ATTACHMENT_BYTES</code> in <code>.env</code> (in bytes), then run <code>docker compose up -d</code>.</td></tr>
 <tr><th scope="row">Single file</th><td>1 GB</td></tr>
@@ -191,17 +207,21 @@ docker compose up -d</code></pre>
 <p>Change both DNS records to the new address. The apps will reconnect by themselves. Then run <code>docker compose down</code> on the old one.</p>
 </li>
 </ol>
+<p>Something not working? See <a href="/host/#broken">Troubleshooting</a>.</p>
 </section>
 </div>
 </div>
 </main>
 
+<!--shell:foot-->
 <footer>
 <div class="wrap">
 <ul>
 <li><a href="/">Home</a></li>
+<li><a href="/start/">Get started</a></li>
 <li><a href="/move/">Move from Discord</a></li>
 <li><a href="/host/">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
@@ -209,6 +229,7 @@ docker compose up -d</code></pre>
 </ul>
 </div>
 </footer>
+<!--/shell:foot-->
 <!--/email_off-->
 </body>
 </html>

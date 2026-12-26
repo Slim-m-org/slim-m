@@ -68,11 +68,13 @@ class StartPages(unittest.TestCase):
 
     def test_the_old_anchors_still_lead_somewhere(self) -> None:
         old = {"index.html": "get host move", "host/index.html": "need rented home install calls invite backup update limits moving broken try",
-               "move/index.html": "need time copied privacy steps people bots again undo broken"}
+               "move/index.html": "need time copied privacy steps people bots again undo broken",
+               "host/care/index.html": "backup restore update limits moving"}
         for name, anchors in old.items():
             page = (SITE / name).read_text(encoding="utf-8")
             for anchor in anchors.split():
                 self.assertIn(f'id="{anchor}"', page, name)
+        self.assertIn('href="/host/#broken"', (SITE / "host/care/index.html").read_text(encoding="utf-8"))
 
     def test_every_link_leads_to_a_page_or_a_file(self) -> None:
         for name, state in STATES.items():
@@ -98,7 +100,7 @@ class StartPages(unittest.TestCase):
                 seen.add(path)
                 waiting += [re.split(r"[?#]", link)[0] for link in links(found[path])]
             self.assertEqual(seen, set(found), name)
-            for path in found:
+            for path in found.keys() - {"/start/app/"}:
                 steps = 0
                 while path != "/":
                     path = re.search(r'class="back" href="([^"]+)"', found[path]).group(1)
@@ -129,29 +131,32 @@ class StartPages(unittest.TestCase):
         self.assertIn(f"{SIGNUP}?from=slack&people=10", links(hosted["/start/slack/plan/"]))
         self.assertNotRegex(hosted["/start/slack/server/"], r"(?i)\bbot\b")
 
-    def test_the_table_of_what_comes_over_is_short_and_has_a_column_per_place_on_offer(self) -> None:
+    def test_the_table_of_what_comes_over_has_a_column_per_place_and_says_why_in_the_row(self) -> None:
         for state, places in ((OFF, ["Discord"]), (SLACK, ["Discord", "Slack"])):
             page = start_slack.files(state, SITE)["move/index.html"]
-            section = page[page.index('<section id="compare"'):page.index("<!--/compare-->")]
-            tables = re.findall(r"<table .*?</table>", section, re.S)
-            self.assertEqual(len(tables), 2)
-            for table in tables:
-                self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', table), ["What", *places])
-                rows = re.findall(r'<tr><th scope="row">.*</tr>', table)
-                self.assertEqual(len(rows), 7)
-                for row in rows:
-                    self.assertEqual(len(re.findall(r'<td class="\w+">.*?<span class="sr">[^<]+</span></td>', row)), len(places), row)
-            means = re.findall(r"<li>[^<]+</li>", section[section.index("<details>"):])
-            self.assertTrue(0 < len(means) <= 12)
-            self.assertNotIn("<details open", section)
+            section = page[page.index("<!--compare-->"):page.index("<!--/compare-->")]
+            self.assertEqual(section.count("<table"), 1)
+            self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', section), ["What", *places])
+            rows = re.findall(r'<tr><th scope="row">.*</tr>', section)
+            self.assertEqual(len(rows), 14)
+            for row in rows:
+                cells = re.findall(r'<td class="(\w+)">(.*?)</td>', row)
+                self.assertEqual(len(cells), len(places), row)
+                for mark, cell in cells:
+                    said = re.findall(r"<span[^>]*>([^<]+)</span>", cell)
+                    self.assertTrue(said, row)
+                    # More letters than this do not fit in one line beside a second place.
+                    self.assertTrue(all(len(words) <= 40 for words in said), row)
+                    if mark != "yes":
+                        self.assertIn("<span>", cell, row)
 
     def test_the_slack_guide_stands_on_its_own(self) -> None:
         written = start_slack.files(SLACK, SITE)
         guide = written["move/slack/index.html"]
         for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"',
-                       "slim-m is not affiliated with it", start_words.HEADER, start_words.FOOTER):
+                       "slim-m is not affiliated with it"):
             self.assertIn(needed, guide)
-        self.assertNotRegex(guide, r"<style|\sstyle=|\son[a-z]+=|<script|\{\w+\}")
+        self.assertNotRegex(guide, r"<style|\sstyle=|\son[a-z]+=|<script(?![^>]*src=)|\{\w+\}")
         for link in links(guide):
             if link.startswith("#"):
                 self.assertIn(f'id="{link[1:]}"', guide)
@@ -187,13 +192,6 @@ class StartPages(unittest.TestCase):
         self.assertEqual(allowed.group(1) if allowed else "", needed)
         self.assertEqual(start_pages.policy_host(BOTH), "https://signup.example")
 
-    def test_the_pages_written_by_hand_have_the_same_top_and_bottom(self) -> None:
-        for name in ("index.html", "host/index.html", "host/care/index.html", "move/index.html"):
-            page = (SITE / name).read_text(encoding="utf-8").replace(' aria-current="page"', "")
-            self.assertIn(start_words.HEADER, page, name)
-            home = '<li><a href="/">Home</a></li>\n'
-            self.assertIn(start_words.FOOTER.replace(home, "" if name == "index.html" else home), page, name)
-
     def test_no_page_has_code_of_its_own(self) -> None:
         for name, page in built(BOTH).items():
             if name.endswith(".html"):
@@ -206,7 +204,7 @@ const made = () => ({ dataset: {}, attributes: {}, children: [], classList: { ad
   setAttribute(name, value) { this.attributes[name] = value; },
   addEventListener(name, run) { this[name] = run; }, replaceChildren(...all) { this.children = all; } });
 globalThis.document = { documentElement: { dataset: {} }, createElement: made,
-  getElementById: (id) => (id === "systems" ? null : (at[id] ??= made())) };
+  getElementById: (id) => (at[id] ??= made()) };
 require(process.argv[1]);
 const out = JSON.parse(process.argv[2]).map((text) => {
   at.invite.value = text;

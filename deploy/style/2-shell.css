@@ -1,0 +1,243 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* What stands around every page: the menu, the board with its drawing, the foot. The pens are the ones in app_fixed_colors.dart. */
+
+/* Shell: the menu */
+.top {
+  position: relative;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.top .wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: calc(var(--cell) - 1px);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  margin-right: auto;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.brand svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--accent);
+}
+
+.top nav a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.top nav a:hover {
+  text-decoration: underline;
+}
+
+.top .main[aria-current] {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.open-menu {
+  padding-inline: var(--s3);
+}
+
+/* The menu is a popover, so a phone opens and closes it without a script. */
+@media (max-width: 55.99rem) {
+  .top nav {
+    position: absolute;
+    inset: calc(var(--cell) - 1px) 0 auto;
+    width: auto;
+    margin: 0;
+    padding: var(--s2) var(--gutter) var(--s4);
+    border: solid var(--line);
+    border-width: 1px 0;
+    background: var(--raised);
+    box-shadow: var(--shadow);
+  }
+
+  .top nav a + a {
+    border-top: 1px solid var(--line);
+  }
+
+  .top nav [aria-current] {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  @supports not selector(:popover-open) {
+    .top {
+      margin-bottom: 14rem;
+    }
+
+    .open-menu {
+      display: none;
+    }
+  }
+}
+
+/* Shell: the head of a page is a strip of the board, four cells high, with one drawing on it. */
+.board {
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken) var(--gutter) -1px / var(--cell) var(--cell);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+}
+
+.words {
+  padding-block: 3.25rem var(--s5);
+}
+
+.words p {
+  max-width: 36rem;
+  margin-top: var(--s2);
+  font-size: 1.0625rem;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  width: fit-content;
+  margin-top: -2.75rem;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.art {
+  display: none;
+  flex: none;
+  width: 448px;
+  height: 256px;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.art path,
+.art rect {
+  stroke: currentcolor;
+  stroke-width: 2.5;
+}
+
+.art .on {
+  fill: color-mix(in srgb, currentcolor 16%, var(--sunken));
+  stroke-width: 1.5;
+}
+
+.art .bar {
+  fill: color-mix(in srgb, currentcolor 22%, var(--sunken));
+  stroke: none;
+}
+
+.art .hand {
+  fill: currentcolor;
+  stroke: var(--sunken);
+  stroke-width: 1;
+}
+
+.art text {
+  fill: var(--text);
+  font: 15px var(--sans);
+}
+
+.art .name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.art .who {
+  fill: #111;
+  font-size: 12px;
+}
+
+.red {
+  color: #e86a5c;
+}
+
+.yellow {
+  color: #e8b04b;
+}
+
+.blue {
+  color: #5b8fd6;
+}
+
+.green {
+  color: #6fbf73;
+}
+
+.purple {
+  color: #8c6fe0;
+}
+
+.pink {
+  color: #e0699a;
+}
+
+.orange {
+  color: #d98a3f;
+}
+
+.art .hand.purple {
+  color: #a58ff0;
+}
+
+/* Shell: the foot */
+footer {
+  padding-block: var(--s3);
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+  font-size: 0.875rem;
+}
+
+footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+footer li + li {
+  margin: 0;
+}
+
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+footer a:hover,
+footer [aria-current] {
+  color: var(--text);
+}
+
+footer a:hover {
+  text-decoration: underline;
+}

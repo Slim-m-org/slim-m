@@ -133,6 +133,7 @@ How the homepage goes live is described [below](#the-homepage).
 
 `deploy/site/index.html` is the page for `https://slim-m.space/`, and `deploy/site/home/` has its styles, fonts and pictures.
 The privacy and support pages use the same styles, so they need `home/` as well.
+The menu, the heads and the style are written by `scripts/build-start-pages.py`, so run it after a change.
 `host/` and `move/` are the guides, and `start/` asks what somebody wants to do ([START-PAGES.md](START-PAGES.md)).
 The router on the host has to send `/host`, `/move` and `/start` to the site container before the homepage links to them work.
 `scripts/lib/test_guide_facts.py` checks their commands, names and numbers against the files in this repo.
@@ -171,7 +172,7 @@ The order below keeps every page whole at each step.
    ```
 
    Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
-   `/home/base.css` has to answer on both names before the next step.
+   `/home/site.css` has to answer on both names before the next step.
 3. Copy `privacy/`, `support/` and `index.html` to `site/html/`, then `nginx.conf` to `site/`, and restart the container.
    The config comes last because it forbids styles inside a page, and the old pages have theirs there.
 4. Add a router for `/` alone, and remove the one that forwards `/` to `/app/` together with its redirect middleware:
@@ -188,10 +189,10 @@ The server has no route below `/home/`.
 
 Then check on the live site:
 
-- `/`, `/home/base.css`, `/privacy` and `/support` come from nginx.
+- `/`, `/home/site.css`, `/privacy` and `/support` come from nginx.
 - `/app/`, `/version`, `/get/windows` and an invite link answer as before.
 - `curl -sI https://slim-m.space/` has the `Content-Security-Policy` from `nginx.conf`, and no `Set-Cookie`.
-- The page's source has no script. The start pages and the host guide have their own from `/home/`.
+- The page's source has no script. The start pages, the guides, support and privacy have their own from `/home/`.
   Cloudflare can add one of its own, which the policy blocks, but it is better switched off there.
 
 nginx does not send `Strict-Transport-Security`, that is the proxy's business.

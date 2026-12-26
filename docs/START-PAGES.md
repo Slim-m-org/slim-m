@@ -5,6 +5,33 @@
 `/start/own-bot/server/` means: start my own, moving from Discord, with my own bot, on my own hardware.
 So the back button, a sent link and a browser without scripts all keep the choices.
 
+## One system
+
+Every page has the same menu, the same head (a strip of the canvas board with one drawing), the same left edge and the same foot.
+Nobody copies them by hand.
+A page in `deploy/site` holds places like `<!--shell:menu--><!--/shell:menu-->`, and `scripts/build-start-pages.py` fills them.
+The list beside a guide is made from the headings of its sections, so a new `<section id="..." aria-labelledby="...">` shows up there by itself.
+`scripts/lib/test_site_shell.py` fails when a page leaves the system.
+
+The style is written in `deploy/style/`, in the order of the numbers, and joined into `deploy/site/home/site.css`.
+Each part exists once: button, panel, choice (links that swap boxes), tile (an answer you click), list, closed rows, steps, table, note, code.
+Use one of them before making a new one.
+There are three sizes of heading, seven steps of space and two corners, all named at the top of `1-base.css`.
+
+`/start/app/` shows one system.
+`home/choice.js` names it on the root before the first paint: the one in the address (`#mac`) or else the one the browser reports.
+Without a script, or when the system is unknown, the page is a list of all five.
+The host guide uses the same part.
+What differs by system in "Set it up" is in `deploy/start/host-systems.toml`, and only a system the whole guide was tried on goes in there.
+With one system in it the page has nothing to choose, with two it asks "Your system" by itself.
+The choice has its own address (`/host/#debian`) and the browser remembers it.
+Without a script every box is there under the name of its system.
+To add one, copy the block, fill in its texts, run the build script and add its commands to `OWN` in `scripts/lib/test_guide_facts.py`.
+A new place that differs is a new key in every block and a `<!--system:key--><!--/system:key-->` in the page.
+Lines outside those places still name Ubuntu ("What you need", "A rented server", "A computer at home", the paste hint) and have to be opened up with the second system.
+The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
+Discord and Slack have a plain icon, because Discord asks for permission before its marks are used and Slack for its own unaltered logo files (read on 2026-12-26).
+
 ## What is where
 
 | File | What it is |
@@ -12,11 +39,18 @@ So the back button, a sent link and a browser without scripts all keep the choic
 | `deploy/start/switches.toml` | The switches, and the sign-up's addresses |
 | `scripts/lib/start_pages.py` | Which pages exist, and where each answer leads |
 | `scripts/lib/start_words.py` | The markup and the texts |
+| `scripts/lib/site_shell.py` | The menu, the head, the list beside a guide, the foot, the icons and marks |
+| `scripts/lib/site_art.py` | The drawings in the heads |
+| `deploy/style/` | The style of the whole site, in six files |
 | `deploy/start/plans.js`, `plans.css` | The plan step, copied into the site only while hosting is on |
 | `scripts/lib/start_slack.py`, `deploy/start/slack-guide.html` | The guide at `/move/slack/` and the lines on other pages that point to it |
-| `scripts/lib/compare_table.py` | The short table on `/move/` of what comes over, its list of what partly means, and where each cell was read |
+| `scripts/lib/compare_table.py` | The table on `/move/` of what comes over, with the reason in the row, and where each cell was read |
 | `deploy/site/start/` | The pages, written by `scripts/build-start-pages.py`, never by hand |
 | `deploy/site/home/start.js` | Reads a pasted invite; nothing that is typed leaves the browser |
+| `deploy/site/home/choice.js` | Which system is shown, on get the app and in the host guide |
+| `deploy/start/host-systems.toml` | The boxes of the host guide that differ by system |
+| `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |
+| `deploy/site/home/rail.js` | Marks the section being read in the list beside a guide |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
 
 After a change run `scripts/build-start-pages.py`.

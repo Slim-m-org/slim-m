@@ -18,36 +18,26 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{base}">
-<link rel="stylesheet" href="{home}">
-<link rel="stylesheet" href="{guide}">
+<link rel="stylesheet" href="/home/site.css">
+<script src="/home/rail.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to the page</a>
-{header}
+<!--shell:menu--><!--/shell:menu-->
 
 <main id="main">
-<div class="guide-top">
+<div class="board">
 <div class="wrap">
-<h1>Move from Slack to slim-m</h1>
+<div class="words">
+<h1>Move from Slack</h1>
 <p>You download an export file from your Slack workspace and upload it to your slim-m Space. Your Slack workspace stays as it is.</p>
-<p>Slack is a trademark of Slack Technologies, LLC. slim-m is not affiliated with it.</p>
-<div class="actions"><a class="btn main" href="/start/own/">Get started</a> <a class="btn" href="#export">See the steps</a></div>
+<div class="actions"><a class="btn main" href="/start/own/">Start the move</a> <a class="btn" href="#export">See the steps</a></div>
+</div>
+<!--shell:art--><!--/shell:art-->
 </div>
 </div>
 
 <div class="wrap guide">
-<nav class="contents" aria-labelledby="contents-title">
-<h2 id="contents-title">On this page</h2>
-<ul>
-<li><a href="#first">Before you start</a></li>
-<li><a href="#export">Get the export file</a></li>
-<li><a href="#inside">What is in it</a></li>
-<li><a href="#missing">What is missing</a></li>
-<li><a href="#bring">Bring it into slim-m</a></li>
-<li><a href="#leave">Leave Slack</a></li>
-</ul>
-</nav>
+<!--shell:rail--><!--/shell:rail-->
 
 <div class="article">
 <section id="first" aria-labelledby="first-title">
@@ -85,8 +75,8 @@
 <section id="inside" aria-labelledby="inside-title">
 <h2 id="inside-title">What is in the file</h2>
 <p>A standard export holds the messages of your public channels, the list of channels and members, and links to files. The files themselves are not in it.</p>
-<div class="table">
-<table>
+<div class="panel table facts">
+<table aria-labelledby="inside-title">
 <thead><tr><th scope="col">Your Slack plan</th><th scope="col">What to expect</th></tr></thead>
 <tbody>
 <tr><th scope="row">Free</th><td>Public channels. Nothing more than one year old. Links only to files from the last 90 days.</td></tr>
@@ -159,10 +149,12 @@
 </li>
 </ol>
 </section>
+
+<p class="soft">Slack is a trademark of Slack Technologies, LLC. slim-m is not affiliated with it.</p>
 </div>
 </div>
 </main>
 
-{footer}
+<!--shell:foot--><!--/shell:foot-->
 </body>
 </html>
