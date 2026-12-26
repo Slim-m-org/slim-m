@@ -15,6 +15,7 @@ use slimm_discord_reader::ReadError;
 use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
+use super::make_way::make_way;
 use super::people;
 use super::privates;
 use super::problem::{DISCORD_AWAY, Problem};
@@ -147,6 +148,7 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
                 .publish(Event::ChannelCreated(Arc::new(channel), restricted));
         }
     }
+    make_way(job, &rows.channels).await?;
     Ok(listing)
 }
 

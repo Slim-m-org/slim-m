@@ -9,20 +9,27 @@ import 'package:slimm_rtc/rtc.dart';
 import 'stream_watch_marks.dart';
 import 'stream_watch_sheet.dart';
 
-/// The strip at the bottom the name lives in, clear of the avatar.
-const double kCallTileLabelBand = 36;
-
-/// The line under the top edge that says what state the tile is in.
-const double kCallTileCaptionRow = AppSpacing.s8 + 16;
+/// The text lines a tile's bands are sized around; the bands grow with the text size.
+const double _kNameLine = 24;
+const double _kCaptionLine = 16;
 
 /// Room the words that a bot hears the call take under the name, and the least width they fit in.
 const double _kHearsRow = 16;
 const double _kHearsMinWidth = 136;
 
+/// The least width where a caption beside the name leaves the name readable.
+const double _kCaptionBesideNameWidth = 80;
+
 /// How one tile's avatar, caption and watch buttons share its height and width.
 class CallTileLayout {
   const CallTileLayout._({
     required this.avatarSize,
+    required this.avatarFits,
+    required this.nameFits,
+    required this.captionBesideName,
+    required this.captionRow,
+    required this.nameBand,
+    required this.hearsBand,
     required this.captionInLabel,
     required this.hearsRow,
     required this.rows,
@@ -38,33 +45,71 @@ class CallTileLayout {
     required bool touch,
     required List<StreamWatchMark> marks,
     bool hears = false,
+    TextScaler textScaler = TextScaler.noScaling,
   }) {
+    // The strip at the bottom the name lives in, clear of the avatar.
+    final nameBand = AppSpacing.s12 + textScaler.scale(_kNameLine);
+    final captionRow = AppSpacing.s8 + textScaler.scale(_kCaptionLine);
+    final hearsBand = textScaler.scale(_kHearsRow);
+    // Only larger text leaves parts out; at the normal size every tile stays as it was.
+    final enlarged = textScaler.scale(_kNameLine) > _kNameLine;
+    // Too short for a line of this text size: the avatar alone, clear of the badge.
+    if (enlarged && height < nameBand) {
+      return CallTileLayout._(
+        avatarSize: AppAvatarSize.s24,
+        avatarFits: height >= AppAvatarSize.s24 + AppSpacing.s4,
+        nameFits: false,
+        captionBesideName: false,
+        captionRow: 0,
+        nameBand: 0,
+        hearsBand: 0,
+        captionInLabel: false,
+        hearsRow: false,
+        rows: 0,
+        lift: 0,
+        cornerIcon: true,
+        oneChoice: marks.length > 1,
+      );
+    }
     final rows = _markRows(marks, width, touch: touch);
     final wanted = rows * (StreamWatchMark.height + AppSpacing.s4);
-    final spare = height - kCallTileLabelBand - AppSpacing.s8 - wanted;
+    final spare = height - nameBand - AppSpacing.s8 - wanted;
     final lift = rows > 0 && spare >= AppAvatarSize.s32 ? wanted : 0.0;
-    final roomWithRow =
-        height - kCallTileLabelBand - kCallTileCaptionRow - lift;
+    final roomWithRow = height - nameBand - captionRow - lift;
     // A tile too short for the caption row above a smallest avatar carries it in the name pill.
     final captionInLabel = hasCaption && roomWithRow < AppAvatarSize.s32;
     final room = hasCaption && !captionInLabel
         ? roomWithRow
-        : height - kCallTileLabelBand - AppSpacing.s8 - lift;
+        : height - nameBand - AppSpacing.s8 - lift;
     // Without room for the words above a smallest avatar, a badge stands for them.
     final hearsRow =
         hears &&
         !captionInLabel &&
         width >= _kHearsMinWidth &&
-        room - _kHearsRow >= AppAvatarSize.s32;
-    final avatarSize = AppAvatarSize.largestWithin(
-      hearsRow ? room - _kHearsRow : room,
-    );
+        room - hearsBand >= AppAvatarSize.s32;
+    // What the caption and the name leave between them.
+    final gap =
+        height -
+        (hasCaption && !captionInLabel ? captionRow : 0) -
+        (nameBand + (hearsRow ? hearsBand : 0) + lift);
+    final avatarSize = enlarged && gap < AppAvatarSize.s32
+        ? AppAvatarSize.s24
+        : AppAvatarSize.largestWithin(hearsRow ? room - hearsBand : room);
+    final avatarFits = !enlarged || gap >= AppAvatarSize.s24;
     // In the corner a word only goes where it stays clear of the avatar.
     final cornerRoom = (width - avatarSize) / 2 - AppSpacing.s8;
     final paired = marks.length > 1;
     final asIcons = marks.fold<double>(0, (sum, m) => sum + m.iconWidth);
     return CallTileLayout._(
       avatarSize: avatarSize,
+      avatarFits: avatarFits,
+      nameFits: true,
+      captionBesideName:
+          captionInLabel &&
+          (!enlarged || width >= textScaler.scale(_kCaptionBesideNameWidth)),
+      captionRow: captionRow,
+      nameBand: nameBand,
+      hearsBand: hearsBand,
       captionInLabel: captionInLabel,
       hearsRow: hearsRow,
       rows: rows,
@@ -89,6 +134,16 @@ class CallTileLayout {
   }
 
   final double avatarSize;
+
+  /// Whether the avatar stands clear of the name; with larger text a tile too short leaves it out.
+  final bool avatarFits;
+
+  /// Whether the tile is tall enough to write the name in at all.
+  final bool nameFits;
+  final bool captionBesideName;
+  final double captionRow;
+  final double nameBand;
+  final double hearsBand;
   final bool captionInLabel;
 
   /// Whether the words that a bot hears the call have a row under the name.
@@ -103,8 +158,7 @@ class CallTileLayout {
   bool get underName => lift > 0;
 
   /// What the name and all that is under it take of the tile's bottom.
-  double get labelBand =>
-      kCallTileLabelBand + (hearsRow ? _kHearsRow : 0) + lift;
+  double get labelBand => nameBand + (hearsRow ? hearsBand : 0) + lift;
 }
 
 /// The tile's border and clip, lit while its person speaks.

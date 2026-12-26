@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The join flow's invite entry: [InviteDialog] redeems a code (or a
-/// pasted/tapped invite link) and shows the Space's landing card before Join.
+/// pasted/tapped invite link) and hands it on, with the Space's landing card
+/// first where a trial account leaves something to choose.
 /// It only gathers and verifies; identity confirmation and the final choice
 /// stay with the screen that opened it.
 library;
@@ -23,9 +24,9 @@ import '../../../server_scheme_policy.dart';
 import '../../members/widgets/invite_landing_card.dart';
 import '../../members/widgets/invite_landing_view.dart';
 import '../../../widgets/image_decode.dart';
-import '../../../widgets/space_icon.dart';
 import '../widgets/invite_preview_image.dart';
 import 'invite_code_check.dart';
+import 'sign_in_invited_card.dart';
 
 const double _bannerDecodeWidth = 520;
 
@@ -37,15 +38,11 @@ typedef _Landing = ({
   bool trial,
 });
 
-/// The address a landing card names, with its port when one was given.
-String _hostLabel(Uri server) =>
-    server.hasPort ? '${server.host}:${server.port}' : server.host;
-
 /// Which part of the invite form a failure is about; [form] is for one neither field owns.
 enum _InviteField { server, code, form }
 
 /// Redeeming an invite: check the code against the server before asking anyone
-/// to fill in a signup form, and accept the terms at the point of joining.
+/// to fill in a signup form.
 class InviteDialog extends ConsumerStatefulWidget {
   const InviteDialog({this.initial, this.fullScreen = false, super.key});
 
@@ -65,14 +62,13 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     text: widget.initial?.server.toString() ?? '',
   );
   late final _code = TextEditingController(text: widget.initial?.code ?? '');
-  bool _accepted = false;
   bool _busy = false;
 
   /// Shown under the field it is about, the way sign-in shows its own.
   ({_InviteField field, String message})? _error;
 
-  /// Set once the code checks out; the sheet then shows the landing card
-  /// instead of the form, and Join hands the verified pair back.
+  /// Set once a code that allows a trial account checks out; the sheet then
+  /// shows the landing card instead of the form, to choose between the two.
   _Landing? _landing;
 
   /// True once a link has named the server, so the address is not asked for
@@ -170,14 +166,15 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
         final trial =
             check.community.allowTrial && await _spaceAllowsTrial(client);
         if (!mounted) return;
-        setState(
-          () => _landing = (
-            community: check.community,
-            server: reduced,
-            code: code,
-            trial: trial,
-          ),
+        final landing = (
+          community: check.community,
+          server: reduced,
+          code: code,
+          trial: trial,
         );
+        // The form that follows shows the Space, so only a trial leaves something to choose here.
+        if (!trial) return _finish(landing);
+        setState(() => _landing = landing);
       }
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'verify the server', e, stack);
@@ -206,25 +203,12 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
   }
 
   void _finish(_Landing landing, {bool? trial}) {
+    ref.read(pendingInviteCommunityProvider.notifier).state = landing.community;
     ref.read(pendingTrialChoiceProvider.notifier).state = landing.trial
         ? trial
         : null;
     dismissAppSheet(context, (landing.server, landing.code));
   }
-
-  /// Terms are accepted at the point of joining - where the decision actually is, not buried in settings.
-  Widget _termsTile() => CheckboxListTile(
-    value: _accepted,
-    onChanged: (v) => setState(() => _accepted = v ?? false),
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    title: Text(
-      'I accept the terms of use for this Space.',
-      style: AppText.caption.copyWith(
-        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-      ),
-    ),
-  );
 
   Widget _buildLanding(_Landing landing) {
     final community = landing.community;
@@ -233,8 +217,6 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
       onBack: () => setState(() => _landing = null),
       onJoin: () => _finish(landing, trial: false),
       onTry: landing.trial ? () => _finish(landing, trial: true) : null,
-      terms: _termsTile(),
-      actionsEnabled: _accepted,
       card: InviteLandingCard(
         name: community.name,
         memberCount: community.memberCount,
@@ -242,23 +224,13 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
         invitedBy: community.invitedBy,
         expiresAt: community.expiresAt,
         use24Hour: watchUse24Hour(ref, context),
-        host: _hostLabel(landing.server),
-        icon: community.iconUpdatedAt == null
-            ? null
-            : SpaceIconFrame(
-                size: kInviteIconSize,
-                child: InvitePreviewImage(
-                  server: landing.server,
-                  fetch: (client, maxBytes) =>
-                      client.fetchInviteIcon(landing.code, maxBytes: maxBytes),
-                  maxSide: decodeEdge(
-                    context,
-                    kInviteIconSize,
-                    minRatio: 2,
-                    oversample: 3,
-                  ),
-                ),
-              ),
+        host: inviteHostLabel(landing.server),
+        icon: inviteSpaceIcon(
+          context,
+          server: landing.server,
+          code: landing.code,
+          community: community,
+        ),
         banner: community.bannerUpdatedAt == null
             ? null
             : InvitePreviewImage(

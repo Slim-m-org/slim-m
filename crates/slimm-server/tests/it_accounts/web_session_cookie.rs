@@ -449,7 +449,7 @@ async fn a_refused_body_token_clears_no_cookie() {
 }
 
 #[tokio::test]
-async fn a_denied_cookie_refresh_sends_the_clear() {
+async fn an_unknown_cookie_is_refused_and_kept() {
     let (app, _guard) = app("slimm-web-cookie-denied").await;
     let (body, _) = web_register(&app, "denied").await;
     let user_id = body["user_id"].as_str().unwrap();
@@ -458,7 +458,8 @@ async fn a_denied_cookie_refresh_sends_the_clear() {
     let (status, headers, _) = send(&app, refresh_with_cookie(user_id, &stale, &[WEB])).await;
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    assert!(cookie_header(&headers).contains("Max-Age=0"));
+    // The database may be back from a backup; the same cookie can be good again (decision 0162).
+    assert!(headers.get("set-cookie").is_none());
 }
 
 #[tokio::test]

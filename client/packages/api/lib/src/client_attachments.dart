@@ -261,20 +261,24 @@ extension SlimmApiAttachments on SlimmApi {
   /// deadline. Only the wait for the response headers is bounded here; the
   /// caller bounds the gap between chunks.
   ///
-  /// With [original] the file as uploaded, where the space kept it.
+  /// With [original] the file as uploaded, where the space kept it. [range] is
+  /// a `Range` header value, for a player that reads the file in pieces.
   Future<AttachmentDownload> openAttachmentDownload(
     String attachmentId, {
     bool original = false,
+    String? range,
   }) =>
       openDownload(
         '/attachments/$attachmentId',
         original ? {'original': 'true'} : null,
+        range: range,
       );
 
   /// Streams a GET with no body deadline and one token refresh on a 401.
   Future<AttachmentDownload> openDownload(
     String path,
     Map<String, String>? query, {
+    String? range,
     bool isRetry = false,
   }) async {
     await awaitTrust();
@@ -287,6 +291,10 @@ extension SlimmApiAttachments on SlimmApi {
     Future<http.StreamedResponse> attempt() async {
       final request = http.Request('GET', uri)
         ..headers['authorization'] = 'Bearer $token';
+      if (range != null) {
+        // A range counts stored bytes, so the body must not come compressed.
+        request.headers.addAll({'range': range, 'accept-encoding': 'identity'});
+      }
       try {
         return await link.client.send(request).timeout(requestDeadline);
       } on TimeoutException {
@@ -305,7 +313,7 @@ extension SlimmApiAttachments on SlimmApi {
     if (response.statusCode == 401 && !isRetry && session.tokens != null) {
       await response.stream.drain<void>();
       await refreshUnlessRotated(token, sentBy: sentBy);
-      return openDownload(path, query, isRetry: true);
+      return openDownload(path, query, range: range, isRetry: true);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw errorFor(await http.Response.fromStream(response));
@@ -315,14 +323,15 @@ extension SlimmApiAttachments on SlimmApi {
       contentType:
           response.headers['content-type'] ?? 'application/octet-stream',
       contentLength: response.contentLength,
+      statusCode: response.statusCode,
+      contentRange: response.headers['content-range'],
+      acceptRanges: response.headers['accept-ranges'],
     );
   }
 
-  /// The same endpoint [fetchAttachment] reads, for a caller that streams the
-  /// bytes itself rather than loading them into memory - a native video
-  /// player, which can attach `session.tokens?.accessToken` as its own
-  /// bearer header and let the player issue range requests directly. Carries
-  /// no token itself: this is only the address.
+  /// The same endpoint [fetchAttachment] reads, for the web client's own
+  /// progress-reporting fetch. Carries no token itself: this is only the
+  /// address.
   Uri attachmentUrl(String attachmentId) =>
       requestUri('/attachments/$attachmentId', null);
 }

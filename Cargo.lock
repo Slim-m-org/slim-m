@@ -3056,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "slimm-server"
-version = "0.131.0"
+version = "0.133.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3114,12 +3114,13 @@ dependencies = [
  "uuid",
  "wasmi",
  "wat",
+ "windows-sys 0.61.2",
  "zune-heic",
 ]
 
 [[package]]
 name = "slimm-supervisor"
-version = "0.131.0"
+version = "0.133.0"
 dependencies = [
  "axum",
  "http-body-util",

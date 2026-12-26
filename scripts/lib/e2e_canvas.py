@@ -159,8 +159,6 @@ def open_on_both(a, b, channel):
         ui.open_canvas(c)
         c.wait_for("no objects")
         fit_to_board_zoom_one(c)
-        # The canvas opens on the pan tool; the drawing scenarios start on the pen.
-        arm_tool(c, L.PEN_TOOL)
     print("  both clients opened the canvas and see it empty")
 
 
@@ -176,6 +174,8 @@ def arm_tool(client, label):
 
 def draw_stroke_and_see_it_live(a, b):
     """`a` draws a short pen stroke; `b`, already watching, sees it arrive."""
+    # Esc between scenarios puts the tool down to Pan, and a Pan drag pans the board.
+    arm_tool(a, L.PEN_TOOL)
     org = origin(a)
     a.gestures(True)
     a.drag([at(org, STROKE_START), at(org, STROKE_MID),

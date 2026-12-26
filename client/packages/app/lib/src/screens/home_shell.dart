@@ -51,6 +51,7 @@ import '../features/channels/widgets/channel_rail_frame.dart';
 import '../features/home/widgets/compact_drawer_scaffold.dart';
 import '../features/members/widgets/member_pane_drawer.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
+import '../features/move_server/widgets/move_server_news_banner.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
 import '../features/settings/widgets/app_lock_notice_banner_host.dart';
@@ -78,6 +79,7 @@ import 'home_shell_facts.dart';
 import 'home_shell_pane_slots.dart';
 import 'home_shell_shortcuts.dart';
 import '../widgets/bottom_surface.dart';
+import '../widgets/steady_page_semantics.dart';
 import '../features/modules/providers/running_game.dart'
     show gameBarReserveProvider;
 
@@ -92,6 +94,8 @@ class HomeShell extends ConsumerWidget {
 
   /// The routed pane: either the empty state or a conversation.
   final Widget child;
+
+  Widget get _page => SteadyPageSemantics(child: child);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -131,13 +135,15 @@ class HomeShell extends ConsumerWidget {
                         child: NewDeviceBannerHost(
                           child: VoiceNoticeBannerHost(
                             child: AdminAlertBannerHost(
-                              child: RulesGateBannerHost(
-                                child: UpdateBannerHost(
-                                  child: WebUpdateBannerHost(
-                                    child: DownloadFailureHost(
-                                      child: DatabaseResetNotice(
-                                        child: AppBackgroundHost(
-                                          child: scaffold,
+                              child: MoveServerNewsHost(
+                                child: RulesGateBannerHost(
+                                  child: UpdateBannerHost(
+                                    child: WebUpdateBannerHost(
+                                      child: DownloadFailureHost(
+                                        child: DatabaseResetNotice(
+                                          child: AppBackgroundHost(
+                                            child: scaffold,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -202,7 +208,7 @@ class HomeShell extends ConsumerWidget {
           ? wide(false)
           : withChannelKind(ref, selected, wide);
     }
-    if (selected == null) return _compactList(child);
+    if (selected == null) return _compactList(_page);
     return _compactScaffold(context, ref, facts, selected);
   }
 
@@ -271,7 +277,7 @@ class HomeShell extends ConsumerWidget {
                   sortKey: const OrdinalSortKey(1),
                   child: SettledPaneWidth(
                     width: facts.middleWidth,
-                    child: videoStripAbove(child, show: facts.videoStrip),
+                    child: videoStripAbove(_page, show: facts.videoStrip),
                   ),
                 ),
               ),
@@ -375,7 +381,7 @@ class HomeShell extends ConsumerWidget {
                 child: Semantics(
                   container: true,
                   child: videoStripAbove(
-                    CallMiniPlayerHost(keyboardUp: keyboardUp, child: child),
+                    CallMiniPlayerHost(keyboardUp: keyboardUp, child: _page),
                     show: facts.videoStrip,
                   ),
                 ),

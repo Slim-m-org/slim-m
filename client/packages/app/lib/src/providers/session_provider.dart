@@ -17,7 +17,7 @@ import 'web_session.dart';
 ///
 /// Every change is written straight to the key store: a login or a refresh
 /// persists the new pair (with the server it belongs to), and a sign-out or a
-/// rejected refresh deletes it. [restoreSession] does the other half, reading
+/// refresh refused for good (decision 0162) deletes it. [restoreSession] does the other half, reading
 /// it back on the next launch.
 ///
 /// Writes are chained, not fired in parallel, inside [SessionStore] itself: a
@@ -64,29 +64,14 @@ final sessionProvider = Provider<SessionStore>((ref) {
     onChange: (tokens) async {
       final serverUrl = tokens == null ? null : ref.read(serverUrlProvider);
       final sessionHandle = handle();
-      try {
-        await _persistSession(
-          keyStore,
-          sessionHandle,
-          tokens,
-          slot == null ? serverUrl : null,
-          ref.read(webSessionModeProvider),
-        );
-      } catch (error, stack) {
-        reportFailure(LogTag.auth, 'save the sign-in', error, stack);
-
-        // A failed write may leave a spent refresh token on disk, and replaying it reads as reuse and revokes the family; a fresh sign-in is the safe fallback.
-        if (tokens != null) {
-          await keyStore
-              .delete(sessionHandle)
-              .catchError(
-                ignoreError(
-                  LogTag.auth,
-                  'Could not delete an old saved sign-in',
-                ),
-              );
-        }
-      }
+      // A failure reaches the store, which repeats it; the older pair stays, as the server may still take it.
+      await _persistSession(
+        keyStore,
+        sessionHandle,
+        tokens,
+        slot == null ? serverUrl : null,
+        ref.read(webSessionModeProvider),
+      );
     },
   );
   var lastUserId = store.tokens?.userId;

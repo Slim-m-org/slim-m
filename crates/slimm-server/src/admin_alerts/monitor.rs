@@ -18,6 +18,8 @@ use crate::voice::VoiceService;
 
 /// How often conditions are re-checked; the LiveKit grace period is measured in these.
 const TICK: Duration = Duration::from_secs(30);
+/// With nobody connected nobody watches the alerts, so only every this many ticks looks.
+const QUIET_TICKS: u64 = 10;
 
 /// The backup alert subjects beside the run itself (subject "").
 const SEALING_PAUSED: &str = "sealing_paused";
@@ -298,6 +300,10 @@ fn warn_unsettled(kind: AlertKind, action: &str, err: &anyhow::Error) {
     tracing::warn!(error = %err, kind = kind.as_str(), action, "admin alert write failed; retrying next tick");
 }
 
+fn is_look_due(connections: usize, ticks: u64) -> bool {
+    connections > 0 || ticks.is_multiple_of(QUIET_TICKS)
+}
+
 /// Runs the monitor for the life of the process, first look after one [`TICK`].
 pub fn spawn_monitor(state: AppState, settings: MonitorSettings) {
     let started = Instant::now();
@@ -305,9 +311,26 @@ pub fn spawn_monitor(state: AppState, settings: MonitorSettings) {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(TICK);
         ticker.tick().await;
+        let mut ticks = 0_u64;
         loop {
             ticker.tick().await;
+            ticks += 1;
+            if !is_look_due(state.hub.connection_count(), ticks) {
+                continue;
+            }
             monitor.tick(now_ms(), started.elapsed()).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{QUIET_TICKS, is_look_due};
+
+    #[test]
+    fn a_space_somebody_is_in_is_looked_at_every_tick_and_a_quiet_one_now_and_then() {
+        assert!((1..=QUIET_TICKS).all(|tick| is_look_due(1, tick)));
+        let quiet = (1..=2 * QUIET_TICKS).filter(|tick| is_look_due(0, *tick));
+        assert_eq!(quiet.collect::<Vec<_>>(), [QUIET_TICKS, 2 * QUIET_TICKS]);
+    }
 }

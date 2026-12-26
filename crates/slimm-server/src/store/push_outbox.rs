@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use sqlx::SqliteConnection;
+use sqlx::{Connection, SqliteConnection};
 use uuid::Uuid;
 
 use super::{Message, Store, now_ms};
@@ -209,12 +209,13 @@ impl Store {
         Ok(read(here.flatten(), UserId).map(|here| here.into_iter().collect()))
     }
 
-    /// Nothing is left to do for these.
+    /// Nothing is left to do for these. After a power cut a push may go out a second time.
     pub async fn forget_pushes(&self, ids: &[MessageId]) -> anyhow::Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
-        let mut tx = self.begin_write().await?;
+        let mut writer = self.loose_writer().await?;
+        let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
         for id in ids {
             delete(&mut tx, *id).await?;
         }

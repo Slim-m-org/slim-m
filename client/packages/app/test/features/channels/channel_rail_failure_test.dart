@@ -27,6 +27,7 @@ import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/auth/providers/database_key_store.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_failure.dart';
+import 'package:slimm_app/src/features/channels/widgets/channel_rail_refused_notice.dart';
 import 'package:drift/isolate.dart';
 import 'package:drift/native.dart';
 import 'package:slimm_data/data.dart';
@@ -42,13 +43,8 @@ const _railHeight = 880.0;
 class _OneUnsent extends MessageStore {
   _OneUnsent(super.db);
 
-  static bool counted = false;
-
   @override
-  Future<int> unsentCount() async {
-    counted = true;
-    return 1;
-  }
+  Future<int> unsentCount() async => 1;
 }
 
 Future<ProviderContainer> _pumpRail(
@@ -142,7 +138,6 @@ void main() {
   // The rail's category sections read the collapsed-category preference.
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    _OneUnsent.counted = false;
   });
 
   testWidgets('a store that will not open shows a failure sized to its own '
@@ -337,7 +332,7 @@ void main() {
     await _teardown(tester, container);
   });
 
-  testWidgets('Sign in again asks first while a message has not been sent', (
+  testWidgets('Sign in again keeps an unsent message, so it asks nothing', (
     tester,
   ) async {
     final container = await _pumpRail(
@@ -352,15 +347,12 @@ void main() {
       ],
     );
 
+    final session = container.read(sessionProvider);
     await tester.tap(find.text('Sign in again'));
-    await waitUntil(tester, () => _OneUnsent.counted);
-    await pumpFrames(tester, frames: 20);
+    await waitUntil(tester, () => !session.isSignedIn);
 
-    expect(
-      find.text('1 message has not been sent yet. Signing out deletes it.'),
-      findsOneWidget,
-    );
-    expect(container.read(sessionProvider).tokens, isNotNull);
+    expect(find.textContaining('Signing out deletes'), findsNothing);
+    expect(session.lastEnd, api.SessionEnd.signInAgain);
 
     await _teardown(tester, container);
   });
@@ -426,6 +418,33 @@ void main() {
 
     await _teardown(tester, container);
   });
+
+  testWidgets(
+    'a rail with channels says it when the sign-in is not recognised, '
+    'and stops when it is again',
+    (tester) async {
+      final container = await _pumpRail(tester, overrides: [_storeEmpty()]);
+      final store = await container.read(storeProvider.future);
+      await store.upsertChannels(const [
+        api.Channel(id: 'c1', name: 'lobby', kind: 'text', createdAt: 0),
+      ]);
+      await pumpFrames(tester, frames: 20);
+      expect(find.text('lobby'), findsOneWidget);
+      expect(find.text(refusedSignInSentence), findsNothing);
+
+      container.read(syncFailureProvider.notifier).state = SyncFailure.refused;
+      await tester.pump();
+      expect(find.text(refusedSignInSentence), findsOneWidget);
+      expect(find.text('Sign in again'), findsOneWidget);
+      expect(find.text('lobby'), findsOneWidget);
+
+      container.read(syncFailureProvider.notifier).state = null;
+      await tester.pump();
+      expect(find.text(refusedSignInSentence), findsNothing);
+
+      await _teardown(tester, container);
+    },
+  );
 
   testWidgets('an empty store before the first sync lands claims no empty DM '
       'list', (tester) async {

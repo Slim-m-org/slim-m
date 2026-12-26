@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use super::book::Book;
 use super::files::LONGEST_REST;
+use super::patience::{Patience, WaitingFor};
 use super::problem::Problem;
 use super::rights::Rights;
 use crate::ids::RoleId;
@@ -112,6 +113,7 @@ pub(super) struct Job {
     pub closed: RwLock<HashSet<Snowflake>>,
     /// Private threads copied before of which Discord does not say who is in them now.
     pub unlisted: RwLock<HashSet<Snowflake>>,
+    pub patience: Arc<Patience>,
 }
 
 const FIRST_WAIT: Duration = Duration::from_secs(2);
@@ -141,6 +143,8 @@ impl Job {
         F: Future<Output = Result<T, ReadError>>,
     {
         let mut wait = FIRST_WAIT;
+        // Held from the first question on, since the reader itself tries for a minute before it gives up.
+        let mut waiting = self.patience.wait(WaitingFor::Away);
         for _ in 1..TRIES {
             match ask().await {
                 Err(ReadError::Unavailable(why)) => {
@@ -149,16 +153,25 @@ impl Job {
                         wait = wait.as_secs(),
                         "Discord is out of reach, asking again"
                     );
+                    waiting = self.patience.wait(WaitingFor::Away);
                     tokio::time::sleep(wait).await;
                     wait *= 2;
                 }
                 Err(ReadError::Busy(wait)) if wait <= LONGEST_REST => {
+                    waiting = self.patience.wait(WaitingFor::Busy);
                     tokio::time::sleep(wait).await;
                 }
-                answer => return answer,
+                answer => {
+                    if !matches!(answer, Err(ReadError::Unavailable(_) | ReadError::Busy(_))) {
+                        self.patience.heard();
+                    }
+                    return answer;
+                }
             }
         }
-        ask().await
+        let answer = ask().await;
+        drop(waiting);
+        answer
     }
 
     pub async fn note(

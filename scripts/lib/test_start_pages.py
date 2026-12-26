@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import start_pages
+import start_slack
 import start_words
 from start_pages import Switches
 from start_words import SIZES
@@ -21,7 +22,9 @@ SIGNUP, PLANS = "https://signup.example/new", "https://signup.example/plans.json
 OFF = Switches()
 HOSTED = Switches(hosting=True, signup=SIGNUP, plans=PLANS)
 BOTH = Switches(hosting=True, our_bot=True, signup=SIGNUP, plans=PLANS)
-STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH}
+SLACK = Switches(slack=True)
+ALL = Switches(hosting=True, our_bot=True, slack=True, signup=SIGNUP, plans=PLANS)
+STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH, "slack": SLACK, "all": ALL}
 # Addresses the slim-m server answers itself, on the same host.
 SERVER = re.compile(r"/(app/|get/(windows|macos|linux|android))$")
 
@@ -80,6 +83,7 @@ class StartPages(unittest.TestCase):
                         continue
                     target = re.split(r"[?#]", link)[0]
                     there = (target in found or (SITE / target[1:]).is_file() or target[1:] in built(state)
+                             or f"{target[1:]}index.html" in start_slack.files(state, SITE)
                              or (not target.startswith("/start/") and (SITE / target[1:] / "index.html").is_file()))
                     self.assertTrue(there, f"{name}: {path} leads to {link}")
 
@@ -108,6 +112,65 @@ class StartPages(unittest.TestCase):
         self.assertIn("/host/?from=discord&bot=own&on=home", links(pages(OFF)["/start/own-bot/server/"]))
         for size in (*SIZES, start_words.MORE):
             self.assertIn(f"{SIGNUP}?from=fresh&people={size}", links(both["/start/fresh/plan/"]))
+
+    def test_slack_is_nowhere_while_it_is_off(self) -> None:
+        for page in SITE.rglob("*.html"):
+            seen = re.sub(r"<!--.*?-->", "", page.read_text(encoding="utf-8"))
+            self.assertNotRegex(seen, r"(?i)slack", str(page.relative_to(SITE)))
+        for name, page in {**built(BOTH), **start_slack.files(BOTH, SITE)}.items():
+            if name.endswith(".html"):
+                self.assertNotRegex(re.sub(r"<!--.*?-->", "", page), r"(?i)slack", name)
+
+    def test_slack_goes_the_way_discord_goes_and_asks_nothing_about_bots(self) -> None:
+        off_server, hosted = pages(SLACK), pages(ALL)
+        self.assertIn("/host/?from=slack&on=home", links(off_server["/start/slack/server/"]))
+        self.assertIn("/start/slack/server/", links(off_server["/start/own/"]))
+        self.assertIn("/start/slack/", links(hosted["/start/own/"]))
+        self.assertIn(f"{SIGNUP}?from=slack&people=10", links(hosted["/start/slack/plan/"]))
+        self.assertNotRegex(hosted["/start/slack/server/"], r"(?i)\bbot\b")
+
+    def test_the_table_of_what_comes_over_is_short_and_has_a_column_per_place_on_offer(self) -> None:
+        for state, places in ((OFF, ["Discord"]), (SLACK, ["Discord", "Slack"])):
+            page = start_slack.files(state, SITE)["move/index.html"]
+            section = page[page.index('<section id="compare"'):page.index("<!--/compare-->")]
+            tables = re.findall(r"<table .*?</table>", section, re.S)
+            self.assertEqual(len(tables), 2)
+            for table in tables:
+                self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', table), ["What", *places])
+                rows = re.findall(r'<tr><th scope="row">.*</tr>', table)
+                self.assertEqual(len(rows), 7)
+                for row in rows:
+                    self.assertEqual(len(re.findall(r'<td class="\w+">.*?<span class="sr">[^<]+</span></td>', row)), len(places), row)
+            means = re.findall(r"<li>[^<]+</li>", section[section.index("<details>"):])
+            self.assertTrue(0 < len(means) <= 12)
+            self.assertNotIn("<details open", section)
+
+    def test_the_slack_guide_stands_on_its_own(self) -> None:
+        written = start_slack.files(SLACK, SITE)
+        guide = written["move/slack/index.html"]
+        for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"',
+                       "slim-m is not affiliated with it", start_words.HEADER, start_words.FOOTER):
+            self.assertIn(needed, guide)
+        self.assertNotRegex(guide, r"<style|\sstyle=|\son[a-z]+=|<script|\{\w+\}")
+        for link in links(guide):
+            if link.startswith("#"):
+                self.assertIn(f'id="{link[1:]}"', guide)
+            elif not link.startswith("https:") and not SERVER.search(link):
+                target = re.split(r"[?#]", link)[0]
+                self.assertTrue(target == "/move/slack/" or (SITE / target[1:]).is_file() or target in pages(SLACK)
+                                or (SITE / target[1:] / "index.html").is_file(), link)
+        for name in ("index.html", "move/index.html", "host/index.html"):
+            self.assertIn('href="/move/slack/"', written[name], name)
+
+    def test_switching_slack_off_again_takes_everything_back(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(SITE, site)
+            for name, text in start_slack.files(SLACK, site).items():
+                (site / name).parent.mkdir(parents=True, exist_ok=True)
+                (site / name).write_text(text, encoding="utf-8")
+            for name, text in start_slack.files(OFF, site).items():
+                self.assertEqual(text, (SITE / name).read_text(encoding="utf-8"), name)
 
     def test_our_bot_needs_hosting_and_hosting_needs_its_addresses(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

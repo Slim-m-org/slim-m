@@ -25,12 +25,15 @@ import 'sign_in_error.dart';
 const usernameRule = 'Letters, digits, _ . and - only. Up to 32 characters.';
 const passwordRule = 'At least $kPasswordMinChars characters.';
 
+/// Says new, so nobody types the password of an account they have elsewhere.
+const newAccountPasswordRule =
+    'A new password, at least $kPasswordMinChars characters.';
+
 class SignInCredentialFields extends StatelessWidget {
   const SignInCredentialFields({
     super.key,
     required this.username,
     required this.password,
-    required this.confirmPassword,
     required this.creatingAccount,
     this.usernameInvalid = false,
     this.trial = false,
@@ -43,9 +46,6 @@ class SignInCredentialFields extends StatelessWidget {
 
   final TextEditingController username;
   final TextEditingController password;
-
-  /// The password again, asked only while creating: no email can recover a typo.
-  final TextEditingController confirmPassword;
 
   /// Whether this is a registration, which states the password rule.
   final bool creatingAccount;
@@ -95,7 +95,7 @@ class SignInCredentialFields extends StatelessWidget {
         label: 'Password',
         // The rule and the error never stack: the error replaces it.
         helper: creatingAccount && errorFor(SignInErrorField.password) == null
-            ? passwordRule
+            ? newAccountPasswordRule
             : null,
         child: AppInput(
           maxLength: InputLimits.password,
@@ -107,31 +107,12 @@ class SignInCredentialFields extends StatelessWidget {
                 ? AutofillHints.newPassword
                 : AutofillHints.password,
           ],
-          textInputAction: creatingAccount
-              ? TextInputAction.next
-              : TextInputAction.done,
+          textInputAction: TextInputAction.done,
           semanticLabel: 'Password',
           onChanged: (_) => onEdited?.call(),
-          onSubmitted: creatingAccount ? null : (_) => busy ? null : onSubmit(),
+          onSubmitted: (_) => busy ? null : onSubmit(),
         ),
       ),
-      if (creatingAccount) ...[
-        const SizedBox(height: AppSpacing.s16),
-        LabeledField(
-          label: 'Confirm password',
-          child: AppInput(
-            maxLength: InputLimits.password,
-            controller: confirmPassword,
-            errorText: errorFor(SignInErrorField.confirmPassword),
-            obscureText: true,
-            autofillHints: const [AutofillHints.newPassword],
-            textInputAction: TextInputAction.done,
-            semanticLabel: 'Confirm password',
-            onChanged: (_) => onEdited?.call(),
-            onSubmitted: (_) => busy ? null : onSubmit(),
-          ),
-        ),
-      ],
       if (!creatingAccount)
         Align(
           alignment: Alignment.centerRight,

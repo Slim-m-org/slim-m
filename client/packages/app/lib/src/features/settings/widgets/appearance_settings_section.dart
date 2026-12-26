@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/dm_list.dart';
 import '../providers/display_density.dart';
 import '../providers/display_preferences.dart';
 import 'appearance_theme_card.dart';
@@ -41,6 +42,7 @@ class AppearanceSettingsSection extends ConsumerWidget {
     final scale = ref.watch(uiScaleControllerProvider);
     final timeFormat = ref.watch(timeFormatControllerProvider);
     final motion = ref.watch(motionPreferenceControllerProvider);
+    final dmRows = ref.watch(railDmRowsControllerProvider);
 
     return SettingsSectionCard(
       title: 'Text and layout',
@@ -57,6 +59,19 @@ class AppearanceSettingsSection extends ConsumerWidget {
           divisions: (uiScaleMax - uiScaleMin) ~/ uiScaleStep,
           onChanged: (v) =>
               ref.read(uiScaleControllerProvider.notifier).select(v.round()),
+        ),
+        SettingsSliderRow(
+          label: 'Direct messages shown',
+          description: 'How many recent conversations the channel list shows.',
+          valueLabel: dmRows == railDmRowsAll ? 'All' : '$dmRows',
+          value: dmRows.toDouble(),
+          min: 1,
+          max: railDmRowsAll.toDouble(),
+          minLabel: '1',
+          maxLabel: 'All',
+          divisions: railDmRowsAll - 1,
+          onChanged: (v) =>
+              ref.read(railDmRowsControllerProvider.notifier).select(v.round()),
         ),
         SettingsSegmentedRow<TimeFormatPreference>(
           label: 'Clock',

@@ -197,6 +197,8 @@ pub struct Guild {
     pub rules_channel: Option<Snowflake>,
     pub afk_channel: Option<Snowflake>,
     pub afk_seconds: i64,
+    /// What the server set for whoever chose nothing: a notification for mentions alone.
+    pub only_mentions: bool,
     pub roles: Vec<Role>,
     pub emoji: Vec<Emoji>,
 }
@@ -212,6 +214,7 @@ impl Guild {
             rules_channel: id(&value["rules_channel_id"]),
             afk_channel: id(&value["afk_channel_id"]),
             afk_seconds: value["afk_timeout"].as_i64().unwrap_or(0),
+            only_mentions: value["default_message_notifications"].as_i64() == Some(1),
             roles: list(&value["roles"])
                 .iter()
                 .filter_map(Role::read)

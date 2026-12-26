@@ -92,12 +92,28 @@ class CallDetailsSections extends ConsumerWidget {
     final shown = focused ?? _selectedCall(calls, selectedAt);
     if (focused != null) _adoptFocus(ref, focused);
     // The call on show has its own section, so the list holds only the rest.
-    final others = [
+    final rest = [
       for (final call in calls)
         if (call.startedAt != shown?.startedAt) call,
     ];
+    // A call still going is never "earlier": picking an older one keeps it on top.
+    final running = rest.where((c) => c.ongoing).toList();
+    final others = rest.where((c) => !c.ongoing).toList();
     final sections = <Widget>[
       ...lead,
+      if (running.isNotEmpty)
+        CallSectionBox(
+          key: callRunningBoxKey,
+          header: const CallSectionHeader(title: 'Running now'),
+          body: CallHistoryRows(
+            compact: compact,
+            calls: running,
+            now: now,
+            onSelect: (startedAt) =>
+                ref.read(selectedVoiceCallProvider(channelId).notifier).state =
+                    startedAt,
+          ),
+        ),
       // History is secondary: a failed load leaves it out rather than stacking a second error under a join failure.
       if (shown != null) ...[
         _LastCall(
@@ -356,6 +372,7 @@ class _EarlierState extends ConsumerState<_Earlier> {
   }
 }
 
+const callRunningBoxKey = Key('call-running-box');
 const callEarlierBoxKey = Key('call-earlier-box');
 const callMomentsBoxKey = Key('call-moments-box');
 const earlierShowMoreKey = Key('earlier-calls-show-more');

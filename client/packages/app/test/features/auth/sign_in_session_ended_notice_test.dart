@@ -26,8 +26,7 @@ void main() {
   testWidgets('a refresh the server rejected explains the sign-out', (
     tester,
   ) async {
-    final session = api.SessionStore()
-      ..clear(reason: 'credentials rejected; the stored pair was spent');
+    final session = api.SessionStore()..clear(end: api.SessionEnd.signedOut);
     await _pump(tester, session);
     expect(find.textContaining('signed out from another device'), findsOne);
   });

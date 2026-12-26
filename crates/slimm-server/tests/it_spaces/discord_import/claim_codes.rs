@@ -263,7 +263,15 @@ async fn a_code_is_for_a_person_who_is_nobody_else_from_discord() {
 async fn a_code_dies_with_time_its_maker_and_a_newer_one() {
     let desk = Desk::new("import-code-dead").await;
     let first = desk.code().await;
+    // One from before codes lasted longer keeps the end it was given.
+    let hour = "UPDATE discord_claim_codes SET expires_at = unixepoch() * 1000 + 3600000 WHERE imported_id = ?";
+    desk.run(hour, desk.person).await;
+    let (_, token) = desk.member("early").await;
+    assert_eq!(desk.tries(&token, LOOK, &first).await.0, StatusCode::OK);
+    let end = "SELECT (expires_at - unixepoch() * 1000 + 60000) / 3600000 FROM discord_claim_codes";
+    assert_eq!(desk.side.count(end).await, 1);
     let second = desk.code().await;
+    assert_eq!(desk.side.count(end).await, 72, "three days");
     desk.is_dead("a", &first).await;
     let (_, token) = desk.member("b").await;
     assert_eq!(desk.tries(&token, LOOK, &second).await.0, StatusCode::OK);

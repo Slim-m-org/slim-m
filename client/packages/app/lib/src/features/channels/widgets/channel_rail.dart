@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' show SessionEnd;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -22,9 +23,11 @@ import '../../../sync/providers/sync_failure.dart';
 import '../../../routing/routes.dart';
 import '../../accounts/providers/account_services.dart' show signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
+import '../../admin_setup/widgets/owner_checklist.dart';
 import 'channel_rail_failure.dart';
 import 'channel_rail_foreign_notice.dart';
 import 'channel_rail_frame.dart';
+import 'channel_rail_refused_notice.dart';
 import 'channel_rail_selection_marker.dart';
 import 'channel_rail_sections.dart';
 import 'dm_rail_section.dart';
@@ -201,6 +204,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
               ),
             ),
             const ForeignAnswerNotice(),
+            const OwnerChecklistRow(),
             Expanded(
               child: Stack(
                 children: [
@@ -284,9 +288,14 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
 
   Future<void> _signInAgain() async {
     final read = ProviderScope.containerOf(context, listen: false).read;
-    final choice = await askSignOut(context, read);
+    final choice = await askSignOut(context, read, keepsUnsent: true);
     if (choice == SignOutChoice.cancel) return;
-    await signOutVia(read, deleteTrial: choice == SignOutChoice.deleteTrial);
+    final deleteTrial = choice == SignOutChoice.deleteTrial;
+    await signOutVia(
+      read,
+      deleteTrial: deleteTrial,
+      end: deleteTrial ? SessionEnd.byUser : SessionEnd.signInAgain,
+    );
   }
 
   Widget _railBody({
@@ -332,8 +341,17 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                   canManageChannels: canManageChannels,
                   orderController: orderController,
                 );
-                return PointerHold(
-                  child: canManageChannels ? _backgroundMenu(list) : list,
+                return Column(
+                  children: [
+                    RefusedSignInNotice(
+                      onSignInAgain: () => unawaited(_signInAgain()),
+                    ),
+                    Expanded(
+                      child: PointerHold(
+                        child: canManageChannels ? _backgroundMenu(list) : list,
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

@@ -12,6 +12,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
+use slimm_discord_reader::ReadError;
 
 use super::AppState;
 use super::error::ApiError;
@@ -28,6 +29,7 @@ use shapes::{ChannelDto, CopiedDto, HeldBackDto, ImportDto, OptionsDto, Overview
 /// Room for a list of a few thousand chosen channels.
 const BODY_LIMIT: usize = 128 * 1024;
 const TOKEN_MAX: usize = 200;
+const WRONG_TOKEN: &str = "Discord does not accept this bot token. On the Bot page press Reset Token, then Copy. The application id and the client secret do not work here";
 const OWNER_ONLY: &str = "only the owner of this Space may do that";
 
 pub fn routes() -> Router<AppState> {
@@ -55,6 +57,7 @@ impl From<Refusal> for ApiError {
             Refusal::Conflict(why) => Self::Conflict(why),
             Refusal::NotOwner => Self::ForbiddenBecause(OWNER_ONLY),
             Refusal::Discord(why) => Self::ConflictDetail(why),
+            Refusal::Read(ReadError::Token) => Self::ConflictDetail(WRONG_TOKEN.to_owned()),
             Refusal::Read(why) => Self::ConflictDetail(why.to_string()),
             Refusal::Internal(err) => err.into(),
         }

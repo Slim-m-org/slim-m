@@ -116,10 +116,10 @@ impl Imports {
             live.work = None;
         }
         let store = &state.store;
-        store
-            .pause_discord_import(id, Some(why.kept()))
-            .await
-            .map(drop)
+        if store.pause_discord_import(id, Some(why.kept())).await? {
+            super::tell::owner(state, id);
+        }
+        Ok(())
     }
 
     /// Stops at once and writes nothing down, as a process that dies does.
@@ -157,12 +157,16 @@ impl Imports {
             let written = match imports.turn_to_write(&state).await {
                 Ok(turn) => {
                     let ended = store.end_discord_import_in(turn, id, (end, why, None));
-                    ended.await.map(drop).map_err(Refusal::from)
+                    ended.await.map_err(Refusal::from)
                 }
                 Err(refused) => Err(refused),
             };
             let is_written = written.is_ok();
-            ended.send(written).ok();
+            // The line to Discord and the work both hear of an end, and only one of them ends it.
+            if matches!(written, Ok(true)) {
+                super::tell::owner(&state, id);
+            }
+            ended.send(written.map(drop)).ok();
             if is_written {
                 imports.0.cancelled.notify_waiters();
                 let work = imports.forget(id).await;

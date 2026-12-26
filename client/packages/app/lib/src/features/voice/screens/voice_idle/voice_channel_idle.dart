@@ -117,8 +117,9 @@ class VoiceChannelIdle extends ConsumerWidget {
                   rejoin: rejoin,
                   channelId: channelId,
                   compact: compact,
-                  // The live call is on show below; naming an older one above it mixes two calls.
-                  lastCallAt: finished.isEmpty || calls.first.ongoing
+                  // With a call going, naming an older one above it mixes two calls; the roster can know before the history.
+                  lastCallAt:
+                      finished.isEmpty || calls.first.ongoing || othersHere
                       ? null
                       : finished.first.endedAt,
                   now: now,

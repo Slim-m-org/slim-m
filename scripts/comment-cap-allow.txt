@@ -18,7 +18,6 @@
 Cargo.toml 11
 client/packages/api/lib/api.dart 1
 client/packages/api/lib/src/client.dart 1
-client/packages/api/lib/src/client_auth.dart 1
 client/packages/api/lib/src/client_transport.dart 2
 client/packages/api/lib/src/events_frames.dart 1
 client/packages/api/lib/src/models.dart 4

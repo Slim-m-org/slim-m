@@ -11,6 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::alarm::Alarm;
 use crate::ids::{ChannelId, UserId};
 
 use super::VoiceService;
@@ -66,11 +67,24 @@ struct Inner {
 #[derive(Clone, Default)]
 pub struct RoomLiveState {
     state: Arc<Mutex<Inner>>,
+    alarm: Alarm,
 }
 
 impl RoomLiveState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// State that rings `alarm` when a reopen is put off.
+    pub(crate) fn ringing(alarm: Alarm) -> Self {
+        Self {
+            alarm,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn has_deferred_reopens(&self) -> bool {
+        !lock(&self.state).session_reopen.is_empty()
     }
 
     /// Records a join, reporting whether this is a real transition - a
@@ -308,6 +322,7 @@ impl RoomLiveState {
     /// Notes that `channel_id`'s sessions still need reopening off the SFU's roster.
     pub fn defer_session_reopen(&self, channel_id: ChannelId) {
         lock(&self.state).session_reopen.insert(channel_id);
+        self.alarm.ring();
     }
 
     /// The calls whose sessions are still waiting to be reopened.

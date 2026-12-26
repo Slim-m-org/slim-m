@@ -2,7 +2,7 @@
 /// Sign-in and create-account at phone and desktop width, light and dark, on
 /// the compiled-in official server and on a self-hosted one, plus the steps of
 /// the one form: a first visit, the create step after the server finds no
-/// account, a password mismatch there, and a refused password.
+/// account, and a refused password.
 ///
 /// The overflow assertion runs everywhere; PNGs are written only under
 /// SLIMM_UI_SNAPSHOTS=1, like every sibling in this family.
@@ -32,7 +32,7 @@ import '../ui_snapshot_support.dart';
 const _sizes = {'phone': Size(390, 844), 'desktop': Size(1400, 880)};
 
 /// The states of the one form that a server with `username_check` leads to.
-enum _Step { firstContact, noAccount, mismatch, wrongPassword }
+enum _Step { firstContact, noAccount, wrongPassword }
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -121,7 +121,6 @@ Future<void> _pump(
     username: 'dana',
     password: 'long enough pw',
   );
-  if (step == _Step.mismatch) await confirmAndCreate(tester, 'long enough');
   await pumpFrames(tester, frames: 30);
 }
 
@@ -187,8 +186,7 @@ void _expectStep(_Step step) {
       'Sign in or create an account',
       'Create an account instead',
     ),
-    _Step.noAccount => ('Create an account', 'No account named dana'),
-    _Step.mismatch => ('Create an account', 'The passwords do not match.'),
+    _Step.noAccount => ('Create your account', 'No account named dana'),
     _Step.wrongPassword => ('Welcome back', 'Wrong password for dana.'),
   };
   expect(find.text(title), findsOneWidget);

@@ -194,6 +194,7 @@ const _deviceKeys = <String>{
   'slimm.presence.share_spotify',
   'slimm.appearance.custom_theme',
   'slimm.appearance.custom_theme_source',
+  'slimm.appearance.dm_rail_rows',
   'slimm.appearance.my_themes',
   'slimm.appearance.high_contrast',
   'slimm.appearance.motion',

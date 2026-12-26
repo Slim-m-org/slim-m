@@ -56,7 +56,7 @@ Check `docker compose logs server` for the line starting `Error:`.
 
 ## "Open in browser" on an invite page is missing or leads nowhere
 
-The invite page shows that button only when `https://<your domain>/app/version.json` answers, which needs the `web` profile and the `/app` route in `deploy/Caddyfile`, then `docker compose restart caddy`.
+The invite page shows that button only when `https://<your domain>/app/version.json` answers, which needs the `web` service running (not switched off with `SLIMM_WEB_CLIENT=0`) and the `/app` route in `deploy/Caddyfile` or your own proxy, then `docker compose up -d`.
 A server from before November 2026 linked the button to an address the web client image does not serve; upgrade, or open `https://<your domain>/app/` and choose "I have an invite".
 
 ## The web client says "Could not load channels"

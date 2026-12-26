@@ -21,12 +21,13 @@ class SignInFields extends StatelessWidget {
     required this.creatingAccount,
     required this.busy,
     required this.noAccountNamed,
+    required this.invited,
+    required this.showsInvite,
     required this.onInviteChanged,
     required this.onInviteSubmit,
     required this.showAccount,
     required this.username,
     required this.password,
-    required this.confirmPassword,
     required this.trial,
     required this.usernameInvalid,
     required this.errorFor,
@@ -41,6 +42,12 @@ class SignInFields extends StatelessWidget {
   final bool creatingAccount;
   final bool busy;
   final String? noAccountNamed;
+
+  /// Whether an invite brought them, so using the form is joining this Space.
+  final bool invited;
+
+  /// Whether the invite's Space is drawn above, so its code needs no field.
+  final bool showsInvite;
   final ValueChanged<String> onInviteChanged;
   final VoidCallback onInviteSubmit;
 
@@ -48,7 +55,6 @@ class SignInFields extends StatelessWidget {
   final bool showAccount;
   final TextEditingController username;
   final TextEditingController password;
-  final TextEditingController confirmPassword;
   final bool trial;
   final bool usernameInvalid;
   final String? Function(SignInErrorField field) errorFor;
@@ -65,18 +71,20 @@ class SignInFields extends StatelessWidget {
         probed: probed,
         creatingAccount: creatingAccount,
         noAccountNamed: noAccountNamed,
+        push: !showsInvite,
       ),
       // Each band brings its own gap, so a step not yet open leaves none behind.
-      InviteCodeField(
-        invite: invite,
-        server: server,
-        probed: probed,
-        creatingAccount: creatingAccount,
-        busy: busy,
-        error: errorFor(SignInErrorField.invite),
-        onChanged: onInviteChanged,
-        onSubmit: onInviteSubmit,
-      ),
+      if (!showsInvite || errorFor(SignInErrorField.invite) != null)
+        InviteCodeField(
+          invite: invite,
+          server: server,
+          probed: probed,
+          creatingAccount: creatingAccount,
+          busy: busy,
+          error: errorFor(SignInErrorField.invite),
+          onChanged: onInviteChanged,
+          onSubmit: onInviteSubmit,
+        ),
       AppRevealBand(
         child: showAccount
             ? Padding(
@@ -84,7 +92,6 @@ class SignInFields extends StatelessWidget {
                 child: SignInCredentialFields(
                   username: username,
                   password: password,
-                  confirmPassword: confirmPassword,
                   creatingAccount: creatingAccount,
                   trial: trial,
                   usernameInvalid: usernameInvalid,
@@ -97,6 +104,7 @@ class SignInFields extends StatelessWidget {
               )
             : null,
       ),
+      if (invited && creatingAccount && showAccount) const JoinTermsLine(),
       if (errorFor(SignInErrorField.form) case final formError?)
         SignInFormError(message: formError),
     ],

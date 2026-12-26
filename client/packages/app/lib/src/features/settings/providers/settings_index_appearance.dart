@@ -81,6 +81,12 @@ const appearanceSettingsIndex = <SettingsEntry>[
     'Motion',
     keywords: ['animation', 'reduce motion', 'accessibility'],
   ),
+  SettingsEntry(
+    'appearance',
+    'Direct messages shown',
+    description: 'How many recent conversations the channel list shows.',
+    keywords: ['dm', 'dms', 'sidebar', 'conversations', 'all'],
+  ),
   SettingsEntry('appearance', 'Density', keywords: ['compact', 'spacing']),
   SettingsEntry('appearance', 'Thread lines'),
   SettingsEntry(

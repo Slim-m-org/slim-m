@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_data/data.dart' show Channel, railChannelsUnchanged;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
@@ -141,6 +142,22 @@ final threadsListProvider = FutureProvider.autoDispose
     .family<List<api.ThreadListItem>, String>(
       (ref, channelId) => ref.watch(apiProvider).listThreads(channelId),
     );
+
+/// The private threads of [channelId] this account sees, newest first. They
+/// come with the channel list, so the rail can leave them to their channel.
+final privateThreadsOfProvider = StreamProvider.autoDispose
+    .family<List<Channel>, String>((ref, channelId) {
+      final store = ref.watch(storeProvider).valueOrNull;
+      if (store == null) return const Stream.empty();
+      return store
+          .watchChannels()
+          .map(
+            (all) =>
+                all.where((c) => c.privateUnder == channelId).toList()
+                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+          )
+          .distinct(railChannelsUnchanged);
+    });
 
 /// Opens (or reuses) the thread hanging off [messageId] in [channelId], and
 /// gets it into the local store with an initial page of whatever it already

@@ -138,9 +138,32 @@ jemalloc idles at 17 MB and settles at 39 MB after 1.2 million deliveries, again
 Its config is compiled in (`_rjem_malloc_conf`): a background thread and one-second decay, so a burst's freed pages go back within a second or so.
 A glibc build without it kept 60 MB after the same burst, and never returned it.
 
+Three more settings are for many mostly idle servers on one machine.
+By default jemalloc makes four arenas per core, so on 32 cores every thread of the server had one of its own, at about 250 KB of bookkeeping each: 13 of the 21 MB that jemalloc held in an idle server.
+`narenas:2` lets all threads share two, and `tcache_max:4096` with `lg_tcache_nslots_mul:-1` keeps less in the caches of threads that sleep.
+Measured 2026-12-25 with static musl builds on a database of 6,000 messages, five starts each, as private memory without the program's own file: 22.3 MB fell to 16.4 five minutes after the start, and 39.6 to 25.4 five minutes after a burst of 4,000 messages.
+Held to four cores, where there are fewer arenas to save, it was 18.3 to 15.2 and 24.5 to 21.2.
+Messages sent per second stayed the same with 8 and with 32 senders.
+The connection that `store/log_folding.rs` closes at rest is in these numbers, with 0.1 MB on 32 cores and 0.6 on four.
+
 jemalloc fixes its page size at build time and refuses to start on a kernel whose pages are bigger.
 The arm64 image and release binary therefore build with `JEMALLOC_SYS_WITH_LG_PAGE=16` (64K), since 16K page kernels (the Raspberry Pi 5's default) and 64K ones (some arm servers) are both real self-host targets; amd64 pins the native 12 (4K).
 The image's builder stage gains `make`, which `tikv-jemalloc-sys` needs to build the bundled jemalloc.
+
+## An idle server
+
+A server nobody uses should not wake the processor, because many of them share one machine.
+Measured 2026-12-25 with static musl builds over ten quiet minutes on 32 cores, an empty database: 1986 wakeups and 49 ms of processor time a minute fell to 118 and 2.2 ms.
+With 8 clients connected and saying nothing: 2050 and 51 ms fell to 320 and 3.5 ms.
+Resident memory did not move (33 MB idle, 36 with the clients).
+
+All of it came from timers; with every periodic task off the server woke 5 times a minute, and jemalloc's background thread only follows what they allocate.
+A scene redraw looked up its two queries every second, which was about half.
+
+A sweep for work that somebody has to create first sleeps until there is some (`sweeps/when_due.rs`).
+It keeps the ticks it had, so nothing runs later than before.
+Whoever creates the work rings the sweep's `Alarm` after storing it: a new writer of such work must do the same, or the sweep only finds it ten minutes later.
+The admin alert monitor looks every five minutes instead of every 30 seconds while nobody is connected.
 
 ## The release profile
 
@@ -328,6 +351,15 @@ That link has a second consequence beyond the build: Flutter's Linux embedder dl
 The Flatpak manifest (`packaging/flatpak/top.npcserver.slimm.yaml`) shipped this gap for a while: `org.freedesktop.Platform` carries no `libmpv`, and nothing built or vendored one the way `libayatana-appindicator3` already gets a module for the tray icon, so Flatpak installs of the client could not even launch. Closed by inspecting the runtime directly rather than assuming: `org.freedesktop.Platform//25.08` already carries `libepoxy.so.0` and the ffmpeg libraries (`libavcodec`/`libavformat`/`libavutil`/`libswscale`/`libswresample`) mpv links against, so neither is vendored. `libmpv` is genuinely absent, so a `libass` module and a `libplacebo`/`mpv` module pair now build it from source: `-Dcplayer=false -Dlibmpv=true` builds only the shared library mpv exposes to `media_kit_video`, not the CLI player. mpv has linked libplacebo unconditionally since 0.37, even for its plain GL output, not only its optional `vo_gpu_next` - avoiding that module by pinning mpv below 0.37 was rejected as a worse trade, since it means shipping a video-playback dependency more than two years stale for a shipping blocker fix. Both mpv and libplacebo build with Vulkan disabled (GL only), since `media_kit_video` only ever drives mpv's plain GL output and Vulkan support would add a second GPU API surface, and its own dependencies (`shaderc`, `glslang`), for no use. Built with `org.flatpak.Builder`, installed, and launched for real, twice, to isolate the fix from everything else on the build machine: the manifest without these modules reproduces the exact reported bug (`slim-m: error while loading shared libraries: libmpv.so.2: cannot open shared object file`), and the manifest with them gets straight past it, with `ldd` inside the installed sandbox confirming `libmpv.so.2`, `libepoxy.so.0`, `libass.so.9` and `libplacebo.so.360` all resolve. That run still didn't reach a window: it stopped on a separate, already-documented, unrelated defect in `packaging/flatpak/README.md` - a `GLIBC_2.43` symbol version the LiveKit Rust plugin picked up from being built on this machine's own newer glibc, not from anything media_kit touches - so a video attachment actually playing is still unconfirmed on this host. The rpm and the plain release tarball were already unaffected, since both rely on the distribution's own `mpv-libs`/`libepoxy` packages rather than the Flatpak sandbox's runtime.
 
 The portable Linux tarball does not bundle `libmpv.so.2`, and this was decided rather than overlooked: a fresh Ubuntu 24.04 does not start `slimm_app` until `libmpv2` is installed, but Debian and Ubuntu build `libmpv2` under GPL-2+ (its `debian/copyright` lists `GPL-2+` alongside LGPL-2.1+) and it depends on roughly fifty packages including ffmpeg, which are GPL in the same builds. Shipping those next to a PolyForm Noncommercial client is not licence-clean, and an LGPL-only mpv/ffmpeg build would mean compiling and maintaining our own copies for every distribution. Instead the tarball ships a `slim-m` launcher (`packaging/linux/slim-m`) that runs `ldd` over the binary and every plugin, and prints the distro-specific package to install (`libmpv2` on Debian/Ubuntu and openSUSE, `mpv-libs` on Fedora, `mpv` on Arch) before exiting. Checked on the four test VMs against the released 0.87.0 tarball: Ubuntu 24.04 without `libmpv2` prints the message and, once installed, opens the window; openSUSE Tumbleweed and Arch report `libmpv.so.2` as their only missing library, and Fedora already has everything. `libjvm.so` shows as unresolved on every distribution because `libdartjni.so` links it, and is ignored since the app does not use the JVM bridge on Linux.
+
+On every native platform libmpv never talks to a server itself.
+`packages/app/lib/src/media_relay/local_media_relay.dart` listens on a loopback port under a random path and answers each of the player's range reads through the app's own HTTP client, so certificates, a private authority the system trusts, the direct route, proxies and token refresh work as they do for any other request, and the player holds no header.
+The first read is made before the player is opened, so a file that cannot be loaded shows the usual error with Retry.
+Reads are streamed with backpressure and nothing is written to disk by the relay.
+`relay_player.dart` builds the player for it, and direct play from Jellyfin uses the same pair.
+Connections made by libmpv itself were the alternative: the bundled builds use mbedTLS, which reads no system certificate store, so each platform would need an exported CA file, and private authorities with it.
+A `Media` carries a name instead of the local address (`relay_address.dart`), and the player opens nothing but the file it is given: `access-references` and `ytdl` are off, so playlists and other files that only point elsewhere do not play.
+On macOS the sandbox needs `com.apple.security.network.server` for the loopback listener.
 
 The web backend is different again: `media_kit` embeds a plain HTML `<video>` element there rather than `libmpv`, and that element cannot carry the app's own bearer-token header the way a native network request can - see `attachment_video_source.dart`'s own doc comment for how each platform actually gets authenticated bytes to the player.
 

@@ -4,6 +4,6 @@
 (function () {
   const asked = new URLSearchParams(location.search);
   const kept = document.documentElement.dataset;
-  if (asked.get("from") === "discord") kept.from = "discord";
+  if (["discord", "slack"].includes(asked.get("from"))) kept.from = asked.get("from");
   if (["rented", "home", "try"].includes(asked.get("on"))) kept.on = asked.get("on");
 })();

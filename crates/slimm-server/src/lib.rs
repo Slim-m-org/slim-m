@@ -64,6 +64,7 @@ pub mod space_theme;
 pub use presence::presence_activity;
 pub use presence::typing;
 pub use presence::viewing;
+mod alarm;
 mod process_metrics;
 pub mod push;
 pub mod ratelimit;
@@ -185,6 +186,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     for warning in sidecar_url::livekit_warnings(&config) {
         tracing::warn!("{warning}; a later release will refuse to start");
     }
+    net_guard::check_settings();
     let fd_limit = fd_limit::raise();
     log_fd_limit(fd_limit);
     let pool = db::open(&config).await?;

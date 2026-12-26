@@ -20,6 +20,9 @@ TokenPair _tokens({String access = 'access-1', String refresh = 'refresh-1'}) =>
       accessExpiresAt: 0,
     );
 
+const _signedOut =
+    '{"error":"invalid credentials","code":"session_signed_out"}';
+
 void main() {
   group('models', () {
     test('a message keeps identity and order separate', () {
@@ -391,9 +394,9 @@ void main() {
       var settledBeforeGate = false;
       unawaited(rotation.then((_) => settledBeforeGate = persisted));
 
-      // Live in memory already (other in-flight calls must keep working), but refresh() still waits.
+      // Nothing may use the new token yet: that would retire the one a killed app comes back with.
       await Future<void>.delayed(Duration.zero);
-      expect(session.tokens!.accessToken, 'access-2');
+      expect(session.tokens!.accessToken, 'access-1');
       expect(persisted, isFalse);
 
       persistGate.complete();
@@ -410,8 +413,7 @@ void main() {
       final api = SlimmApi(
         baseUrl: _base,
         session: SessionStore(tokens: _tokens()),
-        httpClient:
-            MockClient((_) async => http.Response('{"error":"nope"}', 401)),
+        httpClient: MockClient((_) async => http.Response(_signedOut, 401)),
       );
       await expectLater(
           api.listChannels, throwsA(isA<UnauthorizedException>()));

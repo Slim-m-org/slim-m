@@ -90,7 +90,7 @@ Future<ProviderContainer> _register(
     username: 'dana',
     password: 'long enough pw',
   );
-  await confirmAndCreate(tester, 'long enough pw');
+  await submitCreate(tester);
   return container;
 }
 

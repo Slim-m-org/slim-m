@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use sqlx::SqlitePool;
 
+use crate::alarm::Alarms;
 use crate::ids::UserId;
 
 mod account_deletion;
@@ -72,6 +73,7 @@ mod invite_reuse;
 mod invites;
 mod linked_accounts;
 mod log_folding;
+mod loose_writes;
 mod lost_blobs;
 mod member_activity;
 mod member_gate;
@@ -453,6 +455,7 @@ pub struct Store {
     /// The one connection for everything that writes, first come first served; see [`pool_access`].
     writer: SqlitePool,
     folder: SqlitePool,
+    loosened: loose_writes::Loosened,
     judging: pool_access::Judging,
     /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
     /// clone of one `Store` sees the same clock, and fresh on every new
@@ -480,6 +483,8 @@ pub struct Store {
     discord_numbers: Arc<discord::ids::Numbers>,
     discord_commands: Arc<discord::commands::CommandList>,
     seen_bot_marks: Arc<messages::SeenBotMarks>,
+    /// Rung by the writes that give a sleeping sweep something to do.
+    pub(crate) alarms: Alarms,
 }
 
 impl Store {
@@ -491,6 +496,7 @@ impl Store {
             pool: pools.readers,
             writer: pools.writer,
             folder: pools.folder,
+            loosened: pools.loosened,
             judging: pool_access::Judging::default(),
             canvas_op_clock: Arc::default(),
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
@@ -504,6 +510,7 @@ impl Store {
             discord_numbers: Arc::default(),
             discord_commands: Arc::default(),
             seen_bot_marks: Arc::default(),
+            alarms: Alarms::default(),
         }
     }
 

@@ -27,6 +27,8 @@ pub(crate) struct NewChannelRow {
     pub category: Option<Uuid>,
     pub slow_mode: i64,
     pub user_limit: i64,
+    /// Discord's default for the server; what a member chose for themselves wins.
+    pub only_mentions: bool,
     pub created_at: i64,
     /// Same rules as its category, so a change there reaches it as on Discord.
     pub synced: bool,
@@ -264,8 +266,8 @@ impl Store {
                     .flatten();
             let done = sqlx::query(
                 "INSERT INTO channels (id, name, kind, topic, position, created_at, deleted_at, category_id,
-                                       slow_mode_seconds, user_limit, permissions_synced)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                       slow_mode_seconds, user_limit, permissions_synced, default_notification)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (id) DO UPDATE SET deleted_at = NULL
                      WHERE deleted_at < ? AND (parent_message_id IS NOT NULL OR excluded.deleted_at IS NULL)",
             )
@@ -280,6 +282,7 @@ impl Store {
             .bind(channel.slow_mode)
             .bind(channel.user_limit)
             .bind(channel.synced)
+            .bind(if channel.only_mentions { "mentions" } else { "everything" })
             .bind(laying.since)
             .execute(&mut *tx)
             .await?;

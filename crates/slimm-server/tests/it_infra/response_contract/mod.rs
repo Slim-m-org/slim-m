@@ -138,6 +138,10 @@ const UNCOVERED: &[(&str, &str)] = &[
          one; tests/it_accounts/discord_link_avatar.rs drives the 200 and the 404.",
     ),
     (
+        "spaceFrontPage",
+        "answers HTML or image bytes, not JSON; tests/it_accounts/front_page.rs drives it.",
+    ),
+    (
         "inviteLandingPage",
         "answers HTML to a browser, not JSON; tests/it_accounts/invite_page.rs drives both outcomes.",
     ),

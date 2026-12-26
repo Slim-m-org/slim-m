@@ -4,6 +4,9 @@ A minimal production stack for a friend group.
 It wires up the slim-m server, Caddy for automatic TLS, and an optional Litestream sidecar that streams the SQLite database to S3-compatible storage.
 Voice and screen share are a second compose file you add when you want them.
 
+The stack also serves the [web client](#web-client-image-slim-m-web) at `/app/`, so friends can join from a browser.
+To only try slim-m on your own computer, use `docker compose -f deploy/try.yml up -d` and open `http://localhost:8080`.
+
 Once it is running, [docs/OPERATING.md](../docs/OPERATING.md) lists every setting and covers two-factor, modules, webhooks and bots, and [docs/TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md) is organised by symptom.
 [docs/self-host-walkthrough.md](../docs/self-host-walkthrough.md) is a timed run through all of it on a clean machine, from installing Docker to an upgrade across more than 150 migrations.
 
@@ -99,7 +102,7 @@ Once you register, that warning stops and joining follows the space's join polic
 
 ## Getting yourself in
 
-Install a client from [docs/INSTALL.md](../docs/INSTALL.md) - on the same machine the quickest is usually the Linux tarball or, on Fedora, `dnf copr enable nc1107/slim-m && dnf install slim-m-client`.
+Open `https://<SLIMM_API_DOMAIN>` in a browser and choose "Open in browser", or install a client from [docs/INSTALL.md](../docs/INSTALL.md) - on the same machine the quickest is usually the Linux tarball or, on Fedora, `dnf copr enable nc1107/slim-m && dnf install slim-m-client`.
 
 On first run it asks which space to join. Give it your `SLIMM_API_DOMAIN`, as an https address:
 
@@ -169,7 +172,7 @@ Check it:
 
 ```bash
 curl https://<SLIMM_API_DOMAIN>/healthz   # -> ok
-docker compose ps                         # server and caddy healthy, plus livekit if you enabled voice
+docker compose ps                         # server, web and caddy healthy, plus livekit if you enabled voice
 ```
 
 `curl https://<SLIMM_API_DOMAIN>/version` reports what this deployment can do.
@@ -913,27 +916,28 @@ The last remaining administrator cannot be removed at all.
 
 ## Web client image (`slim-m-web`)
 
-CI publishes the browser client as `ghcr.io/slim-m-org/slim-m-web`: nginx plus a release web build, signed with cosign like the server image.
-A client merge to `main` moves `latest`, and a server release tags the same version as the server, so `SLIMM_VERSION` pins both.
-It runs as a non-root user and listens on port 8080 inside the container, serves the app at `/` and also at `/app/`, and is not started by default.
-
-To run it from this compose file, add `COMPOSE_PROFILES=web` to `.env` and route it from your proxy.
-With the bundled Caddy that is one more block in `deploy/Caddyfile`, on the same domain or another one:
-
-```
-{$SLIMM_API_DOMAIN} {
-	handle /app* {
-		reverse_proxy web:8080
-	}
-	reverse_proxy server:8080
-}
-```
-
-Then `docker compose up -d` and `docker compose restart caddy`: Caddy reads its file only when it starts, and `up` does not restart a container whose mounted file changed.
+The stack serves the browser client at `https://<SLIMM_API_DOMAIN>/app/`, from the `web` service.
+The bare address, an invite link's page and the account link pages then offer "Open in browser".
+The image is `ghcr.io/slim-m-org/slim-m-web`: nginx plus a release web build, signed with cosign like the server image.
+A server release tags it with the same version as the server, so `SLIMM_VERSION` updates both together.
+A client merge to `main` moves its `latest`.
 `curl https://<SLIMM_API_DOMAIN>/app/version.json` names a build once it is serving.
-An invite link's page offers "Open in browser" only when that address answers.
+
+Cost, measured on amd64: the image is 50 MB to download and 176 MB on disk.
+The idle container uses 4 MB of memory; its limit is 128 MB.
+
+**To switch it off,** set `SLIMM_WEB_CLIENT=0` in `.env` and run `docker compose up -d`.
+No `web` container runs, `/app/` answers 502, and the pages offer the apps only.
+Compose still downloads the image.
+Remove the line, or set it to `1`, to bring it back.
+
+**Your own proxy instead of Caddy:** send `/app` and everything under `/app/` to `web` on port 8080, and every other path to `server` on port 8080.
+Match `/app` as a whole segment, so that no other path that begins with those letters goes to the web client.
+In Caddy that is `path /app /app/*`, in nginx `location = /app` with `location /app/`, in Traefik ``Path(`/app`) || PathPrefix(`/app/`)``.
+Without that rule nothing breaks: `web` runs unused and the pages offer the apps only.
 
 A web client on the same origin as the API needs no `SLIMM_CORS_ALLOWED_ORIGINS`.
+Voice and the microphone need the page to be `https` (or `localhost`).
 The service carries the `com.centurylinklabs.watchtower.enable` label, so a host running Watchtower with label filtering follows `latest` for the web client the way it does for the server.
 
 An open tab notices a redeploy by itself: the page polls `version.json` every few minutes and when the tab regains focus, and offers a "New version available" pill.
@@ -1027,7 +1031,8 @@ The continuous `main` and `latest` tags of `slim-m-server` are not signed; only 
 
 - `docker-compose.yml` (repository root) - the stack itself.
 - `docker-compose.voice.yml` (repository root) - the voice overlay: LiveKit and its Caddy site.
-- `deploy/Caddyfile` - routes the API domain through Caddy, terminating TLS.
+- `deploy/Caddyfile` - routes the API domain through Caddy, terminating TLS, with `/app/` to the web client.
+- `deploy/try.yml` - a trial on one computer, at `http://localhost:8080`.
 - `deploy/caddy-voice/livekit.caddy` - LiveKit's signaling domain, mounted only by the voice overlay.
 - `deploy/.env.example` - every variable the compose files read, with safe defaults and comments.
 - `scripts/backup.py`, `scripts/restore-drill.py`, `scripts/restore.py` - backup, the check that it restores, and the restore.
@@ -1061,6 +1066,16 @@ So when you pin an old `SLIMM_VERSION`, also check out that release's tag (`git 
 
 The server applies every migration it is missing on its first start, however many releases you skipped.
 On 2026-11-19 a 0.30.0 deployment went straight to 0.113.0, 154 migrations, in a few seconds, with its messages, attachments, avatars and signed-in sessions intact.
+
+**The web client now starts by default.**
+`docker compose up -d` starts `web`, restarts Caddy to read its new file, and serves the client at `/app/`.
+A `COMPOSE_PROFILES=web` line may stay or go.
+If you added an `/app` block to `deploy/Caddyfile` yourself, `git pull` refuses to overwrite it: run `git checkout deploy/Caddyfile` first, since the file now has the rule.
+To stay without it, see [Web client image](#web-client-image-slim-m-web).
+The web image of a new release appears some minutes after the server's.
+Until then compose builds one from the newest web client (`deploy/web-newest/Dockerfile`), so the server's update goes on.
+`docker compose pull web && docker compose up -d` fetches the release's own later.
+If the web client ever holds up an update, for example on a full disk, `docker compose up -d server caddy` updates the server without it.
 
 **Upgrading from before 0.66.0, voice needs one line.**
 Voice moved out of `docker-compose.yml` into the overlay in that release.

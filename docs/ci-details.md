@@ -83,7 +83,7 @@ It costs runner time: about 31 runner-minutes per run against 23, on a plan capp
 
 ### The web bundle budget
 
-`scripts/check-web-bundle-budget.sh` runs right after the web release build and fails when `main.dart.js`, gzipped at level 9, is over 3,400,000 bytes.
+`scripts/check-web-bundle-budget.sh` runs right after the web release build and fails when `main.dart.js`, gzipped at level 9, is over 3,600,000 bytes.
 It was 1,906,651 when the budget landed at 2,400,000 (2026-10-07), so the budget was about a quarter of headroom: normal growth fits for a while, and something like an accidentally pulled-in heavy dependency trips it.
 v121 (2026-11-02) reached 2,400,798 with no new dependency, about 97 KB of its own call, lounge and diagnostics code, and moved the budget to 2,600,000, which is the kind of raise the next paragraph describes.
 0.128.0 (2026-11-11) reached 2,620,603, up from 0.127.0's 2,585,611, again with no new dependency: its fit-to-box call stage, the shared call menus, transcripts and Steam linking.
@@ -93,6 +93,8 @@ main was 2,992,143 at 71a652d62, and audit round 4 (#2491) reached 3,007,656 wit
 The budget moved to 3,200,000 in that pull request.
 main was 3,199,513 at 2484db61c, and #2666 reached 3,206,997 with no new dependency: about 7.5 KB of its own code across the call notices, phone back handling and settings wording.
 The budget moved to 3,400,000 in that pull request, with the client half of the December audit right behind it.
+main was 3,392,204 at b1fda6dfb, and #2709 reached 3,406,435 with no new dependency: about 14 KB of its own code for the shorter list of direct messages, its setting and the checked video connection.
+The budget moved to 3,600,000 in that pull request.
 Raising it is a decision, made in the same pull request as the growth with the reason in its body, like the server's binary budget (36 MiB since 2026-12-23, see docs/dependencies.md).
 Run it locally after `flutter build web --release` in `client/packages/app`.
 
@@ -649,7 +651,11 @@ Any of the three LiveKit names is a correct refusal: compose stops at the first 
 
 ### What the smoke run covers, and why only part of the stack
 
-Caddy wants ports 80 and 443 and a real domain to get a certificate, and neither is available on a runner, so the smoke test covers the two services that carry the product: the server and the SFU.
+For `localhost` Caddy signs with its own authority, so the runner can start the whole text stack and ask over https for `/version`, the bare address, `/app/` and `/app/version.json`.
+It then switches the web client off with `SLIMM_WEB_CLIENT=0`, and starts the trial in `deploy/try.yml` on `http://localhost:8080`.
+The web image is the published `latest`, since the web workflows already build and test it.
+It comes in through `deploy/web-newest`, the stand-in for a version without a web image, because none is published as `smoke`.
+The voice part covers the two services that carry it: the server and the SFU.
 Voice arrives through `docker-compose.voice.yml`, an overlay rather than a profile, because Compose refuses a project where a service outside a profile declares `depends_on` a service inside one - and Caddy legitimately depends on LiveKit when voice is on.
 The run therefore covers both shapes in turn: text-only first, then the overlay enabled through `COMPOSE_FILE`.
 The values written into `.env` are real-looking so the config renders; nothing there is reachable from outside the runner.

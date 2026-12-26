@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::family::LATELY;
 use super::job::{Check, Job, Options, Stop, note};
+use super::patience::WaitingFor;
 use crate::store::Store;
 use crate::store::discord_import::{Import, ImportState, Note};
 
@@ -28,6 +29,8 @@ pub struct Progress {
     pub files_failed: i64,
     /// From the speed so far and the largest channel left; absent until there is a speed.
     pub seconds_left: Option<i64>,
+    /// Why nothing moves, while Discord lets a running copy wait.
+    pub waiting_for: Option<WaitingFor>,
 }
 
 /// One kind of difference, about one thing.
@@ -68,6 +71,7 @@ pub(super) async fn progress(store: &Store, import: &Import) -> anyhow::Result<P
         files_waiting: totals.files_open,
         files_failed: totals.files_failed,
         seconds_left: None,
+        waiting_for: None,
     };
     if import.state == ImportState::Running && totals.copied > 0 {
         let largest = store.largest_open_discord_channel(guild, at_most).await?;

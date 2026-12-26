@@ -140,10 +140,13 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
     final hears = botHears(participant, isBot: isBot);
     final glyphs = _glyphs(participant, elsewhere: elsewhere);
     // On the face, not the tappable wrapper, so a row whose profile is still loading is as tall.
-    final face = SizedBox(
-      height: AppTouchTargets.of(context)
-          ? AppSizes.rowTouch
-          : _pointerRowHeight,
+    final face = ConstrainedBox(
+      // A floor, not a height: large text makes the row taller instead of being cut.
+      constraints: BoxConstraints(
+        minHeight: AppTouchTargets.of(context)
+            ? AppSizes.rowTouch
+            : _pointerRowHeight,
+      ),
       child: Row(
         children: [
           UserAvatar(

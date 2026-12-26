@@ -138,7 +138,7 @@ impl Store {
             now,
             reclaimed
         )
-        .execute(&self.writer)
+        .execute(&mut *self.loose_writer().await?)
         .await
         .context("record sweep run")?;
         Ok(())
@@ -153,7 +153,7 @@ impl Store {
             name,
             now
         )
-        .execute(&self.writer)
+        .execute(&mut *self.loose_writer().await?)
         .await
         .context("record sweep attempt")?;
         Ok(())

@@ -14,7 +14,7 @@ use crate::module_runtime::{
     FetchRefused, FetchRequest, FetchResponse, HttpFetcher, MAX_FETCH_MS, MAX_RESPONSE_BODY_BYTES,
 };
 use crate::net_guard::{
-    GuardResolver, LanGuardResolver, OwnAddresses, allowed_with_local_approval, is_blocked,
+    GuardResolver, LanGuardResolver, all_allowed_with_local_approval, is_blocked,
 };
 
 /// A run's wall clock is at most 10 s; one request may not take most of it.
@@ -22,6 +22,7 @@ const FETCH_TIMEOUT: Duration = Duration::from_millis(MAX_FETCH_MS);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const TIMED_OUT: &str = "net.fetch timed out";
 const LOCAL_REFUSED: &str = "only public addresses and private network devices can be reached, and private ones need the admin's local network approval";
+const OWN_REFUSED: &str = "this address is reserved or counts as the server's own: itself, its router, or a container, virtual machine or Tailscale network; the operator can open some of these with SLIMM_OUTBOUND_ALLOW";
 /// What a run must keep in hand after a fetch to answer and return.
 const RUN_HEADROOM: Duration = Duration::from_millis(150);
 
@@ -34,6 +35,15 @@ enum Policy {
     /// Anything at all, so a test can reach the loopback listener it binds.
     #[cfg(test)]
     Anything,
+}
+
+impl Policy {
+    fn refusal(self) -> &'static str {
+        match self {
+            Policy::Lan => OWN_REFUSED,
+            _ => LOCAL_REFUSED,
+        }
+    }
 }
 
 pub(super) struct ReqwestFetcher {
@@ -119,7 +129,7 @@ async fn fetch(
         && let Some(ip) = literal_ip(&host)
         && !literal_allowed(policy, ip)
     {
-        return Err(FetchRefused(LOCAL_REFUSED.into()));
+        return Err(FetchRefused(policy.refusal().into()));
     }
     let mut builder = client(policy)
         .request(request.method, request.url)
@@ -136,7 +146,7 @@ async fn fetch(
     if let Some(body) = request.body {
         builder = builder.body(body);
     }
-    let mut response = builder.send().await.map_err(describe)?;
+    let mut response = builder.send().await.map_err(|err| describe(policy, err))?;
     let header = |name| {
         response
             .headers()
@@ -149,7 +159,11 @@ async fn fetch(
     let status = response.status().as_u16();
     let mut body = Vec::new();
     let mut truncated = false;
-    while let Some(chunk) = response.chunk().await.map_err(describe)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| describe(policy, err))?
+    {
         let room = MAX_RESPONSE_BODY_BYTES - body.len();
         if chunk.len() > room {
             body.extend_from_slice(&chunk[..room]);
@@ -170,7 +184,7 @@ async fn fetch(
 fn literal_allowed(policy: Policy, ip: std::net::IpAddr) -> bool {
     match policy {
         Policy::Public => !is_blocked(ip),
-        Policy::Lan => allowed_with_local_approval(ip, &OwnAddresses::detect()),
+        Policy::Lan => all_allowed_with_local_approval(&[ip]),
         #[cfg(test)]
         Policy::Anything => true,
     }
@@ -185,11 +199,11 @@ fn literal_ip(host: &url::Host<&str>) -> Option<std::net::IpAddr> {
 }
 
 /// Says why without echoing anything the upstream sent.
-fn describe(err: reqwest::Error) -> FetchRefused {
+fn describe(policy: Policy, err: reqwest::Error) -> FetchRefused {
     let mut source: Option<&dyn std::error::Error> = Some(&err);
     while let Some(e) = source {
         if e.to_string().contains("blocked address refused") {
-            return FetchRefused(LOCAL_REFUSED.into());
+            return FetchRefused(policy.refusal().into());
         }
         source = e.source();
     }

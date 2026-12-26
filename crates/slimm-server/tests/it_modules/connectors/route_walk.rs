@@ -28,6 +28,7 @@ const WITHOUT_BITS: &[(&str, &str)] = &[
 
 /// Routes that answer anyone, signed in or not, so a token changes nothing.
 const PUBLIC: &[(&str, &str)] = &[
+    ("GET", "/"),
     ("GET", "/healthz"),
     ("GET", "/version"),
     ("GET", "/invites/{code}/check"),

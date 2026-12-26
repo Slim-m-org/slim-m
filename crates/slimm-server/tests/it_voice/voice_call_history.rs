@@ -192,6 +192,7 @@ async fn a_call_left_open_by_a_missed_leave_reads_as_over() {
 #[tokio::test]
 async fn a_hidden_member_is_left_out_for_everyone_but_themselves() {
     let w = world("slimm-call-history-hidden").await;
+    let third = session(&w.store, "third").await;
     let kiki = UserId(w.kiki.1.parse().unwrap());
     w.store
         .set_presence_visibility(kiki, slimm_server::presence::Visibility::Hidden)
@@ -199,9 +200,10 @@ async fn a_hidden_member_is_left_out_for_everyone_but_themselves() {
         .unwrap();
     w.joined_earlier(&w.owner.1).await;
     w.deliver("participant_joined", &w.kiki.1).await;
+    w.deliver("participant_joined", &third.1).await;
     w.deliver("participant_left", &w.owner.1).await;
-    let mine = w.calls_once(&w.kiki.0, 3).await;
-    let theirs = w.calls_once(&w.owner.0, 2).await;
+    let mine = w.calls_once(&w.kiki.0, 4).await;
+    let theirs = w.calls_once(&w.owner.0, 3).await;
     let ids = |body: &Value| -> Vec<String> {
         body["calls"][0]["events"]
             .as_array()
@@ -303,6 +305,8 @@ async fn a_closed_board_reports_no_canvas_activity_and_no_objects() {
         .await
         .expect("placed");
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    w.deliver("participant_joined", &w.owner.1).await;
+    w.deliver("participant_left", &w.owner.1).await;
     w.deliver("participant_left", &w.kiki.1).await;
     w.store
         .update_channel_settings(
@@ -316,7 +320,7 @@ async fn a_closed_board_reports_no_canvas_activity_and_no_objects() {
         .unwrap()
         .unwrap();
 
-    let body = w.calls_once(&w.owner.0, 2).await;
+    let body = w.calls_once(&w.owner.0, 4).await;
     assert_eq!(body["calls"][0]["canvas"], json!([]), "{body}");
     assert_eq!(body["canvas_object_count"], 0);
 }
@@ -341,12 +345,15 @@ impl World {
     async fn past_calls(&self, count: i64) -> Vec<i64> {
         let channel = ChannelId(self.channel.parse().unwrap());
         let user = UserId(self.owner.1.parse().unwrap());
+        let other = UserId(self.kiki.1.parse().unwrap());
         let mut starts = Vec::new();
         for n in 0..count {
             let start = now_ms() - (count - n + 1) * 3_600_000;
-            for (kind, at) in [
-                (VoiceEventKind::Joined, start),
-                (VoiceEventKind::Left, start + 600_000),
+            for (user, kind, at) in [
+                (user, VoiceEventKind::Joined, start),
+                (other, VoiceEventKind::Joined, start + 1_000),
+                (other, VoiceEventKind::Left, start + 500_000),
+                (user, VoiceEventKind::Left, start + 600_000),
             ] {
                 self.store
                     .record_voice_event(channel, user, kind, at)
@@ -405,6 +412,57 @@ async fn paging_back_with_before_has_no_duplicate_and_no_gap() {
         seen.extend(page);
     }
     assert_eq!(seen, all);
+}
+
+/// Quiet solo calls in between must not shorten a page, and a solo call with a drawing stays.
+#[tokio::test]
+async fn solo_calls_are_left_out_without_shortening_a_page() {
+    let w = world("slimm-call-history-solo").await;
+    let mut pairs = w.past_calls(6).await;
+    pairs.reverse();
+    let channel = ChannelId(w.channel.parse().unwrap());
+    let user = UserId(w.owner.1.parse().unwrap());
+    for start in &pairs {
+        for (kind, at) in [
+            (VoiceEventKind::Joined, start + 1_200_000),
+            (VoiceEventKind::Left, start + 1_800_000),
+        ] {
+            w.store
+                .record_voice_event(channel, user, kind, at)
+                .await
+                .unwrap();
+        }
+    }
+    let now = now_ms();
+    for (kind, at) in [
+        (VoiceEventKind::Joined, now - 600_000),
+        (VoiceEventKind::Left, now + 600_000),
+    ] {
+        w.store
+            .record_voice_event(channel, user, kind, at)
+            .await
+            .unwrap();
+    }
+    w.store
+        .place_canvas_object(
+            channel,
+            user,
+            CanvasObjectId::generate(),
+            PlaceRequest {
+                kind: "stroke",
+                bounds: (0.0, 0.0, 1.0, 1.0),
+                props: "{}",
+                attachment: None,
+            },
+        )
+        .await
+        .expect("placed");
+
+    let first = started_of(&w.calls_query("limit=4").await);
+    assert_eq!(first[0], now - 600_000, "the drawn-in solo call is listed");
+    assert_eq!(first[1..], pairs[..3]);
+    let next = w.calls_query(&format!("limit=4&before={}", first[3])).await;
+    assert_eq!(started_of(&next), pairs[3..]);
 }
 
 #[tokio::test]

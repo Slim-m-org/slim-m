@@ -4,6 +4,7 @@ library;
 
 import 'package:drift/drift.dart';
 
+import 'connection/unsent_carry_over.dart';
 import 'database.dart';
 import 'message_store.dart';
 
@@ -32,11 +33,14 @@ Future<List<String>?> settleStoreOwner(
       } else {
         await _dropUnsentOfOthers(store, userId);
       }
-      await db.into(db.storeOwners).insertOnConflictUpdate(
-            StoreOwnersCompanion.insert(slot: const Value(0), userId: userId),
-          );
+      await _recordOwner(db, userId);
       return cleared;
     });
+
+Future<void> _recordOwner(SlimmDatabase db, String userId) =>
+    db.into(db.storeOwners).insertOnConflictUpdate(
+          StoreOwnersCompanion.insert(slot: const Value(0), userId: userId),
+        );
 
 /// Whether the store may be read and written for [userId]: it is theirs, or nobody's is recorded.
 Future<bool> isStoreOf(MessageStore store, String userId) async {
@@ -46,12 +50,25 @@ Future<bool> isStoreOf(MessageStore store, String userId) async {
 
 /// Clears [store] after [userId] left it, unless it has since become somebody else's.
 ///
+/// With [keepUnsent] what only this device has, drafts and unsent messages, waits there for [userId];
+/// [settleStoreOwner] still removes it when somebody else signs in instead.
+///
 /// Returns the ids of the channels that were cleared, or null when the store was kept.
-Future<List<String>?> clearStoreOf(MessageStore store, String userId) =>
+Future<List<String>?> clearStoreOf(
+  MessageStore store,
+  String userId, {
+  bool keepUnsent = false,
+}) =>
     store.db.transaction(() async {
       if (!await isStoreOf(store, userId)) return null;
       final cleared = [for (final c in await store.allChannels()) c.id];
+      final unsent = keepUnsent ? await UnsentCarryOver.read(store.db) : null;
       await store.clear();
+      if (unsent != null) {
+        await unsent.writeTo(store.db);
+        // A store from before owners were recorded would hand them to whoever comes next.
+        await _recordOwner(store.db, userId);
+      }
       return cleared;
     });
 

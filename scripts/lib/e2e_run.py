@@ -128,11 +128,11 @@ def sign_in(client, server, username, password):
 
 
 def skip_first_run(client, timeout=15):
-    """A new account opens on the setup card, which covers the shell.
+    """Puts away the setup card, which covers the shell on an older client.
 
-    Only a first sign-in per browser shows it, so its absence is fine: once the
-    channel list is up and the card has had a moment to follow it, there is
-    nothing to wait for.
+    Its absence is what is expected: a new member goes straight to a channel and
+    the stack names its Space, so nothing is asked. Once the channel list is up
+    and a card has had a moment to follow it, there is nothing to wait for.
     """
     deadline = time.time() + timeout
     shell_since = None
