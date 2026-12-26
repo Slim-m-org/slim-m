@@ -54,11 +54,11 @@ void main() {
       );
     });
 
-    test('the labels name Disabled and the default distinctly', () {
-      expect(SplashDuration.disabled.label, 'Disabled');
-      expect(SplashDuration.standard.label, contains('default'));
-      expect(SplashDuration.brief.label, isNot(contains('default')));
-      expect(SplashDuration.long.label, isNot(contains('default')));
+    test('every choice has a plain name; the picker marks the default', () {
+      expect(
+        [for (final d in SplashDuration.values) d.label],
+        ['Disabled', 'Brief', 'Standard', 'Long'],
+      );
     });
 
     test('selecting persists, and restore reads it back', () async {
