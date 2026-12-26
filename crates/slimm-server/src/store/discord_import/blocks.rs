@@ -12,6 +12,7 @@ use sqlx::{QueryBuilder, SqliteConnection};
 use super::claim_codes::forget_codes;
 use super::from_column;
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::store::slack_link::SlackIdentity;
 use crate::store::{Store, Turn, now_ms};
 
 /// Numbers of people are as long as this at least: Discord began in 2015.
@@ -23,6 +24,37 @@ pub(crate) fn person_tag(key: &[u8; 32], id: Snowflake) -> Vec<u8> {
     mac.update(b"blocked-person");
     mac.update(&id.0.to_be_bytes());
     mac.finalize().into_bytes().to_vec()
+}
+
+/// Recognises somebody of Slack who left before a copy had them. Their id alone could be somebody
+/// else's of another workspace; `None` stands for an export that does not say which it is.
+fn slack_tag(key: &[u8; 32], workspace: Option<u64>, id: u64) -> Vec<u8> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
+    mac.update(b"blocked-at-slack");
+    mac.update(&workspace.unwrap_or(0).to_be_bytes());
+    mac.update(&id.to_be_bytes());
+    mac.finalize().into_bytes().to_vec()
+}
+
+/// Leaves out whoever of these people left with a Slack account linked, now that an export says
+/// or does not say which workspace they are of.
+pub(super) async fn recognise_slack_people(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    people: impl Iterator<Item = (Option<u64>, u64)>,
+) -> anyhow::Result<()> {
+    for (workspace, id) in people {
+        let is_theirs: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM imported_people_blocked WHERE tag = ?)",
+        )
+        .bind(slack_tag(key, workspace, id))
+        .fetch_one(&mut *conn)
+        .await?;
+        if is_theirs {
+            block(conn, person_tag(key, Snowflake(id))).await?;
+        }
+    }
+    Ok(())
 }
 
 /// Which of these people asked to be left out.
@@ -94,7 +126,8 @@ impl<'a> LeftOut<'a> {
     }
 }
 
-/// Everybody on Discord an account stands for: who it was made for, or who linked theirs.
+/// Everybody copied an account stands for: who it was made for, or who linked theirs. A Slack
+/// account counts once a copy confirmed its workspace; [`block_slack_link`] sees to the others.
 pub(crate) async fn discord_ids_of(
     conn: &mut SqliteConnection,
     user: UserId,
@@ -102,8 +135,7 @@ pub(crate) async fn discord_ids_of(
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT snowflake FROM imported_people WHERE user_id = ?1
          UNION SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
-         UNION SELECT CAST(substr(external_id, instr(external_id, ':') + 1) AS INTEGER)
-                 FROM linked_accounts WHERE user_id = ?1 AND provider = 'slack'
+         UNION SELECT CAST(person AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND person IS NOT NULL
          UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_id_overrides WHERE kind = 4 AND id = ?1",
     )
@@ -120,11 +152,52 @@ pub(crate) async fn block_people(
     ids: &[Snowflake],
 ) -> anyhow::Result<()> {
     for id in ids {
-        sqlx::query("INSERT INTO imported_people_blocked (tag, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
-            .bind(person_tag(key, *id))
-            .bind(now_ms())
-            .execute(&mut *conn)
-            .await?;
+        block(conn, person_tag(key, *id)).await?;
+    }
+    Ok(())
+}
+
+async fn block(conn: &mut SqliteConnection, tag: Vec<u8>) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO imported_people_blocked (tag, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+        .bind(tag)
+        .bind(now_ms())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Keeps a later copy from bringing back who linked their Slack account here. Somebody copied
+/// already with the same id stays, unless nothing says that they are of another workspace.
+pub(crate) async fn block_slack_link(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    user: UserId,
+) -> anyhow::Result<()> {
+    let linked: Option<String> = sqlx::query_scalar(
+        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack'",
+    )
+    .bind(user)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(linked) = linked else {
+        return Ok(());
+    };
+    let SlackIdentity { workspace, person } = linked.parse()?;
+    for workspace in [Some(workspace), None] {
+        block(conn, slack_tag(key, workspace, person)).await?;
+    }
+    let may_be_them: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM imported_people
+                         WHERE snowflake = ?1 AND origin = 'slack'
+                           AND (workspace IN (0, ?2)
+                                OR workspace IS NULL AND EXISTS (SELECT 1 FROM json_each(guilds) WHERE value = ?2)))",
+    )
+    .bind(person as i64)
+    .bind(workspace as i64)
+    .fetch_one(&mut *conn)
+    .await?;
+    if may_be_them {
+        block(conn, person_tag(key, Snowflake(person))).await?;
     }
     Ok(())
 }

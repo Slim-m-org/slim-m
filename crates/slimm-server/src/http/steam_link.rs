@@ -22,15 +22,12 @@ use serde::Deserialize;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
-use super::invite_page::request_origin;
-use super::link_handoff::handoff_page;
-use super::link_proof::{self, MAX_NAME_CHARS, STATE_LIFETIME_MS, Service, StartDto, page};
+use super::link_proof::{self, MAX_NAME_CHARS, Service, StartDto, page};
 use super::linked_accounts::STEAM;
-use super::page_shell::respond;
 use super::steam_api::SteamApi;
 use crate::config::Config;
 use crate::ratelimit::Class;
-use crate::store::{PendingLink, now_ms};
+use crate::store::PendingLink;
 
 const OPENID_URL: &str = "https://steamcommunity.com/openid/login";
 const OPENID_NS: &str = "http://specs.openid.net/auth/2.0";
@@ -219,6 +216,9 @@ async fn callback(
             "Steam linking is not set up on this server.",
         ));
     };
+    if let Some(page) = link_proof::only_reads(&state) {
+        return Ok(page);
+    }
     let bad =
         params.len() > MAX_PARAMS || params.values().any(|v| v.chars().count() > MAX_VALUE_CHARS);
     let Some(link_state) = params
@@ -263,19 +263,7 @@ async fn callback(
         display_name: None,
         avatar_hash: None,
     };
-    let handoff = state
-        .store
-        .create_link_handoff(STEAM, &pending, now_ms() + STATE_LIFETIME_MS)
-        .await?;
-    Ok(respond(
-        StatusCode::OK,
-        handoff_page(
-            SERVICE.name,
-            SERVICE.label,
-            &handoff,
-            request_origin(&parts).as_deref(),
-        ),
-    ))
+    link_proof::hand_over(&state, &parts, SERVICE, &pending).await
 }
 
 async fn unlink(

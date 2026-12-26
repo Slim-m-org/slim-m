@@ -7,15 +7,20 @@ use uuid::Uuid;
 
 use super::claim_codes::{Claimable, NoClaim, NoCode, audit, may_be, still_open, vouch};
 use super::claims::Claim;
+use super::people::shown;
 use crate::ids::UserId;
 use crate::store::moderation_audit::ModerationAction;
+use crate::store::roles::administrator_count;
 use crate::store::{Store, Turn, now_ms};
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough for a slip or two, too few to go through everybody.
 const MOST_A_DAY: i64 = 3;
-/// What one look of an administrator shows; the rest follows as these are answered.
-const MOST_SHOWN: i64 = 100;
+/// Copied people in one part of the administrators' list.
+const PEOPLE_AT_ONCE: i64 = 20;
+/// Members shown with a person at first, and in each part after that.
+const FIRST_MEMBERS: i64 = 3;
+const MORE_MEMBERS: i64 = 50;
 
 /// Why somebody cannot ask.
 #[derive(Debug)]
@@ -63,7 +68,20 @@ pub(crate) struct OwnRequest {
     pub created_at: i64,
 }
 
-/// What an administrator decides on.
+/// Somebody copied whom members ask for, by the name they had there also where names are hidden.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct AskedFor {
+    pub person_id: UserId,
+    pub display_name: String,
+    /// Ends in `@discord` or `@slack`.
+    pub username: String,
+    pub messages: i64,
+    pub waiting: i64,
+    /// The oldest request, which the list goes by.
+    pub oldest: Uuid,
+}
+
+/// A member who asks.
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct WaitingRequest {
     pub id: Uuid,
@@ -72,11 +90,24 @@ pub(crate) struct WaitingRequest {
     pub member_username: String,
     pub member_since: i64,
     pub member_avatar_updated_at: Option<i64>,
-    pub person_id: UserId,
-    pub person_name: String,
-    pub person_username: String,
-    pub messages: i64,
     pub created_at: i64,
+}
+
+/// A part of a longer list, and what to ask for the next one with.
+#[derive(Debug)]
+pub(crate) struct Part<T> {
+    pub items: Vec<T>,
+    pub next: Option<Uuid>,
+}
+
+impl<T> Part<T> {
+    /// `items` was read with one more than `most`, which tells whether there is a next part.
+    fn of(mut items: Vec<T>, most: i64, place: impl Fn(&T) -> Uuid) -> Self {
+        let is_more = items.len() as i64 > most;
+        items.truncate(most as usize);
+        let next = items.last().filter(|_| is_more).map(place);
+        Self { items, next }
+    }
 }
 
 impl Store {
@@ -159,22 +190,60 @@ impl Store {
         .await?)
     }
 
-    /// What waits for an administrator, the oldest first.
-    pub(crate) async fn waiting_claim_requests(&self) -> anyhow::Result<Vec<WaitingRequest>> {
-        Ok(sqlx::query_as(
-            "SELECT r.id, r.created_at, m.id AS member_id, m.display_name AS member_name,
-                    m.username AS member_username, m.created_at AS member_since,
-                    m.avatar_updated_at AS member_avatar_updated_at,
-                    p.id AS person_id, p.display_name AS person_name, p.username AS person_username,
-                    (SELECT COUNT(*) FROM messages g WHERE g.author_id = p.id AND g.deleted_at IS NULL) AS messages
-               FROM imported_claim_requests r JOIN users m ON m.id = r.member_id JOIN users p ON p.id = r.imported_id
+    /// How many people are administrators here, neither bots nor webhooks among them.
+    pub(crate) async fn count_administrators(&self) -> anyhow::Result<i64> {
+        Ok(administrator_count(&mut *self.pool.acquire().await?).await?)
+    }
+
+    /// Whom members ask for, those who wait longest first.
+    pub(crate) async fn people_asked_for(
+        &self,
+        after: Option<Uuid>,
+    ) -> anyhow::Result<Part<AskedFor>> {
+        let mut people: Vec<AskedFor> = sqlx::query_as(
+            "SELECT p.user_id AS person_id, p.display_name, COALESCE(NULLIF(p.username, ''), u.username) AS username,
+                    (SELECT COUNT(*) FROM messages g WHERE g.author_id = p.user_id AND g.deleted_at IS NULL) AS messages,
+                    COUNT(*) AS waiting, MIN(r.id) AS oldest
+               FROM imported_claim_requests r JOIN users m ON m.id = r.member_id
+               JOIN imported_people p ON p.user_id = r.imported_id JOIN users u ON u.id = p.user_id
               WHERE r.state = 'waiting' AND m.deleted_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM space_removals s WHERE s.user_id = m.id)
-              ORDER BY r.created_at, r.id LIMIT ?",
+              GROUP BY p.user_id HAVING MIN(r.id) > ? ORDER BY oldest LIMIT ?",
         )
-        .bind(MOST_SHOWN)
+        .bind(after.unwrap_or_default())
+        .bind(PEOPLE_AT_ONCE + 1)
         .fetch_all(&self.pool)
-        .await?)
+        .await?;
+        for person in &mut people {
+            person.display_name = shown(&person.display_name);
+        }
+        Ok(Part::of(people, PEOPLE_AT_ONCE, |person| person.oldest))
+    }
+
+    /// Who asks for `person`, the oldest first; the first look is short.
+    pub(crate) async fn who_asks_for(
+        &self,
+        person: UserId,
+        after: Option<Uuid>,
+    ) -> anyhow::Result<Part<WaitingRequest>> {
+        let most = after.map_or(FIRST_MEMBERS, |_| MORE_MEMBERS);
+        let requests = sqlx::query_as(
+            "SELECT r.id, r.created_at, m.id AS member_id, m.display_name AS member_name,
+                    m.username AS member_username, m.created_at AS member_since,
+                    m.avatar_updated_at AS member_avatar_updated_at
+               FROM imported_claim_requests r JOIN users m ON m.id = r.member_id
+              WHERE r.imported_id = ? AND r.state = 'waiting' AND r.id > ? AND m.deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM space_removals s WHERE s.user_id = m.id)
+              ORDER BY r.id LIMIT ?",
+        )
+        .bind(person)
+        .bind(after.unwrap_or_default())
+        .bind(most + 1)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(Part::of(requests, most, |request: &WaitingRequest| {
+            request.id
+        }))
     }
 
     pub(crate) async fn count_waiting_claim_requests(&self) -> anyhow::Result<i64> {

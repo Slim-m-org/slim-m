@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/admin_alerts/providers/admin_alerts.dart';
 import 'package:slimm_app/src/features/admin_alerts/widgets/admin_alert_banner_host.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -207,4 +208,14 @@ void main() {
       });
     }
   }
+
+  test('requests for old messages are answered where they are listed', () {
+    api.AdminAlert of(String kind) =>
+        api.AdminAlert(kind: kind, subject: '', detail: '', raisedAt: 1);
+    expect(
+      adminAlertPlace(of(claimRequestsAlert)),
+      Routes.adminAccountRecovery,
+    );
+    expect(adminAlertPlace(of('disk_low')), Routes.adminStorage);
+  });
 }

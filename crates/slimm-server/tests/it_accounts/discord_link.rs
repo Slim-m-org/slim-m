@@ -482,3 +482,42 @@ async fn nobody_links_over_and_over() {
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     start(&app, &bob_token).await;
 }
+
+#[tokio::test]
+async fn the_page_says_whose_account_gets_the_link() {
+    let Pair {
+        app,
+        ada_token,
+        _guard,
+        ..
+    } = two_members("slimm-discord-whose").await;
+    let link_state = start(&app, &ada_token).await;
+    let page = text_body(callback_response(&app, &link_state).await).await;
+    assert!(page.contains("<strong>@ada</strong>"), "{page}");
+    assert!(page.contains("Give the code below to nobody."), "{page}");
+}
+
+#[tokio::test]
+async fn a_server_that_only_reads_shows_no_code_and_keeps_the_visit() {
+    let (store, _guard) = support::new_store("slimm-discord-read-only").await;
+    let ada = store.create_user("ada", "Ada").await.unwrap();
+    let session = store.open_session(ada.id, "laptop").await.unwrap();
+    let state = state(store);
+    let api = fake_discord().await;
+    let discord = DiscordLinks::with_api("client-1", "secret-1", REDIRECT, &api).unwrap();
+    let app = http::router(state.clone()).layer(Extension(discord));
+    let link_state = start(&app, &session.access_token).await;
+
+    state.hub.set_read_only();
+    let refused = callback_response(&app, &link_state).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let page = text_body(refused).await;
+    assert!(page.contains("read-only"), "{page}");
+    assert!(!page.contains("-link?code="), "{page}");
+    let kept: Option<_> = state
+        .store
+        .take_link_state(&link_state, "discord")
+        .await
+        .unwrap();
+    assert_eq!(kept, Some(ada.id));
+}

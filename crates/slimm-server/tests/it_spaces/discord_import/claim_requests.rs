@@ -13,13 +13,26 @@ use super::claims::{busiest, links, number, until, written_by};
 
 const MINE: &str = "/me/claim-request";
 
+/// Every request of a list, each with the `person` it is for.
+pub fn requests_in(list: &Value) -> Vec<Value> {
+    let mut all = Vec::new();
+    for group in list["people"].as_array().unwrap() {
+        for request in group["requests"].as_array().unwrap() {
+            let mut request = request.clone();
+            request["person"] = group["person"].clone();
+            all.push(request);
+        }
+    }
+    all
+}
+
 impl Desk {
-    async fn asks(&self, token: &str, person: UserId) -> (StatusCode, Value) {
+    pub(super) async fn asks(&self, token: &str, person: UserId) -> (StatusCode, Value) {
         let body = json!({ "person_id": person.to_string() });
         ask(&self.side, token, ("POST", MINE), body).await
     }
 
-    async fn state_of(&self, token: &str) -> Value {
+    pub(super) async fn state_of(&self, token: &str) -> Value {
         let (status, mine) = ask(&self.side, token, ("GET", MINE), Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{mine}");
         mine["request"]["state"].clone()
@@ -30,14 +43,19 @@ impl Desk {
         assert_eq!(status, StatusCode::NO_CONTENT);
     }
 
-    async fn waiting(&self) -> Vec<Value> {
+    pub(super) async fn waiting(&self) -> Vec<Value> {
         let list = ("GET", "/claim-requests");
         let (status, list) = ask(&self.side, &self.owner, list, Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{list}");
-        list.as_array().unwrap().clone()
+        requests_in(&list)
     }
 
-    async fn answers(&self, by: &str, request: &Value, accept: bool) -> (StatusCode, Value) {
+    pub(super) async fn answers(
+        &self,
+        by: &str,
+        request: &Value,
+        accept: bool,
+    ) -> (StatusCode, Value) {
         let path = format!("/claim-requests/{}/answer", request["id"].as_str().unwrap());
         ask(&self.side, by, ("POST", &path), json!({ "accept": accept })).await
     }

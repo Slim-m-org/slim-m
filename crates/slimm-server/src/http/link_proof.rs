@@ -91,6 +91,9 @@ pub(super) async fn arrive<P>(
 where
     P: Future<Output = anyhow::Result<Proven>>,
 {
+    if let Some(page) = only_reads(state) {
+        return Ok(page);
+    }
     let label = service.label;
     let Some(prove) = prove else {
         let words = format!("{label} linking is not set up on this server.");
@@ -137,14 +140,36 @@ where
         display_name: proven.display_name,
         avatar_hash: proven.avatar_hash,
     };
+    hand_over(state, parts, service, &pending).await
+}
+
+/// Nothing can be linked while the server only reads, so there is no code either. What came back
+/// is not looked at, and the same address works once the server takes changes again.
+pub(super) fn only_reads(state: &AppState) -> Option<Response> {
+    let words = "This Space is read-only at the moment. Reload this page in a few minutes.";
+    let is_read_only = state.hub.is_read_only();
+    is_read_only.then(|| page(StatusCode::SERVICE_UNAVAILABLE, words))
+}
+
+/// Holds who came back for the app of the member who began, and shows the way there.
+pub(super) async fn hand_over(
+    state: &AppState,
+    parts: &Parts,
+    service: Service,
+    pending: &PendingLink,
+) -> Result<Response, ApiError> {
+    let Some(member) = state.store.user_profile(pending.user_id).await? else {
+        return Ok(page(
+            StatusCode::BAD_REQUEST,
+            "The account that began this is gone.",
+        ));
+    };
     let until = now_ms() + STATE_LIFETIME_MS;
     let held = state
         .store
-        .create_link_handoff(service.name, &pending, until);
-    let handoff = held.await?;
+        .create_link_handoff(service.name, pending, until);
+    let code = held.await?;
     let origin = request_origin(parts);
-    Ok(respond(
-        StatusCode::OK,
-        handoff_page(service.name, label, &handoff, origin.as_deref()),
-    ))
+    let page = handoff_page(service, &code, &member.username, origin.as_deref());
+    Ok(respond(StatusCode::OK, page))
 }

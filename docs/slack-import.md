@@ -59,49 +59,12 @@ A message above 1 MiB and a day that is not valid JSON are skipped and counted, 
 ## People
 
 Each person gets a placeholder that cannot sign in.
-There are three ways to become the author of one's old messages, as after a copy from Discord:
+There are two ways to become the author of one's old messages, as after a copy from Discord:
 
-1. Settings, Connections, Slack, "Link", where the server offers it ([below](#linking-slack)). Nobody else has to do anything.
-2. "This was me", on the card of the copied person or under Settings, Connections. The request waits until an administrator answers it, whenever they have time ([decision 0165](decisions/0165-this-was-me.md)).
-3. A claim code, the last resort: an administrator hands it out from the person's card.
+1. "This was me", on the card of the copied person or under Settings, Connections. The request waits until an administrator answers it, whenever they have time ([decision 0165](decisions/0165-this-was-me.md)).
+2. A claim code, the last resort: an administrator hands it out from the person's card.
 
 While names are switched off, the placeholders show as "Slack member" without a picture.
-
-## Linking Slack
-
-"Sign in with Slack" tells the server two ids, the person's and their workspace's, and nothing else.
-No email address, name or picture is asked for, and Slack's token is dropped unused.
-The link is shown to the member alone, not on their profile ([decision 0164](decisions/0164-linking-slack.md)).
-
-### Setting it up
-
-For now each server uses a Slack app of its own, and has to be reachable at an https address.
-
-1. Open <https://api.slack.com/apps>, "Create New App", "From scratch". Give it the name of your Space and pick your workspace.
-2. Under "OAuth & Permissions", "Redirect URLs", add `https://<your server>/links/slack/callback` and save.
-3. Add no scopes and no bot, and leave PKCE off. The server asks for `openid` by itself.
-4. Copy the "Client ID" and the "Client Secret" from "Basic Information" into the server's environment as `SLIMM_SLACK_CLIENT_ID` and `SLIMM_SLACK_CLIENT_SECRET`, with the address of step 2 as `SLIMM_SLACK_REDIRECT_URI`, and restart it.
-
-An app works in the workspace it was made in.
-To take people of other workspaces too, go through "Manage Distribution", "Activate Public Distribution"; an unlisted app needs no review by Slack for that.
-A workspace can require that its administrators approve apps, and then one of them has to say yes once.
-
-Slack describes all this at [Sign in with Slack](https://docs.slack.dev/authentication/sign-in-with-slack/) and [Distribution](https://docs.slack.dev/app-management/distribution).
-
-### Whose messages a link brings
-
-The export says for each person in `users.json` which workspace they belong to (`team_id`).
-A link brings the messages of the person with the same id in the same workspace, whether the link or the copy came first.
-
-| Case | What happens |
-|---|---|
-| The export has no `team_id` for somebody | "This was me" or a claim code; a link never guesses |
-| Two exports name different workspaces for one id | "This was me" or a claim code |
-| A guest from another workspace (Slack Connect) | works when the export states their own workspace and the app is distributed |
-| Enterprise Grid, where a person has a second id for the organization | works when Slack answers with the id and workspace the export has, otherwise "This was me" or a claim code. Not tried with a real one |
-| Copied by a server from before linking existed | works for people of the workspace itself; guests from another one need "This was me", a code or a new copy |
-| Erased or banned | nobody can become them |
-| Somebody else claimed them before | what moved stays moved |
 
 ## How it works
 

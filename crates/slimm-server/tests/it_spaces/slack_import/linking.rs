@@ -214,3 +214,78 @@ async fn a_member_who_leaves_for_good_is_not_copied_again() {
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.said("old-crew").await, []);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_leaves_takes_nobody_of_another_workspace_along() {
+    // Before the copy.
+    let desk = Desk::new("slack-link-stranger").await;
+    let stranger = member(&desk, "stranger").await;
+    links(&desk, &stranger, ELSEWHERE).await;
+    desk.state.store.delete_account(stranger.id).await.unwrap();
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+
+    // And after it.
+    let late = member(&desk, "late").await;
+    links(&desk, &late, ("T0THIRD", "U0BEN")).await;
+    desk.state.store.delete_account(late.id).await.unwrap();
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_left_stays_out_of_an_export_that_does_not_say_whose_people_they_are() {
+    let desk = Desk::new("slack-link-leave-unsaid").await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    desk.state.store.delete_account(ben.id).await.unwrap();
+    desk.copy(&stating(&desk, None)).await;
+    assert_eq!(desk.said("old-crew").await, []);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_somebody_else_has_to_go_first() {
+    let desk = Desk::new("slack-link-other").await;
+    desk.copy(&desk.small(false)).await;
+    let sam = member(&desk, "sam").await;
+    let copied: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ben@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
+    let asks = async || {
+        let body = json!({ "person_id": copied.to_string() });
+        let (status, why) = desk
+            .ask_as(&sam.token, ("POST", "/me/claim-request"), body)
+            .await;
+        (status, why.to_string())
+    };
+    let somebody = ("T0OTHER", "U0SAM");
+    links(&desk, &sam, somebody).await;
+    let (status, why) = asks().await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(why.contains("unlink it first"), "{why}");
+    let unlink = ("DELETE", "/me/links/slack");
+    let (status, _) = desk.ask_as(&sam.token, unlink, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(asks().await.0, StatusCode::OK);
+
+    // Linked while the request waits, which the administrator hears of.
+    links(&desk, &sam, somebody).await;
+    let list = ("GET", "/claim-requests");
+    let (_, waiting) = desk.ask_as(&desk.token, list, Value::Null).await;
+    let request = waiting["people"][0]["requests"][0]["id"].as_str().unwrap();
+    let answer = format!("/claim-requests/{request}/answer");
+    let yes = async || {
+        let body = json!({ "accept": true });
+        let answered = desk.ask_as(&desk.token, ("POST", &answer), body).await;
+        (answered.0, answered.1.to_string())
+    };
+    let (status, why) = yes().await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(why.contains("they have to unlink it first"), "{why}");
+    desk.ask_as(&sam.token, unlink, Value::Null).await;
+    assert_eq!(yes().await.0, StatusCode::OK);
+}

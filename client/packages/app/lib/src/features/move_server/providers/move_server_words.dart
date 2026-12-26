@@ -29,14 +29,18 @@ String countOf(int n, String one, String many) =>
 
 /// What somebody copied was called where they come from, besides their shown
 /// name, which several can share; null while names are hidden.
-String? usernameElsewhere(UserProfile person) {
+String? usernameElsewhere(UserProfile person) =>
+    person.isImported ? nameBeforeOrigin(person.username) : null;
+
+/// The part of a copied person's [username] before `@discord` or `@slack`; null
+/// for one that stands in for a name.
+String? nameBeforeOrigin(String username) {
   // The server appends the account's number when the name was taken here.
-  final name = person.username.replaceFirst(
+  final name = username.replaceFirst(
     RegExp(r'(-\d{17,20})?@(discord|slack)$'),
     '',
   );
-  final isStandIn = RegExp(r'^([0-9a-f]{32}|\d*)$').hasMatch(name);
-  return person.isImported && !isStandIn ? name : null;
+  return RegExp(r'^([0-9a-f]{32}|\d*)$').hasMatch(name) ? null : name;
 }
 
 /// Where a person links Discord or Slack or enters a claim code.

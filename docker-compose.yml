@@ -90,9 +90,6 @@ services:
       SLIMM_PUBLIC_ADDRESS: ${SLIMM_PUBLIC_ADDRESS:-}
       # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
       SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
-      SLIMM_SLACK_CLIENT_ID: ${SLIMM_SLACK_CLIENT_ID:-}
-      SLIMM_SLACK_CLIENT_SECRET: ${SLIMM_SLACK_CLIENT_SECRET:-}
-      SLIMM_SLACK_REDIRECT_URI: ${SLIMM_SLACK_REDIRECT_URI:-}
       # off closes copying a Slack workspace from its export file; docs/slack-import.md.
       SLIMM_SLACK_IMPORT: ${SLIMM_SLACK_IMPORT:-on}
       SLIMM_SLACK_IMPORT_MAX_BYTES: ${SLIMM_SLACK_IMPORT_MAX_BYTES:-}

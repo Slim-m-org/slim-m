@@ -7,6 +7,7 @@ mod cancelling;
 mod changes;
 mod claim_codes;
 mod claim_requests;
+mod claim_requests_list;
 mod claims;
 mod empty;
 mod erase;

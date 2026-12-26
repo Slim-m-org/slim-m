@@ -169,6 +169,6 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0161](0161-the-first-minutes.md) | The first minutes ask for as little as they can | accepted |
 | [0162](0162-only-the-server-ends-a-sign-in.md) | Only a server that says so ends a sign-in | accepted |
 | [0163](0163-moving-from-slack.md) | Moving from Slack reads the export file, never the account | accepted, "No sign-in with Slack" replaced by 0164 |
-| [0164](0164-linking-slack.md) | A linked Slack account proves a person and their workspace | accepted |
+| [0164](0164-linking-slack.md) | A linked Slack account proves a person and their workspace | accepted, switched off until it is cleared |
 | [0165](0165-this-was-me.md) | A member asks for an old account and an administrator answers when they have time | accepted |
 | [0166](0166-discord-sign-in-portal.md) | One sign-in portal proves who somebody is on Discord | accepted, off until the terms are read |
