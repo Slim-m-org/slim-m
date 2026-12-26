@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.167.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.166.0...client-v0.167.0) (2026-12-26)
+
+
+### Features
+
+* move a Space over from Slack ([#2720](https://github.com/Slim-m-org/slim-m/issues/2720)) ([1d4f8fc](https://github.com/Slim-m-org/slim-m/commit/1d4f8fcfd569a8f627f4a3e348336a4400188673))
+
 ## [0.166.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.165.0...client-v0.166.0) (2026-12-26)
 
 
