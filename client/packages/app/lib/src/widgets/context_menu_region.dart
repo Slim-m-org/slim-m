@@ -158,6 +158,9 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
 
+  /// Bumped when this region rebuilds, so an open sheet redraws its items as the anchored menu does.
+  final _sheetRevision = ValueNotifier<int>(0);
+
   /// The list this row sits in, subscribed to only while the menu is open,
   /// so a wheel or trackpad scroll (which fires no pointer down and so never
   /// reaches `TapRegion.onTapOutside`) still closes a menu the scroll just
@@ -185,8 +188,20 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   }
 
   @override
+  void didUpdateWidget(ContextMenuRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_sheetOpen) return;
+    // The sheet lives in another route, which cannot be marked dirty mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _sheetOpen) _sheetRevision.value++;
+    });
+  }
+
+  @override
   void dispose() {
     _watched?.removeListener(_closeOnScroll);
+    // A sheet still open listens on, and may not have subscribed yet.
+    if (!_sheetOpen) _sheetRevision.dispose();
     // A region unmounted while open never gets another chance to say it closed, which left a parent pinned open for good.
     final onOpenChanged = _toldPinned ? widget.onOpenChanged : null;
     final onVisibilityChanged = _toldVisible
@@ -264,31 +279,36 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       context,
       bare: true,
       semanticLabel: widget.sheetSemanticLabel,
-      builder: (sheetContext) {
-        _sheetContext = sheetContext;
-        if (_active) {
-          _sheetItems = widget.itemsBuilder(
-            context,
-            () => dismissAppSheet<void>(sheetContext),
-          );
-        }
-        final menu = Shortcuts(
-          shortcuts: menuArrowKeys,
-          child: AppSheetMenu(children: _sheetItems),
-        );
-        final header = widget.sheetHeaderBuilder?.call(sheetContext);
-        return SafeArea(
-          top: false,
-          child: header == null
-              ? menu
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [header, menu],
-                ),
-        );
-      },
+      builder: (_) => ListenableBuilder(
+        listenable: _sheetRevision,
+        builder: (sheetContext, _) => _sheetBody(sheetContext),
+      ),
     ).whenComplete(_onSheetClosed);
+  }
+
+  Widget _sheetBody(BuildContext sheetContext) {
+    _sheetContext = sheetContext;
+    if (_active) {
+      _sheetItems = widget.itemsBuilder(
+        context,
+        () => dismissAppSheet<void>(sheetContext),
+      );
+    }
+    final menu = Shortcuts(
+      shortcuts: menuArrowKeys,
+      child: AppSheetMenu(children: _sheetItems),
+    );
+    final header = widget.sheetHeaderBuilder?.call(sheetContext);
+    return SafeArea(
+      top: false,
+      child: header == null
+          ? menu
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [header, menu],
+            ),
+    );
   }
 
   void _onSheetClosed() {

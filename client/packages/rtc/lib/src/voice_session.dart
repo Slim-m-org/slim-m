@@ -38,6 +38,7 @@ import 'mic_port.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
 import 'pulse_audio.dart';
+import 'replaced_captures.dart';
 import 'screen_share.dart';
 import 'screen_share_audio.dart' as rtc_share_audio;
 import 'screen_share_local.dart';
@@ -90,6 +91,7 @@ class VoiceSession {
     SignalSocketOpen? signalOpen,
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
+    ReplacedCaptures? replacedCaptures,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
           broadcast: broadcast,
@@ -114,6 +116,7 @@ class VoiceSession {
           signalOpen: signalOpen,
           audioSession: audioSession,
           mayConfigureInputGate: mayConfigureInputGate,
+          replacedCaptures: replacedCaptures,
         );
 
   final VoiceSessionCore _core;

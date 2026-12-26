@@ -2,8 +2,9 @@
 /// Which noise suppression the microphone uses on a host with the native
 /// capture chain: libwebrtc's own (standard), rnnoise ahead of it (strong),
 /// or DeepFilterNet with rnnoise beside it (strongest, Linux and Windows).
-/// "Space default" follows the Space's choice on `/version`, which is only
-/// ever Standard or Strong.
+/// [NoiseSuppressionChoice.spaceDefault] is what a member who has not chosen
+/// is saved as: it follows the Space's choice on `/version`, only ever Standard
+/// or Strong, and no picker lists it.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,10 +41,34 @@ enum NoiseSuppressionChoice {
   /// Strong instead, so a saved Strongest never leaves a call with less.
   bool isStrongest({required bool supported}) => this == strongest && supported;
 
+  /// The listed choice the Space's default is, or null until the server has said.
+  static NoiseSuppressionChoice? defaultFor({required bool? spaceStrong}) =>
+      switch (spaceStrong) {
+        null => null,
+        true => strong,
+        false => standard,
+      };
+
+  /// The listed choice a picker shows as selected; Strongest where it cannot run shows as Strong.
+  /// A Space not read yet is Standard, as it is for a call.
+  NoiseSuppressionChoice selectedFor({
+    required bool? spaceStrong,
+    required bool supported,
+  }) => switch (this) {
+    spaceDefault => defaultFor(spaceStrong: spaceStrong) ?? standard,
+    strongest when !supported => strong,
+    _ => this,
+  };
+
+  /// What picking a listed choice saves: the default one goes on following the Space.
+  /// With the default unknown nothing is marked, so every choice is saved as itself.
+  NoiseSuppressionChoice savedFor({required bool? spaceStrong}) =>
+      this == defaultFor(spaceStrong: spaceStrong) ? spaceDefault : this;
+
   /// What the picker offers: Strongest only where it can run.
   static List<NoiseSuppressionChoice> offered({required bool supported}) => [
     for (final choice in values)
-      if (choice != strongest || supported) choice,
+      if (choice != spaceDefault && (choice != strongest || supported)) choice,
   ];
 }
 
@@ -54,12 +79,6 @@ String noiseSuppressionName(NoiseSuppressionChoice choice) => switch (choice) {
   NoiseSuppressionChoice.strong => 'Strong',
   NoiseSuppressionChoice.strongest => 'Strongest',
 };
-
-/// A choice's name on a segment, where Space default has room for one word.
-String noiseSegmentLabel(NoiseSuppressionChoice choice) =>
-    choice == NoiseSuppressionChoice.spaceDefault
-    ? 'Default'
-    : noiseSuppressionName(choice);
 
 /// Whether this host can run Strongest; a provider so tests can override it.
 final strongestSupportedProvider = Provider<bool>(
@@ -122,8 +141,14 @@ final noiseSuppressionProvider =
       NoiseSuppressionController.new,
     );
 
-/// The Space's default, for the settings card to say what "Space default"
-/// currently means.
-final spaceStrongNoiseSuppressionProvider = FutureProvider.autoDispose<bool>(
-  (ref) async => await fetchSpaceStrongNoiseSuppression(ref) ?? false,
-);
+/// The Space's default, for the settings card to mark it; what was last read when
+/// the server does not answer, null when it never has.
+final spaceStrongNoiseSuppressionProvider = FutureProvider.autoDispose<bool?>((
+  ref,
+) async {
+  final lastRead = ref
+      .read(voiceControllerProvider.notifier)
+      .input
+      .spaceStrongNoiseSuppression;
+  return await fetchSpaceStrongNoiseSuppression(ref) ?? lastRead.value;
+});

@@ -148,13 +148,9 @@ class AppMenuSegmentedRow extends StatelessWidget {
     required this.options,
     required this.selectedIndex,
     required this.onSelected,
-    this.note,
   });
 
   final String label;
-
-  /// Fixed text at the end of the label line, such as what a default currently means.
-  final String? note;
   final List<AppSegmentedOption> options;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -171,16 +167,9 @@ class AppMenuSegmentedRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.s4,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
-                ),
-              ),
-              if (note != null) AppMenuValue(note!),
-            ],
+          Text(
+            label,
+            style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
           AppSegmentedControl.fill(
             options: options,

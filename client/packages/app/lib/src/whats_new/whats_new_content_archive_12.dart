@@ -432,6 +432,11 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'Everybody can claim their own old messages with a code from an '
         'administrator. Direct messages are never copied.',
       ),
+      WhatsNewPoint(
+        'On Linux and Windows, the app should no longer freeze when your '
+        'microphone restarts during a call, like when you change noise '
+        'suppression.',
+      ),
     ],
   ),
 ];

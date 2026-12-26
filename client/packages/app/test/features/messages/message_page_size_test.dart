@@ -34,9 +34,8 @@ void main() {
       MessagePageSize.standard,
     );
     expect(MessagePageSize.standard.rows, 50);
-    expect(MessagePageSize.standard.label, contains('default'));
-    expect(MessagePageSize.small.label, isNot(contains('default')));
-    expect(MessagePageSize.large.label, isNot(contains('default')));
+    expect(MessagePageSize.standard.label, 'Standard (50)');
+    expect(defaultMessagePageSize, MessagePageSize.standard);
   });
 
   test('every option is at or under the server MAX_LIMIT of 100', () {

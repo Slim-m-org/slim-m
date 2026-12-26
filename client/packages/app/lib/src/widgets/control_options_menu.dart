@@ -181,7 +181,6 @@ List<Widget> controlOptionRows(
     return [
       AppMenuSegmentedRow(
         label: entry.label,
-        note: entry.note,
         options: entry.options,
         selectedIndex: entry.selectedIndex,
         onSelected: entry.onSelected,

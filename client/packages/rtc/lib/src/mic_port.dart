@@ -10,7 +10,9 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
+import 'held_capture.dart';
 import 'mic_recovery.dart' show senderLevelToDb;
+import 'replaced_captures.dart';
 
 /// Keeps one microphone published: a second one, left by a recovery that ran
 /// while a full restart was still republishing, is removed as soon as it lands.
@@ -80,9 +82,13 @@ Future<void> publishAudioTrackMuted(
 }
 
 class LiveKitMicPort implements MicPort {
-  LiveKitMicPort(this._room);
+  LiveKitMicPort(this._room, {ReplacedCaptures? replaced})
+      : _replaced = replaced ?? ReplacedCaptures();
 
   final lk.Room? Function() _room;
+
+  /// Where the captures a swap replaced wait for the call to end.
+  final ReplacedCaptures _replaced;
   final _lost = StreamController<void>.broadcast();
 
   @override
@@ -113,6 +119,11 @@ class LiveKitMicPort implements MicPort {
     _lastTrack = _publication?.track ?? track;
   }
 
+  /// Called ahead of whatever makes livekit let go of [track]'s capture.
+  void _hold(lk.LocalAudioTrack? track) {
+    if (track != null) holdCapture(track, _replaced);
+  }
+
   @override
   Future<void> stopUnpublished() async {
     final track = _lastTrack;
@@ -120,6 +131,7 @@ class LiveKitMicPort implements MicPort {
     _lastTrack = null;
     AppLog.at(LogLevel.warning, LogTag.voice,
         'Stopping a microphone left capturing with no publication');
+    _hold(track);
     await track.stop();
   }
 
@@ -131,6 +143,7 @@ class LiveKitMicPort implements MicPort {
         'A second microphone was published; removing it');
     try {
       for (final extra in extras) {
+        _hold(extra.track);
         await _room()
             ?.localParticipant
             ?.removePublishedTrack(extra.sid, notify: false);
@@ -146,6 +159,7 @@ class LiveKitMicPort implements MicPort {
     await stopUnpublished();
     for (final publication in _publications) {
       if (publication.track == _lastTrack) _lastTrack = null;
+      _hold(publication.track);
       await _room()
           ?.localParticipant
           ?.removePublishedTrack(publication.sid, notify: false);
@@ -172,6 +186,7 @@ class LiveKitMicPort implements MicPort {
   Future<void> release() async {
     for (final publication in _publications) {
       final track = publication.track;
+      _hold(track);
       await track?.stop();
       // livekit leaves a processor's output running after stop; a restart sets it up again.
       await track?.processor?.destroy();
@@ -198,6 +213,7 @@ class LiveKitMicPort implements MicPort {
   Future<void> reopenMuted(lk.AudioCaptureOptions options) async {
     final track = _publication?.track;
     if (track == null) return _publishMuted(options);
+    _hold(track);
     await track.restartTrack(options);
     await track.disable();
   }
@@ -217,6 +233,9 @@ class LiveKitMicPort implements MicPort {
     }
     // A fresh publish opens a new capture, so an orphaned one must not keep running beside it.
     if (enabled && !hasTrack) await stopUnpublished();
+    if (!enabled && (options?.stopAudioCaptureOnMute ?? true)) {
+      _publications.map((p) => p.track).forEach(_hold);
+    }
     await _room()?.localParticipant?.setMicrophoneEnabled(
           enabled,
           audioCaptureOptions: options,
@@ -245,7 +264,9 @@ class LiveKitMicPort implements MicPort {
 
   @override
   Future<void> restart(lk.AudioCaptureOptions options) async {
-    await _publication?.track?.restartTrack(options);
+    final track = _publication?.track;
+    _hold(track);
+    await track?.restartTrack(options);
   }
 
   @override

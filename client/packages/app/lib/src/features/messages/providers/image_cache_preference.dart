@@ -23,8 +23,8 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 const imageCacheLimitKey = 'slimm.performance.image_cache_mb';
 
-/// The default, matching Flutter's own so the setting is opt-in. Shown in the
-/// picker as the "(default)" choice.
+/// The default, matching Flutter's own so the setting is opt-in. The picker
+/// marks it.
 const int defaultImageCacheLimitMb = 100;
 
 /// The stored value for no cap at all.
@@ -69,7 +69,6 @@ int clampImageCacheLimitMb(int megabytes) {
 /// How a cap reads in the picker.
 String imageCacheLimitLabel(int megabytes) => switch (megabytes) {
   imageCacheNoLimitMb => 'No limit',
-  defaultImageCacheLimitMb => '$megabytes MB (default)',
   1000 => '1 GB',
   _ => '$megabytes MB',
 };
