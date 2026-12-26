@@ -24,7 +24,7 @@
   function remembered() {
     try {
       const name = localStorage.getItem(place);
-      return known.includes(name) ? name : "";
+      return known.find((other) => other === name) ?? "";
     } catch {
       return "";
     }
@@ -44,8 +44,7 @@
   }
 
   function show() {
-    const asked = location.hash.slice(1);
-    const chosen = known.includes(asked) ? asked : "";
+    const chosen = known.find((name) => location.hash === `#${name}`) ?? "";
     if (kept && chosen) remember(chosen);
     // In a guide an address like #calls leaves the choice as it is.
     const name = chosen || (kept ? root.dataset.show || remembered() || known[0] : own());
