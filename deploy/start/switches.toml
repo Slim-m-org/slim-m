@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 #
-# What the start pages at /start/ offer. After a change run scripts/build-start-pages.py.
+# What the start pages at /start/ offer, and whether the website speaks of Slack. After a change run scripts/build-start-pages.py.
 # How to switch one on for the live site: docs/START-PAGES.md.
 
 # "Hosted by us" and the plans.
@@ -8,6 +8,9 @@ hosting = false
 
 # "Our bot" for copying a Discord server. It writes into a Space we host, so it needs hosting too.
 our_bot = false
+
+# Slack as a place to move from: the answer, the guide at /move/slack/ and the lines that point to it.
+slack = false
 
 # Only read when hosting is on: the sign-up page, and the address that answers with the plans as JSON.
 signup = ""

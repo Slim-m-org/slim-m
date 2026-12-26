@@ -2,23 +2,25 @@
 # The start pages
 
 `/start/` on the website asks one question on a page, and the answers so far are the address.
-`/start/own-bot/server/` means: start my own, bring a Discord server, with my own bot, on my own hardware.
+`/start/own-bot/server/` means: start my own, moving from Discord, with my own bot, on my own hardware.
 So the back button, a sent link and a browser without scripts all keep the choices.
 
 ## What is where
 
 | File | What it is |
 | --- | --- |
-| `deploy/start/switches.toml` | The two switches, and the sign-up's addresses |
+| `deploy/start/switches.toml` | The switches, and the sign-up's addresses |
 | `scripts/lib/start_pages.py` | Which pages exist, and where each answer leads |
 | `scripts/lib/start_words.py` | The markup and the texts |
 | `deploy/start/plans.js`, `plans.css` | The plan step, copied into the site only while hosting is on |
+| `scripts/lib/start_slack.py`, `deploy/start/slack-guide.html` | The guide at `/move/slack/` and the lines on other pages that point to it |
+| `scripts/lib/compare_table.py` | The table on `/move/` of what comes over, with where each cell was read; it is written into `move/index.html` |
 | `deploy/site/start/` | The pages, written by `scripts/build-start-pages.py`, never by hand |
 | `deploy/site/home/start.js` | Reads a pasted invite; nothing that is typed leaves the browser |
 | `deploy/site/home/kept.js` | Shows only the parts of the host guide that fit the answers |
 
 After a change run `scripts/build-start-pages.py`.
-`scripts/lib/test_start_pages.py` fails when the pages are not what the switches say, and walks every link in all three states.
+`scripts/lib/test_start_pages.py` fails when the pages are not what the switches say, and walks every link in every state.
 
 ## What the host needs
 
@@ -26,14 +28,16 @@ The site's router has to send `/start` to the site container, next to `/host` an
 Do that before copying the pages, and use the same rule for both host names, since `/support` on the older one links to `/host/` and `/start/` too.
 The full rule is in [APP-STORE.md](APP-STORE.md#the-first-launch).
 Changed labels need `docker compose up -d` for the service, a restart does not pick them up.
-`nginx.conf` stays as it is while both switches are off.
+`nginx.conf` stays as it is while `hosting` is off.
 
 ## The switches
 
 - `hosting` adds "Hosted by us" and the plan step.
 - `our_bot` adds "Our bot". It writes into a Space we host, so it needs `hosting` too.
 
-Both are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
+- `slack` adds "Slack" to "Where are you moving from?", the guide at `/move/slack/`, and one line each on the homepage, `/move/` and `/host/`.
+
+All are off. A choice that is off is not hidden in a page, it is not in `deploy/site` at all.
 
 To switch one on:
 
@@ -43,9 +47,22 @@ To switch one on:
 
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
 
+`slack` stays off until the import is released and the guide has been read against it.
+It also fills the empty `<!--slack:name-->` places in `index.html`, `move/index.html` and `host/index.html`, so copy those too, and `move/slack/`.
+When switching it off, delete `move/slack/` on the host.
+
+The facts about Slack were read on these pages on 2026-12-25; read them again before switching it on:
+
+- [Export your workspace data](https://slack.com/help/articles/201658943-Export-your-workspace-data)
+- [Guide to Slack import and export tools](https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools)
+- [How to read Slack data exports](https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports)
+- [The free version of Slack](https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack)
+- [Change or cancel your paid plan](https://slack.com/help/articles/48764458651795-Change-or-cancel-your-paid-Slack-plan)
+- [Delete a workspace](https://slack.com/help/articles/204067366-Delete-a-workspace)
+
 ## What the sign-up gets and gives
 
-A person goes on by a plain link: `<signup>?from=discord|fresh&bot=ours|own&people=N&plan=<id>&every=month|year`.
+A person goes on by a plain link: `<signup>?from=discord|slack|fresh&bot=ours|own&people=N&plan=<id>&every=month|year`.
 All of these are hints.
 `bot` is only there with `from=discord`, and `people` only if a size was chosen.
 It is the number of people who are active in a normal week (10, 25, 50, 100, 150, or 151 for "More"), not the member count.

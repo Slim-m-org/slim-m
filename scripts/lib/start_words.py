@@ -11,6 +11,7 @@ ICONS = {
     "join": '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z'
             'M22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
     "own": '<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
+    "file": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4"/>',
     "copy": '<path d="M5 12h14M12 5l7 7-7 7"/>',
     "ours": '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     "cloud": '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
@@ -101,6 +102,9 @@ WHAT_IS_A_SPACE = """
 COPY_NOTE = """
 <p class="aside">Your Discord server stays as it is. <a href="/move/">What gets copied</a></p>"""
 
+COPY_NOTE_SLACK = """
+<p class="aside">Your Discord server or Slack workspace stays as it is. What gets copied: <a href="/move/">from Discord</a>, <a href="/move/slack/">from Slack</a>.</p>"""
+
 BOT_NOTE = """
 <p class="aside">Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
@@ -150,16 +154,23 @@ APP = f"""<ul class="systems-list" id="systems">
 <p>Having trouble? See the <a href="{NOTES}">install notes</a>.</p>
 </section>"""
 
-LOOK_FIRST = """
-<p class="aside">Want to see it first? Anyone can join the <a href="/app/">official Space</a>.</p>"""
-SERVER_LEAD = "To invite people, you need a computer that stays on and a domain name."
-SERVER_LEAD_DISCORD = "First you set up your Space. Then your own bot copies your Discord server into it."
-OWN_BOT_NEXT = """
-<p class="aside"><a href="/move/">How copying works</a></p>"""
+SERVER_LEAD = {
+    "fresh": "To invite people, you need a computer that stays on and a domain name.",
+    "discord": "First you set up your Space. Then your own bot copies your Discord server into it.",
+    "slack": "First you set up your Space. Then you upload your Slack export file into it.",
+}
+SERVER_ASIDE = {
+    "fresh": """
+<p class="aside">Want to see it first? Anyone can join the <a href="/app/">official Space</a>.</p>""",
+    "discord": """
+<p class="aside"><a href="/move/">How copying works</a></p>""",
+    "slack": """
+<p class="aside"><a href="/move/slack/">How moving from Slack works</a></p>""",
+}
 
 PLAN_QUESTION = "How many people are active in a normal week?"
 PLAN_LEAD = "Count the people who write or talk, not everyone who joined."
-PLAN_LEAD_DISCORD = "Count the people who write or talk. Usually far fewer than the member count."
+PLAN_LEAD_MOVING = "Count the people who write or talk. Usually far fewer than the member count."
 SIZES = (10, 25, 50, 100, 150)
 MORE = SIZES[-1] + 1
 

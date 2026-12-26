@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Move from Slack to slim-m</title>
+<meta name="description" content="Get your export file from Slack, bring it into your slim-m Space, and leave Slack without losing what you need.">
+<link rel="canonical" href="https://slim-m.space/move/slack/">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2226" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="slim-m">
+<meta property="og:url" content="https://slim-m.space/move/slack/">
+<meta property="og:title" content="Move from Slack to slim-m">
+<meta property="og:description" content="Get your export file from Slack, bring it into your slim-m Space, and leave Slack without losing what you need.">
+<meta property="og:image" content="https://slim-m.space/home/img/share-board.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{base}">
+<link rel="stylesheet" href="{home}">
+<link rel="stylesheet" href="{guide}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+{header}
+
+<main id="main">
+<div class="guide-top">
+<div class="wrap">
+<h1>Move from Slack to slim-m</h1>
+<p>You download an export file from your Slack workspace and upload it to your slim-m Space. Your Slack workspace stays as it is.</p>
+<p>Slack is a trademark of Slack Technologies, LLC. slim-m is not affiliated with it.</p>
+<div class="actions"><a class="btn main" href="/start/own/">Get started</a> <a class="btn" href="#export">See the steps</a></div>
+</div>
+</div>
+
+<div class="wrap guide">
+<nav class="contents" aria-labelledby="contents-title">
+<h2 id="contents-title">On this page</h2>
+<ul>
+<li><a href="#first">Before you start</a></li>
+<li><a href="#export">Get the export file</a></li>
+<li><a href="#inside">What is in it</a></li>
+<li><a href="#missing">What is missing</a></li>
+<li><a href="#bring">Bring it into slim-m</a></li>
+<li><a href="#leave">Leave Slack</a></li>
+</ul>
+</nav>
+
+<div class="article">
+<section id="first" aria-labelledby="first-title">
+<h2 id="first-title">Before you start</h2>
+<ul>
+<li>In Slack, you need to be a workspace owner or admin.</li>
+<li>In slim-m, you need your own Space. <a href="/start/own/">Start one</a> if you don't have it yet.</li>
+<li>Tell your members first. The messages are theirs too. Laws or company policies may require you to tell them about an export.</li>
+</ul>
+</section>
+
+<section id="export" aria-labelledby="export-title">
+<h2 id="export-title">Get the export file from Slack</h2>
+<p>These are the steps for the Free, Pro and Business+ plans, on a computer. The menus may change. The Slack help page is <a href="https://slack.com/help/articles/201658943-Export-your-workspace-data">Export your workspace data</a>, which also has the steps for Enterprise.</p>
+<ol class="steps">
+<li>
+<h3>Open the export page</h3>
+<p>Click "Admin" in the sidebar, choose "Workspace settings", then "Security". Click "Import &amp; export data" and open the "Export" tab.</p>
+</li>
+<li>
+<h3>Start the export</h3>
+<p>Under "Export date range", choose how far back to go. Take the longest range if you want everything. Then click "Start Export".</p>
+</li>
+<li>
+<h3>Wait for the email</h3>
+<p>Slack emails you when the file is ready. Open the email and click "Visit your workspace's export page".</p>
+</li>
+<li>
+<h3>Download the .zip file</h3>
+<p>Click "Ready for download". Keep the file as it is. Don't unpack it, change it or rename what is inside. If your computer unpacks downloads by itself, keep the original .zip.</p>
+</li>
+</ol>
+</section>
+
+<section id="inside" aria-labelledby="inside-title">
+<h2 id="inside-title">What is in the file</h2>
+<p>A standard export holds the messages of your public channels, the list of channels and members, and links to files. The files themselves are not in it.</p>
+<div class="table">
+<table>
+<thead><tr><th scope="col">Your Slack plan</th><th scope="col">What to expect</th></tr></thead>
+<tbody>
+<tr><th scope="row">Free</th><td>Public channels. Nothing more than one year old. Links only to files from the last 90 days.</td></tr>
+<tr><th scope="row">Pro</th><td>Public channels. If the workspace was on the Free plan before, what was deleted then as more than a year old is not there.</td></tr>
+<tr><th scope="row">Business+</th><td>Public channels. Owners can apply for an export that also has private channels and direct messages.</td></tr>
+<tr><th scope="row">Enterprise</th><td>Organization owners can ask for export tools that cover more. The steps are different.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The retention settings of your workspace also limit what is there. Edited and deleted messages appear only if those settings keep them.</p>
+<p>From the Slack help center: <a href="https://slack.com/help/articles/204897248-Guide-to-Slack-import-and-export-tools">export options by plan</a>, <a href="https://slack.com/help/articles/220556107-How-to-read-Slack-data-exports">what is in an export</a>.</p>
+</section>
+
+<section id="missing" aria-labelledby="missing-title">
+<h2 id="missing-title">What is missing</h2>
+<ul>
+<li>Private channels and direct messages. A standard export has public channels only.</li>
+<li>The files themselves. The export has links that lead back to your Slack workspace. A link stops working when the file, its channel or the workspace is deleted.</li>
+<li>Older messages and files on the Free plan. What is more than one year old is deleted.</li>
+<li>Anything written after you made the export.</li>
+</ul>
+<p>slim-m also does not copy direct messages, canvases, lists, workflows, apps or the pictures of custom emoji, even when your export has them. <a href="/move/#compare">See everything in one table</a>.</p>
+</section>
+
+<section id="bring" aria-labelledby="bring-title">
+<h2 id="bring-title">Bring it into slim-m</h2>
+<ol class="steps">
+<li>
+<h3>Upload the file</h3>
+<p>As the owner of your Space, upload the .zip file as you downloaded it. Do this soon after the export, and leave the Slack workspace in place until the files are copied.</p>
+</li>
+<li>
+<h3>Look at the preview</h3>
+<p>Check what would be copied before you start.</p>
+</li>
+<li>
+<h3>Start the copy</h3>
+<p>Your public channels come into your Space with their messages, threads, reactions, pins and the names and pictures of people. Files are fetched through the links while they work. If your export has private channels, they stay private to their members.</p>
+</li>
+<li>
+<h3>Invite your members</h3>
+<p>Send them an <a href="/host/#invite">invite</a>, and they create a new account. To claim their old messages, they enter a code from an admin in the app, under "Connections", "Claim an old account". Each code works once and lasts three days.</p>
+</li>
+</ol>
+</section>
+
+<section id="leave" aria-labelledby="leave-title">
+<h2 id="leave-title">Leave Slack</h2>
+<ol class="steps">
+<li>
+<h3>Tell people</h3>
+<p>Name the day you stop writing in Slack, and send the invite. Export after that day, so nothing new is left behind.</p>
+</li>
+<li>
+<h3>Take a last look</h3>
+<p>Compare your channels in Slack and in slim-m. Open some old messages and files. Save the files you need that are not in your Space. Also save what you need from direct messages and private channels that were not copied, as far as your rules allow.</p>
+</li>
+<li>
+<h3>Keep the export file safe</h3>
+<p>It holds your messages, and anyone who has it may be able to open your files through its links. Store it like any private document, don't pass it on, and delete it when you no longer need it.</p>
+</li>
+<li>
+<h3>Cancel your plan when you have checked everything</h3>
+<p>On a paid plan, click "Admin", then "Manage billing". On the "Overview" tab, choose "Change plan details", then "Downgrade to Free", and follow the steps. The Slack help page is <a href="https://slack.com/help/articles/48764458651795-Change-or-cancel-your-paid-Slack-plan">Change or cancel your paid Slack plan</a>.</p>
+<p>The workspace stays, on the Free plan. You then see the last 90 days only, and what is more than one year old is <a href="https://slack.com/help/articles/27204752526611-Feature-limitations-on-the-free-version-of-Slack">deleted</a>. That cannot be undone.</p>
+</li>
+<li>
+<h3>Delete the workspace, only if you want to</h3>
+<p>You don't have to. Only the workspace's primary owner can <a href="https://slack.com/help/articles/204067366-Delete-a-workspace">delete it</a>. It is permanent: messages and files cannot be retrieved, and the file links in your export stop working.</p>
+</li>
+</ol>
+</section>
+</div>
+</div>
+</main>
+
+{footer}
+</body>
+</html>
