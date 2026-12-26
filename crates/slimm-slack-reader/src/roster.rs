@@ -82,6 +82,8 @@ pub struct Channel {
     pub named: Named,
     pub is_private: bool,
     pub is_archived: bool,
+    /// Whether the folder of its name is its own. Another channel may be called the same.
+    pub has_folder: bool,
     is_general: bool,
     about: String,
     /// Those of a private one; everybody reads the others.
@@ -122,6 +124,7 @@ impl Channel {
             },
             is_private,
             is_archived: value["is_archived"] == true,
+            has_folder: true,
             is_general: value["is_general"] == true,
             about: cut(about.unwrap_or_default(), LONGEST_TOPIC),
             members: members.iter().filter_map(id_of).collect(),

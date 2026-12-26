@@ -2,7 +2,7 @@
 //! Slack's text in the Markdown a Space reads. People and channels become the tokens the copy
 //! looks up; whatever else could mean something in Markdown is written so that it does not.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use slimm_discord::ids::Snowflake;
 
@@ -19,6 +19,8 @@ pub struct Named {
 pub struct Names {
     pub people: HashMap<String, Named>,
     pub channels: HashMap<String, Named>,
+    /// Channels whose names stay out of topics and titles, which people who are not in them read.
+    pub private: HashSet<String>,
 }
 
 /// The three characters Slack writes in another way.
@@ -109,7 +111,7 @@ pub fn channel(names: &Names, id: &str, label: Option<&str>) -> String {
     match (names.channels.get(id), label.filter(|l| !l.is_empty())) {
         (Some(known), _) => format!("<#{}>", known.number),
         (None, Some(label)) => format!("#{label}"),
-        (None, None) => "#private-channel".to_owned(),
+        (None, None) => PRIVATE.to_owned(),
     }
 }
 
@@ -219,6 +221,9 @@ fn lines(out: &mut String, text: &str, names: &Names) {
     }
 }
 
+/// What Slack shows to somebody who is not in a channel.
+const PRIVATE: &str = "#private-channel";
+const SOMEBODY: &str = "@somebody";
 const LONGEST_TITLE: usize = 60;
 /// Nobody nests this deep, and a text made to does not get to use up the stack.
 const DEEPEST: usize = 4;
@@ -355,22 +360,30 @@ pub fn topic(text: &str, names: &Names) -> String {
     let who = |id: &str, label: Option<&str>| {
         person(names, id, label).trim_start_matches('\\').to_owned()
     };
-    unformatted(text, who, |id, label| channel(names, id, label))
+    unformatted(text, who, |id, label| match names.private.contains(id) {
+        true => PRIVATE.to_owned(),
+        false => channel(names, id, label),
+    })
 }
 
-/// What a thread is called: the first words of the message it hangs off.
+/// What a thread is called: the first words of the message it hangs off. Nobody is named in it,
+/// because a name there would outlast the person when they are removed or names are hidden.
 pub fn title(text: &str, names: &Names) -> String {
-    let called = |of: &HashMap<String, Named>, id: &str, label: Option<&str>| {
-        let known = of.get(id).map(|known| known.name.as_str());
-        known.or(label).unwrap_or("somebody").to_owned()
+    let place = |id: &str, label: Option<&str>| {
+        let known = names
+            .channels
+            .get(id)
+            .filter(|_| !names.private.contains(id));
+        let label = label.filter(|_| !names.private.contains(id));
+        let name = known.map(|known| known.name.as_str()).or(label);
+        name.map_or_else(|| PRIVATE.to_owned(), |name| format!("#{name}"))
     };
-    let who = |id: &str, label: Option<&str>| format!("@{}", called(&names.people, id, label));
-    let place = |id: &str, label: Option<&str>| match names.channels.get(id) {
-        None if label.is_none() => "#private-channel".to_owned(),
-        _ => format!("#{}", called(&names.channels, id, label)),
-    };
+    let who = |_: &str, _: Option<&str>| SOMEBODY.to_owned();
     let words = unformatted(text, who, place).replace(['*', '`'], "");
-    let words: Vec<&str> = words.split_whitespace().take(LONGEST_TITLE).collect();
+    let words = words
+        .split_whitespace()
+        .skip_while(|word| *word == SOMEBODY);
+    let words: Vec<&str> = words.take(LONGEST_TITLE).collect();
     let words = words.join(" ");
     match words.chars().count() > LONGEST_TITLE {
         true => words
@@ -419,7 +432,12 @@ mod tests {
     fn names() -> Names {
         Names {
             people: [("U1".to_owned(), named(11, "Ann"))].into(),
-            channels: [("C1".to_owned(), named(22, "general"))].into(),
+            channels: [
+                ("C1".to_owned(), named(22, "general")),
+                ("G1".to_owned(), named(33, "layoffs")),
+            ]
+            .into(),
+            private: ["G1".to_owned()].into(),
         }
     }
 
@@ -437,8 +455,15 @@ mod tests {
         assert_eq!(super::topic(text, &names()), topic);
         assert_eq!(
             title(text, &names()),
-            "ask @Ann or @somebody in #general, see the page & :tada:"
+            "ask @somebody or @somebody in #general, see the page & :t..."
         );
+        assert_eq!(title("<@U1> <@U9> which boat?", &names()), "which boat?");
+        for shown in [
+            super::topic("<#G1|layoffs>", &names()),
+            title("<#G1|layoffs>", &names()),
+        ] {
+            assert_eq!(shown, "#private-channel");
+        }
         assert_eq!(title(&"word ".repeat(50), &names()).chars().count(), 60);
     }
 

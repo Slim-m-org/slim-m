@@ -7,7 +7,7 @@ use slimm_discord::inbound::{list, text};
 use slimm_discord::time::iso;
 
 use crate::numbers::{in_channel_too, message as number, ms_of, timeless};
-use crate::words::{Names, decoded, from_mrkdwn, link, plain, title, without_key};
+use crate::words::{Names, cut, decoded, from_mrkdwn, link, person, plain, title, without_key};
 use crate::{blocks, emoji};
 
 /// Slack's own lines about a channel. They are not said by anybody, so they are only counted.
@@ -49,6 +49,9 @@ const SYSTEM: [&str; 36] = [
     "joiner_notification",
     "joiner_notification_for_inviter",
 ];
+
+/// Slack cuts what is longer.
+const LONGEST_TEXT: usize = 40_000;
 
 /// Why something in the file is no message here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -152,6 +155,7 @@ pub fn read(value: &Value, channel: &str, names: &Names) -> Result<(Vec<Said>, B
 
 fn body(value: &Value, subtype: &str, names: &Names, beside: &mut Beside) -> Map<String, Value> {
     let mut content = content(value, subtype, names);
+    content = cut(content, LONGEST_TEXT);
     let mut attachments = Vec::new();
     let old_file = [value["file"].clone()];
     let files = match list(&value["files"]) {
@@ -359,6 +363,20 @@ fn read_card(card: &Value, names: &Names) -> Option<Value> {
                 "value": from_mrkdwn(&value, names), "inline": field["short"] == true })
         })
         .collect();
+    // Somebody's words that were shared. Who said them is a mention, which goes when they are removed.
+    let sharer = card["author_id"].as_str().filter(|_| is_quote);
+    let sharer = sharer.filter(|id| names.people.contains_key(*id));
+    let words = match sharer {
+        Some(id) => Some(
+            [Some(person(names, id, None)), words]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        None => words,
+    };
+    let words = words.map(|words| cut(words, LONGEST_TEXT));
     let title = shown("title");
     let image = web("image_url");
     if title.is_none() && words.is_none() && fields.is_empty() && image.is_none() {
@@ -388,7 +406,9 @@ fn read_card(card: &Value, names: &Names) -> Option<Value> {
         ),
         (
             "author",
-            shown("author_name").map(|name| json!({ "name": name, "url": web("author_link") })),
+            shown("author_name")
+                .filter(|_| sharer.is_none())
+                .map(|name| json!({ "name": name, "url": web("author_link") })),
         ),
         (
             "footer",

@@ -198,6 +198,7 @@ mod tests {
         Names {
             people: [("U1".to_owned(), named(11))].into(),
             channels: [("C1".to_owned(), named(22))].into(),
+            ..Names::default()
         }
     }
 

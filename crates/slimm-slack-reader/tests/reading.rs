@@ -3,7 +3,7 @@
 
 mod support;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
 use slimm_discord_reader::{Cursor, Source};
 use slimm_fake_slack::{Spec, small};
@@ -155,4 +155,43 @@ async fn a_folder_around_everything_changes_nothing() {
     files.push(("__MACOSX/My export/users.json".to_owned(), Value::Null));
     let (summary, _) = Place::new().open("a.zip", &small::packed(&files)).await;
     assert_eq!((summary.messages, summary.workspace.as_str()), (12, ""));
+}
+
+/// Two workspaces of one organization can each have a channel of the same name.
+#[tokio::test]
+async fn what_was_said_in_a_private_channel_comes_out_in_no_other() {
+    let day = |text: &str| json!([{ "user": "U1", "text": text, "ts": "1500000000.0001" }]);
+    let files = [
+        ("users.json", json!([{ "id": "U1", "name": "ann" }])),
+        (
+            "channels.json",
+            json!([{ "id": "C1", "name": "crew" }, { "id": "G2", "name": "both" },
+                   { "id": "D1", "name": "dm", "is_im": true },
+                   { "id": "G3", "name": "mpdm-ann--ben-1", "is_mpim": true }]),
+        ),
+        (
+            "groups.json",
+            json!([{ "id": "G1", "name": "crew", "members": ["U1"] },
+                   { "id": "G2", "name": "both", "members": ["U1"] }]),
+        ),
+        ("crew/2017-07-14.json", day("secret")),
+        ("both/2017-07-14.json", day("secret")),
+        ("dm/2017-07-14.json", day("direct")),
+        ("mpdm-ann--ben-1/2017-07-14.json", day("direct")),
+    ];
+    let files = files.map(|(name, value)| (name.to_owned(), value));
+    let place = Place::new();
+    let (summary, source) = place.open("a.zip", &small::packed(&files)).await;
+    assert_eq!(
+        (summary.channels, summary.private_channels, summary.messages),
+        (3, 2, 2)
+    );
+    for channel in source.channels().await.unwrap() {
+        let is_private = !channel["permission_overwrites"]
+            .as_array()
+            .unwrap()
+            .is_empty();
+        let said = source.page(number(&channel["id"]), Cursor::Newest, 0).await;
+        assert_eq!(!said.unwrap().is_empty(), is_private, "{channel}");
+    }
 }

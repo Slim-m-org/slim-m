@@ -113,10 +113,11 @@ async fn fill(reading: &Reading, file: &Arc<File>, pool: &SqlitePool) -> Result<
         };
         channels.extend(channels_in(file, entry, is_private).await?);
     }
-    let mut seen = HashSet::new();
-    channels.retain(|channel| seen.insert(channel.id.clone()));
+    settle(&mut channels);
     let known = channels.iter().map(|c| (c.id.clone(), c.named.clone()));
     names.channels = known.collect();
+    let private = channels.iter().filter(|channel| channel.is_private);
+    names.private = private.map(|channel| channel.id.clone()).collect();
     let oldest = channels.iter().map(|c| c.id.as_str()).min();
     let workspace = timeless(
         "workspace",
@@ -265,6 +266,18 @@ async fn channels_in(
     .await
 }
 
+/// One channel of each id, and one that reads the folder of each name. A private one goes first
+/// both times, or what was said in it could come out in a public one.
+fn settle(channels: &mut Vec<Channel>) {
+    channels.sort_by_key(|channel| !channel.is_private);
+    let mut seen = HashSet::new();
+    channels.retain(|channel| seen.insert(channel.id.clone()));
+    let mut named = HashSet::new();
+    for channel in channels {
+        channel.has_folder = named.insert(channel.named.name.clone());
+    }
+}
+
 async fn count(file: &Arc<File>, entry: Option<&Entry>) -> Result<u64, Broken> {
     let Some(entry) = entry else { return Ok(0) };
     let (file, entry) = (file.clone(), entry.clone());
@@ -403,7 +416,8 @@ async fn history(
 ) -> Result<(), Broken> {
     let mut writer = Writer::new(pool, &channel.id, channel.named.number);
     // The folder has the channel's name, and its id where the name cannot be one.
-    let mut folders = vec![channel.named.name.as_str(), channel.id.as_str()];
+    let own = channel.has_folder.then_some(channel.named.name.as_str());
+    let mut folders: Vec<&str> = own.into_iter().chain([channel.id.as_str()]).collect();
     folders.dedup();
     for folder in folders {
         let folder = match prefix {

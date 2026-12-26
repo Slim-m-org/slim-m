@@ -12,7 +12,7 @@ fn names() -> Names {
             },
         )]
         .into(),
-        channels: Default::default(),
+        ..Names::default()
     }
 }
 
@@ -138,4 +138,22 @@ fn the_key_to_the_files_stands_in_no_message() {
     let address = "https://files.slack.com/a.png".to_owned();
     let whole = whole.to_owned();
     assert_eq!(beside.links, [Link { address, whole }]);
+}
+
+#[test]
+fn whose_words_were_shared_is_a_mention() {
+    let said = one(
+        json!({ "user": "U1", "ts": "1500000000.0001", "text": "see",
+        "attachments": [{ "is_share": true, "is_msg_unfurl": true, "from_url": "https://a.slack.com/x",
+            "author_id": "U1", "author_name": "Ann", "text": "we sail at *six*" }] }),
+    );
+    let card = &said.body["embeds"][0];
+    assert_eq!(card["description"], "<@11>\nwe sail at **six**");
+    assert!(!card.to_string().contains("Ann"), "{card}");
+}
+
+#[test]
+fn a_text_longer_than_any_at_slack_is_cut() {
+    let said = one(json!({ "user": "U1", "ts": "1500000000.0001", "text": "a".repeat(50_000) }));
+    assert_eq!(said.body["content"].as_str().map(str::len), Some(40_000));
 }

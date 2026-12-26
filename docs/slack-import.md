@@ -70,6 +70,8 @@ While names are switched off, the placeholders show as "Slack member" without a 
 - `crates/slimm-slack-reader` reads the .zip once, front to back, into an index: an SQLite file of its own next to it. Then the .zip is deleted. Files are never unpacked under the names the .zip gives them, so a name with `../` in it is only a name.
 - The index implements `Source`, which the copy from Discord reads from as well. Pause, resume, report, claiming, removal and progress are the same code; `Origin` keeps the two apart in words and `is_live` in behaviour, as nothing new can arrive from a file.
 - The key in a link stays in the index. The database, its backups and the messages hold addresses without it. A newer export brings a file that could not be fetched, if its link works again.
+- A thread is named after the first words of its message, without the people in them. Private channels have no name there or in topics.
+- When two channels have the same name, the folder of that name is read for the private one only.
 - The index goes when the copy is over, stopped or cancelled. A copy nobody starts is thrown away after 7 days.
 
 ### Numbers
