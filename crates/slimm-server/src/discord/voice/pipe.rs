@@ -9,7 +9,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use axum::extract::{Request, State, WebSocketUpgrade};
-use axum::http::header::UPGRADE;
+use axum::http::header::{SEC_WEBSOCKET_KEY, UPGRADE};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -63,18 +63,14 @@ pub(crate) fn router(discord: &Discord) -> Router {
 }
 
 /// A program that was given `host:port` opens its voice connection at `/`, where the front page
-/// is. Only a WebSocket upgrade that names a voice version is one; it goes on as
-/// `/gateway/voice`.
+/// is. Nothing else there is a WebSocket, so every handshake goes on as `/gateway/voice`: some
+/// libraries, discordgo among them, name no version by which to tell it.
 pub(crate) fn from_root(request: &mut Request) {
-    let uri = request.uri();
-    let upgrade = request.headers().get(UPGRADE);
+    let (uri, headers) = (request.uri(), request.headers());
+    let upgrade = headers.get(UPGRADE);
     let is_websocket = upgrade.is_some_and(|to| to.as_bytes().eq_ignore_ascii_case(b"websocket"));
-    let Some(query) = uri.query() else { return };
-    if uri.path() != "/" || !is_websocket || !query.split('&').any(|part| part.starts_with("v=")) {
-        return;
-    }
-    if let Ok(voice) = Uri::try_from(format!("/gateway/voice?{query}")) {
-        *request.uri_mut() = voice;
+    if uri.path() == "/" && is_websocket && headers.contains_key(SEC_WEBSOCKET_KEY) {
+        *request.uri_mut() = Uri::from_static("/gateway/voice");
     }
 }
 

@@ -79,7 +79,7 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 ```
 
 - A bot is handed the voice address as `host:port`, as Discord hands it out, and opens its voice connection at `/` on the address it already uses.
-  The server takes a WebSocket upgrade there that carries `v=` for a voice connection, and answers everything else at `/` as before.
+  The server takes every WebSocket handshake there for a voice connection, with or without a version in the address, and answers everything else at `/` as before.
   `/gateway/voice` still works for programs that use it.
   [operations.md](operations.md) says what a proxy needs.
 - It sends Hello itself, reads Identify or Resume and checks the voice token, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
