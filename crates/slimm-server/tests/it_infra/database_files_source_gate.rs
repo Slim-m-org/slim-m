@@ -77,7 +77,7 @@ const KNOWN: [(&str, usize, &str); 48] = [
     ("src/moving/intake.rs", 5, BEFORE_OPENING),
     ("src/moving/out.rs", 1, NO_DATABASE),
     ("src/moving/pack.rs", 2, COPY),
-    ("src/net_guard/lan.rs", 3, NO_DATABASE),
+    ("src/net_guard/lan/linux.rs", 2, NO_DATABASE),
     ("src/process_metrics.rs", 1, NO_DATABASE),
     ("src/sleep/listening.rs", 1, NO_DATABASE),
     ("src/sleep/memory.rs", 1, NO_DATABASE),

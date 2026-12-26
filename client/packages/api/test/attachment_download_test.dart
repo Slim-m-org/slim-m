@@ -45,6 +45,50 @@ void main() {
     expect(chunks.expand((c) => c), [1, 2, 3]);
   });
 
+  test(
+      'a range is asked for uncompressed, survives a token refresh, and its '
+      'answer is passed on', () async {
+    final asked = <(String?, String?, String?)>[];
+    final api = _api(
+      MockClient.streaming((request, _) async {
+        if (request.url.path != '/attachments/abc') {
+          return http.StreamedResponse(
+            Stream.value(
+              '{"user_id":"user-1","access_token":"access-2",'
+                      '"refresh_token":"refresh-2","access_expires_at":0}'
+                  .codeUnits,
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        final auth = request.headers['authorization'];
+        asked.add((
+          auth,
+          request.headers['range'],
+          request.headers['accept-encoding'],
+        ));
+        if (auth == 'Bearer access-1') {
+          return http.StreamedResponse(const Stream.empty(), 401);
+        }
+        return http.StreamedResponse(
+          Stream.value([3]),
+          206,
+          contentLength: 1,
+          headers: {'content-range': 'bytes 2-2/3', 'accept-ranges': 'bytes'},
+        );
+      }),
+    );
+    final download = await api.openAttachmentDownload('abc', range: 'bytes=2-');
+    expect(asked, [
+      ('Bearer access-1', 'bytes=2-', 'identity'),
+      ('Bearer access-2', 'bytes=2-', 'identity'),
+    ]);
+    expect(download.statusCode, 206);
+    expect(download.contentRange, 'bytes 2-2/3');
+    expect(download.acceptRanges, 'bytes');
+  });
+
   test('cancelling the body subscription reaches the source stream', () async {
     var cancelled = false;
     final source = StreamController<List<int>>(

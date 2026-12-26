@@ -27,11 +27,17 @@ pub struct RecordingRoomService {
     rooms: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     listing_delay: Arc<Mutex<Duration>>,
     update_delay: Arc<Mutex<Duration>>,
+    failing_listings: Arc<AtomicBool>,
     failing_removals: Arc<AtomicBool>,
     failing_updates: Arc<AtomicBool>,
 }
 
 impl RecordingRoomService {
+    /// Makes every `ListParticipants` answer a server error until turned off.
+    pub fn fail_listings(&self, failing: bool) {
+        self.failing_listings.store(failing, Ordering::SeqCst);
+    }
+
     /// Makes every `RemoveParticipant` answer a server error until turned off.
     pub fn fail_removals(&self, failing: bool) {
         self.failing_removals.store(failing, Ordering::SeqCst);
@@ -135,13 +141,16 @@ fn participants(users: &[UserId]) -> Vec<Value> {
 async fn list_participants(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
-) -> Json<Value> {
+) -> Result<Json<Value>, StatusCode> {
     let delay = *recorder.listing_delay.lock().unwrap();
     tokio::time::sleep(delay).await;
+    if recorder.failing_listings.load(Ordering::SeqCst) {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
     let room = body["room"].as_str().unwrap_or_default();
     let seated = recorder.rooms.lock().unwrap().get(room).cloned();
     let present = seated.unwrap_or_else(|| recorder.roster.lock().unwrap().clone());
-    Json(json!({ "participants": present }))
+    Ok(Json(json!({ "participants": present })))
 }
 
 async fn remove_participant(

@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -208,4 +209,54 @@ void main() {
       expect(find.byIcon(AppIcons.screenShare), findsOneWidget);
     },
   );
+
+  testWidgets('at 200 percent a name is not cut by its row', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(
+      _harness(
+        VoiceState(
+          channelId: 'ch-1',
+          state: VoiceSessionState.connected,
+          participants: [
+            _participant('u-me', 'Me'),
+            _participant('u-priya', 'Priya'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    for (final name in ['Me', 'Priya']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+      expect(
+        paragraph.size.height,
+        greaterThanOrEqualTo(paragraph.getMaxIntrinsicHeight(double.infinity)),
+        reason: name,
+      );
+    }
+    expect(
+      tester.getRect(find.text('Me')).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('Priya')).top),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('at 100 percent a row is still 24 tall', (tester) async {
+    await tester.pumpWidget(
+      _harness(
+        VoiceState(
+          channelId: 'ch-1',
+          state: VoiceSessionState.connected,
+          participants: [
+            _participant('u-me', 'Me', muted: true, screenSharing: true),
+            _participant('u-priya', 'Priya'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    final me = tester.getRect(find.text('Me'));
+    final priya = tester.getRect(find.text('Priya'));
+    expect(priya.top - me.top, 24);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

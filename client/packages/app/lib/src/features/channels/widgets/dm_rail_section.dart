@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The rail's direct messages: the unread and newest few, and one row to the
-/// rest. See `providers/dm_list.dart` for which.
+/// The rail's direct messages: the unread and newest few, under a heading that
+/// opens all of them. See `providers/dm_list.dart` for which.
 library;
 
 import 'dart:math' as math;
@@ -59,7 +59,10 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
 
   /// What was drawn last, which is what a resting pointer keeps.
   List<String> _shown = const [];
-  bool _more = false;
+
+  /// The rows as built, reused while nothing in them changed: with "All" a
+  /// message in one conversation would otherwise rebuild every other row.
+  final _built = <String, (Channel, bool, bool, Widget)>{};
 
   /// Its row stays listed while it holds the keyboard.
   String? _focused;
@@ -106,9 +109,12 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     ref.watch(presenceSeedProvider(null));
     final activity = ref.watch(dmActivityProvider);
     final dms = railDirectMessages(widget.channels);
+    final rows = ref.watch(railDmRowsControllerProvider);
     // Before the order is known a long list would show the wrong few, so it waits.
     final unordered =
-        activity.isLoading && !activity.hasValue && dms.length > railDmRows;
+        activity.isLoading &&
+        !activity.hasValue &&
+        dms.length > (rows == railDmRowsAll ? railDmRows : rows);
     final sorted = unordered
         ? const <Channel>[]
         : sortDmsByActivity(dms, activity.valueOrNull ?? const {});
@@ -134,6 +140,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
       [for (final c in sorted) c.id],
       unread: unread,
       pinned: pinned,
+      rows: rows,
     );
 
     final held = (_hold?.value ?? false) && _shown.isNotEmpty;
@@ -150,25 +157,23 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
             for (final c in sorted)
               if (chosen.contains(c.id)) c.id,
           ];
-    final more = held ? _more : ids.length < sorted.length;
-    final extent = AppListRow.heightFor(context);
-    _keepScrollPlace(
-      _shown.length + (_more ? 1 : 0),
-      ids.length + (more ? 1 : 0),
-      extent,
-    );
+    _keepScrollPlace(_shown.length, ids.length, AppListRow.heightFor(context));
     _shown = ids;
-    _more = more;
 
     final shown = ids.toSet();
-    final others = sorted.length - ids.length;
-    final otherUnread = unread.where((id) => !shown.contains(id)).length;
+    _built.removeWhere((id, _) => !shown.contains(id));
+    final hiddenUnread = unread.where((id) => !shown.contains(id)).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionLabel(
           'Direct messages',
+          open: (
+            onOpen: () => context.push(Routes.directMessages),
+            more: ids.length < sorted.length,
+            unread: hiddenUnread,
+          ),
           trailingBuilder: (revealed, onFocusChange) => SectionAddGlyph(
             revealed: revealed,
             onFocusChange: onFocusChange,
@@ -183,13 +188,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (i, id) in ids.indexed)
-                _ordered(i, ValueKey(id), _row(byId[id]!)),
-              if (more)
-                _ordered(
-                  ids.length,
-                  const ValueKey('all-messages-row'),
-                  _AllMessagesRow(others: others, unread: otherUnread),
-                ),
+                _ordered(i, ValueKey(id), _rowAt(i, byId[id]!)),
             ],
           ),
         ),
@@ -205,8 +204,27 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     child: child,
   );
 
-  Widget _row(Channel channel) {
+  Widget _rowAt(int index, Channel channel) {
     final selected = channel.id == widget.selectedId;
+    final asksForCall = index < railDmUnreadCap;
+    if (_built[channel.id] case (
+      final was,
+      final wasSelected,
+      final asked,
+      final row,
+    ) when was == channel && wasSelected == selected && asked == asksForCall) {
+      return row;
+    }
+    final row = _row(channel, selected: selected, asksForCall: asksForCall);
+    _built[channel.id] = (channel, selected, asksForCall, row);
+    return row;
+  }
+
+  Widget _row(
+    Channel channel, {
+    required bool selected,
+    required bool asksForCall,
+  }) {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -223,6 +241,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
         child: DmRow(
           channel: channel,
           selected: selected,
+          asksForCall: asksForCall,
           onMenuVisible: (visible) {
             if (visible) {
               _menuOpen = channel.id;
@@ -232,54 +251,6 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
           },
         ),
       ),
-    );
-  }
-}
-
-/// The width of the label and the longest count; large text in a narrow rail
-/// drops the count rather than cut "All messages" to two letters.
-const double _countedText = 146;
-
-/// The way to every conversation the rail leaves out.
-class _AllMessagesRow extends StatelessWidget {
-  const _AllMessagesRow({required this.others, required this.unread});
-
-  final int others;
-
-  /// Unread ones among [others], past the rail's cap.
-  final int unread;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final count = unread > 0 ? '$unread unread' : '$others more';
-    AppListRow row({required bool counted}) => AppListRow(
-      label: 'All messages',
-      unread: unread > 0,
-      stateDescription: unread > 0
-          ? '$others more, $unread unread'
-          : '$others more',
-      leading: SizedBox(
-        width: AppAvatarSize.s28,
-        child: Icon(
-          AppIcons.chat,
-          size: AppSizes.icon16,
-          color: tokens.textSecondary,
-        ),
-      ),
-      trailing: !counted
-          ? null
-          : ExcludeSemantics(
-              child: Text(
-                count,
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
-            ),
-      onTap: () => context.push(Routes.directMessages),
-    );
-    final needed = 60 + MediaQuery.textScalerOf(context).scale(_countedText);
-    return LayoutBuilder(
-      builder: (context, box) => row(counted: box.maxWidth >= needed),
     );
   }
 }

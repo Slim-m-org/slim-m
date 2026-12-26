@@ -78,9 +78,12 @@ class NotASlimServerException extends ApiException {
 }
 
 /// Credentials are missing, expired, or revoked. The session should refresh
-/// once and, if that also fails, sign the user out.
+/// once; only a refusal that says the sign-in is over then signs the user out.
 class UnauthorizedException extends ApiException {
-  const UnauthorizedException(super.message);
+  const UnauthorizedException(super.message, {this.code});
+
+  /// The server's stable reason, such as `session_signed_out`, when it names one.
+  final String? code;
 }
 
 /// The caller is authenticated but not allowed. Also returned for a channel

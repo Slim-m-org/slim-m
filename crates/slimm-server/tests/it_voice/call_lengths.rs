@@ -17,7 +17,7 @@ use support::app::{
 };
 use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 
-async fn beat(app: &Router, method: &str, channel_id: &str, token: &str) {
+pub(super) async fn beat(app: &Router, method: &str, channel_id: &str, token: &str) {
     let response = app
         .clone()
         .oneshot(request(
@@ -103,7 +103,7 @@ async fn a_later_end_never_shrinks_a_stored_length() {
     assert_eq!(after[0]["call"]["duration_ms"], stored + 5_000);
 }
 
-async fn sfu_reports(app: &Router, event: &str, channel_id: &str, who: &str) {
+pub(super) async fn sfu_reports(app: &Router, event: &str, channel_id: &str, who: &str) {
     let body = serde_json::json!({
         "event": event,
         "room": { "name": format!("channel-{channel_id}") },

@@ -14,9 +14,11 @@ List<String> _select(
   int n, {
   Iterable<int> unread = const [],
   Iterable<int> pinned = const [],
+  int rows = railDmRows,
 }) {
   final chosen = selectRailDms(
     _ids(n),
+    rows: rows,
     unread: {for (final i in unread) 'd$i'},
     pinned: {for (final i in pinned) 'd$i'},
   );
@@ -41,25 +43,44 @@ Channel _dm(String id, int createdAt) => Channel(
 );
 
 void main() {
-  test('eight or fewer are all listed', () {
-    expect(_select(8), _ids(8));
+  test('five or fewer are all listed', () {
+    expect(_select(5), _ids(5));
   });
 
-  test('past eight the newest eight stand in', () {
-    expect(_select(30), _ids(8));
+  test('past five the newest five stand in', () {
+    expect(_select(30), _ids(5));
   });
 
-  test('an old unread one takes a place from the read ones', () {
-    expect(_select(30, unread: [25]), [..._ids(7), 'd25']);
+  test('a chosen number is what stands in', () {
+    expect(_select(30, rows: 10), _ids(10));
+    expect(_select(30, rows: 1), _ids(1));
+  });
+
+  test('All lists every one', () {
+    expect(_select(120, rows: railDmRowsAll), _ids(120));
+  });
+
+  test('an old unread one comes on top of the newest five', () {
+    expect(_select(30, unread: [25]), [..._ids(5), 'd25']);
+    expect(_select(30, unread: [25], rows: 1), ['d0', 'd25']);
   });
 
   test('unread ones stop at twelve rows', () {
     final rows = _select(100, unread: [for (var i = 20; i < 60; i++) i]);
-    expect(rows, [for (var i = 20; i < 32; i++) 'd$i']);
+    expect(rows, [..._ids(5), for (var i = 20; i < 27; i++) 'd$i']);
+  });
+
+  test('a number past twelve is the cap on unread ones too', () {
+    final rows = _select(
+      100,
+      unread: [for (var i = 30; i < 90; i++) i],
+      rows: 20,
+    );
+    expect(rows, _ids(20));
   });
 
   test('a pinned one is there whatever its age, on top of the cap', () {
-    expect(_select(30, pinned: [29]), [..._ids(7), 'd29']);
+    expect(_select(30, pinned: [29]), [..._ids(5), 'd29']);
     final full = _select(
       100,
       unread: [for (var i = 0; i < 50; i++) i],
@@ -76,10 +97,10 @@ void main() {
     expect([for (final c in sorted) c.id], ['busy', 'quiet', 'old']);
   });
 
-  test('the command palette offers All messages', () {
+  test('the command palette offers the direct messages screen', () {
     expect(
-      [for (final item in buildActionItems('all mess', 0)) item.label],
-      ['All messages'],
+      [for (final item in buildActionItems('direct mess', 0)) item.label],
+      ['Open direct messages'],
     );
   });
 

@@ -59,6 +59,6 @@ async fn local_approval_does_not_reach_loopback_or_the_metadata_address() {
         w.store.set_module_network(id, &[host], true).await.unwrap();
         let answer = w.answer(id).await;
         assert!(answer.contains("'ok':false"), "{id}: {answer}");
-        assert!(answer.contains("private network"), "{id}: {answer}");
+        assert!(answer.contains("SLIMM_OUTBOUND_ALLOW"), "{id}: {answer}");
     }
 }

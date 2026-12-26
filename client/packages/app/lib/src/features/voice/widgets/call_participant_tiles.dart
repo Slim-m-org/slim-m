@@ -232,15 +232,17 @@ class CallParticipantTile extends StatelessWidget {
   }) {
     final CallTileLayout(
       :avatarSize,
+      :avatarFits,
+      :nameFits,
+      :captionBesideName,
+      :captionRow,
       :captionInLabel,
       :hearsRow,
       :lift,
       :labelBand,
     ) = layout;
-    final caption = _stateCaption(onFace, feed: feed);
-    final captionTop = caption == null || captionInLabel
-        ? 0.0
-        : kCallTileCaptionRow;
+    final caption = nameFits ? _stateCaption(onFace, feed: feed) : null;
+    final captionTop = caption == null || captionInLabel ? 0.0 : captionRow;
     return Stack(
       children: [
         if (_showsCamera)
@@ -252,10 +254,10 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (_showsCamera && !feed)
           Positioned.fill(child: ColoredBox(color: fill)),
-        if (!feed)
+        if (!feed && avatarFits)
           Positioned(
-            left: 0,
-            right: 0,
+            left: nameFits ? 0 : AppSpacing.s4,
+            right: nameFits ? 0 : null,
             top: captionTop,
             bottom: labelBand,
             child: Center(
@@ -274,17 +276,18 @@ class CallParticipantTile extends StatelessWidget {
             width: width - 4 * AppSpacing.s8 - AppSpacing.s16,
             child: caption,
           ),
-        Positioned(
-          left: AppSpacing.s8,
-          right: AppSpacing.s8,
-          bottom: AppSpacing.s12 + lift,
-          child: _label(
-            _showsCamera ? tokens.textPrimary : onFace,
-            onVideo: _showsCamera,
-            caption: captionInLabel ? caption : null,
-            hears: hearsRow,
+        if (nameFits)
+          Positioned(
+            left: AppSpacing.s8,
+            right: AppSpacing.s8,
+            bottom: AppSpacing.s12 + lift,
+            child: _label(
+              _showsCamera ? tokens.textPrimary : onFace,
+              onVideo: _showsCamera,
+              caption: captionBesideName ? caption : null,
+              hears: hearsRow,
+            ),
           ),
-        ),
         ...callTileBadges(
           participant,
           room: (
@@ -352,6 +355,7 @@ class CallParticipantTile extends StatelessWidget {
       touch: AppTouchTargets.of(context),
       marks: marks,
       hears: _botHears && !_showsCamera,
+      textScaler: MediaQuery.textScalerOf(context),
     );
     // This build's own context, so a popover anchors to this tile - see [onTap]'s doc.
     final onTapHere = onTap == null ? null : () => onTap!(context);

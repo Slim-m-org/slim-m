@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.165.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.164.0...client-v0.165.0) (2026-12-25)
+
+
+### Features
+
+* **client:** a shorter list of direct messages, and videos load through the app's own connection ([#2709](https://github.com/Slim-m-org/slim-m/issues/2709)) ([adb7d93](https://github.com/Slim-m-org/slim-m/commit/adb7d933fc704f81058bde2672bc45ffe4bb7d6f))
+
 ## [0.164.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.163.1...client-v0.164.0) (2026-12-25)
 
 

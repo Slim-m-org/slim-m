@@ -2,10 +2,8 @@
 /// Being signed out against your will is the one failure a person cannot
 /// investigate for themselves: the app is back at sign-in and says nothing.
 ///
-/// The server cannot help - it answers a rejected refresh with a bare 401 on
-/// purpose, so a benign miss and a detected replay look identical to anyone
-/// holding the token. What the client does know, and the server does not, is
-/// whether the pair it presented was one this process had just rotated or one
+/// The server names what it did (decision 0162), not what led there. What the
+/// client does know, and the server does not, is whether the pair it presented was one this process had just rotated or one
 /// it loaded from storage at launch. Those point at different causes:
 ///
 /// - never rotated here: what was stored was already dead, so either a write
@@ -36,7 +34,8 @@ SlimmApi _api(SessionStore session, http.Client client) => SlimmApi(
       httpClient: client,
     );
 
-http.Response _rejected() => http.Response('{}', 401);
+http.Response _rejected() => http.Response(
+    '{"error":"invalid credentials","code":"session_signed_out"}', 401);
 
 http.Response _rotated() => http.Response(
       jsonEncode({

@@ -13,6 +13,7 @@ import '../../../default_server.dart';
 import '../../../providers/providers.dart';
 import '../providers/browser_reach.dart';
 import '../providers/own_server.dart';
+import '../providers/session_ended.dart';
 import '../../../providers/web_session.dart';
 import '../../../routing/routes.dart';
 import '../../../server_address_reduction.dart';
@@ -143,6 +144,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    // Listened to, as the saved name can arrive after the first frame.
+    ref.listenManual(sessionEndedProvider, fireImmediately: true, (_, ended) {
+      if (_username.text.isEmpty && !_creatingAccount) {
+        _username.text = ended?.username ?? '';
+      }
+    });
     unawaited(_probe.probe());
   }
 

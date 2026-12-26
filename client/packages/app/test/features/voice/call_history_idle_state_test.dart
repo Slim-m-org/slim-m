@@ -62,6 +62,19 @@ void main() {
   });
 
   group('a live call you were not in', () {
+    testWidgets('names no last call while someone is in the room', (
+      tester,
+    ) async {
+      // The roster can list a call before the history has caught up with it.
+      await pumpHistoryIdle(
+        tester,
+        history: _history([historyCall(olderStart, olderEnd)]),
+        roster: const ['kiki'],
+      );
+      expect(find.text('Kiki is here'), findsOneWidget);
+      expect(find.textContaining('last call'), findsNothing);
+    });
+
     testWidgets('reads as one state: who is here and a plain Join', (
       tester,
     ) async {

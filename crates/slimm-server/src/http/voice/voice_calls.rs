@@ -20,7 +20,7 @@ use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
-use crate::store::{CALL_HISTORY_RETENTION_DAYS, VoiceEvent, bucket_activity};
+use crate::store::{CALL_HISTORY_RETENTION_DAYS, CanvasPlacement, VoiceEvent, bucket_activity};
 use crate::voice::VoiceError;
 
 const DEFAULT_CALLS: usize = 10;
@@ -105,35 +105,40 @@ async fn list(
         Err(VoiceError::Unavailable | VoiceError::Internal(_)) => HashSet::new(),
     };
 
-    let listed: Vec<Call> = segment(&events, &present)
-        .into_iter()
-        .filter(Call::is_listed)
-        .filter(|c| params.before.is_none_or(|before| c.started_at < before))
-        .take(limit)
-        .collect();
-    let now = crate::store::now_ms();
-    let span = (
-        listed.iter().map(|c| c.started_at).min(),
-        listed.iter().map(|c| c.ended_at.unwrap_or(now)).max(),
-    );
     // A hidden board reports no activity and no objects, so the history says nothing about it (decision 0139).
     let canvas_open = state.store.channel_canvas_open(channel_id).await?;
-    let placements = match span {
-        (Some(from), Some(to)) if canvas_open => {
-            state
+    let transcripts = visible_transcripts(&state, ctx.user_id, channel_id).await?;
+    let mut candidates = segment(&events, &present);
+    candidates.retain(|c| params.before.is_none_or(|before| c.started_at < before));
+    let bots = bots_among(&state, &candidates).await?;
+    let now = crate::store::now_ms();
+    let placements = match page_span(&candidates, &bots, &transcripts, limit) {
+        Some((from, to)) if canvas_open => {
+            let mut placed = state
                 .store
-                .canvas_placements_between(channel_id, from, to)
-                .await?
+                .canvas_placements_between(channel_id, from, to.unwrap_or(now))
+                .await?;
+            placed.retain(|p| !hidden.contains(&p.user_id));
+            placed
         }
         _ => Vec::new(),
     };
-    let transcripts = visible_transcripts(&state, ctx.user_id, channel_id).await?;
+    // Filtered before `take`, so a page stays full.
+    let listed: Vec<Call> = candidates
+        .into_iter()
+        .filter(|c| {
+            c.is_listed(
+                &bots,
+                is_transcribed(c, &transcripts) || is_drawn_in(c, &placements),
+            )
+        })
+        .take(limit)
+        .collect();
     let mut calls = Vec::new();
     for call in listed {
         let end = call.ended_at.unwrap_or(now);
         let canvas = bucket_activity(&placements, call.started_at, end)
             .into_iter()
-            .filter(|a| !hidden.contains(&a.user_id))
             .map(|a| CanvasDto {
                 user_id: a.user_id.to_string(),
                 kind: a.kind,
@@ -172,6 +177,57 @@ async fn list(
         },
         calls,
     }))
+}
+
+type Transcripts = [(crate::ids::CallTranscriptId, i64)];
+
+fn is_transcribed(call: &Call, transcripts: &Transcripts) -> bool {
+    let end = call.ended_at.unwrap_or(i64::MAX);
+    transcripts
+        .iter()
+        .any(|(_, at)| *at >= call.started_at && *at <= end)
+}
+
+/// Whether anything in `placements` (oldest first) landed during the call.
+fn is_drawn_in(call: &Call, placements: &[CanvasPlacement]) -> bool {
+    let first = placements.partition_point(|p| p.at < call.started_at);
+    let end = call.ended_at.unwrap_or(i64::MAX);
+    placements.get(first).is_some_and(|p| p.at <= end)
+}
+
+/// The start and end (none while one is going on) of all that `limit` calls out of `calls`
+/// (newest first) can reach, so one canvas read serves both picking the page and filling it.
+fn page_span(
+    calls: &[Call],
+    bots: &HashSet<UserId>,
+    transcripts: &Transcripts,
+    limit: usize,
+) -> Option<(i64, Option<i64>)> {
+    let mut sure = 0;
+    let mut span = None;
+    for call in calls {
+        let is_sure = call.is_listed(bots, is_transcribed(call, transcripts));
+        if !is_sure && !call.needs_a_trace(bots) {
+            continue;
+        }
+        let (_, to) = span.unwrap_or((call.started_at, call.ended_at));
+        span = Some((call.started_at, to));
+        sure += usize::from(is_sure);
+        if sure == limit {
+            break;
+        }
+    }
+    span
+}
+
+/// Which of the people in `calls` are bots.
+async fn bots_among(state: &AppState, calls: &[Call]) -> Result<HashSet<UserId>, ApiError> {
+    let people: HashSet<UserId> = calls
+        .iter()
+        .flat_map(|c| c.events.iter().map(|e| e.user_id))
+        .collect();
+    let people: Vec<UserId> = people.into_iter().collect();
+    Ok(state.store.bot_user_ids(&people).await?)
 }
 
 /// The `(id, started_at)` of this channel's transcripts, none when the caller may not read them.

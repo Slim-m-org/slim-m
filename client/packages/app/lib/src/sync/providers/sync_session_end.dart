@@ -52,7 +52,7 @@ import 'sync_status.dart';
 ///
 /// Leaving the voice call belongs here rather than only in the Sign Out
 /// button, because a session can end without the user asking for it.
-/// `SlimmApi._refreshOnce` clears the session on a 401 while refreshing -
+/// `SlimmApi._rotate` clears the session when the server says it is over -
 /// an expired or revoked refresh token, or another device signing this
 /// account out - and that path reaches this method without passing through
 /// any UI. Until it did, an involuntary end left a live microphone
@@ -60,7 +60,14 @@ import 'sync_status.dart';
 /// the server's own 40-second stale-heartbeat sweep noticed. `leave()`
 /// bumps its own call generation and is safe to call when not in a call,
 /// so the explicit Sign Out path calling it first costs nothing here.
+///
+/// An end the person did not ask for keeps their drafts and unsent messages,
+/// which nobody else has a copy of, for when they sign in again.
 Future<void> clearSessionState(Ref ref, {String? leaver}) async {
+  final keepUnsent = switch (ref.read(sessionProvider).lastEnd) {
+    null || SessionEnd.byUser || SessionEnd.accountDeleted => false,
+    _ => true,
+  };
   ref.invalidate(channelHistoryProvider);
   ref.invalidate(meProvider);
   ref.invalidate(initialSyncCompleteProvider);
@@ -104,7 +111,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
       // Another tab on the same store may have handed it to somebody else meanwhile.
       final channelIds = leaver == null
           ? await _clearAll(store)
-          : await clearStoreOf(store, leaver);
+          : await clearStoreOf(store, leaver, keepUnsent: keepUnsent);
       if (channelIds != null) await clearDeliveredFor(ref, channelIds);
     }
   } catch (error, stack) {

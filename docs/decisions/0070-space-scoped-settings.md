@@ -78,6 +78,7 @@ A Space added later starts from the same old values, which is the closest thing 
 | App lock | `slimm.security.app_lock` | Device | the machine |
 | App lock gave up notice | `slimm.security.app_lock_gave_up` | Device | the machine |
 | Window geometry, rail width, collapsed categories | various | Device | the window |
+| Direct messages shown in the channel list | `slimm.appearance.dm_rail_rows` | Device | how much room the screen has |
 | Recent emoji, canvas camera memory | various | Device | convenience memory |
 | What's new seen, first launch flag, first-run hints | various | Device | the install |
 | Notification preferences, schedule, channel overrides, blocks | server | Space | stored per account on the server, unchanged |

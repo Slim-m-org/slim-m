@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 // ignore: implementation_imports
 import 'package:livekit_client/src/core/engine.dart' as lk_engine;
@@ -26,6 +27,7 @@ import 'package:livekit_client/src/types/internal.dart' as lk_internal;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'guarded_connectivity.dart';
+import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
@@ -39,14 +41,23 @@ class CallEngine extends lk_engine.Engine {
     Duration stuckOfferGrace = kStuckOfferGrace,
     @visibleForTesting bool Function()? signalLive,
   }) {
+    final live = signalLive ?? _signalLive;
     _stuckOffer = StuckOfferWatch(
       pendingOffer: () => pendingOffer(publisher?.pc),
-      signalLive: signalLive ?? _signalLive,
+      signalLive: live,
       escalate: _restartForStuckOffer,
       grace: stuckOfferGrace,
     );
+    _owedOffer = OwedOfferWatch(
+      parked: () => publisher?.renegotiate ?? false,
+      answered: () async => live() && await _publisherIsStable(),
+      send: _sendOwedOffer,
+    );
     events.on<lk_events.EngineResumedEvent>((_) => _stuckOffer.watch());
-    onDispose(() async => _stuckOffer.cancel());
+    onDispose(() async {
+      _stuckOffer.cancel();
+      _owedOffer.cancel();
+    });
   }
 
   bool _signalLive() =>
@@ -60,6 +71,39 @@ class CallEngine extends lk_engine.Engine {
       !isClosed && super.isFullReconnectInProgress;
 
   late final StuckOfferWatch _stuckOffer;
+  late final OwedOfferWatch _owedOffer;
+
+  @override
+  Future<void> negotiate({bool? iceRestart}) async {
+    await super.negotiate(iceRestart: iceRestart);
+    if (publisher != null) _owedOffer.watch();
+  }
+
+  Future<bool> _publisherIsStable() async {
+    try {
+      return await publisher?.pc.getSignalingState() ==
+          rtc.RTCSignalingState.RTCSignalingStateStable;
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Read no signaling state; the connection is likely closed',
+        error,
+        stack,
+      );
+      return false;
+    }
+  }
+
+  /// Takes over the parked offer, so livekit cannot send it a second time.
+  void _sendOwedOffer() {
+    AppLog.warning(
+      LogTag.voice,
+      'An offer was left waiting for an answer that had arrived; sending it',
+    );
+    publisher!
+      ..renegotiate = false
+      ..negotiate(null);
+  }
 
   /// Dials [url], ending at once in [CallClosedWhileConnecting] when the engine closes mid-connect, as a leave does.
   ///

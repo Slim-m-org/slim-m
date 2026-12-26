@@ -252,6 +252,9 @@ class FileKeyStore implements KeyStore {
   /// Writes a private temp file in full, flushes it, then renames it over the
   /// real one, so a crash leaves the old contents or the new, never half of
   /// each. The temp file is restricted before anything is written to it.
+  ///
+  /// The renamed file is flushed again: until the rename itself is on disk a
+  /// power loss brings the old file back, and with it a spent refresh token.
   Future<void> _writeAll(Map<String, dynamic> data) async {
     final file = await _secretsFile();
     final temp = File('${file.path}.tmp');
@@ -264,7 +267,13 @@ class FileKeyStore implements KeyStore {
     } finally {
       await handle.close();
     }
-    await temp.rename(file.path);
+    final renamed = await temp.rename(file.path);
+    final landed = await renamed.open(mode: FileMode.append);
+    try {
+      await landed.flush();
+    } finally {
+      await landed.close();
+    }
   }
 
   @override

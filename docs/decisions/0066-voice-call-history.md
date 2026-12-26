@@ -58,3 +58,12 @@ Its right-click and long-press menu gains "View details", which opens the page w
 The page's join bar now offers a plain Join beside Join muted, which stays the primary action, as the empty state already did; a channel that joins muted still offers only Join muted.
 
 A leave followed by the same person's join within 10 seconds is a reconnect (a new LiveKit session), and reading a call drops both; the "What happened" list folds longer rejoin runs into one row ("joined x6, last at ...").
+
+## Amended 2026-12-25: calls nobody else joined
+
+The owner asked about clearing the history of solo calls, rows with one face where someone joined, waited and left.
+A finished call only one person ever joined is not listed, at any length, unless a screen was shared, something landed on the canvas, or a transcript was kept of it.
+A bot is no second person: someone alone with the music bot is still alone, while a film a bot streams counts as a shared screen.
+Raising the one-minute floor instead would have dropped real short calls between two people.
+It is a listing filter only, applied before the page is cut, so a page stays full; the events are still recorded.
+A call still going is always listed, and the client never files it under "Earlier".

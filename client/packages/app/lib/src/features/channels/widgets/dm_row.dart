@@ -11,8 +11,9 @@
 /// Kept current by `dmCallActivityProvider` (`providers/dm_call_activity.dart`)
 /// rather than `voiceRosterProvider`'s own per-channel poll: one independent
 /// 15-second poller per row multiplied with the DM list and burst the
-/// write-class rate budget. Only rows near the viewport are built, so only
-/// those ask. See that provider's own doc comment.
+/// write-class rate budget. The rail builds every row it lists, so only its
+/// first few ask, see [DmRow.asksForCall]; the full list builds and asks near
+/// the viewport. See that provider's own doc comment.
 ///
 /// "Close DM" is a real per-viewer hide on the server (`DELETE /dms/{userId}`,
 /// `store/dms.rs`'s `dm_hides`), not a client-only flag: a client-only hide
@@ -61,10 +62,16 @@ class DmRow extends ConsumerWidget {
     required this.channel,
     required this.selected,
     this.onMenuVisible,
+    this.asksForCall = true,
   });
 
   final Channel channel;
   final bool selected;
+
+  /// Whether building the row looks its call up. A list that builds every row
+  /// at once says no past the first few, or it spends the read limit; the
+  /// conversation listing and live events still light those.
+  final bool asksForCall;
 
   /// Told when this row's menu opens and closes.
   final ValueChanged<bool>? onMenuVisible;
@@ -195,7 +202,9 @@ class DmRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Queued, not fetched directly: the controller bounds how many rows become simultaneous requests.
-    ref.read(dmCallActivityProvider.notifier).ensureTracked(channel.id);
+    if (asksForCall) {
+      ref.read(dmCallActivityProvider.notifier).ensureTracked(channel.id);
+    }
     final inCall = ref.watch(
       dmCallActivityProvider.select((m) => m[channel.id] ?? false),
     );

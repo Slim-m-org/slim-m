@@ -82,7 +82,11 @@ void main() {
         hasLength(5),
         reason: 'Clock, Motion, Density, Thread lines, Reaction size',
       );
-      expect(sliders, hasLength(4), reason: 'Dim, Blur, scale and spacing');
+      expect(
+        sliders,
+        hasLength(5),
+        reason: 'Dim, Blur, scale, DMs and spacing',
+      );
 
       final inner = _cardInner(tester, segments.first);
       final left = inner.right - kSettingsControlColumnWidth;
@@ -139,7 +143,7 @@ void main() {
   testWidgets('on a phone every control spans its card', (tester) async {
     await _render(tester, 'phone-portrait', (tester) async {
       final controls = [..._each(_segments), ..._each(_sliders)];
-      expect(controls, hasLength(9));
+      expect(controls, hasLength(10));
       for (final c in _each(_segments)) {
         final inner = _cardInner(tester, c);
         final rect = tester.getRect(c);
@@ -161,7 +165,7 @@ void main() {
   ) async {
     await _render(tester, 'phone-portrait', (tester) async {
       final rows = find.byWidgetPredicate((w) => w is SettingsSliderRow);
-      expect(rows, findsNWidgets(4));
+      expect(rows, findsNWidgets(5));
       for (final row in _each(rows)) {
         final widget = tester.widget<SettingsSliderRow>(row);
         Rect text(String s) => tester.getRect(
@@ -171,7 +175,9 @@ void main() {
             .getRect(find.descendant(of: row, matching: _sliders))
             .center
             .dy;
-        expect(track - text(widget.label).bottom, lessThan(18));
+        // A described row's track follows its description, not its label.
+        final above = widget.description ?? widget.label;
+        expect(track - text(above).bottom, lessThan(18));
         expect(text(widget.minLabel).top - track, lessThan(18));
       }
     });

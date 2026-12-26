@@ -152,6 +152,7 @@ void main() {
 
       expect(jsonDecode(await keys.read(sessionTokenHandle) ?? 'null'), {
         'user_id': 'user-1',
+        'access_expires_at': _webPair.accessExpiresAt,
       });
       final everything = keys.written.join('\n');
       expect(everything, isNot(contains('access-1')));
@@ -190,6 +191,7 @@ void main() {
       expect(container.read(sessionProvider).tokens!.refreshToken, isEmpty);
       expect(jsonDecode((await keys.read(sessionTokenHandle))!), {
         'user_id': 'user-1',
+        'access_expires_at': 9,
       }, reason: 'the old refresh token is gone once the cookie holds it');
     });
 

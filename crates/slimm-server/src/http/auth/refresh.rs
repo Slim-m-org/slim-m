@@ -11,7 +11,10 @@ use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::session_revocation::sessions_revoked_by_id;
 use crate::ids::UserId;
-use crate::store::RefreshOutcome;
+use crate::store::{RefreshDenial, RefreshOutcome};
+
+/// The browser sent no cookie for the account it named, or one holding another account's token.
+const COOKIE_MISSING: &str = "session_cookie_missing";
 
 #[derive(Deserialize)]
 pub(super) struct RefreshRequest {
@@ -44,7 +47,10 @@ pub(super) async fn rotate(
         (Some(token), true) if !token.is_empty() => (token, false),
         (_, true) => match account.and_then(|id| web_session::read_cookie(headers, id)) {
             Some(token) => (token, true),
-            None => return Ok(refused(headers, None)),
+            None => {
+                tracing::info!(account = ?account, reason = "no cookie", "refresh rejected");
+                return Ok(refused(headers, None, COOKIE_MISSING));
+            }
         },
     };
     let cookie_account = if from_cookie { account } else { None };
@@ -52,7 +58,8 @@ pub(super) async fn rotate(
         // A cookie planted under another account's name is refused before it spends anything.
         let owner = state.store.refresh_token_owner(&token).await?;
         if owner.is_some_and(|owner| owner != claimed) {
-            return Ok(refused(headers, cookie_account));
+            tracing::info!(account = %claimed, reason = "another account's cookie", "refresh rejected");
+            return Ok(refused(headers, cookie_account, COOKIE_MISSING));
         }
     }
     let outcome = state
@@ -71,18 +78,39 @@ pub(super) async fn rotate(
             }
             Ok(web_session::session_response(headers, &tokens))
         }
-        // A benign miss and a detected replay look the same: the only move is to sign in again.
-        RefreshOutcome::Denied(_) => Ok(refused(headers, cookie_account)),
+        RefreshOutcome::Denied(denial) => {
+            let spent_cookie = cookie_account.filter(|_| ends_for_good(denial));
+            Ok(refused(headers, spent_cookie, denial_code(denial)))
+        }
         RefreshOutcome::Reused(session_id) => {
             sessions_revoked_by_id(state, vec![session_id]);
-            Ok(refused(headers, cookie_account))
+            Ok(refused(headers, cookie_account, "session_reused"))
         }
     }
 }
 
-/// A 401 that also drops the cookie that was presented, so it stops being presented.
-fn refused(headers: &HeaderMap, account: Option<UserId>) -> Response {
-    let response = ApiError::Unauthorized.into_response();
+/// The word a client reads to decide whether its sign-in is over (decision 0162).
+fn denial_code(denial: RefreshDenial) -> &'static str {
+    match denial {
+        RefreshDenial::Unknown => "session_unknown",
+        RefreshDenial::DeviceRemoved | RefreshDenial::Revoked => "session_signed_out",
+        RefreshDenial::AccountDeleted => "account_deleted",
+        RefreshDenial::Expired => "session_expired",
+    }
+}
+
+/// Whether no later state of this server can accept the token again, so its cookie may go.
+///
+/// A token this database does not know may be known again once the right one is mounted, and one
+/// that reads as expired may be live once the clock is set; the browser drops a cookie at its own
+/// `Max-Age` anyway.
+fn ends_for_good(denial: RefreshDenial) -> bool {
+    !matches!(denial, RefreshDenial::Unknown | RefreshDenial::Expired)
+}
+
+/// A 401 naming why, which also drops the cookie of `account` so it stops being presented.
+fn refused(headers: &HeaderMap, account: Option<UserId>, code: &'static str) -> Response {
+    let response = ApiError::bad_token(code).into_response();
     match account {
         Some(user_id) => web_session::clearing(headers, user_id, response),
         None => response,

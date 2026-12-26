@@ -98,7 +98,7 @@ async fn the_second_approval_never_reaches_loopback_link_local_or_metadata() {
         "http://0.0.0.0/".to_owned(),
     ] {
         let err = run(true, url.clone()).await.unwrap_err();
-        assert_eq!(err.0, LOCAL_REFUSED, "{url}");
+        assert_eq!(err.0, OWN_REFUSED, "{url}");
     }
 }
 
@@ -119,7 +119,7 @@ async fn the_second_approval_refuses_the_servers_own_private_address() {
     let err = run(true, format!("http://{ip}:{port}/ok"))
         .await
         .unwrap_err();
-    assert_eq!(err.0, LOCAL_REFUSED, "{ip}");
+    assert_eq!(err.0, OWN_REFUSED, "{ip}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

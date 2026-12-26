@@ -382,4 +382,41 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.165.0',
+    headline: 'A shorter list of direct messages',
+    points: [
+      WhatsNewPoint(
+        'The channel list shows your five newest direct messages. Tap the '
+        'Direct messages heading for the rest, or choose the number in '
+        'Appearance settings.',
+      ),
+      WhatsNewPoint(
+        'A video that cannot be loaded now says why and offers Retry.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.166.0',
+    headline: 'Calls send your microphone every time',
+    points: [
+      WhatsNewPoint(
+        'Joining a call could leave your microphone unsent while the app '
+        'looked fine. That is fixed.',
+      ),
+      WhatsNewPoint(
+        'You stay signed in when your server restarts or something in front '
+        'of it answers wrongly. If a sign-in does end, the app says why and '
+        'keeps your drafts.',
+      ),
+      WhatsNewPoint(
+        'The call history leaves out calls nobody else joined, and shows a '
+        'running call on top.',
+      ),
+      WhatsNewPoint(
+        'Large text no longer cuts names or crowds small camera tiles in '
+        'calls.',
+      ),
+    ],
+  ),
 ];

@@ -185,8 +185,11 @@ class TokenPair {
         'access_expires_at': accessExpiresAt,
       };
 
-  /// The part of a session safe to keep where page script can read it: the account id alone.
-  Map<String, dynamic> toHintJson() => {'user_id': userId};
+  /// The part of a session safe to keep where page script can read it: whose it is, and until when it was last renewed.
+  Map<String, dynamic> toHintJson() => {
+        'user_id': userId,
+        'access_expires_at': accessExpiresAt,
+      };
 
   /// For persisting the session locally, in a platform key store rather than
   /// a log or anywhere else these secrets could linger in plain text.

@@ -58,6 +58,7 @@ What the server does for a client that sent it:
 `/auth/refresh` takes the body token when one is sent (a pair stored before the cookie existed spends it once and the reply moves it into the cookie), and otherwise reads the cookie of the account named in `x-slimm-account`.
 Every rotation sets the cookie again.
 `/auth/logout`, removing the caller's own device, deleting the account, and a refused refresh that presented the cookie all send the same cookie with `Max-Age=0`, so a dead cookie stops being presented. A refused body token clears nothing.
+A cookie the database does not know, or that reads as expired, stays since decision 0162: it may be good again.
 The `__Host-` prefix makes the browser refuse a cookie set from a sibling subdomain, which needs `Path=/` and no `Domain`.
 A cookie refresh also looks up whose token the cookie holds before spending it, and refuses (401, nothing spent) when that is not the account named in `x-slimm-account`.
 The old `refresh_token` field of the response schemas is no longer required; `schema/oasdiff-err-ignore.txt` names the four affected responses because an older client never sends the header and so always still gets it.
@@ -73,7 +74,7 @@ The account switcher's servers are different origins and so different cookie jar
 
 What the web client keeps:
 The access token lives in memory only.
-The key store holds `{"user_id": ...}` and nothing else under the session handle: the public account id is the one marker that a cookie is worth presenting after a reload, and it is no credential.
+The key store holds `{"user_id": ..., "access_expires_at": ...}` and nothing else under the session handle: the public account id is the one marker that a cookie is worth presenting after a reload, the time says when it was last renewed (decision 0162), and neither is a credential.
 A reload resumes with an empty access token, the first call answers 401, and the shared refresh path posts to `/auth/refresh` and gets a fresh access token from the cookie.
 A pair an older build stored stays stored until its refresh token has been spent once into the cookie, and is then replaced by the account id, so neither a network failure nor the update signs anybody out.
 A sign-out the server never answered is kept as the address and account id under `slimm.pending_sign_outs`, because only the server can end the session and take the cookie back.

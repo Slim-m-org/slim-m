@@ -6,7 +6,7 @@ import 'exceptions.dart';
 import 'models.dart';
 import 'client.dart';
 import 'client_transport.dart';
-import 'session_store.dart' show storageDeadline;
+import 'session_end.dart';
 
 /// The `auth` tag: everything that starts, rotates, or ends a session.
 ///
@@ -164,7 +164,10 @@ extension SlimmApiAuth on SlimmApi {
     Future<TokenPair> adoptOrRotate() async {
       final adopted =
           await session.adoptStoredRotation() ?? await session.adoptPeerToken();
-      return adopted ?? await _rotate();
+      if (adopted != null) return adopted;
+      final refusal = session.standingRefusal;
+      if (refusal != null) throw refusal;
+      return _rotate();
     }
 
     final sync = session.sync;
@@ -198,26 +201,35 @@ extension SlimmApiAuth on SlimmApi {
         throw const UnauthorizedException(
             'the refreshed session is another account\'s');
       }
-    } on UnauthorizedException {
-      // The refresh token is spent, revoked, or the session is gone; the only
-      // move left is a fresh sign-in - unless the session already moved on.
+    } on UnauthorizedException catch (refusal) {
+      // The session may have moved on, and then the refusal is not about it.
       if (identical(session.tokens, current)) {
-        session.clear(reason: session.describeRejection());
+        final end = sessionEndStatedBy(refusal, current);
+        if (end == null) {
+          // A tab that slept through another tab's Sign Out finds the cookie gone with the stored sign-in.
+          if (refusal.code == 'session_cookie_missing') {
+            await session.reloadFromStorage();
+          }
+          if (identical(session.tokens, current)) session.noteRefusal(refusal);
+        } else {
+          session.clear(reason: session.describeRejection(), end: end);
+        }
       }
       rethrow;
     }
     // Signed out, or signed in as someone else, while this was in flight: never put the old account back.
-    if (!identical(session.tokens, current)) {
-      throw const UnauthorizedException('signed out while refreshing');
+    void requireSameSession() {
+      if (!identical(session.tokens, current)) {
+        throw const UnauthorizedException('signed out while refreshing');
+      }
     }
-    session.set(tokens);
+
+    requireSameSession();
+    // Stored before anything can use it: a used token retires the one a killed app would come back with.
+    final persisted = await session.store(tokens);
+    requireSameSession();
+    session.adopt(tokens);
     session.peers?.announce(tokens);
-    // Past the deadline the durability window is left open, as it was before the wait existed.
-    var persisted = true;
-    await session.settled.timeout(
-      storageDeadline,
-      onTimeout: () => persisted = false,
-    );
     session.noteRotation(persisted: persisted);
     return tokens;
   }
@@ -230,8 +242,11 @@ extension SlimmApiAuth on SlimmApi {
 
   /// Ends this session. Any live WebSocket on it is closed by the server.
   ///
-  /// [close] waits for it, and [abort] gives it up.
-  Future<void> logout({Future<void>? abort}) async {
+  /// [close] waits for it, and [abort] gives it up. [end] is why, for the sign-in screen.
+  Future<void> logout({
+    Future<void>? abort,
+    SessionEnd end = SessionEnd.byUser,
+  }) async {
     final signIn = session.signIns;
     final sent =
         send('POST', '/auth/logout', expectNoContent: true, abort: abort);
@@ -239,12 +254,12 @@ extension SlimmApiAuth on SlimmApi {
         .then<void>((_) {}, onError: (Object _) {})
         .whenComplete(() => link.logout = null);
     await sent;
-    _clearIfStill(signIn);
+    _clearIfStill(signIn, end);
   }
 
   /// A reply this late may land after somebody signed in again, whom it says nothing about.
-  void _clearIfStill(int signIn) {
-    if (session.signIns == signIn) session.clear();
+  void _clearIfStill(int signIn, [SessionEnd end = SessionEnd.byUser]) {
+    if (session.signIns == signIn) session.clear(end: end);
   }
 
   /// Deletes the signed-in account. Irreversible.

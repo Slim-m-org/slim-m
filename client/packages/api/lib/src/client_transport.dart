@@ -449,7 +449,7 @@ extension SlimmApiTransport on SlimmApi {
     }
     return switch (response.statusCode) {
       400 => BadRequestException(reason, item: item, items: items, code: code),
-      401 => UnauthorizedException(reason),
+      401 => UnauthorizedException(reason, code: code),
       403 => ForbiddenException(
           reason,
           missingPermissions: missingPermissions,

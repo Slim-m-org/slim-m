@@ -38,6 +38,7 @@ import '../features/messages/providers/message_page_size.dart';
 import '../diagnostics/voice_choices_log.dart';
 import 'preference_controller.dart';
 import 'providers.dart';
+import '../features/channels/providers/dm_list.dart';
 import '../features/channels/providers/rail_width_preference.dart';
 import '../features/voice/providers/voice_controller.dart';
 import '../features/voice/providers/voice_flags.dart';
@@ -95,6 +96,7 @@ restorablePreferences = {
       c.read(continuationMarkerControllerProvider.notifier),
   'reaction size': (c) => c.read(reactionSizeControllerProvider.notifier),
   'ui scale': (c) => c.read(uiScaleControllerProvider.notifier),
+  'direct messages shown': (c) => c.read(railDmRowsControllerProvider.notifier),
   'app lock': (c) => c.read(appLockPreferenceProvider.notifier),
   'rail width': (c) => c.read(railWidthControllerProvider.notifier),
   'close to tray': (c) => c.read(closeToTrayProvider.notifier),

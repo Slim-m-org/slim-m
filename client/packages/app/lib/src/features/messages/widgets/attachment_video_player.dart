@@ -22,6 +22,7 @@ import 'package:slimm_platform/platform.dart';
 
 import '../../../api_failure.dart';
 import '../../../downloads/downloads_controller.dart';
+import '../../../media_relay/relay_player.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
@@ -63,7 +64,7 @@ final attachmentVideoSourceProvider =
 /// The player each widget plays through, injectable because the real one
 /// needs libmpv and a GL texture that a headless test cannot give it.
 final attachmentPlayerProvider = Provider<Player Function()>(
-  (ref) => Player.new,
+  (ref) => createRelayPlayer,
 );
 
 /// Attaches the render context, injectable because it needs a GL texture.

@@ -126,7 +126,8 @@ Future<List<RenderedRow>> renderedSettingsRows(
     add(w.label, w.description ?? w.footnote);
   }
   for (final e in find.byType(SettingsSliderRow).evaluate()) {
-    add((e.widget as SettingsSliderRow).label, null);
+    final w = e.widget as SettingsSliderRow;
+    add(w.label, w.description);
   }
   for (final e in find.byType(SettingsSectionCard).evaluate()) {
     final w = e.widget as SettingsSectionCard;

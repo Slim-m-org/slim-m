@@ -62,7 +62,8 @@ class _Server {
     refreshes.add(sent);
     if (revoked || sent != current) {
       revoked = true;
-      return http.Response('{"error":"unauthorized"}', 401);
+      return http.Response(
+          '{"error":"invalid credentials","code":"session_reused"}', 401);
     }
     version++;
     current = 'refresh$version';
