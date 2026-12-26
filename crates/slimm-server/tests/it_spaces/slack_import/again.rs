@@ -96,3 +96,36 @@ async fn a_newer_export_brings_files_whose_link_had_run_out() {
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.count(attached).await, 1);
 }
+
+/// Short threads are written many at once; the long one goes by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_answer_is_in_its_own_thread_in_order() {
+    const THREADS: i64 = 60;
+    let desk = Desk::new("slack-threads").await;
+    let answers = |n: i64| if n == 7 { 230 } else { 1 + n % 4 };
+    let at = |n: i64, k: i64| format!("{}.000100", 1_700_050_000 + n * 300 + k);
+    let mut day = Vec::new();
+    for n in 0..THREADS {
+        for k in 0..=answers(n) {
+            day.push(json!({
+                "type": "message", "user": if k % 2 == 0 { "U0ANN" } else { "U0BEN" },
+                "text": format!("t{n:03} a{k:03}"), "ts": at(n, k), "thread_ts": at(n, 0),
+            }));
+        }
+    }
+    let mut files = small::export(&desk.at, false);
+    files.push(("general/2023-11-15.json".to_owned(), json!(day)));
+    let zip = small::packed(&files);
+    desk.copy(&zip).await;
+    let right = "SELECT COUNT(*) FROM messages m JOIN channels c ON c.id = m.channel_id
+        JOIN messages top ON top.id = c.parent_message_id
+        WHERE m.content LIKE 't___ a___' AND substr(m.content, 1, 4) = substr(top.content, 1, 4)
+          AND top.content LIKE '% a000'
+          AND CAST(substr(m.content, 7) AS INTEGER) =
+              (SELECT COUNT(*) FROM messages o WHERE o.channel_id = m.channel_id AND o.seq <= m.seq)";
+    let expected: i64 = (0..THREADS).map(answers).sum();
+    assert_eq!(desk.count(right).await, expected);
+    let first = all(&desk).await;
+    desk.copy(&zip).await;
+    assert_eq!(all(&desk).await, first);
+}

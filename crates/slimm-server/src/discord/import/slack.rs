@@ -28,8 +28,8 @@ pub const PART_MAX: u64 = 16 * 1024 * 1024;
 const UNPACKS_TO: u64 = 50;
 /// The least that all of an export may unpack to.
 const ALWAYS_UNPACKS: u64 = 1 << 30;
-/// How much larger the index is than the file, about.
-const INDEX_OF: u64 = 4;
+/// How much larger the index is than the file; 5.2 times for a million short messages.
+const INDEX_OF: u64 = 6;
 const WAITS_FOR_FILE: Refusal = Refusal::Conflict("the export file is not here yet");
 
 /// What whoever runs this server set for copies from Slack.

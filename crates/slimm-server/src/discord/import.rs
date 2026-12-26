@@ -38,6 +38,7 @@ mod resume;
 mod rights;
 mod run;
 mod slack;
+mod small;
 mod status;
 mod stopped;
 mod structure;
