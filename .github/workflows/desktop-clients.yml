@@ -206,7 +206,10 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           VERSION="${TAG#client-v}"
-          ditto -c -k --keepParent "client/packages/app/build/macos/Build/Products/Release/slimm_app.app" "slim-m-client-$VERSION-macos.zip"
+          # Renamed here and not by PRODUCT_NAME: installed apps refuse a bundle whose executable is not the one they run.
+          ditto "client/packages/app/build/macos/Build/Products/Release/slimm_app.app" "$RUNNER_TEMP/slim-m.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/slim-m.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/slim-m.app" "slim-m-client-$VERSION-macos.zip"
 
       - uses: ./.github/actions/record-asset-digests
         with:
