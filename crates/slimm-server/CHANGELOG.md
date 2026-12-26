@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.133.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.132.0...server-v0.133.0) (2026-12-26)
+
+
+### Features
+
+* keep a sign-in until the server really ends it, and list calls truthfully ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
+
+### Bug Fixes
+
+* **client:** send the microphone on every join ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+* **server:** keep every confirmed message through a power cut ([#2714](https://github.com/Slim-m-org/slim-m/issues/2714)) ([4811783](https://github.com/Slim-m-org/slim-m/commit/4811783a3ab0b67cf22c18f590d91aadfa7126e1))
+* **server:** know the devices and networks around the server ([#2710](https://github.com/Slim-m-org/slim-m/issues/2710)) ([0974fb9](https://github.com/Slim-m-org/slim-m/commit/0974fb92c497cbb5ee62a77992f9e57991412324))
+
 ## [0.132.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.131.0...server-v0.132.0) (2026-12-25)
 
 
