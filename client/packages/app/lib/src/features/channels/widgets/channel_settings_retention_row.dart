@@ -27,9 +27,13 @@ final channelRetentionProvider = FutureProvider.autoDispose
           ref.watch(channelActionsProvider).retention(channelId),
     );
 
-/// Stands for "follow the Space" in the select row, which needs a value.
-const int _followSpace = -1;
 const _dayChoices = [30, 90, 365];
+
+/// Keep forever, then the windows from shortest, with the Space's own among them.
+List<int> _choices(api.ChannelRetention current) {
+  final days = {..._dayChoices, if (current.spaceDays > 0) current.spaceDays};
+  return [0, ...days.toList()..sort()];
+}
 
 String _window(int days) => days <= 0 ? 'Keep forever' : '$days days';
 
@@ -48,7 +52,9 @@ class _ChannelRetentionRowState extends ConsumerState<ChannelRetentionRow>
   bool _saving = false;
 
   Future<void> _choose(int choice, api.ChannelRetention current) async {
-    final own = choice == _followSpace ? null : choice;
+    // Picking the Space's own window clears this channel's, so it keeps following.
+    final own = choice == _spaceChoice(current) ? null : choice;
+    if (own == current.days) return;
     final from = current.days ?? current.spaceDays;
     final to = own ?? current.spaceDays;
     final container = ProviderScope.containerOf(context, listen: false);
@@ -86,6 +92,9 @@ class _ChannelRetentionRowState extends ConsumerState<ChannelRetentionRow>
     if (mounted) setState(() => _saving = false);
   }
 
+  static int _spaceChoice(api.ChannelRetention current) =>
+      current.spaceDays <= 0 ? 0 : current.spaceDays;
+
   @override
   Widget build(BuildContext context) {
     final retention = ref.watch(channelRetentionProvider(widget.channelId));
@@ -109,15 +118,14 @@ class _ChannelRetentionRowState extends ConsumerState<ChannelRetentionRow>
           label: 'Message retention',
           sheetTitle: 'Message retention',
           description: 'How long this channel and its threads keep messages.',
-          value: current.days ?? _followSpace,
+          value: current.days ?? _spaceChoice(current),
           choices: [
-            SettingsChoice(
-              value: _followSpace,
-              label: 'Space default (${_window(current.spaceDays)})',
-            ),
-            const SettingsChoice(value: 0, label: 'Keep forever'),
-            for (final days in _dayChoices)
-              SettingsChoice(value: days, label: _window(days)),
+            for (final days in _choices(current))
+              SettingsChoice(
+                value: days,
+                label: _window(days),
+                isDefault: days == _spaceChoice(current),
+              ),
           ],
           onChanged: (choice) => _saving ? null : _choose(choice, current),
         ),

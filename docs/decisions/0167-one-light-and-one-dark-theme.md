@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
-# 0164 - One light and one dark theme, and a picture belongs to its theme
+# 0167 - One light and one dark theme, and a picture belongs to its theme
 
 Status: accepted, 2026-12-26.
 Changes [0104](0104-personal-background-picture.md), [0106](0106-space-theme-store.md) and [0122](0122-theme-gallery.md).

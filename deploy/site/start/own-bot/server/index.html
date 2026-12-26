@@ -18,36 +18,45 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/start.css?v=bf4405c7">
+<link rel="stylesheet" href="/home/site.css?v=f721910d">
 </head>
-<body class="start-page">
+<body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/">Move from Discord</a>
-<a class="more" href="/host/">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/">Move from Discord</a>
+<a href="/host/">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/" aria-current="true">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
 
 <main id="main">
-<div class="ask">
+<div class="board">
+<div class="wrap">
+<div class="words">
 <a class="back" href="/start/own/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7M19 12H5"/></svg>Back</a>
 <h1>Where will it run?</h1>
 <p>First you set up your Space. Then your own bot copies your Discord server into it.</p>
-<ul class="answers">
-<li><a class="answer" href="/host/?from=discord&amp;bot=own&amp;on=rented"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></span></a></li>
-<li><a class="answer" href="/host/?from=discord&amp;bot=own&amp;on=home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></span></a></li>
-<li><a class="answer" href="/host/?from=discord&amp;bot=own&amp;on=try"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg><span><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></span></a></li>
+</div>
+<svg class="art" viewBox="0 0 448 256" aria-hidden="true"><path class="purple" d="M40 92Q16 89 20 74Q24 59 36 60Q47 62 52 48Q57 34 77 34Q97 35 100 48Q102 60 115 60Q128 60 126 76Q125 92 104 93M40 92Q57 91 73 92Q88 93 106 92"/><path class="green" d="M179 120Q190 110 203 98Q215 88 228 77Q241 86 254 97Q266 109 279 120M190 112Q191 141 190 170Q211 168 229 170Q247 171 268 170Q267 142 268 112M219 137Q229 136 240 136Q241 154 239 171Q229 171 218 171Q217 151 217 135"/><path class="yellow" d="M338 59Q356 57 377 58Q395 57 414 58Q413 83 413 106Q396 107 376 106Q356 106 338 106Q340 83 339 57M326 118Q351 117 376 118Q401 120 427 118"/><path class="blue" d="M188 186Q206 185 227 186Q246 187 266 186Q266 201 266 214Q246 215 227 214Q206 214 188 214Q188 200 188 185M188 218Q207 219 227 218Q248 219 266 218Q267 232 266 246Q247 246 227 246Q208 247 188 246Q188 232 188 217M228 199Q241 199 253 200M228 232Q240 231 254 232M202 197Q203 199 203 199Q203 199 203 200Q203 201 202 202Q202 203 201 202Q200 202 200 202Q199 201 198 200Q198 200 198 200Q198 199 199 198Q200 197 202 197M201 228Q203 230 204 231Q205 232 204 232Q204 233 204 234Q203 234 202 234Q200 235 200 234Q199 234 198 234Q198 233 198 232Q198 230 198 230Q199 229 202 229"/><path class="blue" stroke-dasharray="9 8" d="M83 101Q88 170 108 191Q129 212 180 214"/><path class="blue" stroke-dasharray="9 8" d="M377 126Q370 178 350 195Q329 212 274 214"/></svg>
+</div>
+</div>
+
+<div class="wrap page">
+<ul class="tiles">
+<li><a class="tile" href="/host/?from=discord&amp;bot=own&amp;on=rented"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><strong>A rented server</strong><span>A few euros or dollars a month. The easiest way to start.</span></span></a></li>
+<li><a class="tile" href="/host/?from=discord&amp;bot=own&amp;on=home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span><strong>A computer at home</strong><span>You'll need to open ports on your router.</span></span></a></li>
+<li><a class="tile" href="/host/?from=discord&amp;bot=own&amp;on=try"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2M6.453 15h11.094M8.5 2h7"/></svg><span><strong>Just trying it out</strong><span>On this computer, just for you, without calls.</span></span></a></li>
 </ul>
-<p class="aside"><a href="/move/">How copying works</a></p>
+<p><a href="/move/">How copying works</a></p>
 </div>
 </main>
 
@@ -55,8 +64,10 @@ slim-m</a>
 <div class="wrap">
 <ul>
 <li><a href="/">Home</a></li>
+<li><a href="/start/">Get started</a></li>
 <li><a href="/move/">Move from Discord</a></li>
 <li><a href="/host/">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
 <li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>

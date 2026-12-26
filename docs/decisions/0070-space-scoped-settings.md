@@ -70,7 +70,7 @@ A Space added later starts from the same old values, which is the closest thing 
 | Participant volumes | `slimm.voice.participant_*volumes` | Device | already keyed by server-issued user ids |
 | Own themes | `slimm.appearance.my_themes` | Device | one copy of each theme file on this device |
 | UI scale | `slimm.appearance.ui_scale` | Device | the display |
-| Which earlier background became an own theme | `slimm.appearance.background_carried` | Device | it is moved once, see [0164](0164-one-light-and-one-dark-theme.md) |
+| Which earlier background became an own theme | `slimm.appearance.background_carried` | Device | it is moved once, see [0167](0167-one-light-and-one-dark-theme.md) |
 | Motion, high contrast | `slimm.appearance.motion`, `.high_contrast` | Device | accessibility needs follow the person's eyes and OS, not the community |
 | Image cache limit, preview quality, message page size | `slimm.performance.*` | Device | memory and bandwidth |
 | Splash on and duration | `slimm.performance.desktop_splash_*` | Device | startup of the app |

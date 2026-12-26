@@ -14,7 +14,7 @@ from dart_source import strip_block_comments  # noqa: E402
 
 APP = Path(__file__).resolve().parents[2] / "client/packages/app"
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-MINIMUM_HOSTS = {"join", "message", "spotify-callback", "discord-link", "steam-link"}
+MINIMUM_HOSTS = {"join", "message", "spotify-callback", "discord-link", "slack-link", "steam-link"}
 HOST_CONSTANT = re.compile(r"\bconst\s+\w*Host\s*=\s*'([a-z][a-z-]*)'")
 HOST_COMPARISON = re.compile(r"\buri\.host\s*==\s*'([a-z][a-z-]*)'")
 
@@ -59,7 +59,7 @@ class AndroidDeepLinking(unittest.TestCase):
 
     def test_hosts_are_read_from_the_dart_constants(self):
         found = set().union(*(dart_hosts(p.read_text()) for p in (APP / "lib").rglob("*.dart")))
-        self.assertLessEqual({"steam-link", "discord-link", "spotify-callback"}, found)
+        self.assertLessEqual({"steam-link", "slack-link", "discord-link", "spotify-callback"}, found)
         self.assertEqual(dart_hosts("const newLinkHost = 'new-link';"), {"new-link"})
         self.assertEqual(dart_hosts("// const oldLinkHost = 'old-link';"), set())
 

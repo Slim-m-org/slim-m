@@ -429,8 +429,37 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'It is in the Space settings, next to moving from Discord.',
       ),
       WhatsNewPoint(
-        'Everybody can claim their own old messages with a code from an '
-        'administrator. Direct messages are never copied.',
+        'Get your own old messages back: open the profile on one of them and '
+        'tap "This was me". An administrator confirms it when they have time. '
+        'A code from them still works. Direct messages are never copied.',
+      ),
+      WhatsNewPoint(
+        'On Linux and Windows, the app should no longer freeze when your '
+        'microphone restarts during a call, like when you change noise '
+        'suppression.',
+      ),
+      WhatsNewPoint(
+        'When the connection comes back while you are muted, the app no longer '
+        'opens your microphone again. Nobody could hear you before either.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.168.0',
+    headline: 'Ten new themes',
+    points: [
+      WhatsNewPoint(
+        'Ten themes made by slim-m, most of them with a real picture behind '
+        'your chats. They are in Settings, Appearance, All themes.',
+      ),
+      WhatsNewPoint(
+        'The Appearance page is tidier: choose Light, Dark or System at the '
+        'top and see your theme in a large preview.',
+      ),
+      WhatsNewPoint(
+        'Make your own theme with your own picture. Set how much of it shows '
+        'in the chat and in the side panels, and let it fade towards new '
+        'messages.',
       ),
     ],
   ),

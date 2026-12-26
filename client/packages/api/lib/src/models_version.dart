@@ -37,6 +37,7 @@ class Version {
     this.iconUpdatedAt,
     this.linkPreviewsEnabled,
     this.discordLinkEnabled,
+    this.slackLinkEnabled,
     this.steamLinkEnabled,
     this.managed = false,
     this.voiceEnabled = true,
@@ -114,6 +115,9 @@ class Version {
   /// Whether members can link a Discord account here; null on older servers,
   /// read as false.
   final bool? discordLinkEnabled;
+
+  /// Whether members can link Slack here; null on older servers, read as false.
+  final bool? slackLinkEnabled;
 
   /// Whether members can link Steam here; null on older servers, read as false.
   final bool? steamLinkEnabled;
@@ -286,6 +290,7 @@ class Version {
         iconUpdatedAt: json['icon_updated_at'] as int?,
         linkPreviewsEnabled: json['link_previews_enabled'] as bool?,
         discordLinkEnabled: json['discord_link_enabled'] as bool?,
+        slackLinkEnabled: json['slack_link_enabled'] as bool?,
         steamLinkEnabled: json['steam_link_enabled'] as bool?,
         managed: json['managed'] as bool? ?? false,
         voiceEnabled: json['voice_enabled'] as bool? ?? true,

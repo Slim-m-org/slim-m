@@ -18,7 +18,7 @@ pub async fn text_body(response: Response) -> String {
 
 /// The handoff code on the callback page, read off its "Open slim-m" link.
 pub fn handoff_in(html: &str) -> String {
-    let marker = "slimm://discord-link?code=";
+    let marker = "-link?code=";
     let from = html.find(marker).expect("the page links back to the app") + marker.len();
     html[from..]
         .chars()
@@ -28,11 +28,16 @@ pub fn handoff_in(html: &str) -> String {
 
 /// `POST /me/links/discord/complete` as `token` with `code`.
 pub async fn complete(app: &Router, token: &str, code: &str) -> Response {
+    complete_at("discord", app, token, code).await
+}
+
+/// The same for any service.
+pub async fn complete_at(service: &str, app: &Router, token: &str, code: &str) -> Response {
     app.clone()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/me/links/discord/complete")
+                .uri(format!("/me/links/{service}/complete"))
                 .header("authorization", format!("Bearer {token}"))
                 .header("content-type", "application/json")
                 .body(Body::from(serde_json::json!({ "code": code }).to_string()))

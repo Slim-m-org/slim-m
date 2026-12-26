@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_draft.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_slider_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/theme_picture_card.dart';
 import 'package:slimm_app/src/features/settings/widgets/theme_stage.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -63,6 +64,38 @@ void main() {
     expect(find.text('Add a picture'), findsOneWidget);
     for (final key in [..._all, ThemePictureCard.moreKey]) {
       expect(find.byKey(key), findsNothing);
+    }
+    expect(find.text('How much of it shows.'), findsNothing);
+  });
+
+  testWidgets('higher shows more of the picture, and both ends stay named', (
+    tester,
+  ) async {
+    await _open(tester, seed: _pictured);
+    expect(find.text('How much of it shows.'), findsOneWidget);
+    for (final key in [
+      ThemePictureCard.chatSliderKey,
+      ThemePictureCard.panelSliderKey,
+    ]) {
+      double veil() => key == ThemePictureCard.chatSliderKey
+          ? _shown(tester).dim
+          : _shown(tester).panelDim!;
+      await _set(tester, key, 0);
+      final least = veil();
+      await _set(tester, key, 1);
+      expect(veil(), lessThan(least));
+      final row = find.ancestor(
+        of: find.byKey(key),
+        matching: find.byWidgetPredicate(
+          (w) => w is SettingsSliderRow && w.sliderKey == key,
+        ),
+      );
+      final most = tester.widget<SettingsSliderRow>(row).maxLabel;
+      expect(
+        find.descendant(of: row, matching: find.text(most)),
+        findsNWidgets(2),
+        reason: 'the value and the end beside it',
+      );
     }
   });
 

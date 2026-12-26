@@ -8,6 +8,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound::Person;
 use slimm_discord::inbound_space::{Emoji, Guild, Member};
 use slimm_discord_reader::ReadError;
+use slimm_slack_reader::{NOT_STATED, WORKSPACE};
 
 use super::book::KnownEmoji;
 use super::files::no_room;
@@ -106,10 +107,16 @@ fn ban_row(origin: Origin, value: &Value) -> Option<PersonRow> {
     })
 }
 
-fn member_row(origin: Origin, member: Member) -> PersonRow {
+fn member_row(origin: Origin, mut member: Member) -> PersonRow {
+    // What is empty is not kept, and so a missing one says that the export did not say.
+    let stated = member.keep.remove(WORKSPACE);
+    let stated = stated
+        .and_then(|number| number.as_u64())
+        .unwrap_or(NOT_STATED);
     let row = person_row(origin, &member.person);
     PersonRow {
         display_name: member.nick.clone().unwrap_or(row.display_name.clone()),
+        workspace: (origin == Origin::Slack).then_some(stated),
         nickname: member.nick,
         joined_at: member.joined_ms,
         roles: Some(member.roles.iter().map(|role| role.0).collect()),

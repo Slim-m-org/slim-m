@@ -274,6 +274,8 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("discord_imports", "started_by", OnDelete::Anonymize),
     ("discord_claim_codes", "issued_by", OnDelete::Purge),
+    ("imported_claim_requests", "member_id", OnDelete::Purge),
+    ("imported_claim_requests", "imported_id", OnDelete::Purge),
     ("discord_members", "user_id", OnDelete::Purge),
     ("discord_vouched", "user_id", OnDelete::Purge),
     ("discord_thread_members", "user_id", OnDelete::Purge),

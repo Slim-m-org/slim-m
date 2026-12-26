@@ -29,6 +29,7 @@ import '../../app_tokens.dart';
 import '../../app_typography.dart';
 import '../../press_tracking.dart';
 import '../../touch_targets.dart';
+import 'default_mark.dart';
 import 'list_row_scopes.dart';
 import 'menu_cascade.dart';
 
@@ -249,6 +250,7 @@ class AppMenuItem extends StatefulWidget {
     this.trailing,
     this.submenu = false,
     this.selected = false,
+    this.isDefault = false,
     this.highlighted = false,
     this.tone = AppMenuItemTone.normal,
     this.touch,
@@ -274,6 +276,9 @@ class AppMenuItem extends StatefulWidget {
   /// unless a [trailing] widget takes that slot, so the choice never rests on
   /// a tint.
   final bool selected;
+
+  /// Carries the "Default" mark beside [label].
+  final bool isDefault;
 
   /// Holds the hover fill while something this row opened is showing.
   final bool highlighted;
@@ -307,7 +312,8 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
     final active = widget.onTap != null;
 
     return Semantics(
-      label: widget.semanticLabel ?? widget.label,
+      label: widget.semanticLabel ??
+          defaultChoiceSemantics(widget.label, isDefault: widget.isDefault),
       button: true,
       selected: widget.selected,
       enabled: active,
@@ -403,10 +409,14 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
             // Excluded because the Semantics wrapper above already names this
             // item; merging the two doubles the announcement.
             child: ExcludeSemantics(
-              child: Text(
-                widget.label,
-                overflow: TextOverflow.ellipsis,
-                style: (touch ? AppText.body : AppText.ui).copyWith(color: ink),
+              child: AppDefaultMarked(
+                isDefault: widget.isDefault,
+                name: Text(
+                  widget.label,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      (touch ? AppText.body : AppText.ui).copyWith(color: ink),
+                ),
               ),
             ),
           ),

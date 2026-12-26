@@ -99,8 +99,8 @@ def mute_from_the_row_menu(b, admin, member):
         _open_notifications(b, name)
         _tap_exact(b, "Mentions only")
         _wait_server(member, channel_id, None)
-        _wait_menu_word(b, name, "Default")
-        print("  choosing the active entry again clears the override")
+        _wait_menu_word(b, name, "All")
+        print("  choosing the active entry again clears the override, and the row says the default that applies")
     finally:
         b.dismiss_overlay()
         member.status("DELETE", f"/notification-preferences/channels/{channel_id}")

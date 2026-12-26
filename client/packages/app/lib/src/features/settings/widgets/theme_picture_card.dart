@@ -88,7 +88,9 @@ class _ThemePictureCardState extends ConsumerState<ThemePictureCard>
       child: SettingsSectionCard(
         key: const Key('theme-editor-picture'),
         title: 'Picture',
-        description: 'Behind the chat and the channel list.',
+        description: has
+            ? 'How much of it shows.'
+            : 'Behind the chat and the channel list.',
         children: [
           Builder(
             builder: (row) => AppListRow(
@@ -192,6 +194,7 @@ class _ThemePictureCardState extends ConsumerState<ThemePictureCard>
       max: max,
       minLabel: _percent(min),
       maxLabel: _percent(max),
+      keepEnds: true,
       divisions: math.max(1, ((max - min) * 20).round()),
       onChanged: (v) => _draft.treatPicture(treated(1 - v)),
     );
@@ -211,6 +214,7 @@ class _ThemePictureCardState extends ConsumerState<ThemePictureCard>
     max: 1,
     minLabel: '0%',
     maxLabel: '100%',
+    keepEnds: true,
     divisions: 10,
     onChanged: (v) => _draft.treatPicture(treated(v)),
   );

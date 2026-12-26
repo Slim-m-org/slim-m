@@ -30,6 +30,16 @@ pub fn timeless(kind: &str, id: &str) -> Snowflake {
     Snowflake((hash(kind, id) % TIMELESS).max(1))
 }
 
+/// Slack promises an id of a person to be their own within a workspace only, so who somebody is
+/// takes this and [`workspace`].
+pub fn person(id: &str) -> Snowflake {
+    timeless("user", id)
+}
+
+pub fn workspace(id: &str) -> Snowflake {
+    timeless("workspace", id)
+}
+
 /// A channel, which keeps the day it was made.
 pub fn channel(id: &str, created: Option<i64>) -> Snowflake {
     let made = created.filter(|seconds| (1..LATEST_MS / 1000).contains(seconds));

@@ -145,14 +145,21 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
-    'Claim an old account',
-    description: 'With a code from an administrator of this Space.',
+    'This was me',
+    description: 'Say who you were before this Space was copied.',
+    keywords: ['discord', 'slack', 'connections', 'claim', 'old account'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
+    'I have a code',
+    description: 'A claim code from an administrator of this Space.',
     keywords: ['discord', 'slack', 'connections', 'claim code', 'imported'],
     conditional: true,
   ),
   SettingsEntry(
     connectionsPane,
-    'Old messages from elsewhere',
+    'Claim an old account',
     description: 'If this Space was copied from Discord or Slack.',
     keywords: [
       'discord',
