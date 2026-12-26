@@ -28,10 +28,13 @@ const _toneSide = 256;
 
 /// A picture's file, and its tonal range, which sets how far it must fade.
 class ThemePictureData {
-  const ThemePictureData(this.bytes, this.range);
+  const ThemePictureData(this.bytes, this.range, {this.name});
 
   final Uint8List bytes;
   final PictureRange range;
+
+  /// What its file is known by; null for one just chosen, not kept yet.
+  final String? name;
 }
 
 typedef _Loaded = ({Uint8List bytes, OfficialPictureInfo? info});
@@ -68,7 +71,7 @@ final themePictureProvider = FutureProvider.autoDispose
         if (loaded == null) return null;
         final (:bytes, :info) = loaded;
         if (info != null) {
-          return ThemePictureData(bytes, info.range);
+          return ThemePictureData(bytes, info.range, name: picture.key);
         }
         final image = await decodeBoundedImage(
           bytes,
@@ -77,7 +80,9 @@ final themePictureProvider = FutureProvider.autoDispose
         );
         try {
           final range = await pictureRangeOf(image);
-          return range == null ? null : ThemePictureData(bytes, range);
+          return range == null
+              ? null
+              : ThemePictureData(bytes, range, name: picture.key);
         } finally {
           image.dispose();
         }

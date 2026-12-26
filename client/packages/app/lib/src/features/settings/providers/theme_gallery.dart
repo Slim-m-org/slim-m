@@ -72,6 +72,9 @@ class ThemeEntry {
   final ThemeDocument? copyable;
   final ThemeCredit? credit;
 
+  /// One the app brings along, rather than one a person made.
+  bool get isShipped => kind == ThemeKind.official || kind == ThemeKind.plain;
+
   /// Stable across rebuilds, for keys.
   String get id => slot?.source.key ?? 'space:$spaceId';
 
@@ -232,7 +235,7 @@ final themeGalleryProvider = Provider.autoDispose<ThemeGallery>((ref) {
 /// The Space's copy of a shipped theme: the same look under the same name.
 /// Whoever's name the server put on it says nothing about that.
 bool _sameTheme(ThemeDocument? shared, ThemeDocument shipped) {
-  if (shared == null) return false;
+  if (shared == null || shared.name != shipped.name) return false;
   if (themeMatchText(shared.copyWith(author: '')) !=
       themeMatchText(shipped.copyWith(author: ''))) {
     return false;

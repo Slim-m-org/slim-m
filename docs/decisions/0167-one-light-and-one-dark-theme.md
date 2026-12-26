@@ -34,6 +34,8 @@ There is no background setting any more.
 The picture of an own theme stays on the device and only leaves it when the person shares the theme or saves it as a file.
 
 A background somebody had set before is moved once into an own theme that looks the same.
+Every Space on the device does that by itself, one after another, and stores its choice at once, so deleting the theme in one Space leaves the others as they are.
+The old picture file is never deleted, because an older version of the app would still look for it.
 Under System it goes into a light and a dark one.
 The old values stay stored, so an older version still finds them.
 

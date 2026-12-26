@@ -31,12 +31,19 @@ const carriedThemesKey = 'slimm.appearance.background_carried';
 const _keptBackground = KeptPicture(legacyBackgroundName);
 
 class ThemeCarryOver {
-  const ThemeCarryOver(this.selection, [this.themes = const []]);
+  const ThemeCarryOver(
+    this.selection, {
+    this.themes = const [],
+    this.moved = false,
+  });
 
   final ThemeSelection selection;
 
   /// Own themes to add, or to replace where one has the same id.
   final List<MyTheme> themes;
+
+  /// Whether the background now belongs to own themes.
+  final bool moved;
 }
 
 /// Changes nothing: the same stored values give the same answer every time.
@@ -70,23 +77,21 @@ ThemeCarryOver carryOverOldTheme(SharedPreferences prefs) {
   for (final slot in slots) {
     final id = _ownId(slot);
     final kept = mine.where((t) => t.id == id).firstOrNull;
-    if (done.contains(id)) {
-      // Deleted since: the picture went with it.
-      if (kept != null) selection = selection.withSlot(slotOfMine(kept));
-      continue;
-    }
-    final theme = _withBackground(slot, id, treatment);
-    themes.add(theme);
+    final carried = done.contains(id);
+    // Deleted in another Space since: this one still wears it.
+    final theme =
+        (carried ? kept : null) ?? _withBackground(slot, id, treatment);
+    if (!carried) themes.add(theme);
     selection = selection.withSlot(slotOfMine(theme));
   }
-  if (themes.isEmpty && identical(selection, worn)) return ThemeCarryOver(worn);
   final single = slots.length == 1 ? slots.single.brightness : null;
   return ThemeCarryOver(
     selection.copyWith(
       following: false,
       mode: single == null ? ThemeMode.system : themeModeOf(single),
     ),
-    themes,
+    themes: themes,
+    moved: true,
   );
 }
 

@@ -53,6 +53,9 @@ class SpaceScopedPreferences implements SharedPreferences {
 
   final SharedPreferences _base;
 
+  /// The store every Space on this device shares.
+  SharedPreferences get device => _base;
+
   /// Resolved on every call: an account is filed after its container exists.
   final String? Function() _origin;
 

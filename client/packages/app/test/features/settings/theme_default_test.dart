@@ -8,7 +8,9 @@ import 'package:slimm_app/src/permissions.dart' show Perm;
 import 'package:slimm_app/src/features/settings/providers/official_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery_actions.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_store.dart';
 import 'package:slimm_app/src/features/settings/widgets/default_theme_section.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -121,6 +123,34 @@ void main() {
       expect(rig.space.themes.map((t) => t['name']), [
         'Pine',
       ], reason: "a member's theme is never taken away with it");
+    });
+  });
+
+  testWidgets('stopping to follow a shipped default wears the shipped one', (
+    tester,
+  ) async {
+    final rig = _rig();
+    final actions = _actions(rig);
+    await tester.runAsync(() async {
+      await actions.setDefault(await _entry(rig, 'Dusk'));
+      final copy = (await _gallery(rig)).spaceDefault!.spaceId!;
+      final theme = (await rig.container.read(
+        spaceThemesProvider.future,
+      )).themes.single;
+      await rig.container
+          .read(spaceDefaultSlotProvider.notifier)
+          .set(slotOfSpace(theme));
+      await actions.follow(true);
+      expect(rig.worn.followed!.source, SpaceThemeSource(copy));
+
+      await actions.follow(false);
+      expect(rig.worn.followed, isNull);
+      expect(rig.selection.dark.source, const OfficialThemeSource('dusk'));
+
+      await actions.setDefault(null);
+      expect(rig.space.themes, isEmpty);
+      final gallery = await _gallery(rig);
+      expect(gallery.unsaved, isEmpty);
     });
   });
 

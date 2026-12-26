@@ -16,7 +16,9 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../../providers/auto_update_preference.dart';
+import 'picture_credits_page.dart';
 import 'settings_section_header.dart';
+import 'settings_sub_pages.dart';
 import 'settings_toggle_row.dart';
 import '../../../widgets/update_status_rows.dart';
 import '../../../widgets/windows_install_offer.dart';
@@ -24,6 +26,8 @@ import '../../../widgets/whats_new_sheet.dart';
 
 class AppInfoSection extends ConsumerWidget {
   const AppInfoSection({super.key});
+
+  static const pictureCreditsKey = Key('about-picture-credits');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,6 +60,21 @@ class AppInfoSection extends ConsumerWidget {
                 size: AppSizes.icon16,
               ),
               onTap: () => unawaited(showReleaseNotesSheet(context)),
+            ),
+          ],
+        ),
+        SettingsSectionCard(
+          children: [
+            AppListRow(
+              key: pictureCreditsKey,
+              label: 'Picture credits',
+              subtitle: 'Who made the pictures in the themes.',
+              trailing: const Icon(
+                AppIcons.chevronRight,
+                size: AppSizes.icon16,
+              ),
+              onTap: () =>
+                  SettingsSubPages.of(context).push(pictureCreditsSubPage()),
             ),
           ],
         ),

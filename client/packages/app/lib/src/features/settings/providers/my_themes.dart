@@ -5,6 +5,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -14,6 +15,7 @@ import '../../../providers/providers.dart' show preferencesProvider;
 import '../../background/providers/theme_picture_ref.dart';
 import 'theme_slot.dart';
 import 'theme_source.dart';
+import 'theme_write_queue.dart';
 
 const myThemesKey = 'slimm.appearance.my_themes';
 
@@ -52,13 +54,11 @@ class MyThemesController extends Notifier<List<MyTheme>>
   Future<void> restore() async {
     try {
       final prefs = await ref.read(preferencesProvider.future);
-      final text = prefs.getString(myThemesKey);
-      if (text == null || _disposed) return;
-      state = decodeMyThemes(text);
+      if (!_disposed) state = _stored(prefs);
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
-        'Could not read the saved themes; using none',
+        'Could not open the saved themes; using none',
         error,
         stack,
       );
@@ -76,41 +76,68 @@ class MyThemesController extends Notifier<List<MyTheme>>
     final kept = picture == null
         ? document.copyWith(dropPicture: true)
         : document.withoutPictureData();
-    final index = state.indexWhere((t) => t.id == id);
-    if (index < 0 && state.length >= myThemesMax) return null;
-    final saved = MyTheme(
-      id: index < 0 ? newThemeId() : id!,
-      document: kept,
-      picture: picture,
-    );
-    await _put(saved);
-    return saved.id;
+    return _change((themes) {
+      final index = themes.indexWhere((t) => t.id == id);
+      if (index < 0 && themes.length >= myThemesMax) return (themes, null);
+      final saved = MyTheme(
+        id: index < 0 ? newThemeId() : id!,
+        document: kept,
+        picture: picture,
+      );
+      return (_with(themes, saved), saved.id);
+    });
   }
 
-  /// Adds [themes] whatever the count, over what is stored rather than what
-  /// this has read so far: startup restores run side by side.
-  Future<void> adopt(List<MyTheme> themes) async {
-    await restore();
-    for (final theme in themes) {
-      await _put(theme);
-    }
-  }
+  /// Adds [themes] whatever the count. Only from inside [oneAtATime].
+  Future<void> adopt(SharedPreferences prefs, List<MyTheme> themes) =>
+      _write(prefs, themes.fold(_stored(prefs), _with));
 
-  Future<void> _put(MyTheme theme) => _write([
-    for (final t in state) t.id == theme.id ? theme : t,
-    if (!state.any((t) => t.id == theme.id)) theme,
-  ]);
+  Future<void> remove(String id) => _change(
+    (themes) => (
+      [
+        for (final t in themes)
+          if (t.id != id) t,
+      ],
+      null,
+    ),
+  );
 
-  Future<void> remove(String id) => _write([
-    for (final t in state)
-      if (t.id != id) t,
-  ]);
-
-  Future<void> _write(List<MyTheme> next) async {
-    if (_disposed) return;
-    state = next;
+  /// Works on the stored list, not on [state]: another account may have
+  /// changed it since this one read it.
+  Future<T> _change<T>(
+    (List<MyTheme>, T) Function(List<MyTheme> themes) change,
+  ) async {
     final prefs = await ref.read(preferencesProvider.future);
+    return oneAtATime(prefs, () async {
+      final (next, answer) = change(_stored(prefs));
+      await _write(prefs, next);
+      return answer;
+    });
+  }
+
+  Future<void> _write(SharedPreferences prefs, List<MyTheme> next) async {
+    if (!_disposed) state = next;
     await prefs.setString(myThemesKey, _encode(next));
+  }
+}
+
+List<MyTheme> _with(List<MyTheme> themes, MyTheme theme) => [
+  for (final t in themes) t.id == theme.id ? theme : t,
+  if (!themes.any((t) => t.id == theme.id)) theme,
+];
+
+/// None when the stored list is damaged, so a new one can take its place.
+List<MyTheme> _stored(SharedPreferences prefs) {
+  try {
+    return decodeMyThemes(prefs.getString(myThemesKey));
+  } catch (error, stack) {
+    AppLog.swallowed(
+      LogTag.data,
+      'Could not read the saved themes; using none',
+      error,
+      stack,
+    );
+    return const [];
   }
 }
 

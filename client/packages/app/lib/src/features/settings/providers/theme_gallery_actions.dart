@@ -210,13 +210,18 @@ class ThemeGalleryActions {
   });
 
   /// On wears the Space default and its changes; off keeps wearing it as it
-  /// is, so nothing repaints.
+  /// is, so nothing repaints. A copy of a theme the app ships goes back to
+  /// that one, as the copy leaves the Space with the default.
   Future<void> follow(bool on) => _run(
     on ? 'follow the Space default' : 'stop following the Space default',
     () async {
       final followed = container.read(spaceDefaultSlotProvider);
       if (!on) {
-        if (followed != null) await wearTheme(container, followed);
+        final listed = container.read(themeGalleryProvider).spaceDefault;
+        if (followed == null) return null;
+        final shipped =
+            listed != null && listed.isShipped && listed.isWorn(followed);
+        await wearTheme(container, shipped ? listed.slot! : followed);
         return null;
       }
       if (followed != null) await keepSpacePicture(container, followed);
@@ -227,7 +232,6 @@ class ThemeGalleryActions {
 
   Future<void> delete(ThemeEntry entry) => _run('delete the theme', () async {
     final id = (entry.slot!.source as MineThemeSource).id;
-    await container.read(themeSelectionProvider.notifier).settle();
     await container.read(myThemesProvider.notifier).remove(id);
     await releasePicture(container, entry.slot!.picture);
     return null;
@@ -248,13 +252,11 @@ class ThemeGalleryActions {
       var id = entry?.spaceId;
       final shared = entry != null && id == null;
       if (shared) {
-        final shipped =
-            entry.kind == ThemeKind.official || entry.kind == ThemeKind.plain;
         final (:theme, :placed) = await shareTheme(
           container,
           entry.slot!,
           entry.copyable!,
-          author: shipped ? 'slim-m' : null,
+          author: entry.isShipped ? 'slim-m' : null,
         );
         id = theme.id;
         if (!placed) _say(_unplaced);
@@ -265,10 +267,7 @@ class ThemeGalleryActions {
         if (shared) await _dropCopy(id!);
         rethrow;
       }
-      final shippedBefore =
-          before != null &&
-          (before.kind == ThemeKind.official || before.kind == ThemeKind.plain);
-      if (shippedBefore && before.spaceId != id) {
+      if (before != null && before.isShipped && before.spaceId != id) {
         await _dropCopy(before.spaceId!);
       }
       return null;

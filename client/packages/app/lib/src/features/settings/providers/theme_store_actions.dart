@@ -60,13 +60,14 @@ Future<void> keepSpacePicture(
 }
 
 /// Deletes [picture] from this device unless a theme of any account still
-/// names it.
+/// names it. The one older versions kept always stays: one of them would
+/// still look for it after a step back.
 Future<void> releasePicture(
   ProviderContainer container,
   ThemePictureRef? picture,
 ) async {
   final name = picture?.storeName;
-  if (picture == null || name == null) return;
+  if (picture == null || name == null || name == legacyBackgroundName) return;
   final prefs = await container.read(preferencesProvider.future);
   final named = prefs.getKeys().any((key) {
     final keepsThemes =

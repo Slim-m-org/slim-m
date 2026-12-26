@@ -3,7 +3,6 @@
 /// picture with the same fade, blur and vignette, at any size.
 library;
 
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -48,7 +47,7 @@ class ThemeGround extends StatelessWidget {
           LayoutBuilder(
             builder: (context, box) {
               return _PaintedPicture(
-                bytes: data!.bytes,
+                data: data!,
                 width: box.maxWidth,
                 base: tokens.surfaceBase,
                 style: AppBackgroundStyle(
@@ -81,13 +80,13 @@ class ThemeGround extends StatelessWidget {
 /// The app's own background painter over a picture decoded near [width].
 class _PaintedPicture extends StatefulWidget {
   const _PaintedPicture({
-    required this.bytes,
+    required this.data,
     required this.width,
     required this.base,
     required this.style,
   });
 
-  final Uint8List bytes;
+  final ThemePictureData data;
   final double width;
   final Color base;
   final AppBackgroundStyle style;
@@ -113,8 +112,9 @@ class _PaintedPictureState extends State<_PaintedPicture> {
   void _resolve() {
     final pixels = widget.width * MediaQuery.devicePixelRatioOf(context);
     final steps = (pixels / _step).ceil().clamp(1, 100);
+    final ThemePictureData(:bytes, :name) = widget.data;
     final next = ResizeImage(
-      BoundedMemoryImage(widget.bytes),
+      name == null ? BoundedMemoryImage(bytes) : NamedMemoryImage(name, bytes),
       width: steps * _step,
       policy: ResizeImagePolicy.fit,
     ).resolve(createLocalImageConfiguration(context));
@@ -132,7 +132,8 @@ class _PaintedPictureState extends State<_PaintedPicture> {
   @override
   void didUpdateWidget(_PaintedPicture old) {
     super.didUpdateWidget(old);
-    if (old.width != widget.width || !identical(old.bytes, widget.bytes)) {
+    if (old.width != widget.width ||
+        !identical(old.data.bytes, widget.data.bytes)) {
       _resolve();
     }
   }

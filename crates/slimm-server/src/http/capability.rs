@@ -62,7 +62,7 @@ pub enum Capability {
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 16] = [
+    pub const ALL: [Capability; 17] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,

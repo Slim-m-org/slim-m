@@ -114,6 +114,36 @@ async fn an_invalid_file_is_refused_naming_the_problem() {
 }
 
 #[tokio::test]
+async fn a_list_where_an_object_belongs_is_refused() {
+    let (store, _guard) = support::new_store("slimm-themes-lists").await;
+    let app = app(store.clone());
+    let member = register(&store, "admin").await;
+    let good = theme("Listed");
+    let png = BASE64.encode(support::images::small_png());
+    let picture = json!({"data": png, "dim": 0.5, "vignette": true, "blur": 0.0});
+    let mut backdrop = good.clone();
+    backdrop["backdrop"] = json!([null, picture]);
+    let mut inner = good.clone();
+    inner["backdrop"] = json!({"picture": [png, 0.5, true, 0.0]});
+    let whole = json!([
+        good["format"],
+        good["version"],
+        good["name"],
+        good["author"],
+        good["base"],
+        good["brightness"],
+        good["tokens"],
+        null
+    ]);
+    for body in [backdrop, inner, whole] {
+        let (status, _) = send(&app, "POST", "/space/themes", &member, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    let (_, list) = send(&app, "GET", "/space/themes", &member, None).await;
+    assert_eq!(list["themes"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
 async fn removal_is_for_the_author_or_an_administrator() {
     let (store, _guard) = support::new_store("slimm-themes-delete").await;
     let app = app(store.clone());

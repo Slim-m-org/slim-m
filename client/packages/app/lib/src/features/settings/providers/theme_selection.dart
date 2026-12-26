@@ -7,14 +7,17 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart' show Brightness, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import '../../../providers/preference_controller.dart';
 import '../../../providers/providers.dart' show preferencesProvider;
+import '../../accounts/providers/account_slot.dart';
 import 'my_themes.dart';
 import 'theme_carry_over.dart';
 import 'theme_slot.dart';
 import 'theme_source.dart';
+import 'theme_write_queue.dart';
 
 const themeSelectionKey = 'slimm.appearance.theme_selection';
 const spaceDefaultSlotKey = 'slimm.appearance.space_default_slot';
@@ -93,25 +96,20 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
     return const ThemeSelection();
   }
 
-  /// Reads the choice, or works it out from what an older version stored. The
-  /// latter is only written once somebody chooses: before an account is filed
-  /// a write would stand for every Space.
+  /// Reads the choice, or works it out from what an older version stored.
   @override
   Future<void> restore() async {
     try {
       final prefs = await ref.read(preferencesProvider.future);
-      final text = prefs.getString(themeSelectionKey);
-      final stored = text == null ? null : ThemeSelection.fromJsonText(text);
-      if (stored != null) {
-        if (!_disposed) state = stored;
-        return;
-      }
-      final carried = carryOverOldTheme(prefs);
-      if (carried.themes.isNotEmpty) {
-        await ref.read(myThemesProvider.notifier).adopt(carried.themes);
-        await rememberCarried(prefs, carried.themes);
-      }
-      if (!_disposed) state = carried.selection;
+      if (_disposed) return;
+      final mine = ref.read(myThemesProvider.notifier);
+      final slot = ref.read(accountSlotProvider);
+      // Before its account is filed, a container writes for every Space.
+      final filed = slot == null || slot.account != null;
+      final ThemeSelection read =
+          _stored(prefs) ??
+          await oneAtATime(prefs, () => _carryOver(prefs, mine, keep: filed));
+      if (!_disposed) state = read;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
@@ -120,6 +118,31 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
         stack,
       );
     }
+  }
+
+  ThemeSelection? _stored(SharedPreferences prefs) {
+    final text = prefs.getString(themeSelectionKey);
+    return text == null ? null : ThemeSelection.fromJsonText(text);
+  }
+
+  /// The choice is written last, so a start cut short is made up for by the
+  /// next one, and nothing another Space deletes later changes it.
+  Future<ThemeSelection> _carryOver(
+    SharedPreferences prefs,
+    MyThemesController mine, {
+    required bool keep,
+  }) async {
+    // Somebody may have chosen while this waited.
+    if (_stored(prefs) case final chosen?) return chosen;
+    final carried = carryOverOldTheme(prefs);
+    if (keep && carried.moved) {
+      if (carried.themes.isNotEmpty) {
+        await mine.adopt(prefs, carried.themes);
+        await rememberCarried(prefs, carried.themes);
+      }
+      await prefs.setString(themeSelectionKey, carried.selection.toJsonText());
+    }
+    return carried.selection;
   }
 
   Future<void> setMode(ThemeMode mode) =>
@@ -155,10 +178,6 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
     }
     await _write(next.withSlot(slot));
   }
-
-  /// Writes a choice that was only worked out so far, before what it was
-  /// worked out from changes.
-  Future<void> settle() => _write(state);
 
   Future<void> _write(ThemeSelection next) async {
     if (_disposed) return;

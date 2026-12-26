@@ -153,6 +153,10 @@ pub struct ValidTheme {
 }
 
 pub fn validate(raw: &Value) -> Result<ValidTheme, Vec<String>> {
+    let not_objects = lists_for_objects(raw);
+    if !not_objects.is_empty() {
+        return Err(not_objects);
+    }
     let doc: Doc = serde_json::from_value(raw.clone()).map_err(|e| vec![e.to_string()])?;
     let mut problems = Vec::new();
     if doc.format != FORMAT || doc.version != VERSION {
@@ -195,6 +199,21 @@ pub fn validate(raw: &Value) -> Result<ValidTheme, Vec<String>> {
         doc: stored,
         picture,
     })
+}
+
+/// serde also reads a list as a struct, field by field; a theme is only ever
+/// written with names, and what is stored is changed by them.
+fn lists_for_objects(raw: &Value) -> Vec<String> {
+    let backdrop = &raw["backdrop"];
+    [
+        ("theme", raw),
+        ("backdrop", backdrop),
+        ("backdrop picture", &backdrop["picture"]),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_array())
+    .map(|(name, _)| format!("{name} must be an object"))
+    .collect()
 }
 
 fn check_text(field: &str, text: &str, min: usize, problems: &mut Vec<String>) {

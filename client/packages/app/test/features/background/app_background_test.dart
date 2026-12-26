@@ -3,6 +3,7 @@
 /// panes, taking it away for high contrast, and letting its bitmap go.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -94,6 +95,17 @@ Future<AppPicture?> _decoded(ProviderContainer c) {
 
 Future<void> _wear(ProviderContainer c, ThemeSlot slot) =>
     c.read(themeSelectionProvider.notifier).pick(slot, replacingDefault: true);
+
+/// Holds back the picture called 'slow'.
+class _SlowStore extends MemoryBackgroundImageStore {
+  final gate = Completer<void>();
+
+  @override
+  Future<Uint8List?> read(String name) async {
+    if (name == 'slow') await gate.future;
+    return super.read(name);
+  }
+}
 
 class _Probe extends StatefulWidget {
   const _Probe([this.builds]);
@@ -200,6 +212,62 @@ void main() {
     await tester.pump();
     expect(find.byKey(_layer), findsNothing);
     expect(builds.toSet(), hasLength(1));
+  });
+
+  testWidgets('the last picture stays until the next one is decoded', (
+    tester,
+  ) async {
+    final store = _SlowStore();
+    await store.write('forest', _forest);
+    await store.write('slow', _forest);
+    final c = ProviderContainer(
+      overrides: [backgroundImageStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c.dispose);
+    // Decoding only ends outside the fake clock, so each load starts there.
+    Future<ProviderSubscription<Object?>> begin(
+      ThemePictureRef picture,
+    ) async => (await tester.runAsync(
+      () async => c.listen(appPictureProvider(picture), (_, _) {}),
+    ))!;
+    Future<void> loaded(ThemePictureRef picture) =>
+        tester.runAsync(() => c.read(appPictureProvider(picture).future));
+
+    await _wear(c, _pictured());
+    final first = await begin(_kept);
+    await loaded(_kept);
+    await tester.pumpWidget(_host(c, const _Probe()));
+    await tester.pump();
+    first.close();
+    AppBackgroundPainter painted() =>
+        tester.widget<CustomPaint>(find.byKey(_layer)).painter!
+            as AppBackgroundPainter;
+    final before = painted().image;
+
+    const slow = KeptPicture('slow');
+    final second = await begin(slow);
+    final next = _pictured();
+    await _wear(
+      c,
+      ThemeSlot(source: next.source, document: next.document, picture: slow),
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+      expect(painted().image, same(before));
+      expect(before.debugDisposed, isFalse);
+    }
+
+    await tester.runAsync(() async => store.gate.complete());
+    await loaded(slow);
+    await tester.pump();
+    await tester.pump();
+    second.close();
+    expect(painted().image, isNot(same(before)));
+    expect(before.debugDisposed, isTrue, reason: 'only one is held');
+
+    await _wear(c, const ThemeSlot.plainDark());
+    await tester.pump();
+    expect(find.byKey(_layer), findsNothing);
   });
 
   testWidgets('the picture is never paler than its text allows', (

@@ -30,6 +30,7 @@ import '../widgets/personal_account_sections.dart';
 import '../widgets/personal_status_sections.dart';
 import '../../members/widgets/profile_fields_section.dart';
 import '../../members/widgets/report_status_section.dart';
+import '../widgets/picture_credits_page.dart';
 import '../widgets/settings_panes.dart';
 import '../widgets/settings_profile_preview.dart';
 import '../widgets/theme_editor_page.dart';
@@ -212,6 +213,9 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   DataExportCard(copy: DataExportCopy.member),
                 ],
               ),
+              subPages: {
+                'picture-credits': () => [pictureCreditsSubPage()],
+              },
             ),
           ],
         ),
