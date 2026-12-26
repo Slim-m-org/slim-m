@@ -20,6 +20,20 @@ Start there; adding voice later is one line in `.env` and does not disturb anyth
 - One DNS record pointed at that host, for the slim-m API domain. Voice needs a second one; see below.
 - Ports 80 and 443 (TCP and UDP) reachable from the internet. Voice also needs the UDP media range you choose in `.env`.
 
+### Which distributions
+
+Any 64-bit Linux works that runs Docker Engine 26 or newer with Compose 2.26 or newer; only the installation of Docker differs.
+On 2026-12-26 the whole guide (install, first account, calls, restart, backup, restore, update, move) was followed in virtual machines with Ubuntu 24.04 and 26.04, Debian 12 and 13, Fedora Server 45, AlmaLinux 9 and 10, openSUSE Leap 16.1 and Arch Linux.
+`scripts/distro-check.sh` repeats the core of that on one cloud image.
+
+- **Compose is a package of its own nearly everywhere**, and its name differs: `docker-compose-v2` on Ubuntu, `docker-compose` on Debian 13, Fedora, openSUSE and Arch.
+  Debian 12 has only the old Compose 1, and AlmaLinux and Rocky have no Docker at all: use Docker's own packages there (`https://get.docker.com`).
+- **Podman does not replace Docker here.** `podman-docker` provides a `docker` command without `docker compose`.
+- **Docker starts at boot by itself on Ubuntu and Debian only.** Elsewhere run `sudo systemctl enable --now docker`.
+- **firewalld and ufw need no extra rule for the ports this stack publishes.** Docker opens those itself, and `firewall-cmd --reload` or `ufw reload` leaves them open. That also means neither of them closes a published port.
+- **SELinux** stays on. The mounts of host files in the compose files carry the `z` option, so Docker labels `deploy/`, `scripts/` and the backup folder for containers; on a computer without SELinux it does nothing.
+  A mount you add yourself needs it too. `docker-compose.connectors.yml` mounts the Docker socket and was not tried with SELinux enforced for containers.
+
 ### If you are behind CGNAT, or have no public IP
 
 The list above assumes inbound connections reach your host, which is what Caddy needs for a Let's Encrypt certificate and what voice needs for media.
@@ -570,6 +584,21 @@ Both sides of each mapping follow the variable, so changing it in `.env` is enou
 
 The `livekit` service carries a Docker `HEALTHCHECK` too, same as the server and Caddy: a plain `GET /` against its own signaling port, which LiveKit answers `OK` to with no auth needed.
 `docker compose ps` reports its real state, so a LiveKit that starts and then crashloops shows `unhealthy` there rather than looking identical to a working one - see "Monitoring" below for the incident this closes.
+
+### Memory for the published ports
+
+Docker runs one small `docker-proxy` process for every published port, and the ranges above are 204 ports.
+Measured on 2026-12-26 with Docker 29.10 on Debian 12, they took 1.9 GB together when published for IPv4 and IPv6, and 1.2 GB for IPv4 alone, which is what the overlay does now.
+LiveKit itself used 17 MB.
+On a server with 2 GB of memory and calls, switch these processes off; the ports stay open, because the kernel forwards them either way:
+
+```bash
+echo '{ "userland-proxy": false }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker
+```
+
+If `/etc/docker/daemon.json` already exists, add the setting to it instead.
+A call over UDP was tested with it off.
 
 ### TURN does not relay to your LAN
 

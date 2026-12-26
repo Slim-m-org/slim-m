@@ -83,15 +83,17 @@ services:
         aliases:
           - livekit-api
     ports:
+      # IPv4 only: LiveKit offers no IPv6 address, and Docker runs one process of about 5 MB per port and address family (deploy/README.md).
+      #
       # TCP fallback for clients that cannot do UDP at all. Configurable because
       # 7881 is popular and this may not be the only SFU on the host.
-      - "${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}"
+      - "0.0.0.0:${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}"
       # STUN/TURN (UDP), the default LiveKit/TURN port.
-      - "${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
+      - "0.0.0.0:${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
       # TURN's relay ports, distinct from the media range below. Missing them is
       # worse than no TURN: relay candidates are advertised and all time out.
-      - "${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}/udp"
-      - "${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}/udp"
+      - "0.0.0.0:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}/udp"
+      - "0.0.0.0:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}/udp"
       # TURN/TLS is off: LiveKit always advertises it on 443, which Caddy owns.
       # It needs an SNI router on 443; see deploy/README.md.
     environment:
