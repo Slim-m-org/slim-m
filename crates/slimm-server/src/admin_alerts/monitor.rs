@@ -128,6 +128,7 @@ impl Monitor {
         self.settle_stalled().await;
         self.settle_failing().await;
         self.settle_data_key().await;
+        super::settle_claim_requests(&self.notifier).await;
     }
 
     /// The problem while the seal sweep waits for room on the backup disk, or `None` when the

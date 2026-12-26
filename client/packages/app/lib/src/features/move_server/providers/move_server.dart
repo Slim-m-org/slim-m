@@ -117,6 +117,7 @@ final copiedFromProvider = FutureProvider.autoDispose<ImportOrigin?>((
   final info = await ref.watch(serverInfoProvider.future);
   final isClaimable =
       (info.capabilities?.contains(discordClaimCodes) ?? false) ||
+      (info.capabilities?.contains(claimRequests) ?? false) ||
       (info.discordLinkEnabled ?? false) ||
       (info.slackLinkEnabled ?? false);
   if (!isClaimable) return null;

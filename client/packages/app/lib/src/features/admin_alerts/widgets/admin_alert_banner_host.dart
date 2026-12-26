@@ -72,7 +72,11 @@ class AdminAlertBanner extends ConsumerWidget {
           label: 'View',
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.sm,
-          onPressed: () => context.push(Routes.adminStorage),
+          onPressed: () => context.push(
+            alerts.first.kind == claimRequestsAlert
+                ? Routes.adminAccountRecovery
+                : Routes.adminStorage,
+          ),
         ),
         AppButton(
           key: const Key('admin-alert-dismiss'),

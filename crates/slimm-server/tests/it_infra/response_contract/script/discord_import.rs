@@ -109,6 +109,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .fetch_one(&c.pool)
         .await
         .unwrap();
+    ask_to_be_somebody(c, root).await;
     claim_somebody(c, root).await;
     c.bare(
         "eraseDiscordImportPerson",
@@ -203,6 +204,30 @@ async fn until(c: &mut Contract, root: &str, state: &str) -> Value {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy never was {state}");
+}
+
+/// Somebody asks for a copied account, twice: an administrator says no, then yes.
+async fn ask_to_be_somebody(c: &mut Contract, root: &str) {
+    let store = &c.state.store;
+    let member = store.create_user("asker", "Asker").await.unwrap().id;
+    let token = store.open_session(member, "cli").await.unwrap();
+    let token = token.access_token;
+    let people =
+        "SELECT user_id FROM imported_people WHERE is_bot = 0 AND is_webhook = 0 AND is_banned = 0
+                   ORDER BY user_id DESC LIMIT 1";
+    let person: uuid::Uuid = sqlx::query_scalar(people).fetch_one(&c.pool).await.unwrap();
+    let mine = "/me/claim-request";
+    for accept in [false, true] {
+        let body = json!({ "person_id": person });
+        c.json("askToClaim", "POST", mine, &token, body).await;
+        c.get("getMyClaimRequest", mine, &token).await;
+        let waiting = c.get("listClaimRequests", "/claim-requests", root).await;
+        let path = format!("/claim-requests/{}/answer", text(&waiting[0], "id"));
+        let body = json!({ "accept": accept });
+        c.json("answerClaimRequest", "POST", &path, root, body)
+            .await;
+        c.bare("closeMyClaimRequest", "DELETE", mine, &token).await;
+    }
 }
 
 /// Somebody signs up and is the busiest person of the copy, by a code from the administrator.

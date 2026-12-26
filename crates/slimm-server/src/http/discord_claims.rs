@@ -81,7 +81,11 @@ async fn issue(
     Ok(Json(ResetCodeIssued { code, expires_at }))
 }
 
-async fn may_issue(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+pub(super) async fn may_issue(
+    state: &AppState,
+    by: UserId,
+    person: UserId,
+) -> Result<(), ApiError> {
     require_base_permission(state, by, Permissions::ADMINISTRATOR).await?;
     check_rank(state, by, person).await
 }
@@ -122,7 +126,11 @@ async fn look_up(state: &AppState, member: UserId, code: &str) -> Result<Claimab
 }
 
 /// Whether every role that `person` brings is below the highest of `by`.
-async fn check_rank(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+pub(super) async fn check_rank(
+    state: &AppState,
+    by: UserId,
+    person: UserId,
+) -> Result<(), ApiError> {
     if let Some(position) = state.store.highest_role_of_claim(person).await? {
         Ladder::of(state, by).await?.reach_role(position)?;
     }

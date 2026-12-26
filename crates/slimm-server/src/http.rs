@@ -206,6 +206,7 @@ mod role_ladder;
 mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
+mod claim_requests;
 mod data_exports;
 mod discord_claims;
 mod discord_imports;
@@ -429,6 +430,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(role_preview::routes())
         .merge(safety::routes())
         .merge(data_exports::routes())
+        .merge(claim_requests::routes())
         .merge(discord_claims::routes())
         .merge(discord_imports::routes())
         .merge(slack_imports::routes(&state))

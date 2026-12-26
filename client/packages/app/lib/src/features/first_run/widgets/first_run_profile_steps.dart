@@ -14,6 +14,7 @@ import '../../members/widgets/invite_landing_card.dart'
     show kInviteBannerAspect;
 import '../../members/widgets/avatar_settings_section.dart';
 import '../../../providers/server_info.dart';
+import '../../move_server/providers/claim_requests.dart';
 import '../../move_server/providers/move_server.dart';
 import '../../move_server/providers/move_server_words.dart';
 import '../../settings/widgets/settings_section_header.dart';
@@ -81,7 +82,7 @@ class FirstRunWelcomeStep extends ConsumerWidget {
             icon: AppIcons.info,
             message: oldMessagesWords(
               origin,
-              canLink: ref.watch(linkingOfferedProvider(origin)),
+              way: ref.watch(claimWayProvider(origin)),
             ),
           ),
         ],

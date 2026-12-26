@@ -6,6 +6,7 @@ use slimm_discord::ids::Snowflake;
 use sqlx::SqliteConnection;
 
 use super::blocks::blocked_among;
+use super::claim_requests::end_requests;
 use super::claims::{Claim, claim_person, given_role};
 use super::{from_column, to_column};
 use crate::auth::hash_secret;
@@ -49,8 +50,8 @@ pub(crate) struct Claimable {
     pub display_name: String,
     pub avatar_updated_at: Option<i64>,
     pub messages: i64,
-    snowflake: i64,
-    origin: String,
+    pub(super) snowflake: i64,
+    pub(super) origin: String,
     pub issued_by: UserId,
 }
 
@@ -79,37 +80,7 @@ impl Store {
         person: UserId,
     ) -> Result<(String, i64), NoCode> {
         let key = self.discord_key().await?;
-        let known: Option<(i64, bool, bool)> = sqlx::query_as(
-            "SELECT p.snowflake, p.is_bot OR p.is_webhook,
-                    p.is_banned OR EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)
-               FROM imported_people p JOIN users u ON u.id = p.user_id
-              WHERE p.user_id = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
-        )
-        .bind(person)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let id = match known {
-            Some((_, true, _)) => return Err(NoCode::NotAPerson),
-            Some((_, _, true)) => return Err(NoCode::Banned),
-            Some((id, false, false)) => from_column(id),
-            None if is_claimed(&mut tx, person).await? => return Err(NoCode::Claimed),
-            None => return Err(NoCode::Unknown),
-        };
-        // What they wrote is being deleted, because they asked for it.
-        if !blocked_among(&mut tx, &key, [id].into_iter())
-            .await?
-            .is_empty()
-        {
-            return Err(NoCode::Unknown);
-        }
-        let is_going: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM discord_removals WHERE finished_at IS NULL)",
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if is_going {
-            return Err(NoCode::BeingRemoved);
-        }
+        still_open(&mut tx, &key, person).await?;
         let now = now_ms();
         let (code, expires_at) = (generate_handoff(), now + LIFETIME_MS);
         sqlx::query("DELETE FROM discord_claim_codes WHERE imported_id = ? OR expires_at <= ?")
@@ -186,28 +157,72 @@ impl Store {
     ) -> Result<(Claimable, Claim), NoClaim> {
         let key = self.discord_key().await?;
         let person = holder(&mut tx, member, code).await?;
-        sqlx::query(
-            "INSERT INTO discord_vouched (snowflake, user_id, created_at, origin) VALUES (?, ?, ?, ?)
-             ON CONFLICT (snowflake) DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at",
-        )
-        .bind(person.snowflake)
-        .bind(member)
-        .bind(now_ms())
-        .bind(&person.origin)
-        .execute(&mut *tx)
-        .await?;
-        let id = from_column(person.snowflake);
-        let claim = claim_person(&mut tx, &key, (member, id)).await?;
-        let claim = claim.ok_or(NoClaim::Unusable)?;
-        audit(
-            &mut tx,
-            (member, person.user_id),
-            ModerationAction::DiscordClaim,
-        )
-        .await?;
+        let claim = vouch(&mut tx, &key, (member, &person)).await?;
         tx.commit().await?;
         Ok((person, claim))
     }
+}
+
+/// Makes `member` that person on an administrator's word.
+pub(super) async fn vouch(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    (member, person): (UserId, &Claimable),
+) -> Result<Claim, NoClaim> {
+    sqlx::query(
+        "INSERT INTO discord_vouched (snowflake, user_id, created_at, origin) VALUES (?, ?, ?, ?)
+         ON CONFLICT (snowflake) DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at",
+    )
+    .bind(person.snowflake)
+    .bind(member)
+    .bind(now_ms())
+    .bind(&person.origin)
+    .execute(&mut *conn)
+    .await?;
+    let id = from_column(person.snowflake);
+    let claim = claim_person(conn, key, (member, id)).await?;
+    let claim = claim.ok_or(NoClaim::Unusable)?;
+    let who = (member, person.user_id);
+    audit(conn, who, ModerationAction::DiscordClaim).await?;
+    Ok(claim)
+}
+
+/// Whether nobody is `person` yet and somebody can be.
+pub(super) async fn still_open(
+    conn: &mut SqliteConnection,
+    key: &[u8; 32],
+    person: UserId,
+) -> Result<(), NoCode> {
+    let known: Option<(i64, bool, bool)> = sqlx::query_as(
+        "SELECT p.snowflake, p.is_bot OR p.is_webhook,
+                p.is_banned OR EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)
+           FROM imported_people p JOIN users u ON u.id = p.user_id
+          WHERE p.user_id = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
+    )
+    .bind(person)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let id = match known {
+        Some((_, true, _)) => return Err(NoCode::NotAPerson),
+        Some((_, _, true)) => return Err(NoCode::Banned),
+        Some((id, false, false)) => from_column(id),
+        None if is_claimed(conn, person).await? => return Err(NoCode::Claimed),
+        None => return Err(NoCode::Unknown),
+    };
+    // What they wrote is being deleted, because they asked for it.
+    let erased = blocked_among(conn, key, [id].into_iter()).await?;
+    if !erased.is_empty() {
+        return Err(NoCode::Unknown);
+    }
+    let is_going: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM discord_removals WHERE finished_at IS NULL)",
+    )
+    .fetch_one(conn)
+    .await?;
+    if is_going {
+        return Err(NoCode::BeingRemoved);
+    }
+    Ok(())
 }
 
 /// Whom a code that works now is for, if `member` may use one.
@@ -229,6 +244,16 @@ async fn holder(
     .fetch_optional(&mut *conn)
     .await?;
     let person = person.ok_or(NoClaim::Unusable)?;
+    may_be(conn, member, &person).await?;
+    Ok(person)
+}
+
+/// Whether `member` is nobody else from there and somebody who can be a person at all.
+pub(super) async fn may_be(
+    conn: &mut SqliteConnection,
+    member: UserId,
+    person: &Claimable,
+) -> Result<(), NoClaim> {
     let (is_program, is_trial, is_linked, is_somebody): (bool, bool, bool, bool) = sqlx::query_as(
         "SELECT u.is_bot OR u.is_webhook,
                 EXISTS (SELECT 1 FROM trial_accounts t WHERE t.user_id = u.id),
@@ -247,7 +272,7 @@ async fn holder(
         (_, true, ..) => Err(NoClaim::Trial),
         (_, _, true, _) => Err(NoClaim::LinkedToAnother),
         (.., true) => Err(NoClaim::SomebodyAlready),
-        _ => Ok(person),
+        _ => Ok(()),
     }
 }
 
@@ -258,7 +283,7 @@ async fn is_claimed(conn: &mut SqliteConnection, person: UserId) -> sqlx::Result
         .await
 }
 
-async fn audit(
+pub(super) async fn audit(
     conn: &mut SqliteConnection,
     (actor_id, subject_id): (UserId, UserId),
     action: ModerationAction,
@@ -284,7 +309,16 @@ pub(super) async fn forget_codes(
             OR imported_id IN (SELECT user_id FROM imported_people WHERE snowflake = ?1)",
     )
     .bind(person.map(to_column))
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    let gone: Vec<UserId> = sqlx::query_scalar(
+        "SELECT user_id FROM imported_people WHERE ?1 IS NULL OR snowflake = ?1",
+    )
+    .bind(person.map(to_column))
+    .fetch_all(&mut *conn)
+    .await?;
+    for person in gone {
+        end_requests(conn, person, None).await?;
+    }
     Ok(())
 }

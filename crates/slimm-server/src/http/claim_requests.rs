@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! "This was me": asking for a copied account, and the administrators' answers (decision 0165).
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use serde::{Deserialize, Serialize};
+
+use super::AppState;
+use super::discord_claims::may_issue;
+use super::error::ApiError;
+use super::extract::{
+    AUTHED_READ, AuthedLimited, CLAIM_CODE, Json, WRITE, require_base_permission,
+};
+use super::messages::parse_uuid;
+use super::space_owner::turn_for;
+use crate::admin_alerts::{Notifier, settle_claim_requests};
+use crate::discord::import;
+use crate::ids::UserId;
+use crate::permissions::Permissions;
+use crate::store::discord_import::{NoAnswer, NoRequest, WaitingRequest};
+
+const BODY_LIMIT: usize = 4 * 1024;
+const NOT_WAITING: ApiError = ApiError::NotFound("that request does not wait any more");
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/me/claim-request", get(mine).post(ask).delete(close))
+        .route("/claim-requests", get(list))
+        .route("/claim-requests/{request_id}/answer", post(answer))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+impl From<NoRequest> for ApiError {
+    fn from(why: NoRequest) -> Self {
+        match why {
+            NoRequest::NotOpen => Self::NotFound("nobody can be claimed under that id"),
+            NoRequest::AskedAlready => Self::Conflict("you have asked for another account already"),
+            NoRequest::TooOften => Self::Conflict("that is enough for today, ask again tomorrow"),
+            NoRequest::MayNot(why) => why.into(),
+            NoRequest::Internal(err) => err.into(),
+        }
+    }
+}
+
+impl From<NoAnswer> for ApiError {
+    fn from(why: NoAnswer) -> Self {
+        match why {
+            NoAnswer::NotWaiting => NOT_WAITING,
+            NoAnswer::MemberLeft => Self::Conflict("that member is not here any more"),
+            NoAnswer::NotOpen(why) => why.into(),
+            NoAnswer::MayNot(why) => match why.into() {
+                Self::Internal => Self::Internal,
+                _ => Self::Conflict("that member cannot take an old account, or has another one"),
+            },
+            NoAnswer::Internal(err) => err.into(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct OwnRequestDto {
+    person_id: String,
+    display_name: String,
+    /// `waiting`, `accepted`, `declined` or `gone`.
+    state: String,
+    created_at: i64,
+}
+
+#[derive(Serialize)]
+struct MineDto {
+    request: Option<OwnRequestDto>,
+}
+
+async fn own(state: &AppState, member: UserId) -> Result<Json<MineDto>, ApiError> {
+    let request = state.store.own_claim_request(member).await?;
+    let request = request.map(|request| OwnRequestDto {
+        person_id: request.person_id.to_string(),
+        display_name: request.display_name,
+        state: request.state,
+        created_at: request.created_at,
+    });
+    Ok(Json(MineDto { request }))
+}
+
+async fn mine(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    State(state): State<AppState>,
+) -> Result<Json<MineDto>, ApiError> {
+    own(&state, ctx.user_id).await
+}
+
+#[derive(Deserialize)]
+struct AskBody {
+    person_id: String,
+}
+
+async fn ask(
+    AuthedLimited(ctx): AuthedLimited<CLAIM_CODE>,
+    State(state): State<AppState>,
+    Json(body): Json<AskBody>,
+) -> Result<Json<MineDto>, ApiError> {
+    let person = UserId(parse_uuid(&body.person_id)?);
+    state.store.ask_to_be(ctx.user_id, person).await?;
+    settle_claim_requests(&Notifier::from_state(&state)).await;
+    own(&state, ctx.user_id).await
+}
+
+async fn close(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    state.store.close_claim_request(ctx.user_id).await?;
+    settle_claim_requests(&Notifier::from_state(&state)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct AskerDto {
+    user_id: String,
+    username: String,
+    display_name: String,
+    avatar_updated_at: Option<i64>,
+    /// When their account was made.
+    created_at: i64,
+}
+
+#[derive(Serialize)]
+struct AskedForDto {
+    user_id: String,
+    username: String,
+    display_name: String,
+    messages: i64,
+}
+
+#[derive(Serialize)]
+struct RequestDto {
+    id: String,
+    member: AskerDto,
+    person: AskedForDto,
+    created_at: i64,
+}
+
+impl From<WaitingRequest> for RequestDto {
+    fn from(request: WaitingRequest) -> Self {
+        Self {
+            id: request.id.to_string(),
+            member: AskerDto {
+                user_id: request.member_id.to_string(),
+                username: request.member_username,
+                display_name: request.member_name,
+                avatar_updated_at: request.member_avatar_updated_at,
+                created_at: request.member_since,
+            },
+            person: AskedForDto {
+                user_id: request.person_id.to_string(),
+                username: request.person_username,
+                display_name: request.person_name,
+                messages: request.messages,
+            },
+            created_at: request.created_at,
+        }
+    }
+}
+
+async fn list(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<RequestDto>>, ApiError> {
+    require_base_permission(&state, ctx.user_id, Permissions::ADMINISTRATOR).await?;
+    let waiting = state.store.waiting_claim_requests().await?;
+    Ok(Json(waiting.into_iter().map(Into::into).collect()))
+}
+
+#[derive(Deserialize)]
+struct AnswerBody {
+    accept: bool,
+}
+
+#[derive(Serialize)]
+struct AnsweredDto {
+    /// Roles that an administrator still has to give, because they have power over others.
+    held_back: Vec<String>,
+}
+
+/// Yes needs the rank a claim code needs; no needs only an administrator.
+async fn answer(
+    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    Path(request_id): Path<String>,
+    State(state): State<AppState>,
+    Json(body): Json<AnswerBody>,
+) -> Result<Json<AnsweredDto>, ApiError> {
+    let request = parse_uuid(&request_id)?;
+    may_answer(&state, ctx.user_id, request, body.accept).await?;
+    let (judge, turn) = turn_for(&state, &ctx).await?;
+    may_answer(&judge, ctx.user_id, request, body.accept).await?;
+    let held_back = if body.accept {
+        let done = judge.store.accept_claim_request(turn, ctx.user_id, request);
+        let (member, claim) = done.await?;
+        import::announce_claim(&state, member, claim)
+    } else {
+        let done = judge
+            .store
+            .decline_claim_request(turn, ctx.user_id, request);
+        done.await?;
+        Vec::new()
+    };
+    settle_claim_requests(&Notifier::from_state(&state)).await;
+    Ok(Json(AnsweredDto { held_back }))
+}
+
+async fn may_answer(
+    state: &AppState,
+    by: UserId,
+    request: uuid::Uuid,
+    is_yes: bool,
+) -> Result<(), ApiError> {
+    require_base_permission(state, by, Permissions::ADMINISTRATOR).await?;
+    let parties = state.store.claim_request_parties(request).await?;
+    let (_, person) = parties.ok_or(NOT_WAITING)?;
+    match is_yes {
+        true => may_issue(state, by, person).await,
+        false => Ok(()),
+    }
+}

@@ -170,3 +170,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0162](0162-only-the-server-ends-a-sign-in.md) | Only a server that says so ends a sign-in | accepted |
 | [0163](0163-moving-from-slack.md) | Moving from Slack reads the export file, never the account | accepted, "No sign-in with Slack" replaced by 0164 |
 | [0164](0164-linking-slack.md) | A linked Slack account proves a person and their workspace | accepted |
+| [0165](0165-this-was-me.md) | A member asks for an old account and an administrator answers when they have time | accepted |

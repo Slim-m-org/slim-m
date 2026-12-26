@@ -28,6 +28,7 @@ import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../members/widgets/reset_code_sheet.dart';
+import '../../../move_server/widgets/claim_requests_card.dart';
 import '../../widgets/settings_detail_row.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
@@ -74,7 +75,8 @@ class AccountRecoveryPane extends ConsumerWidget {
       );
     }
 
-    return SettingsSectionCard(
+    const requests = ClaimRequestsCard();
+    final codes = SettingsSectionCard(
       title: 'Reset codes',
       description: resetCodesDescription,
       children: [
@@ -90,6 +92,10 @@ class AccountRecoveryPane extends ConsumerWidget {
           ),
         ),
       ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [requests, codes],
     );
   }
 }

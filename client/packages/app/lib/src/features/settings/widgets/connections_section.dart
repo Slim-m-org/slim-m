@@ -11,7 +11,10 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/widgets/linked_account_picture.dart';
+import '../../move_server/providers/claim_requests.dart';
+import '../../move_server/providers/move_server.dart';
 import '../../move_server/widgets/claim_code_sheet.dart';
+import '../../move_server/widgets/claim_request_row.dart';
 import '../../../providers/app_lifecycle.dart';
 import '../../../providers/providers.dart';
 import '../providers/linked_accounts.dart';
@@ -30,7 +33,9 @@ class ConnectionsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(appFocusedProvider, (was, focused) {
-      if (focused && was == false) ref.invalidate(myLinkedAccountsProvider);
+      if (!focused || was != false) return;
+      ref.invalidate(myLinkedAccountsProvider);
+      ref.invalidate(myClaimRequestProvider);
     });
     final links = ref.watch(myLinkedAccountsProvider);
     api.LinkedAccount? linked(String provider) =>
@@ -90,7 +95,7 @@ class ConnectionsSection extends ConsumerWidget {
           ),
         if (offered.claim)
           SettingsSectionCard(
-            title: 'Old messages from elsewhere',
+            title: 'Claim an old account',
             description: 'If this Space was copied from Discord or Slack.',
             children: [
               if (unlinked.isNotEmpty)
@@ -98,7 +103,9 @@ class ConnectionsSection extends ConsumerWidget {
                   'Linking ${unlinked.join(' or ')} above makes your old '
                   'messages yours.',
                 ),
-              const _ClaimRow(),
+              if (ref.watch(claimRequestsOfferedProvider))
+                const ClaimRequestRow(),
+              if (ref.watch(claimCodesOfferedProvider)) const _ClaimRow(),
             ],
           ),
       ],
@@ -139,15 +146,15 @@ class _DiscordPicture extends ConsumerWidget {
   }
 }
 
-/// For whoever cannot link the account their old messages belong to.
+/// The last resort: somebody has to be there to hand out the code.
 class _ClaimRow extends StatelessWidget {
   const _ClaimRow();
 
   @override
   Widget build(BuildContext context) => SettingsDetailRow(
     icon: AppIcons.resetCode,
-    title: 'Claim an old account',
-    detail: 'With a code from an administrator of this Space.',
+    title: 'I have a code',
+    detail: 'A claim code from an administrator of this Space.',
     trailing: AppButton(
       label: 'Enter code',
       semanticLabel: 'Enter a claim code',

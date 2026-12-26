@@ -6,6 +6,7 @@ mod api;
 mod cancelling;
 mod changes;
 mod claim_codes;
+mod claim_requests;
 mod claims;
 mod empty;
 mod erase;

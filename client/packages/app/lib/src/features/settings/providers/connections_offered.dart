@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/server_info.dart';
 import '../../../spotify/spotify_config.dart';
+import '../../move_server/providers/claim_requests.dart';
 import '../../move_server/providers/move_server.dart';
 import 'linked_accounts.dart';
 
@@ -24,7 +25,7 @@ class ConnectionsOffered {
   final bool steam;
   final bool spotify;
 
-  /// Taking over an account copied from elsewhere with a code.
+  /// Taking over an account copied from elsewhere without linking one.
   final bool claim;
 
   bool get accounts => discord || slack || steam || spotify;
@@ -63,6 +64,8 @@ final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
         server?.steamLinkEnabled == true &&
             !ref.watch(steamLinkUnavailableProvider),
     spotify: ref.watch(spotifyClientIdProvider).isNotEmpty,
-    claim: ref.watch(claimCodesOfferedProvider),
+    claim:
+        ref.watch(claimCodesOfferedProvider) ||
+        ref.watch(claimRequestsOfferedProvider),
   );
 });

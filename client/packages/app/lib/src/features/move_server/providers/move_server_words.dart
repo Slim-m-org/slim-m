@@ -15,8 +15,10 @@ extension OriginWords on ImportOrigin {
 }
 
 /// Where [person] was copied from, which their username ends in.
-ImportOrigin originOf(UserProfile person) =>
-    ImportOrigin.parse(person.username.split('@').last);
+ImportOrigin originOf(UserProfile person) => originOfUsername(person.username);
+
+ImportOrigin originOfUsername(String username) =>
+    ImportOrigin.parse(username.split('@').last);
 
 /// The badge of somebody copied who has not joined.
 String cameFrom(UserProfile person) => 'From ${originOf(person).label}';
@@ -168,16 +170,27 @@ String removalPhrase(String name) {
 bool confirmsRemoval(String typed, String phrase) =>
     _bare(typed) == _bare(phrase);
 
+/// The ways to old messages, the one that needs nobody first.
+enum ClaimWay { link, ask, code }
+
 /// How somebody gets their old messages, said to them by the owner.
-String claimingWords(ImportOrigin origin, {required bool canLink}) =>
+String claimingWords(ImportOrigin origin, {required ClaimWay way}) =>
     'Your old messages can be yours again: '
-    '${canLink ? 'link ${origin.label} under $connectionsPlace' : 'ask me for a claim code'}.';
+    '${switch (way) {
+      ClaimWay.link => 'link ${origin.label} under $connectionsPlace',
+      ClaimWay.ask => 'open the profile of your old name and pick "This was me"',
+      ClaimWay.code => 'ask me for a claim code',
+    }}.';
 
 /// The same, said by the app to somebody who just joined.
-String oldMessagesWords(ImportOrigin origin, {required bool canLink}) =>
+String oldMessagesWords(ImportOrigin origin, {required ClaimWay way}) =>
     'Were you ${origin == ImportOrigin.slack ? 'in the Slack workspace' : 'on the Discord server'}? '
     'Your old messages are here. '
-    '${canLink ? 'Link ${origin.label}' : 'Ask an administrator for a claim code and enter it'} '
+    '${switch (way) {
+      ClaimWay.link => 'Link ${origin.label}',
+      ClaimWay.ask => 'Say who you were',
+      ClaimWay.code => 'Ask an administrator for a claim code and enter it',
+    }} '
     'under $connectionsPlace to make them yours.';
 
 /// What the owner pastes where their people still are.

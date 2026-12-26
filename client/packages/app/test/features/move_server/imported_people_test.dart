@@ -392,7 +392,7 @@ void main() {
   testWidgets('connections name both ways to old messages', (tester) async {
     await _pump(tester, (_) => const ConnectionsSection());
     expect(find.textContaining('Linking Discord above'), findsOneWidget);
-    expect(find.text('Claim an old account'), findsOneWidget);
+    expect(find.text('I have a code'), findsOneWidget);
   });
 
   testWidgets('a long Discord name leaves room for the name on a small phone', (

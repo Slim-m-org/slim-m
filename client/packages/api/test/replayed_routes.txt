@@ -30,6 +30,7 @@ DELETE /favorites/$id
 DELETE /invites/$code
 DELETE /me/avatar
 DELETE /me/banner
+DELETE /me/claim-request
 DELETE /me/links/discord
 DELETE /me/links/slack
 DELETE /me/links/steam

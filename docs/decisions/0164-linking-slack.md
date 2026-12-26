@@ -33,7 +33,7 @@ What a member sees of their link is the id Slack knows them by, and nobody else 
 ### A person is an id and a workspace
 
 Slack promises an id to be unique within its workspace only.
-So a link counts for a copied person only if the export states the same workspace, and people whose workspace is not stated, or stated in two ways, are left to codes.
+So a link counts for a copied person only if the export states the same workspace, and people whose workspace is not stated, or stated in two ways, are left to an administrator, by "This was me" ([0165](0165-this-was-me.md)) or a code.
 Copies made before this kept the workspace as the server they came from, which answers the question for everyone but guests.
 
 ### One place knows how it was proven
@@ -44,6 +44,6 @@ A central service that vouches for many Spaces can take that place later without
 
 ## Consequences
 
-- Without a configured app nothing changes: the app does not show Slack, and codes work.
+- Without a configured app nothing changes: the app does not show Slack, and the other ways work.
 - Unlinking withdraws the proof, but messages that moved stay.
 - Whoever deletes their account is left out of later copies, as with Discord.

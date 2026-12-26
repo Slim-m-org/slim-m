@@ -1658,6 +1658,7 @@
 "test/features/modules/web_app_picture_test.dart": 0.8,
 "test/features/modules/web_app_screen_test.dart": 6.0,
 "test/features/modules/web_app_url_test.dart": 0.6,
+"test/features/move_server/claim_requests_test.dart": 1.5,
 "test/features/move_server/imported_people_test.dart": 1.5,
 "test/features/move_server/move_server_after_test.dart": 1.5,
 "test/features/move_server/move_server_choose_test.dart": 1.5,

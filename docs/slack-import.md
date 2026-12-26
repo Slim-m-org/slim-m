@@ -59,10 +59,11 @@ A message above 1 MiB and a day that is not valid JSON are skipped and counted, 
 ## People
 
 Each person gets a placeholder that cannot sign in.
-There are two ways to become the author of one's old messages, as after a copy from Discord:
+There are three ways to become the author of one's old messages, as after a copy from Discord:
 
 1. Settings, Connections, Slack, "Link", where the server offers it ([below](#linking-slack)). Nobody else has to do anything.
-2. A claim code, which an administrator hands out from the person's card.
+2. "This was me", on the card of the copied person or under Settings, Connections. The request waits until an administrator answers it, whenever they have time ([decision 0165](decisions/0165-this-was-me.md)).
+3. A claim code, the last resort: an administrator hands it out from the person's card.
 
 While names are switched off, the placeholders show as "Slack member" without a picture.
 
@@ -94,13 +95,13 @@ A link brings the messages of the person with the same id in the same workspace,
 
 | Case | What happens |
 |---|---|
-| The export has no `team_id` for somebody | a claim code; a link never guesses |
-| Two exports name different workspaces for one id | a claim code |
+| The export has no `team_id` for somebody | "This was me" or a claim code; a link never guesses |
+| Two exports name different workspaces for one id | "This was me" or a claim code |
 | A guest from another workspace (Slack Connect) | works when the export states their own workspace and the app is distributed |
-| Enterprise Grid, where a person has a second id for the organization | works when Slack answers with the id and workspace the export has, otherwise a claim code. Not tried with a real one |
-| Copied by a server from before linking existed | works for people of the workspace itself; guests from another one need a code or a new copy |
+| Enterprise Grid, where a person has a second id for the organization | works when Slack answers with the id and workspace the export has, otherwise "This was me" or a claim code. Not tried with a real one |
+| Copied by a server from before linking existed | works for people of the workspace itself; guests from another one need "This was me", a code or a new copy |
 | Erased or banned | nobody can become them |
-| Somebody else claimed them with a code | what moved stays moved |
+| Somebody else claimed them before | what moved stays moved |
 
 ## How it works
 

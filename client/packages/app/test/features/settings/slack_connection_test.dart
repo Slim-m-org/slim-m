@@ -168,7 +168,7 @@ void main() {
     testWidgets('a server that says $offers shows no Slack', (tester) async {
       await _pump(tester, _Server()..offers = offers);
       expect(find.text('Slack'), findsNothing);
-      expect(find.text('Claim an old account'), findsOneWidget);
+      expect(find.text('I have a code'), findsOneWidget);
     });
   }
 

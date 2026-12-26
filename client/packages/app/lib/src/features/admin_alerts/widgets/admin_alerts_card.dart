@@ -113,5 +113,6 @@ String adminAlertTitle(String kind) => switch (kind) {
   'push_relay' => 'Push relay',
   'plain_http' => 'Plain http',
   'data_key' => 'Data key',
+  claimRequestsAlert => 'Old messages',
   _ => kind,
 };

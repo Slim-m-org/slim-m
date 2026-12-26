@@ -16,16 +16,16 @@ use crate::support::overwrite_harness::KNOWN_PASSWORD;
 const LOOK: (&str, &str) = ("POST", "/me/discord-claim/preview");
 const CLAIM: (&str, &str) = ("POST", "/me/discord-claim");
 
-struct Desk {
-    side: Side,
-    owner: String,
-    discord: i64,
-    person: UserId,
-    messages: i64,
+pub(super) struct Desk {
+    pub(super) side: Side,
+    pub(super) owner: String,
+    pub(super) discord: i64,
+    pub(super) person: UserId,
+    pub(super) messages: i64,
 }
 
 impl Desk {
-    async fn new(prefix: &str) -> Self {
+    pub(super) async fn new(prefix: &str) -> Self {
         let side = copied(prefix).await;
         let store = &side.state.store;
         let owner = store.open_session(side.admin, "cli").await.unwrap();
@@ -52,7 +52,7 @@ impl Desk {
         issued["code"].as_str().unwrap().to_owned()
     }
 
-    async fn member(&self, name: &str) -> (UserId, String) {
+    pub(super) async fn member(&self, name: &str) -> (UserId, String) {
         let store = &self.side.state.store;
         let id = store.create_user(name, name).await.unwrap().id;
         let session = store.open_session(id, "cli").await.unwrap();
@@ -60,7 +60,7 @@ impl Desk {
     }
 
     /// Not the owner, and with one role at this height.
-    async fn administrator(&self, name: &str, position: i64) -> (UserId, String) {
+    pub(super) async fn administrator(&self, name: &str, position: i64) -> (UserId, String) {
         let (id, token) = self.member(name).await;
         knows_password(&self.side, id).await;
         let store = &self.side.state.store;
@@ -90,7 +90,7 @@ impl Desk {
         }
     }
 
-    async fn run(&self, sql: &'static str, id: UserId) {
+    pub(super) async fn run(&self, sql: &'static str, id: UserId) {
         let done = sqlx::query(sql).bind(id).execute(&self.side.pool).await;
         assert_eq!(done.unwrap().rows_affected(), 1, "{sql}");
     }

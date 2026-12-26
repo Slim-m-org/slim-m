@@ -29,6 +29,9 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   return ref.watch(apiProvider).fetchAdminAlerts();
 });
 
+/// The kind that is answered under Account recovery.
+const claimRequestsAlert = 'claim_requests';
+
 /// Alerts the admin hid from the banner this session, by kind and subject.
 final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) => {});
 

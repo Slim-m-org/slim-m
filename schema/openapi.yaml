@@ -17859,6 +17859,143 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /me/claim-request:
+    get:
+      operationId: getMyClaimRequest
+      tags: [imports]
+      summary: The caller's request for an old account, waiting or answered.
+      description: >
+        `request` is null when nothing was asked, or it was taken back or put away.
+      responses:
+        "200":
+          description: The one request there can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: askToClaim
+      tags: [imports]
+      summary: Say that a copied person was the caller ("This was me").
+      description: >
+        Waits, for as long as it takes, until an administrator answers it
+        (`answerClaimRequest`); nothing changes before. One request waits at a time, and
+        three can be made a day; both refusals are a 409. Asking for the same person again
+        changes nothing. 404 for anybody who cannot be claimed, without saying why. Bots
+        and trial accounts get a 403; somebody who linked another account from there, or
+        claimed another person, a 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskToClaimRequest"
+      responses:
+        "200":
+          description: The request as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: closeMyClaimRequest
+      tags: [imports]
+      summary: Take a waiting request back, or put an answered one away.
+      responses:
+        "204":
+          description: There is none now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests:
+    get:
+      operationId: listClaimRequests
+      tags: [imports]
+      summary: Requests for old accounts that wait for an administrator, oldest first.
+      description: >
+        Requires ADMINISTRATOR. At most 100. Several can be for the same person.
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/{request_id}/answer:
+    post:
+      operationId: answerClaimRequest
+      tags: [imports]
+      summary: Say yes or no to a member who asks for an old account.
+      description: >
+        Requires ADMINISTRATOR, and for a yes a rank above every role the copied person
+        would bring. A yes does what `claimDiscordPerson` does, with the same checks at
+        that moment, and ends every other request for the same person. Written to the
+        moderation audit log as `claim_request_accept` and `discord_claim`, or as
+        `claim_request_decline`. 404 when the request does not wait any more.
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerClaimRequest"
+      responses:
+        "200":
+          description: Answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnsweredClaimRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /exports:
     get:
       operationId: listExports
@@ -18912,7 +19049,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, slack_import, history_copy, audit_log_filters, member_kick]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -18932,7 +19069,8 @@ components:
             counts for such bots only when it is there.
             `discord_claim_codes` means a
             member can become somebody copied from Discord with a code from an
-            administrator (`claimDiscordPerson`). `slack_import` means a Slack
+            administrator (`claimDiscordPerson`). `claim_requests` means they can ask for it
+            without a code (`askToClaim`). `slack_import` means a Slack
             workspace can be copied in from its export file (`beginSlackImport`).
             `history_copy` means a channel
             says whether its older messages are still being copied in
@@ -20374,7 +20512,8 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http` or `data_key`. A client
+            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http`,
+            `data_key` or `claim_requests`, which only an ADMINISTRATOR sees. A client
             shows an unknown kind by its `detail`.
         subject:
           type: string
@@ -22612,6 +22751,8 @@ components:
             - discord_claim_code_issue
             - discord_claim
             - bot_items_revoked
+            - claim_request_accept
+            - claim_request_decline
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -22627,6 +22768,9 @@ components:
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or
             `Voice room` when the lobby is gone.
+            `claim_request_accept` is a yes to a member who asked for the
+            subject, a copied account, and `claim_request_decline` a no to the
+            subject, who asked.
             `discord_claim_code_issue` is a code for the subject, an account
             copied from Discord, and `discord_claim` that the actor used it.
         reason:
@@ -27086,6 +27230,99 @@ components:
           items:
             type: string
           description: Names of roles an administrator has to give.
+
+    AskToClaimRequest:
+      type: object
+      required: [person_id]
+      properties:
+        person_id:
+          type: string
+          format: uuid
+
+    MyClaimRequest:
+      type: object
+      required: [request]
+      properties:
+        request:
+          type: [object, "null"]
+          required: [person_id, display_name, state, created_at]
+          properties:
+            person_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+              description: The copied person's name as it is shown here.
+            state:
+              type: string
+              enum: [waiting, accepted, declined, gone]
+              description: >
+                `gone` means that nobody can become that person any more, because somebody
+                else did or because they were erased.
+            created_at:
+              type: integer
+              format: int64
+
+    ClaimRequest:
+      type: object
+      required: [id, member, person, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        member:
+          type: object
+          required: [user_id, username, display_name, avatar_updated_at, created_at]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            username:
+              type: string
+            display_name:
+              type: string
+            avatar_updated_at:
+              type: [integer, "null"]
+              format: int64
+            created_at:
+              type: integer
+              format: int64
+              description: When they made their account.
+        person:
+          type: object
+          required: [user_id, username, display_name, messages]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            username:
+              type: string
+              description: Ends in `@discord` or `@slack`.
+            display_name:
+              type: string
+            messages:
+              type: integer
+              format: int64
+        created_at:
+          type: integer
+          format: int64
+
+    AnswerClaimRequest:
+      type: object
+      required: [accept]
+      properties:
+        accept:
+          type: boolean
+
+    AnsweredClaimRequest:
+      type: object
+      required: [held_back]
+      properties:
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator still has to give the member.
 
     DataExport:
       type: object

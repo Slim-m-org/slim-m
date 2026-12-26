@@ -14,6 +14,7 @@ import '../../members/widgets/member_picker.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../providers/claim_requests.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 import 'claim_code_sheet.dart';
@@ -34,7 +35,8 @@ class MoveServerClaiming extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final links = ref.watch(linkingOfferedProvider(origin));
     final codes = ref.watch(claimCodesOfferedProvider);
-    if (!links && !codes) return const SizedBox.shrink();
+    final asks = ref.watch(claimRequestsOfferedProvider);
+    if (!links && !codes && !asks) return const SizedBox.shrink();
     return SettingsSectionCard(
       title: 'Old messages of your people',
       description: 'Each person makes an account here, then claims their own.',
@@ -46,10 +48,20 @@ class MoveServerClaiming extends ConsumerWidget {
             detail:
                 'Under $connectionsPlace. Their old messages become theirs.',
           ),
+        if (asks)
+          SettingsDetailRow(
+            icon: AppIcons.restoreAccess,
+            title: links
+                ? 'Or they say "This was me"'
+                : 'They say "This was me"',
+            detail:
+                'On the profile of their old name. You answer in Space '
+                'settings, Account recovery, whenever you have time.',
+          ),
         if (codes) ...[
           SettingsDetailRow(
             icon: AppIcons.resetCode,
-            title: links
+            title: links || asks
                 ? 'Or you give them a claim code'
                 : 'You give them a claim code',
             detail:

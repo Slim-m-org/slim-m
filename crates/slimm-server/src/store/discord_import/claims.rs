@@ -6,6 +6,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 use uuid::Uuid;
 
 use super::blocks::blocked_among;
+use super::claim_requests::end_requests;
 use super::numbers::take_person_number;
 use super::privates::take_threads;
 use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
@@ -172,6 +173,7 @@ pub(crate) async fn claim_person(
     }
     // Bots written for Discord know people by the numbers they have there, and Slack gives none.
     claim.renumbered = has_number && take_person_number(conn, (id, imported.0), member).await?;
+    end_requests(conn, imported, Some(member)).await?;
     sqlx::query("DELETE FROM imported_people WHERE user_id = ?")
         .bind(imported)
         .execute(&mut *conn)
