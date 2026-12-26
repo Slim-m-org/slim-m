@@ -588,9 +588,10 @@ The `livekit` service carries a Docker `HEALTHCHECK` too, same as the server and
 ### Memory for the published ports
 
 Docker runs one small `docker-proxy` process for every published port, and the ranges above are 204 ports.
-Measured on 2026-12-26 with Docker 29.10 on Debian 12, they took 1.9 GB together when published for IPv4 and IPv6, and 1.2 GB for IPv4 alone, which is what the overlay does now.
+Measured on 2026-12-26, they took 1.9 GB together with Docker 29.10 on Debian 12 when published for IPv4 and IPv6, and 1.2 GB for IPv4 alone, which is what the overlay does now.
+Ubuntu's own Docker package needs far less, 0.2 GB for the same ports; the other distributions were in between.
 LiveKit itself used 17 MB.
-On a server with 2 GB of memory and calls, switch these processes off; the ports stay open, because the kernel forwards them either way:
+On a server with 2 GB of memory, calls and any Docker but Ubuntu's, switch these processes off; the ports stay open, because the kernel forwards them either way:
 
 ```bash
 echo '{ "userland-proxy": false }' | sudo tee /etc/docker/daemon.json
@@ -1014,6 +1015,8 @@ Each of the three also stays on `default`, because each needs something outside:
 
 - The server reaches link previews, GIF search and the push relay.
 - LiveKit publishes its media ports and looks up its public address over STUN.
+  Docker decides by chance which of the two networks becomes `eth0`, and LiveKit's TCP fallback works only on its first interface, so the overlay's entrypoint names the interface with the route out.
+  Before that, about half of all starts had a dead `LIVEKIT_TCP_PORT` (2026-12-26: with `internal` as `eth0` it failed 6 times out of 6, otherwise it worked 10 times out of 10).
 - The listener downloads its speech model once.
 
 The voice bridge, when it runs, is on both as well: the server reaches it at `voice-bridge-api` on `internal`, and its UDP port is published on `default`.

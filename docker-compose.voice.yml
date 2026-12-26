@@ -62,6 +62,16 @@ services:
     # Pinned to an exact release and its digest; check github.com/livekit/livekit/releases for newer patches.
     image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     restart: unless-stopped
+    # Names the interface with the route out, which is eth0 or eth1 by chance; deploy/README.md, Networks.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        out="$$(ip route | awk '/^default/ { print $$5; exit }')"
+        LIVEKIT_CONFIG="$$(printf '%s' "$$LIVEKIT_CONFIG" | sed "s/CALL_INTERFACE/$${out:-eth0}/")"
+        export LIVEKIT_CONFIG
+        exec /livekit-server "$$@"
+      - livekit-server
     healthcheck:
       # Alpine's busybox wget against LiveKit's own unauthenticated "OK" liveness route; see deploy/README.md.
       test: ["CMD", "wget", "--quiet", "--spider", "-T", "3", "http://127.0.0.1:7880/"]
@@ -110,6 +120,10 @@ services:
           # Both defaults suit a host reached from the internet; a LAN-only host sets them, deploy/README.md.
           use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
           node_ip: "${LIVEKIT_NODE_IP:-}"
+          # Filled in by the entrypoint above; with the internal network in the list, calls over tcp_port connect only by chance.
+          interfaces:
+            includes:
+              - CALL_INTERFACE
           # Explicit so a changed server default cannot silently start pausing tracks.
           congestion_control:
             enabled: true
