@@ -438,6 +438,7 @@ fn outcome_of(live: &Live, effects: Vec<Effect>) -> Outcome {
         session_id: live.ids.session,
         channel: live.session.channel,
         consumer: live.session.subject.consumer.clone(),
+        requested_by: live.session.requested_by,
         effects,
         view: CallAudioView::of(&live.session),
         include: live.session.include(),

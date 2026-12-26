@@ -14,6 +14,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, WRITE, require_human, require_manage_server};
 use super::messages::parse_uuid;
+use crate::hub::AWAY;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 
@@ -43,10 +44,18 @@ async fn announce(
     if !hears {
         return Err(not_connected);
     }
+    let under_way = ApiError::RateLimited {
+        retry_after_seconds: AWAY.as_secs(),
+    };
+    if bots.is_announcing(bot_id) {
+        return Err(under_way);
+    }
     let key = format!("b:{bot_id}");
     state.limiter.admit(Class::BotAnnounce, &key)?;
     match bots.announce(bot_id) {
         true => Ok(StatusCode::NO_CONTENT),
+        // Somebody else pressed in the same moment.
+        false if bots.is_announcing(bot_id) => Err(under_way),
         false => Err(not_connected),
     }
 }

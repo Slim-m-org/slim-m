@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use slimm_server::ids::{ChannelId, UserId};
 use slimm_server::notifications::NotificationPreference;
 use slimm_server::permissions::Permissions;
+use slimm_server::store::NewPrivateThread;
 use tower::ServiceExt;
 
 use crate::push_envelope_harness::*;
@@ -97,6 +98,50 @@ async fn a_direct_message_follows_what_its_reader_sees() {
         body_of(&sent, "peer", &key),
         format!("#{SENTINEL_CHANNEL} not #channel or #channel")
     );
+}
+
+#[tokio::test]
+async fn a_private_thread_is_named_only_to_its_members() {
+    let world = world().await;
+    let (member, member_key) = reader(&world, "member").await;
+    let (_, outsider_key) = reader(&world, "outsider").await;
+    let store = &world.store;
+    let author = store.live_user_id_by_username("author").await;
+    let thread = ChannelId::generate();
+    let new = NewPrivateThread {
+        id: thread,
+        under: world.channel_id,
+        name: "ticket",
+        slow_mode_seconds: 0,
+        by: author.unwrap().unwrap(),
+        invitable: true,
+    };
+    let turn = store.turn().await.unwrap();
+    store.start_private_thread(turn, new).await.unwrap();
+    let turn = store.turn().await.unwrap();
+    store.join_thread(turn, thread, member).await.unwrap();
+
+    send(&world, &format!("see <#{thread}>")).await;
+
+    let sent = wait_for_capture(&world.captured).await;
+    assert_eq!(body_of(&sent, "member", &member_key), "see #ticket");
+    assert_eq!(body_of(&sent, "outsider", &outsider_key), "see #channel");
+}
+
+#[tokio::test]
+async fn a_name_goes_only_to_the_reader_who_has_previews_on() {
+    let world = world().await;
+    let (on, on_key) = reader(&world, "on").await;
+    let (off, off_key) = reader(&world, "off").await;
+    assert!(world.store.set_push_preview(off, false).await.unwrap());
+    let hidden = secret_channel(&world, "surprise-party", on).await;
+
+    send(&world, &format!("<#{hidden}>")).await;
+
+    let sent = wait_for_capture(&world.captured).await;
+    assert_eq!(body_of(&sent, "on", &on_key), "#surprise-party");
+    let off = unseal(entry_for(&sent, "off"), &off_key);
+    assert!(off.get("body").is_none_or(Value::is_null), "{off}");
 }
 
 /// The text is cut after the names are in it, so a full one still fits what the relay takes.

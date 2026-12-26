@@ -13062,7 +13062,8 @@ paths:
         Its open connections to the Discord-compatible API are told that it left the server and
         then that it joined it. Nothing changes in the Space.
         Needs MANAGE_SERVER and a person, and works three times in a row for one bot, then once
-        every 20 minutes. Recorded in the admin audit log as `bot.announce`.
+        every 20 minutes. A further call in the two seconds between leaving and joining is refused
+        with a 429 and does not count. Recorded in the admin audit log as `bot.announce`.
       responses:
         "204":
           description: The bot was told.

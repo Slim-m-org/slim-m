@@ -19,6 +19,8 @@ use self::queue::{Queues, Taken};
 use crate::call_audio::CallAudio;
 use crate::hub::{Event, Hub};
 use crate::ids::{ChannelId, UserId};
+use crate::push::ChannelNames;
+use crate::store::Store;
 use crate::voice::{Listing, VoiceService};
 
 /// The longest line, in characters; the listener refuses the same.
@@ -63,6 +65,7 @@ pub struct Line {
     pub channel_id: ChannelId,
     pub user_id: UserId,
     pub name: String,
+    /// As typed: channel mentions are written out when the line is spoken.
     pub text: String,
 }
 
@@ -79,6 +82,7 @@ pub enum Refusal {
 
 struct Inner {
     speaker: Arc<dyn Speaker>,
+    store: Store,
     voice: VoiceService,
     hub: Hub,
     livekit_url: Option<String>,
@@ -98,15 +102,22 @@ impl TtsService {
     }
 
     /// Speech through the listener when one is configured.
-    pub fn of(call_audio: &CallAudio, voice: VoiceService, hub: Hub) -> Self {
+    pub fn of(call_audio: &CallAudio, store: Store, voice: VoiceService, hub: Hub) -> Self {
         match ListenerSpeaker::of(call_audio) {
-            Some(speaker) => Self::new(Arc::new(speaker), voice, hub, call_audio.livekit_url()),
+            Some(speaker) => Self::new(
+                Arc::new(speaker),
+                store,
+                voice,
+                hub,
+                call_audio.livekit_url(),
+            ),
             None => Self::disabled(),
         }
     }
 
     pub fn new(
         speaker: Arc<dyn Speaker>,
+        store: Store,
         voice: VoiceService,
         hub: Hub,
         livekit_url: Option<String>,
@@ -114,6 +125,7 @@ impl TtsService {
         Self {
             inner: Some(Arc::new(Inner {
                 speaker,
+                store,
                 voice,
                 hub,
                 livekit_url,
@@ -190,7 +202,7 @@ impl Inner {
         let dispatch = Dispatch {
             livekit_url: token.url,
             token: token.token,
-            text: line.text.clone(),
+            text: self.wording(line, &present).await,
         };
         let Err(err) = self.speaker.speak(dispatch).await else {
             return;
@@ -200,6 +212,13 @@ impl Inner {
         }
         tracing::warn!(?err, channel = %line.channel_id, "a line was not spoken");
         self.tell_failed(line);
+    }
+
+    /// Who is in the call is read at the line's turn, so a late joiner counts too.
+    async fn wording(&self, line: &Line, present: &[UserId]) -> String {
+        let text = ChannelNames::for_everybody(&self.store, line.text.clone(), present).await;
+        // Cut again: a name can be longer than the mention it stands for.
+        text.chars().take(MAX_TEXT_CHARS).collect()
     }
 
     /// Tells the person who typed `line`, and no one else, that it was not spoken.

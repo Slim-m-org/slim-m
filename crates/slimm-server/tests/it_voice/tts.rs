@@ -106,6 +106,7 @@ async fn rig_with(fake: Arc<Fake>, configured: bool) -> Rig {
     if configured {
         state.tts = TtsService::new(
             Arc::new(Handle(Arc::clone(&fake))),
+            store.clone(),
             voice,
             state.hub.clone(),
             None,
@@ -211,6 +212,26 @@ async fn a_channel_is_spoken_by_name_only_if_everybody_in_the_call_sees_it() {
     let (status, body) = rig.say(&alice, &line).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
     assert_eq!(rig.spoken(1).await, vec!["from #lounge to #channel"]);
+}
+
+#[tokio::test]
+async fn somebody_who_joins_while_a_line_waits_counts_when_it_is_spoken() {
+    let rig = rig_with(Fake::new(0), true).await;
+    let alice = rig.caller("alice", true).await;
+    let late = rig.caller("late", false).await;
+    let party = rig.store.create_channel("party", "text").await.unwrap().id;
+    let view = Permissions::VIEW_CHANNEL;
+    rig.store
+        .set_member_overwrite(party, late.id, Permissions::NONE, view)
+        .await
+        .unwrap();
+    rig.say(&alice, "first").await;
+    assert_eq!(rig.spoken(1).await, vec!["first"]);
+    let (status, body) = rig.say(&alice, &format!("see <#{party}>")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    rig.room.seat(&[alice.id, late.id]);
+    rig.fake.release.add_permits(10);
+    assert_eq!(rig.spoken(2).await, vec!["first", "see #channel"]);
 }
 
 #[tokio::test]

@@ -16,7 +16,7 @@ use super::AppState;
 use super::module_host::{background_surface, schedule_approved, scheduled_surface};
 use super::module_run::{RunContext, RunKind, RunRequest, run_installed};
 use super::module_schedule::principal_may_act;
-use crate::ids::ChannelId;
+use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{DueTimer, InstalledModule, TimerSpec, now_ms};
 
@@ -86,6 +86,7 @@ pub(super) async fn apply(
             input: &asked.input,
             channel_id: postable_channel(state, request).await,
             run_at: now_ms() + delay,
+            armed_by: armed_by(module, request),
         };
         state
             .store
@@ -97,6 +98,13 @@ pub(super) async fn apply(
         Ok(false) => tracing::info!(module = %module.id, "module timer refused: too many pending"),
         Err(err) => tracing::warn!(%err, module = %module.id, "could not store a module timer"),
     }
+}
+
+/// The member a run is for: who caused it, else who asked for it unless that is the module
+/// itself. A timer's own run carries its member on to the next timer.
+fn armed_by(module: &InstalledModule, request: &RunRequest<'_>) -> Option<UserId> {
+    let asker = Some(request.caller).filter(|caller| module.bot_user_id != Some(*caller));
+    request.member.or(asker)
 }
 
 /// The run's channel, when its caller may view and send there; the timer later posts as the principal.
@@ -217,7 +225,7 @@ async fn run_claimed(state: &AppState, timer: &DueTimer) -> anyhow::Result<bool>
             channel: timer.channel_id,
             voice_channel: None,
         },
-        member: None,
+        member: timer.armed_by,
     };
     match run_installed(state, &module, &request, surface).await {
         Ok(outcome) if outcome.ok => {}

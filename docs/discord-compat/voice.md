@@ -72,13 +72,16 @@ The Go SDK is LiveKit's own and shares its WebRTC library with the LiveKit serve
 ## The path
 
 ```text
-bot -- wss 443 --> proxy --> server /gateway/voice --> bridge   (signalling)
+bot -- wss 443 --> proxy --> server / ----------------> bridge   (signalling)
 bot -- UDP 50101 ------------------------------------> bridge   (sound)
 bridge -- WebRTC --> LiveKit                                    (sound)
 server -- WebSocket with a secret --> bridge /v1/call           (who may do what)
 ```
 
-- The server answers `/gateway/voice` on the address the bot already uses, so the proxy needs no new rule and no second certificate.
+- A bot is handed the voice address as `host:port`, as Discord hands it out, and opens its voice connection at `/` on the address it already uses.
+  The server takes every WebSocket handshake there for a voice connection, with or without a version in the address, and answers everything else at `/` as before.
+  `/gateway/voice` still works for programs that use it.
+  [operations.md](operations.md) says what a proxy needs.
 - It sends Hello itself, reads Identify or Resume and checks the voice token, and only then opens a pipe to the bridge. A stranger never gets past the server on this path.
 - The bridge never dials the server, and takes connections only with the shared secret. It holds no bot token, no database and no LiveKit key, only one short-lived room token per call.
 
@@ -88,7 +91,7 @@ server -- WebSocket with a secret --> bridge /v1/call           (who may do what
 - The room token carries the native grants. LiveKit itself drops a track that may not be published.
 - The server calls the native heartbeat for the bot every 15 seconds; it refuses and evicts when View or Connect is gone.
 - A change during the call (role, overwrite, server mute, AFK room) is pushed to LiveKit by the native code. The same push goes to the bridge, which stops the bot's sound at once, publishes again when the right returns, and goes by the stricter of the two until both agree.
-- When a right goes in the moment in which the bridge asks LiveKit to publish, LiveKit gives no answer. The bridge waits two seconds for one and asks again only if LiveKit still answers on the connection. The second answer is a yes, but no sound gets through, for a reason not yet known, and the bridge notices that after five seconds or more. So the bot is silent for about eight seconds, and for longer if it happens again soon after. That was only seen when the right goes and comes back within milliseconds, in the very moment in which the bot's sound starts.
+- When a right goes in the moment in which the bridge asks LiveKit to publish, LiveKit gives no answer. The bridge waits two seconds for one and asks again only if LiveKit still answers on the connection. LiveKit keeps the sound of the unanswered request and would give it to the next publication, which would stay silent, so the bridge takes that publication back and publishes once more. The bot is heard again after about two and a half seconds.
 - LiveKit reports every second on sound that it receives. When it answers on the connection for five seconds and reports nothing, the bridge takes the sound for lost and publishes anew.
 - A LiveKit that stands still answers nothing at all. Then the bridge waits, and publishes nothing: LiveKit would work through every request once it goes on, and people who are in the call can lose the bot's sound over it. A request that the SDK gave up on is taken back.
 - After a stall of 15 seconds or more the SDK can take a late answer for a newer one, and the bot's connection then hangs for 15 seconds. The bridge sees LiveKit's answers on the connection on which the bot hears, publishes, and that ends it.
