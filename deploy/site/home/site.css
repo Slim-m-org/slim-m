@@ -197,6 +197,10 @@ input::placeholder{color:var(--soft);opacity:1}
 .article > section{margin-top:3.5rem}
 .article > p{margin:0 0 var(--s4)}
 .article > p + section,[data-on] .ways + section,[data-on="try"] .article > .for-try{margin-top:var(--s5)}
+.systems{margin-block:var(--s5)}
+.systems .choice{margin-block:0 var(--s3)}
+.systems p{margin:var(--s1) 0 0}
+.systems [data-for]{scroll-margin-top:20rem}
 .article h3{margin-top:var(--s5)}
 .article .steps h3,.article .list > *,.article .list h3{margin-top:0}
 .rail a{display:block;padding:0.375rem 0;color:var(--soft);font-size:0.9375rem;line-height:1.4;text-decoration:none}
@@ -293,3 +297,8 @@ html:not([data-show]) .system .btn span{position:absolute;overflow:hidden;width:
 [data-show="iphone"] [data-for]:not([data-for="iphone"]),[data-show="iphone"] .others [href="#iphone"]{display:none}
 [data-show="android"] [data-for]:not([data-for="android"]),[data-show="android"] .others [href="#android"]{display:none}
 [data-show="ubuntu"] [data-for]:not([data-for="ubuntu"]),[data-show="ubuntu"] .others [href="#ubuntu"]{display:none}
+[data-show="debian"] [data-for]:not([data-for="debian"]),[data-show="debian"] .others [href="#debian"]{display:none}
+[data-show="fedora"] [data-for]:not([data-for="fedora"]),[data-show="fedora"] .others [href="#fedora"]{display:none}
+[data-show="almalinux"] [data-for]:not([data-for="almalinux"]),[data-show="almalinux"] .others [href="#almalinux"]{display:none}
+[data-show="opensuse"] [data-for]:not([data-for="opensuse"]),[data-show="opensuse"] .others [href="#opensuse"]{display:none}
+[data-show="arch"] [data-for]:not([data-for="arch"]),[data-show="arch"] .others [href="#arch"]{display:none}

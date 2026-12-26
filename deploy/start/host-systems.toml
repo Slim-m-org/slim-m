@@ -1,14 +1,99 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-# What differs in "Set it up" on /host/ from one system to the next. Only systems the whole guide was tried on.
+# What differs on /host/ from one system to the next. Only systems the whole guide was tried on.
 # With two or more, the page asks "Your system"; the first one is shown until somebody chooses.
 # `name` is the address (/host/#ubuntu). Every other key fills the place <!--system:key--> of the page.
 
 [[system]]
 name = "ubuntu"
 title = "Ubuntu"
+tried = "<p>Tried with Ubuntu 26.04 and 24.04.</p>"
 install = '''
 <pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
-sudo apt install -y docker.io docker-compose-v2 git &amp;&amp; \
+sudo apt install -y ca-certificates curl git nano &amp;&amp; \
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  -o /etc/apt/keyrings/docker.asc &amp;&amp; \
+. /etc/os-release &amp;&amp; \
+echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list &amp;&amp; \
+sudo apt update &amp;&amp; \
+sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
 sudo usermod -aG docker $USER</code></pre>
 <p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+'''
+
+[[system]]
+name = "debian"
+title = "Debian"
+tried = "<p>Tried with Debian 13 and 12.</p>"
+install = '''
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo apt update &amp;&amp; \
+sudo apt install -y ca-certificates curl git nano &amp;&amp; \
+sudo curl -fsSL https://download.docker.com/linux/debian/gpg \
+  -o /etc/apt/keyrings/docker.asc &amp;&amp; \
+. /etc/os-release &amp;&amp; \
+echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list &amp;&amp; \
+sudo apt update &amp;&amp; \
+sudo apt install -y docker-ce docker-compose-plugin &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+<details>
+<summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
+<p>Run this first and enter the root password. Then sign out, sign in again and run the box above.</p>
+<pre class="commands" tabindex="0" aria-label="Command to set up sudo"><code>su -c "apt update; apt install -y sudo; /usr/sbin/usermod -aG sudo $USER"</code></pre>
+</details>
+'''
+
+[[system]]
+name = "fedora"
+title = "Fedora Server"
+tried = "<p>Tried with Fedora Server 45.</p>"
+install = '''
+<p>Fedora Server leaves most of the disk unused at first. This makes all of it available:</p>
+<pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
+<p>If it says there is nothing to change, go on:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf config-manager addrepo --overwrite \
+  --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo &amp;&amp; \
+sudo dnf install -y docker-ce docker-compose-plugin git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+'''
+
+[[system]]
+name = "almalinux"
+title = "AlmaLinux"
+tried = "<p>Tried with AlmaLinux 10 and 9.</p>"
+install = '''
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo dnf install -y dnf-plugins-core git nano &amp;&amp; \
+sudo dnf config-manager --add-repo \
+  https://download.docker.com/linux/alma/docker-ce.repo &amp;&amp; \
+sudo dnf install -y docker-ce docker-compose-plugin &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+'''
+
+[[system]]
+name = "opensuse"
+title = "openSUSE Leap"
+tried = "<p>Tried with openSUSE Leap 16.1.</p>"
+install = '''
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo zypper --non-interactive install docker docker-compose git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Then type <code>exit</code> and sign in again for this to take effect. On a desktop, log out and back in.</p>
+'''
+
+[[system]]
+name = "arch"
+title = "Arch Linux"
+tried = "<p>Tried in December 2026.</p>"
+install = '''
+<p>This also updates the system and restarts the computer.</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo pacman -Syu --noconfirm docker docker-compose git nano &amp;&amp; \
+sudo systemctl enable docker &amp;&amp; \
+sudo usermod -aG docker $USER &amp;&amp; \
+sudo reboot</code></pre>
+<p>Sign in again once it's back.</p>
 '''

@@ -22,13 +22,16 @@ There are three sizes of heading, seven steps of space and two corners, all name
 `home/choice.js` names it on the root before the first paint: the one in the address (`#mac`) or else the one the browser reports.
 Without a script, or when the system is unknown, the page is a list of all five.
 The host guide uses the same part.
-What differs by system in "Set it up" is in `deploy/start/host-systems.toml`, and only a system the whole guide was tried on goes in there.
-With one system in it the page has nothing to choose, with two it asks "Your system" by itself.
+It asks "Your system" above "What you need".
+What differs by system is in `deploy/start/host-systems.toml`: `tried`, the line under the choice, and `install`, the box that installs Docker.
+Only a system the whole guide was tried on goes in there; the page has one line without a promise for all others.
 The choice has its own address (`/host/#debian`) and the browser remembers it.
 Without a script every box is there under the name of its system.
 To add one, copy the block, fill in its texts, run the build script and add its commands to `OWN` in `scripts/lib/test_guide_facts.py`.
 A new place that differs is a new key in every block and a `<!--system:key--><!--/system:key-->` in the page.
-Lines outside those places still name Ubuntu ("What you need", "A rented server", "A computer at home", the paste hint) and have to be opened up with the second system.
+The page names no system outside those places, and `scripts/lib/test_site_choice.py` checks it.
+The boxes install Docker from its own package source, as docs.docker.com advises for lasting use, and from the distribution where Docker offers none (openSUSE Leap, Arch).
+The systems have no marks in the host guide, because Canonical asks for written permission before the Ubuntu one is used (read on 2026-12-26).
 The marks of the systems are from Simple Icons (CC0), the Windows panes are drawn by hand.
 Discord and Slack have a plain icon, because Discord asks for permission before its marks are used and Slack for its own unaltered logo files (read on 2026-12-26).
 

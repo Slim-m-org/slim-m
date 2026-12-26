@@ -35,7 +35,27 @@ KEY = 'SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm re
 # Commands the operator notes do not have word for word; what each one names is checked below.
 OWN = {
     "sudo apt update",
-    "sudo apt install -y docker.io docker-compose-v2 git",
+    "sudo apt install -y ca-certificates curl git nano",
+    "sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc",
+    "sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc",
+    ". /etc/os-release",
+    'echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" '
+    "| sudo tee /etc/apt/sources.list.d/docker.list",
+    'echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" '
+    "| sudo tee /etc/apt/sources.list.d/docker.list",
+    "sudo apt install -y docker-ce docker-compose-plugin",
+    'su -c "apt update; apt install -y sudo; /usr/sbin/usermod -aG sudo $USER"',
+    "sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)",
+    "sudo dnf config-manager addrepo --overwrite --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo",
+    "sudo dnf install -y docker-ce docker-compose-plugin git nano",
+    "sudo dnf install -y dnf-plugins-core git nano",
+    "sudo dnf config-manager --add-repo https://download.docker.com/linux/alma/docker-ce.repo",
+    "sudo dnf install -y docker-ce docker-compose-plugin",
+    "sudo zypper --non-interactive install docker docker-compose git nano",
+    "sudo pacman -Syu --noconfirm docker docker-compose git nano",
+    "sudo systemctl enable --now docker",
+    "sudo systemctl enable docker",
+    "sudo reboot",
     "sudo usermod -aG docker $USER",
     "git clone https://github.com/Slim-m-org/slim-m.git",
     "cd slim-m",

@@ -229,6 +229,24 @@ input::placeholder {
   margin-top: var(--s5);
 }
 
+/* The host guide asks for the system first, and one line says what it was tried with. */
+.systems {
+  margin-block: var(--s5);
+}
+
+.systems .choice {
+  margin-block: 0 var(--s3);
+}
+
+.systems p {
+  margin: var(--s1) 0 0;
+}
+
+/* An address like /host/#debian lands with the whole choice in view. */
+.systems [data-for] {
+  scroll-margin-top: 20rem;
+}
+
 .article h3 {
   margin-top: var(--s5);
 }
