@@ -137,6 +137,24 @@ void main() {
     expect(find.textContaining('That is another file'), findsOneWidget);
   });
 
+  testWidgets('the owner reads who can see private channels', (tester) async {
+    await pumpMoveServer(tester, (world) {
+      _offers(world);
+      world.import = slackJson(
+        'ready',
+        export: exportJson(
+          received: 100,
+          read: 1,
+          preview: {...previewJson, 'private_channels': 2},
+        ),
+      );
+    });
+    expect(
+      find.textContaining('2 private, for members and admins'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the owner sees what the export holds and lacks', (tester) async {
     final world = await pumpMoveServer(tester, (world) {
       _offers(world);

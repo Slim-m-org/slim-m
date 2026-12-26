@@ -38,7 +38,7 @@ class SlackPreview extends StatelessWidget {
           detail: [
             if (p.archived > 0) '${formatCount(p.archived)} archived at Slack',
             if (p.privateChannels > 0)
-              '${formatCount(p.privateChannels)} private, for their members only',
+              '${formatCount(p.privateChannels)} private, for members and admins',
           ].join(', '),
         ),
         SettingsDetailRow(

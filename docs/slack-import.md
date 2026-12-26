@@ -27,7 +27,7 @@ Read at Slack's own pages on 2026-12-25.
 |---|---|
 | public channel, topic | channel with its topic |
 | archived channel | channel nobody can write in, in the category "Archived" |
-| private channel (full export) | channel that only its members see |
+| private channel (full export) | channel that only its members and the administrators of the Space see |
 | person | placeholder with name and picture, `name@slack`, until they claim it |
 | message, time, edit | the same; an edited message shows its last text |
 | bold, italic, strike, code, quotes, lists, links, entities, rich text blocks | the same in slim-m's format |
