@@ -33,7 +33,7 @@ Read at Slack's own pages on 2026-12-25.
 | bold, italic, strike, code, quotes, lists, links, entities, rich text blocks | the same in slim-m's format |
 | mention of a person or channel | a real mention, which tells nobody |
 | thread, "also sent to channel" | thread; the reply stands in both places |
-| reaction | reaction of the people Slack lists, with skin tones; one of the Space's own emoji when it has the same name |
+| reaction | how many reacted, with skin tones; one of the Space's own emoji when it has the same name |
 | pin | pin |
 | file, picture | attachment, fetched from Slack in the background |
 | message of an app or bot | plain message under the app's name |
@@ -52,7 +52,7 @@ Notices, unread marks and push stay quiet, as with a copy from Discord. Search f
 | user groups | not in the export; a mention stays as text |
 | canvases, lists, workflows, apps, reminders | no counterpart here |
 | email addresses, phone numbers and profile fields | never read into the database |
-| reactions beyond the people Slack lists | Slack cuts long lists of names |
+| who reacted | the numbers are kept, the names are not, as with a copy from Discord |
 
 A message above 1 MiB and a day that is not valid JSON are skipped and counted, and the rest goes on.
 
@@ -94,7 +94,7 @@ Discord's scheme starts in 2015; earlier times run backwards from there as negat
 
 JSON is read as a stream, one message at a time, so none of these is ever in memory as a whole.
 Of channels and people only the few fields that are needed stay in memory, each cut to a length no real one has.
-Links are fetched through the same guarded connection as every other download, and only from Slack's own addresses.
+Links are fetched from `files.slack.com` and `avatars.slack-edge.com` over HTTPS only, and a redirect to anywhere is not followed.
 
 ### Time and memory
 
