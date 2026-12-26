@@ -301,6 +301,7 @@ class VoiceCallFlow {
     _cancelEvents = joining.events.listen((event) {
       _noteTransport(event);
       _core.mic.onRoomEvent(event);
+      _core.micRecovery.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
       final replaced = audioReplacedBy(event);
       if (replaced != null) audio.trackReplaced(replaced);
@@ -308,10 +309,6 @@ class VoiceCallFlow {
           event.track is lk.RemoteAudioTrack &&
           event.publication.source == lk.TrackSource.microphone) {
         unawaited(_watchFirstRemoteAudio(event.track as lk.RemoteAudioTrack));
-      }
-      if (event is lk.RoomConnectedEvent &&
-          _core.healthWatch.health.reconnect.restarting.value) {
-        _core.micRecovery.onRestartJoined();
       }
       if (event is lk.LocalTrackPublishedEvent) {
         _onPublished(event.publication.source);

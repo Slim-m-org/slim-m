@@ -321,8 +321,12 @@ class VoiceMicRecovery {
     return _close();
   }
 
-  /// A full restart reached the server again, ahead of livekit republishing what the call had.
-  void onRestartJoined() => unawaited(_mutedRestart.drop());
+  /// Lets a muted microphone go once a full restart reached the server, ahead of livekit republishing what the call had.
+  void onRoomEvent(lk.RoomEvent event) {
+    if (event is lk.RoomConnectedEvent && _host.reconnecting()) {
+      unawaited(_mutedRestart.drop());
+    }
+  }
 
   /// Closes a microphone that landed though nobody wants it on; an ask in flight does it when it ends.
   void onPublished() => _mutedRestart.landed(whileSetting: _setting > 0);
