@@ -42,6 +42,36 @@ ThemeDocument _document(Map<String, dynamic> entry) {
 Color _hex(Object? text) =>
     Color(0xFF000000 | int.parse((text! as String).substring(1), radix: 16));
 
+/// Every colour text is set in, on both kinds of pane and at every height,
+/// over the darkest and the brightest spot of the picture.
+void _expectReadable(ThemeDocument document, PictureRange tone) {
+  final t = document.tokens;
+  final style = AppBackgroundStyle.readable(t, document.picture!, tone);
+  final veil = AppBackgroundVeil(style: style, base: t.surfaceBase);
+  final panes = [
+    veil.panel(t.surfaceSunken),
+    for (var i = 0; i <= 20; i++) veil.chat(t.surfaceBase, i / 20),
+  ];
+  for (final spot in [tone.darkest, tone.lightest]) {
+    final layer = Color.lerp(spot, t.surfaceBase, style.layerDim)!;
+    for (final MapEntry(key: role, value: text) in {
+      'primary': t.textPrimary,
+      'secondary': t.textSecondary,
+      'accent': t.accent,
+      'danger': t.dangerText,
+      'warning': t.warnText,
+    }.entries) {
+      for (final pane in panes) {
+        expect(
+          contrastRatio(text, Color.alphaBlend(pane, layer)),
+          greaterThanOrEqualTo(4.5),
+          reason: role,
+        );
+      }
+    }
+  }
+}
+
 void main() {
   test('ten themes with their own ids and names, at least three light', () {
     expect(_themes, hasLength(10));
@@ -116,6 +146,8 @@ void main() {
       );
       expect(prepared, isNotNull);
       final range = picture['range'] as List;
+      final focus = document.picture!.focus;
+      expect(picture['focus'], [focus.dx, focus.dy]);
       for (final tone in [
         prepared!.range,
         PictureRange(_hex(range[0]), _hex(range[1])),
@@ -124,6 +156,7 @@ void main() {
           minimumBackgroundDim(document.tokens, tone),
           lessThanOrEqualTo(document.picture!.dim + _dimSlack),
         );
+        _expectReadable(document, tone);
       }
       expect(file.lengthSync(), lessThanOrEqualTo(_maxPictureBytes));
       expect(

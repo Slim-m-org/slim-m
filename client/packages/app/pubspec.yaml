@@ -145,15 +145,15 @@ flutter:
     # The official themes; pictures credited in assets/themes/LICENSES.md.
     - assets/themes/index.json
     - assets/themes/LICENSES.md
-    - assets/themes/cyanotype/
-    - assets/themes/pine-mist/
-    - assets/themes/october/
-    - assets/themes/porcelain/
-    - assets/themes/low-orbit/
-    - assets/themes/fig/
+    - assets/themes/blue-hour/
     - assets/themes/heather/
-    - assets/themes/moss/
-    - assets/themes/moonlit-city/
-    - assets/themes/pistachio/
+    - assets/themes/deep-forest/
+    - assets/themes/low-orbit/
+    - assets/themes/porcelain/
+    - assets/themes/sundown/
+    - assets/themes/cyanotype/
+    - assets/themes/ink-pines/
+    - assets/themes/city-lights/
+    - assets/themes/fig/
     # Release notes older than the compiled ones; loaded when somebody asks for them.
     - assets/whats_new/older_entries.json

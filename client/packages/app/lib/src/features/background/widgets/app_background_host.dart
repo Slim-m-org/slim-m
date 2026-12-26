@@ -5,8 +5,6 @@
 /// from settings never remounts the conversation under it.
 library;
 
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -32,6 +30,9 @@ class AppBackgroundHost extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final style = ref.watch(
+      appBackgroundControllerProvider.select((s) => s.styleFor(tokens)),
+    );
     final picture = backgroundWanted(ref, context)
         ? ref.watch(backgroundPictureProvider).valueOrNull
         : null;
@@ -41,23 +42,21 @@ class AppBackgroundHost extends ConsumerWidget {
         Positioned.fill(
           child: ColoredBox(
             color: tokens.surfaceBase,
-            child: picture == null ? null : _layer(ref, tokens, picture),
+            child: picture == null
+                ? null
+                : AppBackgroundLayer(
+                    image: picture,
+                    base: tokens.surfaceBase,
+                    style: style,
+                  ),
           ),
         ),
         AppBackgroundScope(
           paneAlpha: picture == null ? null : kBackgroundPaneAlpha,
+          veil: AppBackgroundVeil.of(style, tokens.surfaceBase),
           child: child,
         ),
       ],
-    );
-  }
-
-  Widget _layer(WidgetRef ref, AppTokens tokens, ui.Image picture) {
-    final settings = ref.watch(appBackgroundControllerProvider);
-    return AppBackgroundLayer(
-      image: picture,
-      base: tokens.surfaceBase,
-      style: settings.styleFor(tokens),
     );
   }
 }

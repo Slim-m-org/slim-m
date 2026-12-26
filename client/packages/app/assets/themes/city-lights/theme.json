@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "City Lights",
+  "author": "slim-m",
+  "base": "catppuccin",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#130D1C",
+    "surfaceBase": "#1D162A",
+    "surfaceRaised": "#2C233C",
+    "borderSubtle": "#423951",
+    "borderStrong": "#776E8B",
+    "textPrimary": "#F1EEF7",
+    "textSecondary": "#CDC7DC",
+    "textDisabled": "#837D91",
+    "accent": "#FEB66F",
+    "accentFill": "#FEB66F",
+    "accentOn": "#130B05",
+    "accentSoft": "#433136",
+    "accentRing": "#40FEB66F",
+    "focusRing": "#FEB66F",
+    "dangerText": "#FE9D92",
+    "dangerBorder": "#CA564D",
+    "warnText": "#E0AE57",
+    "warnSoft": "#1FE0AE57",
+    "stripe": "#14CDC7DC"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.01,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.45,
+        0.5
+      ],
+      "panelDim": 0.35,
+      "fade": 0.5
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "format": "slimm-theme",
   "version": 1,
-  "name": "Pine Mist",
+  "name": "Ink Pines",
   "author": "slim-m",
   "base": "light",
   "brightness": "light",
@@ -14,24 +14,30 @@
     "textPrimary": "#201F19",
     "textSecondary": "#4C4B43",
     "textDisabled": "#908F89",
-    "accent": "#334C7B",
-    "accentFill": "#334C7B",
+    "accent": "#314A79",
+    "accentFill": "#314A79",
     "accentOn": "#FFFFFF",
-    "accentSoft": "#D6D8DB",
-    "accentRing": "#40334C7B",
-    "focusRing": "#334C7B",
-    "dangerText": "#961919",
+    "accentSoft": "#D5D8DA",
+    "accentRing": "#40314A79",
+    "focusRing": "#314A79",
+    "dangerText": "#931517",
     "dangerBorder": "#BC4A41",
-    "warnText": "#654702",
-    "warnSoft": "#1F654702",
+    "warnText": "#624504",
+    "warnSoft": "#1F624504",
     "stripe": "#144C4B43"
   },
   "backdrop": {
     "effect": null,
     "picture": {
-      "dim": 0.31,
+      "dim": 0.15,
       "vignette": false,
-      "blur": 0
+      "blur": 0,
+      "focus": [
+        0.85,
+        0.5
+      ],
+      "panelDim": 0.4,
+      "fade": 0.4
     }
   }
 }

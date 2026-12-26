@@ -14,16 +14,16 @@
     "textPrimary": "#301F31",
     "textSecondary": "#5D475E",
     "textDisabled": "#9C8B9B",
-    "accent": "#7E377D",
-    "accentFill": "#7E377D",
+    "accent": "#783177",
+    "accentFill": "#783177",
     "accentOn": "#FFFFFF",
-    "accentSoft": "#E4D3E1",
-    "accentRing": "#407E377D",
-    "focusRing": "#7E377D",
-    "dangerText": "#961919",
+    "accentSoft": "#E3D2E0",
+    "accentRing": "#40783177",
+    "focusRing": "#783177",
+    "dangerText": "#971B1A",
     "dangerBorder": "#BC4A41",
-    "warnText": "#654702",
-    "warnSoft": "#1F654702",
+    "warnText": "#664804",
+    "warnSoft": "#1F664804",
     "stripe": "#145D475E"
   },
   "backdrop": {
@@ -31,7 +31,9 @@
     "picture": {
       "dim": 0.32,
       "vignette": false,
-      "blur": 0
+      "blur": 0,
+      "panelDim": 0.35,
+      "fade": 0.5
     }
   }
 }
