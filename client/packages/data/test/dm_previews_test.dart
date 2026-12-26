@@ -19,6 +19,7 @@ api.Message _message(
   api.CallRecord? call,
   api.Poll? poll,
   String? repostOf,
+  List<api.Embed> embeds = const [],
 }) =>
     api.Message(
       id: '$channelId-$seq',
@@ -33,6 +34,7 @@ api.Message _message(
       call: call,
       poll: poll,
       repostOfAuthorId: repostOf,
+      embeds: embeds,
     );
 
 api.Attachment _file(
@@ -102,6 +104,87 @@ void main() {
       await store.applyMessage(_message(1, content: ''));
       final previews = await store.watchDmPreviews().first;
       expect(previews['a']!.gist?.kind, GistKind.photo);
+    });
+
+    Future<MessageGist?> gist() async =>
+        (await store.watchDmPreviews().first)['a']!.gist;
+
+    test('counts what is still there, not what was deleted', () async {
+      await store.applyMessages([for (var i = 1; i <= 5; i++) _message(i)]);
+      await store.setReadMarker('a', 2);
+      await store.discard('a-4');
+      expect((await store.watchDmPreviews().first)['a']!.unread, 2);
+
+      await store.setReadMarker('b', 0);
+      await store.applyMessages([
+        for (var i = 1; i <= 3; i++) _message(i, channelId: 'b'),
+      ]);
+      await store.discard('b-1');
+      expect((await store.watchDmPreviews().first)['b']!.unread, 2);
+    });
+
+    test('still counts the messages it never fetched', () async {
+      await store.applyMessages([
+        for (var i = 1501; i <= 1550; i++) _message(i),
+      ]);
+      await store.setReadMarker('a', 200);
+      expect((await store.watchDmPreviews().first)['a']!.unread, 1350);
+    });
+
+    test('follows an embed as a bot rewrites and clears it', () async {
+      await store.applyMessage(
+        _message(
+          1,
+          content: '',
+          repostOf: 'x',
+          embeds: const [api.Embed(title: 'Download 10%')],
+        ),
+      );
+      await store.applyEmbeds('a-1', const [api.Embed(title: 'Done')]);
+      expect(
+        await gist(),
+        const MessageGist(
+          kind: GistKind.embed,
+          text: 'Done',
+          repostOfAuthorId: 'x',
+        ),
+      );
+      await store.applyEmbeds('a-1', const []);
+      expect(await gist(), const MessageGist(repostOfAuthorId: 'x'));
+    });
+
+    test('forgets the name of a removed file', () async {
+      final files = [_file('a.pdf', 'text/a'), _file('b.pdf', 'text/b')];
+      await store.applyMessage(_message(1, attachments: files));
+      await store.applyAttachments('a-1', [files.last]);
+      expect((await gist())?.text, 'b.pdf');
+      await store.applyEmbeds('a-1', const [api.Embed(title: 'A link')]);
+      expect((await gist())?.kind, GistKind.file);
+      await store.applyAttachments('a-1', const []);
+      final raw = await db.customSelect('SELECT gist FROM messages').get();
+      expect(raw.single.data['gist'], isNull);
+    });
+
+    test("an edit of a bot's repost keeps the picture", () async {
+      await store.applyMessage(
+        _message(
+          1,
+          content: '',
+          repostOf: 'x',
+          attachments: [_file('hill.jpg', 'image/jpeg')],
+        ),
+      );
+      await store.applyEdited(_message(1, content: '', repostOf: 'x'));
+      expect((await gist())?.kind, GistKind.photo);
+      expect((await gist())?.repostOfAuthorId, 'x');
+    });
+
+    test('a page from the server clears what changed while away', () async {
+      await store.applyMessage(
+        _message(1, embeds: const [api.Embed(title: 'Download 10%')]),
+      );
+      await store.applyMessages([_message(1)]);
+      expect(await gist(), isNull);
     });
 
     test('finds each newest message through an index', () async {

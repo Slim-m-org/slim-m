@@ -196,6 +196,7 @@ class _ConversationBody extends ConsumerWidget {
         reader: (
           selfId: ref.watch(sessionProvider).tokens?.userId,
           blocked: ref.watch(blocksProvider.select((s) => s.ids)),
+          blocksKnown: ref.watch(blocksProvider.select((s) => s.known)),
           hiddenReposts: ref.watch(blockedRepostIdsProvider).ids,
           mentionNames: content.contains('@')
               ? ref.watch(mentionNamesProvider)
@@ -231,9 +232,18 @@ class _NameLine extends StatelessWidget {
   final bool isBot;
   final TextStyle style;
 
+  /// Narrower than this, in letters of the reader's size, the tag gives its room to the name.
+  static const double _tagRoom = 170;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _line(context, constraints.maxWidth),
+  );
+
+  Widget _line(BuildContext context, double width) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final tagged =
+        isBot && width >= MediaQuery.textScalerOf(context).scale(_tagRoom);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -251,7 +261,7 @@ class _NameLine extends StatelessWidget {
                   style: style,
                 ),
               ),
-              if (isBot) ...[
+              if (tagged) ...[
                 const SizedBox(width: AppSpacing.s8),
                 const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
               ],
@@ -260,10 +270,14 @@ class _NameLine extends StatelessWidget {
         ),
         if (time case final time?) ...[
           const SizedBox(width: AppSpacing.s8),
-          Text(
-            time,
-            maxLines: 1,
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width / 2 - AppSpacing.s8),
+            child: Text(
+              time,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           ),
         ],
       ],

@@ -294,6 +294,11 @@ class DmAvatar extends ConsumerWidget {
           if (id != selfId) id,
       ],
       size: size,
+      faceSize: switch (size) {
+        AppAvatarSize.s36 => AppAvatarSize.s20,
+        AppAvatarSize.s44 => AppAvatarSize.s28,
+        _ => null,
+      },
       badge: badge,
     );
   }

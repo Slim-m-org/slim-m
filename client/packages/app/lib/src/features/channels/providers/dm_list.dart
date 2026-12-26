@@ -7,11 +7,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 
 import '../../../providers/preference_controller.dart';
+import '../../../providers/app_lifecycle.dart';
 import '../../../providers/providers.dart';
 import '../../messages/providers/unread_indicator_rules.dart';
 import '../../voice/providers/dm_call_activity.dart';
@@ -73,7 +75,8 @@ final dmPreviewsProvider = StreamProvider.autoDispose<Map<String, DmPreview>>((
   return store.watchDmPreviews();
 });
 
-/// Today, changing at midnight so a list left open does not call yesterday today.
+/// Today's date, changing at midnight so a list left open does not call yesterday
+/// today, and on resume, since a sleeping phone runs no timer.
 final dmListTodayProvider = Provider.autoDispose<DateTime>((ref) {
   final now = clock.now();
   final midnight = DateTime(now.year, now.month, now.day + 1);
@@ -82,7 +85,10 @@ final dmListTodayProvider = Provider.autoDispose<DateTime>((ref) {
     ref.invalidateSelf,
   );
   ref.onDispose(turn.cancel);
-  return now;
+  ref.listen(appLifecycleProvider, (_, next) {
+    if (next == AppLifecycleState.resumed) ref.invalidateSelf();
+  });
+  return DateTime(now.year, now.month, now.day);
 });
 
 /// [channels] newest activity first; a tie keeps the given order.

@@ -22,6 +22,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 
@@ -30,7 +31,12 @@ import '../../../providers/providers.dart';
 
 /// The blocked ids, and whether they have been read back from the server yet.
 class BlocksState {
-  const BlocksState({this.ids = const {}, this.settled = false, this.error});
+  const BlocksState({
+    this.ids = const {},
+    this.settled = false,
+    this.known = false,
+    this.error,
+  });
 
   /// Who is blocked, as far as this client knows.
   final Set<String> ids;
@@ -40,11 +46,15 @@ class BlocksState {
   /// deciding what to show: "nobody is blocked" is an answer, and "not asked
   /// yet" is not.
   ///
-  /// A failed fetch settles too, with [error] set and nothing blocked. That is a
+  /// A failed fetch settles too, with [error] set and [ids] as last known. That is a
   /// failure to filter and it is the right one of the two: a transcript held
   /// empty behind an unreachable block list is worse than an unfiltered one, and
   /// the settings pane says plainly that the list could not be read.
   final bool settled;
+
+  /// Whether [ids] is the account's real list, from the server or from what this
+  /// device kept of an earlier answer, rather than empty for want of one.
+  final bool known;
 
   /// The last fetch failure as a sentence to show, for the one surface that
   /// lists them.
@@ -58,11 +68,14 @@ class BlocksState {
       contains(message.authorId) || contains(message.repostOfAuthorId);
 }
 
+/// The `SharedPreferences` key one account's blocked ids are kept under, so they are known before the server answers.
+String blockedIdsKey(String userId) => 'slimm.blocks.$userId';
+
 class BlocksController extends StateNotifier<BlocksState> {
   BlocksController(this._ref) : super(const BlocksState()) {
     _account = _ref.read(sessionProvider).tokens?.userId;
     _sub = _ref.read(sessionProvider).changes.listen(_onSessionChanged);
-    unawaited(refresh());
+    _load();
   }
 
   final Ref _ref;
@@ -86,7 +99,83 @@ class BlocksController extends StateNotifier<BlocksState> {
   /// keeps that user's edit rather than dropping a change the server may yet take.
   final Map<String, int> _inFlight = {};
 
-  /// Sign-out empties the set: the local database is one file for the whole
+  /// The kept list first, in this same frame when the preferences are already read, then the server's.
+  void _load() {
+    if (_account case final account?) {
+      final prefs = _ref.read(preferencesProvider).valueOrNull;
+      prefs == null
+          ? unawaited(_restoreLater(account))
+          : _restore(prefs, account);
+    }
+    unawaited(refresh());
+  }
+
+  Future<void> _restoreLater(String account) async {
+    try {
+      _restore(await _ref.read(preferencesProvider.future), account);
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.data,
+        'Could not read the kept block list',
+        error,
+        stack,
+      );
+    }
+  }
+
+  void _restore(SharedPreferences prefs, String account) {
+    if (!mounted || account != _account || state.known) return;
+    final kept = prefs.getStringList(blockedIdsKey(account));
+    if (kept == null) return;
+    state = BlocksState(
+      ids: _withEdits(kept),
+      settled: state.settled,
+      known: true,
+      error: state.error,
+    );
+  }
+
+  /// Keeps the list as it now stands, once it is a real one.
+  Future<void> _keep() async {
+    final account = _account;
+    if (account == null) return;
+    try {
+      final prefs = await _ref.read(preferencesProvider.future);
+      if (!mounted || account != _account || !state.known) return;
+      await prefs.setStringList(blockedIdsKey(account), [...state.ids]);
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.data,
+        'Could not keep the block list on this device',
+        error,
+        stack,
+      );
+    }
+  }
+
+  Future<void> _forget(String account) async {
+    try {
+      final prefs = await _ref.read(preferencesProvider.future);
+      await prefs.remove(blockedIdsKey(account));
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.data,
+        'Could not remove the block list of an account that left',
+        error,
+        stack,
+      );
+    }
+  }
+
+  Set<String> _withEdits(Iterable<String> ids) {
+    final edited = {...ids};
+    for (final MapEntry(:key, :value) in _edits.entries) {
+      value ? edited.add(key) : edited.remove(key);
+    }
+    return edited;
+  }
+
+  /// Sign-out empties the set, here and on the device: the local database is one file for the whole
   /// app, so a block list outliving a sign-out would hide messages from
   /// whoever signs in next on this device.
   ///
@@ -97,6 +186,9 @@ class BlocksController extends StateNotifier<BlocksState> {
   /// after it, would overwrite the set and silently unblock somebody the app
   /// had just confirmed as blocked.
   void _onSessionChanged(api.TokenPair? tokens) {
+    if (_account case final left? when left != tokens?.userId) {
+      unawaited(_forget(left));
+    }
     if (tokens == null) {
       _generation++;
       _edits.clear();
@@ -109,7 +201,7 @@ class BlocksController extends StateNotifier<BlocksState> {
     _generation++;
     _edits.clear();
     state = const BlocksState();
-    unawaited(refresh());
+    _load();
   }
 
   /// Reads the list back from the server, replacing what is held.
@@ -123,12 +215,10 @@ class BlocksController extends StateNotifier<BlocksState> {
     final generation = ++_generation;
     _edits.removeWhere((userId, _) => !_inFlight.containsKey(userId));
     try {
-      final ids = (await _ref.read(apiProvider).listBlocks()).toSet();
+      final ids = await _ref.read(apiProvider).listBlocks();
       if (!mounted || generation != _generation) return;
-      for (final MapEntry(:key, :value) in _edits.entries) {
-        value ? ids.add(key) : ids.remove(key);
-      }
-      state = BlocksState(ids: ids, settled: true);
+      state = BlocksState(ids: _withEdits(ids), settled: true, known: true);
+      unawaited(_keep());
     } catch (error, stack) {
       final sentence = reportFailureSentence(
         api.LogTag.ui,
@@ -137,7 +227,12 @@ class BlocksController extends StateNotifier<BlocksState> {
         stack,
       );
       if (!mounted || generation != _generation) return;
-      state = BlocksState(ids: state.ids, settled: true, error: sentence);
+      state = BlocksState(
+        ids: state.ids,
+        settled: true,
+        known: state.known,
+        error: sentence,
+      );
     }
   }
 
@@ -157,6 +252,7 @@ class BlocksController extends StateNotifier<BlocksState> {
     state = BlocksState(
       ids: _withBlocked(state.ids, userId, blocked),
       settled: state.settled,
+      known: state.known,
     );
     final client = _ref.read(apiProvider);
     _inFlight.update(userId, (n) => n + 1, ifAbsent: () => 1);
@@ -173,6 +269,7 @@ class BlocksController extends StateNotifier<BlocksState> {
         state = BlocksState(
           ids: _withBlocked(state.ids, userId, wasBlocked),
           settled: state.settled,
+          known: state.known,
         );
       }
       rethrow;
@@ -182,6 +279,7 @@ class BlocksController extends StateNotifier<BlocksState> {
       } else {
         _inFlight[userId] = _inFlight[userId]! - 1;
       }
+      if (mounted) unawaited(_keep());
     }
   }
 
@@ -217,13 +315,9 @@ class VisibleTranscript {
   /// not unreceived, and a marker that only advanced past what is shown would
   /// leave the channel lit as unread forever the moment they had the last word.
   ///
-  /// KNOWN GAP, deliberately left: this filters against whatever is known, so a
-  /// launch can paint a blocked author's message for the frames between the
-  /// local store answering (fast, on disk) and `GET /blocks` answering (a round
-  /// trip). Holding the transcript back until the block set settled was tried
-  /// and reverted - it couples every channel's first paint to an unrelated
-  /// network call. The real answer is a block set persisted beside the session,
-  /// known synchronously at launch, with the fetch only correcting it.
+  /// A device that never read the list still paints unfiltered until it does:
+  /// holding the transcript back for it would couple every channel's first
+  /// paint to an unrelated network call.
   final int newestSeq;
 }
 

@@ -28,10 +28,14 @@ typedef ConversationLine = ({
 typedef ConversationReader = ({
   String? selfId,
   Set<String> blocked,
+  bool blocksKnown,
   Set<String> hiddenReposts,
   Map<String, String> mentionNames,
   Map<String, String> channelNames,
 });
+
+/// Stands for what this device cannot name or may not quote.
+const _unnamed = 'Message';
 
 /// The most characters of a name before what they wrote.
 const _authorNameMax = 16;
@@ -53,6 +57,8 @@ ConversationLine conversationLine(
   }
   if (gist?.kind == GistKind.call) return _call(gist!, reader.selfId);
   final own = message.authorId != null && message.authorId == reader.selfId;
+  // Until the block list is known, anybody's words may be a blocked member's.
+  if (!own && !reader.blocksKnown) return _plain(_unnamed);
   final who = own
       ? 'You: '
       : authorName == null
@@ -118,7 +124,7 @@ String _carried(MessageGist? gist) {
     GistKind.poll => named.isEmpty ? 'Poll' : named,
     GistKind.app => 'App',
     GistKind.embed when named.isNotEmpty => named,
-    _ => '(no text)',
+    _ => _unnamed,
   };
 }
 

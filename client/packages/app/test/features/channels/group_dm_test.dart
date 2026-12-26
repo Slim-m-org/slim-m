@@ -14,6 +14,7 @@ import 'package:slimm_app/src/features/channels/providers/group_dm.dart';
 import 'package:slimm_app/src/features/channels/widgets/dm_row.dart';
 import 'package:slimm_app/src/features/channels/widgets/group_avatar_stack.dart';
 import 'package:slimm_app/src/features/channels/widgets/group_dm_members_sheet.dart';
+import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -115,6 +116,32 @@ void main() {
       expect(second.center.dx, greaterThan(first.center.dx));
       expect(second.center.dy, greaterThan(first.center.dy));
       await finishGroupDm(tester, container);
+    });
+
+    testWidgets('the page draws its own faces, the rest keep theirs', (
+      tester,
+    ) async {
+      Future<double> face(double size, double? faceSize) async {
+        final container = groupDmContainer(GroupDmServer());
+        await pumpGroupDm(
+          tester,
+          container,
+          GroupAvatarStack(
+            key: ValueKey((size, faceSize)),
+            memberIds: const ['u1', 'u2'],
+            size: size,
+            faceSize: faceSize,
+          ),
+        );
+        final stack = tester.widgetList<UserAvatar>(
+          find.byWidgetPredicate((w) => w is UserAvatar && w.size < size),
+        );
+        await finishGroupDm(tester, container);
+        return stack.first.size;
+      }
+
+      expect(await face(AppAvatarSize.s36, null), AppAvatarSize.s24);
+      expect(await face(AppAvatarSize.s36, AppAvatarSize.s20), 20);
     });
 
     testWidgets('offers Group members, and no close, report or block', (

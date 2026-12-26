@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/channels/widgets/conversation_line.dart';
+import 'package:slimm_app/src/features/channels/widgets/conversation_row.dart';
 import 'package:slimm_app/src/format.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart';
@@ -268,6 +269,58 @@ void main() {
     });
   });
 
+  group('at large text', () {
+    setUpAll(loadRealFonts);
+    for (final scale in [1.85, 2.5]) {
+      testWidgets('a narrow row fits its text at $scale', (tester) async {
+        tester.view.physicalSize = const Size(360, 1800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final fixture = await fixtureContainer(
+          extraOverrides: conversationsOverrides(),
+        );
+        await seedConversations(fixture.container);
+        await _write(
+          fixture.container,
+          said(
+            'dm-bot',
+            'u-bot',
+            DateTime(2025, 12, 28).millisecondsSinceEpoch,
+            'Rain',
+            seq: 900,
+          ),
+        );
+        final store = await fixture.container.read(storeProvider.future);
+        final bot = (await store.allChannels()).firstWhere(
+          (c) => c.id == 'dm-bot',
+        );
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: fixture.container,
+            child: MaterialApp(
+              theme: buildTheme(Brightness.dark, AppTokens.dark),
+              builder: (context, child) => MediaQuery.withClampedTextScaling(
+                minScaleFactor: scale,
+                maxScaleFactor: scale,
+                child: child!,
+              ),
+              home: Scaffold(body: ConversationRow(channel: bot)),
+            ),
+          ),
+        );
+        await withFixtureTeardown(tester, fixture, () async {
+          await conversationFrames(tester);
+          expect(find.textContaining('Dec 28'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSize(find.text('Weather bot')).width,
+            greaterThan(60),
+          );
+        });
+      });
+    }
+  });
+
   group('the time', () {
     String at(DateTime moment) => formatListTime(
       moment.millisecondsSinceEpoch,
@@ -288,6 +341,7 @@ void main() {
     const ConversationReader reader = (
       selfId: 'me',
       blocked: {'x'},
+      blocksKnown: true,
       hiddenReposts: {},
       mentionNames: {'ada': 'Ada Marsh'},
       channelNames: {},
@@ -318,6 +372,23 @@ void main() {
       );
     });
 
+    test('quotes nobody else while the block list is unknown', () {
+      String unknown(String? selfId, [MessageGist? gist]) => conversationLine(
+        row('secret'),
+        gist,
+        reader: (
+          selfId: selfId,
+          blocked: const {},
+          blocksKnown: false,
+          hiddenReposts: const {},
+          mentionNames: const {},
+          channelNames: const {},
+        ),
+      ).text;
+      expect(unknown('me'), 'Message');
+      expect(unknown('u'), 'You: secret');
+    });
+
     test('names a mention as people know it', () {
       expect(line(row('ask @ada')), 'ask @Ada Marsh');
     });
@@ -342,7 +413,7 @@ void main() {
     });
 
     test('says something where a message has no text', () {
-      expect(line(row('')), '(no text)');
+      expect(line(row('')), 'Message');
       expect(
         line(row(''), const MessageGist(kind: GistKind.files, count: 4)),
         '4 attachments',

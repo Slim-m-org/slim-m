@@ -58,27 +58,84 @@ class MessageGist {
     }
     final files = message.attachments;
     if (files.isNotEmpty) {
-      final only = files.length == 1 ? files.single : null;
-      return MessageGist(
-        kind: only == null ? GistKind.files : _kindOf(only),
-        text: only == null || only.spoiler ? null : only.filename,
-        count: files.length,
-        repostOfAuthorId: repostOf,
-      );
+      return _orNull(_ofFiles(files), repostOf: repostOf);
     }
     if (message.appSurface != null) {
       return MessageGist(kind: GistKind.app, repostOfAuthorId: repostOf);
     }
     final embed = message.embeds.firstOrNull;
     if (embed != null) {
-      return MessageGist(
-        kind: GistKind.embed,
-        text: embed.title ?? embed.description ?? embed.authorName,
-        repostOfAuthorId: repostOf,
-      );
+      return _orNull(_ofEmbed(embed), repostOf: repostOf);
     }
     return repostOf == null ? null : MessageGist(repostOfAuthorId: repostOf);
   }
+
+  /// [held] once a message's embeds became [embeds]; what outranks an embed stays.
+  static MessageGist? withEmbeds(MessageGist? held, List<api.Embed> embeds) {
+    if (held?.kind != null && held!.kind != GistKind.embed) return held;
+    final embed = embeds.firstOrNull;
+    return _orNull(
+      embed == null ? null : _ofEmbed(embed),
+      repostOf: held?.repostOfAuthorId,
+    );
+  }
+
+  /// [held] once a message's files became [files]; a call or a poll stays.
+  static MessageGist? withAttachments(
+    MessageGist? held,
+    List<api.Attachment> files,
+  ) {
+    final kind = held?.kind;
+    if (kind == GistKind.call || kind == GistKind.poll) return held;
+    if (files.isEmpty && !_fileKinds.contains(kind)) return held;
+    return _orNull(
+      files.isEmpty ? null : _ofFiles(files),
+      repostOf: held?.repostOfAuthorId,
+    );
+  }
+
+  /// What a frame says over what is [held]: a frame leaves out what it did not change.
+  static MessageGist? over(MessageGist? held, MessageGist? next) =>
+      next == null || held == null
+          ? next ?? held
+          : _orNull(
+              next.kind == null ? held : next,
+              repostOf: next.repostOfAuthorId ?? held.repostOfAuthorId,
+            );
+
+  static const _fileKinds = {
+    GistKind.photo,
+    GistKind.video,
+    GistKind.voice,
+    GistKind.file,
+    GistKind.files,
+  };
+
+  static MessageGist? _orNull(MessageGist? gist, {required String? repostOf}) =>
+      gist?.kind == null && repostOf == null
+          ? null
+          : MessageGist(
+              kind: gist?.kind,
+              text: gist?.text,
+              count: gist?.count ?? 1,
+              callOutcome: gist?.callOutcome,
+              callerId: gist?.callerId,
+              repostOfAuthorId: repostOf,
+            );
+
+  static MessageGist _ofFiles(List<api.Attachment> files) {
+    final only = files.length == 1 ? files.single : null;
+    return MessageGist(
+      kind: only == null ? GistKind.files : _kindOf(only),
+      text: only == null || only.spoiler ? null : only.filename,
+      count: files.length,
+    );
+  }
+
+  static MessageGist _ofEmbed(api.Embed embed) => MessageGist(
+        kind: GistKind.embed,
+        text: embed.title ?? embed.description ?? embed.authorName,
+      );
 
   static GistKind _kindOf(api.Attachment file) => file.voice != null
       ? GistKind.voice

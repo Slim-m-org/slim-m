@@ -17,12 +17,16 @@ class GroupAvatarStack extends ConsumerWidget {
     super.key,
     required this.memberIds,
     this.size = AppAvatarSize.s28,
+    this.faceSize,
     this.badge,
   });
 
   /// The other participants, never the caller.
   final List<String> memberIds;
   final double size;
+
+  /// Each face's size when two overlap; follows [size] when null.
+  final double? faceSize;
 
   /// Drawn in the stack's dot slot, for a group nobody is left in.
   final AppAvatarBadge? badge;
@@ -34,11 +38,9 @@ class GroupAvatarStack extends ConsumerWidget {
       return _Face(userId: memberIds.firstOrNull, size: size, badge: badge);
     }
     const ring = 1.0;
-    final face = switch (size) {
-      <= AppAvatarSize.s28 => AppAvatarSize.s16,
-      <= AppAvatarSize.s36 => AppAvatarSize.s20,
-      _ => AppAvatarSize.s28,
-    };
+    final face =
+        faceSize ??
+        (size <= AppAvatarSize.s28 ? AppAvatarSize.s16 : AppAvatarSize.s24);
     final stack = SizedBox.square(
       dimension: size,
       child: Stack(

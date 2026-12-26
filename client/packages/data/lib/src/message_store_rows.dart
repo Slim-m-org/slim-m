@@ -19,7 +19,18 @@ import 'message_store.dart';
 /// message - there is no such operation - so "not mentioned" can only mean
 /// unchanged. Writing null here instead is what made an edit drop the
 /// forwarded card off its own message until the next full resync.
-MessagesCompanion rowFor(api.Message message) {
+///
+/// What the message carries follows that rule too, over the [held] row, unless
+/// it is [complete]: a page from the server, which leaves nothing out.
+MessagesCompanion rowFor(
+  api.Message message, {
+  MessageRow? held,
+  bool complete = false,
+}) {
+  final carried = MessageGist.of(message);
+  final gist = complete
+      ? carried
+      : MessageGist.over(MessageGist.decode(held?.gist), carried);
   final row = MessagesCompanion.insert(
     id: message.id,
     channelId: message.channelId,
@@ -34,7 +45,7 @@ MessagesCompanion rowFor(api.Message message) {
     replyToId: Value(message.replyToId),
     mentionsMe: Value(message.mentionsMe),
     mentionUnsure: const Value(false),
-    gist: Value.absentIfNull(MessageGist.of(message)?.encode()),
+    gist: Value(gist?.encode()),
   );
   final withPreviews = message.linkPreviewsRemoved
       ? row.copyWith(linkPreviewsRemoved: const Value(true))
@@ -88,6 +99,23 @@ Future<void> writeEdit(
     ),
   );
 }
+
+/// Rewrites what a held row carries; a message not held is skipped.
+Future<void> changeGist(
+  SlimmDatabase db,
+  String messageId,
+  MessageGist? Function(MessageGist? held) change,
+) =>
+    db.transaction(() async {
+      final query = db.select(db.messages)
+        ..where((m) => m.id.equals(messageId));
+      final row = await query.getSingleOrNull();
+      if (row == null) return;
+      final next = change(MessageGist.decode(row.gist))?.encode();
+      if (next == row.gist) return;
+      await (db.update(db.messages)..where((m) => m.id.equals(messageId)))
+          .write(MessagesCompanion(gist: Value(next)));
+    });
 
 /// Whether a channel row exists locally.
 Future<bool> hasChannel(SlimmDatabase db, String channelId) async {
