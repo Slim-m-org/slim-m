@@ -68,11 +68,13 @@ class StartPages(unittest.TestCase):
 
     def test_the_old_anchors_still_lead_somewhere(self) -> None:
         old = {"index.html": "get host move", "host/index.html": "need rented home install calls invite backup update limits moving broken try",
-               "move/index.html": "need time copied privacy steps people bots again undo broken"}
+               "move/index.html": "need time copied privacy steps people bots again undo broken",
+               "host/care/index.html": "backup restore update limits moving"}
         for name, anchors in old.items():
             page = (SITE / name).read_text(encoding="utf-8")
             for anchor in anchors.split():
                 self.assertIn(f'id="{anchor}"', page, name)
+        self.assertIn('href="/host/#broken"', (SITE / "host/care/index.html").read_text(encoding="utf-8"))
 
     def test_every_link_leads_to_a_page_or_a_file(self) -> None:
         for name, state in STATES.items():
