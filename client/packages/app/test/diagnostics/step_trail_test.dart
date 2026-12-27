@@ -11,6 +11,7 @@ import 'package:slimm_app/src/diagnostics/last_run.dart';
 import 'package:slimm_app/src/diagnostics/report_header.dart';
 import 'package:slimm_app/src/diagnostics/step_trail.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_state.dart';
+import 'package:slimm_platform/platform.dart' show TabFlag;
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 void main() {
@@ -104,6 +105,16 @@ void main() {
       expect(await nextRunSees([AppLifecycleState.inactive]), isFalse);
     });
 
+    test('a tab reads and writes its own mark only', () async {
+      SharedPreferences.setMockInitialValues({'last_run.on_screen': true});
+      TestWidgetsFlutterBinding.ensureInitialized()
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final tab = _Tab();
+      await LastRun.watch(tab: tab);
+      expect(LastRun.endedOnScreen, isFalse);
+      expect(tab.value, isTrue);
+    });
+
     test('a deliberate quit is not', () async {
       SharedPreferences.setMockInitialValues({});
       TestWidgetsFlutterBinding.ensureInitialized()
@@ -115,4 +126,14 @@ void main() {
       expect(LastRun.endedOnScreen, isFalse);
     });
   });
+}
+
+class _Tab implements TabFlag {
+  bool value = false;
+
+  @override
+  bool read() => value;
+
+  @override
+  void write(bool next) => value = next;
 }

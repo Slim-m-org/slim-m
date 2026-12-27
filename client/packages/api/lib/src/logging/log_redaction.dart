@@ -2,6 +2,8 @@
 /// Scrubbing applied to every log record before any sink sees it.
 library;
 
+import 'log_scrub.dart';
+
 const redactedMark = '[redacted]';
 
 /// Context keys whose value is never logged: credentials and user content.
@@ -38,9 +40,10 @@ final _discordToken = RegExp(
 final _opaque =
     RegExp(r'(?<![A-Za-z0-9_-])[A-Za-z0-9_+=-]{40,}(?![A-Za-z0-9_-])');
 
-/// [text] with credentials and long opaque tokens replaced by [redactedMark].
+/// [text] with credentials, long opaque tokens and addresses replaced by
+/// [redactedMark].
 String redactText(String text) {
-  return text
+  return scrubAddresses(text)
       .replaceAllMapped(_bearer, (_) => 'Bearer $redactedMark')
       .replaceAllMapped(_jwt, (_) => redactedMark)
       .replaceAllMapped(_keyedSecret, (m) => '${m[1]}${m[2]}$redactedMark')

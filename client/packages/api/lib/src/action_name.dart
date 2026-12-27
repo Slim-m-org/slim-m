@@ -7,6 +7,8 @@ const _background = {
   'auth/refresh',
   'auth/ws-ticket',
   'identity',
+  'inputs',
+  'ops',
   'sync',
   'debug-logs',
   'diagnostics',
@@ -22,17 +24,22 @@ const _background = {
   'viewing',
 };
 
-/// The method and path of a request that changes something, with every segment
-/// the contract does not fix replaced by `{}`; null for one not worth noting.
+/// [path] without its query, with every segment the contract does not fix
+/// replaced by `{}`, so it names no thing, person or typed value.
+String reducedPath(String path) {
+  final named = [
+    for (final s in path.split('?').first.split('#').first.split('/'))
+      if (s.isNotEmpty) fixedPathSegments.contains(s) ? s : '{}',
+  ];
+  return '/${named.join('/')}';
+}
+
+/// The method and reduced path of a request that changes something; null for
+/// one not worth noting.
 String? actionName(String method, String path) {
   if (method == 'GET' || method == 'HEAD') return null;
-  final segments = path.split('?').first.split('/')
-    ..removeWhere((s) => s.isEmpty);
-  if (segments.isEmpty) return null;
-  final named = [
-    for (final s in segments) fixedPathSegments.contains(s) ? s : '{}',
-  ];
-  final joined = named.join('/');
+  final joined = reducedPath(path).substring(1);
+  if (joined.isEmpty) return null;
   if (_background.any(
     (b) => '/$joined/'.contains('/$b/'),
   )) {

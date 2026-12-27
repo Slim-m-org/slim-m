@@ -17,7 +17,7 @@ Reading them needed Manage server.
   It lists and reads debug logs and does nothing else; deleting stays with Manage server.
   A triage bot holds a role with this bit alone.
   No trial account may hold it.
-- The log text starts with a short report block: date, time and time zone, app version, system, window size, call state and whether the last run closed normally.
+- The log text starts with a short report block: date, time and time zone, app version, system, window size, call state and whether the last run ended while on screen; a crash out of focus is not told apart from a quit.
 - The log itself records steps under the `step` tag: screens as route patterns, call changes, connection changes, and requests that change something as method and path with every id left out.
   Never what was written, never a name, never an address.
 - Everything travels inside the log text, so there is no new field on the wire.

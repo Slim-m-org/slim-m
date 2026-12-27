@@ -34,7 +34,7 @@ Future<void> showRenameMemberSheet(
     placeholder: accountName,
     initial: profile.nickname ?? '',
     maxChars: api.InputLimits.name,
-    whatFailed: 'rename ${profile.displayName}',
+    whatFailed: 'rename ${api.notForLog(profile.displayName)}',
     onSave: (container, name) async {
       await container
           .read(memberActionsProvider)

@@ -5,6 +5,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../../spotify/spotify_link.dart';
 import '../../../spotify/spotify_link_status.dart';
@@ -28,6 +30,9 @@ enum SettingsGate {
 
   /// The Space transcribes calls, so there are stats to show.
   callTranscripts,
+
+  /// The account may change Space settings, not only read a pane.
+  manageServer,
 }
 
 bool _open(Ref ref, SettingsGate gate) => switch (gate) {
@@ -46,6 +51,8 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
     connectionsOfferedProvider.select((offered) => offered.claim),
   ),
   SettingsGate.callTranscripts => ref.watch(callStatsAvailableProvider),
+  SettingsGate.manageServer =>
+    ref.watch(myPermissionsProvider) & Perm.manageServer != 0,
 };
 
 bool _spotifyConfigured(Ref ref) =>
@@ -63,3 +70,11 @@ final personalSearchEntriesProvider = Provider<List<SettingsEntry>>((ref) {
   }
   return entries;
 });
+
+/// [spaceSettingsIndex] minus what this account's permissions do not render.
+final spaceSearchEntriesProvider = Provider<List<SettingsEntry>>(
+  (ref) => [
+    for (final entry in spaceSettingsIndex)
+      if (entry.gate == null || _open(ref, entry.gate!)) entry,
+  ],
+);

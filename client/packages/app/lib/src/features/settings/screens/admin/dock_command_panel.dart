@@ -66,7 +66,7 @@ class _DockCommandPanelState extends ConsumerState<DockCommandPanel>
     });
     api.RunModuleCommandResult? result;
     final ok = await guard(
-      whatFailed: 'run ${widget.extensionPoint.name}',
+      whatFailed: 'run ${api.notForLog(widget.extensionPoint.name)}',
       action: () async {
         result = await ref
             .read(apiProvider)

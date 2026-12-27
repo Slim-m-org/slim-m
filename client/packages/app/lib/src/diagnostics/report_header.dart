@@ -40,7 +40,7 @@ String reportHeader({
         'text ${window.textScale.toStringAsFixed(2)}x',
     'Call: $call',
     if (lastRunEndedOnScreen != null)
-      'Last run: ${lastRunEndedOnScreen ? 'ended while on screen' : 'closed normally'}',
+      'Last run: ${lastRunEndedOnScreen ? 'ended while on screen' : 'quit or not on screen when it ended'}',
     if (serverLogging != null) 'Space server logging: $serverLogging',
   ];
   return '${lines.join('\n')}\n\n';

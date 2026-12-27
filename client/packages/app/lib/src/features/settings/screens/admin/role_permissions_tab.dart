@@ -270,7 +270,10 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
       (catalog.hasError && !catalog.isLoading);
 
   List<(PermGroup, List<PermSpec>)> _matchingGroups() => [
-    for (final group in Perm.groups)
+    for (final group in offeredPermGroups(
+      (ref.watch(meProvider).valueOrNull?.permissions ?? 0) |
+          widget.role.permissions,
+    ))
       (
         group,
         [

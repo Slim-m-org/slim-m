@@ -248,6 +248,20 @@ class PermSpec {
 
 /// A named run of [PermSpec]s, the roles pane's group headers
 /// (`MESSAGES`, `MODERATION`, ...).
+/// [Perm.groups] less a permission the server has not heard of. [serverBits] is
+/// what `GET /me` answered, which names every bit for an administrator; a role
+/// already holding one shows it regardless.
+List<PermGroup> offeredPermGroups(int serverBits) {
+  if (serverBits & Perm.readDebugLogs != 0) return Perm.groups;
+  return [
+    for (final group in Perm.groups)
+      PermGroup(group.title, [
+        for (final spec in group.permissions)
+          if (spec.bit != Perm.readDebugLogs) spec,
+      ]),
+  ];
+}
+
 class PermGroup {
   const PermGroup(this.title, this.permissions);
 

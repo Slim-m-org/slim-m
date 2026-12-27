@@ -170,7 +170,7 @@ Future<void> removeReportedAuthor(
     container,
     guard,
     reportId,
-    whatFailed: 'ban $name',
+    whatFailed: 'ban ${api.notForLog(name)}',
     action: () => container
         .read(apiProvider)
         .removeMember(userId: userId, reason: reason.isEmpty ? null : reason),

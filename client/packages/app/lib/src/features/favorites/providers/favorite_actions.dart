@@ -28,10 +28,13 @@ Future<String?> addAttachmentToFavorites(
   } on api.ApiException catch (e, stack) {
     api.reportFailure(
       api.LogTag.media,
-      'favorite ${attachment.filename}',
+      'favorite ${api.notForLog(attachment.filename)}',
       e,
       stack,
     );
-    return describeApiFailure('favorite ${attachment.filename}', e);
+    return describeApiFailure(
+      'favorite ${api.notForLog(attachment.filename)}',
+      e,
+    );
   }
 }

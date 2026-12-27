@@ -274,7 +274,10 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
       _failed(
         attachment,
         e is api.ApiException
-            ? describeApiFailure('download ${attachment.filename}', e)
+            ? describeApiFailure(
+                'download ${api.notForLog(attachment.filename)}',
+                e,
+              )
             : 'Could not save ${attachment.filename}.',
         original: original,
       ),
@@ -351,7 +354,10 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
         (t) => t.copyWith(
           phase: DownloadPhase.failed,
           message: e is api.ApiException
-              ? describeApiFailure('download ${attachment.filename}', e)
+              ? describeApiFailure(
+                  'download ${api.notForLog(attachment.filename)}',
+                  e,
+                )
               : 'Could not save ${attachment.filename}.',
         ),
       );

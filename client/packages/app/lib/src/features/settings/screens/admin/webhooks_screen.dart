@@ -235,7 +235,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final ok = await guard(
-      whatFailed: 'revoke ${widget.webhook.label}',
+      whatFailed: 'revoke ${api.notForLog(widget.webhook.label)}',
       action: () =>
           container.read(apiProvider).revokeWebhook(widget.webhook.id),
     );
@@ -260,7 +260,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
     api.NewWebhook? rotated;
     final container = ProviderScope.containerOf(context, listen: false);
     final ok = await guard(
-      whatFailed: 'rotate ${widget.webhook.label}',
+      whatFailed: 'rotate ${api.notForLog(widget.webhook.label)}',
       action: () async {
         rotated = await container
             .read(apiProvider)
@@ -294,7 +294,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
     setState(() => _busy = true);
     final client = container.read(apiProvider);
     final ok = await guard(
-      whatFailed: 'change the picture of ${webhook.label}',
+      whatFailed: 'change the picture of ${api.notForLog(webhook.label)}',
       action: () => bytes == null
           ? client.deleteWebhookAvatar(webhook.id)
           : client.uploadWebhookAvatar(webhook.id, bytes),
@@ -379,7 +379,7 @@ Future<void> showRenameWebhookSheet(
   fieldLabel: 'Webhook label',
   initial: webhook.label,
   maxChars: api.InputLimits.name,
-  whatFailed: 'rename ${webhook.label}',
+  whatFailed: 'rename ${api.notForLog(webhook.label)}',
   onSave: (container, label) async {
     await container.read(apiProvider).renameWebhook(webhook.id, label);
     container.invalidate(webhooksProvider);

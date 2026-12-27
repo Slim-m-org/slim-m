@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'action_name.dart';
+import 'logging/log_scrub.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -208,10 +210,10 @@ extension SlimmApiAttachments on SlimmApi {
     } on UnreadableFileException {
       rethrow;
     } on TimeoutException {
-      throw TransportException('$method $path got no answer',
+      throw TransportException('$method ${reducedPath(path)} got no answer',
           fate: fateOf(method));
     } catch (e) {
-      throw TransportException('$method $path failed: $e',
+      throw TransportException(requestFailure(method, path, e),
           fate: fateOf(method, e));
     } finally {
       guard.dispose();
@@ -298,13 +300,13 @@ extension SlimmApiAttachments on SlimmApi {
       try {
         return await link.client.send(request).timeout(requestDeadline);
       } on TimeoutException {
-        throw TransportException('GET $path got no answer',
+        throw TransportException('GET ${reducedPath(path)} got no answer',
             fate: RequestFate.readOnly);
       } on http.ClientException catch (e) {
-        throw ConnectionDroppedException('GET $path failed: $e',
+        throw ConnectionDroppedException(requestFailure('GET', path, e),
             fate: RequestFate.readOnly);
       } catch (e) {
-        throw TransportException('GET $path failed: $e',
+        throw TransportException(requestFailure('GET', path, e),
             fate: RequestFate.readOnly);
       }
     }

@@ -50,7 +50,7 @@ class _BotPrefixSheetState extends ConsumerState<_BotPrefixSheet>
     clearActionError();
     setState(() => _submitting = true);
     final ok = await guard(
-      whatFailed: "change ${widget.bot.displayName}'s prefix",
+      whatFailed: "change ${api.notForLog(widget.bot.displayName)}'s prefix",
       action: () =>
           ref.read(apiProvider).setBotPrefix(widget.bot.userId, prefix),
     );

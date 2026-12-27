@@ -62,7 +62,8 @@ class DebugLogSender {
     String note,
     ReportWindow window,
   ) async {
-    final report = _ref.read(debugLogProvider.notifier).asReport();
+    // Saved too, so what is sent is also on disk if the upload takes the app down.
+    final report = (_ref.read(debugLogProvider.notifier)..flush()).asReport();
     final mode = _ref.exists(serverInfoProvider)
         ? _ref.read(serverInfoProvider).valueOrNull?.debugLogging
         : null;

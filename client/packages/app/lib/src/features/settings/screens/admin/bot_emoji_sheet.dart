@@ -123,7 +123,7 @@ class _BotEmojiRowState extends ConsumerState<_BotEmojiRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final ok = await guard(
-      whatFailed: 'remove the emoji $_name',
+      whatFailed: 'remove the emoji ${api.notForLog(_name)}',
       action: () =>
           container.read(apiProvider).deleteCustomEmoji(widget.emoji.id),
     );

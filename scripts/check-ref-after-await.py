@@ -132,6 +132,19 @@ def _ends_by_leaving(body: str) -> bool:
     return re.match(r"\s*(?:return|throw)\b", inner[cut + 1 :]) is not None
 
 
+def _interpolations_as_parens(text: str) -> str:
+    """Turns each `${...}` into `$(...)`: it ends no statement, so it is no block."""
+    out, stack = list(text), []
+    for i, char in enumerate(text):
+        if char == "{":
+            stack.append(i > 0 and text[i - 1] == "$")
+            if stack[-1]:
+                out[i] = "("
+        elif char == "}" and stack and stack.pop():
+            out[i] = ")"
+    return "".join(out)
+
+
 def uses_after_await(source: str) -> list[int]:
     """The 1-based lines of each `ref` or `setState` use that follows an await.
 
@@ -139,7 +152,7 @@ def uses_after_await(source: str) -> list[int]:
     and the statement after it is not. A `mounted` token clears it, and a block
     that ends in `return` or `throw` leaves the state as it found it.
     """
-    text = strip_block_comments(source, blank_strings=True)
+    text = _interpolations_as_parens(strip_block_comments(source, blank_strings=True))
     top = _Function()
     stack: list[_Block] = []
     hits: list[int] = []

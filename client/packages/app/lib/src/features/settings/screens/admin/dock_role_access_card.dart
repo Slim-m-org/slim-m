@@ -85,8 +85,8 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
     final steps = WriteSteps();
     final ok = await guard(
       whatFailed: value
-          ? 'give ${role.name} access to ${widget.manifest.name}'
-          : 'take ${widget.manifest.name} away from ${role.name}',
+          ? 'give ${api.notForLog(role.name)} access to ${api.notForLog(widget.manifest.name)}'
+          : 'take ${api.notForLog(widget.manifest.name)} away from ${api.notForLog(role.name)}',
       action: () async {
         for (final key in _permKeys) {
           if (value) {
@@ -141,7 +141,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
         ?.installedFor(widget.manifest.id);
     if (installed == null || installed.enabled) return;
     final ok = await guard(
-      whatFailed: 'enable ${widget.manifest.name}',
+      whatFailed: 'enable ${api.notForLog(widget.manifest.name)}',
       action: () => steps.run(
         () => ref.read(apiProvider).enableDockModule(widget.manifest.id),
       ),

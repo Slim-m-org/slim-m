@@ -203,7 +203,7 @@ class _EmojiRowState extends ConsumerState<_EmojiRow>
     setState(() => _busy = true);
     final ok = await guard(
       // Not "remove $shortcode": a shortcode's own trailing colon collides with the one some failure sentences end in.
-      whatFailed: 'remove the $shortcode emoji',
+      whatFailed: 'remove the ${api.notForLog(shortcode)} emoji',
       action: () => ref.read(apiProvider).deleteCustomEmoji(widget.emoji.id),
     );
     if (!mounted) return;

@@ -113,7 +113,7 @@ No mode writes passwords, tokens or message text.
 ## Debug reports from members
 
 "Send debug log" in Settings puts a member's app log under Space settings, Debug logs, for 30 days (10 per person).
-The text starts with the date, time zone, app version, system, window size, call state and whether the last run closed normally, and the log holds `step` lines naming screens and actions (decision 0170).
+The text starts with the date, time zone, app version, system, window size, call state and whether the last run ended on screen (a crash out of focus is not told apart from a quit), and the log holds `step` lines naming screens and actions (decision 0170).
 Manage server reads and deletes them.
 The "Read debug logs" permission reads them and nothing else, so a bot that sorts reports needs no other right: give it a role with that permission alone.
 `GET /debug-logs` pages newest first with `before`, so a program that wants only new ones stops at the first one it has seen.

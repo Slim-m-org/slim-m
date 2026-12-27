@@ -77,9 +77,33 @@ class PrefsDebugLogPersistence implements DebugLogPersistence {
   }
 }
 
+/// Records saved without this may name people and files in their wording.
+const _wordingVersion = 2;
+
+final _namingPhrase = RegExp(
+  r'^Could not (?!load |join |reach ).*',
+  dotAll: true,
+);
+final _namedShare = RegExp('share "[^"]*"');
+final _sizedFile = RegExp(
+  r'^.* is ([\d.]+ \w+, over this server)',
+  multiLine: true,
+);
+
+String _savedWording(String text, Object? version) {
+  if (version == _wordingVersion) return redactText(text);
+  return redactText(
+    text
+        .replaceFirst(_namingPhrase, 'Could not $redactedMark')
+        .replaceAll(_namedShare, 'share $redactedMark')
+        .replaceAllMapped(_sizedFile, (m) => '$redactedMark is ${m[1]}'),
+  );
+}
+
 String encodeEvents(List<DiagnosticEvent> events) => jsonEncode([
   for (final e in events)
     {
+      'v': _wordingVersion,
       'at': e.at.toIso8601String(),
       'level': e.level.name,
       'tag': e.source,
@@ -102,10 +126,10 @@ List<DiagnosticEvent> decodeEvents(String raw) {
         at: DateTime.parse(item['at'] as String),
         level: LogLevel.values.byName(item['level'] as String),
         source: item['tag'] as String,
-        message: redactText(item['message'] as String),
+        message: _savedWording(item['message'] as String, item['v']),
         detail: item['detail'] == null
             ? null
-            : redactText(item['detail'] as String),
+            : _savedWording(item['detail'] as String, item['v']),
         context: redactContext(
           (item['context'] as Map).cast<String, Object?>(),
         ),

@@ -130,8 +130,9 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
   /// How many steps are kept, so a busy session cannot push the failures out.
   static const maxSteps = 60;
 
-  /// Steps are saved sooner than the rest: they matter most when the app dies.
-  static const _stepSaveDelay = Duration(seconds: 5);
+  /// Steps are saved sooner than the rest, since they matter when the app dies,
+  /// but seldom enough that a busy session does not rewrite the file for each.
+  static const _stepSaveDelay = Duration(seconds: 20);
   Timer? _saveTimer;
   bool _stepSaveDue = false;
   bool _dirty = false;
@@ -188,7 +189,7 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
           ];
     final step = event.source == LogTag.step;
     state = _bounded(step ? _boundedSteps(next) : next);
-    _scheduleSave(soon: step);
+    _scheduleSave(soon: step && index == -1);
   }
 
   /// Records that [what] happened: a name of an action or a screen, never

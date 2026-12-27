@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'logging/log_scrub.dart';
 import 'events.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -46,7 +47,8 @@ class EventConnection {
       await ready.timeout(timeout);
     } catch (error) {
       unawaited(ready.then((_) => channel.sink.close(), onError: (_) {}));
-      throw EventConnectionRefused('could not open the socket: $error');
+      throw EventConnectionRefused(
+          'could not open the socket: ${scrubAddresses(wordError(error))}');
     }
 
     // Owned here so a silent socket can be ended without waiting on a close that never comes.

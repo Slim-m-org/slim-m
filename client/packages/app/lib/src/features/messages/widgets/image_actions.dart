@@ -54,7 +54,7 @@ Future<String?> copyImageToClipboard(
       e,
       stack,
     );
-    return describeApiFailure('copy ${image.filename}', e);
+    return describeApiFailure('copy ${api.notForLog(image.filename)}', e);
   } catch (error, stack) {
     api.reportFailure(api.LogTag.media, 'copy the image', error, stack);
     return 'Could not copy ${image.filename}.';
@@ -90,7 +90,7 @@ Future<String?> saveImageToDevice(
       e,
       stack,
     );
-    return describeApiFailure('save $name', e);
+    return describeApiFailure('save ${api.notForLog(name)}', e);
   } on PhotoLibraryDenied catch (error, stack) {
     api.AppLog.swallowed(
       api.LogTag.media,
