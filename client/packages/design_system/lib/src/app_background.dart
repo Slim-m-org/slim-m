@@ -183,15 +183,26 @@ class AppBackgroundScope extends InheritedWidget {
 ///
 /// The fill is a layer of its own under [child], so scrolling the child never
 /// paints it again, and the tree is the same whatever the fill is.
+///
+/// Never one inside another: each keeps half of its own colour, so two hide
+/// most of the picture and leave a step wherever only one of them reaches.
 class PaneSurface extends StatelessWidget {
-  const PaneSurface({super.key, required this.color, required this.child});
+  const PaneSurface({
+    super.key,
+    required this.color,
+    this.opaque = false,
+    required this.child,
+  });
 
   final Color color;
+
+  /// Paints [color] plain whatever is behind, for a pane whose content does.
+  final bool opaque;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final veil = AppBackgroundScope.veilOf(context);
+    final veil = opaque ? null : AppBackgroundScope.veilOf(context);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -199,7 +210,9 @@ class PaneSurface extends StatelessWidget {
           child: RepaintBoundary(
             child: veil == null || veil.style.fade == 0
                 ? ColoredBox(
-                    color: AppBackgroundScope.paneColor(context, color),
+                    color: opaque
+                        ? color
+                        : AppBackgroundScope.paneColor(context, color),
                   )
                 : CustomPaint(
                     painter: AppBackgroundFadePainter(veil: veil, color: color),

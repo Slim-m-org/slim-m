@@ -48,21 +48,17 @@ class DmCallPane extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return PaneSurface(
-      color: tokens.surfaceBase,
-      // No AppBar sits above this bar; see ConversationPane's doc.
-      child: SafeArea(
-        left: false,
-        child: Column(
-          children: [
-            _DmCallBar(
-              channelId: channelId,
-              onClose: () => ref.read(dmCallOpenProvider.notifier).state = null,
-            ),
-            Expanded(child: VoiceScreen(channelId: channelId, isDm: true)),
-          ],
-        ),
+    // No AppBar sits above this bar; see ConversationPane's doc.
+    return SafeArea(
+      left: false,
+      child: Column(
+        children: [
+          _DmCallBar(
+            channelId: channelId,
+            onClose: () => ref.read(dmCallOpenProvider.notifier).state = null,
+          ),
+          Expanded(child: VoiceScreen(channelId: channelId, isDm: true)),
+        ],
       ),
     );
   }

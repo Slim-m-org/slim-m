@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,7 @@ import 'package:slimm_app/src/features/settings/providers/notification_sound_con
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
+import 'package:slimm_app/src/routing/page_transitions.dart';
 import 'support/fake_mic_preview.dart' show quietMicPreview;
 import 'package:slimm_app/src/features/settings/screens/admin/account_recovery_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/analytics_screen.dart';
@@ -233,9 +235,15 @@ GoRouter fixtureRouter(String location) => GoRouter(
           routes: [
             GoRoute(
               path: ':channelId',
-              builder: (context, state) => ConversationPane(
-                channelId: state.pathParameters['channelId']!,
-              ),
+              // The app's own page: what it paints under a conversation belongs in every capture.
+              pageBuilder: (context, state) {
+                final channelId = state.pathParameters['channelId']!;
+                return fadeThroughPage(
+                  context,
+                  ConversationPane(channelId: channelId),
+                  key: ValueKey('channel-$channelId'),
+                );
+              },
             ),
           ],
         ),

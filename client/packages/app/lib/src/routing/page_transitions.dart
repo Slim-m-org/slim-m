@@ -20,13 +20,16 @@ import 'breakpoints.dart';
 /// slides in full-width while the page beneath parallaxes 30% behind it, so
 /// direction says where back goes, and popping reverses exactly. Where both
 /// panes are visible there is no drill to express, so the pane cross-fades
-/// and rises a hair instead.
+/// and rises a hair instead. So does a compact page over a theme's picture: a
+/// sliding page has to be opaque, and that kept the picture out for good.
+///
+/// One tree for every case, so a theme with a picture remounts nothing.
 ///
 /// [key] is what makes a channel switch animate at all: each destination is a
 /// distinct page under its own key, so the framework animates the old one out
 /// and the new one in rather than reusing a single page and rebuilding.
 ///
-/// The wide branch is a genuine fade-through rather than a cross-fade, and
+/// That fade is a genuine fade-through rather than a cross-fade, and
 /// that distinction was a real bug: it faded the incoming pane in while the
 /// outgoing one sat at full opacity underneath, so for the whole transition
 /// two channels were legible at once and read as one drawn over the other.
@@ -146,39 +149,36 @@ class _FadeThroughState extends State<_FadeThrough> {
   @override
   Widget build(BuildContext context) {
     final [curved, curvedOut, incoming, outgoing] = _curves;
-    if (LayoutClass.of(context) == LayoutClass.compact) {
-      return SlideTransition(
-        // This page's own entrance: in from the right edge.
+    final compact = LayoutClass.of(context) == LayoutClass.compact;
+    // An opaque page would hide a picture, and a clear one cannot slide over another.
+    final slides = compact && !AppBackgroundScope.showingOf(context);
+    return SlideTransition(
+      // This page's own entrance: in from the right edge, or up a hair.
+      position: Tween<Offset>(
+        begin: slides ? const Offset(1, 0) : const Offset(0, 0.02),
+        end: Offset.zero,
+      ).animate(curved),
+      child: SlideTransition(
+        // And its underlay role: 30% left while the next page covers it.
         position: Tween<Offset>(
-          begin: const Offset(1, 0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: SlideTransition(
-          // And its underlay role: 30% left while the next page covers it.
-          position: Tween<Offset>(
-            begin: Offset.zero,
-            end: const Offset(-0.3, 0),
-          ).animate(curvedOut),
-          // Opaque, or the page it slides over shows through its transparent text surface.
-          child: ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: widget.child,
+          begin: Offset.zero,
+          end: slides ? const Offset(-0.3, 0) : Offset.zero,
+        ).animate(curvedOut),
+        // A fade-through, not a cross-fade: see fadeThroughPage's own doc.
+        child: FadeTransition(
+          opacity: slides
+              ? kAlwaysCompleteAnimation
+              : Tween<double>(begin: 1, end: 0).animate(outgoing),
+          child: FadeTransition(
+            opacity: slides ? kAlwaysCompleteAnimation : incoming,
+            child: ColoredBox(
+              // Opaque, or the page it slides over shows through its transparent text surface.
+              color: slides
+                  ? Theme.of(context).scaffoldBackgroundColor
+                  : Colors.transparent,
+              child: widget.child,
+            ),
           ),
-        ),
-      );
-    }
-    // A fade-through, not a cross-fade: see fadeThroughPage's own doc.
-    return FadeTransition(
-      // Its underlay role: gone before whatever replaces it becomes legible.
-      opacity: Tween<double>(begin: 1, end: 0).animate(outgoing),
-      child: FadeTransition(
-        opacity: incoming,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.02),
-            end: Offset.zero,
-          ).animate(curved),
-          child: widget.child,
         ),
       ),
     );

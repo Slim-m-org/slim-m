@@ -371,6 +371,7 @@ class HomeShell extends ConsumerWidget {
         showRail: !facts.canvasOpen,
         showMembers: !(isDm || facts.notFound),
         membersByEdgeDrag: !facts.canvasOpen,
+        opaque: facts.canvasOpen,
         body: ShellKeyboard(
           up: keyboardUp,
           child: Column(
