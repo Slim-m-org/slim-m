@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'models_discord_import.dart' show ImportOrigin;
+
 /// What a server that takes requests for old accounts names in
 /// `Version.capabilities`.
 const String claimRequests = 'claim_requests';
@@ -42,6 +44,25 @@ class MyClaimRequest {
           ),
         _ => null,
       };
+}
+
+/// What the caller is told about old accounts here: their own request, and
+/// where people who can still be claimed were copied from.
+class MyClaims {
+  const MyClaims({this.request, this.claimableFrom});
+
+  final MyClaimRequest? request;
+
+  /// Empty when nobody is left to claim; null from a server that does not say.
+  final Set<ImportOrigin>? claimableFrom;
+
+  static MyClaims fromJson(Map<String, dynamic> json) => MyClaims(
+        request: MyClaimRequest.fromJson(json),
+        claimableFrom: switch (json['claimable_from']) {
+          final List<dynamic> from => from.map(ImportOrigin.parse).toSet(),
+          _ => null,
+        },
+      );
 }
 
 /// What a yes to the caller's own request takes beyond their rights.

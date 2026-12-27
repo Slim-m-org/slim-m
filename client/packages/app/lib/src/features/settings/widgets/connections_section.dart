@@ -10,20 +10,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../members/widgets/linked_account_picture.dart';
 import '../../move_server/providers/claim_requests.dart';
 import '../../move_server/providers/move_server.dart';
 import '../../move_server/widgets/claim_code_sheet.dart';
 import '../../move_server/widgets/claim_request_row.dart';
 import '../../../providers/app_lifecycle.dart';
-import '../../../providers/providers.dart';
+import '../../../discord_link_callback.dart' show LinkService;
+import '../providers/link_finish.dart';
+import '../providers/link_service.dart';
 import '../providers/linked_accounts.dart';
-import 'copied_service_rows.dart';
+import 'link_modal.dart';
+import 'linked_service_row.dart';
 import 'settings_detail_row.dart';
 import 'settings_info_line.dart';
 import 'settings_refresh_button.dart';
 import 'spotify_connection_rows.dart';
-import 'steam_connection_rows.dart';
 import 'settings_section_header.dart';
 import '../providers/connections_offered.dart';
 
@@ -35,7 +36,7 @@ class ConnectionsSection extends ConsumerWidget {
     ref.listen(appFocusedProvider, (was, focused) {
       if (!focused || was != false) return;
       ref.invalidate(myLinkedAccountsProvider);
-      ref.invalidate(myClaimRequestProvider);
+      ref.invalidate(myClaimsProvider);
     });
     final links = ref.watch(myLinkedAccountsProvider);
     api.LinkedAccount? linked(String provider) =>
@@ -43,13 +44,22 @@ class ConnectionsSection extends ConsumerWidget {
     final discord = linked(api.LinkedAccount.discord);
     final slack = linked(api.LinkedAccount.slack);
     final offered = ref.watch(connectionsOfferedProvider);
-    if (!offered.any) return const SizedBox.shrink();
+    if (!offered.any) return const _LinkOutcomes(child: SizedBox.shrink());
+    final openings = ref.watch(claimOpeningsProvider);
     final unlinked = [
-      if (offered.discord && discord == null) CopiedService.discord.label,
-      if (offered.slack && slack == null) CopiedService.slack.label,
+      if (offered.discord &&
+          discord == null &&
+          openings.allows(api.ImportOrigin.discord))
+        LinkService.discord.label,
+      if (offered.slack && slack == null) LinkService.slack.label,
     ];
+    final copiedFrom = [
+      for (final origin in api.ImportOrigin.values)
+        if (openings.from?.contains(origin) ?? false) origin.label,
+    ];
+    final canUseCode = openings.from?.isNotEmpty ?? true;
 
-    return Column(
+    final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (offered.accounts)
@@ -73,22 +83,20 @@ class ConnectionsSection extends ConsumerWidget {
                   )
                 else ...[
                   if (offered.discord)
-                    CopiedServiceRows(
-                      service: CopiedService.discord,
+                    LinkedServiceRow(
+                      service: LinkService.discord,
                       account: discord,
-                      leading: _DiscordPicture(discord),
                     ),
                   if (offered.slack)
-                    CopiedServiceRows(
-                      service: CopiedService.slack,
+                    LinkedServiceRow(
+                      service: LinkService.slack,
                       account: slack,
-                      leading: const SettingsIconTile(AppIcons.hash),
                     ),
                 ],
               if (offered.steam)
-                ...steamConnectionChildren(
-                  ref,
-                  linked(api.LinkedAccount.steam),
+                LinkedServiceRow(
+                  service: LinkService.steam,
+                  account: linked(api.LinkedAccount.steam),
                 ),
               if (offered.spotify) ...spotifyConnectionChildren(ref),
             ],
@@ -96,7 +104,9 @@ class ConnectionsSection extends ConsumerWidget {
         if (offered.claim)
           SettingsSectionCard(
             title: 'Claim an old account',
-            description: 'If this Space was copied from Discord or Slack.',
+            description: copiedFrom.isEmpty
+                ? 'If this Space was copied from Discord or Slack.'
+                : 'This Space was copied from ${copiedFrom.join(' and ')}.',
             children: [
               if (unlinked.isNotEmpty)
                 SettingsInfoLine(
@@ -105,11 +115,67 @@ class ConnectionsSection extends ConsumerWidget {
                 ),
               if (ref.watch(claimRequestsOfferedProvider))
                 const ClaimRequestRow(),
-              if (ref.watch(claimCodesOfferedProvider)) const _ClaimRow(),
+              if (ref.watch(claimCodesOfferedProvider) && canUseCode)
+                const _ClaimRow(),
             ],
           ),
       ],
     );
+    return _LinkOutcomes(child: page);
+  }
+}
+
+/// Shows the outcome of a link that came back while no dialog was up, such as
+/// from a `slimm://` link or a web redirect.
+class _LinkOutcomes extends ConsumerStatefulWidget {
+  const _LinkOutcomes({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_LinkOutcomes> createState() => _LinkOutcomesState();
+}
+
+class _LinkOutcomesState extends ConsumerState<_LinkOutcomes> {
+  @override
+  void initState() {
+    super.initState();
+    _showAfterFrame(
+      (status) =>
+          status is LinkFinishing || status is LinkFailed || status is LinkDone,
+    );
+  }
+
+  void _showAfterFrame(bool Function(LinkStatus status) wants) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final service in LinkService.values) {
+        if (wants(ref.read(service.status))) {
+          unawaited(showLinkModal(context, service));
+          return;
+        }
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final service in LinkService.values) {
+      ref.listen(service.status, (previous, next) {
+        if (ref.read(openLinkModalProvider) == service) return;
+        if (next is LinkFinishing || next is LinkFailed) {
+          unawaited(showLinkModal(context, service));
+        } else if (next is LinkDone) {
+          // Its dialog was closed while finishing; the row shows the account.
+          ref.read(service.status.notifier).close();
+        }
+      });
+    }
+    // Another service's answer may have waited behind the dialog just closed.
+    ref.listen(openLinkModalProvider, (_, open) {
+      if (open == null) _showAfterFrame((status) => status is LinkFailed);
+    });
+    return widget.child;
   }
 }
 
@@ -124,26 +190,6 @@ class _LinksFailed extends ConsumerWidget {
       onRetry: () => ref.invalidate(myLinkedAccountsProvider),
     ),
   );
-}
-
-class _DiscordPicture extends ConsumerWidget {
-  const _DiscordPicture(this.account);
-
-  final api.LinkedAccount? account;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    const mark = SettingsBrandTile(BrandService.discord);
-    final userId = ref.watch(sessionProvider).tokens?.userId;
-    final linked = account;
-    if (linked == null || userId == null) return mark;
-    return LinkedAccountPicture(
-      userId: userId,
-      account: linked,
-      size: AppAvatarSize.s32,
-      fallback: mark,
-    );
-  }
 }
 
 /// The last resort: somebody has to be there to hand out the code.

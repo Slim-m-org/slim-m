@@ -78,6 +78,7 @@ The link is shown to the member alone, not on their profile ([decision 0164](dec
 ### Setting it up
 
 Linking is off until the owner of a server sets it up, and until then the app does not offer it.
+The app also offers it only once somebody copied from Slack can still be claimed, or to unlink, because a Slack link shows on no profile.
 There are two ways, and the server has to be reachable at an https address for both:
 
 - a sign-in portal that offers Slack: set `SLIMM_LINK_PORTAL` and `SLIMM_PUBLIC_ADDRESS`, and nothing is needed at Slack ([portal.md](portal.md)). Nobody runs one for others yet.

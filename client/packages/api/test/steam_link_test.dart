@@ -56,7 +56,7 @@ void main() {
     final seen = <http.Request>[];
     final api =
         _api(seen, (_) => _json({'url': 'https://steamcommunity.com/x'}));
-    expect(await api.startSteamLink(), 'https://steamcommunity.com/x');
+    expect((await api.startSteamLink()).url, 'https://steamcommunity.com/x');
     expect(seen.single.url.path, '/me/links/steam/start');
     final off = _api([], (_) => http.Response('{"error":"off"}', 501));
     expect(off.startSteamLink(), throwsA(isA<NotConfiguredException>()));

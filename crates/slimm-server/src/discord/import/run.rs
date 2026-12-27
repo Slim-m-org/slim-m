@@ -21,6 +21,7 @@ use super::{
     files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, topics,
     words,
 };
+use crate::hub::Event;
 use crate::store::discord_import::{ChannelRow, ChannelState, Note, Phase};
 use crate::store::now_ms;
 
@@ -121,6 +122,8 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         .set_discord_import_phase(job.id, Phase::People)
         .await?;
     people::copy(job).await?;
+    // Members' apps ask again whether there is an old account to claim.
+    job.state.hub.publish(Event::SpaceSettingsChanged);
     privates::members(job).await?;
     people::emoji(job).await?;
     topics::name_people(job).await?;

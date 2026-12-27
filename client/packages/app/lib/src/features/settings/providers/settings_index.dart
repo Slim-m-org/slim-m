@@ -146,16 +146,10 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
-    'Link code',
-    description: 'Paste the code from the browser page.',
-    keywords: ['discord', 'connections', 'link', 'finish', 'paste'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    connectionsPane,
     'This was me',
     description: 'Say who you were before this Space was copied.',
     keywords: ['discord', 'slack', 'connections', 'claim', 'old account'],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(
@@ -163,6 +157,7 @@ const personalSettingsIndex = <SettingsEntry>[
     'I have a code',
     description: 'A claim code from an administrator of this Space.',
     keywords: ['discord', 'slack', 'connections', 'claim code', 'imported'],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(
@@ -177,6 +172,7 @@ const personalSettingsIndex = <SettingsEntry>[
       'history',
       'imported',
     ],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(

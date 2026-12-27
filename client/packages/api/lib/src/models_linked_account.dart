@@ -32,7 +32,8 @@ class LinkedAccount {
   /// Null when the service told no name.
   final String? displayName;
 
-  /// The Slack workspace's name, in the member's own list only.
+  /// The Slack workspace's name, in the member's own list only; null for other
+  /// services and older links.
   final String? workspace;
   final int linkedAt;
 
@@ -51,4 +52,22 @@ class LinkedAccount {
   static const discord = 'discord';
   static const slack = 'slack';
   static const steam = 'steam';
+}
+
+/// Where the browser goes to link an account, and for how long that visit holds.
+class LinkStart {
+  const LinkStart({required this.url, this.lifetime});
+
+  factory LinkStart.fromJson(Map<String, dynamic> json) => LinkStart(
+        url: json['url'] as String,
+        lifetime: switch (json['expires_in_seconds']) {
+          final int seconds => Duration(seconds: seconds),
+          _ => null,
+        },
+      );
+
+  final String url;
+
+  /// Null from a server that does not say.
+  final Duration? lifetime;
 }
