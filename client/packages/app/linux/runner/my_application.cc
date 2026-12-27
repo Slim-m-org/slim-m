@@ -19,6 +19,7 @@
 #include "linux_window_mapped_channel.h"
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
+#include "plug_extents_guard.h"
 #include "view_present_guard.h"
 #include "web_app_channel.h"
 #include "youtube_player_channel.h"
@@ -115,6 +116,7 @@ static void my_application_activate(GApplication* application) {
   }
 
   FlView* view = fl_view_new(project);
+  plug_extents_guard_install(fl_view_get_type(), g_type_from_name("FlViewAccessible"));
   GdkRGBA background_color;
   gdk_rgba_parse(&background_color, transparent ? "#00000000" : "#000000");
   fl_view_set_background_color(view, &background_color);

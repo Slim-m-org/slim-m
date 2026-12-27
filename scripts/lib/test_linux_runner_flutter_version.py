@@ -13,7 +13,7 @@ from test_flutter_version_is_pinned_once import pins
 CHECKED = "3.47.0"
 GUARDS = (
     "view_present_guard.h", "draw_destroy_guard.h", "gl_context_guard.h",
-    "key_order_guard.h",
+    "key_order_guard.h", "plug_extents_guard.h",
 )
 
 
