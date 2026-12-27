@@ -1629,6 +1629,11 @@ class $MessagesTable extends Messages
   late final GeneratedColumn<String> failureReason = GeneratedColumn<String>(
       'failure_reason', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _gistMeta = const VerificationMeta('gist');
+  @override
+  late final GeneratedColumn<String> gist = GeneratedColumn<String>(
+      'gist', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -1653,7 +1658,8 @@ class $MessagesTable extends Messages
         mentionUnsure,
         pending,
         failed,
-        failureReason
+        failureReason,
+        gist
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1794,6 +1800,10 @@ class $MessagesTable extends Messages
           failureReason.isAcceptableOrUnknown(
               data['failure_reason']!, _failureReasonMeta));
     }
+    if (data.containsKey('gist')) {
+      context.handle(
+          _gistMeta, gist.isAcceptableOrUnknown(data['gist']!, _gistMeta));
+    }
     return context;
   }
 
@@ -1851,6 +1861,8 @@ class $MessagesTable extends Messages
           .read(DriftSqlType.bool, data['${effectivePrefix}failed'])!,
       failureReason: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}failure_reason']),
+      gist: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}gist']),
     );
   }
 
@@ -1922,6 +1934,11 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   /// transport failure's own message) - never a generic "send failed" with
   /// nothing behind it. Null whenever [failed] is false.
   final String? failureReason;
+
+  /// What the message carries beside its text, as [MessageGist] writes it, so a
+  /// list can name a photo without a request. Null when it carries nothing, and
+  /// on a row stored before this was kept.
+  final String? gist;
   const MessageRow(
       {required this.id,
       required this.channelId,
@@ -1945,7 +1962,8 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       required this.mentionUnsure,
       required this.pending,
       required this.failed,
-      this.failureReason});
+      this.failureReason,
+      this.gist});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1997,6 +2015,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     map['failed'] = Variable<bool>(failed);
     if (!nullToAbsent || failureReason != null) {
       map['failure_reason'] = Variable<String>(failureReason);
+    }
+    if (!nullToAbsent || gist != null) {
+      map['gist'] = Variable<String>(gist);
     }
     return map;
   }
@@ -2052,6 +2073,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       failureReason: failureReason == null && nullToAbsent
           ? const Value.absent()
           : Value(failureReason),
+      gist: gist == null && nullToAbsent ? const Value.absent() : Value(gist),
     );
   }
 
@@ -2089,6 +2111,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       pending: serializer.fromJson<bool>(json['pending']),
       failed: serializer.fromJson<bool>(json['failed']),
       failureReason: serializer.fromJson<String?>(json['failureReason']),
+      gist: serializer.fromJson<String?>(json['gist']),
     );
   }
   @override
@@ -2120,6 +2143,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'pending': serializer.toJson<bool>(pending),
       'failed': serializer.toJson<bool>(failed),
       'failureReason': serializer.toJson<String?>(failureReason),
+      'gist': serializer.toJson<String?>(gist),
     };
   }
 
@@ -2146,7 +2170,8 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           bool? mentionUnsure,
           bool? pending,
           bool? failed,
-          Value<String?> failureReason = const Value.absent()}) =>
+          Value<String?> failureReason = const Value.absent(),
+          Value<String?> gist = const Value.absent()}) =>
       MessageRow(
         id: id ?? this.id,
         channelId: channelId ?? this.channelId,
@@ -2188,6 +2213,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         failed: failed ?? this.failed,
         failureReason:
             failureReason.present ? failureReason.value : this.failureReason,
+        gist: gist.present ? gist.value : this.gist,
       );
   MessageRow copyWithCompanion(MessagesCompanion data) {
     return MessageRow(
@@ -2240,6 +2266,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       failureReason: data.failureReason.present
           ? data.failureReason.value
           : this.failureReason,
+      gist: data.gist.present ? data.gist.value : this.gist,
     );
   }
 
@@ -2269,7 +2296,8 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('mentionUnsure: $mentionUnsure, ')
           ..write('pending: $pending, ')
           ..write('failed: $failed, ')
-          ..write('failureReason: $failureReason')
+          ..write('failureReason: $failureReason, ')
+          ..write('gist: $gist')
           ..write(')'))
         .toString();
   }
@@ -2298,7 +2326,8 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
         mentionUnsure,
         pending,
         failed,
-        failureReason
+        failureReason,
+        gist
       ]);
   @override
   bool operator ==(Object other) =>
@@ -2327,7 +2356,8 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.mentionUnsure == this.mentionUnsure &&
           other.pending == this.pending &&
           other.failed == this.failed &&
-          other.failureReason == this.failureReason);
+          other.failureReason == this.failureReason &&
+          other.gist == this.gist);
 }
 
 class MessagesCompanion extends UpdateCompanion<MessageRow> {
@@ -2354,6 +2384,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
   final Value<bool> pending;
   final Value<bool> failed;
   final Value<String?> failureReason;
+  final Value<String?> gist;
   final Value<int> rowid;
   const MessagesCompanion({
     this.id = const Value.absent(),
@@ -2379,6 +2410,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.pending = const Value.absent(),
     this.failed = const Value.absent(),
     this.failureReason = const Value.absent(),
+    this.gist = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MessagesCompanion.insert({
@@ -2405,6 +2437,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     this.pending = const Value.absent(),
     this.failed = const Value.absent(),
     this.failureReason = const Value.absent(),
+    this.gist = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         channelId = Value(channelId),
@@ -2434,6 +2467,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     Expression<bool>? pending,
     Expression<bool>? failed,
     Expression<String>? failureReason,
+    Expression<String>? gist,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2466,6 +2500,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       if (pending != null) 'pending': pending,
       if (failed != null) 'failed': failed,
       if (failureReason != null) 'failure_reason': failureReason,
+      if (gist != null) 'gist': gist,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2494,6 +2529,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       Value<bool>? pending,
       Value<bool>? failed,
       Value<String?>? failureReason,
+      Value<String?>? gist,
       Value<int>? rowid}) {
     return MessagesCompanion(
       id: id ?? this.id,
@@ -2521,6 +2557,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
       pending: pending ?? this.pending,
       failed: failed ?? this.failed,
       failureReason: failureReason ?? this.failureReason,
+      gist: gist ?? this.gist,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2599,6 +2636,9 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
     if (failureReason.present) {
       map['failure_reason'] = Variable<String>(failureReason.value);
     }
+    if (gist.present) {
+      map['gist'] = Variable<String>(gist.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2632,6 +2672,7 @@ class MessagesCompanion extends UpdateCompanion<MessageRow> {
           ..write('pending: $pending, ')
           ..write('failed: $failed, ')
           ..write('failureReason: $failureReason, ')
+          ..write('gist: $gist, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4581,6 +4622,7 @@ typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
   Value<bool> pending,
   Value<bool> failed,
   Value<String?> failureReason,
+  Value<String?> gist,
   Value<int> rowid,
 });
 typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
@@ -4607,6 +4649,7 @@ typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<bool> pending,
   Value<bool> failed,
   Value<String?> failureReason,
+  Value<String?> gist,
   Value<int> rowid,
 });
 
@@ -4697,6 +4740,9 @@ class $$MessagesTableFilterComposer
 
   ColumnFilters<String> get failureReason => $composableBuilder(
       column: $table.failureReason, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get gist => $composableBuilder(
+      column: $table.gist, builder: (column) => ColumnFilters(column));
 }
 
 class $$MessagesTableOrderingComposer
@@ -4788,6 +4834,9 @@ class $$MessagesTableOrderingComposer
   ColumnOrderings<String> get failureReason => $composableBuilder(
       column: $table.failureReason,
       builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get gist => $composableBuilder(
+      column: $table.gist, builder: (column) => ColumnOrderings(column));
 }
 
 class $$MessagesTableAnnotationComposer
@@ -4868,6 +4917,9 @@ class $$MessagesTableAnnotationComposer
 
   GeneratedColumn<String> get failureReason => $composableBuilder(
       column: $table.failureReason, builder: (column) => column);
+
+  GeneratedColumn<String> get gist =>
+      $composableBuilder(column: $table.gist, builder: (column) => column);
 }
 
 class $$MessagesTableTableManager extends RootTableManager<
@@ -4916,6 +4968,7 @@ class $$MessagesTableTableManager extends RootTableManager<
             Value<bool> pending = const Value.absent(),
             Value<bool> failed = const Value.absent(),
             Value<String?> failureReason = const Value.absent(),
+            Value<String?> gist = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MessagesCompanion(
@@ -4942,6 +4995,7 @@ class $$MessagesTableTableManager extends RootTableManager<
             pending: pending,
             failed: failed,
             failureReason: failureReason,
+            gist: gist,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -4968,6 +5022,7 @@ class $$MessagesTableTableManager extends RootTableManager<
             Value<bool> pending = const Value.absent(),
             Value<bool> failed = const Value.absent(),
             Value<String?> failureReason = const Value.absent(),
+            Value<String?> gist = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MessagesCompanion.insert(
@@ -4994,6 +5049,7 @@ class $$MessagesTableTableManager extends RootTableManager<
             pending: pending,
             failed: failed,
             failureReason: failureReason,
+            gist: gist,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

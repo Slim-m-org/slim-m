@@ -5,8 +5,12 @@ library;
 import 'dart:ui' show Brightness, Color;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_draft.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_pictures.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import 'themes_fake_space.dart' show forestPicture;
 
 ThemeDraft _draft([String base = 'dark']) =>
     ThemeDraft(ThemeEditorSeed.fromBase(base));
@@ -23,7 +27,7 @@ void main() {
   test('an edit makes it dirty and marking it saved cleans it', () {
     final draft = _draft()..setName('Dusk');
     expect(draft.dirty, isTrue);
-    draft.markSaved('id-1');
+    draft.markSaved(MyTheme(id: 'id-1', document: draft.document));
     expect(draft.dirty, isFalse);
     expect(draft.mineId, 'id-1');
   });
@@ -118,15 +122,28 @@ void main() {
   });
 
   test('a seed names what it started from, or its preset', () {
-    expect(_draft('forest').startedFrom, 'base:forest');
+    expect(_draft('forest').startedFrom, 'builtin:forest');
     final doc = ThemeEditorSeed.fromBase('light').document;
     expect(
       ThemeDraft(ThemeEditorSeed(doc, mineId: 'm')).startedFrom,
-      'base:light',
+      'builtin:light',
     );
     expect(
       ThemeDraft(ThemeEditorSeed(doc, startedFrom: 'space:s1')).startedFrom,
       'space:s1',
     );
+  });
+
+  test('a picture is chosen, treated and removed, and each is a change', () {
+    final draft = _draft();
+    final chosen = ThemePictureData(forestPicture, PictureRange.worst);
+    draft.choosePicture(chosen);
+    expect((draft.dirty, draft.hasPicture), (true, true));
+    expect(draft.document.picture!.dim, kBackgroundDefaultDim);
+    draft.treatPicture(draft.document.picture!.copyWith(blur: 0.5));
+    draft.startFrom(ThemeEditorSeed.fromBase('light').document);
+    expect(draft.document.picture!.blur, 0.5, reason: 'Start from keeps it');
+    draft.removePicture();
+    expect((draft.document.picture, draft.hasPicture), (null, false));
   });
 }

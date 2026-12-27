@@ -1,0 +1,41 @@
+{
+  "version": "0.134.0",
+  "environment": "github-actions ubuntu-24.04, 4 cpus",
+  "metrics": [
+    {
+      "name": "hub_publish_fanout_64",
+      "value": 574.38,
+      "unit": "ns"
+    },
+    {
+      "name": "uuid_now_v7",
+      "value": 441.21,
+      "unit": "ns"
+    },
+    {
+      "name": "version_json_serialize",
+      "value": 169.9,
+      "unit": "ns"
+    },
+    {
+      "name": "idle_rss_glibc",
+      "value": 40252,
+      "unit": "kB"
+    },
+    {
+      "name": "peak_rss_glibc",
+      "value": 40452,
+      "unit": "kB"
+    },
+    {
+      "name": "idle_rss_musl",
+      "value": 37168,
+      "unit": "kB"
+    },
+    {
+      "name": "peak_rss_musl",
+      "value": 37600,
+      "unit": "kB"
+    }
+  ]
+}

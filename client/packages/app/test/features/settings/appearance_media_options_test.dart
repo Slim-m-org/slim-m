@@ -62,7 +62,7 @@ void main() {
 
     final densityRow = find.widgetWithText(
       SettingsSegmentedRow<AppDensity>,
-      'Density',
+      'Message density',
     );
     await tester.tap(
       find.descendant(of: densityRow, matching: find.text('Default')),

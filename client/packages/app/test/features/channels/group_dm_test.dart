@@ -14,9 +14,11 @@ import 'package:slimm_app/src/features/channels/providers/group_dm.dart';
 import 'package:slimm_app/src/features/channels/widgets/dm_row.dart';
 import 'package:slimm_app/src/features/channels/widgets/group_avatar_stack.dart';
 import 'package:slimm_app/src/features/channels/widgets/group_dm_members_sheet.dart';
+import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart';
 import 'group_dm_harness.dart';
 
 void main() {
@@ -116,6 +118,32 @@ void main() {
       await finishGroupDm(tester, container);
     });
 
+    testWidgets('the page draws its own faces, the rest keep theirs', (
+      tester,
+    ) async {
+      Future<double> face(double size, double? faceSize) async {
+        final container = groupDmContainer(GroupDmServer());
+        await pumpGroupDm(
+          tester,
+          container,
+          GroupAvatarStack(
+            key: ValueKey((size, faceSize)),
+            memberIds: const ['u1', 'u2'],
+            size: size,
+            faceSize: faceSize,
+          ),
+        );
+        final stack = tester.widgetList<UserAvatar>(
+          find.byWidgetPredicate((w) => w is UserAvatar && w.size < size),
+        );
+        await finishGroupDm(tester, container);
+        return stack.first.size;
+      }
+
+      expect(await face(AppAvatarSize.s36, null), AppAvatarSize.s24);
+      expect(await face(AppAvatarSize.s36, AppAvatarSize.s20), 20);
+    });
+
     testWidgets('offers Group members, and no close, report or block', (
       tester,
     ) async {
@@ -196,6 +224,31 @@ void main() {
       expect(body['id'], matches(RegExp(r'^[0-9a-f-]{36}$')));
       expect(body.containsKey('name'), isFalse);
       expect(find.text('open:g1'), findsOneWidget);
+    });
+
+    testWidgets('a new message takes one person or a group', (tester) async {
+      final server = await open(tester, takesOne: true);
+      expect(find.text('Pick someone'), findsOneWidget);
+      expect(find.text('Group name (optional)'), findsNothing);
+
+      await tester.tap(personTile('u1'));
+      await tester.tap(personTile('u2'));
+      await tester.pump();
+      expect(find.text('Start group with 3 people'), findsOneWidget);
+      expect(find.text('Group name (optional)'), findsOneWidget);
+
+      await tester.tap(personTile('u2'));
+      await tester.pump();
+      await tester.tap(find.text('Start conversation'));
+      await waitUntil(
+        tester,
+        () => server.requests.any((r) => r.startsWith('POST /dms/u1')),
+      );
+      expect(find.text('open:d-u1'), findsOneWidget);
+      expect(
+        server.requests.where((r) => r.startsWith('POST /dms/groups')),
+        isEmpty,
+      );
     });
 
     testWidgets('fits a phone width without overflow', (tester) async {

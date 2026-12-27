@@ -11,7 +11,7 @@ import '../../../spotify/spotify_link_status.dart';
 import '../../voice/providers/call_stats.dart';
 import 'linked_accounts.dart';
 import 'settings_index.dart';
-import 'stored_theme.dart';
+import 'theme_selection.dart';
 
 enum SettingsGate {
   spotifyConfigured,
@@ -31,8 +31,7 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
   SettingsGate.steamLinked =>
     ref.watch(myLinkedAccountsProvider).valueOrNull?.any((l) => l.isSteam) ??
         false,
-  SettingsGate.spaceDefaultTheme =>
-    ref.watch(spaceDefaultThemeProvider) != null,
+  SettingsGate.spaceDefaultTheme => ref.watch(spaceDefaultSlotProvider) != null,
   SettingsGate.callTranscripts => ref.watch(callStatsAvailableProvider),
 };
 

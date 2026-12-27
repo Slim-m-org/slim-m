@@ -35,6 +35,7 @@ concurrency:
   group: compose-smoke-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
+# Pipes end in `grep ... >/dev/null`: with pipefail, `grep -q` closes early and fails a long log.
 jobs:
   boot:
     name: the self-host stack boots
@@ -85,38 +86,34 @@ jobs:
           # The specific regression: an empty SLIMM_MAX_TOTAL_ATTACHMENT_BYTES
           # used to abort the process on boot, and the LiveKit requirement was
           # hiding it. A crash-loop must never read as "voice is off".
-          docker compose logs server | grep -q "voice is disabled" || {
+          docker compose logs server | grep "voice is disabled" >/dev/null || {
             echo "::error::text-only server did not report voice disabled"
             docker compose logs server
             exit 1
           }
           echo "text-only deployment is healthy with voice off"
 
+      # No web image is published as "smoke", so this also checks that the newest one stands in (deploy/web-newest).
       - name: the web client answers on the same address
         run: |
           set -euo pipefail
-          # No web image is published as "smoke", so this also checks that the newest one stands in (deploy/web-newest).
-          docker compose up -d || {
-            echo "::warning::the stack did not start; these programs hold its ports, trying once more"
-            sudo ss -Htanp 'sport = :443 or sport = :80' || true
-            sleep 20
-            docker compose up -d
-          }
-          # Caddy signs for localhost itself, hence -k.
-          ask() { curl -ksS --max-time 10 "$@"; }
+          # The runner's own proxy can hold port 443, so Caddy gets another one here.
+          printf 'services:\n  caddy:\n    ports: !override ["8443:443"]\n' > docker-compose.override.yml
+          docker compose up -d
+          ask() { curl -ksS --max-time 10 "$@"; } # -k: Caddy signs for localhost itself
           for _ in $(seq 1 60); do
-            ask -f https://localhost/app/version.json >/dev/null 2>&1 && break
+            ask -f https://localhost:8443/app/version.json >/dev/null 2>&1 && break
             sleep 2
           done
-          ask -f https://localhost/app/version.json | grep -q '"build"' || {
+          ask -f https://localhost:8443/app/version.json | grep '"build"' >/dev/null || {
             echo "::error::/app/ does not answer"
             docker compose logs caddy web
             exit 1
           }
-          ask -f https://localhost/app/ | grep -q flutter_bootstrap.js
-          ask -f https://localhost/ | grep -q 'Open in browser'
+          ask -f https://localhost:8443/app/ | grep flutter_bootstrap.js >/dev/null
+          ask -f https://localhost:8443/ | grep 'Open in browser' >/dev/null
           # A path that only begins like /app is the server's; only nginx sends x-frame-options.
-          if ask -D - -o /dev/null https://localhost/appx | grep -qi '^x-frame-options'; then
+          if ask -D - -o /dev/null https://localhost:8443/appx | grep -i '^x-frame-options' >/dev/null; then
             echo "::error::/appx was answered by the web client"
             exit 1
           fi
@@ -126,9 +123,9 @@ jobs:
           set -euo pipefail
           SLIMM_WEB_CLIENT=0 docker compose up -d
           [ -z "$(docker compose ps -q web)" ] || { echo "::error::web still runs"; exit 1; }
-          code=$(curl -ksS --max-time 10 -o /dev/null -w '%{http_code}' https://localhost/app/version.json)
+          code=$(curl -ksS --max-time 10 -o /dev/null -w '%{http_code}' https://localhost:8443/app/version.json)
           [ "$code" = "502" ] || { echo "::error::/app/version.json answered $code with web off"; exit 1; }
-          curl -ksS --max-time 10 -f https://localhost/version | grep -q '"name":"slim-m"'
+          curl -ksS --max-time 10 -f https://localhost:8443/version | grep '"name":"slim-m"' >/dev/null
 
       - name: the trial on one computer starts
         run: |
@@ -139,8 +136,8 @@ jobs:
             curl -sf --max-time 5 http://localhost:8080/app/version.json >/dev/null && break
             sleep 2
           done
-          curl -sSf --max-time 10 http://localhost:8080/app/version.json | grep -q '"build"'
-          curl -sSf --max-time 10 http://localhost:8080/version | grep -q '"name":"slim-m"'
+          curl -sSf --max-time 10 http://localhost:8080/app/version.json | grep '"build"' >/dev/null
+          curl -sSf --max-time 10 http://localhost:8080/version | grep '"name":"slim-m"' >/dev/null
           SLIMM_VERSION=smoke docker compose -f deploy/try.yml down -v
 
       - name: tear the text-only stack down
@@ -205,14 +202,14 @@ jobs:
           net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$(docker compose ps -q server)" | grep '_default$')
           version=$(docker run --rm --network "$net" curlimages/curl:8.11.1 -fsS http://server:8080/version)
           echo "$version"
-          echo "$version" | grep -q '"name":"slim-m"'
+          echo "$version" | grep '"name":"slim-m"' >/dev/null
 
       - name: voice is configured, not silently disabled
         run: |
           set -euo pipefail
           # The regression this exists for: the stack ran an SFU for months
           # without telling the server, so voice would 501. See docs/ci.md.
-          docker compose logs server | grep -q "voice enabled" || {
+          docker compose logs server | grep "voice enabled" >/dev/null || {
             echo "::error::server did not report voice enabled; check SLIMM_LIVEKIT_* reach it"
             docker compose logs server
             exit 1
@@ -225,10 +222,10 @@ jobs:
           # "voice enabled" above is only the server's opinion of its own config,
           # and a real deployment crashlooped behind it; see docs/ci.md.
           for _ in $(seq 1 45); do
-            docker compose logs livekit 2>/dev/null | grep -q "starting LiveKit server" && break
+            docker compose logs livekit 2>/dev/null | grep "starting LiveKit server" >/dev/null && break
             sleep 2
           done
-          docker compose logs livekit | grep -q "starting LiveKit server" || {
+          docker compose logs livekit | grep "starting LiveKit server" >/dev/null || {
             echo "::error::livekit never finished starting"
             docker compose logs livekit
             exit 1
@@ -270,7 +267,7 @@ jobs:
           # network, to the port LiveKit serves unencrypted. See docs/ci.md.
           net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}' "$(docker compose ps -q livekit)" | grep '_default$')
           curl_in() { docker run --rm --network "$net" curlimages/curl:8.11.1 "$@"; }
-          curl_in -fsS "http://livekit:7880/rtc/validate?access_token=$token" | grep -q success || {
+          curl_in -fsS "http://livekit:7880/rtc/validate?access_token=$token" | grep success >/dev/null || {
             echo "::error::the SFU rejected a token signed with the configured key"
             exit 1
           }

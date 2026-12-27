@@ -101,7 +101,7 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
           AppIcons.appearance,
           'Add a Space picture',
           done: hasIcon,
-          () => unawaited(router.push(Routes.adminCustomize)),
+          () => unawaited(router.push(Routes.spaceSettingsPane('customize'))),
         ),
         _step(
           AppIcons.account,

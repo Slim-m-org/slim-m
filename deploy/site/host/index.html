@@ -107,8 +107,7 @@
 <tr><td>443 TCP and UDP</td><td>The app</td></tr>
 <tr><td>7881 TCP</td><td>Calls, when UDP is blocked</td></tr>
 <tr><td>3478 UDP</td><td>Calls, behind strict routers</td></tr>
-<tr><td>30000 to 30100 UDP</td><td>Calls, behind strict routers</td></tr>
-<tr><td>50000 to 50100 UDP</td><td>Calls, audio and video</td></tr>
+<tr><td>50000 to 50003 UDP</td><td>Calls, audio and video</td></tr>
 </tbody>
 </table>
 </div>
@@ -297,7 +296,7 @@ docker compose ps</code></pre>
 </details>
 <details>
 <summary>The call connects, but there's no sound</summary>
-<p>It's almost always the ports: 50000 to 50100 UDP, 30000 to 30100 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
+<p>It's almost always the ports: 50000 to 50003 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
 </details>
 <details>
 <summary>livekit keeps restarting</summary>

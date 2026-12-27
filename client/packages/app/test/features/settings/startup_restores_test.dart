@@ -7,6 +7,7 @@
 /// Linux preferences store holding a truncated file.
 library;
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ import 'package:slimm_app/src/diagnostics/debug_log.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import 'package:slimm_app/src/desktop/providers/desktop_splash_preference.dart';
 import 'package:slimm_app/src/features/settings/providers/display_preferences.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/space_scoped_preferences.dart';
@@ -83,10 +85,7 @@ void main() {
 
       await restoreStartupPreferences(container);
 
-      expect(
-        container.read(themeControllerProvider),
-        AppThemeChoice.spaceDefault,
-      );
+      expect(container.read(themeSelectionProvider).following, isTrue);
       expect(
         container.read(timeFormatControllerProvider),
         TimeFormatPreference.system,
@@ -127,7 +126,7 @@ void main() {
 
       await restoreStartupPreferences(container);
 
-      expect(container.read(themeControllerProvider), AppThemeChoice.dark);
+      expect(container.read(themeSelectionProvider).mode, ThemeMode.dark);
       expect(_recorded(container), isEmpty);
     });
   });

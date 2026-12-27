@@ -16,6 +16,8 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../features/accounts/providers/account_providers.dart';
+import '../features/settings/providers/theme_trial.dart';
+import '../features/settings/widgets/theme_trial_host.dart';
 import '../features/voice/providers/voice_flags.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
 import '../widgets/bottom_edge_safe_area.dart';
@@ -57,10 +59,7 @@ Page<void> modalPage(
   // The motion spec's one 280ms moment: scrim and panel enter together, the
   // panel rising 16px; the exit runs faster (180ms, ease-in) because leaving
   // should always feel quicker than arriving.
-  return CustomTransitionPage<void>(
-    opaque: false,
-    barrierDismissible: true,
-    barrierColor: kScrimColor,
+  return _ModalPage(
     barrierLabel: 'Dismiss',
     transitionDuration: AppMotion.reduced(context, AppMotion.slow),
     reverseTransitionDuration: AppMotion.reduced(context, AppMotion.base),
@@ -76,12 +75,107 @@ Page<void> modalPage(
       }
       return RiseFadeTransition(animation: animation, rise: 16, child: child);
     },
-    child: _ModalSurface(
-      maxWidth: maxWidth,
-      maxHeight: maxHeight,
-      child: _EscapeDismisses(child: AppBoundedWidth(child: child)),
+    child: _AsideForThemeTrial(
+      child: _ModalSurface(
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+        child: _EscapeDismisses(child: AppBoundedWidth(child: child)),
+      ),
     ),
   );
+}
+
+/// A [CustomTransitionPage] whose dim steps aside while a theme is tried on the
+/// app under it.
+class _ModalPage extends CustomTransitionPage<void> {
+  const _ModalPage({
+    required super.child,
+    required super.transitionsBuilder,
+    super.transitionDuration,
+    super.reverseTransitionDuration,
+    super.barrierLabel,
+  }) : super(
+         opaque: false,
+         barrierDismissible: true,
+         barrierColor: kScrimColor,
+       );
+
+  @override
+  Route<void> createRoute(BuildContext context) => _ModalRoute(this);
+}
+
+class _ModalRoute extends PageRoute<void> {
+  _ModalRoute(_ModalPage page) : super(settings: page);
+
+  _ModalPage get _page => settings as _ModalPage;
+
+  @override
+  bool get opaque => _page.opaque;
+
+  @override
+  bool get barrierDismissible => _page.barrierDismissible;
+
+  @override
+  Color? get barrierColor => _page.barrierColor;
+
+  @override
+  String? get barrierLabel => _page.barrierLabel;
+
+  @override
+  bool get maintainState => _page.maintainState;
+
+  @override
+  Duration get transitionDuration => _page.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _page.reverseTransitionDuration;
+
+  @override
+  Widget buildModalBarrier() => Consumer(
+    builder: (_, ref, _) =>
+        ref.watch(themeTrialProvider.select((t) => t != null))
+        ? const ThemeTrialShield()
+        : super.buildModalBarrier(),
+  );
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: _page.child,
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _page.transitionsBuilder(context, animation, secondaryAnimation, child);
+}
+
+/// Out of sight, focus and reach while a theme is tried, and otherwise as it
+/// was left.
+class _AsideForThemeTrial extends ConsumerWidget {
+  const _AsideForThemeTrial({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trying = ref.watch(themeTrialProvider.select((t) => t != null));
+    return TickerMode(
+      enabled: !trying,
+      child: ExcludeFocus(
+        excluding: trying,
+        child: Offstage(offstage: trying, child: child),
+      ),
+    );
+  }
 }
 
 /// Pops the route on Escape from anywhere inside it.

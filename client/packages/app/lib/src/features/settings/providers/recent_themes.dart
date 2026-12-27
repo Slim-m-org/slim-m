@@ -10,10 +10,10 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/preference_controller.dart';
-import '../../../providers/providers.dart';
-import 'my_themes.dart';
+import '../../../providers/providers.dart' show preferencesProvider;
+import 'theme_labels.dart';
+import 'theme_slot.dart';
 import 'theme_source.dart';
-import 'theme_store.dart';
 
 const recentThemesKey = 'slimm.appearance.recent_themes';
 const recentThemesMax = 5;
@@ -54,12 +54,15 @@ class RecentThemesController extends Notifier<List<RecentTheme>>
     }
   }
 
-  /// Puts [source] first; a file, or a choice that is not one theme, is never kept.
-  Future<void> record(ThemeSource source, {ThemeDocument? theme}) async {
+  /// Puts [source] first; a file is never kept.
+  Future<void> record(ThemeSlot slot) async {
+    final source = slot.source;
     if (!_keeps(source) || _disposed) return;
     final entry = RecentTheme(
       source: source,
-      theme: source is SpaceThemeSource ? theme?.withoutPictureData() : null,
+      theme: source is SpaceThemeSource
+          ? slot.document?.withoutPictureData()
+          : null,
     );
     final next = [
       entry,
@@ -73,9 +76,8 @@ class RecentThemesController extends Notifier<List<RecentTheme>>
 }
 
 bool _keeps(ThemeSource source) => switch (source) {
-  BuiltInThemeSource(:final choice) =>
-    choice != AppThemeChoice.spaceDefault && choice != AppThemeChoice.custom,
-  MineThemeSource() => true,
+  BuiltInThemeSource(:final choice) => themeBaseOf(choice) != null,
+  MineThemeSource() || OfficialThemeSource() => true,
   SpaceThemeSource(:final id) => id.isNotEmpty,
   FileThemeSource() => false,
 };
@@ -108,22 +110,3 @@ final recentThemesProvider =
     NotifierProvider<RecentThemesController, List<RecentTheme>>(
       RecentThemesController.new,
     );
-
-/// The recents that can still be applied: a deleted Mine theme, or a Space
-/// theme a loaded store no longer lists, drops out of view.
-final shownRecentThemesProvider = Provider.autoDispose<List<RecentTheme>>((
-  ref,
-) {
-  final mine = ref.watch(myThemesProvider);
-  final store = ref.watch(spaceThemesProvider).valueOrNull;
-  return [
-    for (final r in ref.watch(recentThemesProvider))
-      if (switch (r.source) {
-        MineThemeSource(:final id) => mine.any((t) => t.id == id),
-        SpaceThemeSource(:final id) =>
-          store == null || store.themes.any((t) => t.id == id),
-        _ => true,
-      })
-        r,
-  ];
-});

@@ -45,6 +45,8 @@ bool isAppliedToStore(api.ServerEvent event) => switch (event) {
   api.MessageCreated() ||
   api.MessageEdited() ||
   api.MessageLinkPreviewsRemoved() ||
+  api.MessageEmbedsChanged() ||
+  api.MessageAttachmentsChanged() ||
   api.MessageDeleted() ||
   api.ReadStateChanged() ||
   api.NotificationOverrideChanged() ||

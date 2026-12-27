@@ -47,6 +47,13 @@ class CheckReleaseAssetsTest(unittest.TestCase):
         names = [n for n in CLIENT if n != "slim-m-client-android.apk"] + ["slim-m-client-android-arm64-v8a.apk"]
         self.assertEqual(judge("client-v0.89.0", names)[0], "ok")
 
+    def test_a_server_release_still_marked_pre_release_fails_after_the_grace_period(self):
+        def held(published):
+            return mod.judge("server-v0.77.0", SERVER, published, NOW, GRACE, held=True)[0]
+
+        self.assertEqual(held(OLD), "incomplete")
+        self.assertEqual(held(NOW), "pending")
+
     def test_a_complete_client_release_passes(self):
         self.assertEqual(judge("client-v0.89.0", CLIENT), ("ok", []))
 

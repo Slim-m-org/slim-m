@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The sheet for starting a group DM: pick 2 to 9 people, optionally name it.
+/// The sheets for starting a conversation: one picks 2 to 9 people for a group
+/// DM and may name it, the other also takes a single person.
 ///
 /// Rule 4 of `docs/design/desktop-vs-mobile.md`: a short task with a submit,
 /// so a bottom sheet under 600 and a centred dialog above it.
@@ -15,16 +16,29 @@ import '../../../api_failure.dart';
 import '../../../entity_name.dart';
 import '../../../ids.dart';
 import '../../../routing/routes.dart';
+import '../providers/dms.dart' show openDirectMessage;
 import '../providers/group_dm.dart';
 import 'group_dm_people_list.dart';
 
 const _startTask = 'start the group';
+const _openTask = 'start the conversation';
 
-Future<void> showNewGroupDmSheet(BuildContext context) =>
-    showAppSheet<void>(context, builder: (_) => const _NewGroupDmSheet());
+Future<void> showNewGroupDmSheet(BuildContext context) => showAppSheet<void>(
+  context,
+  builder: (_) => const _NewGroupDmSheet(takesOne: false),
+);
+
+/// One person opens the conversation with them, more start a group.
+Future<void> showNewConversationSheet(BuildContext context) =>
+    showAppSheet<void>(
+      context,
+      builder: (_) => const _NewGroupDmSheet(takesOne: true),
+    );
 
 class _NewGroupDmSheet extends ConsumerStatefulWidget {
-  const _NewGroupDmSheet();
+  const _NewGroupDmSheet({required this.takesOne});
+
+  final bool takesOne;
 
   @override
   ConsumerState<_NewGroupDmSheet> createState() => _NewGroupDmSheetState();
@@ -41,6 +55,10 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
   static const _maxOthers = groupDmMaxPeople - 1;
   static const _minOthers = groupDmMinPeople - 1;
 
+  /// A single person is a pair, which has no name of its own.
+  bool get _isPair => widget.takesOne && _picked.length < _minOthers;
+  int get _needed => widget.takesOne ? 1 : _minOthers;
+
   @override
   void dispose() {
     _name.dispose();
@@ -49,10 +67,11 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
 
   bool get _nameOk => _name.text.trim().isEmpty || entityNameValid(_name.text);
   bool get _canSubmit =>
-      !_submitting && _picked.length >= _minOthers && _nameOk;
+      !_submitting && _picked.length >= _needed && (_isPair || _nameOk);
 
   String get _buttonLabel {
     if (_submitting) return 'Starting...';
+    if (_isPair) return _picked.isEmpty ? 'Pick someone' : 'Start conversation';
     if (_picked.length < _minOthers) {
       return 'Pick ${_minOthers - _picked.length} more';
     }
@@ -68,32 +87,43 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
     final container = ProviderScope.containerOf(context, listen: false);
     final router = GoRouter.of(context);
     final userIds = _picked.toList();
-    final name = _name.text.trim().isEmpty ? null : _name.text.trim();
+    final pair = _isPair;
+    final task = pair ? _openTask : _startTask;
     try {
-      final id = await createGroupDm(
-        container,
-        userIds,
-        id: _createId.forRequest((
-          people: (userIds.toList()..sort()).join(','),
-          name: name,
-        )),
-        name: name,
-      );
+      final id = pair
+          ? await openDirectMessage(container, userIds.single)
+          : await _createGroup(container, userIds);
       if (!mounted) return;
       dismissAppSheet<void>(context);
       router.go(Routes.channel(id));
     } on api.ApiException catch (e, stack) {
-      api.reportFailure(api.LogTag.ui, _startTask, e, stack);
+      api.reportFailure(api.LogTag.ui, task, e, stack);
       if (mounted) {
         setState(
           () => _error = e is api.ForbiddenException
-              ? describeGroupDmFailure(_startTask, e)
-              : describeApiFailure(_startTask, e),
+              ? describeGroupDmFailure(task, e)
+              : describeApiFailure(task, e),
         );
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<String> _createGroup(
+    ProviderContainer container,
+    List<String> userIds,
+  ) {
+    final name = _name.text.trim().isEmpty ? null : _name.text.trim();
+    return createGroupDm(
+      container,
+      userIds,
+      id: _createId.forRequest((
+        people: (userIds.toList()..sort()).join(','),
+        name: name,
+      )),
+      name: name,
+    );
   }
 
   @override
@@ -110,12 +140,13 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppSheetHeader(
-              'New group message',
-              caption:
-                  'Pick $_minOthers to $_maxOthers people. Up to '
-                  '$groupDmMaxPeople can be in a group, you included.',
-              padding: EdgeInsets.fromLTRB(
+            AppSheetHeader(
+              widget.takesOne ? 'New message' : 'New group message',
+              caption: widget.takesOne
+                  ? 'Pick one person, or up to $_maxOthers for a group.'
+                  : 'Pick $_minOthers to $_maxOthers people. Up to '
+                        '$groupDmMaxPeople can be in a group, you included.',
+              padding: const EdgeInsets.fromLTRB(
                 AppSpacing.s8,
                 AppSpacing.s12,
                 AppSpacing.s8,
@@ -130,16 +161,18 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
                 if (!_picked.remove(id)) _picked.add(id);
               }),
             ),
-            const SizedBox(height: AppSpacing.s12),
-            _inset(
-              AppInput(
-                counterMax: entityNameMaxChars,
-                controller: _name,
-                placeholder: 'Group name (optional)',
-                semanticLabel: 'Group name',
-                onChanged: (_) => setState(() {}),
+            if (!_isPair) ...[
+              const SizedBox(height: AppSpacing.s12),
+              _inset(
+                AppInput(
+                  counterMax: entityNameMaxChars,
+                  controller: _name,
+                  placeholder: 'Group name (optional)',
+                  semanticLabel: 'Group name',
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
-            ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.s8),
               _inset(AppErrorState(message: _error!)),

@@ -17,6 +17,7 @@ import 'desktop/desktop_chrome.dart';
 import 'desktop/desktop_window_shell.dart';
 import 'features/settings/providers/display_density.dart';
 import 'features/settings/providers/display_preferences.dart';
+import 'features/settings/widgets/theme_trial_host.dart';
 import 'providers/phone_landscape.dart';
 import 'web_update/web_update_pill.dart';
 import 'widgets/app_lock_gate.dart';
@@ -57,7 +58,9 @@ Widget appChromeBuilder(BuildContext context, Widget? child) => Consumer(
   builder: (context, ref, _) {
     final densityWrapped = ListTileTheme.merge(
       dense: !AppTouchTargets.of(context),
-      child: SteadyPageSemantics(child: child ?? const SizedBox.shrink()),
+      child: ThemeTrialHost(
+        child: SteadyPageSemantics(child: child ?? const SizedBox.shrink()),
+      ),
     );
     final motionChoice = ref.watch(motionPreferenceControllerProvider);
     final lockedPhone = ref.watch(portraitLockedPhoneProvider);

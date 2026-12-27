@@ -229,6 +229,11 @@ class Messages extends Table {
   /// nothing behind it. Null whenever [failed] is false.
   TextColumn get failureReason => text().nullable()();
 
+  /// What the message carries beside its text, as [MessageGist] writes it, so a
+  /// list can name a photo without a request. Null when it carries nothing, and
+  /// on a row stored before this was kept.
+  TextColumn get gist => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -272,7 +277,7 @@ extension MessageRowMapping on MessageRow {
 
 /// The schema this build reads and writes; two browser tabs share one open
 /// database only when they agree on it.
-const slimmSchemaVersion = 38;
+const slimmSchemaVersion = 39;
 
 @DriftDatabase(
   tables: [
@@ -465,6 +470,14 @@ class SlimmDatabase extends _$SlimmDatabase {
         }),
         _UpgradeStep(
             38, () => _addColumnOnce(m, channels, channels.privateUnder)),
+        // Stepping one message back has the next sync send each newest one again, with what it carries.
+        _UpgradeStep(39, () async {
+          await _addColumnOnce(m, messages, messages.gist);
+          await m.database.customStatement(
+              'UPDATE channels SET cursor = MIN(cursor, COALESCE((SELECT MAX(seq) FROM messages '
+              'WHERE messages.channel_id = channels.id AND seq > 0) - 1, cursor)) '
+              "WHERE kind = 'dm'");
+        }),
       ];
 
   /// How each schema version is reached. Most add a column in place that the
