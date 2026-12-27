@@ -103,8 +103,8 @@ class ContextMenuRegion extends StatefulWidget {
   /// gets even though it has no hover state to pin.
   final ValueChanged<bool>? onVisibilityChanged;
 
-  /// Told `true` on press-down and `false` once the press is cancelled or
-  /// commits, for a caller that shows hold progress across the long-press
+  /// Told `true` on press-down and `false` once the press is cancelled,
+  /// commits or the finger lifts, for a caller that shows hold progress across the long-press
   /// threshold. Null for a caller with no such visual.
   final ValueChanged<bool>? onHoldChanged;
 
@@ -170,6 +170,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// What [ContextMenuRegion.onVisibilityChanged] and [ContextMenuRegion.onOpenChanged] last heard, so a counting parent is told once each way.
   bool _toldVisible = false;
   bool _toldPinned = false;
+  bool _holding = false;
 
   /// What the sheet last showed, kept while it slides away from a region an item took off screen.
   List<Widget> _sheetItems = const [];
@@ -329,6 +330,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
     }
   }
 
+  bool get _tellsHold => widget.enableLongPress && widget.onHoldChanged != null;
+
+  void _setHolding(bool holding) {
+    if (!mounted || holding == _holding) return;
+    _holding = holding;
+    widget.onHoldChanged?.call(holding);
+  }
+
   void _closeOnScroll() {
     if (_controller.isShowing) _setOpen(false);
   }
@@ -421,20 +430,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
           // Kept out of the semantics tree once the child owns its own node; see this file's own doc comment for why.
           excludeFromSemantics: !widget.ownsFocusNode,
           // GestureDetector, never a raw recognizer: it is what publishes SemanticsAction.longPress, which context_menu_reachability_test guards.
-          onLongPressDown:
-              !widget.enableLongPress || widget.onHoldChanged == null
-              ? null
-              : (_) => widget.onHoldChanged!(true),
-          onLongPressCancel:
-              !widget.enableLongPress || widget.onHoldChanged == null
-              ? null
-              : () => widget.onHoldChanged!(false),
+          onLongPressDown: _tellsHold ? (_) => _setHolding(true) : null,
+          onLongPressCancel: _tellsHold ? () => _setHolding(false) : null,
           // Carries the down position; bare onLongPress below fires right after it and carries none, kept only for its own SemanticsAction.longPress.
           onLongPressStart: !widget.enableLongPress
               ? null
               : (details) {
                   AppHaptics.impact();
-                  widget.onHoldChanged?.call(false);
+                  _setHolding(false);
                   _setOpen(
                     true,
                     pinRow: false,
@@ -444,7 +447,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
           onLongPress: !widget.enableLongPress
               ? null
               : () => _setOpen(true, pinRow: false),
-          child: widget.child,
+          // A child that wins the long press for itself ends ours without a cancel, so the finger lifting has to count too.
+          child: _tellsHold
+              ? Listener(
+                  onPointerUp: (_) => _setHolding(false),
+                  onPointerCancel: (_) => _setHolding(false),
+                  child: widget.child,
+                )
+              : widget.child,
         ),
       ),
     );
