@@ -250,6 +250,9 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
         Ok(swept) => tracing::info!(swept, "swept spent, expired and revoked invites"),
         Err(err) => tracing::warn!(error = %err, "invite sweep failed"),
     }
+    if let Err(err) = store.sweep_portal_proofs().await {
+        tracing::warn!(error = %err, "portal proof sweep failed");
+    }
     match store.sweep_login_throttle().await {
         Ok(0) => {}
         Ok(swept) => tracing::info!(swept, "swept stale login throttle rows"),

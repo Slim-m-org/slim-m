@@ -25,6 +25,7 @@ unicode-normalization = "0.1"
 slimm-discord = { path = "../slimm-discord" }
 slimm-discord-reader = { path = "../slimm-discord-reader" }
 slimm-slack-reader = { path = "../slimm-slack-reader" }
+slimm-slack-signin = { path = "../slimm-slack-signin" }
 # Forms with files on the Discord-shaped API: axum has no reader that outlives a request.
 multer = "3"
 # The Discord-shaped live connection's zlib stream; already in the lockfile through lopdf.
@@ -88,6 +89,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Network
 slimm-fake-discord = { path = "../slimm-fake-discord" }
 # The same for the export of a Slack workspace.
 slimm-fake-slack = { path = "../slimm-fake-slack" }
+# The sign-in portal itself, so its proofs are checked by the server that takes them.
+slimm-portal = { path = "../slimm-portal" }
 criterion = { version = "0.5", features = ["html_reports"] }
 # Compiles hand-written WAT fixtures at test time so their behavior is readable in the test.
 wat = "1"

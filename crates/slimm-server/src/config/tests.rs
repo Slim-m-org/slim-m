@@ -95,10 +95,12 @@ fn a_blank_attachment_ceiling_means_no_ceiling_rather_than_a_boot_failure() {
 fn blank_sidecar_urls_read_as_unset_and_real_ones_survive() {
     let env = std::collections::HashMap::from([
         ("PUSH_RELAY_URL".to_owned(), String::new()),
+        ("PUSH_RELAY_KEY".to_owned(), String::new()),
         ("CODE_RUNNER_URL".to_owned(), "  ".to_owned()),
     ]);
     let config: Config = envy::from_iter(env).expect("blank sidecar URLs parse");
     assert_eq!(config.push_relay_url, None);
+    assert_eq!(config.push_relay_key, None);
     assert_eq!(config.code_runner_url, None);
 
     let env = std::collections::HashMap::from([(

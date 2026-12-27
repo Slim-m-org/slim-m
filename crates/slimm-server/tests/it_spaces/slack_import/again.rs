@@ -100,7 +100,7 @@ async fn a_newer_export_brings_files_whose_link_had_run_out() {
         "the key was written down"
     );
     let once = "SELECT COUNT(*) FROM discord_import_files
-        WHERE tries = 1 AND problem = 'its link in the export does not work any more'";
+        WHERE tries = 1 AND problem = 'the link in the export has expired. Make a new export and copy again'";
     assert_eq!(desk.count(once).await, 2, "a dead link is tried once");
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.count(attached).await, 1);
@@ -154,4 +154,73 @@ async fn every_answer_is_in_its_own_thread_in_order() {
     assert_eq!((desk.count(threads).await, desk.count(words).await), (1, 1));
     let broken = "SELECT COUNT(*) FROM pragma_foreign_key_check";
     assert_eq!(desk.count(broken).await, 0);
+}
+
+/// Two channels whose messages of one moment want the same number, as one in 2000 pairs do.
+const SAME_PLACE: [&str; 2] = ["C000010", "C000016"];
+
+/// An export with the same three moments in each of the `channels`, a thread among them.
+fn clashing(channels: &[&str]) -> Vec<u8> {
+    let listed: Vec<_> = channels
+        .iter()
+        .map(|id| json!({ "id": id, "name": id.to_lowercase(), "created": 1_600_000_000, "members": ["U0ANN"] }))
+        .collect();
+    let ann = json!([{ "id": "U0ANN", "team_id": "T0HARBOUR", "name": "ann" }]);
+    let mut files = vec![
+        ("users.json".to_owned(), ann),
+        ("channels.json".to_owned(), json!(listed)),
+    ];
+    for id in channels {
+        let head = "1700000001.000100";
+        let said = json!([
+            { "type": "message", "user": "U0ANN", "text": format!("plain {id}"), "ts": "1700000000.000100" },
+            { "type": "message", "user": "U0ANN", "text": format!("head {id}"), "ts": head, "thread_ts": head, "reply_count": 1 },
+            { "type": "message", "user": "U0ANN", "text": format!("answer {id}"), "ts": "1700000002.000100", "thread_ts": head },
+        ]);
+        files.push((format!("{}/2023-11-14.json", id.to_lowercase()), said));
+    }
+    small::packed(&files)
+}
+
+/// Every message with the channel it stands in, or the one its thread belongs to.
+async fn where_said(desk: &Desk) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT m.content, COALESCE(above.name, c.name) FROM messages m JOIN channels c ON c.id = m.channel_id
+           LEFT JOIN messages head ON head.id = c.parent_message_id LEFT JOIN channels above ON above.id = head.channel_id
+          WHERE m.deleted_at IS NULL AND m.content LIKE '% C0000%' ORDER BY 1, 2",
+    )
+    .fetch_all(&desk.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_that_comes_or_goes_moves_no_message_of_another() {
+    let [first, second] = SAME_PLACE;
+    let orders: [&[&[&str]]; 5] = [
+        &[&[first, second], &[second], &[first, second]],
+        &[&[second], &[first, second], &[first, second]],
+        &[&[first], &[first, second], &[first]],
+        &[&[first, second], &[first], &[second]],
+        &[&[second], &[first], &[first, second]],
+    ];
+    let mut wanted = Vec::new();
+    for what in ["answer", "head", "plain"] {
+        for id in SAME_PLACE {
+            wanted.push((format!("{what} {id}"), id.to_lowercase()));
+        }
+    }
+    let mut wrong = Vec::new();
+    for exports in orders {
+        let desk = Desk::new("slack-clash").await;
+        // The last file once more, which has to change nothing.
+        for channels in exports.iter().chain(exports.last()) {
+            desk.copy(&clashing(channels)).await;
+        }
+        let said = where_said(&desk).await;
+        if said != wanted {
+            wrong.push((exports, said));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

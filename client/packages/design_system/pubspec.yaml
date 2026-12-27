@@ -21,6 +21,7 @@ flutter:
   assets:
     - assets/brand_logos/spotify.svg
     - assets/brand_logos/discord.svg
+    - assets/brand_logos/slack.svg
   # Bundled because IBM Plex is rarely installed on Linux or Windows and the mono fallback is proportional.
   fonts:
     - family: IBM Plex Sans

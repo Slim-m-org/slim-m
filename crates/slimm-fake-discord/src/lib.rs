@@ -14,6 +14,7 @@ pub mod parts;
 pub mod people;
 pub mod rest;
 pub mod seed;
+pub mod signin;
 pub mod text;
 pub mod world;
 

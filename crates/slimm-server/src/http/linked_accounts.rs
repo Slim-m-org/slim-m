@@ -28,17 +28,20 @@ use super::link_handoff;
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_avatar;
 use super::messages::parse_uuid;
+use super::portal_link::PortalLinks;
 use super::slack_link::SLACK;
 use crate::config::Config;
+use crate::hidden_chars::name_from_elsewhere;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::LinkedAccount;
 
 pub(super) const DISCORD: &str = "discord";
 pub(super) const STEAM: &str = "steam";
-const SERVICE: Service = Service {
+pub(super) const SERVICE: Service = Service {
     name: DISCORD,
     label: "Discord",
+    longest_code: 256,
 };
 const DISCORD_API: &str = "https://discord.com/api";
 const DISCORD_CDN: &str = "https://cdn.discordapp.com";
@@ -186,7 +189,7 @@ struct DiscordUser {
 
 impl From<DiscordUser> for Proven {
     fn from(user: DiscordUser) -> Self {
-        let short = |text: &str| text.chars().take(MAX_NAME_CHARS).collect();
+        let short = |text: &str| name_from_elsewhere(text, MAX_NAME_CHARS);
         Self {
             external_id: short(&user.id),
             username: short(&user.username),
@@ -194,6 +197,7 @@ impl From<DiscordUser> for Proven {
             avatar_hash: user
                 .avatar
                 .filter(|hash| linked_avatar::is_path_safe(&user.id, hash)),
+            by_portal: false,
         }
     }
 }
@@ -211,6 +215,7 @@ pub fn routes() -> Router<AppState> {
         )
         .merge(link_handoff::routes())
         .merge(super::steam_link::routes())
+        .merge(super::portal_link::routes())
         .merge(super::slack_link::routes())
 }
 
@@ -242,9 +247,13 @@ async fn start(
     parts: Parts,
     Authed(ctx): Authed,
     discord: Option<Extension<DiscordLinks>>,
+    portal: Option<Extension<PortalLinks>>,
 ) -> Result<Json<StartDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AccountLink)?;
     let Some(Extension(discord)) = discord else {
+        if let Some(Extension(portal)) = portal {
+            return portal.begin(&state, ctx.user_id, SERVICE).await;
+        }
         return Err(ApiError::NotConfigured(
             "Discord linking is not set up on this server",
         ));

@@ -467,4 +467,26 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.169.0',
+    headline: 'Import a server while your Space is new',
+    points: [
+      WhatsNewPoint(
+        'Bringing over a Discord server or a Slack workspace is now called '
+        '"Import a server". You find it under "Next steps" until somebody '
+        'else joins your Space.',
+      ),
+      WhatsNewPoint(
+        'If a file could not be copied from Slack, the message now says which '
+        'one, and the report says why.',
+      ),
+      WhatsNewPoint(
+        'When an administrator confirms "This was me", you see it right away.',
+      ),
+      WhatsNewPoint(
+        'On a phone, a message no longer stays highlighted after you hold a '
+        'reaction or an emoji in it.',
+      ),
+    ],
+  ),
 ];

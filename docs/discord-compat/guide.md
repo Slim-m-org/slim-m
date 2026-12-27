@@ -31,7 +31,10 @@ The only things the bot adds there are its `/move` command and the private repli
    It only copies the channels it can see.
 5. Copy the bot's token.
    Treat it like a password.
-6. In slim-m, the owner of the Space opens Space settings, then Configuration, then "Move from Discord or Slack".
+6. In slim-m, the owner of the Space opens Space settings, then Configuration, then "Import a server".
+   Do this while the Space is new: choose "Import a server" under "Next steps" before anybody else joins.
+   The row in Space settings appears once an import exists.
+   Older apps call it "Move from Discord or Slack" and always show the row.
 7. Choose "A Discord server", paste the token and press "Check the bot".
 8. The app shows a code and the address of your Space.
    In your discord server, type `/move start` and put the code in the `code` field.
@@ -125,7 +128,7 @@ They join your Space like anybody else, with an invite.
 To get their old messages, they do one of these.
 
 - Link their discord account under Settings, Connections.
-  This only works if whoever runs the slim-m server has set up discord linking (the `SLIMM_DISCORD_CLIENT_ID` settings in [OPERATING.md](../OPERATING.md#every-server-setting)).
+  This only works if whoever runs the slim-m server has set up discord linking (the `SLIMM_DISCORD_CLIENT_ID` settings in [OPERATING.md](../OPERATING.md#every-server-setting), or a [sign-in portal](../portal.md)).
 - Say "This was me", on the card of their old name or under Settings, Connections, "Claim an old account".
   You or another administrator answer under Space settings, Account recovery, whenever you have time.
   It never comes to be without an answer.

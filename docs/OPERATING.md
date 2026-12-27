@@ -57,8 +57,10 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DISCORD_CLIENT_ID` | unset | The Discord application members link their accounts through. Set all three Discord variables or none; with none, there is no Discord link. | yes |
 | `SLIMM_DISCORD_CLIENT_SECRET` | unset | That application's client secret. | yes |
 | `SLIMM_DISCORD_REDIRECT_URI` | unset | The redirect registered with Discord: this server's public `/links/discord/callback`. | yes |
+| `SLIMM_LINK_PORTAL` | unset | The https address of a sign-in portal that confirms who somebody is on Discord or Slack, for a server without an application of its own there ([portal.md](portal.md)). Needs `SLIMM_PUBLIC_ADDRESS`. An application of your own goes first, for each service by itself. | yes |
+| `SLIMM_PUBLIC_ADDRESS` | unset | This server's own https address as members open it, without a path. Only the sign-in portal needs it. | yes |
 | `SLIMM_DISCORD_API` | `on` | Whether bots written for Discord can connect: the addresses `/api`, `/gateway` and `/cdn`. `off` closes them all and the app hides what is for such bots; pictures those bots linked under `/cdn` stop showing. Copying a Discord server and linking accounts do not depend on it. Any other word stops startup. | yes |
-| `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link. | yes |
+| `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link unless a sign-in portal offers it. | yes |
 | `SLIMM_SLACK_CLIENT_SECRET` | unset | That app's client secret. | yes |
 | `SLIMM_SLACK_REDIRECT_URI` | unset | This server's `/links/slack/callback` under its public https address, exactly as registered at Slack. | yes |
 | `SLIMM_SLACK_IMPORT` | `on` | Whether the owner of the Space can copy a Slack workspace from its export file ([slack-import.md](slack-import.md)). `off` closes the two addresses it uses and the app does not offer it; what was copied stays, and can be removed. Any other word stops startup. | yes |
@@ -69,8 +71,8 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LIVEKIT_API_KEY` | unset | The key LiveKit knows this deployment by. | voice overlay only |
 | `SLIMM_LIVEKIT_API_SECRET` | unset | The matching secret, at least 32 characters (a shorter one still works but logs a warning, and a later release will refuse it). Set all three LiveKit variables or none; with none, every voice route answers 501. | voice overlay only |
 | `SLIMM_LIVEKIT_SERVICE_URL` | derived from `SLIMM_LIVEKIT_URL` | Where this server reaches LiveKit for roster and kick calls, for example `http://livekit-api:7880` on the compose `internal` network. Set it when `SLIMM_LIVEKIT_URL` goes out through a proxy such as Cloudflare, which adds roughly 100 ms to every call. | voice overlay only |
-| `SLIMM_PUSH_RELAY_URL` | unset | Base URL of the push relay. `http://` is refused unless it is loopback or private-range. | yes |
-| `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Set both push variables or neither; with neither, push is off and the server says so once at startup. | yes |
+| `SLIMM_PUSH_RELAY_URL` | unset; `deploy/.env.example` sets `https://relay.slim-m.space` | Base URL of the push relay that wakes phones ([Phone notifications](../deploy/README.md#phone-notifications)). Unset or blank, push is off and nothing is sent to any relay. `http://` is refused unless it is loopback or private-range. | yes |
+| `SLIMM_PUSH_RELAY_KEY` | unset | Bearer key sent to the relay. Unset, the server gets its own from the relay once and keeps it sealed under the data key (decision [0168](decisions/0168-a-server-gets-its-own-push-key.md)). A key set here always wins and is never replaced. | yes |
 | `SLIMM_ADDONS_REPO` | `Slim-m-org/slim-addons` | The `owner/repo` the Dock reads as the official module source, always from `raw.githubusercontent.com`. The older `NC1107/slim-addons` is tried too. | yes |
 | `SLIMM_CODE_RUNNER_URL` | unset | Base URL of a Piston instance you run. Unset means no Run button on code blocks. | yes |
 | `SLIMM_MEMORY_LIMIT_BYTES` | the cgroup limit | Overrides the memory ceiling the server refuses new WebSocket connections near. With no limit found, connections are always admitted. | yes |
@@ -119,7 +121,7 @@ A dump written while it is on holds everything above, so delete it once you are 
 
 ## Admin alerts
 
-Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is low (under 10% and under 20 GB free, or under 2 GB, unless `SLIMM_ALERT_MIN_DISK_FREE_MB` says otherwise), a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering, or someone outside your local network reaches the server over plain http.
+Holders of Manage server are told, in the app and by push, when LiveKit is unreachable for 2 minutes, the data disk is low (under 10% and under 20 GB free, or under 2 GB, unless `SLIMM_ALERT_MIN_DISK_FREE_MB` says otherwise), a background sweep misses 3 runs, the backup failed or is over 48 hours old, an update ran without a copy of the database, blob sealing waits for room on the backup disk, a profile picture cannot be proven whole for the backup, a module is turned off by its circuit breaker, the push relay stops answering or this server has no key the relay accepts, or someone outside your local network reaches the server over plain http.
 Each kind pushes at most once per 6 hours and sends a recovery notice.
 Each admin can mute them in Settings, Storage; the list there still shows them.
 Decision 0108 has the detail.
@@ -132,7 +134,7 @@ This is what protects your members' data today, stated plainly.
   Behind that, the proxy talks plain http to the server over the compose network, and the server talks plain to LiveKit and the listener over the internal compose network.
   Call media is encrypted hop by hop with DTLS-SRTP, and the LiveKit server decrypts it; calls are not end-to-end encrypted.
 - Push notifications: each payload is sealed to one device's own key before it leaves the server, so the relay, Apple and Google carry ciphertext and a coarse kind.
-- At rest, sealed: two-factor secrets and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
+- At rest, sealed: two-factor secrets, the push relay key and the secrets you give modules and connectors are encrypted under the data key (see below), and a hashed credential (passwords, tokens, bot and webhook secrets) is stored only as a hash.
 - At rest, sealed when you turn it on: with `SLIMM_BLOB_SEALING`, attachments, kept originals, previews, profile pictures and export archives are sealed under the data key; see [Sealing attachments at rest](#sealing-attachments-at-rest).
 - At rest, not encrypted: everything else, and that stays so until phase 3b (an encrypted database) of the [sealed transport plan](research/sealed-transport-plan-2026-12.md).
   Messages, direct messages, canvas content and transcripts are plaintext on disk, and so are database backups and a Litestream replica unless you encrypt them, and attachments while sealing is off.
@@ -389,6 +391,15 @@ It prints how many sessions it signed out, and exits non-zero if no account has 
 The username is matched without regard to letter case.
 It is safe to run beside the server, but a device that is already connected can stay connected until it next reconnects.
 The member then signs in with their password alone and can enrol again.
+
+## Links made through a sign-in portal
+
+With `SLIMM_LINK_PORTAL` set, a portal says who a member is at Discord or Slack.
+If you hear that a portal's key was stolen, list the links made since that day:
+
+    docker compose exec server /usr/local/bin/slimm-server portal-links 2026-12-31
+
+[portal.md](portal.md) says what the columns mean and what to do then.
 
 What else is true here:
 

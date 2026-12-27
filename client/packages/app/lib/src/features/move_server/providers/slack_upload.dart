@@ -15,6 +15,7 @@ import '../../../picker_defaults.dart';
 import '../../../picker_extensions.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
+import '../../../whats_new/whats_new_content.dart' show compareVersions;
 import '../../composer/providers/picker_holders.dart';
 import 'move_server.dart';
 
@@ -28,6 +29,17 @@ final slackOfferedProvider = Provider<bool>(
           ?.contains(slackImport) ??
       false,
 );
+
+/// The first server version that reads an export.
+const _slackSince = '0.134.0';
+
+/// Whether the server is too old for Slack, rather than having it switched off.
+final slackNeedsUpdateProvider = Provider<bool>((ref) {
+  final version = ref.watch(serverInfoProvider).valueOrNull?.version;
+  return version != null &&
+      !ref.watch(slackOfferedProvider) &&
+      compareVersions(version, _slackSince) < 0;
+});
 
 /// An export somebody chose; [source] reads it in parts, as it can be large.
 typedef SlackFile = ({String name, int size, UploadSource source});

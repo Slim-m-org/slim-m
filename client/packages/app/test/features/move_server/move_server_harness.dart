@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/move_server/providers/import_offer.dart';
 import 'package:slimm_app/src/features/move_server/providers/slack_upload.dart';
 import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart'
@@ -157,6 +158,7 @@ class MoveWorld {
 
   /// What the server says it can do; null answers no version.
   List<String>? capabilities;
+  String version = '1';
 
   /// Whether people can link their Discord account.
   bool links = false;
@@ -219,7 +221,7 @@ class MoveWorld {
     if (call == 'GET /version' && capabilities != null) {
       return jsonHttpResponse({
         'name': 'slim-m',
-        'version': '1',
+        'version': version,
         'protocol': 1,
         'discord_link_enabled': links,
         'capabilities': capabilities,
@@ -292,6 +294,7 @@ Future<MoveWorld> pumpMoveServer(
   double textScale = 1,
   Brightness brightness = Brightness.light,
   Future<SlackFile?> Function()? pickSlack,
+  bool spaceIsNew = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -305,6 +308,7 @@ Future<MoveWorld> pumpMoveServer(
       key: snapshotBoundary,
       child: ProviderScope(
         overrides: [
+          spaceIsNewProvider.overrideWithValue(spaceIsNew),
           if (pickSlack != null)
             slackFilePickerProvider.overrideWithValue(pickSlack),
           roleLadderProvider.overrideWithValue(

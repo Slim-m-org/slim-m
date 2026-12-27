@@ -31,6 +31,8 @@ pub(super) struct Proven {
     pub username: String,
     pub display_name: Option<String>,
     pub avatar_hash: Option<String>,
+    /// A sign-in portal said so, which the operator can look up later.
+    pub by_portal: bool,
 }
 
 /// A service by its wire name and the one people read.
@@ -38,6 +40,8 @@ pub(super) struct Proven {
 pub(super) struct Service {
     pub name: &'static str,
     pub label: &'static str,
+    /// The longest answer taken from its callback.
+    pub longest_code: usize,
 }
 
 #[derive(Serialize)]
@@ -65,9 +69,9 @@ pub(super) async fn begin(
 
 #[derive(Deserialize)]
 pub(super) struct CallbackQuery {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
 }
 
 /// What the browser tab shows when there is nothing to hand back. Fixed text
@@ -116,7 +120,10 @@ where
             "Linking was cancelled. You can close this tab.",
         ));
     }
-    let Some(code) = query.code.filter(|c| !c.is_empty() && c.len() <= 256) else {
+    let Some(code) = query
+        .code
+        .filter(|c| !c.is_empty() && c.len() <= service.longest_code)
+    else {
         let words = format!("{label} sent no code. Start again from slim-m.");
         return Ok(page(StatusCode::BAD_REQUEST, &words));
     };
@@ -128,6 +135,10 @@ where
             return Ok(page(StatusCode::BAD_GATEWAY, &words));
         }
     };
+    if proven.by_portal {
+        let noted = state.store.note_portal_proof(user_id, service.name);
+        noted.await?;
+    }
     let pending = PendingLink {
         user_id,
         external_id: proven.external_id,

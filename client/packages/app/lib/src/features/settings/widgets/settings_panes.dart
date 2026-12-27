@@ -254,10 +254,15 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
     for (final group in widget.groups) ...group.panes,
   ];
 
+  SettingsPane? _lastShown;
+
   SettingsPane? get _selected {
-    final panes = _allPanes;
-    if (panes.isEmpty) return null;
-    return panes.where((p) => p.id == _selectedId).firstOrNull;
+    final found = _allPanes.where((p) => p.id == _selectedId).firstOrNull;
+    if (found != null) return _lastShown = found;
+    final last = _lastShown;
+    return last != null && last.keptWhileOpen && last.id == _selectedId
+        ? last
+        : null;
   }
 
   @override

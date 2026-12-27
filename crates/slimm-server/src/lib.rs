@@ -56,6 +56,7 @@ pub mod watch_player;
 pub use notifications::notification_schedule;
 pub mod form_files;
 pub mod permissions;
+mod portal_links_cli;
 pub mod presence;
 mod private_files;
 pub mod private_messages;
@@ -85,6 +86,7 @@ pub use attachment_text::WORKER_ARG as PDF_WORKER_ARG;
 pub use attachment_text::{Limit, PdfParse, PdfWorker, TextExtractor, run_pdf_worker};
 pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
+pub use portal_links_cli::portal_links;
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
@@ -274,6 +276,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         .map_err(anyhow::Error::msg)?;
     let limiter = ratelimit::RateLimiter::with_proxy_trust(config.trust_proxy_hops, proxies);
     let push = push::PushSender::new(&config)?;
+    push.recall_relay_key(&store).await;
     let voice = voice::VoiceService::new(&config)?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
@@ -334,6 +337,11 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         )));
     if let Some(discord) = http::linked_accounts::DiscordLinks::new(&config)? {
         router = router.layer(axum::Extension(discord));
+    }
+    if let Some(portal) = http::portal_link::PortalLinks::new(&config)? {
+        let asked = portal.clone();
+        tokio::spawn(async move { asked.check().await });
+        router = router.layer(axum::Extension(portal));
     }
     if let Some(slack) = http::slack_link::SlackLinks::new(&config)? {
         router = router.layer(axum::Extension(slack));

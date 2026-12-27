@@ -514,3 +514,10 @@ All are permissive-licensed.
 `zune-heic` is the only HEIC decoder in the tree that is pure safe Rust and not AGPL.
 `oxipng` is held to `default-features = false` (no CLI, no rayon, no zopfli) and pulls `libdeflater`, which builds with the C compiler the jemalloc build already needs.
 `image` gains the `bmp` and `tiff` decoders for the same feature.
+
+## psl
+
+The sign-in portal (`crates/slimm-portal`) shows the address of a server with the part in bold that somebody had to register, `evil.example` in `chat.slim-m.space.evil.example`.
+Which part that is only the Public Suffix List knows, and `psl` has it compiled in, so the portal asks nobody.
+It decides nothing: with an old list the bold part of a very new suffix is off, and no address is let in or turned away by it.
+MIT or Apache-2.0, no dependencies but its own `psl-types`, and only in the portal, never in the server.

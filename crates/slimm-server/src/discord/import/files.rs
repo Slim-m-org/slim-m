@@ -34,7 +34,7 @@ const SHUT_OUT: &str =
     "Discord refuses to hand out more files for now; go on later, nothing is lost";
 
 /// Slack's answer to a link that ran out and to one that was withdrawn is the same.
-const RAN_OUT: &str = "its link in the export does not work any more";
+const RAN_OUT: &str = "the link in the export has expired. Make a new export and copy again";
 
 /// A fetched file, on disk under a name of its own.
 struct Fetched {
@@ -227,7 +227,11 @@ async fn store(job: &Job, files: Vec<Fetched>) -> Result<Vec<i64>, Stop> {
     media::together::commit_together(placed)
         .await
         .map_err(anyhow::Error::from)?;
-    let twice = job.state.store.finish_discord_files(&rows).await?;
+    let twice = job
+        .state
+        .store
+        .finish_discord_files(&rows, job.origin)
+        .await?;
     drop(placing);
     drop(rooms);
     if twice > 0 {
@@ -290,7 +294,9 @@ async fn one(job: &Job, file: &OpenFile) -> Result<Outcome, Stop> {
     if problem.is_none() && job.source.is_live() {
         renew(job, file).await?;
     }
-    store.fail_discord_file(file.id, problem.as_deref()).await?;
+    store
+        .fail_discord_file(file.id, problem.as_deref(), job.origin)
+        .await?;
     Ok(outcome)
 }
 

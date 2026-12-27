@@ -171,4 +171,6 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0163](0163-moving-from-slack.md) | Moving from Slack reads the export file, never the account | accepted, "No sign-in with Slack" replaced by 0164 |
 | [0164](0164-linking-slack.md) | A linked Slack account proves a person and their workspace | accepted, off by default |
 | [0165](0165-this-was-me.md) | A member asks for an old account and an administrator answers when they have time | accepted |
+| [0166](0166-sign-in-portal.md) | One sign-in portal proves who somebody is on Discord or Slack | accepted, not running yet |
 | [0167](0167-one-light-and-one-dark-theme.md) | One light and one dark theme, and a picture belongs to its theme | accepted |
+| [0168](0168-a-server-gets-its-own-push-key.md) | A self-hosted server gets its own push relay key, and new ones use the official relay | accepted |

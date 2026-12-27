@@ -179,6 +179,9 @@ class MessageContextMenuRegion extends StatefulWidget {
 
   final Widget child;
 
+  /// Finds the tint a held finger paints, for tests.
+  static const Key holdFillKey = Key('message_row_hold_fill');
+
   @override
   State<MessageContextMenuRegion> createState() =>
       _MessageContextMenuRegionState();
@@ -224,6 +227,7 @@ class _MessageContextMenuRegionState extends State<MessageContextMenuRegion> {
           onVisibilityChanged: (open) => reveal?.reportMenuOpen(open),
           onHoldChanged: (holding) => setState(() => _holding = holding),
           child: AnimatedContainer(
+            key: MessageContextMenuRegion.holdFillKey,
             duration: _holding
                 ? AppMotion.reduced(context, kLongPressTimeout)
                 : AppMotion.reduced(context, AppMotion.fast),

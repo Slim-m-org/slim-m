@@ -8,6 +8,7 @@ import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_detail_row.dart';
+import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/slack_upload.dart';
 import 'move_server_begin.dart';
@@ -47,14 +48,20 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
       children: [
         ...switch (from) {
           ImportOrigin.discord => [
-            if (widget.withContents) const MoveServerContents(),
             MoveServerBegin(lastBot: isAgain ? widget.lastBot : null),
+            if (widget.withContents) const MoveServerContents(),
           ],
           ImportOrigin.slack => [
-            if (widget.withContents) const SlackContents(),
             SlackBegin(isAgain: isAgain && !widget.withContents),
+            if (widget.withContents) const SlackContents(),
           ],
         },
+        if (ref.watch(slackNeedsUpdateProvider))
+          const SettingsSectionCard(
+            children: [
+              SettingsInfoLine('Update your server to move from Slack.'),
+            ],
+          ),
         if (offersSlack)
           SettingsSectionCard(
             children: [
@@ -78,12 +85,12 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
     children: [
       _choice(
         ImportOrigin.discord,
-        title: 'A Discord server',
+        title: 'Discord',
         detail: 'A bot of your own reads it.',
       ),
       _choice(
         ImportOrigin.slack,
-        title: 'A Slack workspace',
+        title: 'Slack',
         detail: 'From the export file that Slack gives you.',
       ),
     ],
@@ -94,12 +101,15 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
     required String title,
     required String detail,
   }) => SettingsDetailRow(
-    icon: AppIcons.moveIntoCategory,
+    leading: SettingsBrandTile(switch (origin) {
+      ImportOrigin.discord => BrandService.discord,
+      ImportOrigin.slack => BrandService.slack,
+    }),
     title: title,
     detail: detail,
     trailing: AppButton(
       label: 'Choose',
-      semanticLabel: 'Move from ${origin.label}',
+      semanticLabel: 'Import from ${origin.label}',
       size: AppButtonSize.sm,
       onPressed: () => setState(() => _from = origin),
     ),

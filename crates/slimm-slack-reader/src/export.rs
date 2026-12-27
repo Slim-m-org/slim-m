@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use futures_util::{Stream, TryStreamExt};
 use serde_json::Value;
 use slimm_discord::ids::Snowflake;
 use sqlx::SqlitePool;
@@ -15,6 +16,7 @@ use tokio::sync::mpsc;
 
 use crate::Broken;
 use crate::elements::{self, Ending, Part};
+use crate::held::{self, Held};
 use crate::index::{self, Day, Writer};
 use crate::message::{self, LeftOut, Link, Said};
 use crate::numbers::workspace;
@@ -86,8 +88,12 @@ fn open(path: &Path) -> Result<Arc<File>, Broken> {
     Ok(Arc::new(File::open(path)?))
 }
 
-/// Makes the index of an export.
-pub async fn read(reading: Reading) -> Result<Summary, Broken> {
+/// Makes the index of an export. `held` is what the Space has from earlier ones, which keeps its
+/// numbers.
+pub async fn read(
+    reading: Reading,
+    held: impl Stream<Item = sqlx::Result<Vec<Held>>>,
+) -> Result<Summary, Broken> {
     match tokio::fs::remove_file(&reading.index).await {
         Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err.into()),
         _ => {}
@@ -95,9 +101,27 @@ pub async fn read(reading: Reading) -> Result<Summary, Broken> {
     let path = reading.zip.clone();
     let file = blocking(move || open(&path)).await?;
     let pool = index::create(&reading.index).await?;
-    let result = fill(&reading, &file, &pool).await;
+    let result = match remember(&reading, held, &pool).await {
+        Ok(()) => fill(&reading, &file, &pool).await,
+        Err(err) => Err(err),
+    };
     pool.close().await;
     result
+}
+
+async fn remember(
+    reading: &Reading,
+    held: impl Stream<Item = sqlx::Result<Vec<Held>>>,
+    pool: &SqlitePool,
+) -> Result<(), Broken> {
+    let mut held = std::pin::pin!(held);
+    while let Some(some) = held.try_next().await? {
+        if !(reading.has_room)() {
+            return Err(Broken::NoRoom);
+        }
+        held::keep(pool, &some).await?;
+    }
+    Ok(())
 }
 
 async fn fill(reading: &Reading, file: &Arc<File>, pool: &SqlitePool) -> Result<Summary, Broken> {

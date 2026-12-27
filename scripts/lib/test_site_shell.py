@@ -71,7 +71,7 @@ class SiteShell(unittest.TestCase):
             switch = re.search(r'<nav class="choice services".*?</nav>', pages[address], re.S).group()
             self.assertEqual(re.findall(r'<a href="([^"]+)"', switch), ["/move/", "/move/slack/"])
             self.assertEqual(re.findall(r'<a href="([^"]+)" aria-current="page"', switch), [address])
-            self.assertIn("""open your Space's menu, then "Space settings" and "Move from Discord or Slack".""", pages[address])
+            self.assertIn("""In your new Space, choose "Import a server" under "Next steps".""", pages[address])
         self.assertNotIn("choice services", shown(Switches())["/move/"])
 
     def test_every_page_has_the_one_style(self) -> None:

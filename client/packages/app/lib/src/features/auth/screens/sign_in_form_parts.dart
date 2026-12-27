@@ -83,7 +83,10 @@ class SignInNotices extends StatelessWidget {
         for (final warning in serverWarningsFor(probed))
           ServerNotice(icon: warning.icon, message: warning.message),
       // Somebody else runs a managed server, so nothing about push is anyone's to act on here.
-      if (push && probed?.pushEnabled == false && probed?.managed != true)
+      if (push &&
+          probed?.pushEnabled == false &&
+          probed?.pushPending != true &&
+          probed?.managed != true)
         const ServerNotice(
           icon: AppIcons.notificationsOff,
           message:

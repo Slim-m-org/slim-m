@@ -202,6 +202,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("poll_votes", "user_id", OnDelete::Purge),
     ("polls", "created_by", OnDelete::Anonymize),
+    ("portal_proofs", "user_id", OnDelete::Purge),
     (
         "push_outbox",
         "mass_authority_user_id",

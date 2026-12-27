@@ -7,6 +7,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../api_failure.dart';
 import 'move_server_rights.dart';
+import 'move_server_words.dart';
 
 /// Groups in the order they are shown: what somebody should do first.
 enum ReportGroup {
@@ -59,6 +60,7 @@ enum ReportGroup {
 ReportGroup reportGroupOf(String kind) => switch (kind) {
   'no_access' || 'not_read' => ReportGroup.unreadable,
   'channel_left_out' ||
+  'files_failed' ||
   'file_missing' ||
   'slack_files_gone' ||
   'slack_unreadable' ||
@@ -249,6 +251,10 @@ String _thing(String subject) =>
       detail: 'Called :${_emojiName(d.detail)}: here.',
     ),
     'emoji_left_out' => (title: 'Emoji :$name:', detail: said),
+    'files_failed' => (
+      title: '${countOf(d.count, 'file', 'files')} could not be copied',
+      detail: null,
+    ),
     'file_missing' => (title: 'File $name', detail: said),
     // A channel, which can be called like one of the parts.
     'not_read' when d.detail == 'pins' => (

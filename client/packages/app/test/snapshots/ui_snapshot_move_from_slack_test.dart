@@ -29,7 +29,7 @@ typedef _State = ({String? tap, void Function(MoveWorld world) arrange});
 
 final Map<String, _State> _states = {
   'question': (tap: null, arrange: (_) {}),
-  'begin': (tap: 'Move from Slack', arrange: (_) {}),
+  'begin': (tap: 'Import from Slack', arrange: (_) {}),
   'sending': (
     tap: null,
     arrange: (world) =>

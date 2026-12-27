@@ -44,12 +44,12 @@ pub struct Config {
     /// `/v1/send` is appended when calling it. Blank reads as unset.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_url: Option<String>,
-    /// Bearer key this deployment authenticates to the relay with.
+    /// Bearer key this deployment authenticates to the relay with. Blank reads as unset, and then
+    /// the server gets one from the relay by itself; see [`crate::push::registration`].
     ///
-    /// Both push settings are optional together: a LAN-only or
-    /// NAT-unreachable self-host has nowhere for a relay to reach it, and
-    /// running with push disabled is a supported first-class configuration,
-    /// not an error.
+    /// Without a relay URL push is off, which is a supported first-class configuration for a
+    /// LAN-only or NAT-unreachable self-host, not an error.
+    #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_key: Option<String>,
 
     /// The LiveKit SFU clients connect to, for example
@@ -263,6 +263,13 @@ pub struct Config {
     pub discord_client_secret: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_redirect_uri: Option<String>,
+    /// The sign-in portal that says who somebody is on Discord or Slack, for a server without an
+    /// application of its own there (decision 0166). Blank, the default, asks nobody.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub link_portal: Option<String>,
+    /// This server's own https address, which `link_portal` needs: a proof counts only for it.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub public_address: Option<String>,
     /// Whether bots written for Discord can connect here (`/api`, `/gateway` and `/cdn`,
     /// docs/discord-compat/design.md). `SLIMM_DISCORD_API=off` closes all of it; copying a
     /// Discord server does not depend on it.
@@ -461,6 +468,8 @@ impl Default for Config {
             discord_client_id: None,
             discord_client_secret: None,
             discord_redirect_uri: None,
+            link_portal: None,
+            public_address: None,
             discord_api: on(),
             slack_import: on(),
             slack_import_max_bytes: slack_max_bytes(),

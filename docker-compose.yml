@@ -88,6 +88,8 @@ services:
       SLIMM_DISCORD_CLIENT_ID: ${SLIMM_DISCORD_CLIENT_ID:-}
       SLIMM_DISCORD_CLIENT_SECRET: ${SLIMM_DISCORD_CLIENT_SECRET:-}
       SLIMM_DISCORD_REDIRECT_URI: ${SLIMM_DISCORD_REDIRECT_URI:-}
+      SLIMM_LINK_PORTAL: ${SLIMM_LINK_PORTAL:-}
+      SLIMM_PUBLIC_ADDRESS: ${SLIMM_PUBLIC_ADDRESS:-}
       # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
       SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
       SLIMM_SLACK_CLIENT_ID: ${SLIMM_SLACK_CLIENT_ID:-}
@@ -119,7 +121,7 @@ services:
       SLIMM_VOICE_BRIDGE_URL: ${SLIMM_VOICE_BRIDGE_URL:-}
       SLIMM_VOICE_BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
       SLIMM_VOICE_BRIDGE_LIVEKIT_URL: ${SLIMM_VOICE_BRIDGE_LIVEKIT_URL:-}
-      # Both blank means push is off, which is a supported way to run; docs/OPERATING.md.
+      # A blank URL means push is off, so an update never turns it on; deploy/README.md, Phone notifications.
       SLIMM_PUSH_RELAY_URL: ${SLIMM_PUSH_RELAY_URL:-}
       SLIMM_PUSH_RELAY_KEY: ${SLIMM_PUSH_RELAY_KEY:-}
       # The defaults below are the server's own; a blank number would stop startup, so they are spelled out.

@@ -164,10 +164,6 @@ class _SlackBeginState extends ConsumerState<SlackBegin>
         'Whoever has this file can open the files of your workspace. Keep it '
         'to yourself.',
       ),
-      const SettingsInfoLine(
-        'Slack is a trademark of Slack Technologies, LLC. slim-m is not '
-        'affiliated with it.',
-      ),
     ],
   );
 }

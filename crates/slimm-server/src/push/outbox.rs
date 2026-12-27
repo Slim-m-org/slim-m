@@ -271,12 +271,13 @@ fn log_given_up(count: u64) {
 pub fn spawn_waiting_pushes(state: AppState) {
     let started_at = now_ms();
     tokio::spawn(async move {
-        if !state.push.is_enabled() {
+        let Some(enabled) = state.push.inner.clone() else {
             if let Err(err) = state.store.drop_all_pushes().await {
                 tracing::warn!(error = %err, "push: could not drop what waited for it");
             }
             return;
-        }
+        };
+        enabled.key.is_here().await;
         tokio::time::sleep(FIRST_LOOK_AFTER).await;
         loop {
             match pass(&state, started_at).await {
@@ -341,7 +342,7 @@ pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
 }
 
 async fn again(state: &AppState, id: MessageId) -> anyhow::Result<Outcome> {
-    let Some(enabled) = state.push.inner.clone() else {
+    let Some(enabled) = state.push.ready() else {
         return Ok(Outcome::Settled);
     };
     let late = |channel| state.push.outbox.late_percent(channel);

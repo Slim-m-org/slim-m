@@ -153,6 +153,33 @@ If their app ever warns that the server changed, they will be asked to check fiv
 
 If you would rather let anyone with the address sign up, there is a **Who can join** pane in settings. Only do that if you are comfortable with strangers registering.
 
+## Phone notifications
+
+A new server sends phone notifications from the start, through the relay of the slim-m project at `https://relay.slim-m.space`.
+There is nothing to set up: the server asks the relay for a key of its own a moment after its first start.
+Apple and Google only take notifications for the store apps from whoever holds the keys of those apps, and that is the relay.
+
+**What the relay sees:** your server's IP address, which device to wake, when, and what kind of notification it is (a message, a mention, a call).
+It never sees the message, who wrote it, or the name of your Space: the content is sealed to the device, and your server does not say who it is when it asks for the key.
+It keeps each device token next to your server's key, with the time it was last used, until about 90 days without use.
+
+**To turn it off,** delete the value after `SLIMM_PUSH_RELAY_URL=` in `.env` and run `docker compose up -d`.
+Phones then show new messages only while the app is open.
+
+**To turn it on for a server you already have,** put this line in `.env` and run `docker compose up -d`:
+
+```
+SLIMM_PUSH_RELAY_URL=https://relay.slim-m.space
+```
+
+An update never does that for you.
+
+**If the relay cannot be reached,** the server keeps trying with growing pauses and everything else works.
+After a few tries holders of Manage server see an alert.
+
+**Your own relay:** [slim-m-relay](https://github.com/Slim-m-org/slim-m-relay) is open, but it only works with apps you build and sign yourself.
+The apps from the stores can be woken only with the Apple and Google keys of the slim-m project, which cannot be given out.
+
 ## Adding voice and screen share
 
 Voice lives in `docker-compose.voice.yml`, an overlay rather than a replacement.

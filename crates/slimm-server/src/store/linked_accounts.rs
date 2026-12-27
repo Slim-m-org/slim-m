@@ -3,6 +3,8 @@
 //! tie an OAuth callback back to the member who started it, and the handoffs
 //! that let that member's own app finish the link.
 
+mod portal_proofs;
+
 use rand_core::{OsRng, RngCore};
 
 use super::{Store, now_ms};

@@ -73,6 +73,19 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   final done = find.textContaining('Harbour is copied');
 
+  testWidgets('one failed request keeps the way to the copy', (tester) async {
+    final world = await _pump(tester);
+    final shell = tester.element(find.text('shell'));
+    final container = ProviderScope.containerOf(shell, listen: false);
+    expect(container.read(hasImportProvider), isTrue);
+    final reads = world.reads;
+    world.readFault = 500;
+    await tester.pump(const Duration(seconds: 20));
+    await settle(tester);
+    expect(world.reads, greaterThan(reads));
+    expect(container.read(hasImportProvider), isTrue);
+  });
+
   testWidgets('the end of a copy reaches the owner once', (tester) async {
     final world = await _pump(tester);
     expect(find.textContaining('Harbour'), findsNothing);
@@ -134,7 +147,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.text('shell')),
       );
-      container.invalidate(latestDiscordImportProvider);
+      container.invalidate(latestImportOverviewProvider);
       await settle(tester);
     }
 
@@ -161,5 +174,15 @@ void main() {
       now: DateTime.now(),
     );
     expect(news?.words, 'The copy of Harbour ended before it began.');
+  });
+
+  test('an export that could not be read says so', () {
+    final news = newsOf(
+      DiscordImport.fromJson(
+        slackJson('failed', more: {'phase': 'agreement', 'problem': 'bad'}),
+      ),
+      now: DateTime.now(),
+    );
+    expect(news?.words, 'The export could not be read.');
   });
 }

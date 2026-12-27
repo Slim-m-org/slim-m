@@ -87,13 +87,15 @@ Nothing is deleted; drafts and unsent messages stay in the database.
 ## Push notifications do not arrive
 
 Cause, most likely: the server has no relay configured.
-Push needs `SLIMM_PUSH_RELAY_URL` and `SLIMM_PUSH_RELAY_KEY` together; with neither, the server runs fine and sends no push.
+Push needs `SLIMM_PUSH_RELAY_URL`; without it the server runs fine and sends no push.
+A new `.env` has it, one from before it was the default does not: see [Phone notifications](../deploy/README.md#phone-notifications).
 
 Check:
 
-- The shipped `docker-compose.yml` does not pass either variable to the server container, so on that stack push is off until you add them (for example in a `docker-compose.override.yml`).
+- `/version` on your server says `push_enabled`.
+  While that is false although a relay is set, the server has no key the relay accepts: an admin alert says why, and `docker compose logs server | grep push:` shows each try.
 - The relay URL must be `https://`.
-  A plain `http://` URL is accepted only for a loopback or private address, and any other value stops the server at startup with the variable named.
+  A plain `http://` URL is accepted only for a loopback or private address, and any other value turns push off with an error in the log, or stops the server at startup when `SLIMM_PUSH_RELAY_KEY` is set too.
 - If you run your own relay, keep `RELAY_SEND_TIMEOUT_SECONDS` under 25, the time the server waits for a send; the default is 8.
   A longer deadline makes the server give up on a slow provider before it sees which devices were reached.
 - The recipient's device must have registered with the server.

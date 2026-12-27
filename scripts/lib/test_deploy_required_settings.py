@@ -38,6 +38,31 @@ class RequiredSettingsTest(unittest.TestCase):
         self.assertRegex(env, r"(?m)^SLIMM_VERSION=$")
 
 
+class PushRelayTest(unittest.TestCase):
+    """A new server uses the official relay; one that only pulls newer files keeps push as it was."""
+
+    RELAY = "https://relay.slim-m.space"
+
+    def test_only_the_env_example_names_the_official_relay(self) -> None:
+        env = (ROOT / "deploy/.env.example").read_text()
+        self.assertRegex(env, rf"(?m)^SLIMM_PUSH_RELAY_URL={re.escape(self.RELAY)}$")
+        for name in ("docker-compose.yml", "docker-compose.voice.yml", "deploy/try.yml"):
+            self.assertNotIn("relay.slim-m.space", (ROOT / name).read_text(), name)
+
+    def test_compose_leaves_push_off_when_the_env_says_nothing(self) -> None:
+        server = service_blocks((ROOT / "docker-compose.yml").read_text())["server"]
+        for name in ("SLIMM_PUSH_RELAY_URL", "SLIMM_PUSH_RELAY_KEY"):
+            self.assertIn(f"{name}: ${{{name}:-}}", server)
+
+    def test_the_smoke_test_takes_no_key_from_the_real_relay(self) -> None:
+        workflow = (ROOT / ".github/workflows/compose-smoke.yml").read_text()
+        copies = workflow.split("cp deploy/.env.example .env")[1:]
+        self.assertTrue(copies)
+        for step in copies:
+            before_up = step.split("docker compose", 1)[0]
+            self.assertRegex(before_up, r'echo "SLIMM_PUSH_RELAY_URL="')
+
+
 class CaddyfileTest(unittest.TestCase):
     def test_the_api_site_sends_hsts_for_a_year_without_subdomains(self) -> None:
         code = caddyfile_code()

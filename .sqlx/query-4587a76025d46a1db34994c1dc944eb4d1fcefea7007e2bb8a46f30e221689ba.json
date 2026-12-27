@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO portal_proofs (user_id, provider, proven_at) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "4587a76025d46a1db34994c1dc944eb4d1fcefea7007e2bb8a46f30e221689ba"
+}

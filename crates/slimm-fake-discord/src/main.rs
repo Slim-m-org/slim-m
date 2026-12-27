@@ -5,7 +5,7 @@
 //! `biggest` (a part of one), `speed` (0 turns the limits off), `files` (0 or 1),
 //! `threads_every` and `link_seconds`. `/_agree?code=` plays the owner,
 //! `/_go_on` changes messages all over the server, `/_answer_nothing` empties single pages,
-//! and `/_now` shows everything without limits, for `against_discord.py`.
+//! `signin=<port>` serves only the sign-in page; `/_now` shows everything without limits, for `against_discord.py`.
 
 use std::collections::HashMap;
 
@@ -22,6 +22,11 @@ async fn main() -> std::io::Result<()> {
         })
         .collect();
     let of = |name: &str, or: f64| given.get(name).copied().unwrap_or(or);
+    if let Some(port) = given.get("signin") {
+        let (at, _signin) = slimm_fake_discord::signin::serve(*port as u16).await?;
+        println!("{at}");
+        return std::future::pending().await;
+    }
     let spec = Spec {
         seed: of("seed", 1.0) as u64,
         messages: of("messages", 100_000.0) as u64,

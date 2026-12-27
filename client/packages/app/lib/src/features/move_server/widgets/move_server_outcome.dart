@@ -163,7 +163,8 @@ class _Difference extends StatelessWidget {
         final detail? => origin.told(detail),
         null => null,
       },
-      trailing: difference.count > 1
+      // The line of the total says its number itself.
+      trailing: difference.count > 1 && difference.kind != 'files_failed'
           ? Text(
               formatCount(difference.count),
               style: AppText.caption.copyWith(
