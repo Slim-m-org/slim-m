@@ -5,7 +5,7 @@
 use super::Permissions;
 
 /// Every named bit. A name is part of the add-on API: never rename or reuse one.
-pub const NAMED: [(&str, Permissions); 23] = [
+pub const NAMED: [(&str, Permissions); 24] = [
     ("administrator", Permissions::ADMINISTRATOR),
     ("view_channel", Permissions::VIEW_CHANNEL),
     ("send_messages", Permissions::SEND_MESSAGES),
@@ -32,6 +32,7 @@ pub const NAMED: [(&str, Permissions); 23] = [
     ("view_transcripts", Permissions::VIEW_TRANSCRIPTS),
     ("use_soundboard", Permissions::USE_SOUNDBOARD),
     ("change_nickname", Permissions::CHANGE_NICKNAME),
+    ("read_debug_logs", Permissions::READ_DEBUG_LOGS),
 ];
 
 /// The bit a manifest name stands for, or `None` for a name this server does not know.
