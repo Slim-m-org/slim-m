@@ -119,9 +119,11 @@ A link brings the messages of the person with the same id in the same workspace,
 ### Numbers
 
 The copy needs numbers in the order of time, Slack has texts.
-A message's number is made from its `ts`: the milliseconds in the scheme Discord uses, then its place among the messages of that millisecond.
+A message's number is made from its `ts`: the milliseconds in the scheme Discord uses, then the microsecond within it, then a place that comes from the channel.
 People, channels and files get a hash of their id in a range of their own.
 The same file twice gives the same numbers, which is what makes a second import add nothing.
+Two channels in 2000 pairs share a place, and of two messages of the same microsecond one then has to give way.
+Which one must not depend on what else a later export holds, so the reader first hears every number earlier copies gave out (`held.rs`): what has one keeps it, and nothing else takes it.
 Discord's scheme starts in 2015; earlier times run backwards from there as negative numbers, and compare as signed.
 
 ### Limits against a hostile file

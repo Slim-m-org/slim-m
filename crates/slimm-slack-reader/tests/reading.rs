@@ -195,3 +195,61 @@ async fn what_was_said_in_a_private_channel_comes_out_in_no_other() {
         assert_eq!(!said.unwrap().is_empty(), is_private, "{channel}");
     }
 }
+
+/// Two channels that want the same number for one moment.
+#[tokio::test]
+async fn a_message_keeps_the_number_an_earlier_copy_gave_it() {
+    let export = |channels: &[&str]| {
+        let said = json!([
+            { "type": "message", "user": "U1", "text": "head", "ts": "1700000001.000100", "thread_ts": "1700000001.000100", "reply_count": 1 },
+            { "type": "message", "user": "U1", "text": "both", "ts": "1700000002.000100", "thread_ts": "1700000001.000100", "subtype": "thread_broadcast" },
+        ]);
+        let listed: Vec<_> = channels
+            .iter()
+            .map(|id| {
+                json!({ "id": id, "name": id.to_lowercase(), "created": 1_600_000_000,
+                              "pins": [{ "id": "1700000001.000100", "created": 1_700_000_009 }] })
+            })
+            .collect();
+        let mut files = vec![
+            (
+                "users.json".to_owned(),
+                json!([{ "id": "U1", "name": "ann" }]),
+            ),
+            ("channels.json".to_owned(), json!(listed)),
+        ];
+        for id in channels {
+            files.push((
+                format!("{}/2023-11-14.json", id.to_lowercase()),
+                said.clone(),
+            ));
+        }
+        small::packed(&files)
+    };
+    let (first, second) = ("C000010", "C000016");
+    let mut place = Place::new();
+    place.open("x.zip", &export(&[second])).await;
+    let alone = place.numbers().await;
+    assert_eq!(
+        alone.len(),
+        4,
+        "a thread, its two messages, and one again in the channel"
+    );
+    place.1.clone_from(&alone);
+
+    place.open("x.zip", &export(&[first, second])).await;
+    let both = place.numbers().await;
+    assert_eq!(both.len(), 8);
+    assert!(alone.iter().all(|held| both.contains(held)), "{both:?}");
+    assert_eq!(
+        place.pins().await,
+        2,
+        "a pin follows a message that gave way"
+    );
+
+    place.1.clone_from(&both);
+    place.open("x.zip", &export(&[first])).await;
+    let left = place.numbers().await;
+    assert_eq!(left.len(), 4);
+    assert!(left.iter().all(|held| both.contains(held)), "{left:?}");
+}

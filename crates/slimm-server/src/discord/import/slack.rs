@@ -234,6 +234,10 @@ impl Imports {
             return Ok(());
         }
         let pages = Pages::default();
+        let numbers = state
+            .store
+            .clone()
+            .slack_numbers(state.store.discord_key().await?);
         let floor = state.media.clone();
         let reading = Reading {
             zip: zip_of(state, import.id),
@@ -250,7 +254,7 @@ impl Imports {
         new.pages = Some(pages);
         let (imports, state, id) = (self.clone(), state.clone(), import.id);
         new.answer = Some(tokio::spawn(async move {
-            let ended = match slimm_slack_reader::read(reading).await {
+            let ended = match slimm_slack_reader::read(reading, numbers).await {
                 Ok(summary) => imports.was_read(&state, id, &summary).await,
                 Err(err) => Err(problem_of(&err)),
             };

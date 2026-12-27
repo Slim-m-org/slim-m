@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The export file a copy from Slack is made of, until that copy is over.
 
+use futures_util::{Stream, stream};
+use slimm_discord::ids::{Kind, Snowflake};
+use slimm_slack_reader::{Held, TIMELESS};
 use uuid::Uuid;
 
+use super::from_column;
 use crate::ids::UserId;
 use crate::store::{Store, Turn, now_ms};
 
@@ -13,7 +17,63 @@ pub(crate) struct Export {
     pub summary: Option<String>,
 }
 
+/// How many messages are read at once for their numbers.
+const NUMBERS_AT_ONCE: i64 = 2000;
+
 impl Store {
+    /// The number of every thread and message here that is from an export, deleted ones as well.
+    pub(crate) fn slack_numbers(
+        self,
+        key: [u8; 32],
+    ) -> impl Stream<Item = sqlx::Result<Vec<Held>>> + Send {
+        stream::try_unfold((self, None), move |(store, after)| async move {
+            let Some(after) = after else {
+                let threads = store.slack_threads().await?;
+                return Ok(Some((threads, (store, Some(Uuid::nil())))));
+            };
+            // Workspaces have small numbers and Discord's servers large ones.
+            let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+                "SELECT m.id, CASE WHEN d.kind IN (10, 11, 12) THEN d.parent ELSE d.snowflake END
+                   FROM messages m JOIN discord_channels d ON d.channel_id = m.channel_id
+                  WHERE m.id > ?1 AND d.guild_id BETWEEN 0 AND ?2
+                    AND (d.parent IS NOT NULL OR d.kind NOT IN (10, 11, 12)) ORDER BY m.id LIMIT ?3",
+            )
+            .bind(after)
+            .bind(TIMELESS as i64)
+            .bind(NUMBERS_AT_ONCE)
+            .fetch_all(&store.pool)
+            .await?;
+            let Some((last, _)) = rows.last().copied() else {
+                return Ok(None);
+            };
+            // What was written here since has no number from Slack.
+            let copied = rows.into_iter().filter_map(|(id, channel)| {
+                Some(Held {
+                    number: Snowflake::imported_from(id, Kind::Message, &key)?,
+                    channel: from_column(channel),
+                    is_thread: false,
+                })
+            });
+            Ok(Some((copied.collect(), (store, Some(last)))))
+        })
+    }
+
+    async fn slack_threads(&self) -> sqlx::Result<Vec<Held>> {
+        let rows: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT snowflake, parent FROM discord_channels
+              WHERE kind IN (10, 11, 12) AND parent IS NOT NULL AND guild_id BETWEEN 0 AND ?",
+        )
+        .bind(TIMELESS as i64)
+        .fetch_all(&self.pool)
+        .await?;
+        let held = rows.into_iter().map(|(number, channel)| Held {
+            number: from_column(number),
+            channel: from_column(channel),
+            is_thread: true,
+        });
+        Ok(held.collect())
+    }
+
     /// Begins a copy that waits for its file. `None` when another one is not over yet.
     pub(crate) async fn create_slack_import(
         &self,

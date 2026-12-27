@@ -9,6 +9,7 @@ mod blocks;
 mod elements;
 mod emoji;
 mod export;
+mod held;
 mod index;
 mod message;
 mod numbers;
@@ -21,8 +22,9 @@ mod zip;
 use std::fmt;
 
 pub use export::{Reading, read};
+pub use held::Held;
 pub use message::own_emoji;
-pub use numbers::{person as person_number, workspace as workspace_number};
+pub use numbers::{TIMELESS, person as person_number, workspace as workspace_number};
 pub use roster::{NOT_STATED, WORKSPACE};
 pub use source::{Origins, SlackSource};
 pub use summary::Summary;
