@@ -156,6 +156,7 @@ const personalSettingsIndex = <SettingsEntry>[
     'This was me',
     description: 'Say who you were before this Space was copied.',
     keywords: ['discord', 'slack', 'connections', 'claim', 'old account'],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(
@@ -163,6 +164,7 @@ const personalSettingsIndex = <SettingsEntry>[
     'I have a code',
     description: 'A claim code from an administrator of this Space.',
     keywords: ['discord', 'slack', 'connections', 'claim code', 'imported'],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(
@@ -177,6 +179,7 @@ const personalSettingsIndex = <SettingsEntry>[
       'history',
       'imported',
     ],
+    gate: SettingsGate.claim,
     conditional: true,
   ),
   SettingsEntry(

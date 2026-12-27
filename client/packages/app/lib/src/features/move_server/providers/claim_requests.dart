@@ -12,6 +12,7 @@ import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../providers/toasts.dart';
+import '../../../sync/providers/sync_status.dart' show syncResyncProvider;
 import 'move_server.dart';
 import 'move_server_words.dart';
 
@@ -32,30 +33,68 @@ final claimWayProvider = Provider.family<ClaimWay, ImportOrigin>((ref, origin) {
   return ref.watch(claimRequestsOfferedProvider) ? ClaimWay.ask : ClaimWay.code;
 });
 
-/// The caller's own request; null when there is none. An answer arrives as a
-/// change of the caller's profile, and is told once.
-final myClaimRequestProvider =
-    AsyncNotifierProvider.autoDispose<OwnClaimRequest, MyClaimRequest?>(
-      OwnClaimRequest.new,
-    );
+/// The caller's own request and what is left to claim; null from a server that
+/// takes no requests. An answer arrives as a change of the caller's profile, and
+/// is told once.
+final myClaimsProvider =
+    AsyncNotifierProvider.autoDispose<OwnClaims, MyClaims?>(OwnClaims.new);
 
-class OwnClaimRequest extends AutoDisposeAsyncNotifier<MyClaimRequest?> {
+class OwnClaims extends AutoDisposeAsyncNotifier<MyClaims?> {
   @override
-  Future<MyClaimRequest?> build() async {
+  Future<MyClaims?> build() async {
     if (!ref.watch(claimRequestsOfferedProvider)) return null;
+    ref.watch(syncResyncProvider);
     final self = ref.watch(sessionProvider).tokens?.userId;
     final subscription = ref.watch(liveEventsProvider).listen((event) {
-      if (event is ProfileChanged && event.userId == self) ref.invalidateSelf();
+      // A finished copy or removal changes who is left to claim.
+      if (event is SpaceSettingsChanged ||
+          event is ProfileChanged && event.userId == self) {
+        ref.invalidateSelf();
+      }
     });
     ref.onDispose(() => unawaited(subscription.cancel()));
     listenSelf((previous, next) {
-      if (previous?.valueOrNull?.state != ClaimRequestState.waiting) return;
-      final words = claimAnswerTitle(next.valueOrNull?.state);
+      if (previous?.valueOrNull?.request?.state != ClaimRequestState.waiting) {
+        return;
+      }
+      final words = claimAnswerTitle(next.valueOrNull?.request?.state);
       if (words != null) ref.read(toastsProvider.notifier).show(words);
     });
     return ref.watch(apiProvider).getMyClaimRequest();
   }
 }
+
+/// Whether there is an old account to claim here, and from where.
+class ClaimOpenings {
+  const ClaimOpenings({required this.isOffered, this.from});
+
+  /// Whether claiming has anything to show.
+  final bool isOffered;
+
+  /// Null while the server does not say, so nothing is ruled out.
+  final Set<ImportOrigin>? from;
+
+  bool allows(ImportOrigin origin) => from?.contains(origin) ?? true;
+}
+
+/// An older server cannot prove that nothing was copied, so it keeps every control.
+final claimOpeningsProvider = Provider.autoDispose<ClaimOpenings>((ref) {
+  final codes = ref.watch(claimCodesOfferedProvider);
+  if (!ref.watch(claimRequestsOfferedProvider)) {
+    return ClaimOpenings(isOffered: codes);
+  }
+  final asked = ref.watch(myClaimsProvider);
+  if (!asked.hasValue) {
+    return asked.hasError
+        ? const ClaimOpenings(isOffered: true)
+        : const ClaimOpenings(isOffered: false, from: {});
+  }
+  final from = asked.value?.claimableFrom;
+  return ClaimOpenings(
+    isOffered: from == null || from.isNotEmpty || asked.value?.request != null,
+    from: from,
+  );
+});
 
 /// What an administrator's answer is called; null while there is none.
 String? claimAnswerTitle(ClaimRequestState? state) => switch (state) {
@@ -130,7 +169,7 @@ class ClaimRequestActions {
     try {
       await _api.askToClaim(personId);
     } finally {
-      _ref.invalidate(myClaimRequestProvider);
+      _ref.invalidate(myClaimsProvider);
     }
   }
 
@@ -138,7 +177,7 @@ class ClaimRequestActions {
     try {
       await _api.closeMyClaimRequest();
     } finally {
-      _ref.invalidate(myClaimRequestProvider);
+      _ref.invalidate(myClaimsProvider);
     }
   }
 

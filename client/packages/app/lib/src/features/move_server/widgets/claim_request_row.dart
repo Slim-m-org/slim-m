@@ -64,7 +64,7 @@ class _ClaimRequestRowState extends ConsumerState<ClaimRequestRow>
 
   @override
   Widget build(BuildContext context) {
-    final request = ref.watch(myClaimRequestProvider).valueOrNull;
+    final request = ref.watch(myClaimsProvider).valueOrNull?.request;
     final person = widget.person;
     final isAboutThisOne = person == null || request?.personId == person.id;
     final isWaiting = request?.state == api.ClaimRequestState.waiting;

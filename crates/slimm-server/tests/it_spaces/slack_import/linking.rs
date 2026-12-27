@@ -59,6 +59,9 @@ async fn set(desk: &Desk, sql: &'static str) {
 async fn a_link_makes_the_copied_messages_the_members_own() {
     let desk = Desk::new("slack-link-claim").await;
     desk.copy(&desk.small(false)).await;
+    let (status, mine) = desk.ask(("GET", "/me/claim-request"), Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{mine}");
+    assert_eq!(mine["claimable_from"], json!(["slack"]));
     let ben = member(&desk, "benjamin").await;
     links(&desk, &ben, BEN).await;
     assert_eq!(author(&desk).await, "benjamin");

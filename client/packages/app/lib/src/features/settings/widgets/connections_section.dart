@@ -35,7 +35,7 @@ class ConnectionsSection extends ConsumerWidget {
     ref.listen(appFocusedProvider, (was, focused) {
       if (!focused || was != false) return;
       ref.invalidate(myLinkedAccountsProvider);
-      ref.invalidate(myClaimRequestProvider);
+      ref.invalidate(myClaimsProvider);
     });
     final links = ref.watch(myLinkedAccountsProvider);
     api.LinkedAccount? linked(String provider) =>
@@ -44,10 +44,19 @@ class ConnectionsSection extends ConsumerWidget {
     final slack = linked(api.LinkedAccount.slack);
     final offered = ref.watch(connectionsOfferedProvider);
     if (!offered.any) return const SizedBox.shrink();
+    final openings = ref.watch(claimOpeningsProvider);
     final unlinked = [
-      if (offered.discord && discord == null) CopiedService.discord.label,
+      if (offered.discord &&
+          discord == null &&
+          openings.allows(api.ImportOrigin.discord))
+        CopiedService.discord.label,
       if (offered.slack && slack == null) CopiedService.slack.label,
     ];
+    final copiedFrom = [
+      for (final origin in api.ImportOrigin.values)
+        if (openings.from?.contains(origin) ?? false) origin.label,
+    ];
+    final canUseCode = openings.from?.isNotEmpty ?? true;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,7 +105,9 @@ class ConnectionsSection extends ConsumerWidget {
         if (offered.claim)
           SettingsSectionCard(
             title: 'Claim an old account',
-            description: 'If this Space was copied from Discord or Slack.',
+            description: copiedFrom.isEmpty
+                ? 'If this Space was copied from Discord or Slack.'
+                : 'This Space was copied from ${copiedFrom.join(' and ')}.',
             children: [
               if (unlinked.isNotEmpty)
                 SettingsInfoLine(
@@ -105,7 +116,8 @@ class ConnectionsSection extends ConsumerWidget {
                 ),
               if (ref.watch(claimRequestsOfferedProvider))
                 const ClaimRequestRow(),
-              if (ref.watch(claimCodesOfferedProvider)) const _ClaimRow(),
+              if (ref.watch(claimCodesOfferedProvider) && canUseCode)
+                const _ClaimRow(),
             ],
           ),
       ],
