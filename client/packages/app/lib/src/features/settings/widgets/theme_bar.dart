@@ -4,17 +4,23 @@
 /// the page with all of them. It opens with the one in use in the middle.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/run_guarded.dart';
 import '../providers/resolved_theme.dart';
 import '../providers/theme_gallery.dart';
 import '../providers/theme_selection.dart';
 import '../providers/theme_slot.dart';
+import '../providers/theme_source.dart';
+import '../providers/theme_store_actions.dart';
 import 'theme_preview.dart';
 import 'theme_tile.dart' show themeTileLabel;
 import 'theme_tile_button.dart';
@@ -58,12 +64,18 @@ class ThemeBar extends ConsumerStatefulWidget {
 class _ThemeBarState extends ConsumerState<ThemeBar> {
   ScrollController? _scroll;
 
-  /// Themes in use that no list offers, such as Halloween; each stays for as
-  /// long as the page is open, so trying another does not lose it.
+  /// Themes in use that nothing else keeps, such as Halloween or one that is
+  /// not saved; each stays, with its picture, for as long as the page is open.
   final _unlisted = <ThemeSlot>[];
 
   /// The tile the row was last placed at, and the width it had then.
   (int, double)? _placed;
+
+  /// The theme in use when the row was last placed, or null for System.
+  ThemeSource? _shown;
+
+  /// Whether the row goes on to the left and to the right.
+  final _more = ValueNotifier((false, false));
 
   /// Somebody moved the row, so a list that loads late leaves it alone.
   bool _moved = false;
@@ -71,19 +83,60 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
   /// The next change of the tile in use comes from a press on it.
   bool _pressed = false;
 
+  late final ProviderContainer _container;
+  late final Set<String> _heldPictures;
+
+  @override
+  void initState() {
+    super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _heldPictures = _container.read(heldThemePicturesProvider);
+  }
+
   @override
   void dispose() {
     _scroll?.dispose();
+    _more.dispose();
+    _unlisted.toList().forEach(_letGo);
     super.dispose();
+  }
+
+  void _hold(ThemeSlot slot) {
+    _unlisted.add(slot);
+    if (slot.picture?.storeName case final name?) {
+      _heldPictures.add(name);
+    }
+  }
+
+  void _letGo(ThemeSlot slot) {
+    _unlisted.remove(slot);
+    if (slot.picture?.storeName case final name?) {
+      _heldPictures.remove(name);
+      unawaited(
+        runGuarded(
+          whatFailed: 'delete the picture of an unused theme',
+          action: () => releasePicture(_container, slot.picture),
+        ),
+      );
+    }
+  }
+
+  /// Whether an own theme is what [slot] became when it was saved.
+  bool _isSaved(ThemeSlot slot, ThemeGallery gallery) {
+    final text = slot.document?.toJsonText();
+    return text != null &&
+        gallery.mine.any((e) => e.slot?.document?.toJsonText() == text);
   }
 
   List<ThemeEntry> _entries(ThemeGallery gallery, ThemeSelection chosen) {
     for (final slot in [chosen.light, chosen.dark]) {
-      if (gallery.entryOf(slot) == null &&
+      final kind = gallery.entryOf(slot)?.kind;
+      if ((kind == null || kind == ThemeKind.unsaved) &&
           !_unlisted.any((s) => s.source == slot.source)) {
-        _unlisted.add(slot);
+        _hold(slot);
       }
     }
+    _unlisted.where((s) => _isSaved(s, gallery)).toList().forEach(_letGo);
     return [
       ...gallery.official,
       ...gallery.plain,
@@ -99,9 +152,18 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
 
   /// Puts tile [at] of [count] in the middle, or after a press only fully in
   /// view, so the tile under the pointer stays there.
-  void _place(int at, int count, double tile, double viewport) {
-    if (_placed == (at, viewport)) return;
+  void _place(
+    int at,
+    int count,
+    double tile,
+    double viewport,
+    ThemeSource? shown,
+  ) {
+    if (_placed == (at, viewport) && _shown == shown) return;
+    // Chosen anywhere but here, a theme is shown even if the row was moved.
+    if (_shown != shown && !_pressed) _moved = false;
     _placed = (at, viewport);
+    _shown = shown;
     final stride = tile + _gap;
     final most = math.max(0.0, _inset * 2 + count * stride - _gap - viewport);
     final start = _inset + at * stride;
@@ -123,6 +185,30 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
           .clamp(0.0, most);
       if (to != scroll.offset) _glide(to);
     });
+  }
+
+  /// The first metrics come only after the first layout, on their own.
+  bool _onScroll(Notification note) {
+    if (note is ScrollStartNotification && note.dragDetails != null) {
+      _moved = true;
+    }
+    final at = switch (note) {
+      ScrollNotification(:final metrics) => metrics,
+      ScrollMetricsNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    if (at == null) return false;
+    final more = (at.extentBefore > 1, at.extentAfter > 1);
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    // A page laid out again behind another tells of it while it is built.
+    if (phase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _more.value = more;
+      });
+    } else {
+      _more.value = more;
+    }
+    return false;
   }
 
   void _glide(double to) {
@@ -202,13 +288,10 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
     return LayoutBuilder(
       builder: (context, box) {
         final tile = _tileWidth(box.maxWidth);
-        _place(at, count, tile, box.maxWidth);
+        _place(at, count, tile, box.maxWidth, system ? null : showing.source);
         final previewHeight = tile / kThemePreviewAspect;
-        final list = NotificationListener<ScrollStartNotification>(
-          onNotification: (note) {
-            if (note.dragDetails != null) _moved = true;
-            return false;
-          },
+        final list = NotificationListener(
+          onNotification: _onScroll,
           child: ScrollConfiguration(
             behavior: ScrollConfiguration.of(
               context,
@@ -248,7 +331,7 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
                     left: by < 0 ? AppSpacing.s8 : null,
                     right: by > 0 ? AppSpacing.s8 : null,
                     child: _Arrow(
-                      scroll: _scroll!,
+                      more: _more,
                       by: by,
                       onPressed: () => _page(by),
                     ),
@@ -372,45 +455,32 @@ class _AllPreview extends StatelessWidget {
 
 /// Moves the row for a mouse, which has no sideways wheel; gone at its end.
 class _Arrow extends StatelessWidget {
-  const _Arrow({
-    required this.scroll,
-    required this.by,
-    required this.onPressed,
-  });
+  const _Arrow({required this.more, required this.by, required this.onPressed});
 
-  final ScrollController scroll;
+  final ValueListenable<(bool, bool)> more;
   final int by;
   final VoidCallback onPressed;
-
-  bool get _more {
-    if (!scroll.hasClients || !scroll.position.hasContentDimensions) {
-      return false;
-    }
-    final at = scroll.position;
-    return by < 0 ? at.pixels > 1 : at.pixels < at.maxScrollExtent - 1;
-  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListenableBuilder(
-      listenable: scroll,
-      builder: (context, _) => Visibility(
-        visible: _more,
-        child: Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.surfaceRaised,
-              border: Border.all(color: tokens.borderStrong),
-              borderRadius: BorderRadius.circular(AppRadii.control),
-            ),
-            child: AppIconButton(
-              icon: by < 0 ? AppIcons.chevronLeft : AppIcons.chevronRight,
-              semanticLabel: by < 0 ? 'Earlier themes' : 'More themes',
-              size: AppIconButtonSize.sm,
-              iconSize: AppSizes.icon16,
-              onPressed: onPressed,
-            ),
+    return ValueListenableBuilder(
+      valueListenable: more,
+      builder: (context, more, child) =>
+          Visibility(visible: by < 0 ? more.$1 : more.$2, child: child!),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.surfaceRaised,
+            border: Border.all(color: tokens.borderStrong),
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: AppIconButton(
+            icon: by < 0 ? AppIcons.chevronLeft : AppIcons.chevronRight,
+            semanticLabel: by < 0 ? 'Earlier themes' : 'More themes',
+            size: AppIconButtonSize.sm,
+            iconSize: AppSizes.icon16,
+            onPressed: onPressed,
           ),
         ),
       ),

@@ -19,6 +19,7 @@ import 'package:slimm_app/src/features/settings/widgets/theme_stage.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'theme_bar_rig.dart';
 import 'themes_fake_space.dart';
 import 'themes_rig.dart';
 
@@ -33,58 +34,6 @@ final _linen = ThemeSlot(
 
 const _tile = ThemeBar.keyOf;
 final _edit = find.byKey(AppearanceThemeCard.editKey);
-final _bar = byKey('theme-bar-list');
-
-ScrollPosition _position(WidgetTester tester) => tester
-    .state<ScrollableState>(
-      find.descendant(
-        of: _bar,
-        matching: find.byWidgetPredicate(
-          (w) => w is Scrollable && w.axis == Axis.horizontal,
-        ),
-      ),
-    )
-    .position;
-
-/// Scrolls the bar from its start until the tile with [key] is in full view.
-Future<void> _reach(WidgetTester tester, Key key) async {
-  final at = _position(tester)..jumpTo(0);
-  await tester.pump();
-  while (find.byKey(key).evaluate().isEmpty && at.extentAfter > 0) {
-    at.jumpTo((at.pixels + 100).clamp(0, at.maxScrollExtent));
-    await tester.pump();
-  }
-  await tester.ensureVisible(find.byKey(key));
-  await settle(tester);
-}
-
-Future<void> _choose(WidgetTester tester, Key key) async {
-  await _reach(tester, key);
-  await tester.tap(find.byKey(key));
-  await settle(tester);
-}
-
-Semantics _said(WidgetTester tester, Key key) => tester.widget(
-  find
-      .descendant(
-        of: find.byKey(key),
-        matching: find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label != null,
-        ),
-      )
-      .first,
-);
-
-bool _marked(WidgetTester tester, Key key) =>
-    _said(tester, key).properties.selected!;
-
-/// Whether the whole tile lies inside the bar.
-void _expectInView(WidgetTester tester, Key key) {
-  final tile = tester.getRect(find.byKey(key));
-  final bar = tester.getRect(_bar);
-  expect(tile.left, greaterThanOrEqualTo(bar.left));
-  expect(tile.right, lessThanOrEqualTo(bar.right));
-}
 
 ThemeStage _stage(WidgetTester tester) =>
     tester.widget(find.byKey(AppearanceThemeCard.stageKey));
@@ -105,13 +54,13 @@ void main() {
     await rig.container.read(myThemesProvider.notifier).save(themeDoc('Moss'));
     await rig.open(tester);
     final names = <String>{};
-    final at = _position(tester)..jumpTo(0);
+    final at = barPosition(tester)..jumpTo(0);
     while (true) {
       await tester.pump();
       final shown =
           find
               .descendant(
-                of: _bar,
+                of: themeBar,
                 matching: find.byWidgetPredicate(
                   (w) => w is Text && w.data != null,
                 ),
@@ -149,16 +98,16 @@ void main() {
       final rig = ThemesRig();
       await rig.wear(_forest);
       await rig.open(tester, size: size);
-      _expectInView(tester, _tile('builtin:forest'));
-      expect(_marked(tester, _tile('builtin:forest')), isTrue);
+      expectTileInView(tester, _tile('builtin:forest'));
+      expect(tileMarked(tester, _tile('builtin:forest')), isTrue);
 
       final other = find.byKey(_tile('builtin:catppuccin'));
       final before = tester.getRect(other);
       await tester.tap(other);
       await settle(tester);
       expect(rig.worn.showing(Brightness.light).name, 'Catppuccin');
-      expect(_marked(tester, _tile('builtin:catppuccin')), isTrue);
-      expect(_marked(tester, _tile('builtin:forest')), isFalse);
+      expect(tileMarked(tester, _tile('builtin:catppuccin')), isTrue);
+      expect(tileMarked(tester, _tile('builtin:forest')), isFalse);
       expect(tester.getRect(other), before);
     });
   }
@@ -169,12 +118,12 @@ void main() {
     await rig.wear(_linen);
     await rig.wear(_forest);
     await rig.open(tester);
-    await _choose(tester, ThemeBar.systemKey);
+    await chooseTile(tester, ThemeBar.systemKey);
     expect(rig.selection.mode, ThemeMode.system);
     expect(find.text('Linen by day, Forest at night'), findsOneWidget);
-    expect(_marked(tester, ThemeBar.systemKey), isTrue);
+    expect(tileMarked(tester, ThemeBar.systemKey), isTrue);
 
-    await _choose(tester, _tile('builtin:catppuccin'));
+    await chooseTile(tester, _tile('builtin:catppuccin'));
     expect(rig.selection.mode, ThemeMode.dark);
     expect(rig.selection.light.name, 'Linen');
     expect(find.text('by slim-m'), findsOneWidget);
@@ -191,7 +140,7 @@ void main() {
         .setMode(ThemeMode.system);
     final before = rig.selection.toJsonText();
     await rig.open(tester);
-    _expectInView(tester, ThemeBar.systemKey);
+    expectTileInView(tester, ThemeBar.systemKey);
     expect(find.text('Linen by day, Forest at night'), findsOneWidget);
     expect(rig.selection.toJsonText(), before);
   });
@@ -201,18 +150,21 @@ void main() {
     final rig = ThemesRig();
     await rig.wear(_halloween);
     await rig.open(tester);
-    _expectInView(tester, _tile('builtin:halloween'));
-    await _choose(tester, _tile('builtin:dark'));
+    expectTileInView(tester, _tile('builtin:halloween'));
+    await chooseTile(tester, _tile('builtin:dark'));
     expect(rig.worn.showing(Brightness.dark).name, 'Dark');
-    await _choose(tester, _tile('builtin:halloween'));
+    await chooseTile(tester, _tile('builtin:halloween'));
     expect(rig.worn.showing(Brightness.dark).name, 'Halloween');
   });
 
   testWidgets('the All tile opens the page with all of them', (tester) async {
     final rig = ThemesRig();
     await rig.open(tester);
-    await _reach(tester, ThemeBar.allKey);
-    expect(_said(tester, ThemeBar.allKey).properties.label, 'All themes');
+    await reachTile(tester, ThemeBar.allKey);
+    expect(
+      tileSemantics(tester, ThemeBar.allKey).properties.label,
+      'All themes',
+    );
     await tester.tap(find.byKey(ThemeBar.allKey));
     await settle(tester);
     expect(byKey('theme-open-file'), findsOneWidget);
@@ -234,11 +186,11 @@ void main() {
       await tester.tap(more);
       await settle(tester);
     }
-    _expectInView(tester, ThemeBar.allKey);
+    expectTileInView(tester, ThemeBar.allKey);
     expect(earlier, findsOneWidget);
 
     await tester.drag(
-      _bar,
+      themeBar,
       const Offset(600, 0),
       kind: PointerDeviceKind.mouse,
     );
@@ -281,7 +233,10 @@ void main() {
     expect(rig.container.read(myThemesProvider).single.document.name, 'Lilac');
     expect(byKey('appearance-save-theme'), findsNothing);
     expect(find.text('by you'), findsOneWidget);
-    _expectInView(tester, _tile(rig.worn.showing(Brightness.dark).source.key));
+    expectTileInView(
+      tester,
+      _tile(rig.worn.showing(Brightness.dark).source.key),
+    );
   });
 
   testWidgets('the pencil copies a slim-m theme and edits an own one', (
@@ -336,7 +291,7 @@ void main() {
         );
     await rig.open(tester);
     expect(find.text('Space default, by Ren'), findsOneWidget);
-    _expectInView(tester, _tile('space:t1'));
+    expectTileInView(tester, _tile('space:t1'));
   });
 
   testWidgets('High contrast takes the picture out of the preview', (
@@ -345,7 +300,7 @@ void main() {
     final rig = ThemesRig();
     await rig.wear(_forest);
     await rig.open(tester);
-    await _choose(tester, _tile('official:dusk'));
+    await chooseTile(tester, _tile('official:dusk'));
     await decode(tester);
     expect(_stage(tester).picture, isNotNull);
     await rig.container
@@ -382,8 +337,8 @@ void main() {
         expect(rect.left, greaterThanOrEqualTo(0), reason: '$key');
         expect(rect.right, lessThanOrEqualTo(width), reason: '$key');
       }
-      await _reach(tester, ThemeBar.allKey);
-      _expectInView(tester, ThemeBar.allKey);
+      await reachTile(tester, ThemeBar.allKey);
+      expectTileInView(tester, ThemeBar.allKey);
       if (width < 600) {
         for (final key in [ThemeBar.allKey, AppearanceThemeCard.editKey]) {
           final size = tester.getSize(find.byKey(key));

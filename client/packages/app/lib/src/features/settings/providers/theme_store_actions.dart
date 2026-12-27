@@ -58,8 +58,12 @@ Future<void> keepSpacePicture(
   await store.write(picture.storeName, bytes);
 }
 
-/// Deletes [picture] from this device unless a theme of any account still
-/// names it. The one older versions kept always stays: one of them would
+/// Pictures of themes that are still offered though nothing names them, by the
+/// name they are stored under.
+final heldThemePicturesProvider = Provider<Set<String>>((ref) => {});
+
+/// Deletes [picture] from this device unless it is held or a theme of any
+/// account still names it. The one older versions kept always stays: one of them would
 /// still look for it after a step back.
 Future<void> releasePicture(
   ProviderContainer container,
@@ -67,6 +71,8 @@ Future<void> releasePicture(
 ) async {
   final name = picture?.storeName;
   if (picture == null || name == null || name == legacyBackgroundName) return;
+  if (container.read(heldThemePicturesProvider).contains(name)) return;
+  final store = container.read(backgroundImageStoreProvider);
   final prefs = await container.read(preferencesProvider.future);
   final named = prefs.getKeys().any((key) {
     final keepsThemes =
@@ -78,7 +84,7 @@ Future<void> releasePicture(
     return text is String &&
         (text.contains('"${picture.key}"') || text.contains('"$name"'));
   });
-  if (!named) await container.read(backgroundImageStoreProvider).clear(name);
+  if (!named) await store.clear(name);
 }
 
 Future<void> _releaseAll(

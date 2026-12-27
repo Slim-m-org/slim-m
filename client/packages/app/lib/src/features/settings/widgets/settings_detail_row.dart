@@ -226,7 +226,9 @@ class SettingsDetailRow extends StatelessWidget {
       ),
     );
     if (onTap != null) {
+      // Without it a page with no other plain row becomes one button.
       row = Semantics(
+        container: true,
         button: true,
         label: onTapSemanticLabel ?? title,
         child: InkWell(
