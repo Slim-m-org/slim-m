@@ -156,6 +156,21 @@ pub(super) fn discard_dir(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// Removes every unfinished upload that is sealed; its client sends the file again.
+pub(in crate::media) fn drop_sealed_sessions(uploads: &Path) -> io::Result<()> {
+    let sessions = match std::fs::read_dir(uploads) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        sessions => sessions?,
+    };
+    for session in sessions {
+        let dir = session?.path();
+        if super::sealed::is_sealed(&dir) {
+            discard_dir(&dir)?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {

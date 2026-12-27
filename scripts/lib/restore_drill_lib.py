@@ -43,6 +43,7 @@ import backup_side_files
 import mirror_files
 import path_guard
 import snapshot_files
+import sealed_database
 import sqlite_read_only
 
 STALE_SCRATCH_AGE_S = backup_age.STALE_SCRATCH_AGE_S
@@ -90,11 +91,14 @@ def latest_snapshot(backup_root):
 def restore_database(snapshot, scratch_dir):
     restored = scratch_dir / "slimm.db"
     shutil.copy2(snapshot, restored)
+    sealed_database.copy_facts(snapshot, restored)
     return restored
 
 
 def check_integrity(restored_db):
     """`ok`, or what is wrong, including a file too damaged to be queried."""
+    if sealed_database.is_sealed(restored_db):
+        return sealed_database.integrity(restored_db)
     conn = sqlite_read_only.connect(restored_db)
     try:
         return conn.execute("PRAGMA integrity_check").fetchone()[0]

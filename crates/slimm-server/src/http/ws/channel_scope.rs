@@ -113,6 +113,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
         | Event::VoiceSessionClosed { .. }
+        | Event::Park(_)
         | Event::Stamped { .. } => return None,
     })
 }

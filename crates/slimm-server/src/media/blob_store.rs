@@ -19,6 +19,7 @@ use super::blob_ledger::Placement;
 use super::durable;
 use super::names::from_hex;
 use super::sealed_blob::{self, BlobKeys};
+use super::second_files::SecondFiles;
 
 /// Appended to a fixed name for its sealed copy.
 pub const SEALED_SUFFIX: &str = ".sealed";
@@ -33,6 +34,8 @@ pub struct Sealing {
     enabled: Arc<AtomicBool>,
     /// The operator asked for sealing (`SLIMM_BLOB_SEALING`), whether or not it is on yet.
     wanted: Arc<AtomicBool>,
+    /// Where a file that is missing here may still be.
+    second: Option<SecondFiles>,
 }
 
 impl fmt::Debug for Sealing {
@@ -50,7 +53,13 @@ impl Sealing {
             keys: Some(Arc::new(keys)),
             enabled: Arc::default(),
             wanted: Arc::default(),
+            second: None,
         }
+    }
+
+    pub fn with_second_files(mut self, files: Option<SecondFiles>) -> Self {
+        self.second = files;
+        self
     }
 
     /// Turns sealing of new writes on or off for every clone of this handle.
@@ -160,10 +169,16 @@ fn locate(dir: &Path, name: BlobName<'_>, sealing: &Sealing) -> io::Result<Found
     if let Some(file) = open_existing(&dir.join(name.plain()))? {
         return Ok(Found::Plain(file));
     }
-    match try_keyed()? {
-        Some(file) => Ok(Found::Sealed(file)),
-        None => Err(io::ErrorKind::NotFound.into()),
+    if let Some(file) = try_keyed()? {
+        return Ok(Found::Sealed(file));
     }
+    if let (Some(second), Some(keyed)) = (&sealing.second, &keyed)
+        && second.bring(dir, keyed)?
+        && let Some(file) = try_keyed()?
+    {
+        return Ok(Found::Sealed(file));
+    }
+    Err(io::ErrorKind::NotFound.into())
 }
 
 /// Opens the sealed file at `path` under `keys`, whatever its name, for the operator's tools.

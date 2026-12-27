@@ -61,6 +61,7 @@ use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited, LINK_PREVIEW, Query, enforce};
 use super::own_pictures::{self, OwnPicture};
 use crate::config::Config;
+use crate::lazy_client::LazyClient;
 use crate::media;
 use crate::ratelimit::Class;
 
@@ -87,7 +88,7 @@ pub struct LinkPreviews {
 }
 
 struct Enabled {
-    client: reqwest::Client,
+    client: LazyClient,
     cache: Cache,
     /// Only ever true under [`LinkPreviews::for_test`]; lets a test reach the
     /// loopback a fake upstream binds to. False in every production instance.
@@ -101,7 +102,7 @@ impl LinkPreviews {
     /// `image_key` signs image tokens; see `image_token` for why it is persisted.
     pub fn new(config: &Config, image_key: [u8; 32]) -> Self {
         let inner = Arc::new(Enabled {
-            client: build_client(false),
+            client: LazyClient::new(|| build_client(false)),
             cache: Cache::new(image_key),
             allow_private: false,
         });
@@ -135,7 +136,7 @@ impl LinkPreviews {
     pub fn for_test() -> Self {
         Self {
             inner: Some(Arc::new(Enabled {
-                client: build_client(true),
+                client: LazyClient::new(|| build_client(true)),
                 cache: Cache::new([7; 32]),
                 allow_private: true,
             })),

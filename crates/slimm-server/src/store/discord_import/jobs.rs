@@ -12,7 +12,7 @@ use super::states::{ImportState, Origin, Phase};
 use crate::ids::UserId;
 use crate::store::{Store, Turn, now_ms};
 
-const TOKEN: &str = "discord-import-token";
+pub(in crate::store) const TOKEN: &str = "discord-import-token";
 
 #[derive(Debug, Clone)]
 pub(crate) struct Import {

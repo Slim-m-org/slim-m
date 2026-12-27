@@ -64,6 +64,14 @@ allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 name = "slimm-fake-discord"
 allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 
+[[licenses.exceptions]]
+name = "log-copy"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
+[[licenses.exceptions]]
+name = "log-core"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
 # The same for an export of Slack.
 [[licenses.exceptions]]
 name = "slimm-slack-reader"
@@ -81,6 +89,11 @@ allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 [[licenses.exceptions]]
 name = "slimm-listener"
 allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
+# SQLite3 Multiple Ciphers (decision 0157): MIT, with parts in the public domain under CC0-1.0.
+[[licenses.exceptions]]
+name = "sqlite3mc-src"
+allow = ["CC0-1.0"]
 
 # MPL-2.0 is per-file copyleft and reaches neither client; see docs/ci.md.
 [[licenses.exceptions]]

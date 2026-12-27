@@ -148,7 +148,7 @@ pub(super) fn surface_posting_as(
     let logs = approved.iter().any(|c| c == "log.read");
     let mut surface = CapabilitySurface::enabled(approved, module.id.clone(), kv);
     if stores_data {
-        surface = surface.with_data(state.dock.module_data(state.store.modules_dir()));
+        surface = surface.with_data(state.dock.module_data(&state.store));
     }
     if logs {
         surface = surface.with_logs(Arc::new(super::module_logs::SqliteLogs {

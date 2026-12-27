@@ -20,11 +20,32 @@ fn parse_mem_total(meminfo: &str) -> Option<u64> {
     kb.checked_mul(1024)
 }
 
+/// What an unprivileged process may still put on a volume.
+#[derive(Clone, Copy, Debug)]
+pub struct Free {
+    pub bytes: u64,
+    /// `None` where the filesystem has no fixed number of files.
+    pub files: Option<u64>,
+}
+
+struct Volume {
+    free: Free,
+    bytes: u64,
+}
+
+pub fn free(path: &Path) -> Option<Free> {
+    volume(path).map(|volume| volume.free)
+}
+
 /// Free and total bytes of the volume holding `path`; free is what an
 /// unprivileged process may use, not what the filesystem reports unreserved.
+pub fn disk_bytes(path: &Path) -> Option<(u64, u64)> {
+    volume(path).map(|volume| (volume.free.bytes, volume.bytes))
+}
+
 /// The widening casts are needed where `statvfs` fields are narrower than glibc's.
 #[cfg(unix)]
-pub fn disk_bytes(path: &Path) -> Option<(u64, u64)> {
+fn volume(path: &Path) -> Option<Volume> {
     use std::os::unix::ffi::OsStrExt;
     let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
@@ -41,14 +62,23 @@ pub fn disk_bytes(path: &Path) -> Option<(u64, u64)> {
         u64::from(stat.f_bavail),
         u64::from(stat.f_blocks),
     );
-    Some((
-        available.saturating_mul(block),
-        blocks.saturating_mul(block),
-    ))
+    // Some network and user-space file systems do not say how large they are.
+    if blocks == 0 {
+        return None;
+    }
+    #[allow(clippy::useless_conversion)]
+    let (files, free_files) = (u64::from(stat.f_files), u64::from(stat.f_favail));
+    Some(Volume {
+        free: Free {
+            bytes: available.saturating_mul(block),
+            files: (files > 0).then_some(free_files),
+        },
+        bytes: blocks.saturating_mul(block),
+    })
 }
 
 #[cfg(not(unix))]
-pub fn disk_bytes(_path: &Path) -> Option<(u64, u64)> {
+fn volume(_path: &Path) -> Option<Volume> {
     None
 }
 

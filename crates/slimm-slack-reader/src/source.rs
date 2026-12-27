@@ -2,7 +2,6 @@
 //! An export that was read, as something a Space is filled from. It never changes, needs no
 //! rights, and ends only when whoever holds it lets it go.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use futures_util::FutureExt;
@@ -15,7 +14,7 @@ use slimm_discord_reader::{Cursor, End, Event, FileStream, Files, ReadError, Sou
 use sqlx::SqlitePool;
 use tokio::sync::broadcast;
 
-use crate::index::{self, column, from_column};
+use crate::index::{self, IndexPlace, column, from_column};
 use crate::summary::Summary;
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, ReadError>>;
@@ -64,7 +63,7 @@ fn parsed(bodies: Vec<String>) -> Vec<Value> {
 
 impl SlackSource {
     /// `None` for an index that was not finished.
-    pub async fn open(index: &Path, origins: &Origins) -> Result<Option<Self>, ReadError> {
+    pub async fn open(index: &IndexPlace, origins: &Origins) -> Result<Option<Self>, ReadError> {
         let Some(pool) = index::open(index).await.map_err(here)? else {
             return Ok(None);
         };

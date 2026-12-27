@@ -13,6 +13,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, SqlitePool};
 
 use super::{Store, log_folding, loose_writes::Loosened};
+use crate::db::second_place;
 
 /// A snapshot of [`Store::pool_stats`]: how many of the pool's connections
 /// are open at all, and how many of those are currently checked out.
@@ -183,7 +184,12 @@ impl Store {
     pub(crate) async fn begin_write(
         &self,
     ) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
-        self.writer.begin_with("BEGIN IMMEDIATE").await
+        // Whoever has the turn may wait for the second place, and then nobody in line gets one.
+        tokio::select! {
+            biased;
+            turn = self.writer.begin_with("BEGIN IMMEDIATE") => turn,
+            () = second_place::refused() => Err(sqlx::Error::PoolTimedOut),
+        }
     }
 
     /// Opens a transaction that only reads, for a consistent snapshot across

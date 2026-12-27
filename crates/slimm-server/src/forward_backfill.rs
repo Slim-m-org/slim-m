@@ -7,7 +7,7 @@ use crate::store::Store;
 /// Runs [`Store::backfill_orphaned_forwards`] once in the background, then
 /// reclaims the attachment files it freed. Failures are logged, never fatal.
 pub(crate) fn spawn_forward_backfill(store: Store, media: Media) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("start_up", async move {
         let cascade = match store.backfill_orphaned_forwards().await {
             Ok(cascade) => cascade,
             Err(err) => {

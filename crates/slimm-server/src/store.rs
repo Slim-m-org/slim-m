@@ -14,7 +14,6 @@ use std::sync::Arc;
 use sqlx::SqlitePool;
 
 use crate::alarm::Alarms;
-use crate::ids::UserId;
 
 mod account_deletion;
 mod admin_alerts;
@@ -80,9 +79,13 @@ mod member_gate;
 mod members_bulk;
 mod messages;
 mod profile_files;
+mod reseal;
 mod sealed_blobs;
+pub(crate) use sealed_blobs::PlacedBlob;
 mod sealed_pictures;
 mod sealed_secrets;
+mod second_files;
+pub use second_files::SecondFile;
 pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
@@ -96,6 +99,7 @@ mod moderation_audit;
 mod moderation_history;
 mod module_data_dir;
 mod modules;
+mod moved_counts;
 mod scene_refresh;
 use modules::{module_health, module_kv, module_permissions, module_stats};
 mod attachment_text;
@@ -106,6 +110,7 @@ mod export_member;
 mod export_rows;
 mod export_scope;
 mod export_space;
+mod next_due;
 mod nicknames;
 mod notification_schedule;
 mod notifications;
@@ -139,9 +144,11 @@ mod call_transcript_marks;
 mod call_transcripts;
 mod favorites;
 mod hold_music;
+mod key_before;
 mod last_online;
 mod login_throttle;
 mod media_compression;
+mod parked_sessions;
 mod private_files;
 mod private_thread_room;
 mod private_threads;
@@ -336,6 +343,7 @@ pub use modules::{
     ScheduleMove, SettingChoice, SettingKind, SharedEntry, SharedRange, TimerSpec, TurnedOff,
     WebAppMeta, WebAppSlot, WebAppValue, WebAppWrite, WebPage, hook_stats_key,
 };
+pub use next_due::AgeingOut;
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
 pub use permissions::permissions_preview::RolePreview;
@@ -472,6 +480,9 @@ pub struct Store {
     key_origin: Option<Arc<KeyOrigin>>,
     /// Where module data files live; see [`Store::modules_dir`].
     modules_dir: Option<Arc<std::path::PathBuf>>,
+    encrypted_modules: bool,
+    /// Modules whose data file could not be used at the start, for the alert about them.
+    modules_off: Arc<Vec<String>>,
     /// Where profile pictures live; only the start gate reads it, to try the key on a sealed one.
     avatars_dir: Option<Arc<std::path::PathBuf>>,
     /// Bumped by every change to what modules are installed or hooked; see [`Store::module_epoch`].
@@ -503,6 +514,8 @@ impl Store {
             data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
             key_origin: None,
             modules_dir: None,
+            encrypted_modules: false,
+            modules_off: Arc::default(),
             avatars_dir: None,
             module_epoch: Arc::default(),
             attachment_link_epoch: Arc::default(),
@@ -524,37 +537,5 @@ impl Store {
     /// The subkeys that seal blobs at rest, derived from the data key.
     pub fn blob_keys(&self) -> crate::media::sealed_blob::BlobKeys {
         crate::media::sealed_blob::BlobKeys::derive(&self.data_key)
-    }
-
-    /// Creates a passwordless user. Used by tests and internal fixtures; the
-    /// authenticated registration path is [`Store::create_account`].
-    pub async fn create_user(&self, username: &str, display_name: &str) -> anyhow::Result<User> {
-        let id = UserId::generate();
-        let now = now_ms();
-        sqlx::query!(
-            "INSERT INTO users (id, username, display_name, created_at) VALUES (?, ?, ?, ?)",
-            id,
-            username,
-            display_name,
-            now
-        )
-        .execute(&self.writer)
-        .await?;
-        Ok(User {
-            id,
-            username: username.to_owned(),
-            display_name: display_name.to_owned(),
-            created_at: now,
-            avatar_updated_at: None,
-            banner_updated_at: None,
-            status_text: None,
-            pronouns: None,
-            about: None,
-            profile_color: None,
-            profile_color_rgb: None,
-            is_bot: false,
-            is_webhook: false,
-            imported: None,
-        })
     }
 }

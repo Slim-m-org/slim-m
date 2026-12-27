@@ -174,7 +174,7 @@ async fn seal_one(
 }
 
 /// The size the attachment's row records for its bytes, or for its kept original.
-async fn recorded_size(
+pub(crate) async fn recorded_size(
     store: &Store,
     sha256: &[u8],
     original: bool,
@@ -315,7 +315,9 @@ pub(crate) fn spawn_blob_seal_sweep(store: Store, media: Media, settings: SweepS
         let mut state = SweepState::default();
         let mut last = None;
         loop {
+            let pass = crate::sleep::work::pass().await;
             let outcome = run_blob_seal_pass(&store, &media, &settings, &mut state).await;
+            drop(pass);
             let rest = match &outcome {
                 Ok(PassOutcome::Sealed { blobs, .. }) if *blobs > 0 => Duration::ZERO,
                 _ => REST,

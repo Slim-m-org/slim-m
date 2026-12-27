@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use slimm_server::push::outbox;
-use slimm_server::serve::{Limits, serve_with_limits};
+use slimm_server::serve::{Limits, serve_without_sleep};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -48,7 +48,7 @@ async fn serve(world: &World, limit: Duration) -> Running {
         let stopped = async {
             let _ = stopped.await;
         };
-        let served = serve_with_limits(listener, app, (stopped, push.finish_up()), limits);
+        let served = serve_without_sleep(listener, app, (stopped, push.finish_up()), limits);
         served.await.unwrap();
     });
     Running { addr, stop, ended }

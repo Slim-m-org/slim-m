@@ -290,7 +290,7 @@ impl Store {
         tx.commit().await?;
         if !have_moved {
             let store = self.clone();
-            tokio::spawn(async move { store.move_the_rest().await });
+            crate::sleep::work::spawn("clean_up", async move { store.move_the_rest().await });
         }
         Ok(Ok(self.one_custom_emoji(id).await?))
     }

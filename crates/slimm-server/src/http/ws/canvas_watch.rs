@@ -73,6 +73,12 @@ impl CanvasWatch {
         self.declared = Some(wanted);
     }
 
+    /// The canvases of the last report, or `None` before the first.
+    pub(super) fn declared(&self) -> Option<Vec<String>> {
+        let declared = self.declared.as_ref()?;
+        Some(declared.iter().map(ToString::to_string).collect())
+    }
+
     /// Registers the additions an earlier declaration was refused, once the budget allows.
     pub(super) async fn retry(&mut self, env: &WatchEnv<'_>, cache: &mut PermissionCache) {
         let Some(declared) = self.declared.as_ref().filter(|_| !self.deferred.is_empty()) else {

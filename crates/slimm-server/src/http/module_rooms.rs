@@ -34,7 +34,7 @@ mod turn;
 pub(crate) use self::contract::RoomKind;
 pub use self::lifecycle::end_idle;
 pub(crate) use self::lifecycle::{end_call, end_channel, end_module, spawn_sweep};
-pub(crate) use self::registry::Rooms;
+pub(crate) use self::registry::{KeptRoom, Rooms};
 use self::turn::{Outcome, Place};
 
 /// The host capability a module needs to keep room state.

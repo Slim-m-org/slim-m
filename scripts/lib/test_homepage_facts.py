@@ -61,7 +61,7 @@ class HomepageFacts(unittest.TestCase):
                       f"up to {table[-1][sixty]} for {sizes[-1]}p at 60", TEXT)
 
     def test_file_sizes(self) -> None:
-        factors = one("crates/slimm-server/src/config.rs",
+        factors = one("crates/slimm-server/src/config/defaults.rs",
                       r"fn default_attachment_max_bytes\(\) -> u64 \{\s*([\d *]+?)\s*\}")
         most = math.prod(int(factor) for factor in factors.split("*"))
         self.assertIn(f"Single file {most / 1024 ** 3:g} GB", TEXT)

@@ -9,6 +9,7 @@ on:
       - "docker/supervisor.Dockerfile"
       # The ignored Docker tests build against these, so a bump must run them before a release does.
       - "Cargo.lock"
+      - "vendor/**"
       - "Cargo.toml"
       - "rust-toolchain.toml"
       - "docs/connectors/supervisor-fixtures/**"
@@ -20,6 +21,7 @@ on:
       - "docker/supervisor.Dockerfile"
       # The ignored Docker tests build against these, so a bump must run them before a release does.
       - "Cargo.lock"
+      - "vendor/**"
       - "Cargo.toml"
       - "rust-toolchain.toml"
       - "docs/connectors/supervisor-fixtures/**"

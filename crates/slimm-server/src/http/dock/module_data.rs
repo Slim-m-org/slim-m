@@ -20,7 +20,7 @@ fn approved_schema<'a>(manifest: &'a Manifest, approved: &[String]) -> Option<&'
 }
 
 fn files(state: &AppState) -> Arc<SqliteData> {
-    state.dock.module_data(state.store.modules_dir())
+    state.dock.module_data(&state.store)
 }
 
 /// Refuses an install whose schema would remove or retype existing data.
@@ -102,7 +102,8 @@ pub async fn retry_member_purges(state: &AppState) -> anyhow::Result<usize> {
 
 /// Keeps retrying a deleted member's module data purge until every module reports success.
 pub(crate) fn spawn_purge_sweep(state: AppState) {
-    crate::sweeps::spawn_sweep(RETRY_INTERVAL, move || {
+    let store = state.store.clone();
+    crate::sweeps::spawn_recorded_sweep(store, "module_purges", RETRY_INTERVAL, move || {
         let state = state.clone();
         async move {
             if let Err(err) = retry_member_purges(&state).await {

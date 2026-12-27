@@ -37,6 +37,7 @@ on:
       - "crates/slimm-server/src/lib.rs"
       - "crates/slimm-server/migrations/**"
       - "Cargo.lock"
+      - "vendor/**"
       - "docker/**"
       - "schema/openapi.yaml"
       - "scripts/e2e-stack.sh"

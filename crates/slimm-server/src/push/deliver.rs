@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::ids::{ChannelId, DeviceId, MessageId, UserId};
+use crate::sleep::work;
 use crate::store::{PushTarget, Store, now_ms};
 
 use super::attention::{SkipReason, SkipSummary, narrow_with_reasons};
@@ -327,7 +328,7 @@ impl Flood<'_> {
             .contacts
             .place(target.device_id, self.sent.channel_id, held);
         if place.opened {
-            tokio::spawn(new_contacts::close(Closing {
+            let closing = new_contacts::close(Closing {
                 enabled: self.enabled.clone(),
                 contacts: self.contacts.clone(),
                 outbox: self.outbox.clone(),
@@ -335,7 +336,8 @@ impl Flood<'_> {
                 presence: self.sent.presence.clone(),
                 user_id: target.user_id,
                 device_id: target.device_id,
-            }));
+            });
+            work::spawn("pushes", closing);
         }
         tellings.extend(place.telling);
         place.is_held

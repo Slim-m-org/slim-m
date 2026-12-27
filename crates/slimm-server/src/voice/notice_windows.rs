@@ -7,6 +7,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use uuid::Uuid;
+
 use crate::ids::{ChannelId, UserId};
 
 /// How long a recipient hears nothing more about a channel once told.
@@ -55,6 +57,20 @@ impl NoticeWindows {
             opened.remove(&(channel, user));
         }
     }
+
+    /// The open windows, for the server that starts after a sleep.
+    pub(crate) fn kept(&self, now: i64) -> Vec<(Uuid, Uuid, i64)> {
+        let opened = self.lock();
+        let open = opened.iter().filter(|(_, at)| is_open(**at, now));
+        open.map(|((channel, user), at)| (channel.0, user.0, *at))
+            .collect()
+    }
+
+    pub(crate) fn put_back(&self, windows: Vec<(Uuid, Uuid, i64)>) {
+        let windows = windows.into_iter();
+        let windows = windows.map(|(channel, user, at)| ((ChannelId(channel), UserId(user)), at));
+        self.lock().extend(windows);
+    }
 }
 
 fn is_open(opened_at: i64, now: i64) -> bool {
@@ -64,6 +80,16 @@ fn is_open(opened_at: i64, now: i64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_goes_on_over_a_sleep() {
+        let (channel, user) = (ChannelId::generate(), UserId::generate());
+        let (before, after) = (NoticeWindows::default(), NoticeWindows::default());
+        before.claim(channel, user, 0);
+        after.put_back(before.kept(NOTICE_WINDOW_MS - 1));
+        assert!(after.claim(channel, user, NOTICE_WINDOW_MS - 1).is_none());
+        assert!(before.kept(NOTICE_WINDOW_MS).is_empty());
+    }
 
     #[test]
     fn a_second_claim_inside_the_window_is_refused_then_reopens() {

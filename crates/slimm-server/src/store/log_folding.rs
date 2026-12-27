@@ -4,8 +4,8 @@
 //! SQLite does this by itself every thousand pages, on the connection that wrote the last of them,
 //! and waits for the disk. With one such connection everybody in line would wait along.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
@@ -73,26 +73,34 @@ impl Folding {
                     fold(&mut *conn).await?;
                 }
                 if !folding.is_running.swap(true, Ordering::AcqRel) {
-                    tokio::spawn(async move {
-                        folding.run().await;
-                        if !folding.is_resting.swap(true, Ordering::AcqRel) {
-                            folding.rest().await;
-                        }
-                    });
+                    tokio::spawn(Self::look_after(Arc::downgrade(&folding)));
                 }
                 Ok(true)
             })
         })
     }
 
-    async fn run(&self) {
+    /// Between two looks it holds nothing, so a store that is gone opens the database no more and
+    /// whoever needs the file alone gets it.
+    async fn look_after(folding: Weak<Self>) {
+        Self::run(&folding).await;
+        let is_first = |it: Arc<Self>| !it.is_resting.swap(true, Ordering::AcqRel);
+        if folding.upgrade().is_some_and(is_first) {
+            Self::rest(&folding).await;
+        }
+    }
+
+    async fn run(folding: &Weak<Self>) {
         // Cleared before the look at the log, so a write that ends after it starts the next run.
         loop {
             tokio::time::sleep(PAUSE).await;
-            self.is_running.store(false, Ordering::Release);
-            self.looks.fetch_add(1, Ordering::AcqRel);
-            match self.fold_if_worth_it().await {
-                Ok(true) if !self.is_running.swap(true, Ordering::AcqRel) => {}
+            let Some(folding) = folding.upgrade() else {
+                return;
+            };
+            folding.is_running.store(false, Ordering::Release);
+            folding.looks.fetch_add(1, Ordering::AcqRel);
+            match folding.fold_if_worth_it().await {
+                Ok(true) if !folding.is_running.swap(true, Ordering::AcqRel) => {}
                 Ok(_) => return,
                 Err(error) => {
                     // The next write tries again.
@@ -105,14 +113,25 @@ impl Folding {
 
     /// Closes the connection once no write has asked for a look for a while. Nothing is timed after
     /// that until the next one.
-    async fn rest(&self) {
+    async fn rest(folding: &Weak<Self>) {
+        let mut seen = None;
         loop {
-            let looks = self.looks.load(Ordering::Acquire);
-            tokio::time::sleep(self.rest_after).await;
-            if self.looks.load(Ordering::Acquire) == looks {
-                break;
+            let Some(folding_now) = folding.upgrade() else {
+                return;
+            };
+            let looks = folding_now.looks.load(Ordering::Acquire);
+            if seen == Some(looks) {
+                folding_now.close_idle().await;
+                return;
             }
+            seen = Some(looks);
+            let rest_after = folding_now.rest_after;
+            drop(folding_now);
+            tokio::time::sleep(rest_after).await;
         }
+    }
+
+    async fn close_idle(&self) {
         self.is_resting.store(false, Ordering::Release);
         if let Some(idle) = self.folder.try_acquire()
             && let Err(error) = idle.close().await
@@ -146,20 +165,23 @@ async fn fold<'c>(on: impl sqlx::SqliteExecutor<'c>) -> sqlx::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use sqlx::ConnectOptions;
     use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 
     use super::*;
 
-    struct Rig {
-        dir: std::path::PathBuf,
-        folding: Arc<Folding>,
-        writer: SqlitePool,
+    struct Folder(std::path::PathBuf);
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
-    impl Drop for Rig {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
+    struct Rig {
+        dir: Folder,
+        folding: Arc<Folding>,
+        writer: SqlitePool,
     }
 
     impl Rig {
@@ -184,7 +206,7 @@ mod tests {
             let writer = folding.clone().after_each_write(writer);
             let writer = writer.connect_lazy_with(options.pragma("wal_autocheckpoint", "0"));
             let rig = Self {
-                dir,
+                dir: Folder(dir),
                 folding,
                 writer,
             };
@@ -211,10 +233,16 @@ mod tests {
     #[tokio::test]
     async fn a_long_log_is_folded_while_somebody_else_has_the_turn() {
         let rig = Rig::new().await;
+        // Nobody looks after the log until it was seen that there is something to fold.
+        while rig.folding.is_running.swap(true, Ordering::AcqRel) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        rig.log().await;
         rig.write(MANY_PAGES).await;
         let _turn = rig.writer.begin_with("BEGIN IMMEDIATE").await.unwrap();
         let (pages, folded) = rig.log().await;
         assert!(pages > WORTH_IT_PAGES && folded < pages, "{folded}/{pages}");
+        tokio::spawn(Folding::look_after(Arc::downgrade(&rig.folding)));
         let folded = async {
             while rig.log().await != (pages, pages) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -223,6 +251,36 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(20), folded)
             .await
             .expect("the log is not folded");
+    }
+
+    #[tokio::test]
+    async fn a_store_that_is_gone_leaves_the_database_to_others() {
+        let rig = Rig::new().await;
+        // Longer than a look waits, and far shorter than the rest that follows it.
+        tokio::time::sleep(PAUSE * 4).await;
+        rig.write(MANY_PAGES).await;
+        let Rig {
+            dir,
+            folding,
+            writer,
+        } = rig;
+        let looks_after = Arc::downgrade(&folding);
+        drop((writer, folding));
+        let options = SqliteConnectOptions::new().filename(dir.0.join("slimm.db"));
+        let mut other = options.connect().await.unwrap();
+        // Refused for as long as anybody else has the file open.
+        let gone = async {
+            while sqlx::query_scalar::<_, String>("PRAGMA journal_mode = DELETE")
+                .fetch_one(&mut other)
+                .await
+                .is_err()
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let in_time = tokio::time::timeout(REST_AFTER / 2, gone).await;
+        in_time.expect("something still has the database open");
+        assert_eq!(looks_after.strong_count(), 0);
     }
 
     #[tokio::test]

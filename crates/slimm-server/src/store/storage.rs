@@ -174,6 +174,13 @@ impl Store {
         Ok(latest)
     }
 
+    /// Moves the whole write-ahead log into the database file.
+    pub(crate) async fn empty_wal(&self) -> anyhow::Result<()> {
+        let moved = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)");
+        moved.execute(&self.writer).await?;
+        Ok(())
+    }
+
     /// Folds the write-ahead log into the database file without ever blocking a writer, and
     /// truncates it only once it holds a sizeable share of its size limit.
     pub async fn checkpoint_wal(&self) -> anyhow::Result<()> {

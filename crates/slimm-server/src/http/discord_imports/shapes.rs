@@ -214,6 +214,7 @@ impl TryFrom<OptionsDto> for Options {
             identity: dto.identity,
             private_threads: dto.private_threads,
             files: dto.files,
+            files_that_fit: false,
             avatars: dto.avatars,
             everyone_rights: dto.everyone_rights,
             check: dto.check,
@@ -289,6 +290,6 @@ impl From<Choice> for ChannelDto {
     }
 }
 
-pub(super) fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
+pub(in crate::http) fn snowflake(raw: &str) -> Result<Snowflake, ApiError> {
     Snowflake::parse(raw).ok_or(ApiError::BadRequest("that is not a Discord id"))
 }

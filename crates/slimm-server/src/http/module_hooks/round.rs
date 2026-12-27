@@ -212,9 +212,11 @@ impl Drop for Round<'_> {
             return;
         }
         self.state.dock.hooks().ledger.add(reports);
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        if tokio::runtime::Handle::try_current().is_ok() {
             let state = self.state.clone();
-            runtime.spawn(async move { state.dock.hooks().settle(&state).await });
+            crate::sleep::work::spawn("modules", async move {
+                state.dock.hooks().settle(&state).await;
+            });
         }
     }
 }

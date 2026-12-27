@@ -27,7 +27,7 @@ pub(in crate::http) fn sessions_revoked_by_id(state: &AppState, sessions: Vec<Se
         state.hub.publish(Event::SessionRevoked(*session_id));
     }
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("clean_up", async move {
         match state.store.session_owners(&sessions).await {
             Ok(owners) => end_signed_out_calls_now(&state, owners).await,
             Err(err) => tracing::warn!(%err, "could not find who held revoked sessions"),
@@ -50,7 +50,9 @@ pub(in crate::http) fn account_sessions_revoked(
 /// Detached: the SFU is slow next to the revocation the caller already committed.
 fn end_signed_out_calls(state: &AppState, users: Vec<UserId>) {
     let state = state.clone();
-    tokio::spawn(async move { end_signed_out_calls_now(&state, users).await });
+    crate::sleep::work::spawn("clean_up", async move {
+        end_signed_out_calls_now(&state, users).await
+    });
 }
 
 async fn end_signed_out_calls_now(state: &AppState, users: Vec<UserId>) {

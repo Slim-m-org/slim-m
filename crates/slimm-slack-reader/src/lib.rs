@@ -23,6 +23,7 @@ use std::fmt;
 
 pub use export::{Reading, read};
 pub use held::Held;
+pub use index::IndexPlace;
 pub use message::own_emoji;
 pub use numbers::{TIMELESS, person as person_number, workspace as workspace_number};
 pub use roster::{NOT_STATED, WORKSPACE};

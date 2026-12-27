@@ -486,6 +486,8 @@ async fn arrive(
         code: answer.proof,
         state: answer.state,
         error: answer.error,
+        who: None,
+        proof: None,
     };
     link_proof::arrive(state, parts, service, query, prove).await
 }

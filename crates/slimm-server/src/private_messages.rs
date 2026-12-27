@@ -16,6 +16,9 @@ use crate::ephemeral::EphemeralMessage;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::now_ms;
 
+mod kept;
+pub(crate) use kept::KeptAnswer;
+
 /// Above this many held messages, expired ones are dropped on the next send.
 const SWEEP_ABOVE: usize = 256;
 /// What one bot may have held, and all together. Past it the oldest stop working early.

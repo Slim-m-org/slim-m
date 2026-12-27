@@ -114,6 +114,13 @@ impl Side {
         self.state = state_of(self.state.store.clone(), &self.base, &self.media);
     }
 
+    /// The same for one that is hosted, whose copies go through the gate.
+    pub async fn restarted_hosted(&mut self) {
+        let imports = self.imports().clone();
+        self.restarted().await;
+        self.state.discord_imports = imports.as_after_a_restart();
+    }
+
     pub fn imports(&self) -> &Imports {
         &self.state.discord_imports
     }

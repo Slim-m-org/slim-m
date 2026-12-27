@@ -28,6 +28,7 @@ pub fn spawn_monitor(state: AppState) {
     tokio::spawn(async move {
         let mut retry = FIRST_RETRY;
         loop {
+            let working = crate::sleep::work::pass().await;
             let wait = if pass(&state, &runner).await {
                 retry = FIRST_RETRY;
                 TICK
@@ -36,6 +37,7 @@ pub fn spawn_monitor(state: AppState) {
                 retry = (retry * 2).min(MAX_RETRY);
                 wait
             };
+            drop(working);
             let _ = tokio::time::timeout(wait, runner.wake.notified()).await;
         }
     });
