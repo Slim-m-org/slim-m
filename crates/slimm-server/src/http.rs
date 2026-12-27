@@ -232,6 +232,7 @@ mod slack_imports;
 mod space;
 mod space_afk;
 mod space_banner;
+mod space_encrypted_calls;
 mod space_icon;
 mod space_link_previews;
 mod space_owner;
@@ -262,8 +263,8 @@ pub(crate) use bot_ui::use_call_control;
 pub(crate) use invites::{invite_code_key, may_see_invite, sees_every_invite};
 pub(crate) use voice::voice_transcription::{continue_always, resume_always};
 use voice::{
-    voice_call_audio, voice_calls, voice_notify_prefs, voice_ring, voice_rooms,
-    voice_transcription, voice_transcripts, voice_tts, voice_webhook,
+    voice_call_audio, voice_calls, voice_encryption, voice_keys, voice_notify_prefs, voice_ring,
+    voice_rooms, voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
 mod watch_seek;
@@ -445,6 +446,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(join_gate::routes())
         .merge(space_banner::routes())
         .merge(space_afk::routes())
+        .merge(space_encrypted_calls::routes())
         .merge(space_video_limits::routes())
         .merge(space_icon::routes())
         .merge(totp::routes())
@@ -473,6 +475,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(voice_tts::routes())
         .merge(voice_transcripts::routes())
         .merge(voice_calls::routes())
+        .merge(voice_encryption::routes())
+        .merge(voice_keys::routes())
         .merge(voice_ring::routes())
         .merge(voice_notify_prefs::routes())
         .merge(voice_rooms::routes())

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM running_calls WHERE channel_id = ? AND call_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7a0c6a5a0449d95788210f804a9d81d9e82b2179e4266e008f891b11e4b17da4"
+}

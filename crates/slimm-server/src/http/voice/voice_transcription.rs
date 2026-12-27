@@ -53,6 +53,7 @@ async fn ask(
             "this server has no call audio listener",
         ));
     }
+    super::voice_encryption::refuse_server_ears(&state, channel)?;
     if state.store.call_transcription().await? != TranscriptionMode::OnRequest {
         return Err(ApiError::Conflict(
             "this Space does not transcribe calls on request",
@@ -116,7 +117,7 @@ async fn ensure_always_for(state: &AppState, channel: ChannelId, joiner: Option<
             return;
         }
     }
-    if !is_community_voice(state, channel).await {
+    if !is_community_voice(state, channel).await || state.voice.is_encrypted_call(channel) {
         return;
     }
     let mut present = people_in_call(state, channel).await;

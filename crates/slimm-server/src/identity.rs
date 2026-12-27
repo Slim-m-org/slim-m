@@ -253,6 +253,21 @@ pub async fn sign_proof(
     Ok((identity, key.sign(&message).to_bytes()))
 }
 
+/// Signs a call card ([`crate::voice::VOUCH_CONTEXT`]): the server's word that the member the
+/// card names brought it. The caller has checked that this is so.
+pub async fn vouch_for_card(
+    pool: &SqlitePool,
+    data_key: &DataKey,
+    card: &crate::voice::CardBytes,
+) -> anyhow::Result<[u8; 64]> {
+    use ed25519_dalek::Signer as _;
+
+    load_or_create(pool).await?;
+    let seed = seed::read_seed(pool, data_key).await?;
+    let message = [crate::voice::VOUCH_CONTEXT, card.as_slice()].concat();
+    Ok(SigningKey::from_bytes(&seed).sign(&message).to_bytes())
+}
+
 pub(crate) async fn read(pool: &SqlitePool) -> anyhow::Result<Option<ServerIdentity>> {
     let row =
         sqlx::query!(r#"SELECT public_key AS "public_key!" FROM server_identity WHERE id = 1"#)

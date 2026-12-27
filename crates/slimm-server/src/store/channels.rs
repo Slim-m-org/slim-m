@@ -52,6 +52,7 @@ impl Store {
                       created_at AS "created_at!",
                       slow_mode_seconds AS "slow_mode_seconds!: i64",
                       join_muted AS "join_muted!: bool",
+                      call_encrypted AS "call_encrypted!: bool",
                       canvas_enabled AS "canvas_enabled!: bool",
                       voice_enabled AS "voice_enabled!: bool",
                       default_notification AS "default_notification!",

@@ -282,6 +282,11 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
 
+    /// End-to-end encrypted calls (decision 0171): `off`, `direct` for direct and group calls, or
+    /// `all`. Off until the apps can encrypt; nothing of it shows before.
+    #[serde(default, deserialize_with = "encrypted_calls")]
+    pub encrypted_calls: EncryptedCalls,
+
     /// Whether a Slack workspace can be copied in from its export file. `SLIMM_SLACK_IMPORT=off`
     /// refuses new ones; nothing else depends on it.
     #[serde(default = "on", deserialize_with = "switch")]
@@ -488,6 +493,7 @@ impl Default for Config {
             read_only: false,
             space_name: None,
             pre_update_copy: PreUpdateCopy::default(),
+            encrypted_calls: EncryptedCalls::default(),
             pre_update_keep_days: default_pre_update_keep_days(),
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
             log_dir: None,
@@ -535,10 +541,12 @@ mod deserialize;
 mod livekit;
 mod redacted;
 
-use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
+use deserialize::{
+    blank_as_none, empty_as_none, encrypted_calls, off_unless, on, pre_update_copy, switch,
+};
 use deserialize::{slack_max_bytes, slack_max_bytes_or_blank};
 
-pub use deserialize::PreUpdateCopy;
+pub use deserialize::{EncryptedCalls, PreUpdateCopy};
 pub use livekit::MIN_LIVEKIT_SECRET_CHARS;
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};

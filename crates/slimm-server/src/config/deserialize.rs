@@ -74,6 +74,40 @@ pub(super) fn switch<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Resul
     }
 }
 
+/// How far end-to-end encrypted calls are switched on (`SLIMM_ENCRYPTED_CALLS`, decision 0171).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EncryptedCalls {
+    /// No call is encrypted, and the server answers as if it had never heard of it.
+    #[default]
+    Off,
+    /// Direct and group calls are.
+    Direct,
+    /// Voice channels can be as well, and new ones begin so.
+    All,
+}
+
+impl EncryptedCalls {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Direct => "direct",
+            Self::All => "all",
+        }
+    }
+}
+
+pub(super) fn encrypted_calls<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<EncryptedCalls, D::Error> {
+    let said = blank_as_none(deserializer)?.map(|said| said.to_ascii_lowercase());
+    match said.as_deref() {
+        None | Some("off") => Ok(EncryptedCalls::Off),
+        Some("direct") => Ok(EncryptedCalls::Direct),
+        Some("all") => Ok(EncryptedCalls::All),
+        Some(_) => Err(serde::de::Error::custom("expected off, direct or all")),
+    }
+}
+
 /// Whether an update copies the database first (`SLIMM_PRE_UPDATE_COPY`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PreUpdateCopy {

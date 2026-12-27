@@ -116,6 +116,8 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
+        | Event::CallCard(_)
+        | Event::CallKeys(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Stamped { .. } => None,
     }

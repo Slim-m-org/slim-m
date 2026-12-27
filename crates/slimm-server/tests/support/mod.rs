@@ -55,6 +55,14 @@ pub mod migration_db;
 #[allow(dead_code)]
 pub mod fake_sfu;
 
+/// Cards and sealed keys of an encrypted call, as an app would bring them.
+#[allow(dead_code)]
+pub mod call_cards;
+
+/// A deployment with encrypted calls switched on, and apps that take part in them.
+#[allow(dead_code)]
+pub mod encrypted_world;
+
 /// The log lines the test's own thread writes.
 #[allow(dead_code)]
 pub mod log_capture;

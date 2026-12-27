@@ -24,15 +24,20 @@ use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
 use crate::store::{Channel, DM_CHANNEL_KIND};
-use crate::voice::{CallRingOutcome, RoomToken, VoiceDevice, VoiceError};
+use crate::voice::{
+    CALL_CARD_VERSION, CallRingOutcome, RoomToken, RunningCall, VoiceDevice, VoiceError,
+};
 
 pub(super) mod voice_access;
 pub(super) mod voice_afk;
 pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
+pub(super) mod voice_encryption;
 pub(super) mod voice_grants;
+mod voice_heartbeat;
 mod voice_held;
 pub(super) mod voice_join_gates;
+pub(super) mod voice_keys;
 pub(super) mod voice_move;
 pub(super) mod voice_notice;
 pub(super) mod voice_notify_prefs;
@@ -64,6 +69,11 @@ struct TokenParams {
     /// Set by a client rejoining by itself after a drop, which gives way to a call made since.
     #[serde(default)]
     automatic: bool,
+    /// The highest version of the call key formats the app can do; absent for one that has none.
+    encryption: Option<u8>,
+    /// Set once the caller agreed to a direct or group call that is not encrypted.
+    #[serde(default)]
+    not_encrypted: bool,
 }
 
 impl TabParams {
@@ -88,7 +98,7 @@ pub fn routes() -> Router<AppState> {
         .route("/channels/{channel_id}/voice/roster", get(roster))
         .route(
             "/channels/{channel_id}/voice/heartbeat",
-            post(heartbeat).delete(forget_heartbeat),
+            post(voice_heartbeat::beat).delete(forget_heartbeat),
         )
         .route(
             "/channels/{channel_id}/voice/deafened",
@@ -120,16 +130,20 @@ struct TokenResponse {
     token: String,
     expires_at: i64,
     can_publish: bool,
+    /// What the call is; absent where encrypted calls are switched off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    call: Option<voice_encryption::CallModeDto>,
 }
 
-impl From<RoomToken> for TokenResponse {
-    fn from(t: RoomToken) -> Self {
+impl TokenResponse {
+    fn new(t: RoomToken, call: Option<RunningCall>) -> Self {
         Self {
             url: t.url,
             room: t.room,
             token: t.token,
             expires_at: t.expires_at,
             can_publish: t.can_publish,
+            call: call.map(Into::into),
         }
     }
 }
@@ -201,18 +215,29 @@ async fn token(
     )
     .await?;
     // The token carries what the caller holds now, not what they held before the hook.
-    let permissions = match now {
+    let (permissions, channel) = match now {
         Some((held, channel)) => {
             self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
-            held
+            (held, channel)
         }
-        None => permissions,
+        None => (permissions, channel),
     };
     let grants = voice_grants::allowed(&state, ctx.user_id, channel_id, permissions).await;
 
     if params.automatic {
         voice_one_call::check_comeback(&state, ctx.user_id, channel_id, &device).await?;
     }
+
+    let joining = voice_encryption::Joining {
+        user_id: ctx.user_id,
+        can_encrypt: params.encryption.is_some_and(|v| v >= CALL_CARD_VERSION),
+        agrees_to_normal: params.not_encrypted,
+    };
+    // A server without voice begins no call, and says so below.
+    let call = match state.voice.is_enabled() {
+        true => voice_encryption::settle(&state, &channel, joining).await?,
+        false => None,
+    };
 
     // The token's name comes from the account, never from what the caller sends.
     let profile = state.store.user_profile(ctx.user_id).await?;
@@ -231,7 +256,7 @@ async fn token(
                 .voice
                 .asked_calls()
                 .note(ctx.user_id, channel_id, grants);
-            Ok(Json(token.into()))
+            Ok(Json(TokenResponse::new(token, call)))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.
         Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
@@ -239,81 +264,6 @@ async fn token(
         )),
         Err(VoiceError::Internal(err)) => Err(err.into()),
     }
-}
-
-/// Refreshes proof that the caller is still on this channel's call, gated on
-/// `CONNECT`. A first heartbeat is a join: it publishes the activity change
-/// and answers a ring naming the caller, claiming the ring before recording
-/// the heartbeat so the timeout sweep cannot also take it.
-async fn heartbeat(
-    Authed(ctx): Authed,
-    parts: Parts,
-    Path(channel_id): Path<String>,
-    State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    let channel_id = ChannelId(parse_uuid(&channel_id)?);
-
-    if !state.voice.is_enabled() {
-        return Err(ApiError::NotConfigured(
-            "this server has no voice configured",
-        ));
-    }
-
-    let permissions = voice_held::to_stay(&state, ctx.user_id, channel_id).await?;
-    let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    if !permissions.contains(needed) {
-        // Still beating means still in the room, whatever change took the access away.
-        voice_access::evict_refused_heartbeat(&state, ctx.user_id, channel_id).await;
-        return Err(ApiError::Forbidden);
-    }
-    let channel = callable_channel(&state, channel_id).await?;
-
-    // Only a first join answers; see this function's own doc for both halves of why.
-    let answered = if state.voice.has_heartbeat(ctx.user_id, channel_id) {
-        None
-    } else {
-        voice_join_gates::check_first_heartbeat(&state, &channel, ctx.user_id).await?;
-        state.voice.rings().answer(channel_id, ctx.user_id)
-    };
-
-    state.voice.move_permits().beat(ctx.user_id, channel_id);
-    let is_a_real_join = state
-        .voice
-        .record_heartbeat_reporting_new(ctx.user_id, channel_id);
-    if is_a_real_join {
-        // A rejoin starts the silence clock over; the leave left the old one for the sweep to find.
-        state
-            .voice
-            .afk()
-            .touch_at(ctx.user_id, channel_id, std::time::Instant::now());
-        // A report sent before this first beat could not nudge, so the cached read may predate it.
-        state.voice.roster_cache().invalidate(channel_id);
-        state
-            .hub
-            .publish(Event::VoiceActivityChanged { channel_id });
-        let (store, voice) = (state.store.clone(), state.voice.clone());
-        tokio::spawn(async move {
-            crate::reopen_deferred(&store, &voice, channel_id).await;
-        });
-    }
-    self::voice_ring::announce_if_pending(&state, channel_id, ctx.user_id);
-    if let Some((ring_id, caller_id)) = answered {
-        state.hub.publish(Event::CallRingEnded {
-            channel_id,
-            ring_id,
-            outcome: CallRingOutcome::Answered,
-        });
-        self::voice_ring::record_call(
-            &state,
-            channel_id,
-            ring_id,
-            caller_id,
-            CallRingOutcome::Answered,
-        )
-        .await;
-    }
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Drops the caller's heartbeat after a clean leave, so the sweep never calls

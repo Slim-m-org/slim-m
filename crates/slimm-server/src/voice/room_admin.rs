@@ -28,6 +28,7 @@ impl VoiceService {
     ) -> Result<(), VoiceError> {
         // Ended on purpose, so a later sweep must not rediscover and re-call it.
         self.heartbeats.forget(user_id, channel_id);
+        self.take_back_card(channel_id, user_id);
         self.remove_from_room(channel_id, user_id).await
     }
 

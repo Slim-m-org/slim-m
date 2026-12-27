@@ -61,6 +61,7 @@ reqwest.workspace = true
 ws-client = { package = "tokio-tungstenite", version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 url.workspace = true
 ed25519-dalek.workspace = true
+curve25519-dalek.workspace = true
 wasmi.workspace = true
 jiff.workspace = true
 image.workspace = true

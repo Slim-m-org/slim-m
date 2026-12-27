@@ -278,6 +278,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
     let push = push::PushSender::new(&config)?;
     push.recall_relay_key(&store).await;
     let voice = voice::VoiceService::new(&config)?;
+    sweeps::resume_running_calls(&store, &voice).await?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
     store.close_orphaned_call_transcripts().await?;

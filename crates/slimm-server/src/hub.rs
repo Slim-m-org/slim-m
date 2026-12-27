@@ -62,9 +62,10 @@ mod screen_consent;
 mod voice_nudge;
 pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
-    AccountNotificationScope, CanvasEvent, CommentChange, ConnectorRunRequest, Event, MessageEvent,
-    ModuleRoomChange, PresenceChange, RoleChange, RoleLook, RoomJson, SpokenAct, SpokenCandidate,
-    SpokenConfirm, VoiceRemovalReason,
+    AccountNotificationScope, CallCardNews, CallKeyNews, CanvasEvent, CardChange, CommentChange,
+    ConnectorRunRequest, Event, KeyNotice, MessageEvent, ModuleRoomChange, PresenceChange,
+    RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate, SpokenConfirm,
+    VoiceRemovalReason,
 };
 use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};

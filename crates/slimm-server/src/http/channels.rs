@@ -43,13 +43,14 @@ use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::overwrites::BatchOverwriteEntry;
 use super::private_threads::made_private_thread;
+use super::voice::voice_encryption::switch_at_create;
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
     Audience, Beginning, ChannelDefaults, ChannelPatch, CreateChannelError, DeleteChannelError,
-    NewChannel, VOICE_CHANNEL_KIND,
+    NewChannel, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
 use crate::voice::VoiceError;
 
@@ -105,6 +106,10 @@ struct CreateRequest {
     /// Absent or false leaves the default off.
     #[serde(default)]
     join_muted: Option<bool>,
+    /// Voice and canvas only: whether calls here are to be end-to-end encrypted. On create, absent
+    /// means wherever the server has it for channels; on update a change is for the next call.
+    #[serde(default)]
+    call_encrypted: Option<bool>,
     /// True creates a voice lobby that makes a room per person (decision 0065).
     #[serde(default)]
     creates_rooms: Option<bool>,
@@ -151,6 +156,10 @@ struct UpdateChannelRequest {
     /// Absent leaves the join-muted default unchanged; present replaces it.
     #[serde(default)]
     join_muted: Option<bool>,
+    /// Voice and canvas only: whether calls here are to be end-to-end encrypted. On create, absent
+    /// means wherever the server has it for channels; on update a change is for the next call.
+    #[serde(default)]
+    call_encrypted: Option<bool>,
     /// Absent leaves the default notification level unchanged; members' own
     /// choices are never rewritten.
     #[serde(default)]
@@ -232,11 +241,16 @@ async fn create(
         kind,
         &CreateFlags {
             join_muted: req.join_muted,
+            call_encrypted: req.call_encrypted,
             creates_rooms: req.creates_rooms,
             canvas_enabled: req.canvas_enabled,
             voice_enabled: req.voice_enabled,
         },
     )?;
+    let call_encrypted = match kind {
+        TEXT_CHANNEL_KIND => false,
+        _ => switch_at_create(&state, req.call_encrypted).await?,
+    };
     let default_notification = req
         .default_notification
         .as_deref()
@@ -310,6 +324,7 @@ async fn create(
                 category_id,
                 defaults: ChannelDefaults {
                     join_muted: req.join_muted == Some(true),
+                    call_encrypted,
                     creates_rooms: req.creates_rooms == Some(true),
                     canvas_enabled: canvas_enabled_at_create(kind, req.canvas_enabled),
                     voice_enabled: voice_enabled_at_create(kind, req.voice_enabled),
@@ -372,6 +387,7 @@ async fn update(
         && topic.is_none()
         && slow_mode_seconds.is_none()
         && req.join_muted.is_none()
+        && req.call_encrypted.is_none()
         && default_notification.is_none()
         && req.creates_rooms.is_none()
         && user_limit.is_none()
@@ -393,6 +409,7 @@ async fn update(
         topic: topic.as_ref().map(|t| t.as_deref()),
         slow_mode_seconds,
         join_muted: req.join_muted,
+        call_encrypted: req.call_encrypted,
         default_notification,
         creates_rooms: req.creates_rooms,
         user_limit,

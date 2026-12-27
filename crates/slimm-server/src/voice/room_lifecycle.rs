@@ -30,6 +30,7 @@ impl VoiceService {
     /// useful a caller could do with a failure that retrying the whole
     /// request would not do better.
     pub async fn delete_room(&self, channel_id: ChannelId) -> Result<(), VoiceError> {
+        self.encrypted_calls.end(channel_id);
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };

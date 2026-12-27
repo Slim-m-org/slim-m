@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Who is on a channel's call: LiveKit's webhook roster when it can be trusted, the SFU otherwise.
 
+use std::time::Instant;
+
 use crate::ids::{ChannelId, UserId};
 
-use super::VoiceService;
+use super::{Mode, RunningCall, VoiceService};
 
 /// How a caller that has to ask the SFU wants it asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +17,58 @@ pub enum Listing {
 }
 
 impl VoiceService {
+    /// What the call running in `channel_id` is. `None` with nobody in it, and always while
+    /// encrypted calls are switched off.
+    pub fn running_call(&self, channel_id: ChannelId) -> Option<RunningCall> {
+        let is_live = self.has_anyone(channel_id);
+        self.encrypted_calls
+            .running(channel_id, is_live, Instant::now())
+    }
+
+    /// Whether the running call is one the server cannot hear.
+    pub fn is_encrypted_call(&self, channel_id: ChannelId) -> bool {
+        self.running_call(channel_id)
+            .is_some_and(|call| call.is_encrypted())
+    }
+
+    /// The running call, or one that begins now as `mode`; the flag says whether it began.
+    pub fn begin_call(&self, channel_id: ChannelId, mode: Mode) -> (RunningCall, bool) {
+        let is_live = self.has_anyone(channel_id);
+        let begun = self
+            .encrypted_calls
+            .begin(channel_id, mode, is_live, Instant::now());
+        self.call_work.ring();
+        begun
+    }
+
+    /// Ends `user_id`'s part in an encrypted call, once their heartbeat is forgotten.
+    pub fn take_back_card(&self, channel_id: ChannelId, user_id: UserId) {
+        let somebody_else = self.anyone_on_call(channel_id)
+            || self
+                .live_state
+                .present(channel_id)
+                .iter()
+                .any(|present| *present != user_id);
+        self.encrypted_calls
+            .leave(channel_id, user_id, !somebody_else);
+    }
+
+    /// One pass over the running calls; hands back the ones that are over.
+    pub fn tidy_running_calls(&self, now: Instant) -> Vec<RunningCall> {
+        self.encrypted_calls.tidy(
+            now,
+            |user, channel| {
+                self.has_heartbeat(user, channel) || self.live_state.is_present(channel, user)
+            },
+            |channel| self.has_anyone(channel),
+        )
+    }
+
+    /// Anyone at all, by heartbeat or by the SFU's word.
+    fn has_anyone(&self, channel_id: ChannelId) -> bool {
+        self.anyone_on_call(channel_id) || !self.live_state.present(channel_id).is_empty()
+    }
+
     /// The webhook roster when it can be trusted: someone is known and the channel was read off
     /// the SFU since a restart. `None` means only the SFU can say.
     pub fn trusted_roster(&self, channel_id: ChannelId) -> Option<Vec<UserId>> {

@@ -41,6 +41,25 @@ pub async fn sweep_voice_calls(store: &Store, voice: &voice::VoiceService, hub: 
     }
     crate::voice_session_sweeps::close_stale_sessions(store, hub, &stale).await;
     crate::voice_session_sweeps::retry_deferred_reopens(store, voice).await;
+    for call in voice.tidy_running_calls(std::time::Instant::now()) {
+        if let Err(err) = store.forget_running_call(&call).await {
+            tracing::warn!(%err, "could not forget a call that is over");
+        }
+    }
+}
+
+/// Takes up what the calls from before this start are, or forgets them where the switch is off.
+pub(crate) async fn resume_running_calls(
+    store: &Store,
+    voice: &voice::VoiceService,
+) -> anyhow::Result<()> {
+    let calls = voice.encrypted_calls();
+    if calls.level() == crate::config::EncryptedCalls::Off {
+        return store.forget_all_running_calls().await;
+    }
+    calls.resume(store.running_calls().await?, std::time::Instant::now());
+    voice.call_work().ring();
+    Ok(())
 }
 
 /// How often call history past its retention is deleted (decision 0066).
