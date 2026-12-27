@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.169.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.168.0...client-v0.169.0) (2026-12-27)
+
+
+### Features
+
+* **client:** theme pictures behind the whole chat on a phone, and one row of themes ([#2737](https://github.com/Slim-m-org/slim-m/issues/2737)) ([299c4a7](https://github.com/Slim-m-org/slim-m/commit/299c4a7693471dbeb1b7f7db4a16331e0ea5de82))
+* import a server while a space is new, and phone notifications for self-hosted spaces ([#2735](https://github.com/Slim-m-org/slim-m/issues/2735)) ([87d90a1](https://github.com/Slim-m-org/slim-m/commit/87d90a1e26ab2d2b323410043611388f54280706))
+
 ## [0.168.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.167.0...client-v0.168.0) (2026-12-27)
 
 
