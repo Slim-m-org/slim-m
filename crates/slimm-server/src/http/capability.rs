@@ -56,11 +56,13 @@ pub enum Capability {
     AuditLogFilters,
     /// Whether a removal can let the member come back (`may_return`); an older server drops the field and bans.
     MemberKick,
+    /// Whether a shared theme's picture may say where it sits: `focus`, `panelDim` and `fade`; an older server refuses them.
+    ThemePicturePlacement,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 16] = [
+    pub const ALL: [Capability; 17] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -77,6 +79,7 @@ impl Capability {
         Capability::HistoryCopy,
         Capability::AuditLogFilters,
         Capability::MemberKick,
+        Capability::ThemePicturePlacement,
     ];
 
     /// The name this goes over the wire under.
@@ -98,6 +101,7 @@ impl Capability {
             Capability::HistoryCopy => "history_copy",
             Capability::AuditLogFilters => "audit_log_filters",
             Capability::MemberKick => "member_kick",
+            Capability::ThemePicturePlacement => "theme_picture_placement",
         }
     }
 
@@ -144,6 +148,7 @@ impl Capability {
                 Method::PUT,
                 "/members/00000000-0000-0000-0000-000000000000/removal",
             ),
+            Capability::ThemePicturePlacement => (Method::POST, "/space/themes"),
         }
     }
 }

@@ -12,7 +12,7 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
-import 'package:slimm_app/src/features/channels/widgets/dm_row.dart';
+import 'package:slimm_app/src/features/channels/widgets/conversation_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -96,6 +96,7 @@ Future<void> _frames(WidgetTester tester) async {
 }
 
 final _screen = find.byKey(const ValueKey('all-messages-screen'));
+final _unreadOnly = find.byKey(const ValueKey('all-messages-unread'));
 final _search = find.byKey(const ValueKey('all-messages-search'));
 
 Future<void> _open(WidgetTester tester) async {
@@ -109,12 +110,14 @@ Future<void> _open(WidgetTester tester) async {
 List<String> _listed(WidgetTester tester) {
   final rows = find.descendant(
     of: _screen,
-    matching: find.byWidgetPredicate((w) => w is DmRow && !w.selected),
+    matching: find.byWidgetPredicate(
+      (w) => w is ConversationRow && w.key != null,
+    ),
   );
   final found = [
     for (final e in rows.evaluate())
       (
-        (e.widget as DmRow).channel.name,
+        (e.widget as ConversationRow).channel.name,
         tester.getTopLeft(find.byWidget(e.widget)).dy,
       ),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
@@ -156,7 +159,12 @@ void main() {
       await _type(tester, 'allot');
       expect(_listed(tester), ['Allotment crew']);
       await _type(tester, 'zzz');
-      expect(find.text('No conversation matches.'), findsOneWidget);
+      expect(find.text('No conversation matches'), findsOneWidget);
+
+      await tester.tap(find.text('Search messages'));
+      await _frames(tester);
+      expect(find.text('zzz'), findsWidgets);
+      expect(find.byKey(const Key('command-palette-input')), findsOneWidget);
     });
   });
 
@@ -164,9 +172,14 @@ void main() {
     final fixture = await _pump(tester, dms: _people);
     await withFixtureTeardown(tester, fixture, () async {
       await _open(tester);
-      await tester.tap(find.text('Unread'));
+      await tester.tap(_unreadOnly);
       await _frames(tester);
-      expect(find.text('Nothing unread.'), findsOneWidget);
+      expect(find.text('Nothing unread'), findsOneWidget);
+
+      await tester.tap(find.text('Show all'));
+      await _frames(tester);
+      expect(_listed(tester), hasLength(_people.length));
+      await tester.tap(_unreadOnly);
 
       final store = await fixture.container.read(storeProvider.future);
       await store.applyMessage(
@@ -190,14 +203,13 @@ void main() {
     final fixture = await _pump(tester, dms: const []);
     await withFixtureTeardown(tester, fixture, () async {
       await _open(tester);
-      expect(find.text('No direct messages yet.'), findsWidgets);
-      expect(
-        find.descendant(
-          of: _screen,
-          matching: find.text('No direct messages yet.'),
-        ),
-        findsOneWidget,
+      expect(find.text('No conversations yet'), findsOneWidget);
+      expect(_search, findsNothing);
+      await tester.tap(
+        find.descendant(of: _screen, matching: find.text('New message')),
       );
+      await _frames(tester);
+      expect(find.text('Pick someone'), findsOneWidget);
     });
   });
 
@@ -249,7 +261,7 @@ void main() {
       await _open(tester);
       final search = tester.getRect(_search);
       expect(
-        tester.getCenter(find.text('Unread')).dy,
+        tester.getCenter(_unreadOnly).dy,
         inInclusiveRange(search.top, search.bottom),
       );
     });

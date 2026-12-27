@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Every direct message, newest first, with search over names.
+/// Every direct message, newest first: who wrote last, what and when, and what
+/// is unread, with search over names.
 ///
 /// A routed modalPage (desktop-vs-mobile rule 5): a place with its own list
 /// that people return to. It reads the local store, so it works offline.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -17,9 +21,12 @@ import '../../../routing/close_screen.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/pointer_hold.dart';
 import '../../members/providers/member_presence.dart';
+import '../../palette/widgets/command_palette.dart';
+import '../../settings/widgets/settings_empty.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import '../providers/dm_list.dart';
-import '../widgets/dm_row.dart';
+import '../widgets/conversation_row.dart';
+import '../widgets/new_group_dm_sheet.dart';
 
 class AllMessagesScreen extends ConsumerStatefulWidget {
   const AllMessagesScreen({super.key});
@@ -30,6 +37,7 @@ class AllMessagesScreen extends ConsumerStatefulWidget {
 
 class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
   final _query = TextEditingController();
+  final _list = GlobalKey<_ConversationsState>();
   bool _unreadOnly = false;
 
   @override
@@ -55,18 +63,30 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
           tooltip: 'Close direct messages',
           fallback: Routes.channels,
         ),
+        actions: [
+          AppIconButton(
+            key: const ValueKey('all-messages-new'),
+            icon: AppIcons.newMessage,
+            semanticLabel: 'New message',
+            tooltip: 'New message',
+            onPressed: () => unawaited(showNewConversationSheet(context)),
+          ),
+          const SizedBox(width: AppSpacing.s12),
+        ],
       ),
       body: AppContentColumn(
         child: SafeArea(
           top: false,
           child: Column(
             children: [
-              _Filters(
-                query: _query,
-                unreadOnly: _unreadOnly,
-                onQueryChanged: () => setState(() {}),
-                onUnreadOnly: (value) => setState(() => _unreadOnly = value),
-              ),
+              if (channels.valueOrNull?.isNotEmpty ?? true)
+                _Filters(
+                  query: _query,
+                  unreadOnly: _unreadOnly,
+                  onQueryChanged: () => setState(() {}),
+                  onUnreadOnly: (value) => setState(() => _unreadOnly = value),
+                  onSubmitted: _openFirst,
+                ),
               if (offline)
                 const Padding(
                   padding: EdgeInsets.only(bottom: AppSpacing.s8),
@@ -80,15 +100,25 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
                   ),
                   errorMessage: 'Could not load your direct messages.',
                   onRetry: () => ref.invalidate(dmChannelsProvider),
-                  emptyMessage: 'No direct messages yet.',
-                  isEmpty: (list) => list.isEmpty,
-                  data: (context, list) => PointerHold(
-                    child: _Conversations(
-                      channels: list,
-                      query: _query.text,
-                      unreadOnly: _unreadOnly,
-                    ),
-                  ),
+                  data: (context, list) => list.isEmpty
+                      ? _Nothing(
+                          icon: AppIcons.chat,
+                          title: 'No conversations yet',
+                          detail: 'Write to one person, or start a group.',
+                          action: 'New message',
+                          onAction: () =>
+                              unawaited(showNewConversationSheet(context)),
+                        )
+                      : PointerHold(
+                          child: _Conversations(
+                            key: _list,
+                            channels: list,
+                            query: _query.text,
+                            unreadOnly: _unreadOnly,
+                            onShowAll: () =>
+                                setState(() => _unreadOnly = false),
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -96,6 +126,13 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
         ),
       ),
     );
+  }
+
+  /// Enter in the search opens the first hit, so a name and Enter is enough.
+  void _openFirst() {
+    final first = _list.currentState?.firstShown;
+    if (_query.text.trim().isEmpty || first == null) return;
+    context.go(Routes.channel(first));
   }
 }
 
@@ -105,67 +142,63 @@ class _Filters extends StatelessWidget {
     required this.unreadOnly,
     required this.onQueryChanged,
     required this.onUnreadOnly,
+    required this.onSubmitted,
   });
 
   final TextEditingController query;
   final bool unreadOnly;
   final VoidCallback onQueryChanged;
   final ValueChanged<bool> onUnreadOnly;
+  final VoidCallback onSubmitted;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final touch = AppTouchTargets.of(context);
-    final search = AppInput(
-      key: const ValueKey('all-messages-search'),
-      controller: query,
-      size: touch ? AppInputSize.lg : AppInputSize.md,
-      // A phone's keyboard would cover half the list before anything was asked.
-      autofocus: !touch,
-      placeholder: 'Search names',
-      semanticLabel: 'Search direct messages by name',
-      icon: Icon(
-        AppIcons.search,
-        size: AppSizes.icon16,
-        color: tokens.textSecondary,
-      ),
-      onChanged: (_) => onQueryChanged(),
-    );
-    final which = AppSegmentedControl.inline(
-      semanticLabel: 'Which conversations',
-      options: const [
-        AppSegmentedOption(label: 'All'),
-        AppSegmentedOption(label: 'Unread'),
-      ],
-      selectedIndex: unreadOnly ? 1 : 0,
-      onSegmentSelected: (i) => onUnreadOnly(i == 1),
-    );
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s12),
-      child: LayoutBuilder(
-        // One line where it fits: a turned phone has little height for the list.
-        builder: (context, constraints) =>
-            constraints.maxWidth >=
-                MediaQuery.textScalerOf(context).scale(_oneLineWidth)
-            ? Row(
-                spacing: AppSpacing.s8,
-                children: [
-                  Expanded(child: search),
-                  which,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.s8,
-                children: [search, which],
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        AppSpacing.s4,
+        AppSpacing.s12,
+        AppSpacing.s8,
+      ),
+      child: Row(
+        spacing: AppSpacing.s4,
+        children: [
+          Expanded(
+            child: AppInput(
+              key: const ValueKey('all-messages-search'),
+              controller: query,
+              quiet: true,
+              size: touch ? AppInputSize.lg : AppInputSize.md,
+              // A phone's keyboard would cover half the list before anything was asked.
+              autofocus: !touch,
+              placeholder: 'Search names',
+              semanticLabel: 'Search direct messages by name',
+              textInputAction: TextInputAction.go,
+              icon: Icon(
+                AppIcons.search,
+                size: AppSizes.icon16,
+                color: tokens.textSecondary,
               ),
+              onChanged: (_) => onQueryChanged(),
+              onSubmitted: (_) => onSubmitted(),
+            ),
+          ),
+          AppIconButton(
+            key: const ValueKey('all-messages-unread'),
+            icon: AppIcons.filter,
+            semanticLabel: 'Unread only',
+            tooltip: unreadOnly ? 'Show all' : 'Unread only',
+            excludeTooltipFromSemantics: true,
+            active: unreadOnly,
+            onPressed: () => onUnreadOnly(!unreadOnly),
+          ),
+        ],
       ),
     );
   }
 }
-
-/// The least width the search field and the filter share a line in.
-const double _oneLineWidth = 480;
 
 class _OfflineNote extends StatelessWidget {
   const _OfflineNote();
@@ -182,14 +215,17 @@ class _OfflineNote extends StatelessWidget {
 
 class _Conversations extends ConsumerStatefulWidget {
   const _Conversations({
+    super.key,
     required this.channels,
     required this.query,
     required this.unreadOnly,
+    required this.onShowAll,
   });
 
   final List<Channel> channels;
   final String query;
   final bool unreadOnly;
+  final VoidCallback onShowAll;
 
   @override
   ConsumerState<_Conversations> createState() => _ConversationsState();
@@ -198,6 +234,8 @@ class _Conversations extends ConsumerStatefulWidget {
 class _ConversationsState extends ConsumerState<_Conversations> {
   ValueListenable<bool>? _hold;
   List<String> _shown = const [];
+
+  String? get firstShown => _shown.firstOrNull;
 
   /// What [_shown] was filtered by; a changed filter is never held.
   (String, bool)? _filter;
@@ -267,45 +305,75 @@ class _ConversationsState extends ConsumerState<_Conversations> {
     _shown = ids;
     _filter = filter;
 
-    if (ids.isEmpty) {
-      return _NoMatch(
-        query.isEmpty ? 'Nothing unread.' : 'No conversation matches.',
-      );
-    }
+    if (ids.isEmpty) return _nothing(context);
     final indexById = {for (final (i, id) in ids.indexed) id: i};
     return ListView.builder(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.s8,
         vertical: AppSpacing.s4,
       ),
-      itemExtent: AppListRow.heightFor(context),
+      itemExtent: ConversationRow.heightFor(context),
       itemCount: ids.length,
       // Keeps a row's state, the keyboard included, when the order changes.
       findChildIndexCallback: (key) =>
           indexById[(key as ValueKey<String>).value],
       itemBuilder: (context, i) =>
-          DmRow(key: ValueKey(ids[i]), channel: byId[ids[i]]!, selected: false),
+          ConversationRow(key: ValueKey(ids[i]), channel: byId[ids[i]]!),
+    );
+  }
+
+  Widget _nothing(BuildContext context) {
+    final typed = widget.query.trim();
+    if (typed.isEmpty) {
+      return _Nothing(
+        icon: AppIcons.check,
+        title: 'Nothing unread',
+        action: 'Show all',
+        onAction: widget.onShowAll,
+      );
+    }
+    return _Nothing(
+      icon: AppIcons.search,
+      title: widget.unreadOnly
+          ? 'Nobody unread matches'
+          : 'No conversation matches',
+      detail: 'Only names are searched here.',
+      action: 'Search messages',
+      onAction: () => unawaited(openCommandPalette(context, text: typed)),
     );
   }
 }
 
-class _NoMatch extends StatelessWidget {
-  const _NoMatch(this.text);
+/// Why the list is empty, and the one way on from there.
+class _Nothing extends StatelessWidget {
+  const _Nothing({
+    required this.icon,
+    required this.title,
+    required this.action,
+    required this.onAction,
+    this.detail,
+  });
 
-  final String text;
+  final IconData icon;
+  final String title;
+  final String? detail;
+  final String action;
+  final VoidCallback onAction;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.s24),
-        child: Text(
-          text,
-          style: AppText.body.copyWith(color: tokens.textSecondary),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: SingleChildScrollView(
+      child: SettingsEmptyState(
+        icon: icon,
+        title: title,
+        detail: detail,
+        action: AppButton(
+          label: action,
+          variant: AppButtonVariant.secondary,
+          onPressed: onAction,
         ),
       ),
-    );
-  }
+    ),
+  );
 }

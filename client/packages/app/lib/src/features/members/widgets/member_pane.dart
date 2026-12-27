@@ -99,7 +99,7 @@ class AppMemberPane extends ConsumerWidget {
       width: width + insets.right,
       padding: EdgeInsets.only(top: insets.top, right: insets.right),
       decoration: BoxDecoration(
-        color: AppBackgroundScope.paneColor(context, tokens.surfaceSunken),
+        color: AppBackgroundScope.panelColor(context, tokens.surfaceSunken),
         border: Border(left: BorderSide(color: tokens.borderSubtle)),
       ),
       child: Column(

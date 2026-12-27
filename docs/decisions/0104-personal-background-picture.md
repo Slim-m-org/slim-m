@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0104 - A personal background picture, and panes that are half translucent over it
 
-Status: accepted
+Status: accepted, changed by [0167](0167-one-light-and-one-dark-theme.md)
 Date: 2026-11-02
 Touches the surface roles in [0004](0004-visual-identity-review.md): the three pane surfaces stop being fully opaque while a picture is set.
 

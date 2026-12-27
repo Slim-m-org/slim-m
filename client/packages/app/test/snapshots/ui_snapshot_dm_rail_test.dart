@@ -127,7 +127,7 @@ void main() {
     testWidgets('the setting at $viewport', (tester) async {
       await renderSurface(
         tester,
-        '/settings?pane=appearance',
+        '/settings?pane=appearance&page=display',
         viewport,
         'dark',
         'dm-rail-setting-$viewport',

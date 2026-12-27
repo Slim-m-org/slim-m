@@ -6,23 +6,23 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import 'theme_miniature_thumb.dart';
+import 'theme_preview.dart';
 
 class ThemeSheetTitle extends StatelessWidget {
   const ThemeSheetTitle({
     super.key,
     required this.name,
     required this.caption,
-    required this.miniature,
+    required this.preview,
   });
 
   final String name;
 
-  /// Where the theme is from: 'Built in', 'Mine', 'Not saved' or the Space's.
+  /// Where the theme is from: 'Made by slim-m', 'Yours', 'Not saved' or the Space's.
   final String caption;
 
-  /// The bars miniature, or its broken placeholder.
-  final Widget miniature;
+  /// The preview, or the placeholder of a theme that cannot be drawn.
+  final Widget preview;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +40,7 @@ class ThemeSheetTitle extends StatelessWidget {
             AppSpacing.s16,
             AppSpacing.s12,
           ),
-          leading: ThemeMiniatureThumb(width: 48, child: miniature),
+          leading: ThemeThumb(width: 48, child: preview),
         ),
         ColoredBox(
           color: tokens.borderSubtle,

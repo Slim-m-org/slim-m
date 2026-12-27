@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "themes": [
+    {
+      "id": "blue-hour",
+      "name": "Blue Hour",
+      "brightness": "dark",
+      "theme": "blue-hour/theme.json",
+      "picture": {
+        "file": "blue-hour/picture.webp",
+        "preview": "blue-hour/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#050F1E",
+          "#C18BA0"
+        ],
+        "focus": [
+          0.4,
+          0.4
+        ]
+      },
+      "credit": {
+        "title": "Taunus mountain range during fog 5",
+        "author": "Greg200906",
+        "year": "2026",
+        "source": "https://commons.wikimedia.org/wiki/File:Taunus_mountain_range_during_fog_5.png",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "Cropped, wind turbines and two lamps removed, toned and scaled down."
+      }
+    },
+    {
+      "id": "heather",
+      "name": "Heather",
+      "brightness": "light",
+      "theme": "heather/theme.json",
+      "picture": {
+        "file": "heather/picture.webp",
+        "preview": "heather/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#757974",
+          "#F9EEBD"
+        ],
+        "focus": [
+          0.5,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "The Riesengebirge Mountains",
+        "author": "Caspar David Friedrich",
+        "year": "c. 1830-35",
+        "source": "https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_The_Riesengebirge_-_WGA8285.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, a discoloured strip corrected, lightened and scaled down."
+      }
+    },
+    {
+      "id": "deep-forest",
+      "name": "Deep Forest",
+      "brightness": "dark",
+      "theme": "deep-forest/theme.json",
+      "picture": {
+        "file": "deep-forest/picture.webp",
+        "preview": "deep-forest/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#0B0F08",
+          "#7C858D"
+        ],
+        "focus": [
+          0.55,
+          0.4
+        ]
+      },
+      "credit": {
+        "title": "Hurricane forest in fog",
+        "author": "National Park Service, Olympic National Park",
+        "year": "2005",
+        "source": "https://commons.wikimedia.org/wiki/File:Hurricane_forest_fog_mist_Light_NPS_Photo_(17300276852).jpg",
+        "licence": "Public domain (US National Park Service)",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped and toned."
+      }
+    },
+    {
+      "id": "low-orbit",
+      "name": "Low Orbit",
+      "brightness": "dark",
+      "theme": "low-orbit/theme.json",
+      "picture": {
+        "file": "low-orbit/picture.webp",
+        "preview": "low-orbit/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#111118",
+          "#639891"
+        ],
+        "focus": [
+          0.85,
+          0.6
+        ]
+      },
+      "credit": {
+        "title": "Earth, airglow and the Milky Way (iss064e055946)",
+        "author": "NASA, Expedition 64 crew",
+        "year": "2021",
+        "source": "https://images.nasa.gov/details/iss064e055946",
+        "licence": "Public domain (NASA)",
+        "licence_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+        "changes": "Cropped, toned and scaled down. NASA does not endorse slim-m."
+      }
+    },
+    {
+      "id": "porcelain",
+      "name": "Porcelain",
+      "brightness": "light",
+      "theme": "porcelain/theme.json",
+      "picture": null,
+      "credit": null
+    },
+    {
+      "id": "sundown",
+      "name": "Sundown",
+      "brightness": "dark",
+      "theme": "sundown/theme.json",
+      "picture": {
+        "file": "sundown/picture.webp",
+        "preview": "sundown/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#080A19",
+          "#B99565"
+        ],
+        "focus": [
+          0.2,
+          0.4
+        ]
+      },
+      "credit": {
+        "title": "Purple sunset at Rialto Beach",
+        "author": "M. Garland, Olympic National Park",
+        "year": "2008",
+        "source": "https://commons.wikimedia.org/wiki/File:Sunset_rialto_beach_scenic_NPS_Photo_(16691235584).jpg",
+        "licence": "Public domain (US National Park Service)",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, dust from the scan removed, near water softened, darkened and scaled down."
+      }
+    },
+    {
+      "id": "cyanotype",
+      "name": "Cyanotype",
+      "brightness": "dark",
+      "theme": "cyanotype/theme.json",
+      "picture": {
+        "file": "cyanotype/picture.webp",
+        "preview": "cyanotype/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#06364F",
+          "#557F8D"
+        ],
+        "focus": [
+          0.75,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "New Zealand (fern)",
+        "author": "Anna Atkins",
+        "year": "1848-59",
+        "source": "https://commons.wikimedia.org/wiki/File:Anna_Atkins_-_New_Zealand_-_Google_Art_Project.jpg",
+        "licence": "Public domain",
+        "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+        "changes": "Cropped, the plain blue ground extended to the left, darkened and scaled down."
+      }
+    },
+    {
+      "id": "ink-pines",
+      "name": "Ink Pines",
+      "brightness": "light",
+      "theme": "ink-pines/theme.json",
+      "picture": {
+        "file": "ink-pines/picture.webp",
+        "preview": "ink-pines/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#85827D",
+          "#F1EEE8"
+        ],
+        "focus": [
+          0.85,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "Old Pine Tree",
+        "author": "Wen Zhengming",
+        "year": "late 1530s",
+        "source": "https://clevelandart.org/art/1964.43",
+        "licence": "CC0 1.0 (Cleveland Museum of Art)",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "Cropped, two collectors' seals removed, colour toned towards grey, scaled down."
+      }
+    },
+    {
+      "id": "city-lights",
+      "name": "City Lights",
+      "brightness": "dark",
+      "theme": "city-lights/theme.json",
+      "picture": {
+        "file": "city-lights/picture.webp",
+        "preview": "city-lights/preview.webp",
+        "width": 2560,
+        "height": 1440,
+        "range": [
+          "#1E0920",
+          "#89716C"
+        ],
+        "focus": [
+          0.45,
+          0.5
+        ]
+      },
+      "credit": {
+        "title": "City-landmark-lights-night",
+        "author": "Anders Jilden, posted by Pixel.la Free Stock Photos",
+        "year": "2009",
+        "source": "https://commons.wikimedia.org/wiki/File:City-landmark-lights-night_(23699876683).jpg",
+        "licence": "CC0 1.0",
+        "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "Cropped, the brightest lamps darkened, toned and scaled down."
+      }
+    },
+    {
+      "id": "fig",
+      "name": "Fig",
+      "brightness": "dark",
+      "theme": "fig/theme.json",
+      "picture": null,
+      "credit": null
+    }
+  ]
+}

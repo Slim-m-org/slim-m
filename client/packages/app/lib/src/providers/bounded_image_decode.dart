@@ -168,6 +168,25 @@ Future<void> checkDeclaredSize(
   if (width * height > maxPixels) throw ImageTooLargeException(width, height);
 }
 
+/// A [BoundedMemoryImage] known by [name], not by its bytes: a file read again
+/// finds the picture already decoded instead of adding one more to the cache.
+@immutable
+class NamedMemoryImage extends BoundedMemoryImage {
+  const NamedMemoryImage(this.name, super.bytes);
+
+  /// Names one file whose bytes never change.
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NamedMemoryImage &&
+      other.name == name &&
+      other.bytes.length == bytes.length;
+
+  @override
+  int get hashCode => Object.hash(name, bytes.length);
+}
+
 /// A [MemoryImage] that refuses a picture declaring more pixels than its
 /// format allows ([declaredPixelCeiling]), so it fails like any undecodable image does.
 @immutable

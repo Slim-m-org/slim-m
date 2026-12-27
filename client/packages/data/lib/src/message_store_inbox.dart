@@ -2,11 +2,14 @@
 library;
 
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show immutable, mapEquals;
+import 'package:slimm_api/api.dart' as api;
 import 'channel_standing.dart';
 import 'database.dart';
 import 'message_dto.dart';
+import 'message_gist.dart';
 import 'message_store.dart';
+import 'message_store_rows.dart' as rows_impl;
 
 /// Reads the inbox needs on top of the transcript queries.
 extension MessageStoreInbox on MessageStore {
@@ -37,6 +40,68 @@ extension MessageStoreInbox on MessageStore {
           },
         )
         .distinct(mapEquals);
+  }
+
+  /// Keeps what a held message carries in step with its new [embeds].
+  Future<void> applyEmbeds(String messageId, List<api.Embed> embeds) =>
+      rows_impl.changeGist(
+        db,
+        messageId,
+        (held) => MessageGist.withEmbeds(held, embeds),
+      );
+
+  /// Keeps what a held message carries in step with the files left on it.
+  Future<void> applyAttachments(
+    String messageId,
+    List<api.Attachment> attachments,
+  ) =>
+      rows_impl.changeGist(
+        db,
+        messageId,
+        (held) => MessageGist.withAttachments(held, attachments),
+      );
+
+  /// What a list of conversations says about each direct message, by channel
+  /// id: one query for all of them, however many there are.
+  ///
+  /// Unread counts the held messages past the marker, so a deleted one is not
+  /// counted, and adds the run below the oldest held one when it was never fetched.
+  Stream<Map<String, DmPreview>> watchDmPreviews() {
+    return db
+        .customSelect(
+          'SELECT c.id AS dm_id, '
+          '(SELECT COUNT(*) FROM messages u WHERE u.channel_id = c.id '
+          'AND u.seq > c.last_read_seq) AS held_unread, '
+          'COALESCE((SELECT MIN(o.seq) FROM messages o WHERE o.channel_id = c.id '
+          'AND o.seq > 0) - 1 - c.last_read_seq, 0) AS missing, '
+          'm.* FROM channels c LEFT JOIN messages m ON m.channel_id = c.id '
+          'AND m.seq > 0 AND m.seq = '
+          '(SELECT MAX(seq) FROM messages WHERE channel_id = c.id) '
+          "WHERE c.kind = 'dm'",
+          readsFrom: {db.channels, db.messages},
+        )
+        .watch()
+        .map(
+          (rows) => {
+            for (final row in rows) row.read<String>('dm_id'): _preview(row),
+          },
+        )
+        .distinct(mapEquals);
+  }
+
+  DmPreview _preview(QueryRow row) {
+    final missing = row.read<int>('missing');
+    final unread = row.read<int>('held_unread') +
+        (missing > _longestDeletedRun ? missing : 0);
+    if (row.readNullable<String>('id') == null) {
+      return DmPreview(unread: unread);
+    }
+    final message = db.messages.map(row.data);
+    return DmPreview(
+      unread: unread,
+      message: message.toDto(),
+      gist: MessageGist.decode(message.gist),
+    );
   }
 
   /// Whether [channelId] holds a message sent before [createdAt].
@@ -113,3 +178,30 @@ extension MessageStoreInbox on MessageStore {
 }
 
 const inboxChunk = 300;
+
+/// A gap below the oldest held message is read as deleted ones up to here, and as never fetched past it.
+const _longestDeletedRun = 100;
+
+/// One conversation's newest message and how many wait to be read.
+@immutable
+class DmPreview {
+  const DmPreview({required this.unread, this.message, this.gist});
+
+  final int unread;
+
+  /// Null while the conversation holds no message.
+  final Message? message;
+
+  /// What [message] carries beside its text.
+  final MessageGist? gist;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DmPreview &&
+      other.unread == unread &&
+      other.message == message &&
+      other.gist == gist;
+
+  @override
+  int get hashCode => Object.hash(unread, message, gist);
+}

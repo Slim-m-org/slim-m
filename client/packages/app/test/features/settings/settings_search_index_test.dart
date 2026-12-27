@@ -10,34 +10,35 @@ import 'package:slimm_app/src/features/settings/providers/settings_index.dart';
 import '../../settings_rendered_rows.dart';
 
 void _checkPanes(String scope, String route, List<SettingsEntry> index) {
-  final panes = {for (final e in index) e.pane};
-  for (final pane in panes) {
-    testWidgets('$scope pane $pane matches the search index', (tester) async {
+  final panes = {for (final e in index) (e.pane, e.page)};
+  for (final (pane, page) in panes) {
+    final shown = page == null ? pane : '$pane, $page';
+    testWidgets('$scope pane $shown matches the search index', (tester) async {
       final rendered = {
         for (final row in await renderedSettingsRows(
           tester,
-          '$route?pane=$pane',
+          '$route?pane=$pane${page == null ? '' : '&page=$page'}',
         ))
           row.label,
       };
       final indexed = {
         for (final e in index)
-          if (e.pane == pane) e.label,
+          if (e.pane == pane && e.page == page) e.label,
       };
       final required = {
         for (final e in index)
-          if (e.pane == pane && !e.conditional) e.label,
+          if (e.pane == pane && e.page == page && !e.conditional) e.label,
       };
       expect(
         rendered.difference(indexed),
         isEmpty,
-        reason: 'rows on $pane missing from settings_index.dart',
+        reason: 'rows on $shown missing from settings_index.dart',
       );
       expect(
         required.difference(rendered),
         isEmpty,
         reason:
-            'index entries on $pane with no such row; mark conditional if gated',
+            'index entries on $shown with no such row; mark conditional if gated',
       );
     });
   }

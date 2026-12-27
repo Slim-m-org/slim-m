@@ -22,7 +22,6 @@ import '../features/auth/providers/server_identity_hold.dart';
 import '../features/composer/providers/upload_session_store.dart';
 import 'background_key_store.dart';
 import 'fresh_install.dart';
-import 'preference_controller.dart';
 export 'effective_me.dart';
 export 'local_store.dart';
 export 'session_provider.dart';
@@ -339,18 +338,11 @@ final preferencesProvider = FutureProvider<SharedPreferences>((ref) async {
   return SpaceScopedPreferences(base, () => slot.account?.origin);
 });
 
-/// The handle the appearance choice is stored under, in [preferencesProvider].
+/// The handle older versions stored the appearance choice under, in [preferencesProvider].
 /// Follows the same `slimm.<area>.<thing>` convention as the voice keys.
 const themeChoiceKey = 'slimm.appearance.theme';
 
-/// Which colours the app uses.
-///
-/// [system] is the default, and is what every install has effectively been on
-/// since there was no control at all, so nothing changes for a user with
-/// nothing stored. It follows the operating system's light/dark setting and
-/// deliberately resolves to the ordinary dark palette, never to true black:
-/// true black is a choice made for a specific OLED panel, and no OS setting
-/// reports one.
+/// The built-in themes, and the choices older versions stored beside them.
 enum AppThemeChoice {
   system,
   light,
@@ -361,30 +353,12 @@ enum AppThemeChoice {
   forest,
   halloween,
 
-  /// The Space's default theme, or [system] while it has none.
+  /// Stored by older versions for "follow the Space".
   spaceDefault,
 
-  /// A theme from a file or the Space store, kept on this device.
+  /// Stored by older versions for a theme from a file or the Space.
   custom,
 }
-
-/// The stored appearance choice.
-///
-/// [restore] is a method main() awaits before `runApp`, rather than a load
-/// started from the constructor, because a constructor load resolves a frame
-/// or more after the first paint: on a true-black phone that is a white flash
-/// before the chosen theme lands.
-class ThemeController extends EnumPreferenceController<AppThemeChoice> {
-  ThemeController(super.ref)
-    : super(
-        storageKey: themeChoiceKey,
-        choices: AppThemeChoice.values,
-        fallback: AppThemeChoice.spaceDefault,
-      );
-}
-
-final themeControllerProvider =
-    StateNotifierProvider<ThemeController, AppThemeChoice>(ThemeController.new);
 
 /// The runtime probe for what this device can actually do with media. A
 /// provider rather than a bare construction, so a test can substitute one

@@ -43,12 +43,14 @@ export 'src/connection/database_key.dart'
         generateDatabaseKey;
 export 'src/database.dart' show SlimmDatabase, Channel, ChannelCategoryRow;
 export 'src/message_dto.dart' show ForwardedMessage, Message;
+export 'src/message_gist.dart' show GistKind, MessageGist;
 export 'src/message_store_owner.dart' show clearStoreOf, settleStoreOwner;
 export 'src/message_store.dart'
     show
         CursorAdvance,
         MessageStore,
         MessageStoreInbox,
+        DmPreview,
         failInterruptedSends,
         hasMessageFrom,
         hasMessageFromIn,

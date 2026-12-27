@@ -1,0 +1,39 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Heather",
+  "author": "slim-m",
+  "base": "light",
+  "brightness": "light",
+  "tokens": {
+    "surfaceSunken": "#EADFE9",
+    "surfaceBase": "#F3EAF0",
+    "surfaceRaised": "#FBF6F9",
+    "borderSubtle": "#E1DADF",
+    "borderStrong": "#867C83",
+    "textPrimary": "#301F31",
+    "textSecondary": "#5D475E",
+    "textDisabled": "#9C8B9B",
+    "accent": "#783177",
+    "accentFill": "#783177",
+    "accentOn": "#FFFFFF",
+    "accentSoft": "#E3D2E0",
+    "accentRing": "#40783177",
+    "focusRing": "#783177",
+    "dangerText": "#971B1A",
+    "dangerBorder": "#BC4A41",
+    "warnText": "#664804",
+    "warnSoft": "#1F664804",
+    "stripe": "#145D475E"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.32,
+      "vignette": false,
+      "blur": 0,
+      "panelDim": 0.35,
+      "fade": 0.5
+    }
+  }
+}

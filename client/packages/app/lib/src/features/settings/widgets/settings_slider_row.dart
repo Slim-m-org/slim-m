@@ -28,6 +28,7 @@ class SettingsSliderRow extends StatelessWidget {
     this.maxLabel = '',
     required this.onChanged,
     this.inline = false,
+    this.keepEnds = false,
     this.divisions,
     this.sliderKey,
     this.description,
@@ -50,6 +51,10 @@ class SettingsSliderRow extends StatelessWidget {
   /// One tight row, label then track then value, for a range that needs no
   /// end labels.
   final bool inline;
+
+  /// Shows both ends even where the value sits on one, for a range whose limit
+  /// is not obvious.
+  final bool keepEnds;
 
   static const _inlineTrack = 180.0;
   static const _inset = AppSpacing.s16;
@@ -202,9 +207,10 @@ class _Parts {
     ],
   );
 
-  /// An end the value sits on keeps its place unseen: the value says it.
+  /// An end the value sits on keeps its place unseen, as the value says it,
+  /// unless the row keeps its ends.
   Widget _end(String label, {required bool at}) => Visibility(
-    visible: !at,
+    visible: row.keepEnds || !at,
     maintainSize: true,
     maintainAnimation: true,
     maintainState: true,

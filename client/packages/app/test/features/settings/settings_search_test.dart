@@ -10,7 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/settings/providers/settings_index.dart';
 import 'package:slimm_app/src/features/settings/providers/settings_index_gates.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/providers/providers.dart' show keyStoreProvider;
 import 'package:slimm_app/src/features/settings/widgets/settings_search.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -51,7 +53,7 @@ void main() {
     test('a keyword finds a setting whose label does not contain it', () {
       expect(_labels('gif').first, 'Autoplay GIFs');
       expect(_labels('push to talk'), contains('Hold a key to talk'));
-      expect(_labels('zoom').first, 'Interface scale');
+      expect(_labels('zoom').first, 'Interface size');
     });
 
     test('noise finds both the personal and the Space setting', () {
@@ -62,7 +64,7 @@ void main() {
     });
 
     test('a label prefix ranks first, and nonsense finds nothing', () {
-      expect(_labels('theme').first, 'Theme');
+      expect(_labels('mode').first, 'Mode');
       expect(_labels('qqzx'), isEmpty);
       expect(_labels('   '), isEmpty);
     });
@@ -73,9 +75,15 @@ void main() {
 
     test('the theme gallery and following the Space are findable', () {
       for (final word in ['gallery', 'store', 'import', 'recent']) {
-        expect(_labels(word), contains('Browse themes'), reason: word);
+        expect(_labels(word), contains('All themes'), reason: word);
       }
       expect(_labels('follow space'), contains('Follow Space default'));
+      for (final word in ['background', 'dim', 'blur', 'vignette']) {
+        expect(_labels(word), contains('Make your own'), reason: word);
+      }
+      expect(_labels('scale'), contains('Interface size'));
+      expect(_labels('motion'), contains('Motion'));
+      expect(_labels('dark mode'), contains('Mode'));
     });
   });
 
@@ -94,14 +102,17 @@ void main() {
 
         expect(offered(), isFalse);
         await container
-            .read(spaceDefaultThemeProvider.notifier)
+            .read(spaceDefaultSlotProvider.notifier)
             .set(
-              ThemeDocument.of(
-                AppTokens.forest,
-                name: 'Pine',
-                author: '',
-                base: 'forest',
-                brightness: Brightness.dark,
+              ThemeSlot(
+                source: const SpaceThemeSource('t1'),
+                document: ThemeDocument.of(
+                  AppTokens.forest,
+                  name: 'Pine',
+                  author: '',
+                  base: 'forest',
+                  brightness: Brightness.dark,
+                ),
               ),
             );
         expect(offered(), isTrue);
@@ -152,7 +163,7 @@ void main() {
     });
   }
 
-  testWidgets('Browse themes lights the Theme card\'s name and buttons', (
+  testWidgets('a result on a further page opens that page and lights the row', (
     tester,
   ) async {
     final fixture = await pumpSettingsAt(
@@ -161,14 +172,15 @@ void main() {
       size: const Size(1400, 880),
     );
 
-    await tester.enterText(_field, 'gallery');
+    await tester.enterText(_field, 'clock');
     await tester.pump();
-    await tester.tap(_result('Browse themes'));
+    await tester.tap(_result('Clock'));
     for (var i = 0; i < 3; i++) {
       await tester.pump(const Duration(milliseconds: 350));
     }
 
-    expect(_tint(tester, 'Browse themes'), AppTokens.dark.accentSoft);
+    expect(find.text('More display options'), findsOneWidget);
+    expect(_tint(tester, 'Clock'), AppTokens.dark.accentSoft);
     await tester.pump(const Duration(seconds: 2));
     await teardownFixture(tester, fixture.container, fixture.db);
   });
@@ -181,15 +193,15 @@ void main() {
       '/settings',
       size: const Size(1400, 880),
     );
-    await tester.enterText(_field, 'theme');
+    await tester.enterText(_field, 'dark mode');
     await tester.pump();
-    expect(_result('Theme'), findsOneWidget);
+    expect(_result('Mode'), findsOneWidget);
 
     await tester.tap(_field);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(_result('Theme'), findsNothing);
+    expect(_result('Mode'), findsNothing);
     expect(find.text('Appearance'), findsWidgets);
     await teardownFixture(tester, fixture.container, fixture.db);
   });

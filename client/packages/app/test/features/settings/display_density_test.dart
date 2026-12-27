@@ -15,7 +15,7 @@ import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/messages/widgets/author_profile_tap_target.dart';
 import 'package:slimm_app/src/features/settings/widgets/display_density_preview.dart';
 import 'package:slimm_app/src/features/settings/widgets/appearance_settings_section.dart';
-import 'package:slimm_app/src/features/settings/widgets/display_settings_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/display_settings_page.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
 import 'package:slimm_app/src/widgets/ui_scale_frame.dart';
@@ -82,17 +82,43 @@ Future<({double gap, double avatar})> _measureRow(
   return (gap: avatar.top - row.top, avatar: avatar.height);
 }
 
-double _previewAvatarTop(WidgetTester tester) => tester
-    .getTopLeft(
-      find.descendant(
-        of: find.byKey(DisplayDensityPreview.secondRowKey),
-        matching: find.byType(AppAvatar),
-      ),
-    )
-    .dy;
+/// How far down its own preview the second message starts.
+double _previewAvatarTop(WidgetTester tester) =>
+    tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byKey(DisplayDensityPreview.secondRowKey),
+            matching: find.byType(AppAvatar),
+          ),
+        )
+        .dy -
+    tester
+        .getTopLeft(
+          find.byWidgetPredicate(
+            (w) => w is DisplayDensityPreview && w.density == AppDensity.normal,
+          ),
+        )
+        .dy;
 
 Finder _trackOf(Key key) =>
     find.descendant(of: find.byKey(key), matching: find.byType(Slider));
+
+/// Taps a slider at one end of its track.
+Future<void> _tapTrack(
+  WidgetTester tester,
+  Key key, {
+  required bool end,
+}) async {
+  await tester.ensureVisible(find.byKey(key));
+  await tester.pumpAndSettle();
+  final track = tester.getRect(_trackOf(key));
+  await tester.tapAt(
+    end
+        ? track.centerRight - const Offset(2, 0)
+        : track.centerLeft + const Offset(2, 0),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -182,41 +208,30 @@ void main() {
     expect(container.read(uiScaleControllerProvider), uiScaleMax);
   });
 
-  testWidgets('the settings controls drive the providers and the preview', (
-    tester,
-  ) async {
+  testWidgets('Space between groups moves the preview', (tester) async {
     final container = _container();
-    await tester.pumpWidget(_app(container, const AppearanceSettingsSection()));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(
-      find.byKey(DisplaySettingsSection.spacingSliderKey),
+    await tester.pumpWidget(
+      _app(
+        container,
+        const SizedBox(height: 600, child: DisplaySettingsPage()),
+      ),
     );
     await tester.pumpAndSettle();
     final before = _previewAvatarTop(tester);
-    await tester.tapAt(
-      tester
-              .getRect(_trackOf(DisplaySettingsSection.spacingSliderKey))
-              .centerRight -
-          const Offset(2, 0),
-    );
-    await tester.pumpAndSettle();
-
+    await _tapTrack(tester, DisplaySettingsPage.spacingSliderKey, end: true);
     expect(container.read(groupSpacingControllerProvider), 16);
-    final after = _previewAvatarTop(tester);
-    expect(after - before, 16);
+    expect(_previewAvatarTop(tester) - before, 16);
+  });
 
-    await tester.ensureVisible(
-      find.byKey(DisplaySettingsSection.scaleSliderKey),
-    );
+  testWidgets('Interface size drives the provider', (tester) async {
+    final container = _container();
+    await tester.pumpWidget(_app(container, const AppearanceSettingsSection()));
     await tester.pumpAndSettle();
-    await tester.tapAt(
-      tester
-              .getRect(_trackOf(DisplaySettingsSection.scaleSliderKey))
-              .centerLeft +
-          const Offset(2, 0),
+    await _tapTrack(
+      tester,
+      AppearanceSettingsSection.scaleSliderKey,
+      end: false,
     );
-    await tester.pumpAndSettle();
     expect(container.read(uiScaleControllerProvider), uiScaleMin);
   });
 

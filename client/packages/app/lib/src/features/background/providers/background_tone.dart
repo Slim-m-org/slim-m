@@ -41,7 +41,7 @@ Future<PreparedBackground?> prepareBackground(
       format: ui.ImageByteFormat.png,
     ))?.buffer.asUint8List();
     if (png == null) return null;
-    final range = await _rangeOf(image);
+    final range = await pictureRangeOf(image);
     return range == null ? null : PreparedBackground(png, range);
   } catch (error, stack) {
     AppLog.swallowed(
@@ -56,7 +56,8 @@ Future<PreparedBackground?> prepareBackground(
   }
 }
 
-Future<PictureRange?> _rangeOf(ui.Image image) async {
+/// The range of an already decoded [image], or null when it is blank.
+Future<PictureRange?> pictureRangeOf(ui.Image image) async {
   final recorder = ui.PictureRecorder();
   final longer = image.width > image.height ? image.width : image.height;
   final scale = _toneSide / longer;
@@ -92,18 +93,4 @@ PictureRange? rangeOfRgba(Uint8List rgba) {
   }
   if (darkest == null || lightest == null) return null;
   return PictureRange(darkest, lightest);
-}
-
-List<String> rangeToStrings(PictureRange r) => [
-  '${r.darkest.toARGB32()}',
-  '${r.lightest.toARGB32()}',
-];
-
-/// Falls back to the worst case when the stored value is unusable.
-PictureRange rangeFromStrings(List<String> stored) {
-  if (stored.length != 2) return PictureRange.worst;
-  final a = int.tryParse(stored[0]);
-  final b = int.tryParse(stored[1]);
-  if (a == null || b == null) return PictureRange.worst;
-  return PictureRange(Color(a), Color(b));
 }

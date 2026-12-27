@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/context_menu_region.dart';
-import 'theme_gallery_frame.dart';
 
 const _menuWidth = 250.0;
 
@@ -77,13 +76,14 @@ class _ThemeMenuScope extends InheritedWidget {
 /// kebab, its right edge on the kebab's so it stays over the theme, and a
 /// second press closes it.
 class ThemeMenuKebab extends StatelessWidget {
-  const ThemeMenuKebab({super.key, required this.label, this.card = true});
+  const ThemeMenuKebab({super.key, required this.label, this.tile = true});
 
   /// What a screen reader hears: 'More for Forest'.
   final String label;
 
-  /// A card's 28 px button; false is a page header's full-size one.
-  final bool card;
+  /// A tile's 28 px button, reached by a finger from a 44 square; false is a
+  /// page header's full-size one.
+  final bool tile;
 
   @override
   Widget build(BuildContext context) {
@@ -99,12 +99,16 @@ class ThemeMenuKebab extends StatelessWidget {
 
     return TapRegion(
       groupId: scope?.group,
-      child: card
-          ? ThemeCardButton(
-              icon: AppIcons.moreVertical,
-              label: label,
-              tooltip: 'More',
-              onPressed: toggle,
+      child: tile
+          ? AppTouchHitArea(
+              child: AppIconButton(
+                icon: AppIcons.moreVertical,
+                semanticLabel: label,
+                tooltip: 'More',
+                touch: false,
+                iconSize: AppSizes.icon16,
+                onPressed: toggle,
+              ),
             )
           : AppIconButton(
               icon: AppIcons.moreVertical,
