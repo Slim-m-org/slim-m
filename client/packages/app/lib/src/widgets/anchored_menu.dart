@@ -87,7 +87,7 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
     final controller = widget.controller;
     return CompositedTransformTarget(
       link: _link,
-      child: OverlayPortal(
+      child: AppOverlayPortal(
         controller: controller.portal,
         // Positioned so the follower sizes to its content, not the whole screen a Column would otherwise fill it against.
         overlayChildBuilder: (_) {

@@ -250,7 +250,7 @@ class _CanvasNoteFieldState extends ConsumerState<CanvasNoteField> {
       if (show && !_suggestionsPortal.isShowing) _suggestionsPortal.show();
       if (!show && _suggestionsPortal.isShowing) _suggestionsPortal.hide();
     });
-    return OverlayPortal(
+    return AppOverlayPortal(
       overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _suggestionsPortal,
       overlayChildBuilder: (_) => CompositedTransformFollower(
