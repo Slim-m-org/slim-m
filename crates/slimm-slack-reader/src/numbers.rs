@@ -7,12 +7,14 @@ use slimm_discord::ids::{EPOCH_MS, Snowflake};
 
 /// Numbers that say nothing about a time stay below this. As times they lie in the first weeks of
 /// 2015, months before Discord opened, so they meet none of Discord's either.
-const TIMELESS: u64 = 1 << 53;
+pub const TIMELESS: u64 = 1 << 53;
 /// Places for one moment. Two channels share a moment often, because Slack counts from zero
 /// within a second in many of its times.
 const PLACES: u64 = 2000;
 /// From one place to the next; the odd ones belong to answers that also stand in the channel.
 pub const STEP: u64 = 2;
+/// The bits that hold the place: numbers that differ in no others are of the same microsecond.
+pub const MOMENT: u64 = 4095;
 const LATEST_MS: i64 = 4_000_000_000_000;
 
 fn hash(kind: &str, id: &str) -> u64 {
@@ -72,7 +74,10 @@ pub fn ms_of(ts: &str) -> Option<i64> {
 pub fn message(channel: &str, ts: &str) -> Option<Snowflake> {
     let micros = micros(ts)?;
     let place = hash("place", channel) % PLACES * STEP;
-    Some(at(micros / 1000, ((micros % 1000) as u64 * 4096) | place))
+    Some(at(
+        micros / 1000,
+        ((micros % 1000) as u64 * (MOMENT + 1)) | place,
+    ))
 }
 
 /// The same answer once more, as it stands in the channel.

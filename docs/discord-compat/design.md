@@ -81,6 +81,17 @@ Points marked "owner" are built under the recommended answer and stay switchable
   What was said on Discord while the copy ran and arrives late is stored with the time of the message before it, not with an earlier one.
   `before=`, `after=` and `around=` take a number, which is a time, and turn it into a place in `seq`; a message out of step would be skipped or read twice.
 
+### Why old messages do not go into a channel that is already there
+
+Decided by the owner on 2026-12-26: the import is offered only while a Space is new.
+
+- A channel made here counts from 1, so older messages would need numbers below zero; nothing that was said here may change its number.
+- The server could hold them: `seq` has no lower limit, and `/sync` and the unread marks only look above zero.
+- Installed apps take them in but never show them, because 0 means "not sent yet" and only numbers above it are shown.
+  A jump to such a message stops at the wrong place, and paging up ends at the first message said here.
+- So the server would have to leave them out of `GET /channels/{id}/messages` until an app says it understands them, and members would see the old messages only after an update.
+- Time would also run backwards once, where the old messages end and those said here begin.
+
 ## People who are not here (owner)
 
 - Recommended and built: each Discord author becomes an account that cannot sign in, marked as imported. It shows their name and picture with a "from Discord" badge and is left out of the member list, mentions and counts.
