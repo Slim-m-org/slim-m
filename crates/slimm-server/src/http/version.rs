@@ -36,6 +36,9 @@ pub(super) struct Version {
     /// The add-on API level modules are checked against (decision 0100).
     addon_api: u32,
     push_enabled: bool,
+    /// Whether this server is asking its push relay for a key right now, so `push_enabled` may turn
+    /// true in a moment and a client should not say yet that push is missing.
+    push_pending: bool,
     /// Whether creating an account here needs an invite code. Onboarding
     /// needs this before an account exists, so it rides on /version.
     invite_required: bool,
@@ -239,6 +242,7 @@ pub(super) async fn version(
         protocol: PROTOCOL_VERSION,
         addon_api: crate::module_runtime::ADDON_API,
         push_enabled: state.push.is_enabled(),
+        push_pending: state.push.relay_standing() == crate::push::RelayStanding::Registering,
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
         claimed,
         claim_token_required: claim.is_some() && !claimed,

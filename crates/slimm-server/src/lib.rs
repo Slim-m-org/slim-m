@@ -274,6 +274,7 @@ async fn serve(config: config::Config, logging: &'static logging::Logging) -> an
         .map_err(anyhow::Error::msg)?;
     let limiter = ratelimit::RateLimiter::with_proxy_trust(config.trust_proxy_hops, proxies);
     let push = push::PushSender::new(&config)?;
+    push.recall_relay_key(&store).await;
     let voice = voice::VoiceService::new(&config)?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());

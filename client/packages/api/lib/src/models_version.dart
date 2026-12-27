@@ -31,6 +31,7 @@ class Version {
     this.spaceName,
     this.spaceDescription,
     this.pushEnabled,
+    this.pushPending = false,
     this.inviteRequired,
     this.claimed,
     this.gifSearchEnabled,
@@ -85,6 +86,10 @@ class Version {
   /// someone off a server that actually has push would be worse than
   /// staying quiet.
   final bool? pushEnabled;
+
+  /// Whether the server is getting its push relay key right now, so
+  /// [pushEnabled] may turn true within seconds.
+  final bool pushPending;
 
   /// Whether creating an account here needs an invite code. Null on servers
   /// older than 0.14.2, which is "unknown": the sign-up screen stays quiet
@@ -280,6 +285,7 @@ class Version {
         version: json['version'] as String,
         protocol: json['protocol'] as int,
         pushEnabled: json['push_enabled'] as bool?,
+        pushPending: json['push_pending'] as bool? ?? false,
         inviteRequired: json['invite_required'] as bool?,
         claimed: json['claimed'] as bool?,
         gifSearchEnabled: json['gif_search_enabled'] as bool?,

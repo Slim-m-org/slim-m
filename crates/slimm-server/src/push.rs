@@ -8,16 +8,12 @@
 //! message content gets a preview sealed to its own key, and every other
 //! device gets the same content-free envelope it always did.
 //!
-//! [`PushSender`] is deliberately a first-class two-state thing rather than an
-//! error path. `SLIMM_PUSH_RELAY_URL` and `SLIMM_PUSH_RELAY_KEY` are both
-//! optional; a LAN-only or NAT-unreachable self-host has nowhere for a relay
-//! to reach it, and that is a fully supported deployment, so an unconfigured
-//! sender is a quiet no-op, not a startup failure. When a relay URL is
-//! configured, its scheme is checked once here at startup
-//! (`crate::sidecar_url::validate`): `http://` leaks every recipient's push
-//! token and the relay bearer key in cleartext, so it is refused unless the
-//! relay is loopback or private-range, where nothing to leak to ever leaves
-//! the LAN.
+//! [`PushSender`] without a relay is a supported deployment and a quiet no-op, never an error: a
+//! LAN-only self-host has nowhere for a relay to reach it. With `SLIMM_PUSH_RELAY_URL` alone the
+//! server gets its own key ([`registration`]), and `SLIMM_PUSH_RELAY_KEY` always wins over that
+//! one. The URL's scheme is checked once at startup (`crate::sidecar_url::validate`): `http://`
+//! leaks every recipient's push token and the relay bearer key in cleartext, so it is refused
+//! unless the relay is loopback or private-range.
 //!
 //! Triggering reads the client-reported lifecycle state, never raw WebSocket
 //! presence: iOS suspends a socket without closing it, so a live connection is
@@ -59,7 +55,9 @@ mod preview_text;
 mod read_clear;
 // pub(crate): crate::mentions reuses resolved_mentions directly rather than reimplementing it.
 pub(crate) mod recipients;
+pub mod registration;
 mod relay;
+mod relay_key;
 mod resend;
 mod sealing;
 mod security;
@@ -83,6 +81,8 @@ pub use admin_alert::AdminAlertPush;
 pub use attention::{SkipReason, narrow_for_attention, skip_reasons};
 pub(crate) use channel_names::ChannelNames;
 pub use recipients::{message_recipients, message_recipients_limited_to};
+use relay_key::RelayKey;
+pub use relay_key::RelayStanding;
 pub use security::NewDeviceSignIn;
 pub use voice_notice::VoiceNotice;
 
@@ -101,12 +101,15 @@ pub struct PushSender {
     read_clear: Arc<read_clear::ReadClearGate>,
     outbox: Arc<outbox::Outbox>,
     new_contacts: Arc<new_contacts::NewContacts>,
+    registration_pause: Duration,
 }
 
 struct Enabled {
     http: reqwest::Client,
+    /// Without a slash at the end, so one relay has one key however it is written.
+    relay_url: String,
     send_url: String,
-    key: String,
+    key: RelayKey,
     /// Messages the relay refused as `forbidden` since start, i.e. a device it will not
     /// deliver to for this server's key.
     forbidden: AtomicU64,
@@ -119,6 +122,27 @@ struct Enabled {
 }
 
 impl Enabled {
+    /// Redirects are refused; see [`PushSender::with_debounce_window_ms`].
+    fn new(url: &str, key: RelayKey) -> Self {
+        let http = reqwest::Client::builder()
+            .timeout(relay::RELAY_TIMEOUT)
+            .connect_timeout(relay::CONNECT_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("building the push relay HTTP client");
+        let relay_url = url.trim_end_matches('/').to_owned();
+        Self {
+            http,
+            send_url: format!("{relay_url}/v1/send"),
+            relay_url,
+            key,
+            forbidden: AtomicU64::new(0),
+            relay_failures: AtomicU32::new(0),
+            legacy_kinds_until: AtomicI64::new(0),
+            ended_rings: Mutex::new(HashMap::new()),
+        }
+    }
+
     fn mark_ring_ended(&self, ring_id: CallRingId) {
         let mut ended = self
             .ended_rings
@@ -142,12 +166,9 @@ impl Enabled {
 const ENDED_RING_MEMORY: Duration = Duration::from_secs(60);
 
 impl PushSender {
-    /// Builds a sender from the process config. Disabled, quietly and
-    /// permanently for this process's life, unless both the relay URL and key
-    /// are set; logs that decision once, here, at startup. Fails if a relay
-    /// URL is set but its scheme is not safe to use (see
-    /// [`crate::sidecar_url::validate`]), so a misconfigured deployment refuses to start
-    /// rather than leaking silently the first time it sends a push.
+    /// Builds a sender from the process config and logs once why push is off, if it is. Fails if a
+    /// relay URL with a key is not safe to use (see [`crate::sidecar_url::validate`]), so a
+    /// misconfigured deployment refuses to start rather than leaking the first time it sends.
     pub fn new(config: &Config) -> anyhow::Result<Self> {
         Self::with_debounce_window_ms(config, DEFAULT_DEBOUNCE_WINDOW_MS)
     }
@@ -165,28 +186,24 @@ impl PushSender {
         let inner = match (&config.push_relay_url, &config.push_relay_key) {
             (Some(url), Some(key)) => {
                 crate::sidecar_url::validate(url, "SLIMM_PUSH_RELAY_URL")?;
-                // Redirects refused, not followed; see the note on this
-                // function.
-                let http = reqwest::Client::builder()
-                    .timeout(relay::RELAY_TIMEOUT)
-                    .connect_timeout(relay::CONNECT_TIMEOUT)
-                    .redirect(reqwest::redirect::Policy::none())
-                    .build()
-                    .expect("building the push relay HTTP client");
-                Some(Arc::new(Enabled {
-                    http,
-                    send_url: format!("{}/v1/send", url.trim_end_matches('/')),
-                    key: key.clone(),
-                    forbidden: AtomicU64::new(0),
-                    relay_failures: AtomicU32::new(0),
-                    legacy_kinds_until: AtomicI64::new(0),
-                    ended_rings: Mutex::new(HashMap::new()),
-                }))
+                Some(Arc::new(Enabled::new(url, RelayKey::given(key))))
             }
-            _ => {
-                tracing::info!(
-                    "SLIMM_PUSH_RELAY_URL / SLIMM_PUSH_RELAY_KEY not set; push notifications are disabled"
+            (Some(url), None) => match crate::sidecar_url::validate(url, "SLIMM_PUSH_RELAY_URL") {
+                Ok(()) => Some(Arc::new(Enabled::new(url, RelayKey::to_be_asked_for()))),
+                // Such a server started before it could get a key, so it has to go on starting.
+                Err(err) => {
+                    tracing::error!(error = %err, "push notifications are off");
+                    None
+                }
+            },
+            (None, Some(_)) => {
+                tracing::warn!(
+                    "SLIMM_PUSH_RELAY_KEY is set without SLIMM_PUSH_RELAY_URL; push notifications are off"
                 );
+                None
+            }
+            (None, None) => {
+                tracing::info!("SLIMM_PUSH_RELAY_URL is not set; push notifications are off");
                 None
             }
         };
@@ -196,6 +213,7 @@ impl PushSender {
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
             outbox: Arc::default(),
             new_contacts: Arc::new(new_contacts::NewContacts::new(new_contacts::DEFAULT_WINDOW)),
+            registration_pause: registration::FIRST_PAUSE,
         })
     }
 
@@ -221,6 +239,7 @@ impl PushSender {
             read_clear: Arc::new(read_clear::ReadClearGate::new(read_clear::DEFAULT_WINDOW)),
             outbox: Arc::default(),
             new_contacts: Arc::new(new_contacts::NewContacts::new(new_contacts::DEFAULT_WINDOW)),
+            registration_pause: registration::FIRST_PAUSE,
         }
     }
 
@@ -239,9 +258,16 @@ impl PushSender {
             .map_or(0, |enabled| enabled.relay_failures.load(Ordering::Relaxed))
     }
 
-    /// Whether this sender will actually reach a relay.
+    /// Whether pushes reach a relay that takes them.
     pub fn is_enabled(&self) -> bool {
-        self.inner.is_some()
+        self.relay_standing() == RelayStanding::Ready
+    }
+
+    /// Nothing while there is no key. One the relay refused still counts: what is sent meanwhile
+    /// waits in the [`outbox`] for its replacement.
+    fn ready(&self) -> Option<Arc<Enabled>> {
+        let enabled = self.inner.as_ref()?;
+        enabled.key.current().map(|_| enabled.clone())
     }
 
     /// `wake` for a message saying `content` that will be pushed, to go into the message's own
@@ -252,9 +278,7 @@ impl PushSender {
         (channel_id, content): (ChannelId, &str),
         (store, presence): (&Store, &PresenceTracker),
     ) -> Option<Wake> {
-        if !self.is_enabled() {
-            return None;
-        }
+        self.ready()?;
         if !recipients::says_here(content) {
             return Some(wake);
         }
@@ -285,7 +309,7 @@ impl PushSender {
     /// A message stored with a [`Wake`] is pushed even when this process ends in between; see
     /// [`outbox`].
     pub fn notify_message(&self, store: Store, sent: SentMessage) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         let id = sent.message_id;
@@ -329,7 +353,7 @@ impl PushSender {
         caller_id: UserId,
         callee_id: UserId,
     ) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         tokio::spawn(call_ring::deliver(
@@ -346,7 +370,7 @@ impl PushSender {
         channel_id: ChannelId,
         origin: DeviceId,
     ) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         let key = (user_id, channel_id, origin);
@@ -374,7 +398,7 @@ impl PushSender {
         ring_id: CallRingId,
         caller_id: UserId,
     ) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         enabled.mark_ring_ended(ring_id);
@@ -390,7 +414,7 @@ impl PushSender {
         store: Store,
         notice: VoiceNotice,
     ) -> HashSet<UserId> {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return HashSet::new();
         };
         voice_notice::deliver(enabled, &self.read_clear, store, notice).await
@@ -398,7 +422,7 @@ impl PushSender {
 
     /// Pushes an operator alert to `recipients`, who the caller has already checked and unmuted.
     pub fn notify_admin_alert(&self, store: Store, recipients: Vec<UserId>, alert: AdminAlertPush) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         tokio::spawn(admin_alert::deliver(enabled, store, recipients, alert));
@@ -406,7 +430,7 @@ impl PushSender {
 
     /// Alerts an account's other devices that a device it has not used before signed in.
     pub fn notify_new_device_sign_in(&self, store: Store, sign_in: NewDeviceSignIn) {
-        let Some(enabled) = self.inner.clone() else {
+        let Some(enabled) = self.ready() else {
             return;
         };
         tokio::spawn(security::deliver(enabled, store, sign_in));

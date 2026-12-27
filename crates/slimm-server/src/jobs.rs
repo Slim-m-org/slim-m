@@ -53,6 +53,7 @@ pub(crate) fn spawn_unless_read_only(
     http::scene_refresh::spawn_sweep(state.clone());
     http::module_rooms::spawn_sweep(state.clone());
     http::web_app_messages::spawn_sweep(state.clone());
+    push::registration::spawn_relay_registration(&state.push, store.clone());
     push::outbox::spawn_waiting_pushes(state.clone());
     voice_transcripts::spawn_voice_transcript_sweep(state.clone());
     Some(http::spawn_module_events(state.clone()))

@@ -272,16 +272,23 @@ pub(super) async fn send_round<'a>(
     messages: &[&'a SealedMessage],
     what: &'static str,
 ) -> Round<'a> {
+    let key = enabled.key.current().unwrap_or_default();
     let relay::Answer {
         results,
         may_ask_at_once,
         timed_out,
         not_sent,
-    } = match relay::send(&enabled.http, &enabled.send_url, &enabled.key, messages).await {
+    } = match relay::send(&enabled.http, &enabled.send_url, &key, messages).await {
         Ok(answer) => answer,
         Err(err) => {
             tracing::warn!(error = %err, what, "push: relay send failed");
-            enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
+            if err.is_key_refused {
+                // It did answer, and a refused key has an alert of its own.
+                enabled.relay_failures.store(0, Ordering::Relaxed);
+                enabled.key.was_refused(&key);
+            } else {
+                enabled.relay_failures.fetch_add(1, Ordering::Relaxed);
+            }
             let mut round = Round::default();
             let next = untried_first(messages, err.not_sent);
             round.leave(next, (err.retryable, err.timed_out));
@@ -290,6 +297,7 @@ pub(super) async fn send_round<'a>(
         }
     };
     enabled.relay_failures.store(0, Ordering::Relaxed);
+    enabled.key.was_accepted(&key);
     let triage = Triage::of(messages, &results);
     for message in &triage.dead {
         clear_dead(store, message).await;
