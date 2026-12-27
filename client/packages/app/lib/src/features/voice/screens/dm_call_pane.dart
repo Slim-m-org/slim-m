@@ -51,6 +51,8 @@ class DmCallPane extends ConsumerWidget {
     // No AppBar sits above this bar; see ConversationPane's doc.
     return SafeArea(
       left: false,
+      // The call's dock keeps it, so its shadow is not cut off there.
+      bottom: false,
       child: Column(
         children: [
           _DmCallBar(

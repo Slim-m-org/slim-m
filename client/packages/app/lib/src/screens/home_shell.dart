@@ -356,6 +356,10 @@ class HomeShell extends ConsumerWidget {
           voiceChannelId == channelId &&
           !chatOverCall &&
           (!isDm || facts.dmCallOpen);
+      final recording = recordingElsewhere(context, ref, channelId) != null;
+      // The call's dock and an open panel keep the inset themselves, so a shadow or a panel runs to the screen's edge.
+      final ownsInset =
+          panelOpen || (callOnScreen && !facts.canvasOpen && !recording);
       return CompactDrawerScaffold(
         channelId: channelId,
         onBack: facts.canvasFullscreen
@@ -380,11 +384,10 @@ class HomeShell extends ConsumerWidget {
               const RailConnectionBar(),
               // Its own semantics node for the same reason the wide layout gives the pane one: the modal barrier inside this pane's navigator drops everything painted before it, which here is the connection bar.
               Expanded(
-                // An open panel runs to the screen's edge, so it still needs to know the inset.
                 child: Builder(
                   builder: (context) => MediaQuery.removePadding(
                     context: context,
-                    removeBottom: !panelOpen,
+                    removeBottom: !ownsInset,
                     child: Semantics(
                       container: true,
                       child: videoStripAbove(
@@ -417,10 +420,10 @@ class HomeShell extends ConsumerWidget {
                         : null,
                   ),
                 ),
-              if (!panelOpen)
+              if (!ownsInset)
                 StripEdge(
                   stands:
-                      recordingElsewhere(context, ref, channelId) != null ||
+                      recording ||
                       (!callOnScreen && ref.watch(callStripShowsProvider)),
                 ),
             ],
