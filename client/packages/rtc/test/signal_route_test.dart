@@ -23,6 +23,7 @@ import 'package:slimm_rtc/src/start_bitrate_room.dart';
 import 'package:slimm_rtc/src/voice_session_core.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 import 'package:web_socket_channel/io.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'support/no_audio_devices.dart';
 
@@ -78,11 +79,11 @@ void main() {
     return IOWebSocketChannel(await WebSocket.connect(sfu.url.toString()));
   }
 
-  Future<lk_ws.LiveKitWebSocket> fallback(
-    Uri uri, {
-    lk_ws.WebSocketEventHandlers? options,
-    Map<String, String>? headers,
-    lk.NetworkOptions? networkOptions,
+  Future<WebSocketChannel?> publicDial(
+    Uri uri,
+    Map<String, String>? headers, {
+    required Future<void> abandoned,
+    required bool persistent,
   }) {
     fallbackDials.add(uri);
     return Future.error(const SocketException('the public route, in a test'));
@@ -91,7 +92,7 @@ void main() {
   test(
       'a socket the app opens carries the signalling both ways, and closes '
       'like LiveKit expects', () async {
-    final route = SignalRoute(openDirect, fallback: fallback);
+    final route = SignalRoute(openDirect, dial: publicDial);
     final data = <dynamic>[];
     final disposed = Completer<void>();
 
@@ -122,7 +123,7 @@ void main() {
   });
 
   test('a socket the far end closes tells LiveKit and stops sending', () async {
-    final route = SignalRoute(openDirect, fallback: fallback);
+    final route = SignalRoute(openDirect, dial: publicDial);
     final disposed = Completer<void>();
     final socket = await route.connect(
       Uri.parse('wss://livekit.example.com/rtc'),
@@ -140,24 +141,77 @@ void main() {
   test('no socket from the app, or a failing one, leaves the dial to LiveKit',
       () async {
     final url = Uri.parse('wss://livekit.example.com/rtc');
-    final declining = SignalRoute((_, __) async => null, fallback: fallback);
-    await expectLater(declining.connect(url), throwsA(isA<SocketException>()));
+    final declining = SignalRoute((_, __) async => null, dial: publicDial);
+    await expectLater(
+        declining.connect(url), throwsA(isA<lk_ws.WebSocketException>()));
     expect(declining.direct, isFalse);
 
     final failing = SignalRoute(
       (_, __) => Future.error(StateError('broken')),
-      fallback: fallback,
+      dial: publicDial,
     );
-    await expectLater(failing.connect(url), throwsA(isA<SocketException>()));
+    await expectLater(
+        failing.connect(url), throwsA(isA<lk_ws.WebSocketException>()));
     expect(failing.direct, isFalse);
     expect(fallbackDials, [url, url]);
+  });
+
+  test(
+      'a dial LiveKit gave up is called off, and one that lands anyway is '
+      'closed unheard', () async {
+    final landing = Completer<WebSocketChannel?>();
+    var calledOff = false;
+    final route = SignalRoute(
+      (_, __) async => null,
+      dial: (_, __, {required abandoned, required persistent}) {
+        unawaited(abandoned.then((_) => calledOff = true));
+        return landing.future;
+      },
+      dialLimit: const Duration(milliseconds: 50),
+    );
+    final heard = <dynamic>[];
+    await expectLater(
+      route.connect(
+        Uri.parse('wss://livekit.example.com/rtc'),
+        options: lk_ws.WebSocketEventHandlers(
+          onData: heard.add,
+          onDispose: () => heard.add('closed'),
+        ),
+      ),
+      throwsA(isA<TimeoutException>()),
+    );
+    await pollUntil(() => calledOff);
+
+    landing.complete(
+      IOWebSocketChannel(await WebSocket.connect(sfu.url.toString())),
+    );
+    await sfu.closed.future;
+    expect(heard, isEmpty);
+  });
+
+  test('only a call that was up keeps dialling a host that turns it away',
+      () async {
+    final persistence = <bool>[];
+    final route = SignalRoute(
+      (_, __) async => null,
+      dial: (url, headers, {required abandoned, required persistent}) async {
+        persistence.add(persistent);
+        return openDirect(url, headers);
+      },
+    );
+    final url = Uri.parse('wss://livekit.example.com/rtc');
+    await (await route.connect(url)).dispose();
+    await (await route.connect(url)).dispose();
+    route.client();
+    await (await route.connect(url)).dispose();
+    expect(persistence, [false, true, false]);
   });
 
   test('the route says the socket went public once a reconnect does', () async {
     var direct = true;
     final route = SignalRoute(
       (url, headers) async => direct ? openDirect(url, headers) : null,
-      fallback: fallback,
+      dial: publicDial,
     );
     final url = Uri.parse('wss://livekit.example.com/rtc');
     final first = await route.connect(url);
@@ -174,7 +228,7 @@ void main() {
       'with the token in the header', () async {
     // A token refresh, because a join answer would start real peer connections.
     sfu.greeting = lk_rtc.SignalResponse(refreshToken: 'tok2').writeToBuffer();
-    final route = SignalRoute(openDirect, fallback: fallback);
+    final route = SignalRoute(openDirect, dial: publicDial);
     final room =
         buildRoomWithStartBitrate(const lk.RoomOptions(), signal: route);
     addTearDown(room.dispose);

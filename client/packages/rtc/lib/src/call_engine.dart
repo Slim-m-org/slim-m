@@ -29,6 +29,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
+import 'reach_return.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
 
@@ -40,6 +41,7 @@ class CallEngine extends lk_engine.Engine {
     super.connectOptions = const lk.ConnectOptions(),
     Duration stuckOfferGrace = kStuckOfferGrace,
     @visibleForTesting bool Function()? signalLive,
+    HostReach reach = quietReach,
   }) {
     final live = signalLive ?? _signalLive;
     _stuckOffer = StuckOfferWatch(
@@ -54,9 +56,19 @@ class CallEngine extends lk_engine.Engine {
       send: _sendOwedOffer,
     );
     events.on<lk_events.EngineResumedEvent>((_) => _stuckOffer.watch());
+    _reachReturn = ReachReturn(
+      () => attemptReconnect(lk_internal.ClientDisconnectReason.reconnectRetry),
+      reach: reach,
+    );
+    events
+      ..on<lk_events.EngineAttemptReconnectEvent>(_watchReach)
+      ..on<lk_events.EngineResumingEvent>((_) => _reachReturn.cancel())
+      ..on<lk_events.EngineFullRestartingEvent>((_) => _reachReturn.cancel())
+      ..on<lk_events.EngineClosingEvent>((_) => _reachReturn.cancel());
     onDispose(() async {
       _stuckOffer.cancel();
       _owedOffer.cancel();
+      _reachReturn.cancel();
     });
   }
 
@@ -72,6 +84,14 @@ class CallEngine extends lk_engine.Engine {
 
   late final StuckOfferWatch _stuckOffer;
   late final OwedOfferWatch _owedOffer;
+  late final ReachReturn _reachReturn;
+
+  /// livekit pauses up to 8 s between two attempts, which is silence once the network is back.
+  void _watchReach(lk_events.EngineAttemptReconnectEvent event) {
+    final to = Uri.tryParse(url ?? '');
+    if (to == null || event.nextRetryDelaysInMs < 1000) return;
+    unawaited(_reachReturn.watch(to));
+  }
 
   @override
   Future<void> negotiate({bool? iceRestart}) async {
