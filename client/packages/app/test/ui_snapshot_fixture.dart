@@ -32,12 +32,12 @@ import 'package:slimm_app/src/features/settings/screens/admin/audit_log_screen.d
 import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/debug_log_screen.dart';
 import 'package:slimm_app/src/features/voice/screens/call_stats_screen.dart';
+import 'package:slimm_app/src/routing/router.dart' show threadModalPage;
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/screens/home_shell.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/routing/settings_pages.dart';
-import 'package:slimm_app/src/features/messages/screens/thread_screen.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
 import 'ui_snapshot_channel_settings.dart';
@@ -220,10 +220,8 @@ GoRouter fixtureRouter(String location) => GoRouter(
     ),
     GoRoute(
       path: '/thread/:channelId',
-      pageBuilder: (context, state) => modalPage(
-        context,
-        ThreadScreen(channelId: state.pathParameters['channelId']!),
-      ),
+      pageBuilder: (context, state) =>
+          threadModalPage(context, state.pathParameters['channelId']!),
     ),
     ShellRoute(
       builder: (context, state, child) => HomeShell(child: child),

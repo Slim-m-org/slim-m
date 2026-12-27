@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../features/background/widgets/app_background_host.dart';
 import '../features/settings/providers/theme_trial.dart';
 import '../features/settings/widgets/theme_trial_host.dart';
 import '../features/voice/widgets/strip_edge.dart';
@@ -48,11 +49,15 @@ const Color kScrimColor = Color(0x99000000);
 /// threw away whatever the screen and any sheet over it were holding.
 /// [_ModalSurface] re-lays the same [child] out instead, and the transition
 /// follows the width the same way.
+///
+/// With [showsPicture] the whole-window form has the picture of the theme in
+/// use behind it, as a conversation has, and [child] leaves its surfaces clear.
 Page<void> modalPage(
   BuildContext context,
   Widget child, {
   double maxWidth = kModalMaxWidth,
   double maxHeight = kModalMaxHeight,
+  bool showsPicture = false,
 }) {
   // The motion spec's one 280ms moment: scrim and panel enter together, the
   // panel rising 16px; the exit runs faster (180ms, ease-in) because leaving
@@ -77,6 +82,7 @@ Page<void> modalPage(
       child: _ModalSurface(
         maxWidth: maxWidth,
         maxHeight: maxHeight,
+        showsPicture: showsPicture,
         child: _EscapeDismisses(child: AppBoundedWidth(child: child)),
       ),
     ),
@@ -214,11 +220,13 @@ class _ModalSurface extends ConsumerStatefulWidget {
     required this.child,
     required this.maxWidth,
     required this.maxHeight,
+    required this.showsPicture,
   });
 
   final Widget child;
   final double maxWidth;
   final double maxHeight;
+  final bool showsPicture;
 
   @override
   ConsumerState<_ModalSurface> createState() => _ModalSurfaceState();
@@ -240,34 +248,39 @@ class _ModalSurfaceState extends ConsumerState<_ModalSurface> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Above the content while typing, so a focused field keeps the keyboard's edge, the same as the shell.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final page = keyboardUp
+        ? _TopStripLayout(content: content)
+        : Column(
+            children: [
+              // The strip below holds the bottom inset, so the content must not add it a second time.
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: content,
+                ),
+              ),
+              const SafeArea(
+                top: false,
+                bottom: false,
+                child: VoiceStripIndicator(),
+              ),
+              StripEdge(
+                tucked: true,
+                stands: ref.watch(callStripShowsProvider),
+              ),
+            ],
+          );
     // The opaque page fills the window, so the barrier and the page behind it must not be read out.
     return BlockSemantics(
       // A Material, not a bare colour: text placed here with no Material above it drew Flutter's yellow underline.
       child: Material(
         color: tokens.surfaceBase,
-        child: keyboardUp
-            ? _TopStripLayout(content: content)
-            : Column(
-                children: [
-                  // The strip below holds the bottom inset, so the content must not add it a second time.
-                  Expanded(
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: true,
-                      child: content,
-                    ),
-                  ),
-                  const SafeArea(
-                    top: false,
-                    bottom: false,
-                    child: VoiceStripIndicator(),
-                  ),
-                  StripEdge(
-                    tucked: true,
-                    stands: ref.watch(callStripShowsProvider),
-                  ),
-                ],
-              ),
+        child: widget.showsPicture
+            ? AppBackgroundHost(
+                child: PaneSurface(color: tokens.surfaceBase, child: page),
+              )
+            : page,
       ),
     );
   }

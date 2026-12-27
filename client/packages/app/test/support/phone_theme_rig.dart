@@ -30,8 +30,9 @@ Future<void> onPhone(
   String route,
   Future<void> Function(PhoneRig rig) body, {
   List<Override> overrides = const [],
+  Size size = phoneSize,
 }) async {
-  tester.view.physicalSize = phoneSize;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   const insets = FakeViewPadding(top: phoneTopInset, bottom: phoneBottomInset);
   tester.view.padding = insets;

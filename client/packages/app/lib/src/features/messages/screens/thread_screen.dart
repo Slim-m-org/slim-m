@@ -98,8 +98,13 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
         : 'Thread in #$parentName';
     // Docked beside the chat: its own raised surface, so the pane is not lost against the transcript it sits next to.
     final docked = widget.onClose != null;
-    final surface = docked ? tokens.surfaceRaised : null;
-    return Scaffold(
+    final through = AppBackgroundScope.showingOf(context);
+    final surface = through
+        ? Colors.transparent
+        : docked
+        ? tokens.surfaceRaised
+        : null;
+    final screen = Scaffold(
       backgroundColor: surface,
       appBar: AppBar(
         backgroundColor: surface,
@@ -136,5 +141,9 @@ class _ThreadScreenState extends ConsumerState<ThreadScreen> {
         ),
       ),
     );
+    // As a page of its own, the route paints the pane down to the screen's edge.
+    return docked
+        ? PaneSurface(color: tokens.surfaceRaised, child: screen)
+        : screen;
   }
 }

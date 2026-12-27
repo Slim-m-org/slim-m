@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/channels/providers/threads.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -15,6 +16,9 @@ import '../../support/phone_theme_rig.dart';
 /// The edge of a channel with no messages, where only the pane itself paints.
 const _gutter = Rect.fromLTWH(0, 140, 6, 480);
 
+/// The same edge inside a page's own bar.
+const _header = Rect.fromLTWH(0, 50, 6, 44);
+
 void main() {
   for (final id in ['low-orbit', 'heather']) {
     testWidgets('$id shows behind the conversation', (tester) async {
@@ -24,6 +28,42 @@ void main() {
       });
     });
   }
+
+  for (final id in ['low-orbit', 'heather']) {
+    testWidgets('$id shows behind a thread', (tester) async {
+      await onPhone(tester, officialSlot(id), '/thread/c-thread', (_) async {
+        final painted = await PaintedPixels.read(tester);
+        expect(painted.colours(_gutter), greaterThan(40));
+        expect(painted.colours(_header), greaterThan(10));
+      });
+    });
+
+    testWidgets('$id shows behind a thread docked beside its chat', (
+      tester,
+    ) async {
+      const size = Size(1440, 900);
+      await onPhone(tester, officialSlot(id), '/channels/c-general', (
+        rig,
+      ) async {
+        rig.container.read(dockedThreadsProvider.notifier).state = const {
+          'c-general': 'c-thread',
+        };
+        await settlePhone(tester);
+        final painted = await PaintedPixels.read(tester);
+        const pane = Rect.fromLTWH(1440 - 5, 140, 4, 480);
+        expect(painted.colours(pane), greaterThan(40));
+      }, size: size);
+    });
+  }
+
+  testWidgets('a plain theme paints one colour behind a thread', (
+    tester,
+  ) async {
+    await onPhone(tester, officialSlot('fig'), '/thread/c-thread', (_) async {
+      final painted = await PaintedPixels.read(tester);
+      expect(painted.colours(_gutter), 1);
+    });
+  });
 
   testWidgets('a plain theme paints one colour there', (tester) async {
     await onPhone(tester, officialSlot('fig'), '/channels/c-empty', (_) async {
