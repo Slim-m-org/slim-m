@@ -37,9 +37,6 @@ class _FakeClient:
 
     def click(self, label, settle=1.5, exact=False):
         self.clicks.append(label)
-        # The theme bar's second page is the one that holds Dark.
-        if self.clicks.count(L.MORE_THEMES) == 2:
-            self._visible.add(L.THEME_DARK)
 
     def wait_for(self, label, timeout=None, field=None):
         return {'t': label}
@@ -67,8 +64,8 @@ class ChangeThemeTest(unittest.TestCase):
         client = _FakeClient(stored_theme='{"mode":"dark"}')
         e2e_settings.change_theme(client)
         self.assertEqual(
-            client.clicks[-3:], [L.MORE_THEMES, L.MORE_THEMES, L.THEME_DARK],
-            'the bar is moved on until Dark is there, and no further')
+            client.clicks[-2:], [L.APPEARANCE_PANE, L.THEME_DARK],
+            'Dark is near the start of the bar')
 
     def test_fails_when_another_mode_was_written(self):
         with self.assertRaises(AssertionError):

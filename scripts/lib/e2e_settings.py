@@ -45,12 +45,6 @@ def change_theme(client):
     """
     _open_personal(client)
     client.click(L.APPEARANCE_PANE, settle=2)
-    client.wait_for(L.MORE_THEMES)
-    # Only the tiles near the ones in view are built.
-    for _ in range(8):
-        if client.find(L.THEME_DARK, exact=True):
-            break
-        client.click(L.MORE_THEMES)
     client.click(L.THEME_DARK, settle=2, exact=True)
 
     # Theme is per Space: the key is flutter.slimm.space.<origin>.slimm.appearance.theme_selection.
