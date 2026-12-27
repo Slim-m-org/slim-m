@@ -106,6 +106,7 @@ Everything below postdates the pre-build research above by weeks and reports on 
 | [encryption-research-2026-12-02.md](encryption-research-2026-12-02.md) | 2026-12-02 | What is encrypted today, hop by hop, with file paths (section 1 is the fact base for the sealed-transport plan; its end-to-end encryption sections are superseded). |
 | [e2ee-messages-2026-12.md](e2ee-messages-2026-12.md) | 2026-12-24 | End-to-end encrypted private messages that keep search, transcripts and history on a new device; replaces phases 2 and 4 of the report above. Not scheduled. |
 | [e2ee-calls-2026-12.md](e2ee-calls-2026-12.md) | 2026-12-24 | End-to-end encrypted calls with transcripts written on each person's device; replaces phase 3 of the report above. Not scheduled. |
+| [e2ee-messages-keys-2026-12.md](e2ee-messages-keys-2026-12.md) | 2026-12-27 | Notes on personal keys, device approval and recovery for private messages, kept for later; the owner chose encrypted calls only ([decision 0170](../decisions/0170-end-to-end-encrypted-calls.md)). |
 | [mobile-calls-plan-2026-12-02.md](mobile-calls-plan-2026-12-02.md) | 2026-12-02 | Why calls feel like phone calls on iOS and Android (every iOS join is a CallKit call, call-style audio sessions), and a Discord-like model: CallKit and Telecom only for ringing DM calls, voice channels as background audio that lets music keep playing. |
 
 ## Why this corpus stays, unpruned

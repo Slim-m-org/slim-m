@@ -175,3 +175,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0167](0167-one-light-and-one-dark-theme.md) | One light and one dark theme, and a picture belongs to its theme | accepted |
 | [0168](0168-a-server-gets-its-own-push-key.md) | A self-hosted server gets its own push relay key, and new ones use the official relay | accepted |
 | [0169](0169-slack-names.md) | A linked Slack account shows its name and workspace | accepted |
+| [0170](0170-end-to-end-encrypted-calls.md) | Calls are end-to-end encrypted with keys that live as long as the call | proposed, not built |
