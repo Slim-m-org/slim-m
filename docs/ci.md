@@ -227,7 +227,7 @@ Details, in [ci-details.md](ci-details.md#release): How a release is cut; The sc
 
 ## server-release-ready
 
-A server release is cut about 40 minutes before its images exist, so it starts as a pre-release and the hosting guide tells people to skip those.
+A server release is cut about 40 minutes before its images exist, so it starts as a pre-release, which `deploy/README.md` tells people to skip.
 `release-please-config.server.json` sets `prerelease: true` on the server package, so there is no moment at which the release looks finished.
 The bundled release-please 17.3.0 honours that only for a `0.x` or suffixed version (`manifest.js`, `buildReleases`), so it stops working at 1.0 and `scripts/lib/test_server_release_is_held_until_published.py` fails then.
 The job needs the server, supervisor, web, backup and voice bridge images and the binaries, and carries no `if:`, so a failed or cancelled one leaves the mark.
