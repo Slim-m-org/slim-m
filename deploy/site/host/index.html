@@ -18,10 +18,11 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/site.css?v=f721910d">
+<link rel="stylesheet" href="/home/site.css?v=ff8edd77">
 <script src="/home/kept.js?v=002f4e3c"></script>
 <!--system:script--><!--/system:script-->
 <script src="/home/rail.js?v=27b1430b" defer></script>
+<script src="/home/copy.js?v=61f77e83" defer></script>
 </head>
 <body>
 <!--email_off-->
@@ -106,8 +107,7 @@
 <tr><td>443 TCP and UDP</td><td>The app</td></tr>
 <tr><td>7881 TCP</td><td>Calls, when UDP is blocked</td></tr>
 <tr><td>3478 UDP</td><td>Calls, behind strict routers</td></tr>
-<tr><td>30000 to 30100 UDP</td><td>Calls, behind strict routers</td></tr>
-<tr><td>50000 to 50100 UDP</td><td>Calls, audio and video</td></tr>
+<tr><td>50000 to 50003 UDP</td><td>Calls, audio and video</td></tr>
 </tbody>
 </table>
 </div>
@@ -296,7 +296,7 @@ docker compose ps</code></pre>
 </details>
 <details>
 <summary>The call connects, but there's no sound</summary>
-<p>It's almost always the ports: 50000 to 50100 UDP, 30000 to 30100 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
+<p>It's almost always the ports: 50000 to 50003 UDP, 3478 UDP and 7881 TCP. If you only use the server at home, see <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#running-on-a-lan-only">running on a home network only</a>.</p>
 </details>
 <details>
 <summary>livekit keeps restarting</summary>

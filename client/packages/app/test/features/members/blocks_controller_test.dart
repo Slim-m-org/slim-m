@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -154,4 +155,70 @@ void main() {
       expect(container.read(blocksProvider).ids, isEmpty);
     },
   );
+
+  group('the list kept on the device', () {
+    const key = 'slimm.blocks.self';
+    Future<List<String>?> kept() async =>
+        (await SharedPreferences.getInstance()).getStringList(key);
+
+    test('stands in while the server cannot be reached', () async {
+      SharedPreferences.setMockInitialValues(const {
+        key: ['a'],
+      });
+      final container = _container(
+        (_) async => throw http.ClientException('Connection refused'),
+      );
+      await pumpEventQueue();
+      final state = container.read(blocksProvider);
+      expect(state.ids, {'a'});
+      expect(state.known, isTrue);
+      expect(state.error, isNotNull);
+    });
+
+    test('is there in the first frame once preferences are read', () async {
+      SharedPreferences.setMockInitialValues(const {
+        key: ['a'],
+      });
+      final container = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+          mockApiOverride((_) => Completer<http.Response>().future),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(preferencesProvider.future);
+      expect(container.read(blocksProvider).ids, {'a'});
+    });
+
+    test('is not taken for an empty one when it was never read', () async {
+      final container = _container((_) async => _json('no', 500));
+      await pumpEventQueue();
+      expect(container.read(blocksProvider).known, isFalse);
+      expect(await kept(), isNull);
+    });
+
+    test('follows the server, a block and an unblock', () async {
+      final container = _container(
+        (request) async =>
+            request.method == 'GET' ? _json(['a']) : http.Response('', 204),
+      );
+      await pumpEventQueue();
+      expect(await kept(), ['a']);
+      final controller = container.read(blocksProvider.notifier);
+      await controller.block('b');
+      await controller.unblock('a');
+      await pumpEventQueue();
+      expect(await kept(), ['b']);
+    });
+
+    test('goes with the account', () async {
+      final container = _container((_) async => _json(['a']));
+      await pumpEventQueue();
+      expect(await kept(), ['a']);
+      container.read(sessionProvider).set(null);
+      await pumpEventQueue();
+      expect(await kept(), isNull);
+      expect(container.read(blocksProvider).known, isFalse);
+    });
+  });
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space's theme store: the list, each theme's picture, and keeping a
-/// local copy of the Space default so it applies before the first request.
+/// The Space's shared themes: the list, and each theme's picture.
 library;
 
 import 'dart:typed_data';
@@ -10,7 +9,9 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
-import 'stored_theme.dart';
+import '../../background/providers/theme_picture_ref.dart';
+import 'theme_slot.dart';
+import 'theme_source.dart';
 
 final spaceThemesProvider = FutureProvider.autoDispose<api.SpaceThemeList>(
   (ref) => ref.watch(apiProvider).listSpaceThemes(),
@@ -56,15 +57,13 @@ final spaceThemePictureProvider = FutureProvider.autoDispose
       }
     });
 
-/// Mirrors the Space default into [spaceDefaultThemeProvider] whenever the
-/// store loads, and clears it when the Space has none. Watched by the app.
-final spaceThemeSyncProvider = Provider<void>((ref) {
-  if (ref.watch(sessionProvider).tokens == null) return;
-  final list = ref.watch(spaceThemesProvider).valueOrNull;
-  if (list == null) return;
-  final id = list.defaultThemeId;
-  final match = list.themes.where((t) => t.id == id).firstOrNull;
-  final document = match == null ? null : parseThemeJson(match.theme).document;
-  final stored = ref.read(spaceDefaultThemeProvider.notifier);
-  Future.microtask(() => stored.set(document));
-});
+/// A Space theme as it is worn; null for a file this version cannot read.
+ThemeSlot? slotOfSpace(api.SpaceTheme theme) {
+  final document = parseThemeJson(theme.theme).document;
+  if (document == null) return null;
+  return ThemeSlot(
+    source: SpaceThemeSource(theme.id),
+    document: document,
+    picture: theme.hasPicture ? SpacePicture(theme.id) : null,
+  );
+}

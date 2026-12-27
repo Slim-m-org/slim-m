@@ -21,6 +21,9 @@ const double kBackgroundDefaultDim = 0.7;
 /// The fade is never set below this, whatever the slider range says.
 const double kBackgroundMaxDim = 0.95;
 
+/// How far down a pane, as a share of its height, the fade begins.
+const double kBackgroundFadeStart = 0.1;
+
 /// The smallest ratio WCAG AA asks of body text.
 const double kBackgroundTextRatio = 4.5;
 
@@ -66,6 +69,14 @@ double worstPaneContrast(
     worst = math.min(worst, contrastRatio(text, under));
   }
   return worst;
+}
+
+/// How much of a fade's full strength is reached at [t], from 0 at a pane's
+/// top to 1 at its bottom. Flat at both ends, so neither shows an edge.
+double backgroundFadeAt(double t) {
+  final x =
+      ((t - kBackgroundFadeStart) / (1 - kBackgroundFadeStart)).clamp(0.0, 1.0);
+  return x * x * (3 - 2 * x);
 }
 
 /// The two text roles and two pane surfaces a picture sits under.

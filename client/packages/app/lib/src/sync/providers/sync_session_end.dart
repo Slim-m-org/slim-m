@@ -13,7 +13,7 @@ import '../../features/channels/providers/category_nesting.dart';
 import '../../features/channels/providers/last_text_channel.dart';
 import '../../features/channels/providers/slow_mode_controller.dart';
 import '../../features/channels/providers/threads.dart';
-import '../../features/settings/providers/stored_theme.dart';
+import '../../features/settings/providers/theme_selection.dart';
 import '../../features/members/providers/member_presence.dart';
 import '../../features/members/providers/presence_activity.dart';
 import '../../features/members/providers/presence_controller.dart';
@@ -88,7 +88,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.invalidate(categoriesNestProvider);
   unawaited(
     ref
-        .read(spaceDefaultThemeProvider.notifier)
+        .read(spaceDefaultSlotProvider.notifier)
         .set(null)
         .catchError(
           ignoreError(LogTag.data, 'Could not clear the saved Space theme'),

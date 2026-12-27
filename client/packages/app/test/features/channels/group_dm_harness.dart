@@ -101,6 +101,13 @@ class GroupDmServer {
         return jsonResponse(listing);
       case 'POST /dms/groups':
         return jsonResponse(groupJson(), 201);
+      case 'POST /dms/u1':
+        return jsonResponse({
+          'channel_id': 'd-u1',
+          'user': _everyone.firstWhere((p) => p['id'] == 'u1'),
+          'unread': 0,
+          'created_at': 0,
+        });
       case 'POST /dms/groups/g1/members':
         return jsonResponse(
           groupJson(members: const ['self', 'u1', 'u2', 'u3']),
@@ -177,10 +184,12 @@ Future<void> finishGroupDm(
 
 Finder personTile(String id) => find.byKey(ValueKey('group-dm-person:$id'));
 
-/// Opens the new-group sheet over a fresh server, returning the server.
+/// Opens the new-group sheet, or the one that also [takesOne], over a fresh
+/// server, returning the server.
 Future<GroupDmServer> openNewGroupSheet(
   WidgetTester tester, {
   Size? size,
+  bool takesOne = false,
 }) async {
   final server = GroupDmServer();
   final container = groupDmContainer(server);
@@ -190,7 +199,9 @@ Future<GroupDmServer> openNewGroupSheet(
     container,
     Builder(
       builder: (context) => TextButton(
-        onPressed: () => showNewGroupDmSheet(context),
+        onPressed: () => takesOne
+            ? showNewConversationSheet(context)
+            : showNewGroupDmSheet(context),
         child: const Text('open'),
       ),
     ),

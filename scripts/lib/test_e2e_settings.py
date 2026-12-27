@@ -61,7 +61,11 @@ class _FakeApi:
 
 class ChangeThemeTest(unittest.TestCase):
     def test_passes_when_the_choice_was_written_to_storage(self):
-        e2e_settings.change_theme(_FakeClient(stored_theme='dark'))
+        e2e_settings.change_theme(_FakeClient(stored_theme='{"mode":"dark"}'))
+
+    def test_fails_when_another_mode_was_written(self):
+        with self.assertRaises(AssertionError):
+            e2e_settings.change_theme(_FakeClient(stored_theme='{"mode":"system"}'))
 
     def test_fails_when_nothing_durable_recorded_the_choice(self):
         # The control still relabelled; storage never saw the write.

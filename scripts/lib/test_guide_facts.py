@@ -134,7 +134,7 @@ class GuideCommands(unittest.TestCase):
 
     def test_the_ports_are_the_ones_opened(self) -> None:
         def setting(name: str) -> str:
-            return re.search(rf"(?m)^#? ?{name}=(\d+)", ENV).group(1)
+            return re.search(rf"(?m)^#? ?{name}=([\d-]+)", ENV).group(1)
 
         cells = re.findall(r"<tr><t[dh][^>]*>(\d[^<]*)<", HOST)
         self.assertEqual(cells, [
@@ -142,8 +142,7 @@ class GuideCommands(unittest.TestCase):
             "443 TCP and UDP",
             f"{setting('LIVEKIT_TCP_PORT')} TCP",
             f"{setting('LIVEKIT_TURN_UDP_PORT')} UDP",
-            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} UDP",
-            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} UDP",
+            f"{setting('LIVEKIT_UDP_PORTS').replace('-', ' to ')} UDP",
         ])
 
 

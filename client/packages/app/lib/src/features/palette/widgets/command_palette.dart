@@ -79,10 +79,12 @@ const paletteSearchDebounce = Duration(milliseconds: 250);
 /// on-screen keyboard the person had hidden. Message search covers every
 /// channel the caller can view unless [scope] names one as an `in:` chip;
 /// that conversation, or else the open channel, is passed through only so a
-/// hit in it jumps in place instead of navigating to itself.
+/// hit in it jumps in place instead of navigating to itself. [text] starts the
+/// field filled in.
 Future<void> openCommandPalette(
   BuildContext context, {
   SearchFilter? scope,
+  String text = '',
 }) async {
   // Read before the dialog's route is pushed, which drops a hidden keyboard's focus.
   final previousFocus = onScreenKeyboardWasHidden(context)
@@ -102,7 +104,11 @@ Future<void> openCommandPalette(
       scopesRoute: true,
       explicitChildNodes: true,
       label: 'Command palette',
-      child: _CommandPaletteContent(currentChannelId: channelId, scope: scope),
+      child: _CommandPaletteContent(
+        currentChannelId: channelId,
+        scope: scope,
+        text: text,
+      ),
     ),
     // member_profile.dart's authored entrance: a curved fade with an 8px rise.
     transitionBuilder: (context, animation, secondaryAnimation, child) =>
@@ -117,10 +123,17 @@ Future<void> openCommandPalette(
 }
 
 class _CommandPaletteContent extends ConsumerStatefulWidget {
-  const _CommandPaletteContent({required this.currentChannelId, this.scope});
+  const _CommandPaletteContent({
+    required this.currentChannelId,
+    this.scope,
+    this.text = '',
+  });
 
   final String? currentChannelId;
   final SearchFilter? scope;
+
+  /// What the field starts with, already searched for.
+  final String text;
 
   @override
   ConsumerState<_CommandPaletteContent> createState() =>
@@ -135,7 +148,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   };
   late final PaletteField _field = PaletteField(
     filters: _remembered?.filters ?? [?widget.scope],
-    text: _remembered?.text ?? '',
+    text: _remembered?.text ?? widget.text,
     onEdited: _onEdited,
     onLeftAtStart: () => _chips.currentState?.focusLast(),
     names: () => PersonNames(_authors, isUndecided: _copiedPeople.isUndecided),
@@ -215,7 +228,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   @override
   void initState() {
     super.initState();
-    if (_remembered != null) {
+    if (_remembered != null || widget.text.isNotEmpty) {
       _query = _field.text;
       _search();
     }
