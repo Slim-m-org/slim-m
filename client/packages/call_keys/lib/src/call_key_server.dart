@@ -27,6 +27,6 @@ class ApiCallKeyServer implements CallKeyServer {
       _api.sendCallKeys(_channelId, cardId: cardId, number: number, keys: keys);
 
   @override
-  Future<void> wantKeys(String cardId, List<String> fromCards) =>
+  Future<CallKeysState> wantKeys(String cardId, List<String> fromCards) =>
       _api.wantCallKeys(_channelId, cardId: cardId, fromCards: fromCards);
 }

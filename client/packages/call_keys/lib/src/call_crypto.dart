@@ -67,6 +67,10 @@ class CallCrypto {
     return CallKeyPair(pair.publicKey, pair.secretKey);
   }
 
+  /// Tells two secrets apart later without keeping either.
+  Uint8List traceOf(Uint8List secret) =>
+      labelledHash('slim-m call key seen v1\u0000', secret);
+
   Uint8List random(int length) => _sodium.randombytes.buf(length);
 
   /// The card in [bytes] if every check of section 5.1 holds, in the order given there.

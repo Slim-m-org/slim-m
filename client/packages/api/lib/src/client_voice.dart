@@ -125,9 +125,13 @@ extension SlimmApiVoice on SlimmApi {
   /// Best-effort by the caller's own convention, same as [sendVoiceHeartbeat]:
   /// if this never lands, the sweep still cleans up in time, just later and
   /// with a wasted RPC on the server's side.
-  Future<void> forgetVoiceHeartbeat(String channelId) => send(
+  ///
+  /// An app in an encrypted call names its [cardId], so that a goodbye from a
+  /// device that was replaced leaves the member's other device in the call.
+  Future<void> forgetVoiceHeartbeat(String channelId, {String? cardId}) => send(
         'DELETE',
         '/channels/$channelId/voice/heartbeat',
+        query: cardId == null ? null : {'card_id': cardId},
         expectNoContent: true,
       );
 

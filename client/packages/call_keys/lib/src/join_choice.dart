@@ -29,6 +29,8 @@ JoinChoice chooseJoin({
   if (mode?.isEncrypted ?? false) return JoinChoice.encrypted;
   if (mustBeEncrypted || wasEncrypted) return JoinChoice.askFirst;
   return switch (mode?.normalBecause) {
+    // No server says "channel" of such a call unless it is wrong or lying.
+    NormalCallReason.channel ||
     NormalCallReason.app ||
     NormalCallReason.agreed ||
     NormalCallReason.unknown when isDirectOrGroup => JoinChoice.askFirst,

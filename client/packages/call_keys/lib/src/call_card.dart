@@ -101,5 +101,14 @@ Uint8List uuidBytes(String uuid) {
   ]);
 }
 
+/// The one way to write [id], which the server uses everywhere.
+String uuidText(List<int> id) {
+  final hex = hexOf(id);
+  return [
+    for (final (from, to) in [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
+      hex.substring(from, to),
+  ].join('-');
+}
+
 /// For public values only; secrets are compared by libsodium.
 bool samePublicBytes(List<int> a, List<int> b) => hexOf(a) == hexOf(b);

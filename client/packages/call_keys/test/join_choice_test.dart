@@ -50,6 +50,7 @@ void main() {
         chooseJoin(mode: CallMode.normal(reason), isDirectOrGroup: true);
     expect(direct(NormalCallReason.app), JoinChoice.askFirst);
     expect(direct(NormalCallReason.agreed), JoinChoice.askFirst);
+    expect(direct(NormalCallReason.channel), JoinChoice.askFirst);
     expect(direct(NormalCallReason.space), JoinChoice.normal);
     expect(
       chooseJoin(

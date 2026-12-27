@@ -22,8 +22,8 @@ class OwnKeysHost {
   /// Sends the newest key to everybody; false when nobody is there to get it.
   final bool Function() sendToAll;
 
-  /// The newest key is in use, so whoever lacks it hears nothing more.
-  final void Function() onSwitched;
+  /// Key [inUse] is in use, so whoever got none from it on hears nothing more.
+  final void Function(int inUse) onSwitched;
 }
 
 /// This app's own secrets: when a new one is made and when it is used
@@ -46,6 +46,7 @@ class OwnKeys {
   final Uint8List _cardId;
   final OwnKeysHost _host;
   final _timers = <Timer>{};
+  final _filled = <int>{};
   Timer? _change;
   Timer? _joinPause;
   Timer? _periodic;
@@ -55,6 +56,7 @@ class OwnKeys {
 
   /// The newest key, which may not be in use yet.
   int get number => _number;
+  int get inUse => _inUse;
   Uint8List get secret => _secret;
 
   /// The first key is used at once: nobody can have heard anything yet.
@@ -109,17 +111,23 @@ class OwnKeys {
     if (number <= _inUse) return;
     final old = _inUse;
     _inUse = number;
+    _filled.add(number % keySlots);
     _host.useOwnKey(
       number % keySlots,
       _crypto.mediaKey(secret, _cardId, number),
     );
     if (old > 0) _after(keepOld, () => _clear(old));
-    if (number == _number) _host.onSwitched();
+    _host.onSwitched(number);
   }
 
   void _clear(int number) {
     final slot = number % keySlots;
-    if (slot != _inUse % keySlots) _host.clearOwnSlot(slot, _crypto.random(32));
+    if (slot != _inUse % keySlots) _overwrite(slot);
+  }
+
+  void _overwrite(int slot) {
+    _filled.remove(slot);
+    _host.clearOwnSlot(slot, _crypto.random(32));
   }
 
   void _after(Duration wait, void Function() then) {
@@ -131,11 +139,13 @@ class OwnKeys {
     _timers.add(timer);
   }
 
+  /// Every slot goes, the one in use too: what is still sent then, nobody can open.
   void dispose() {
     for (final timer in [..._timers, ?_change, ?_joinPause, ?_periodic]) {
       timer.cancel();
     }
     _timers.clear();
+    _filled.toList().forEach(_overwrite);
     _secret.fillRange(0, _secret.length, 0);
   }
 }

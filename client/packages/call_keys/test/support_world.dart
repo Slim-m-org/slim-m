@@ -19,11 +19,13 @@ const channelId = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
 String userNamed(int n) =>
     '00000000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
 
-class _Holder {
-  _Holder(this.person);
+class Holder {
+  Holder(this.person);
 
   final CallPerson person;
   int number = 0;
+
+  Uint8List get card => person.card;
 }
 
 class World {
@@ -37,8 +39,17 @@ class World {
   final apps = <FakeApp>[];
 
   /// By member, as the real server has them.
-  final holders = <String, _Holder>{};
+  final holders = <String, Holder>{};
   final sealed = <(String, String), Uint8List>{};
+
+  /// Who is in the call by the server's knowledge: from a token or a heartbeat.
+  final inCall = <String>{};
+
+  /// Cards whose place a later one of the same member took.
+  final replaced = <String>{};
+
+  /// People a lying server puts into its lists.
+  final lists = <CallPerson>[];
   bool isComplete = true;
   bool losesEvents = false;
   Duration cardDelay = const Duration(milliseconds: 10);
@@ -57,6 +68,7 @@ class World {
   }) {
     final app = FakeApp(this, userNamed(n), mayBeHere, isSecondTry);
     apps.add(app);
+    inCall.add(app.user);
     return app;
   }
 
@@ -67,12 +79,13 @@ class World {
   /// Every app's heartbeat, as every 15 seconds.
   void beat() {
     for (final app in apps.where((app) => app.end == null && !app.isGone)) {
+      inCall.add(app.user);
       final mine = holders[app.user];
       final isKnown = mine?.person.cardId == app.session.cardId;
       app.session.onPulse(
         CallPulse(
           isKnown: isKnown,
-          isReplaced: mine != null && !isKnown,
+          isReplaced: !isKnown && isReplaced(app.user, app.session.cardId),
           isComplete: isComplete,
           numbers: {
             if (isKnown)
@@ -83,7 +96,12 @@ class World {
     }
   }
 
+  bool isReplaced(String user, String card) =>
+      holders[user] != null || replaced.contains(card);
+
   void restart() {
+    inCall.clear();
+    replaced.clear();
     holders.clear();
     sealed.clear();
     isComplete = false;
@@ -106,6 +124,7 @@ class World {
 
   /// The server's word that [user] is out.
   void leaves(String user) {
+    inCall.remove(user);
     final gone = holders.remove(user);
     sealed.removeWhere((ends, _) => ends.$1 == user || ends.$2 == user);
     if (gone == null) return;
@@ -135,6 +154,7 @@ class World {
           vouch: h.person.vouch,
           number: h.number,
         ),
+      ...lists,
     ],
     keys: [
       for (final MapEntry(key: (from, to), :value) in sealed.entries)
@@ -152,15 +172,26 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
       crypto: world.crypto,
       server: this,
       frames: this,
-      place: CallPlace(
-        callId: callId,
-        channelId: channelId,
-        userId: user,
-        serverKey: world.signer.publicKey,
-        mayBeHere: mayBeHere,
-        isSecondTry: again,
-      ),
-      onEnd: (why) => end = why,
+      place: mayBeHere == null
+          ? CallPlace.channel(
+              callId: callId,
+              channelId: channelId,
+              userId: user,
+              serverKey: world.signer.publicKey,
+              isSecondTry: again,
+            )
+          : CallPlace.conversation(
+              callId: callId,
+              channelId: channelId,
+              userId: user,
+              serverKey: world.signer.publicKey,
+              mayBeHere: mayBeHere,
+              isSecondTry: again,
+            ),
+      onEnd: (why) {
+        end = why;
+        keysAtEnd = {...own.values, ...theirs.values};
+      },
       onKeptOut: keptOut.add,
     );
   }
@@ -169,6 +200,12 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   final String user;
   late final CallKeySession session;
   CallKeyEnd? end;
+
+  /// What lay in the slots when the media layer heard that the session was over.
+  Set<String> keysAtEnd = {};
+
+  /// Every real key that was ever put into a slot.
+  final installed = <String>{};
   bool isGone = false;
   final keptOut = <String>[];
 
@@ -179,6 +216,8 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   final used = <int>[];
   int requests = 0;
 
+  Uint8List cardOf(FakeApp other) => world.holders[other.user]!.card;
+
   /// Whether this app can play what [other] sends now.
   bool hears(FakeApp other) =>
       theirs[(other.user, other.inUse!)] == other.own[other.inUse];
@@ -187,7 +226,13 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
     requests++;
     await Future<void>.delayed(world.delay());
     if (!world.arrives()) throw const TransportException('lost');
-    final done = answer();
+    final T done;
+    try {
+      done = answer();
+    } on ApiException {
+      await Future<void>.delayed(world.delay());
+      rethrow;
+    }
     await Future<void>.delayed(world.delay());
     if (!world.arrives()) throw const TransportException('lost on the way');
     return done;
@@ -198,17 +243,29 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
     if (mine?.person.cardId == card) return;
     throw ConflictException(
       'not your card',
-      code: mine == null ? CallRefusal.cardUnknown : CallRefusal.cardReplaced,
+      code: world.isReplaced(user, card)
+          ? CallRefusal.cardReplaced
+          : CallRefusal.cardUnknown,
     );
   }
 
   @override
   Future<CallKeysState> putCard(Uint8List card) => _asked(() {
+    if (!world.inCall.contains(user)) {
+      throw const ForbiddenException(
+        'join the call first',
+        code: CallRefusal.notInCall,
+      );
+    }
     final person = world.personFor(user, card);
+    if (world.replaced.contains(person.cardId)) {
+      throw const ConflictException('gone', code: CallRefusal.cardReplaced);
+    }
     final before = world.holders[user]?.person.cardId;
     if (before != person.cardId) {
       world.sealed.removeWhere((ends, _) => ends.$1 == user || ends.$2 == user);
-      world.holders[user] = _Holder(person);
+      world.holders[user] = Holder(person);
+      if (before != null) world.replaced.add(before);
       world.tell(
         world.holders.keys,
         CallCardAdded(person: person, replaces: before),
@@ -256,34 +313,43 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
       });
 
   @override
-  Future<void> wantKeys(String cardId, List<String> fromCards) => _asked(() {
-    _check(cardId);
-    final asked = world.holders.entries.where(
-      (h) => fromCards.contains(h.value.person.cardId),
-    );
-    world.tell(
-      asked.map((h) => h.key),
-      CallKeyWanted(fromCard: cardId),
-      isLasting: false,
-    );
-  });
+  Future<CallKeysState> wantKeys(String cardId, List<String> fromCards) =>
+      _asked(() {
+        _check(cardId);
+        final asked = world.holders.entries.where(
+          (h) =>
+              fromCards.contains(h.value.person.cardId) &&
+              !world.sealed.containsKey((h.key, user)),
+        );
+        world.tell(
+          asked.map((h) => h.key),
+          CallKeyWanted(fromCard: cardId),
+          isLasting: false,
+        );
+        return world.stateFor(user);
+      });
 
   @override
   void useOwnKey(int slot, Uint8List key) {
     own[slot] = hexOf(key);
+    installed.add(hexOf(key));
     inUse = slot;
     used.add(slot);
   }
 
   @override
   void clearOwnSlot(int slot, Uint8List noise) {
-    if (slot == inUse) throw StateError('the slot in use was cleared');
+    if (slot == inUse && !session.isOver) {
+      throw StateError('the slot in use was cleared');
+    }
     own[slot] = hexOf(noise);
   }
 
   @override
-  void setKey(String userId, int slot, Uint8List key) =>
-      theirs[(userId, slot)] = hexOf(key);
+  void setKey(String userId, int slot, Uint8List key) {
+    installed.add(hexOf(key));
+    theirs[(userId, slot)] = hexOf(key);
+  }
 
   @override
   void clearSlot(String userId, int slot, Uint8List noise) =>
