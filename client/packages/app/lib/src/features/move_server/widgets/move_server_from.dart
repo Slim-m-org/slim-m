@@ -47,12 +47,12 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
       children: [
         ...switch (from) {
           ImportOrigin.discord => [
-            if (widget.withContents) const MoveServerContents(),
             MoveServerBegin(lastBot: isAgain ? widget.lastBot : null),
+            if (widget.withContents) const MoveServerContents(),
           ],
           ImportOrigin.slack => [
-            if (widget.withContents) const SlackContents(),
             SlackBegin(isAgain: isAgain && !widget.withContents),
+            if (widget.withContents) const SlackContents(),
           ],
         },
         if (offersSlack)
@@ -78,12 +78,12 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
     children: [
       _choice(
         ImportOrigin.discord,
-        title: 'A Discord server',
+        title: 'Discord',
         detail: 'A bot of your own reads it.',
       ),
       _choice(
         ImportOrigin.slack,
-        title: 'A Slack workspace',
+        title: 'Slack',
         detail: 'From the export file that Slack gives you.',
       ),
     ],
@@ -94,12 +94,15 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
     required String title,
     required String detail,
   }) => SettingsDetailRow(
-    icon: AppIcons.moveIntoCategory,
+    leading: SettingsBrandTile(switch (origin) {
+      ImportOrigin.discord => BrandService.discord,
+      ImportOrigin.slack => BrandService.slack,
+    }),
     title: title,
     detail: detail,
     trailing: AppButton(
       label: 'Choose',
-      semanticLabel: 'Move from ${origin.label}',
+      semanticLabel: 'Import from ${origin.label}',
       size: AppButtonSize.sm,
       onPressed: () => setState(() => _from = origin),
     ),

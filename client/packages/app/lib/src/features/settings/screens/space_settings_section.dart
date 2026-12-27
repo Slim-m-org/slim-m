@@ -24,6 +24,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../move_server/providers/import_offer.dart';
+import '../../move_server/providers/move_server_news.dart';
 import '../../move_server/screens/move_server_screen.dart';
 import '../../../routing/routes.dart';
 import 'admin/account_recovery_screen.dart';
@@ -77,9 +79,15 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
   // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
   final visibleChannels =
       ref.watch(myVisibleChannelsProvider).valueOrNull ?? const [];
+  final isOwner = ref.watch(roleLadderProvider).isOwner;
+  final hasImport = isOwner && ref.watch(hasImportProvider);
+  // Search finds an import while the Space is new, in case "Next steps" was hidden.
+  final canImport =
+      hasImport || (isOwner && ref.watch(spaceIsNewProvider) == true);
   final access = _SpaceAccess(
     permissions,
-    isOwner: ref.watch(roleLadderProvider).isOwner,
+    hasImport: hasImport,
+    canImport: canImport,
     rolesViaOverwrite: visibleChannels.any(
       (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
     ),
@@ -103,12 +111,14 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
 class _SpaceAccess {
   _SpaceAccess(
     this.permissions, {
-    required this.isOwner,
+    required this.hasImport,
+    required this.canImport,
     required this.rolesViaOverwrite,
   });
 
   final int permissions;
-  final bool isOwner;
+  final bool hasImport;
+  final bool canImport;
   final bool rolesViaOverwrite;
 
   bool get canModerate =>
@@ -197,12 +207,14 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           icon: AppIcons.appearance,
           builder: (_) => const CustomizePane(),
         ),
-      if (access.isOwner)
+      if (access.canImport)
         SettingsPane(
           id: 'move-server',
           label: moveServerTitle,
           icon: AppIcons.moveIntoCategory,
           compactRoute: Routes.adminMoveServer,
+          listed: access.hasImport,
+          keptWhileOpen: true,
           builder: (_) => const MoveServerPane(),
         ),
       if (access.canManageRoles)

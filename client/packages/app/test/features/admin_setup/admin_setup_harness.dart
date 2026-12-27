@@ -56,6 +56,8 @@ class SetupFacts {
     this.spaceName = 'Lamplight',
     this.icon = false,
     this.failName = false,
+    this.others = 0,
+    this.capabilities = const [],
   });
 
   bool claimedByMe;
@@ -70,6 +72,10 @@ class SetupFacts {
   String spaceName;
   bool icon;
   bool failName;
+
+  /// People besides the owner.
+  int others;
+  List<String> capabilities;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -121,6 +127,17 @@ http.Response _handle(
 ) {
   final path = request.url.path;
   if (path == '/space/setup') return _json(facts.json());
+  if (path == '/members') {
+    return _json([
+      for (var i = 0; i <= facts.others; i++)
+        {
+          'id': 'u${i + 1}',
+          'username': 'u${i + 1}',
+          'display_name': 'U${i + 1}',
+          'created_at': 0,
+        },
+    ]);
+  }
   if (path == '/space/setup/complete') {
     if (facts.failComplete) return _json({'error': 'unavailable'}, 500);
     facts.completed = true;
@@ -135,6 +152,7 @@ http.Response _handle(
       'voice_enabled': facts.voice,
       if (facts.icon) 'icon_updated_at': 1,
       'managed': facts.managed,
+      'capabilities': facts.capabilities,
       'read_only': facts.readOnly,
     });
   }
@@ -199,6 +217,8 @@ Future<AdminSetupRig> pumpAdminSetup(
   bool open = true,
   Map<String, Object> prefs = const {},
   Widget? shell,
+  List<Override> overrides = const [],
+  List<RouteBase> routes = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -212,6 +232,7 @@ Future<AdminSetupRig> pumpAdminSetup(
   final state = <String, Object?>{};
   final container = ProviderContainer(
     overrides: [
+      ...overrides,
       fakeMicPreview(FakeMicSource()),
       sessionProvider.overrideWithValue(
         api.SessionStore(
@@ -257,6 +278,7 @@ Future<AdminSetupRig> pumpAdminSetup(
   addTearDown(container.dispose);
   final router = GoRouter(
     routes: [
+      ...routes,
       GoRoute(
         path: '/',
         builder: (_, _) => FirstRunGate(

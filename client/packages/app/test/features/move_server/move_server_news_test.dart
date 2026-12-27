@@ -134,7 +134,7 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.text('shell')),
       );
-      container.invalidate(latestDiscordImportProvider);
+      container.invalidate(latestImportOverviewProvider);
       await settle(tester);
     }
 

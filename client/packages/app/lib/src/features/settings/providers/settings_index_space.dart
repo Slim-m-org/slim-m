@@ -85,6 +85,13 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry('customize', 'Icon', keywords: ['space icon']),
   SettingsEntry(
     _moveServerPage,
+    'Import a server',
+    description: 'Bring over a Discord server or a Slack workspace.',
+    keywords: ['discord', 'slack', 'import', 'move', 'migrate'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    _moveServerPage,
     'What is copied',
     description: 'Your server or workspace stays as it is.',
     conditional: true,

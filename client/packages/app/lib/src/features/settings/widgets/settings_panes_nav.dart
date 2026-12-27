@@ -78,7 +78,8 @@ class SettingsPanesNav extends StatelessWidget {
               GroupLabel(label, first: index == 0)
             else
               const SizedBox(height: AppSpacing.s20),
-            for (final pane in group.panes) _row(context, pane),
+            for (final pane in group.panes)
+              if (pane.listed) _row(context, pane),
           ],
         ],
       ),
@@ -99,7 +100,10 @@ class SettingsPanesNav extends StatelessWidget {
           SettingsSectionCard(
             title: group.label,
             topGap: index == 0 ? AppSpacing.s8 : kSettingsSectionTopGap,
-            children: [for (final pane in group.panes) _row(context, pane)],
+            children: [
+              for (final pane in group.panes)
+                if (pane.listed) _row(context, pane),
+            ],
           ),
         if (footer != null)
           SettingsSectionCard(
