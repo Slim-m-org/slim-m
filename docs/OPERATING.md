@@ -21,7 +21,7 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_PORT` | `8080` | TCP port for HTTP and WebSocket. | no, the image sets 8080 |
 | `SLIMM_BIND_ADDRESS` | `0.0.0.0` | Address HTTP and WebSocket bind to. Narrow it to `127.0.0.1` for a server only a local process should reach. | no |
 | `SLIMM_DATABASE_PATH` | `data/slimm.db` | The SQLite file. | no, the image sets `/data/slimm.db` |
-| `SQLITE_TMPDIR` | unset, `sqlite-tmp` beside the database | Where SQLite sorts what does not fit in memory, above all when an update builds an index. Emptied at start unless you set a folder of your own. Its files are parts of the database, unencrypted like the database, and are removed as soon as they are opened. | no |
+| `SQLITE_TMPDIR` | unset, `sqlite-tmp` beside the database | Where SQLite sorts what does not fit in memory, above all when an update builds an index. Emptied at start unless you set a folder of your own. Its files are parts of the database, encrypted when the database is, and are removed as soon as they are opened. | no |
 | `SLIMM_DATA_KEY_ALLOW_NEW` | unset | Set to `1` to let a server with sealed secrets and a key that cannot open them start with a fresh key and a new identity. Only after every factor was cleared; see [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY` | unset | Base64 of 32 random bytes: the data key. Unset, the server reads `SLIMM_DATA_KEY_FILE`, then `slimm-data.key` beside the database, created on first start with mode 0600. See [The data key](#the-data-key). | yes |
 | `SLIMM_DATA_KEY_FILE` | unset | Path of a file holding that key, for Docker secrets under `/run/secrets`. A path that cannot be read stops the start. See [The data key](#the-data-key). | yes |
