@@ -65,7 +65,9 @@ void main() {
   test('startDiscordLink answers the url', () async {
     final seen = <http.Request>[];
     final api = _api(seen, (_) => _json({'url': 'https://discord.com/x'}));
-    expect(await api.startDiscordLink(), 'https://discord.com/x');
+    final start = await api.startDiscordLink();
+    expect(start.url, 'https://discord.com/x');
+    expect(start.lifetime, isNull);
     expect(seen.single.method, 'POST');
     expect(seen.single.url.path, '/me/links/discord/start');
   });
@@ -103,7 +105,7 @@ void main() {
           ? {'url': 'https://slack.com/x'}
           : {..._link, 'provider': 'slack', 'username': 'U0BEN'});
     });
-    expect(await api.startSlackLink(), 'https://slack.com/x');
+    expect((await api.startSlackLink()).url, 'https://slack.com/x');
     final linked = await api.completeSlackLink('ABCDE');
     expect(linked.isSlack, isTrue);
     await api.unlinkSlack();
@@ -139,5 +141,21 @@ void main() {
     final fetched = await api.fetchLinkedDiscordAvatar('u-2');
     expect(fetched.bytes, [1, 2]);
     expect(seen.single.url.path, '/users/u-2/links/discord/avatar');
+  });
+
+  test('a link and a visit read what an older server leaves out', () {
+    final named = LinkedAccount.fromJson(const {
+      'provider': 'slack',
+      'username': 'U0BEN',
+      'display_name': 'Ben',
+      'workspace': 'Example Studio',
+      'linked_at': 1,
+    });
+    expect((named.displayName, named.workspace), ('Ben', 'Example Studio'));
+    final start = LinkStart.fromJson(const {
+      'url': 'https://x.example',
+      'expires_in_seconds': 600,
+    });
+    expect(start.lifetime, const Duration(minutes: 10));
   });
 }

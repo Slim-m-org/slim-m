@@ -81,7 +81,9 @@ async fn start(app: &Router, token: &str) -> String {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let url = url::Url::parse(json_body(response).await["url"].as_str().unwrap()).unwrap();
+    let start = json_body(response).await;
+    assert_eq!(start["expires_in_seconds"], 600);
+    let url = url::Url::parse(start["url"].as_str().unwrap()).unwrap();
     let pairs: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
     assert_eq!(url.host_str(), Some("discord.com"));
     assert_eq!(pairs["client_id"], "client-1");

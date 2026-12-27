@@ -1901,6 +1901,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -2053,6 +2059,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -2319,6 +2331,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":

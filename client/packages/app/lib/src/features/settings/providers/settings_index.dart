@@ -146,13 +146,6 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
-    'Link code',
-    description: 'Paste the code from the browser page.',
-    keywords: ['discord', 'connections', 'link', 'finish', 'paste'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    connectionsPane,
     'This was me',
     description: 'Say who you were before this Space was copied.',
     keywords: ['discord', 'slack', 'connections', 'claim', 'old account'],
