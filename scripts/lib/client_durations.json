@@ -196,6 +196,7 @@
 "test/diagnostics/debug_log_device_facts_test.dart": 2.9,
 "test/diagnostics/debug_log_submission_test.dart": 0.5,
 "test/diagnostics/debug_log_test.dart": 0.6,
+"test/diagnostics/step_trail_test.dart": 1.0,
 "test/diagnostics/troubleshooting_pane_test.dart": 2.7,
 "test/diagnostics/voice_choices_log_test.dart": 0.6,
 "test/diagnostics/voice_harness_test.dart": 0.5,
