@@ -200,6 +200,7 @@ impl Portal {
             "sub": person.id,
             "username": person.username,
             "name": person.name,
+            "workspace": person.workspace,
             "state": visit.state,
             "challenge": visit.challenge,
             "iat": now,

@@ -39,7 +39,7 @@ impl Service {
     pub const fn told(self) -> &'static str {
         match self {
             Self::Discord => "your Discord id and name",
-            Self::Slack => "your Slack id and the id of your workspace",
+            Self::Slack => "your Slack name, the name of your workspace and the ids of both",
         }
     }
 }
@@ -49,6 +49,8 @@ pub struct Person {
     pub id: String,
     pub username: Option<String>,
     pub name: Option<String>,
+    /// The name of the Slack workspace.
+    pub workspace: Option<String>,
 }
 
 /// The official applications that are switched on.
@@ -117,7 +119,8 @@ impl Services {
                 Ok(Person {
                     id: format!("{}:{}", who.team, who.user),
                     username: None,
-                    name: None,
+                    name: who.name,
+                    workspace: who.workspace,
                 })
             }
         }

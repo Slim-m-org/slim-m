@@ -391,6 +391,7 @@ async fn a_wrong_expired_or_spent_handoff_is_refused() {
         external_id: "80351110224678912".to_owned(),
         username: "ada".to_owned(),
         display_name: None,
+        workspace: None,
         avatar_hash: None,
     };
     let expired = store

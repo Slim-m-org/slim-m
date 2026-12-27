@@ -291,6 +291,7 @@ pub async fn linked(side: &Side, name: &str, discord: u64) -> UserId {
         external_id: discord.to_string(),
         username: name.to_owned(),
         display_name: None,
+        workspace: None,
         linked_at: 1,
         avatar_updated_at: None,
         share_activity: false,

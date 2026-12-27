@@ -2,8 +2,8 @@
 //! "Sign in with Slack", which is OpenID Connect (decision 0164). A Space with a Slack app of its
 //! own and the sign-in portal go through this same code.
 //!
-//! Nothing but the `openid` scope is asked for, so no name, address or picture arrives, and the
-//! token is dropped unused: the answer that carries it says who they are already.
+//! `openid` and `profile` are asked for, never `email` (decision 0169). Who somebody is comes from
+//! the id token alone; the access token is used once, for two names, and dropped.
 
 use std::time::Duration;
 
@@ -19,8 +19,12 @@ const ISSUER: &str = SLACK;
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// How far this server's clock and Slack's may be apart.
 const SKEW_S: i64 = 120;
+/// The names are extra, so a slow answer is not waited for as long as the sign-in itself.
+const INFO_TIMEOUT: Duration = Duration::from_secs(3);
 /// Longer than any id Slack has.
 const LONGEST_ID: usize = 32;
+/// As for a name from Discord.
+const LONGEST_NAME_CHARS: usize = 64;
 
 /// A service answered 429 and wants to be left alone for this many seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +58,9 @@ impl Busy {
 pub struct Person {
     pub team: String,
     pub user: String,
+    /// For showing only, and missing whenever Slack did not tell it.
+    pub name: Option<String>,
+    pub workspace: Option<String>,
 }
 
 pub struct SlackApp {
@@ -95,7 +102,7 @@ impl SlackApp {
         let values = [
             ("response_type", "code"),
             ("client_id", &self.client_id),
-            ("scope", "openid"),
+            ("scope", "openid profile"),
             ("redirect_uri", &self.redirect_uri),
             ("state", state),
             ("nonce", nonce),
@@ -125,9 +132,55 @@ impl SlackApp {
             anyhow::bail!("Slack refused the code: {why:?}");
         }
         let token = answer.id_token.unwrap_or_default();
-        identity_in(&token, &self.client_id, nonce, now_s)
-            .map_err(|why| anyhow::anyhow!("the identity from Slack does not count: {why}"))
+        let mut who = identity_in(&token, &self.client_id, nonce, now_s)
+            .map_err(|why| anyhow::anyhow!("the identity from Slack does not count: {why}"))?;
+        let access = answer.access_token.unwrap_or_default();
+        match self.names_of(&who, &access).await {
+            Ok((name, workspace)) => (who.name, who.workspace) = (name, workspace),
+            Err(why) => tracing::warn!(why, "Slack told no names"),
+        }
+        Ok(who)
     }
+
+    /// The person's and the workspace's name, if Slack's answer is about the same two ids.
+    async fn names_of(&self, who: &Person, access: &str) -> Result<Names, &'static str> {
+        if access.is_empty() {
+            return Err("no access token");
+        }
+        let asked = self
+            .http
+            .post(format!("{}/api/openid.connect.userInfo", self.address));
+        let asked = asked.bearer_auth(access).timeout(INFO_TIMEOUT);
+        let answer = asked
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status);
+        let answer = answer.map_err(|_| "no answer")?;
+        let answer: Value = answer.json().await.map_err(|_| "no answer to read")?;
+        names_in(&answer, who)
+    }
+}
+
+type Names = (Option<String>, Option<String>);
+
+fn names_in(answer: &Value, who: &Person) -> Result<Names, &'static str> {
+    if answer["ok"] != true {
+        return Err("refused");
+    }
+    if answer["https://slack.com/team_id"] != who.team
+        || answer["https://slack.com/user_id"] != who.user
+    {
+        return Err("about somebody else");
+    }
+    let name = |key: &str| answer[key].as_str().and_then(short);
+    Ok((name("name"), name("https://slack.com/team_name")))
+}
+
+/// A name without control characters and no longer than any that is kept; `None` when none is left.
+fn short(text: &str) -> Option<String> {
+    let plain = text.trim().chars().filter(|c| !c.is_control());
+    let plain: String = plain.take(LONGEST_NAME_CHARS).collect();
+    (!plain.trim().is_empty()).then_some(plain)
 }
 
 #[derive(Deserialize)]
@@ -135,6 +188,7 @@ struct TokenAnswer {
     ok: bool,
     error: Option<String>,
     id_token: Option<String>,
+    access_token: Option<String>,
 }
 
 /// Workspace and person of an id token. It came straight from Slack over TLS in answer to our
@@ -185,7 +239,12 @@ fn identity_in(
     if claims["sub"] != user {
         return Err("it names two people");
     }
-    Ok(Person { team, user })
+    Ok(Person {
+        team,
+        user,
+        name: None,
+        workspace: None,
+    })
 }
 
 /// Whether this has the shape of an id at Slack.
@@ -215,6 +274,8 @@ mod tests {
         let both = Ok(Person {
             team: "T1".to_owned(),
             user: "U1".to_owned(),
+            name: None,
+            workspace: None,
         });
         assert_eq!(read(&token(|_| ())), both);
         assert_eq!(read(&token(|c| c["aud"] = json!(["client"]))), both);

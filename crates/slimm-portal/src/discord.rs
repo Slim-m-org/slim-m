@@ -117,6 +117,7 @@ impl Discord {
             username: Some(short(&me.username)),
             name: me.global_name.as_deref().map(short),
             id: me.id,
+            workspace: None,
         })
     }
 }

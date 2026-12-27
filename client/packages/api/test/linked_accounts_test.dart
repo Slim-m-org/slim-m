@@ -46,6 +46,25 @@ void main() {
     expect(link.linkedAt, 1700000000000);
   });
 
+  test('a Slack link carries the name and the workspace', () {
+    final link = LinkedAccount.fromJson({
+      ..._link,
+      'provider': 'slack',
+      'username': 'U0BEN',
+      'display_name': 'Ben',
+      'workspace': 'Harbour',
+    });
+    expect((link.displayName, link.workspace), ('Ben', 'Harbour'));
+  });
+
+  test('a workspace that is null or absent stays null', () {
+    expect(LinkedAccount.fromJson(_link).workspace, isNull);
+    expect(
+      LinkedAccount.fromJson({..._link, 'workspace': null}).workspace,
+      isNull,
+    );
+  });
+
   test('a null display name stays null', () {
     final link = LinkedAccount.fromJson({..._link, 'display_name': null});
     expect(link.displayName, isNull);

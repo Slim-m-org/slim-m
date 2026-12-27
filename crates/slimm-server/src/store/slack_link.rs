@@ -56,17 +56,21 @@ impl Store {
             .map_err(AccountLinkError::Internal)?;
         let mut tx = self.begin_write().await?;
         let saved = sqlx::query(
-            "INSERT INTO linked_accounts (user_id, provider, external_id, username, linked_at)
-             VALUES (?1, 'slack', ?2, ?3, ?4)
+            "INSERT INTO linked_accounts
+                 (user_id, provider, external_id, username, linked_at, display_name, workspace)
+             VALUES (?1, 'slack', ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (user_id, provider) DO UPDATE SET
                  person = CASE WHEN external_id = excluded.external_id THEN person END,
                  external_id = excluded.external_id, username = excluded.username,
-                 linked_at = excluded.linked_at",
+                 linked_at = excluded.linked_at, display_name = excluded.display_name,
+                 workspace = excluded.workspace",
         )
         .bind(member)
         .bind(identity.to_string())
         .bind(&account.username)
         .bind(account.linked_at)
+        .bind(&account.display_name)
+        .bind(&account.workspace)
         .execute(&mut *tx)
         .await;
         match saved {

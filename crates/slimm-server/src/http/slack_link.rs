@@ -20,11 +20,12 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
 use super::link_handoff::{BODY_LIMIT, CompleteBody, account_from, link_error, take_pending};
-use super::link_proof::{self, CallbackQuery, Proven, Service, StartDto};
+use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_accounts::LinkedAccountDto;
 use super::portal_link::PortalLinks;
 use crate::config::Config;
 use crate::discord::import;
+use crate::hidden_chars::{draws_nothing, name_from_elsewhere};
 use crate::ratelimit::Class;
 use crate::store::now_ms;
 use crate::store::slack_link::SlackIdentity;
@@ -68,13 +69,31 @@ impl SlackLinks {
     async fn prove(&self, code: &str, state: &str) -> anyhow::Result<Proven> {
         let nonce = nonce_of(state);
         let who = self.inner.person(code, &nonce, now_ms() / 1000);
-        let Person { team, user } = who.await?;
-        Ok(proven(&team, &user))
+        let Person {
+            team,
+            user,
+            name,
+            workspace,
+        } = who.await?;
+        Ok(proven(
+            &team,
+            &user,
+            (name.as_deref(), workspace.as_deref()),
+        ))
     }
 }
 
-/// The two ids that say who somebody is, in the shape a link keeps.
-pub(super) fn proven(team: &str, user: &str) -> Proven {
+/// The two ids that say who somebody is, in the shape a link keeps, with the names for showing.
+/// The ids alone say who: nothing is ever matched by a name.
+pub(super) fn proven(
+    team: &str,
+    user: &str,
+    (name, workspace): (Option<&str>, Option<&str>),
+) -> Proven {
+    let shown = |text: &str| {
+        let text = name_from_elsewhere(text, MAX_NAME_CHARS);
+        (!draws_nothing(&text)).then_some(text)
+    };
     let identity = SlackIdentity {
         workspace: workspace_number(team).0,
         person: person_number(user).0,
@@ -82,7 +101,8 @@ pub(super) fn proven(team: &str, user: &str) -> Proven {
     Proven {
         external_id: identity.to_string(),
         username: user.to_owned(),
-        display_name: None,
+        display_name: name.and_then(shown),
+        workspace: workspace.and_then(shown),
         avatar_hash: None,
         by_portal: false,
     }
@@ -167,7 +187,9 @@ async fn unlink(
 
 #[cfg(test)]
 mod tests {
-    use super::proven;
+    fn proven(team: &str, user: &str) -> super::Proven {
+        super::proven(team, user, (None, None))
+    }
 
     #[test]
     fn the_same_person_elsewhere_is_somebody_else() {

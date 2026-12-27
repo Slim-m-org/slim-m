@@ -30,6 +30,8 @@ pub(super) struct Proven {
     pub external_id: String,
     pub username: String,
     pub display_name: Option<String>,
+    /// Slack only.
+    pub workspace: Option<String>,
     pub avatar_hash: Option<String>,
     /// A sign-in portal said so, which the operator can look up later.
     pub by_portal: bool,
@@ -144,6 +146,7 @@ where
         external_id: proven.external_id,
         username: proven.username,
         display_name: proven.display_name,
+        workspace: proven.workspace,
         avatar_hash: proven.avatar_hash,
     };
     hand_over(state, parts, service, &pending).await

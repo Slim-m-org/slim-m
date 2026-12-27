@@ -40,12 +40,12 @@ async fn the_answer_goes_to_the_space_that_was_shown_and_says_only_id_and_name()
 async fn slack_says_who_and_in_which_workspace_and_nothing_else() {
     let rig = rig().await;
     let html = text(rig.get(&at_slack(), "").await).await;
-    assert!(html.contains("your Slack id and the id of your workspace"));
+    assert!(html.contains("your Slack name, the name of your workspace and the ids of both"));
     assert!(!html.contains("Discord"), "{html}");
     let (cookie, visit) = rig.open_at(&at_slack()).await;
     let away = location(&rig.tap(&visit, &cookie).await);
     assert_eq!(away.path(), "/openid/connect/authorize");
-    assert_eq!(value(&away, "scope"), "openid");
+    assert_eq!(value(&away, "scope"), "openid profile");
     assert_eq!(value(&away, "redirect_uri"), "https://id.example/callback");
     let state = value(&away, "state");
     let code = |nonce: &str| format!("code={}", slack::code("T0HARBOUR", "U0BEN", nonce));
@@ -62,10 +62,7 @@ async fn slack_says_who_and_in_which_workspace_and_nothing_else() {
     let claims: Value = serde_json::from_slice(&claims.unwrap()).unwrap();
     assert_eq!(claims["service"], "slack");
     assert_eq!(claims["sub"], "T0HARBOUR:U0BEN");
-    assert_eq!(
-        (&claims["username"], &claims["name"]),
-        (&Value::Null, &Value::Null)
-    );
+    assert_eq!(claims["username"], Value::Null);
 }
 
 #[tokio::test]

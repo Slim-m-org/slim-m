@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO link_handoffs\n                 (handoff_hash, user_id, provider, external_id, username, display_name,\n                  workspace, avatar_hash, expires_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "6ee2827c7f3b57a1496a0a1a923682e597a771d8973815136bba2fe28d040055"
+}

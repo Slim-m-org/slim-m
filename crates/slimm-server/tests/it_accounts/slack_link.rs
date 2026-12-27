@@ -48,10 +48,10 @@ async fn mine(app: &Router, token: &str) -> Value {
 }
 
 #[tokio::test]
-async fn only_the_id_is_asked_for_and_only_the_member_sees_the_link() {
+async fn no_email_is_asked_for_and_only_the_member_sees_the_link() {
     let one = pair("slack-link").await;
     let sent = start(&one.app, &one.ada_token).await;
-    assert_eq!(sent["scope"], "openid");
+    assert_eq!(sent["scope"], "openid profile");
     assert_eq!(sent["response_type"], "code");
     assert_eq!(sent["client_id"], signin::CLIENT);
     assert_eq!(sent["redirect_uri"], REDIRECT);
@@ -62,6 +62,10 @@ async fn only_the_id_is_asked_for_and_only_the_member_sees_the_link() {
     assert_eq!(
         (&linked["provider"], &linked["username"]),
         (&json!("slack"), &json!("U0BEN"))
+    );
+    assert_eq!(
+        (&linked["display_name"], &linked["workspace"]),
+        (&json!("Ben Berth"), &json!("Harbour"))
     );
     assert_eq!(mine(&one.app, &one.ada_token).await[0]["provider"], "slack");
     let of_ada = format!("/users/{}/links", one.ada);

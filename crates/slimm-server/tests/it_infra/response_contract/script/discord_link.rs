@@ -18,6 +18,7 @@ pub(super) async fn discord_link_calls(c: &mut Contract, token: &str, user_id: &
         external_id: "80351110224678912".to_owned(),
         username: "bob_d".to_owned(),
         display_name: Some("Bob D".to_owned()),
+        workspace: None,
         avatar_hash: None,
     };
     let expires_at = i64::MAX / 2;
@@ -39,6 +40,7 @@ pub(super) async fn discord_link_calls(c: &mut Contract, token: &str, user_id: &
         external_id: "7:9".to_owned(),
         username: "U0BOB".to_owned(),
         display_name: None,
+        workspace: None,
         ..pending
     };
     let held = c

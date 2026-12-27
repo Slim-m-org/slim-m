@@ -41,6 +41,7 @@ async fn rig(name: &str, sharing: bool) -> Rig {
         external_id: steam::STEAM_ID.to_owned(),
         username: "Ada on Steam".to_owned(),
         display_name: None,
+        workspace: None,
         linked_at: 1,
         avatar_updated_at: None,
         share_activity: false,
