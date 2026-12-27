@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.137.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.136.0...server-v0.137.0) (2026-12-27)
+
+
+### Features
+
+* **server:** encrypted databases, sleeping when idle and a second copy ([#2695](https://github.com/Slim-m-org/slim-m/issues/2695)) ([2102f8b](https://github.com/Slim-m-org/slim-m/commit/2102f8b5970ab8926802db366b0bbcab7e73d3be))
+
 ## [0.136.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.135.0...server-v0.136.0) (2026-12-27)
 
 
