@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use slimm_server::admin_alerts::{Monitor, MonitorSettings};
+use slimm_server::data_key::DataKey;
 use slimm_server::push::RelayStanding;
 use slimm_server::state::AppState;
 use tokio::net::TcpListener;
@@ -15,7 +16,7 @@ use tokio::net::TcpListener;
 use self::stand_in::{PAUSE, StandIn, World};
 use crate::push_endpoints::harness::{register_push, register_user};
 use crate::support::app as http;
-use crate::support::wait::wait_until;
+use crate::support::wait::{wait_until, wait_until_async};
 
 /// Long enough for several more tries, had there been any.
 const QUIET: Duration = PAUSE.saturating_mul(8);
@@ -108,7 +109,7 @@ async fn the_first_start_gets_a_key_and_later_ones_keep_it() {
 }
 
 async fn wait_until_stored(world: &World) {
-    crate::support::wait::wait_until_async("the key is stored", || async {
+    wait_until_async("the key is stored", || async {
         world.rows().await.iter().any(|(_, key)| key.is_some())
     })
     .await;
@@ -230,6 +231,50 @@ async fn a_refused_key_is_replaced_once_a_day_at_most() {
     assert!(alerts(&next, false).await.is_empty());
 }
 
+/// A clock that is set back a little makes the stored wait longer than any that is planned.
+#[tokio::test]
+async fn a_clock_set_back_does_not_shorten_the_day() {
+    let (relay, url) = StandIn::start().await;
+    let world = World::new().await;
+    let server = world.start(&url, "").await;
+    gets_push(&server).await;
+    wait_until_stored(&world).await;
+    sqlx::query("UPDATE push_relay_keys SET next_try_at = next_try_at + 60000")
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    relay.forget_all_keys();
+    write(&server, &people(&server).await).await;
+    stands(&server, RelayStanding::KeyRefused { is_own: true }).await;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(relay.asked().len(), 1);
+}
+
+#[tokio::test]
+async fn a_key_the_data_key_does_not_open_is_replaced_at_once_and_only_once_a_day() {
+    let (relay, url) = StandIn::start().await;
+    let mut world = World::new().await;
+    gets_push(&world.start(&url, "").await).await;
+    wait_until_stored(&world).await;
+    let before = world.rows().await;
+
+    world.store = world.store.clone().with_data_key(DataKey::ephemeral());
+    let server = world.start(&url, "").await;
+    gets_push(&server).await;
+    let is_replaced = || async { world.rows().await != before };
+    wait_until_async("the new key is stored", is_replaced).await;
+    assert_eq!(relay.issued().len(), 2);
+
+    // As on a machine that makes a new data key at every start.
+    for _ in 0..3 {
+        world.store = world.store.clone().with_data_key(DataKey::ephemeral());
+        let server = world.start(&url, "").await;
+        stands(&server, RelayStanding::NoAnswer { tries: 1 }).await;
+    }
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(relay.asked().len(), 2);
+}
+
 #[tokio::test]
 async fn another_relay_gives_its_own_key_and_the_first_one_is_kept() {
     let (first, first_url) = StandIn::start().await;
@@ -242,7 +287,7 @@ async fn another_relay_gives_its_own_key_and_the_first_one_is_kept() {
     ] {
         let server = world.start(url, "").await;
         gets_push(&server).await;
-        crate::support::wait::wait_until_async("the key is stored", || async {
+        wait_until_async("the key is stored", || async {
             let rows = world.rows().await;
             rows.iter().any(|(of, key)| of == url && key.is_some())
         })

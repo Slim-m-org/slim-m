@@ -141,6 +141,7 @@ Apple and Google only take notifications for the store apps from whoever holds t
 
 **What the relay sees:** your server's IP address, which device to wake, when, and what kind of notification it is (a message, a mention, a call).
 It never sees the message, who wrote it, or the name of your Space: the content is sealed to the device, and your server does not say who it is when it asks for the key.
+It keeps each device token next to your server's key, with the time it was last used, until about 90 days without use.
 
 **To turn it off,** delete the value after `SLIMM_PUSH_RELAY_URL=` in `.env` and run `docker compose up -d`.
 Phones then show new messages only while the app is open.

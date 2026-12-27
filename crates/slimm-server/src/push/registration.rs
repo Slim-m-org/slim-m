@@ -130,7 +130,7 @@ async fn step(enabled: &Enabled, store: &Store, first_pause: Duration) -> anyhow
     let pause = pause_after(tries, (first_pause, LONGEST_PAUSE));
     let now = now_ms();
     if !store
-        .begin_relay_try(relay_url, now, now + millis(pause))
+        .begin_relay_try((relay_url, row.is_lost), now, now + millis(pause))
         .await?
     {
         return Ok(());
@@ -139,7 +139,7 @@ async fn step(enabled: &Enabled, store: &Store, first_pause: Duration) -> anyhow
         Ok(key) => {
             enabled.key.adopt(&key);
             tracing::info!("push: the relay gave this server its key; push notifications are on");
-            keep(store, relay_url, &key).await;
+            keep(store, (relay_url, row.is_lost), &key).await;
         }
         Err(no_key) => {
             tracing::warn!(standing = ?no_key.standing, tries, "push: no key from the relay yet");
@@ -160,8 +160,8 @@ async fn step(enabled: &Enabled, store: &Store, first_pause: Duration) -> anyhow
 }
 
 /// The key exists only here until it is stored, and every start without it takes another one.
-async fn keep(store: &Store, relay_url: &str, key: &str) {
-    while let Err(err) = store.keep_relay_key(relay_url, key, now_ms()).await {
+async fn keep(store: &Store, relay: (&str, bool), key: &str) {
+    while let Err(err) = store.keep_relay_key(relay, key, now_ms()).await {
         tracing::warn!(error = %err, "push: could not store the relay key; trying again");
         tokio::time::sleep(STORE_PAUSE).await;
     }

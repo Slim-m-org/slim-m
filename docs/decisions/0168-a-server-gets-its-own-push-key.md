@@ -27,7 +27,7 @@ A start never waits for the relay and never fails because of it.
 A key in the settings always wins and is never replaced.
 
 The key is stored in `push_relay_keys`, one for each relay address, sealed under the data key.
-A data key that does not open it does not keep the server from starting: the server asks for a new one.
+A data key that does not open it does not keep the server from starting: the server asks for a new one, at once the first time and then at most once a day.
 
 ### It asks rarely
 
@@ -43,6 +43,7 @@ Up to a quarter is added to each pause by chance, so servers do not all come bac
 The relay takes a `publicUrl` with the request and uses it only as a label in its own list of keys.
 It needs none, so the server sends none.
 The relay sees the server's IP address, which device to wake, when, and the kind; the content is sealed to the device.
+It keeps each device token next to the server's key with a last-used time, until it is unused for `RELAY_TOKEN_RETENTION_DAYS` (90 by default).
 
 ### What people see
 
