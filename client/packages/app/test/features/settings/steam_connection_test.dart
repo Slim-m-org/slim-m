@@ -152,6 +152,8 @@ void main() {
 
     expect(server.launched.single.host, 'steamcommunity.com');
     expect(server.requests, contains('POST /me/links/steam/start'));
+    dismissAppSheet<void>(tester.element(find.text('Code from the page')));
+    await pumpFrames(tester);
   });
 
   testWidgets('a server without a Steam key offers no Steam row', (

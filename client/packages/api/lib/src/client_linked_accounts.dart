@@ -27,9 +27,9 @@ extension SlimmApiLinkedAccounts on SlimmApi {
 
   /// Discord's authorize URL, to open in a browser. Throws
   /// [NotConfiguredException] when the server has no Discord application.
-  Future<String> startDiscordLink() async {
+  Future<LinkStart> startDiscordLink() async {
     final json = await send('POST', '/me/links/discord/start');
-    return (json as Map<String, dynamic>)['url'] as String;
+    return LinkStart.fromJson(json as Map<String, dynamic>);
   }
 
   /// Finishes a Discord link with the handoff [code] the browser page showed.
@@ -50,9 +50,9 @@ extension SlimmApiLinkedAccounts on SlimmApi {
 
   /// Slack's sign-in URL, to open in a browser. Throws
   /// [NotConfiguredException] when the server has no Slack application.
-  Future<String> startSlackLink() async {
+  Future<LinkStart> startSlackLink() async {
     final json = await send('POST', '/me/links/slack/start');
-    return (json as Map<String, dynamic>)['url'] as String;
+    return LinkStart.fromJson(json as Map<String, dynamic>);
   }
 
   /// Finishes a Slack link with the handoff [code] the browser page showed,
@@ -71,9 +71,9 @@ extension SlimmApiLinkedAccounts on SlimmApi {
 
   /// Steam's sign-in URL, to open in a browser. Throws
   /// [NotConfiguredException] when the server has no Steam key.
-  Future<String> startSteamLink() async {
+  Future<LinkStart> startSteamLink() async {
     final json = await send('POST', '/me/links/steam/start');
-    return (json as Map<String, dynamic>)['url'] as String;
+    return LinkStart.fromJson(json as Map<String, dynamic>);
   }
 
   /// Finishes a Steam link with the handoff [code] the browser page showed,

@@ -109,6 +109,8 @@ async fn run(state: &AppState) -> anyhow::Result<()> {
     store.note_discord_removal(&done).await?;
     store.end_discord_removal(removal.guild).await?;
     store.forget_discord_numbers();
+    // Members' apps ask again whether there is still an old account to claim.
+    state.hub.publish(Event::SpaceSettingsChanged);
     Ok(())
 }
 

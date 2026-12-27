@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Connections offers claiming an old account only where the server says there
+/// is one, or the member's own request still has something to tell.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/settings/providers/connections_offered.dart';
+import 'package:slimm_app/src/features/settings/providers/settings_index.dart';
+import 'package:slimm_app/src/features/settings/providers/settings_index_gates.dart';
+import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
+import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/server_info.dart';
+import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/testing.dart';
+import 'package:slimm_test_support/slimm_test_support.dart';
+
+import '../../support/async_wait.dart';
+import '../../support/fake_api.dart';
+
+const _tokens = TokenPair(
+  userId: 'user-1',
+  accessToken: 'access',
+  refreshToken: 'refresh',
+  accessExpiresAt: 1 << 50,
+);
+
+const _waiting = {
+  'person_id': 'u9',
+  'display_name': 'Ben',
+  'state': 'waiting',
+  'created_at': 5,
+};
+
+class _Server {
+  _Server({this.from = const <String>[], this.linksDiscord = false});
+
+  /// Null is a server older than the field.
+  List<String>? from;
+  Map<String, Object?>? request;
+  bool linksDiscord;
+  List<Map<String, Object?>> links = [];
+  final events = StreamController<ServerEvent>.broadcast();
+  late final ProviderContainer container = ProviderContainer(
+    overrides: [
+      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+      liveEventsProvider.overrideWithValue(events.stream),
+      serverInfoProvider.overrideWith(
+        (ref) async => Version(
+          name: 'slim-m',
+          version: '1',
+          protocol: 1,
+          discordLinkEnabled: linksDiscord,
+          slackLinkEnabled: true,
+          capabilities: const [discordClaimCodes, claimRequests],
+        ),
+      ),
+      mockApiOverride(
+        (request) async => switch (request.url.path) {
+          '/me/claim-request' => jsonHttpResponse({
+            'request': this.request,
+            'claimable_from': ?from,
+          }),
+          '/me/links' => jsonHttpResponse(links),
+          _ => jsonHttpResponse(const <Object>[]),
+        },
+      ),
+    ],
+  );
+
+  /// Waits for the page to have heard from the server.
+  Future<void> show(WidgetTester tester) async {
+    addTearDown(container.dispose);
+    addTearDown(events.close);
+    container.listen(connectionsOfferedProvider, (_, _) {});
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: ConnectionsSection()),
+          ),
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+  }
+
+  List<String> searched(String query) {
+    final entries = container.read(personalSearchEntriesProvider);
+    return [for (final entry in searchSettings(query, entries)) entry.label];
+  }
+}
+
+final _claimCard = find.text('Claim an old account');
+
+void main() {
+  testWidgets('nothing copied leaves nothing to claim and no page', (
+    tester,
+  ) async {
+    final server = _Server();
+    server.container.listen(personalSearchEntriesProvider, (_, _) {});
+    await server.show(tester);
+    expect(server.container.read(connectionsOfferedProvider).any, isFalse);
+    expect(_claimCard, findsNothing);
+    expect(find.text('Slack'), findsNothing);
+    expect(server.searched('claim'), isEmpty);
+    expect(server.searched('slack'), isEmpty);
+  });
+
+  testWidgets('copied from Slack offers claiming and the Slack row', (
+    tester,
+  ) async {
+    final server = _Server(from: ['slack']);
+    server.container.listen(personalSearchEntriesProvider, (_, _) {});
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(find.text('This Space was copied from Slack.'), findsOneWidget);
+    expect(find.text('Slack'), findsOneWidget);
+    expect(find.text('This was me'), findsOneWidget);
+    expect(find.text('I have a code'), findsOneWidget);
+    expect(server.searched('claim'), contains('I have a code'));
+  });
+
+  testWidgets('copied from Discord alone offers no Slack row', (tester) async {
+    final server = _Server(from: ['discord'], linksDiscord: true);
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(find.text('Discord'), findsOneWidget);
+    expect(find.text('Slack'), findsNothing);
+    expect(
+      find.text('Linking Discord above makes your old messages yours.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a linked Slack account stays, to be unlinked', (tester) async {
+    final server = _Server()
+      ..links = [
+        {'provider': 'slack', 'username': 'U0BEN', 'linked_at': 1},
+      ];
+    await server.show(tester);
+    expect(find.text('Slack'), findsOneWidget);
+    expect(find.text('Unlink'), findsOneWidget);
+    expect(_claimCard, findsNothing);
+  });
+
+  testWidgets('a request of the member\'s own stays in sight', (tester) async {
+    final server = _Server()..request = _waiting;
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(find.text('You asked to be Ben'), findsOneWidget);
+    expect(find.text('I have a code'), findsNothing);
+  });
+
+  testWidgets('an older server keeps what it showed before', (tester) async {
+    final server = _Server()..from = null;
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(find.text('Slack'), findsOneWidget);
+  });
+
+  testWidgets('a finished copy shows the card without a restart', (
+    tester,
+  ) async {
+    final server = _Server();
+    await server.show(tester);
+    expect(_claimCard, findsNothing);
+    server
+      ..from = ['discord']
+      ..events.add(const SpaceSettingsChanged());
+    await pumpFrames(tester);
+    expect(_claimCard, findsOneWidget);
+  });
+}

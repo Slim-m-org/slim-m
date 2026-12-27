@@ -29,13 +29,29 @@ void main() {
     expect(sent.method, 'POST');
     expect(sent.url.path, '/me/claim-request');
     expect(jsonDecode(sent.body), {'person_id': 'u9'});
-    expect(mine!.personId, 'u9');
-    expect(mine.displayName, 'Ben');
-    expect(mine.state, ClaimRequestState.waiting);
-    expect(await answering({'request': null}).getMyClaimRequest(), isNull);
+    final request = mine.request!;
+    expect(request.personId, 'u9');
+    expect(request.displayName, 'Ben');
+    expect(request.state, ClaimRequestState.waiting);
+    final nothing = await answering({'request': null}).getMyClaimRequest();
+    expect(nothing.request, isNull);
     await answering(null).closeMyClaimRequest();
     expect(sent.method, 'DELETE');
     expect(ClaimRequestState.parse('new'), ClaimRequestState.gone);
+  });
+
+  test('where claimable people came from is read, and unknown when absent',
+      () async {
+    Future<Set<ImportOrigin>?> from(Object? wire) async =>
+        (await answering({'request': null, 'claimable_from': wire})
+                .getMyClaimRequest())
+            .claimableFrom;
+    expect(await from(['slack', 'discord']), {
+      ImportOrigin.slack,
+      ImportOrigin.discord,
+    });
+    expect(await from(<String>[]), isEmpty);
+    expect(await from(null), isNull);
   });
 
   test('an administrator reads who asks and answers', () async {

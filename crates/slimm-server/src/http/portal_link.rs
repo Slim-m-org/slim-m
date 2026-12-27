@@ -214,9 +214,11 @@ struct Claims {
     aud: String,
     service: String,
     sub: String,
-    /// Slack tells no names.
+    /// Discord only.
     username: Option<String>,
     name: Option<String>,
+    /// Slack only; a portal from before it told names leaves both out.
+    workspace: Option<String>,
     state: String,
     challenge: String,
     iat: i64,
@@ -382,7 +384,11 @@ impl Claims {
             ensure!(is_id(team) && is_id(user), "it does not say who");
             return Ok(Proven {
                 by_portal: true,
-                ..slack_link::proven(team, user)
+                ..slack_link::proven(
+                    team,
+                    user,
+                    (self.name.as_deref(), self.workspace.as_deref()),
+                )
             });
         }
         let is_number = self.sub.bytes().all(|b| b.is_ascii_digit());
@@ -392,6 +398,7 @@ impl Claims {
         Ok(Proven {
             username: short(self.username.as_deref().context("it does not say who")?),
             display_name: self.name.as_deref().map(short),
+            workspace: None,
             external_id: self.sub,
             avatar_hash: None,
             by_portal: true,

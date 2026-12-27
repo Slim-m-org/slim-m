@@ -4,11 +4,11 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/server_info.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../move_server/providers/claim_requests.dart';
-import '../../move_server/providers/move_server.dart';
 import 'linked_accounts.dart';
 
 class ConnectionsOffered {
@@ -44,7 +44,8 @@ class ConnectionsOffered {
   int get hashCode => Object.hash(discord, slack, steam, spotify, claim);
 }
 
-/// An account that is linked already stays listed, to be unlinked.
+/// An account that is linked already stays listed, to be unlinked. Slack shows
+/// on no profile, so it is offered only where there is something to claim with it.
 final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
   ref,
 ) {
@@ -53,19 +54,19 @@ final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
   final hasNoDiscord =
       server?.discordLinkEnabled == false ||
       ref.watch(discordLinkUnavailableProvider);
+  final openings = ref.watch(claimOpeningsProvider);
   return ConnectionsOffered(
     discord: !hasNoDiscord || links.any((link) => link.isDiscord),
     slack:
         links.any((link) => link.isSlack) ||
         server?.slackLinkEnabled == true &&
+            openings.allows(api.ImportOrigin.slack) &&
             !ref.watch(slackLinkUnavailableProvider),
     steam:
         links.any((link) => link.isSteam) ||
         server?.steamLinkEnabled == true &&
             !ref.watch(steamLinkUnavailableProvider),
     spotify: ref.watch(spotifyClientIdProvider).isNotEmpty,
-    claim:
-        ref.watch(claimCodesOfferedProvider) ||
-        ref.watch(claimRequestsOfferedProvider),
+    claim: openings.isOffered,
   );
 });

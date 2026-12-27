@@ -30,6 +30,8 @@ pub(super) struct Proven {
     pub external_id: String,
     pub username: String,
     pub display_name: Option<String>,
+    /// Slack only.
+    pub workspace: Option<String>,
     pub avatar_hash: Option<String>,
     /// A sign-in portal said so, which the operator can look up later.
     pub by_portal: bool,
@@ -47,6 +49,8 @@ pub(super) struct Service {
 #[derive(Serialize)]
 pub(super) struct StartDto {
     url: String,
+    /// How long the visit this begins stays valid, so an app can stop waiting for it.
+    expires_in_seconds: i64,
 }
 
 /// Ties a visit to the service to `member`, and answers where the browser goes.
@@ -64,6 +68,7 @@ pub(super) async fn begin(
     made.await?;
     Ok(Json(StartDto {
         url: address(&link_state),
+        expires_in_seconds: STATE_LIFETIME_MS / 1000,
     }))
 }
 
@@ -147,6 +152,7 @@ where
         external_id: proven.external_id,
         username: proven.username,
         display_name: proven.display_name,
+        workspace: proven.workspace,
         avatar_hash: proven.avatar_hash,
     };
     hand_over(state, parts, service, &pending).await

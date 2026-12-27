@@ -1901,6 +1901,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -2049,7 +2055,8 @@ paths:
         Answers the "Sign in with Slack" URL for the client to open in a
         browser. It carries a one-time state, valid for ten minutes, that ties
         the callback to the caller, and a nonce that ties Slack's answer to the
-        state. Only the `openid` scope is requested. Limited together with
+        state. The `openid` and `profile` scopes are requested, never `email`.
+        Limited together with
         `startDiscordLink`. A server without a Slack app of its own answers the
         address of its sign-in portal instead, when it has one that offers
         Slack. Off by default: 501 when it has neither.
@@ -2065,6 +2072,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -2331,6 +2344,12 @@ paths:
                   url:
                     type: string
                     format: uri
+                  expires_in_seconds:
+                    type: integer
+                    format: int64
+                    description: >
+                      How long the one-time state in `url` stays valid. Absent from a server
+                      older than this.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -20704,6 +20723,16 @@ components:
           description: For Slack, the id of the person there.
         display_name:
           type: [string, "null"]
+          description: >
+            The person's name at the service. For Slack it is only in the
+            caller's own list, and null when Slack told none or the link is
+            older than the names.
+        workspace:
+          type: [string, "null"]
+          description: >
+            The name of the Slack workspace, for showing to the member who
+            linked it. Null for every other provider, when Slack told none, and
+            for links made before. Absent on older servers.
         linked_at:
           type: integer
           format: int64
@@ -27638,6 +27667,14 @@ components:
       type: object
       required: [request]
       properties:
+        claimable_from:
+          type: array
+          items:
+            type: string
+            enum: [discord, slack]
+          description: >
+            Where people who can still be claimed were copied from, empty when there are none.
+            Absent from a server older than this.
         request:
           type: [object, "null"]
           required: [person_id, display_name, state, created_at]

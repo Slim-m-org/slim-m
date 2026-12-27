@@ -218,6 +218,7 @@ impl From<DiscordUser> for Proven {
             external_id: short(&user.id),
             username: short(&user.username),
             display_name: user.global_name.as_deref().map(short),
+            workspace: None,
             avatar_hash: user
                 .avatar
                 .filter(|hash| linked_avatar::is_path_safe(&user.id, hash)),
@@ -248,6 +249,7 @@ pub(super) struct LinkedAccountDto {
     provider: String,
     username: String,
     display_name: Option<String>,
+    workspace: Option<String>,
     linked_at: i64,
     avatar_updated_at: Option<i64>,
     share_activity: bool,
@@ -259,6 +261,7 @@ impl From<LinkedAccount> for LinkedAccountDto {
             provider: account.provider,
             username: account.username,
             display_name: account.display_name,
+            workspace: account.workspace,
             linked_at: account.linked_at,
             avatar_updated_at: account.avatar_updated_at,
             share_activity: account.share_activity,
@@ -358,7 +361,7 @@ async fn list_mine(
     Ok(Json(accounts.into_iter().map(Into::into).collect()))
 }
 
-/// A Slack link says nothing to others but an id, so it stays between the member and the server.
+/// A Slack link and its names stay between the member and the server (decision 0169).
 async fn list_for_user(
     State(state): State<AppState>,
     parts: Parts,

@@ -18,6 +18,7 @@ pub(super) async fn steam_link_calls(c: &mut Contract, token: &str, user_id: &st
         external_id: "76561197960435530".to_owned(),
         username: "bob_steam".to_owned(),
         display_name: Some("Bob S".to_owned()),
+        workspace: None,
         avatar_hash: None,
     };
     let code = c

@@ -98,6 +98,7 @@ pub(super) fn account_from(
         external_id: pending.external_id,
         username: pending.username,
         display_name: pending.display_name,
+        workspace: pending.workspace,
         linked_at: now,
         avatar_updated_at: has_avatar.then_some(now),
         share_activity: false,
