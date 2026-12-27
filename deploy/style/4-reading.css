@@ -99,32 +99,45 @@ thead th {
   width: 12rem;
 }
 
-.compare th,
-.compare td {
-  height: 36px;
-  padding-block: 6px;
+.plans th {
+  width: 9rem;
 }
 
-.compare tbody th {
-  width: 12rem;
-  font-weight: 400;
+/* Part: what comes over. The things that come over whole stand side by side, then one line for each with a reason. */
+.compare {
+  margin-top: var(--s4);
+  padding-block: var(--s3);
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
-.compare:not(.two) tbody th {
-  white-space: nowrap;
+.compare ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.two table {
-  table-layout: fixed;
-}
-
-.compare.two th:first-child {
-  width: 10rem;
-}
-
-.compare td div {
+.compare li {
   display: flex;
-  gap: var(--s3);
+  gap: var(--s2);
+  margin: 0;
+  padding-block: 5px;
+}
+
+.compare ul + ul {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.whole-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  column-gap: var(--s2);
+}
+
+.compare div span:last-child {
+  margin-left: var(--s1);
   color: var(--soft);
 }
 
@@ -139,6 +152,10 @@ thead th {
 
 .partly .icon {
   color: var(--partly);
+}
+
+.none .icon {
+  color: var(--edge);
 }
 
 .no .icon {
@@ -179,6 +196,18 @@ code {
   padding-right: calc(2.75rem + var(--s2));
 }
 
+/* There is more to the right, so the text fades out before the button. */
+.copyable.more::after {
+  position: absolute;
+  top: 1px;
+  right: calc(2.75rem + 1px);
+  bottom: 1px;
+  width: var(--s5);
+  background: linear-gradient(to right, transparent, var(--sunken));
+  content: "";
+  pointer-events: none;
+}
+
 /* Text that scrolls sideways goes under it. */
 .copy {
   position: absolute;
@@ -198,7 +227,7 @@ code {
 }
 
 .copy:hover {
-  color: var(--ink);
+  color: var(--text);
 }
 
 .copy:focus-visible {

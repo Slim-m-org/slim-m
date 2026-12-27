@@ -33,6 +33,11 @@ noscript p {
   color: var(--soft);
 }
 
+/* A larger target that moves nothing. */
+.more a {
+  padding-block: 0.625rem;
+}
+
 .more p + p {
   margin-top: var(--s3);
 }
@@ -133,8 +138,9 @@ input::placeholder {
 }
 
 .system > p a {
-  display: inline-block;
-  padding-block: 2px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   margin-right: var(--s3);
 }
 
@@ -223,16 +229,43 @@ input::placeholder {
   margin: 0 0 var(--s4);
 }
 
+.article > .hint {
+  margin-block: var(--s4) 0;
+  font-size: 0.875rem;
+}
+
+.hint a {
+  padding-block: 0.75rem;
+}
+
 .article > p + section,
-[data-on] .ways + section,
 [data-on="try"] .article > .for-try {
   margin-top: var(--s5);
+}
+
+/* The host guide asks for the system first, and one line says what it was tried with. */
+.article .systems {
+  margin-block: var(--s5);
+}
+
+.article .systems .choice {
+  margin-block: 0 var(--s3);
+}
+
+.article .systems p {
+  margin: var(--s1) 0 0;
+}
+
+/* An address like /host/#debian lands with the whole choice in view. */
+.systems [data-for] {
+  scroll-margin-top: 20rem;
 }
 
 .article h3 {
   margin-top: var(--s5);
 }
 
+.article .systems h3,
 .article .steps h3,
 .article .list > *,
 .article .list h3 {
@@ -314,8 +347,8 @@ input::placeholder {
 /* The answers from the start pages: kept.js puts them on the root, without it the guide is whole. */
 .kept,
 .kept-slack,
-.chosen,
-[data-on] .ways,
+html:not([data-on]) .whole,
+[data-on]:not([data-cards]) .ways,
 [data-on="rented"] .for-home,
 [data-on="rented"] .for-try,
 [data-on="home"] .for-rented,
@@ -326,13 +359,19 @@ input::placeholder {
   display: none;
 }
 
-[data-on] .chosen,
 [data-from="discord"] .kept,
 [data-from="slack"] .kept-slack {
   display: block;
 }
 
 /* Home */
+.words .runs {
+  max-width: 26rem;
+  margin-top: var(--s4);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .parts,
 .calls,
 .know,

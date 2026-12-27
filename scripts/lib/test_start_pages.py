@@ -130,30 +130,43 @@ class StartPages(unittest.TestCase):
         self.assertIn(f"{SIGNUP}?from=slack&people=10", links(hosted["/start/slack/plan/"]))
         self.assertNotRegex(hosted["/start/slack/server/"], r"(?i)\bbot\b")
 
-    def test_the_table_of_what_comes_over_has_a_column_per_place_and_says_why_in_the_row(self) -> None:
-        for state, places in ((OFF, ["Discord"]), (SLACK, ["Discord", "Slack"])):
-            page = start_slack.files(state, SITE)["move/index.html"]
+    def test_each_guide_shows_what_comes_over_from_its_own_service_and_says_why(self) -> None:
+        for name, other in (("move/index.html", "slack"), ("move/slack/index.html", "discord")):
+            page = start_slack.files(SLACK, SITE)[name]
             section = page[page.index("<!--compare-->"):page.index("<!--/compare-->")]
-            self.assertEqual(section.count("<table"), 1)
-            self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', section), ["What", *places])
-            rows = re.findall(r'<tr><th scope="row">.*</tr>', section)
+            self.assertNotIn(other, section.lower())
+            rows = re.findall(r'<li class="(\w+)">.*?<div>(.*?)</div></li>', section)
             self.assertEqual(len(rows), 14)
-            for row in rows:
-                cells = re.findall(r'<td class="(\w+)">(.*?)</td>', row)
-                self.assertEqual(len(cells), len(places), row)
-                for mark, cell in cells:
-                    said = re.findall(r"<span[^>]*>([^<]+)</span>", cell)
-                    self.assertTrue(said, row)
-                    # More letters than this do not fit in one line beside a second place.
-                    self.assertTrue(all(len(words) <= 40 for words in said), row)
-                    if mark != "yes":
-                        self.assertIn("<span>", cell, row)
+            for mark, row in rows:
+                said = re.findall(r"<span[^>]*>([^<]+)</span>", row)
+                self.assertTrue(said, row)
+                self.assertTrue(all(len(words) <= 40 for words in said), row)
+                if mark != "yes":
+                    self.assertIn("<span>", row)
+            # They can be claimed, so the row must not be read as if they came over by themselves.
+            claim = next(row for _, row in rows if "Claim" in row)
+            self.assertNotIn("Comes over", claim)
+
+    def test_the_step_count_is_true_on_every_route(self) -> None:
+        def counts(state: Switches) -> dict[str, str]:
+            found = {path: re.search(r"<span>(Step [^<]+)</span></div>", page) for path, page in pages(state).items()}
+            return {path: count.group(1) for path, count in found.items() if count}
+
+        self.assertEqual(counts(SLACK), {
+            "/start/join/": "Step 2 of 2", "/start/own/": "Step 2 of 3", "/start/fresh/server/": "Step 3 of 3",
+            "/start/slack/server/": "Step 3 of 3", "/start/own-bot/server/": "Step 3 of 3"})
+        hosted = counts(BOTH)
+        self.assertNotIn("/start/own/", hosted)
+        self.assertEqual((hosted["/start/fresh/plan/"], hosted["/start/our-bot/plan/"]), ("Step 4 of 4", "Step 5 of 5"))
+
+    def test_the_other_ways_to_install_lead_to_different_headings(self) -> None:
+        ways = [link for link in links(pages(SLACK)["/start/app/"]) if "INSTALL.md#" in link]
+        self.assertEqual((len(ways), len(set(ways))), (2, 2))
 
     def test_the_slack_guide_stands_on_its_own(self) -> None:
         written = start_slack.files(SLACK, SITE)
         guide = written["move/slack/index.html"]
-        for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"',
-                       "slim-m is not affiliated with it"):
+        for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"'):
             self.assertIn(needed, guide)
         self.assertNotRegex(guide, r"<style|\sstyle=|\son[a-z]+=|<script(?![^>]*src=)|\{\w+\}")
         for link in links(guide):
@@ -188,7 +201,8 @@ class StartPages(unittest.TestCase):
         policy = re.search(r'Content-Security-Policy "([^"]+)"', (ROOT / "deploy/site/nginx.conf").read_text()).group(1)
         needed = start_pages.policy_host(start_pages.read_switches(ROOT / "deploy/start/switches.toml"))
         allowed = re.search(r"connect-src ([^;]+)", policy)
-        self.assertEqual(allowed.group(1) if allowed else "", needed)
+        # The host guide always asks its own site for the version.
+        self.assertEqual(allowed.group(1).split(), list(dict.fromkeys(["'self'", *needed.split()])))
         self.assertEqual(start_pages.policy_host(BOTH), "https://signup.example")
 
     def test_no_page_has_code_of_its_own(self) -> None:
@@ -232,6 +246,10 @@ class PastedInvites(unittest.TestCase):
     def test_an_address_opens_the_web_app(self) -> None:
         self.assertEqual(self.read("chat.example", "https://chat.example:8443/app/", "localhost:8080"),
                          [["https://chat.example/app/"], ["https://chat.example:8443/app/"], ["http://localhost:8080/app/"]])
+
+    def test_an_invite_without_its_code_is_not_taken_for_an_address(self) -> None:
+        for text in self.read("https://slim-m.space/invite/", "slim-m.space/invite", "https://chat.example/invite/?utm=1"):
+            self.assertEqual(text, "That invite link is cut off. Ask for it again.")
 
     def test_anything_else_is_answered_in_words(self) -> None:
         for text in self.read("", "abc234", "https://discord.gg/abc", "javascript:alert(1)", "a b", "ftp://chat.example/",

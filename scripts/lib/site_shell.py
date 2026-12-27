@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import site_art
+import site_links
 
 STYLE = Path(__file__).resolve().parents[2] / "deploy/style"
 
@@ -25,9 +26,9 @@ WRITTEN = {
 ART = {"/move/": site_art.move, "/move/slack/": site_art.slack, "/host/": site_art.host, "/host/care/": site_art.care,
        "/support": site_art.support, "/privacy": site_art.privacy}
 
-MENU = (("/move/", "Move from Discord"), ("/host/", "Host your own"), ("/start/app/", "Get the app"), ("/support", "Support"))
-SOURCE = "https://github.com/Slim-m-org/slim-m"
-FOOT = (("/", "Home"), ("/start/", "Get started"), *MENU, ("/privacy", "Privacy"), (SOURCE, "Source"), (f"{SOURCE}/blob/main/LICENSE", "License"))
+MENU = (("/move/", "Move to slim-m"), ("/host/", "Host your own"), ("/start/app/", "Get the app"), ("/support", "Support"))
+# The last one is a name from deploy/start/links.toml.
+FOOT = (*MENU, ("/privacy", "Privacy"), ("repo.home", "Source"))
 GUIDES = (("/move/", "Move from Discord"), ("/move/slack/", "Move from Slack"), ("/host/", "Host your own"), ("/host/care/", "Look after your server"))
 HELP = (("/support", "Support"), ("/privacy", "Privacy"))
 
@@ -35,6 +36,7 @@ HELP = (("/support", "Support"), ("/privacy", "Privacy"))
 ICONS = {
     "back": '<path d="m12 19-7-7 7-7M19 12H5"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    "look": '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
     "join": '<path d="M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z'
             'M22 10l-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"/>',
     "own": '<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
@@ -137,6 +139,15 @@ def logo(name: str) -> str:
     return f'<svg class="logo" viewBox="{box}" aria-hidden="true"><path d="{path}"/></svg>'
 
 
+def link(to: str) -> str:
+    """A path of the website, or the name of an address outside it."""
+    return f'href="{to}"' if to.startswith("/") else f'data-link="{to}"'
+
+
+def finished(page: str) -> str:
+    return site_links.fill(unbroken(page))
+
+
 def links(rows, address: str) -> str:
     return "\n".join(f'<a href="{to}"{current(to, address)}>{name}</a>' for to, name in rows)
 
@@ -149,8 +160,16 @@ def current(to: str, address: str) -> str:
     return ' aria-current="true"' if to == above else ""
 
 
+def unbroken(page: str) -> str:
+    """The name never breaks after its hyphen, and a menu link stays one piece since its box would drop the space. Commands, addresses and what a tag says stay as they are."""
+    page = re.sub(r'<span class="nb">([^<]*)</span>', r"\1", page)
+    parts = re.split(r"(<head>.*?</head>|<pre.*?</pre>|<span>slim-m</span>|<!--.*?-->|<[^>]+>)", page, flags=re.S)
+    parts[::2] = [re.sub(r"(?<![\w/-])(?:Move to )?slim-m(\.space)?(?![\w/-])", r'<span class="nb">\g<0></span>', part) for part in parts[::2]]
+    return "".join(parts)
+
+
 def menu(address: str) -> str:
-    return f"""<a class="skip" href="#main">Skip to the page</a>
+    return unbroken(f"""<a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
@@ -162,39 +181,40 @@ def menu(address: str) -> str:
 <a class="btn main" href="/start/"{current("/start/", address)}>Get started</a>
 <button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu">{icon("menu")}</button>
 </div>
-</header>"""
+</header>""")
 
 
 def foot(address: str) -> str:
     # The menu marks the part a page belongs to; down here only the page itself is marked.
-    items = "\n".join(f'<li><a href="{to}"{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
-    return f"""<footer>
+    items = "\n".join(f'<li><a {link(to)}{current(to, address) if to == address else ""}>{name}</a></li>' for to, name in FOOT)
+    return finished(f"""<footer>
 <div class="wrap">
 <ul>
 {items}
 </ul>
 </div>
-</footer>"""
+</footer>""")
 
 
-def head(title: str, lead: str, art: str, *, back: str = "", actions: str = "") -> str:
-    way_back = f'<a class="back" href="{back}">{icon("back")}Back</a>\n' if back else ""
+def head(title: str, lead: str, art: str, *, back: str = "", step: str = "") -> str:
+    count = f"<span>{step}</span>" if step else ""
+    way_back = f'<div class="trail"><a class="back" href="{back}">{icon("back")}Back</a>{count}</div>\n' if back else ""
     line = f"\n<p>{lead}</p>" if lead else ""
-    return f'<div class="board">\n<div class="wrap">\n<div class="words">\n{way_back}<h1>{title}</h1>{line}{actions}\n</div>\n{art}\n</div>\n</div>'
+    return f'<div class="board">\n<div class="wrap">\n<div class="words">\n{way_back}<h1>{title}</h1>{line}\n</div>\n{art}\n</div>\n</div>'
 
 
 def rail(page: str, address: str, slack: bool) -> str:
     """The guides or the help pages, and below the page itself its own sections, read from their headings."""
-    family = HELP if address in dict(HELP) else GUIDES
+    family, name = (HELP, "Help pages") if address in dict(HELP) else (GUIDES, "Guides")
     sections = "\n".join(
-        f'<li{kind and f" class={chr(34)}{kind}{chr(34)}"}><a href="#{name}">{title}</a></li>'
-        for name, kind, title in re.findall(r'<section id="([\w-]+)"(?: class="([\w -]+)")? aria-labelledby="[\w-]+">\s*<h2[^>]*>(.*?)</h2>', page))
+        f'<li{kind and f" class={chr(34)}{kind}{chr(34)}"}><a href="#{place}">{title}</a></li>'
+        for place, kind, title in re.findall(r'<section id="([\w-]+)"(?: class="([\w -]+)")? aria-labelledby="[\w-]+">\s*<h2[^>]*>(.*?)</h2>', page))
     rows = "\n".join(
-        f'<li><a href="{to}"{current(to, address) if to == address else ""}>{name}</a>' + (f"\n<ul>\n{sections}\n</ul>\n" if to == address else "") + "</li>"
-        for to, name in family if slack or "slack" not in to)
+        f'<li><a href="{to}"{current(to, address) if to == address else ""}>{title}</a>' + (f"\n<ul>\n{sections}\n</ul>\n" if to == address else "") + "</li>"
+        for to, title in family if slack or "slack" not in to)
     return f"""<details class="rail">
-<summary>On this page</summary>
-<nav aria-label="{'Help pages' if family is HELP else 'Guides'}">
+<summary>{name}</summary>
+<nav aria-label="{name}">
 <ul>
 {rows}
 </ul>
@@ -228,4 +248,4 @@ def dress(page: str, address: str, site: Path, slack: bool) -> str:
     if address in ART:
         page = fill(page, "shell:art", ART[address]())
         page = fill(page, "shell:rail", f"\n{rail(page, address, slack)}\n")
-    return re.sub(r'(?<=")/home/([\w-]+\.(?:css|js))(?:\?v=[0-9a-f]*)?(?=")', lambda link: stamped(site, link[1]), page)
+    return re.sub(r'(?<=")/home/([\w-]+\.(?:css|js))(?:\?v=[0-9a-f]*)?(?=")', lambda name: stamped(site, name[1]), finished(page))

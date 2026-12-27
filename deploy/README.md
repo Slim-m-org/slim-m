@@ -1155,7 +1155,7 @@ Two setups of your own need a change:
 
 - An override that takes the listener off `default`: remove it, or captions and other listening stop, because LiveKit offers call media on `default` only now.
 - An own `LIVEKIT_CONFIG` with `port_range_start` and `port_range_end`: LiveKit then opens ports that are no longer published.
-  Replace the two lines with `udp_port` and the value of `LIVEKIT_UDP_PORTS`, or publish your range yourself under `ports:`.
+  Replace the two lines with `udp_port` and the value of `LIVEKIT_UDP_PORTS`, and set that value in `.env` too, or publish your range yourself under `ports:`.
 
 **Upgrading from before 0.66.0, voice needs one line.**
 Voice moved out of `docker-compose.yml` into the overlay in that release.

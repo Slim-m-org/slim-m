@@ -24,6 +24,11 @@
     box.replaceWith(frame);
     frame.append(box, button, said);
 
+    const hint = () => frame.classList.toggle("more", box.scrollWidth - box.clientWidth - box.scrollLeft > 4);
+    box.addEventListener("scroll", hint, { passive: true });
+    // Also tells when a box of another system or a closed row comes into view.
+    new ResizeObserver(hint).observe(box);
+
     button.addEventListener("click", async () => {
       clearTimeout(back);
       try {

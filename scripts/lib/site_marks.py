@@ -36,3 +36,11 @@ MARKS = {
 def mark(name: str) -> str:
     box, body = MARKS[name]
     return f'<svg class="mark" viewBox="{box}" aria-hidden="true">{body}</svg>'
+
+
+def services(address: str) -> str:
+    """The two guides for moving, side by side, with the one that is open marked."""
+    rows = "\n".join(
+        f'<a href="{to}"{' aria-current="page"' if to == address else ""}>{mark(name)}{name.title()}</a>'
+        for name, to in (("discord", "/move/"), ("slack", "/move/slack/")))
+    return f'\n<nav class="choice services" aria-label="Where you move from">\n{rows}\n</nav>\n'

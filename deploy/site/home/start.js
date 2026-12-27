@@ -12,8 +12,9 @@
 
   const problems = {
     empty: "Paste an invite link or address first.",
-    discord: "That's a Discord invite. Ask for an invite to the slim-m Space.",
+    discord: "That's a Discord invite. Ask for an invite to the slim-\u2060m Space.",
     code: "That's just the code. Paste the full link, or the address of the Space.",
+    cut: "That invite link is cut off. Ask for it again.",
     shape: "That doesn't look like an invite link or an address.",
   };
 
@@ -48,6 +49,7 @@
     if (/(^|\.)(discord\.gg|discord\.com|discordapp\.com)$/.test(url.hostname)) return "discord";
     const inApp = url.hash.match(/^#\/join\?(.+)$/);
     if (inApp) return carried(inApp[1]) || "shape";
+    if (/\/invite\/?$/.test(url.pathname)) return "cut";
     const invite = url.pathname.match(/^(.*)\/invite\/([^/]+)\/?$/);
     if (invite) return { server: url.origin + invite[1], code: decodeURIComponent(invite[2]) };
     return { server: url.origin };
@@ -72,7 +74,7 @@
         link("Open the invite", page, "btn main"),
         link("I have the app", `slimm://join?${query}`, "btn"),
       );
-      note.replaceChildren("The invite page shows you the Space and the app for your device.");
+      note.replaceChildren('Nothing happened? Use "Open the invite". It also has the app for your device.');
     } else {
       title.textContent = host;
       choices.replaceChildren(link("Open in the browser", `${place.server}/app/`, "btn main"));
