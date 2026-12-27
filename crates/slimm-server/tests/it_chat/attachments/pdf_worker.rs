@@ -74,15 +74,18 @@ fn peak_resident_mib() -> u64 {
 #[tokio::test]
 async fn a_flate_bomb_is_stopped_in_the_child_and_the_parent_stays_small() {
     let bomb = flate_bomb();
-    let started = Instant::now();
-    let parsed = real_worker(Duration::from_secs(20))
-        .parse(bomb, || async {})
-        .await;
-    assert_eq!(parsed, PdfParse::Limited(Limit::Resources));
-    assert!(
-        started.elapsed() < Duration::from_secs(19),
-        "stopped by the limit, not the clock"
-    );
+    // Several times: whether the memory ends while the file is read or while it is inflated is chance.
+    for _ in 0..8 {
+        let started = Instant::now();
+        let parsed = real_worker(Duration::from_secs(20))
+            .parse(bomb.clone(), || async {})
+            .await;
+        assert_eq!(parsed, PdfParse::Limited(Limit::Resources));
+        assert!(
+            started.elapsed() < Duration::from_secs(19),
+            "stopped by the limit, not the clock"
+        );
+    }
     assert!(
         peak_resident_mib() < BOMB_INFLATED_BYTES as u64 / 1024 / 1024 / 2,
         "the parent never inflated it"
