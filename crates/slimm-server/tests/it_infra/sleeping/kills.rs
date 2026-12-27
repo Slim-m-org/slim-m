@@ -57,7 +57,8 @@ async fn a_kill_while_waking_leaves_the_due_thing_to_the_next_start() {
     space.leave_note();
     let begun = Instant::now();
     space.start().kill();
-    let took = begun.elapsed();
+    // Grows to the slowest start seen to do the due thing, so that the kills reach past it on any machine.
+    let mut took = begun.elapsed();
     let (mut before, mut after) = (0, 0);
     for round in 0..WAKES {
         space.owe_the_end_again(now_ms() - 1000).await;
@@ -80,6 +81,7 @@ async fn a_kill_while_waking_leaves_the_due_thing_to_the_next_start() {
             assert!(begun.elapsed() < Duration::from_secs(60), "round {round}");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+        took = took.max(begun.elapsed() * 3 / 2);
         server.kill();
     }
     println!("killed before it was done {before}, after it {after}");
