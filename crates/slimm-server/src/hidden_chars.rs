@@ -135,6 +135,23 @@ pub(crate) fn one_line(text: &str) -> String {
     line
 }
 
+/// A name that another service gave, as it may be stored and shown.
+pub(crate) fn name_from_elsewhere(name: &str, most_chars: usize) -> String {
+    one_line(name).trim().chars().take(most_chars).collect()
+}
+
+/// `text` for a terminal: whatever would steer it, or hide, is written out.
+pub(crate) fn written_out(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match is_hidden_char(c) {
+            true => out.extend(c.escape_unicode()),
+            false => out.push(c),
+        }
+    }
+    out
+}
+
 /// [`one_line`] for a control's label, where not even a joined emoji may hide anything.
 pub(crate) fn plain_label(text: &str) -> String {
     let line = one_line(text);
@@ -184,7 +201,7 @@ pub(crate) fn hides_text_outside_emoji(text: &str) -> bool {
 mod tests {
     use super::{
         draws_nothing, fold_name, hides_text_outside_emoji, is_hidden_char, is_pictographic,
-        is_variation_selector, one_line, strip_reading_rewrites,
+        is_variation_selector, name_from_elsewhere, one_line, strip_reading_rewrites, written_out,
     };
 
     #[test]
@@ -418,5 +435,15 @@ mod tests {
 
     fn strings(list: &serde_json::Value) -> impl Iterator<Item = &str> {
         list.as_array().unwrap().iter().map(|v| v.as_str().unwrap())
+    }
+
+    #[test]
+    fn a_name_from_elsewhere_steers_neither_a_page_nor_a_terminal() {
+        let name = "an\u{1b}[31mn\r\n\tof\u{202E} Discord";
+        assert_eq!(name_from_elsewhere(name, 64), "an[31mn   of Discord");
+        assert_eq!(name_from_elsewhere("\u{1b}\u{202E}ann", 2), "an");
+        let line = written_out(name);
+        assert_eq!(line, "an\\u{1b}[31mn\\u{d}\\u{a}\\u{9}of\\u{202e} Discord");
+        assert_eq!(written_out("B\u{fc}\u{4e00}"), "B\u{fc}\u{4e00}");
     }
 }

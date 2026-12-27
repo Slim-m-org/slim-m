@@ -111,6 +111,7 @@ mod manager_limited;
 mod member_permissions;
 mod members;
 mod participant;
+pub mod portal_link;
 pub mod slack_link;
 pub mod steam_api;
 pub mod steam_link;

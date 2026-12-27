@@ -57,8 +57,10 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_DISCORD_CLIENT_ID` | unset | The Discord application members link their accounts through. Set all three Discord variables or none; with none, there is no Discord link. | yes |
 | `SLIMM_DISCORD_CLIENT_SECRET` | unset | That application's client secret. | yes |
 | `SLIMM_DISCORD_REDIRECT_URI` | unset | The redirect registered with Discord: this server's public `/links/discord/callback`. | yes |
+| `SLIMM_LINK_PORTAL` | unset | The https address of a sign-in portal that confirms who somebody is on Discord or Slack, for a server without an application of its own there ([portal.md](portal.md)). Needs `SLIMM_PUBLIC_ADDRESS`. An application of your own goes first, for each service by itself. | yes |
+| `SLIMM_PUBLIC_ADDRESS` | unset | This server's own https address as members open it, without a path. Only the sign-in portal needs it. | yes |
 | `SLIMM_DISCORD_API` | `on` | Whether bots written for Discord can connect: the addresses `/api`, `/gateway` and `/cdn`. `off` closes them all and the app hides what is for such bots; pictures those bots linked under `/cdn` stop showing. Copying a Discord server and linking accounts do not depend on it. Any other word stops startup. | yes |
-| `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link. | yes |
+| `SLIMM_SLACK_CLIENT_ID` | unset | The Slack app members link their accounts through, which makes copied messages theirs ([slack-import.md](slack-import.md#linking-slack)). Set all three or none; with none, there is no Slack link unless a sign-in portal offers it. | yes |
 | `SLIMM_SLACK_CLIENT_SECRET` | unset | That app's client secret. | yes |
 | `SLIMM_SLACK_REDIRECT_URI` | unset | This server's `/links/slack/callback` under its public https address, exactly as registered at Slack. | yes |
 | `SLIMM_SLACK_IMPORT` | `on` | Whether the owner of the Space can copy a Slack workspace from its export file ([slack-import.md](slack-import.md)). `off` closes the two addresses it uses and the app does not offer it; what was copied stays, and can be removed. Any other word stops startup. | yes |
@@ -389,6 +391,15 @@ It prints how many sessions it signed out, and exits non-zero if no account has 
 The username is matched without regard to letter case.
 It is safe to run beside the server, but a device that is already connected can stay connected until it next reconnects.
 The member then signs in with their password alone and can enrol again.
+
+## Links made through a sign-in portal
+
+With `SLIMM_LINK_PORTAL` set, a portal says who a member is at Discord or Slack.
+If you hear that a portal's key was stolen, list the links made since that day:
+
+    docker compose exec server /usr/local/bin/slimm-server portal-links 2026-12-31
+
+[portal.md](portal.md) says what the columns mean and what to do then.
 
 What else is true here:
 

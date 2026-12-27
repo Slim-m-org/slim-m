@@ -19,6 +19,7 @@ pub(in crate::store) struct DerivedKeys {
     download_link: OnceCell<[u8; 32]>,
     discord: OnceCell<[u8; 32]>,
     push_send_id: OnceCell<[u8; 32]>,
+    link_portal: OnceCell<[u8; 32]>,
 }
 
 impl Store {
@@ -97,6 +98,15 @@ impl Store {
         self.derived_keys
             .push_send_id
             .get_or_try_init(|| self.derive(purpose::PUSH_SEND_ID))
+            .await
+            .copied()
+    }
+
+    /// The secret behind the verifier of a visit to the sign-in portal; see `http::portal_link`.
+    pub async fn link_portal_key(&self) -> anyhow::Result<[u8; 32]> {
+        self.derived_keys
+            .link_portal
+            .get_or_try_init(|| self.derive(purpose::LINK_PORTAL))
             .await
             .copied()
     }

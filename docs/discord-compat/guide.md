@@ -125,7 +125,7 @@ They join your Space like anybody else, with an invite.
 To get their old messages, they do one of these.
 
 - Link their discord account under Settings, Connections.
-  This only works if whoever runs the slim-m server has set up discord linking (the `SLIMM_DISCORD_CLIENT_ID` settings in [OPERATING.md](../OPERATING.md#every-server-setting)).
+  This only works if whoever runs the slim-m server has set up discord linking (the `SLIMM_DISCORD_CLIENT_ID` settings in [OPERATING.md](../OPERATING.md#every-server-setting), or a [sign-in portal](../portal.md)).
 - Say "This was me", on the card of their old name or under Settings, Connections, "Claim an old account".
   You or another administrator answer under Space settings, Account recovery, whenever you have time.
   It never comes to be without an answer.

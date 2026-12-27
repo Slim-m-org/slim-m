@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM portal_proofs WHERE proven_at < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "73865c2cabfec79b4f45a6874406aee1a5451a5c0785d340ab9e3de07904ab82"
+}

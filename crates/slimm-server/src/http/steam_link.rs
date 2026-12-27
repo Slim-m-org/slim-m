@@ -37,6 +37,7 @@ const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 const SERVICE: Service = Service {
     name: STEAM,
     label: "Steam",
+    longest_code: 256,
 };
 const MAX_PARAMS: usize = 40;
 const MAX_VALUE_CHARS: usize = 2048;

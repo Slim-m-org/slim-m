@@ -72,6 +72,27 @@ async fn the_token_pass_removes_dead_rows_and_records_its_run() {
 }
 
 #[tokio::test]
+async fn the_token_pass_forgets_portal_proofs_of_more_than_a_year_ago() {
+    let w = world("slimm-pass-portal").await;
+    let user = w.store.create_user("ann", "Ann").await.unwrap();
+    for (service, days) in [("discord", 366), ("slack", 364)] {
+        w.store.note_portal_proof(user.id, service).await.unwrap();
+        sqlx::query("UPDATE portal_proofs SET proven_at = proven_at - ? WHERE provider = ?")
+            .bind(days * DAY_MS)
+            .bind(service)
+            .execute(&w.pool)
+            .await
+            .unwrap();
+    }
+
+    run_token_sweep_pass(&w.store).await;
+
+    let left = w.store.portal_proofs_since(0).await.unwrap();
+    let left: Vec<_> = left.iter().map(|one| &*one.provider).collect();
+    assert_eq!(left, ["slack"]);
+}
+
+#[tokio::test]
 async fn the_attachment_pass_deletes_an_orphans_file() {
     let w = world("slimm-pass-attachment").await;
     let sha = [0xABu8; 32];

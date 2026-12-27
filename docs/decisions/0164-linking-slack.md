@@ -2,8 +2,10 @@
 # 0164 - A linked Slack account proves a person and their workspace
 
 Status: accepted, 2026-12-26.
-Off by default: the owner of a server can switch it on with a Slack app of their own, whose terms they accept themselves.
-Without that the app does not offer it, and people from Slack use "This was me" or a code.
+Off by default: the owner of a server can switch it on with a Slack app of their own, whose terms they accept themselves, or with a [sign-in portal](0166-sign-in-portal.md).
+The project decided on one official Slack app for all servers, behind that portal, as for Discord.
+Slack can switch that app off, and then linking through it ends for every server at once.
+Without either the app does not offer linking, and people from Slack use "This was me" or a code, which need nothing from Slack.
 Replaces "No sign-in with Slack" in [0163](0163-moving-from-slack.md).
 
 ## The question
