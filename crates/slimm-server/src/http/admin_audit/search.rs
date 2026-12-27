@@ -4,25 +4,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
-
 use super::AdminChangeDto;
 use super::filters::LogQuery;
 use super::redaction::Sight;
+use crate::hidden_chars::fold_accents;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::ids::UserId;
 use crate::store::{AdminAuditLoggedName, AdminAuditMatch, AdminAuditNamed, AdminAuditPerson};
 
 /// Lower case without accents, so "Zoe" finds "Zoé".
-fn fold(text: &str) -> String {
-    text.nfkd()
-        .filter(|c| !is_combining_mark(*c))
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 /// Searches one person may have running at once.
 const SEARCHES_AT_ONCE: usize = 2;
 
@@ -46,7 +37,7 @@ pub(super) async fn page(
     let text = match &query.text {
         Some(text) => Some(AdminAuditMatch {
             actions: query.text_actions,
-            ..matching(&names(state).await?, &sight, &fold(text))
+            ..matching(&names(state).await?, &sight, &fold_accents(text))
         }),
         None => None,
     };
@@ -128,7 +119,7 @@ async fn names(state: &AppState) -> Result<Names, ApiError> {
 
 /// The ids `needle` names, from current names and from names older rows recorded.
 fn matching(names: &Names, sight: &Sight, needle: &str) -> AdminAuditMatch {
-    let hit = |name: &str| fold(name).contains(needle);
+    let hit = |name: &str| fold_accents(name).contains(needle);
     let mut matches = AdminAuditMatch::default();
     for person in &names.people {
         if person.names.iter().any(|n| hit(n)) {

@@ -33,7 +33,7 @@ Read at Slack's own pages on 2026-12-25.
 | bold, italic, strike, code, quotes, lists, links, entities, rich text blocks | the same in slim-m's format |
 | mention of a person or channel | a real mention, which tells nobody |
 | thread, "also sent to channel" | thread; the reply stands in both places |
-| reaction | how many reacted, with skin tones; one of the Space's own emoji when it has the same name |
+| reaction | how many reacted, with skin tones; one of the Space's own emoji when it has the same name, `-` and `_` being the same |
 | pin | pin |
 | file, picture | attachment, fetched from Slack in the background |
 | message of an app or bot | plain message under the app's name |
@@ -47,7 +47,7 @@ Notices, unread marks and push stay quiet, as with a copy from Discord. Search f
 | direct and group messages, even in a full export | the people in them never agreed to hand them to the owner of a Space; the screen says so and the report counts them |
 | lines by Slack itself, such as who joined | they say nothing about the conversation; counted |
 | deleted messages and earlier versions, where a workspace keeps them | whoever deleted them wanted them gone; counted |
-| files whose link is missing or dead | Slack has no more to give; each dead link is tried once, the message names the file and the report lists it |
+| files whose link is missing or dead | Slack has no more to give; each dead link is tried once, the message names the file and the report counts and lists them |
 | pictures of custom emoji | not in the export; add them here under the same name first, and reactions use them |
 | user groups | not in the export; a mention stays as text |
 | canvases, lists, workflows, apps, reminders | no counterpart here |
@@ -111,7 +111,9 @@ A link brings the messages of the person with the same id in the same workspace,
 - The parts go straight to disk. Size, limit and free room (seven times the file, for it and its index) are checked before the first one, and the limit at every one.
 - `crates/slimm-slack-reader` reads the .zip once, front to back, into an index: an SQLite file of its own next to it. Then the .zip is deleted. Files are never unpacked under the names the .zip gives them, so a name with `../` in it is only a name.
 - The index implements `Source`, which the copy from Discord reads from as well. Pause, resume, report, claiming, removal and progress are the same code; `Origin` keeps the two apart in words and `is_live` in behaviour, as nothing new can arrive from a file.
-- The key in a link stays in the index. The database, its backups and the messages hold addresses without it. A newer export brings a file that could not be fetched, if its link works again.
+- The key in a link stays in the index. The database, its backups and the messages hold addresses without it.
+- A file that could not be fetched is named under its message: "notes.txt could not be copied from Slack", five names at most and then how many more. A newer export brings the file, if its link works again, and the line goes. A copy from Discord writes the same line.
+- The report says how many files could not be copied, then each name with its reason and how often. A link that ran out reads "The link in the export has expired. Make a new export and copy again."
 - A thread is named after the first words of its message, without the people in them. Private channels have no name there or in topics.
 - When two channels have the same name, the folder of that name is read for the private one only.
 - The index goes when the copy is over, stopped or cancelled. A copy nobody starts is thrown away after 7 days.

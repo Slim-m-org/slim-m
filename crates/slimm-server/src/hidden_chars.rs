@@ -78,6 +78,16 @@ pub(crate) fn fold_name(name: &str) -> String {
     folded.trim_start_matches('@').trim().to_lowercase()
 }
 
+/// `text` without accents or case, so that `bjorn` finds `Bj\u{f6}rn`.
+pub(crate) fn fold_accents(text: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    use unicode_normalization::char::is_combining_mark;
+    text.nfkd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 /// A control other than a line break or tab, or a bidi override. These rewrite how the
 /// text around them reads (a spoofed `.exe`, a terminal escape), and nothing a person
 /// types needs them; embeddings and isolates stay, since mixed-direction text relies on them.

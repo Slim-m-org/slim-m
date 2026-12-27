@@ -4,8 +4,9 @@
 use slimm_discord::ids::Snowflake;
 use sqlx::{Row, SqliteConnection};
 
+use super::lost::{Lost, tell_lost};
 use super::structure::note_here;
-use super::{from_column, to_column};
+use super::{Origin, from_column, to_column};
 use crate::ids::MessageId;
 use crate::store::attachment_originals::insert_attachment;
 use crate::store::{Store, now_ms};
@@ -62,6 +63,7 @@ impl Store {
     pub(crate) async fn finish_discord_files(
         &self,
         files: &[(i64, StoredFile<'_>)],
+        origin: Origin,
     ) -> anyhow::Result<i64> {
         let mut twice = 0;
         let mut tx = self.begin_write().await?;
@@ -92,6 +94,7 @@ impl Store {
             .execute(&mut *tx)
             .await?;
             twice += i64::from(linked.rows_affected() == 0);
+            tell_lost(&mut tx, *id, origin, Lost::Came).await?;
             sqlx::query("DELETE FROM discord_import_files WHERE id = ?")
                 .bind(id)
                 .execute(&mut *tx)
@@ -106,12 +109,18 @@ impl Store {
         &self,
         id: i64,
         problem: Option<&str>,
+        origin: Origin,
     ) -> anyhow::Result<()> {
+        let mut tx = self.begin_write().await?;
         sqlx::query("UPDATE discord_import_files SET tries = tries + 1, problem = ? WHERE id = ?")
             .bind(problem)
             .bind(id)
-            .execute(&self.writer)
+            .execute(&mut *tx)
             .await?;
+        if problem.is_some() {
+            tell_lost(&mut tx, id, origin, Lost::Failed).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -134,18 +143,29 @@ impl Store {
         Ok(())
     }
 
-    /// Everything that could not be fetched, for the report: channel, message, name and why.
-    pub(crate) async fn failed_discord_files(
+    /// How many files of one server could not be fetched, and the commonest names and reasons.
+    pub(crate) async fn failed_discord_file_groups(
         &self,
+        guild: i64,
         limit: i64,
-    ) -> anyhow::Result<Vec<(i64, String, String)>> {
-        let rows = sqlx::query_as(
-            "SELECT channel, filename, problem FROM discord_import_files WHERE problem IS NOT NULL ORDER BY id LIMIT ?",
+    ) -> anyhow::Result<(i64, Vec<(String, String, i64)>)> {
+        let total = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL
+                AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
         )
+        .bind(guild)
+        .fetch_one(&self.pool)
+        .await?;
+        let groups = sqlx::query_as(
+            "SELECT filename, problem, COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL
+                AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)
+              GROUP BY filename, problem ORDER BY COUNT(*) DESC, filename, problem LIMIT ?",
+        )
+        .bind(guild)
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows)
+        Ok((total, groups))
     }
 
     /// An emoji under the id its Discord number gives, so old reactions find it.

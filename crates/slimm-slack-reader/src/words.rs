@@ -117,7 +117,7 @@ pub fn channel(names: &Names, id: &str, label: Option<&str>) -> String {
 
 pub fn emoji(name: &str) -> String {
     let own = name.split("::").next().unwrap_or(name);
-    emoji::standard(name).unwrap_or_else(|| format!(":{own}:"))
+    emoji::standard(name).unwrap_or_else(|| format!(":{}:", emoji::own_name(own)))
 }
 
 pub fn fenced(code: &str) -> String {
@@ -246,7 +246,17 @@ fn styled(line: &str, names: &Names, at_start: bool, depth: usize) -> String {
                 .find('`')
                 .filter(|end| *end > 0)
                 .map(|end| (inline_code(&code(&rest[1..=end])), end + 2)),
-            ':' => emoji_at(rest),
+            ':' => emoji_at(rest).map(|(shown, taken)| {
+                // Inside a word it is not an emoji, such as in `a:b-c:d`, and stays as typed.
+                let ends = rest[taken..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphanumeric());
+                match shown.starts_with(':') && !(is_open && ends) {
+                    true => (rest[..taken].to_owned(), taken),
+                    false => (shown, taken),
+                }
+            }),
             '*' | '_' | '~' if is_open && depth < DEEPEST => closing(rest, c).map(|end| {
                 let inner = styled(&rest[1..end], names, false, depth + 1);
                 let mark = match c {
@@ -323,6 +333,21 @@ fn emoji_at(rest: &str) -> Option<(String, usize)> {
     (is_name && !is_number).then(|| (emoji(name), end + 1))
 }
 
+/// `text` with the names of emoji drawn as a message has them.
+fn with_emoji(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(':') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (written, taken) = emoji_at(rest).unwrap_or_else(|| (":".to_owned(), 1));
+        out.push_str(&written);
+        rest = &rest[taken..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A line that is shown as it stands, such as a topic: `who` and `place` write people and channels.
 fn unformatted(
     text: &str,
@@ -346,6 +371,8 @@ fn unformatted(
             out.push_str(&who(id, label));
         } else if let Some(id) = what.strip_prefix('#') {
             out.push_str(&place(id, label));
+        } else if let Some(special) = what.strip_prefix('!') {
+            out.push_str(&special_words(special, label.map(decoded).as_deref()));
         } else {
             let shown = label.unwrap_or(what);
             out.push_str(&decoded(shown.trim_start_matches("mailto:")));
@@ -379,7 +406,7 @@ pub fn title(text: &str, names: &Names) -> String {
         name.map_or_else(|| PRIVATE.to_owned(), |name| format!("#{name}"))
     };
     let who = |_: &str, _: Option<&str>| SOMEBODY.to_owned();
-    let words = unformatted(text, who, place).replace(['*', '`'], "");
+    let words = with_emoji(&unformatted(text, who, place)).replace(['*', '`'], "");
     let words = words
         .split_whitespace()
         .skip_while(|word| *word == SOMEBODY);
@@ -418,111 +445,21 @@ fn token(inside: &str, names: &Names) -> String {
             None => plain(label.unwrap_or(""), false),
         };
     }
+    match special {
+        "here" | "channel" | "everyone" => format!("@{special}"),
+        _ => format!("\\{}", special_words(special, label)),
+    }
+}
+
+/// What a `<!...>` other than a date reads as.
+fn special_words(special: &str, label: Option<&str>) -> String {
     match (special, label) {
         ("here" | "channel" | "everyone", _) => format!("@{special}"),
-        (_, Some(label)) => format!("\\@{}", label.trim_start_matches('@')),
-        _ => "\\@group".to_owned(),
+        (_, label) if special.starts_with("date^") => label.unwrap_or("").to_owned(),
+        (_, Some(label)) => format!("@{}", label.trim_start_matches('@')),
+        _ => "@group".to_owned(),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn names() -> Names {
-        Names {
-            people: [("U1".to_owned(), named(11, "Ann"))].into(),
-            channels: [
-                ("C1".to_owned(), named(22, "general")),
-                ("G1".to_owned(), named(33, "layoffs")),
-            ]
-            .into(),
-            private: ["G1".to_owned()].into(),
-        }
-    }
-
-    fn named(number: u64, name: &str) -> Named {
-        Named {
-            number: Snowflake(number),
-            name: name.to_owned(),
-        }
-    }
-
-    #[test]
-    fn topics_and_titles_have_no_markup() {
-        let text = "ask <@U1> or <@U9> in <#C1>, see <https://a.example|the *page*> &amp; :tada:";
-        let topic = "ask <@11> or @somebody in <#22>, see the *page* & :tada:";
-        assert_eq!(super::topic(text, &names()), topic);
-        assert_eq!(
-            title(text, &names()),
-            "ask @somebody or @somebody in #general, see the page & :t..."
-        );
-        assert_eq!(title("<@U1> <@U9> which boat?", &names()), "which boat?");
-        for shown in [
-            super::topic("<#G1|layoffs>", &names()),
-            title("<#G1|layoffs>", &names()),
-        ] {
-            assert_eq!(shown, "#private-channel");
-        }
-        assert_eq!(title(&"word ".repeat(50), &names()).chars().count(), 60);
-    }
-
-    #[test]
-    fn mrkdwn_becomes_markdown() {
-        for (slack, wanted) in [
-            ("*bold* _it_ ~gone~ `a*b`", "**bold** _it_ ~~gone~~ `a*b`"),
-            ("*both _of them_*", "**both _of them_**"),
-            (
-                "2 * 3 * 4 and snake_case_name",
-                "2 \\* 3 \\* 4 and snake_case_name",
-            ),
-            ("a &lt;b&gt; &amp;amp; c", "a <b> &amp; c"),
-            ("hi <@U1> and <@U9|ann>", "hi <@11> and \\@ann"),
-            (
-                "<#C1|general> <#C9|old> <#C8>",
-                "<#22> #old #private-channel",
-            ),
-            (
-                "<https://a.example/x_(y)|the *page*>",
-                "[the \\*page\\*](https://a.example/x_%28y%29)",
-            ),
-            ("<https://a.example>", "https://a.example"),
-            ("<mailto:a@b.example|a@b.example>", "a@b.example"),
-            (
-                "<!here> <!subteam^S1|@ops> <!subteam^S2>",
-                "@here \\@ops \\@group",
-            ),
-            ("<!date^1392734382^{date}|then>", "<t:1392734382:f>"),
-            ("&gt; said\nnot", "> said\nnot"),
-            ("&gt;&gt;&gt; one\ntwo", "> one\n> two"),
-            ("\u{2022} one\n    \u{25e6} two", "- one\n    - two"),
-            (
-                ":wave::skin-tone-3: :blob: at 10:30:00",
-                "\u{1f44b}\u{1f3fc} :blob: at 10:30:00",
-            ),
-            (
-                "x ```let a = &lt;<http://b.c|b.c>;``` y",
-                "x \n```\nlet a = <b.c;\n```\n y",
-            ),
-            ("# no title\n- no list", "\\# no title\n\\- no list"),
-            (
-                "&lt;@11&gt; [a](b) @bob a@bob.c",
-                "\\<@11> \\[a](b) \\@bob a@bob.c",
-            ),
-            ("*open", "\\*open"),
-        ] {
-            assert_eq!(from_mrkdwn(slack, &names()), wanted, "{slack}");
-        }
-    }
-
-    #[test]
-    fn nesting_without_end_is_not_followed() {
-        let text = "*_".repeat(20_000) + "a" + &"_*".repeat(20_000);
-        assert!(from_mrkdwn(&text, &names()).contains('a'));
-        // Each of these begins something that never ends.
-        for piece in ["*a ", "<", "`a\n", ":a ", "_a <"] {
-            let text = piece.repeat(200_000);
-            assert!(from_mrkdwn(&text, &names()).len() >= text.len());
-        }
-    }
-}
+mod tests;

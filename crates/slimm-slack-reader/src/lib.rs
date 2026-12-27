@@ -26,6 +26,7 @@ pub use numbers::{person as person_number, workspace as workspace_number};
 pub use roster::{NOT_STATED, WORKSPACE};
 pub use source::{Origins, SlackSource};
 pub use summary::Summary;
+pub use words::plain;
 
 /// Why a file cannot be read as an export, in words for whoever chose it.
 #[derive(Debug)]
