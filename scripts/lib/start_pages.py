@@ -145,7 +145,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
     if switches.slack:
         slack = next(way for way in ways_in if way.origin == "slack")
         moving.append((first_step(slack, switches), "slack", "From Slack", "Channels and old messages, from an export file."))
-    moving.append((first_step(fresh, switches), "own", "No, start fresh", "An empty Space. You can still bring a group in later."))
+    moving.append((first_step(fresh, switches), "own", "No, start fresh", "A new, empty Space."))
     add("/start/own/", "Start your own Space on slim-m", "Are you bringing a group with you?",
         answers(moving), art=site_art.own, lead=words.COPY_NOTE[switches.slack], back="/start/")
     if switches.our_bot:
