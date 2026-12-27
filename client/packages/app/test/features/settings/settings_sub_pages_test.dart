@@ -5,15 +5,9 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
-import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/routing/settings_pages.dart';
 import 'package:slimm_design_system/design_system.dart';
-
-import 'settings_harness.dart';
 
 const _wide = Size(1280, 900);
 const _phone = Size(390, 844);
