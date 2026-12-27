@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.170.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.169.0...client-v0.170.0) (2026-12-27)
+
+
+### Features
+
+* link accounts through one window and show the slack name ([#2740](https://github.com/Slim-m-org/slim-m/issues/2740)) ([e2fe44d](https://github.com/Slim-m-org/slim-m/commit/e2fe44d6eced2982fab504e11b6d317d7e25b648))
+
+
+### Bug Fixes
+
+* **client:** centre the new messages line ([#2741](https://github.com/Slim-m-org/slim-m/issues/2741)) ([adf863a](https://github.com/Slim-m-org/slim-m/commit/adf863ae19dea74d2a9ed2cd57db631ef7281839))
+
 ## [0.169.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.168.0...client-v0.169.0) (2026-12-27)
 
 
