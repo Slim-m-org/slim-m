@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
+import 'package:slimm_app/src/features/settings/widgets/appearance_theme_card.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_detail_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_segmented_row.dart';
@@ -135,6 +136,11 @@ Future<List<RenderedRow>> renderedSettingsRows(
   }
   for (final e in find.byType(SettingsDetailRow).evaluate()) {
     final w = e.widget as SettingsDetailRow;
+    // Named after the theme they hold, not after a setting.
+    if (w.key == AppearanceThemeCard.lightKey ||
+        w.key == AppearanceThemeCard.darkKey) {
+      continue;
+    }
     add(w.title, w.detail);
   }
   await teardownFixture(tester, fixture.container, fixture.db);

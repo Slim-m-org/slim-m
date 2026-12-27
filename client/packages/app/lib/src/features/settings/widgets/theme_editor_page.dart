@@ -5,50 +5,46 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/toasts.dart';
 import '../../../routing/breakpoints.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/my_themes.dart';
-import '../providers/stored_theme.dart';
 import '../providers/theme_draft.dart';
-import '../providers/theme_file_io.dart';
+import '../providers/theme_gallery_actions.dart';
 import '../providers/theme_links.dart';
-import '../providers/theme_source.dart';
 import '../providers/theme_store_actions.dart';
+import 'settings_disclosure.dart';
 import 'settings_draft_guard.dart';
+import 'settings_pane_body.dart' show kSettingsWidePaneInset;
+import 'settings_section_header.dart';
 import 'settings_sub_pages.dart';
 import 'theme_colour_panel.dart';
 import 'theme_contrast_panel.dart';
 import 'theme_editor_details.dart';
 import 'theme_editor_footer.dart';
-import 'theme_editor_menu.dart';
 import 'theme_editor_preview.dart';
-import 'theme_gallery_menu.dart';
 import 'theme_main_colours.dart';
+import 'theme_picture_card.dart';
 import 'theme_token_grid.dart';
 import 'theme_token_groups_compact.dart';
 
 /// Content this wide opens pickers inline and lays All colours out in tiles.
 const _roomyFrom = 480.0;
 
-/// A page this tall keeps the preview pinned; a shorter one scrolls it away
-/// so the colours keep room.
-const _pinFrom = 600.0;
+/// What the header and the footer take together at the usual text size.
+const _bars = 130.0;
 
-/// The editor above Themes; a null [seed] is a new theme, the one
+/// The editor, above whichever page opened it; a null [seed] is a new theme, the one
 /// `?page=new-theme` opens.
 SettingsSubPage themeEditorSubPage(ThemeEditorSeed? seed) => SettingsSubPage(
   id: 'theme-editor',
   title: seed?.mineId == null ? 'New theme' : 'Edit theme',
-  backLabel: 'Back to Themes',
+  backLabel: 'Back',
   urlId: seed == null ? 'new-theme' : null,
   ownsHeader: true,
   builder: (_) => ThemeEditorPage(seed: seed),
@@ -85,6 +81,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
   _OpenPicker? _open;
   String? _error;
   bool _busy = false;
+  bool _showsRest = false;
 
   @override
   void initState() {
@@ -100,15 +97,6 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
     _name.dispose();
     _draft.dispose();
     super.dispose();
-  }
-
-  /// Says a finished action as a toast, so the pinned preview never moves.
-  void _confirm(String notice) {
-    if (!mounted) return;
-    setState(() => _error = null);
-    ref
-        .read(toastsProvider.notifier)
-        .show(notice, severity: AppToastSeverity.success);
   }
 
   /// Shows [error] under the preview, scrolling back to it.
@@ -138,103 +126,38 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
     }
   }
 
-  bool _requireValid() {
-    if (_draft.canSave) return true;
-    _fail(
-      _draft.nameValid
-          ? 'Fix the failing contrast checks first.'
-          : 'Give the theme a name of 1 to $themeNameMaxChars characters.',
-    );
-    return false;
-  }
-
-  Future<bool> _persist() async {
-    if (!_requireValid()) return false;
-    final before = _draft.savedText;
-    final id = await ref
-        .read(myThemesProvider.notifier)
-        .save(_draft.document, id: _draft.mineId);
-    if (id == null) {
-      _fail('This device holds $myThemesMax themes. Delete one first.');
-      return false;
-    }
-    final applied = ref.read(customThemeProvider);
-    if (applied != null &&
-        (applied.toJsonText() == before || themeMatchText(applied) == before)) {
-      await ref.read(customThemeProvider.notifier).set(_draft.document);
-      await ref
-          .read(customThemeSourceProvider.notifier)
-          .set(MineThemeSource(id));
-    }
-    _draft.markSaved(id);
-    return true;
-  }
-
+  /// Keeps the draft and goes back. A new theme is worn at once; an edited one
+  /// already shows wherever it is in use.
   Future<void> _save() async {
+    if (!_draft.canSave) return;
     _closePicker();
+    final container = ProviderScope.containerOf(context, listen: false);
+    final device = Theme.of(context).brightness;
+    final isNew = _draft.mineId == null;
     await _run('save the theme', () async {
-      if (await _persist() && mounted) _confirm('Saved to Mine.');
+      final MyTheme? saved;
+      try {
+        saved = await keepDraft(container, _draft);
+      } on ThemePictureNotKept {
+        _fail('Could not keep the picture on this device.');
+        return;
+      }
+      if (saved == null) {
+        _fail('This device holds $myThemesMax themes. Delete one first.');
+        return;
+      }
+      if (isNew) {
+        await ThemeGalleryActions(container).use(slotOfMine(saved), device);
+      }
+      if (!mounted) return;
+      _draft.markSaved(saved);
+      await _leave();
     });
   }
 
-  Future<void> _saveAndApply() async {
-    _closePicker();
-    await _run('save the theme', () async {
-      if (!await _persist() || !mounted) return;
-      await applyThemeDocument(
-        ProviderScope.containerOf(context, listen: false),
-        _draft.document,
-        source: MineThemeSource(_draft.mineId!),
-      );
-      if (mounted) _confirm('Saved to Mine and applied.');
-    });
-  }
-
-  Future<void> _publish() async {
-    if (!_requireValid()) return;
-    await _run('publish the theme', () async {
-      await publishTheme(
-        ProviderScope.containerOf(context, listen: false),
-        _draft.document,
-      );
-      _confirm('Published to the Space.');
-    });
-  }
-
-  Future<void> _export() async {
-    if (!_requireValid()) return;
-    final bytes = utf8.encode(_draft.document.toJsonText());
-    final name = themeFileName(_draft.document.name);
-    try {
-      final saved = await ref.read(themeFileSaverProvider)(name, bytes);
-      if (saved && mounted) _confirm('Exported $name.');
-    } on Object catch (error, stack) {
-      api.reportFailure(
-        api.LogTag.platform,
-        'save the theme file',
-        error,
-        stack,
-      );
-      _fail('Could not save the file.');
-    }
-  }
-
-  Future<void> _delete() async {
-    final id = _draft.mineId;
-    if (id == null) return;
-    final sure = await confirmDeleteMyTheme(context, _draft.savedName);
-    if (!sure || !mounted) return;
-    try {
-      await ref.read(myThemesProvider.notifier).remove(id);
-    } on Object catch (error, trace) {
-      api.reportFailure(api.LogTag.data, 'delete the theme', error, trace);
-      _fail('Could not delete the theme.');
-      return;
-    }
-    if (!mounted) return;
-    final stack = SettingsSubPages.of(context)..setGuard(null);
-    await stack.pop();
-  }
+  /// Back to the page the editor was opened from; asks first when it would
+  /// lose something.
+  Future<void> _leave() => SettingsSubPages.of(context).pop();
 
   Future<bool> _confirmDiscard() => confirmDiscardChanges(
     context,
@@ -301,9 +224,24 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
 
   String? _openIn(_Place place) => _open?.place == place ? _open?.token : null;
 
-  /// The cards that show colours, rebuilt with every change to the draft.
-  List<Widget> _colourCards({required bool roomy}) {
+  void _toggleRest(bool open) {
+    if (!open && _open?.place == _Place.grid) _closePicker();
+    setState(() => _showsRest = open);
+  }
+
+  /// The cards that show the draft, rebuilt with every change to it. A failing
+  /// check comes up under the colours; one that passes stays in the fold.
+  List<Widget> _cards({required bool roomy}) {
     final failing = _draft.failingColours;
+    final contrast = KeyedSubtree(
+      key: _contrastKey,
+      child: ThemeContrastPanel(
+        checks: _draft.checks,
+        colours: _draft.document.colours,
+        onFixColour: (t) => _fix(() => _draft.fixColour(t)),
+        onFixAll: () => _fix(_draft.applyAllFixes),
+      ),
+    );
     return [
       ThemeMainColours(
         colours: _draft.document.colours,
@@ -313,29 +251,37 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
         onTap: (t) => unawaited(_tapColour(t, _Place.main, roomy: roomy)),
         picker: _picker,
       ),
-      KeyedSubtree(
-        key: _contrastKey,
-        child: ThemeContrastPanel(
-          checks: _draft.checks,
-          colours: _draft.document.colours,
-          onFixColour: (t) => _fix(() => _draft.fixColour(t)),
-          onFixAll: () => _fix(_draft.applyAllFixes),
-        ),
+      if (failing.isNotEmpty) contrast,
+      ThemePictureCard(draft: _draft),
+      SettingsSectionCard(
+        children: [
+          SettingsDisclosure(
+            title: 'More',
+            summary: 'Start from, all colours',
+            toggleKey: const Key('theme-editor-more'),
+            onExpandedChanged: _toggleRest,
+            children: const [],
+          ),
+        ],
       ),
-      if (roomy)
-        ThemeTokenGrid(
-          colours: _draft.document.colours,
-          links: _draft.links,
-          failing: failing,
-          openToken: _openIn(_Place.grid),
-          onTap: (t) => unawaited(_tapColour(t, _Place.grid, roomy: true)),
-          picker: _picker,
-        )
-      else
-        ThemeTokenGroupsCompact(
-          draft: _draft,
-          onTap: (t) => unawaited(_tapColour(t, _Place.grid, roomy: false)),
-        ),
+      if (_showsRest) ...[
+        ThemeEditorBasis(draft: _draft, onStartFrom: _closePicker),
+        if (failing.isEmpty) contrast,
+        if (roomy)
+          ThemeTokenGrid(
+            colours: _draft.document.colours,
+            links: _draft.links,
+            failing: failing,
+            openToken: _openIn(_Place.grid),
+            onTap: (t) => unawaited(_tapColour(t, _Place.grid, roomy: true)),
+            picker: _picker,
+          )
+        else
+          ThemeTokenGroupsCompact(
+            draft: _draft,
+            onTap: (t) => unawaited(_tapColour(t, _Place.grid, roomy: false)),
+          ),
+      ],
     ];
   }
 
@@ -350,6 +296,22 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
     ],
   ];
 
+  /// On the row every pane heading sits on, or as the app bar on a phone.
+  Widget _header({required bool wide}) {
+    final header = SettingsSubPageHeader(
+      title: widget.seed?.mineId == null ? 'New theme' : 'Edit theme',
+      backLabel: 'Back',
+      onBack: () => unawaited(_leave()),
+      onClose: SettingsSubPages.closeOf(context),
+    );
+    if (!wide) return header;
+    const inset = kSettingsWidePaneInset;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset.left, inset.top, inset.right, 0),
+      child: header,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
@@ -357,32 +319,18 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
       final inset = wide ? AppSpacing.s32 : AppSpacing.s16;
       final content = math.min(box.maxWidth - 2 * inset, kContentColumnMax);
       final roomy = content >= _roomyFrom;
-      final pin =
-          box.maxHeight >= MediaQuery.textScalerOf(context).scale(_pinFrom);
+      final room =
+          box.maxHeight - MediaQuery.textScalerOf(context).scale(_bars);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ThemeEditorHeader(
-            draft: _draft,
-            busy: _busy,
-            onAction: (a) => unawaited(switch (a) {
-              ThemeEditorAction.publish => _publish(),
-              ThemeEditorAction.export => _export(),
-              ThemeEditorAction.delete => _delete(),
-            }),
-          ),
+          _header(wide: wide),
           Expanded(
             child: CustomScrollView(
               key: const Key('theme-editor-tokens'),
               controller: _scroll,
               slivers: [
-                ThemeEditorPreview(
-                  draft: _draft,
-                  scroll: _scroll,
-                  inset: inset,
-                  roomy: roomy,
-                  pinned: pin,
-                ),
+                ThemeEditorPreview(draft: _draft, inset: inset, room: room),
                 // Not lazy: the footer scrolls to Contrast, which must be built to be found.
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
@@ -397,16 +345,12 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           ..._errorLines(),
-                          ThemeEditorDetails(
-                            draft: _draft,
-                            name: _name,
-                            onStartFrom: _closePicker,
-                          ),
+                          ThemeEditorName(draft: _draft, name: _name),
                           ListenableBuilder(
                             listenable: _draft,
                             builder: (_, _) => Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: _colourCards(roomy: roomy),
+                              children: _cards(roomy: roomy),
                             ),
                           ),
                         ],
@@ -426,7 +370,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
               compact: !roomy,
               inset: inset,
               onSave: () => unawaited(_save()),
-              onSaveAndApply: () => unawaited(_saveAndApply()),
+              onDiscard: () => unawaited(_leave()),
               onFixAll: () => _fix(_draft.applyAllFixes),
               onShowContrast: () => _reveal(_contrastKey, atEnd: false),
             ),

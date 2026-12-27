@@ -84,7 +84,7 @@ void main() {
       expect(await failure(405), isA<ServerException>());
     });
 
-    test('the capability getter reads username_check', () {
+    test('the capability getters read their names', () {
       Version version(List<String>? capabilities) => Version.fromJson({
             'name': 'slim-m',
             'version': '0.1.0',
@@ -94,6 +94,11 @@ void main() {
       expect(version(['block', 'username_check']).usernameCheck, isTrue);
       expect(version(['block']).usernameCheck, isFalse);
       expect(version(null).usernameCheck, isFalse);
+      expect(
+        version(['theme_picture_placement']).supportsThemePlacement,
+        isTrue,
+      );
+      expect(version(null).supportsThemePlacement, isFalse);
     });
   });
 

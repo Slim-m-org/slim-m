@@ -55,6 +55,7 @@ async fn the_real_router_serves_every_capability() {
             Capability::HistoryCopy,
             Capability::AuditLogFilters,
             Capability::MemberKick,
+            Capability::ThemePicturePlacement,
         ],
     );
 }
@@ -95,7 +96,8 @@ async fn version_advertises_what_the_router_serves() {
             "slack_import",
             "history_copy",
             "audit_log_filters",
-            "member_kick"
+            "member_kick",
+            "theme_picture_placement"
         ])
     );
 }

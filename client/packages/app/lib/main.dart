@@ -19,8 +19,8 @@ import 'src/features/composer/widgets/picker_temp_files.dart';
 import 'src/default_server.dart';
 import 'src/audio/sound_backend_warmup.dart';
 import 'src/features/settings/providers/resolved_theme.dart';
-import 'src/features/settings/providers/stored_theme.dart';
-import 'src/features/settings/providers/theme_store.dart';
+import 'src/features/settings/providers/theme_slot.dart';
+import 'src/features/settings/providers/theme_store_sync.dart';
 import 'src/deep_links.dart';
 import 'src/features/share/providers/share_intake.dart';
 import 'src/features/accounts/providers/account_host_factory.dart';
@@ -384,22 +384,20 @@ class _SlimMAppState extends ConsumerState<SlimMApp> {
     );
   }
 
-  ResolvedTheme _theme() {
-    final theme = resolveTheme(
-      ref.watch(themeControllerProvider),
-      custom: ref.watch(customThemeProvider),
-      spaceDefault: ref.watch(spaceDefaultThemeProvider),
-    );
-    if (!ref.watch(highContrastControllerProvider)) return theme;
-    return ResolvedTheme(
-      applyHighContrast(theme.light),
-      applyHighContrast(theme.dark),
-      theme.mode,
+  WornTokens _theme() {
+    final worn = ref.watch(wornThemeProvider);
+    final plain = ref.watch(highContrastControllerProvider);
+    AppTokens tokens(ThemeSlot slot) =>
+        plain ? applyHighContrast(slot.tokens) : slot.tokens;
+    return (
+      light: tokens(worn.light),
+      dark: tokens(worn.dark),
+      mode: worn.mode,
     );
   }
 
   /// The splash's colour behind the window, for an area a resize exposes.
-  void _paintNativeBackground(ResolvedTheme theme) {
+  void _paintNativeBackground(WornTokens theme) {
     final dark = switch (theme.mode) {
       ThemeMode.dark => true,
       ThemeMode.light => false,

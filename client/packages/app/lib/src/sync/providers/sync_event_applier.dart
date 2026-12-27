@@ -77,6 +77,10 @@ class SyncEventApplier {
           isCurrent,
           () => store.markLinkPreviewsRemoved(messageId),
         );
+      case MessageEmbedsChanged(:final messageId, :final embeds):
+        await store.applyEmbeds(messageId, embeds);
+      case MessageAttachmentsChanged(:final messageId, :final attachments):
+        await store.applyAttachments(messageId, attachments);
       case MessageDeleted(:final channelId, :final messageId, :final opSeq):
         // Without this case a delete by another user stayed visible until the next full resync.
         await _applyLiveOp(

@@ -31,11 +31,15 @@ class SettingsEmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     this.detail,
+    this.action,
   });
 
   final IconData icon;
   final String title;
   final String? detail;
+
+  /// The one way on from here, as a button.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +75,11 @@ class SettingsEmptyState extends StatelessWidget {
               detail!,
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
+          if (action case final action?)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s8),
+              child: action,
             ),
         ],
       ),

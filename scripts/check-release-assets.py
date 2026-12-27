@@ -89,12 +89,13 @@ def exempt_tags(path=EXEMPT_FILE):
     return {ln.split()[0] for ln in lines if ln.strip() and not ln.lstrip().startswith("#")}
 
 
-def judge(tag, names, published_at, now, grace, manifest_platforms=None, exempt=None):
+def judge(tag, names, published_at, now, grace, manifest_platforms=None, exempt=None, held=False):
     """Returns (status, missing): status is ok, pending, incomplete or ignored.
 
     manifest_platforms is the platform set the release's manifest.json lists,
     or None when it was not read; a client release is incomplete while the
-    manifest omits a platform whose asset is attached.
+    manifest omits a platform whose asset is attached. A server release is also
+    incomplete while it is still marked pre-release (held).
     """
     prefix = next((p for p in REQUIRED if tag.startswith(p)), None)
     if prefix is None or tag in (exempt_tags() if exempt is None else exempt):
@@ -107,6 +108,8 @@ def judge(tag, names, published_at, now, grace, manifest_platforms=None, exempt=
     ]
     if prefix == "client-v":
         missing += unlisted_platforms(version, names, manifest_platforms)
+    elif held:
+        missing.append("a finished release run (still marked pre-release)")
     if not missing:
         return "ok", []
     if now - published_at < grace:
@@ -180,7 +183,8 @@ def main(argv=None):
         names = usable_names(release)
         listed = manifest_platforms(args.repo, tag, names) if tag.startswith("client-v") else None
         status, missing = judge(
-            tag, names, parse_time(release["published_at"]), now, grace, listed
+            tag, names, parse_time(release["published_at"]), now, grace, listed,
+            held=release.get("prerelease", False),
         )
         if status == "ignored":
             continue

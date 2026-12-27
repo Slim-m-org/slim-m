@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Blue Hour",
+  "author": "slim-m",
+  "base": "softDark",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#101428",
+    "surfaceBase": "#181F37",
+    "surfaceRaised": "#252D4B",
+    "borderSubtle": "#3B425E",
+    "borderStrong": "#6E799D",
+    "textPrimary": "#EEEFF8",
+    "textSecondary": "#C6C9DE",
+    "textDisabled": "#7D8298",
+    "accent": "#FFB8C7",
+    "accentFill": "#FFB8C7",
+    "accentOn": "#150A0C",
+    "accentSoft": "#3F394F",
+    "accentRing": "#40FFB8C7",
+    "focusRing": "#FFB8C7",
+    "dangerText": "#FFB9B0",
+    "dangerBorder": "#CA564D",
+    "warnText": "#F4C26A",
+    "warnSoft": "#1FF4C26A",
+    "stripe": "#14C6C9DE"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.13,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.4,
+        0.4
+      ],
+      "panelDim": 0.35,
+      "fade": 0.4
+    }
+  }
+}

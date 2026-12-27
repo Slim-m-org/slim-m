@@ -1,74 +1,70 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Which tokens and Material mode the theme choice paints with.
+/// Which theme the app wears: the choice, the Space default over it while it
+/// is followed, and a theme being tried over both.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/providers.dart' show AppThemeChoice;
+import 'theme_selection.dart';
+import 'theme_slot.dart';
+import 'theme_trial.dart';
 
-class ResolvedTheme {
-  const ResolvedTheme(this.light, this.dark, this.mode);
+/// The colours of both kinds, and which decides.
+typedef WornTokens = ({AppTokens light, AppTokens dark, ThemeMode mode});
 
-  final AppTokens light;
-  final AppTokens dark;
+class WornTheme {
+  const WornTheme({
+    required this.light,
+    required this.dark,
+    required this.mode,
+    this.followed,
+  });
+
+  final ThemeSlot light;
+  final ThemeSlot dark;
   final ThemeMode mode;
-}
 
-/// A custom or Space default choice whose document is missing paints as System.
-ResolvedTheme resolveTheme(
-  AppThemeChoice choice, {
-  ThemeDocument? custom,
-  ThemeDocument? spaceDefault,
-}) {
-  final document = switch (choice) {
-    AppThemeChoice.custom => custom,
-    AppThemeChoice.spaceDefault => spaceDefault,
-    _ => null,
-  };
-  if (document != null) {
-    final tokens = document.tokens;
-    return document.brightness == Brightness.light
-        ? ResolvedTheme(tokens, AppTokens.dark, ThemeMode.light)
-        : ResolvedTheme(AppTokens.light, tokens, ThemeMode.dark);
-  }
-  return ResolvedTheme(
-    AppTokens.light,
-    _darkTokensFor(choice),
-    _modeFor(choice),
+  /// The Space default, while it decides.
+  final ThemeSlot? followed;
+
+  ThemeSlot slot(Brightness kind) => kind == Brightness.light ? light : dark;
+
+  /// The one on screen; [device] only matters while the system decides.
+  ThemeSlot showing(Brightness device) => slot(switch (mode) {
+    ThemeMode.light => Brightness.light,
+    ThemeMode.dark => Brightness.dark,
+    ThemeMode.system => device,
+  });
+
+  WornTheme _only(ThemeSlot slot, {ThemeSlot? followed}) => WornTheme(
+    light: slot.brightness == Brightness.light ? slot : light,
+    dark: slot.brightness == Brightness.dark ? slot : dark,
+    mode: themeModeOf(slot.brightness),
+    followed: followed,
   );
 }
 
-ThemeMode _modeFor(AppThemeChoice choice) => switch (choice) {
-  AppThemeChoice.system ||
-  AppThemeChoice.spaceDefault ||
-  AppThemeChoice.custom => ThemeMode.system,
-  AppThemeChoice.light => ThemeMode.light,
-  AppThemeChoice.dark ||
-  AppThemeChoice.trueBlack ||
-  AppThemeChoice.catppuccin ||
-  AppThemeChoice.softDark ||
-  AppThemeChoice.forest ||
-  AppThemeChoice.halloween => ThemeMode.dark,
-};
+/// The theme somebody chose, whatever is being tried.
+final chosenThemeProvider = Provider<WornTheme>((ref) {
+  final chosen = ref.watch(themeSelectionProvider);
+  final own = WornTheme(
+    light: chosen.light,
+    dark: chosen.dark,
+    mode: chosen.mode,
+  );
+  final spaceDefault = chosen.following
+      ? ref.watch(spaceDefaultSlotProvider)
+      : null;
+  return spaceDefault == null
+      ? own
+      : own._only(spaceDefault, followed: spaceDefault);
+});
 
-/// The palette a built-in choice paints with; null for System, the Space
-/// default and a custom theme, which are not one palette.
-AppTokens? builtInThemeTokens(AppThemeChoice choice) => switch (choice) {
-  AppThemeChoice.light => AppTokens.light,
-  AppThemeChoice.system ||
-  AppThemeChoice.spaceDefault ||
-  AppThemeChoice.custom => null,
-  _ => _darkTokensFor(choice),
-};
-
-/// The dark-family choices are palettes, not modes: each is the dark theme
-/// built from a different token set, so MaterialApp needs no extra dark slot.
-AppTokens _darkTokensFor(AppThemeChoice choice) => switch (choice) {
-  AppThemeChoice.trueBlack => AppTokens.trueBlack,
-  AppThemeChoice.catppuccin => AppTokens.mocha,
-  AppThemeChoice.softDark => AppTokens.soft,
-  AppThemeChoice.forest => AppTokens.forest,
-  AppThemeChoice.halloween => AppTokens.halloween,
-  _ => AppTokens.dark,
-};
+/// The theme on screen.
+final wornThemeProvider = Provider<WornTheme>((ref) {
+  final chosen = ref.watch(chosenThemeProvider);
+  final tried = ref.watch(themeTrialProvider.select((t) => t?.current));
+  return tried == null ? chosen : chosen._only(tried);
+});

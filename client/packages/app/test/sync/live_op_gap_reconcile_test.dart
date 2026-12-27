@@ -20,7 +20,8 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
-import 'package:slimm_data/data.dart' show MessageStore, SlimmDatabase;
+import 'package:slimm_data/data.dart'
+    show MessageStore, MessageStoreInbox, SlimmDatabase;
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
@@ -177,5 +178,51 @@ void main() {
     );
     expect(await h.store.opCursorFor('c1'), 3);
     expect(h.requests, isEmpty);
+  });
+
+  test("a bot's new embed and a removed file change what is kept", () async {
+    final h = _harness();
+    final controller = await _seeded(h, cursor: 1);
+    await h.store.upsertChannels([
+      Channel.fromJson({..._channelJson(id: 'd1'), 'kind': 'dm'}),
+    ]);
+    await h.store.applyMessage(
+      Message.fromJson({
+        'id': 'm2',
+        'channel_id': 'd1',
+        'author_id': 'bot',
+        'seq': 1,
+        'content': '',
+        'created_at': 1,
+        'embeds': [
+          {'title': 'Download 10%'},
+        ],
+      }),
+    );
+    Future<String?> carried() async =>
+        (await h.store.watchDmPreviews().first)['d1']!.gist?.text;
+
+    await controller.applyServerEventForTest(
+      const MessageEmbedsChanged(
+        channelId: 'd1',
+        messageId: 'm2',
+        embeds: [Embed(title: 'Done')],
+      ),
+    );
+    expect(await carried(), 'Done');
+    Future<void> files(List<Attachment> left) =>
+        controller.applyServerEventForTest(
+          MessageAttachmentsChanged(
+            channelId: 'd1',
+            messageId: 'm2',
+            attachments: left,
+          ),
+        );
+    await files(const [
+      Attachment(id: 'f', filename: 'a.pdf', contentType: 'text/a', size: 1),
+    ]);
+    expect(await carried(), 'a.pdf');
+    await files(const []);
+    expect(await carried(), isNull);
   });
 }

@@ -2,9 +2,15 @@
 /// Which direct messages the rail lists and in what order.
 library;
 
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/desktop/desktop_window_port.dart';
 import 'package:slimm_app/src/features/channels/providers/dm_list.dart';
 import 'package:slimm_app/src/features/palette/widgets/command_palette_items.dart';
+import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_data/data.dart';
 
 /// Newest first, as the rail is handed them.
@@ -113,5 +119,32 @@ void main() {
       ),
       ['a', 'c', 'n'],
     );
+  });
+
+  test('coming back to the app on a later day reads the date again', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    var now = DateTime(2026, 3, 29, 23);
+    withClock(Clock(() => now), () {
+      final events = StreamController<DesktopWindowEventKind>(sync: true);
+      addTearDown(events.close);
+      final container = ProviderContainer(
+        overrides: [
+          appLifecycleProvider.overrideWith(
+            (ref) => AppLifecycleNotifier(
+              mobile: false,
+              windowEvents: events.stream,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(dmListTodayProvider, (_, _) {});
+      expect(container.read(dmListTodayProvider), DateTime(2026, 3, 29));
+
+      events.add(DesktopWindowEventKind.minimize);
+      now = DateTime(2026, 3, 31, 8);
+      events.add(DesktopWindowEventKind.focus);
+      expect(container.read(dmListTodayProvider), DateTime(2026, 3, 31));
+    });
   });
 }

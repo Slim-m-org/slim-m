@@ -13,12 +13,17 @@ import 'background_image_store.dart';
 BackgroundImageStore createBackgroundImageStore() =>
     IndexedDbBackgroundImageStore();
 
-/// One record in an IndexedDB object store; localStorage is too small for a
+/// One record per picture in an IndexedDB object store; localStorage is too small for a
 /// picture.
 class IndexedDbBackgroundImageStore implements BackgroundImageStore {
   static const _database = 'slimm-appearance';
   static const _store = 'background';
-  static const _key = 'picture';
+
+  /// The picture older versions kept is under this key.
+  static const _legacyKey = 'picture';
+
+  JSString _key(String name) =>
+      (name == legacyBackgroundName ? _legacyKey : name).toJS;
 
   Future<web.IDBDatabase> _open() {
     final done = Completer<web.IDBDatabase>();
@@ -63,9 +68,9 @@ class IndexedDbBackgroundImageStore implements BackgroundImageStore {
   }
 
   @override
-  Future<Uint8List?> read() async {
+  Future<Uint8List?> read(String name) async {
     try {
-      final stored = await _run('readonly', (s) => s.get(_key.toJS));
+      final stored = await _run('readonly', (s) => s.get(_key(name)));
       return stored == null ? null : (stored as JSUint8Array).toDart;
     } catch (error, stack) {
       _log('read', error, stack);
@@ -74,9 +79,10 @@ class IndexedDbBackgroundImageStore implements BackgroundImageStore {
   }
 
   @override
-  Future<bool> write(Uint8List bytes) async {
+  Future<bool> write(String name, Uint8List bytes) async {
+    if (!isPictureName(name)) return false;
     try {
-      await _run('readwrite', (s) => s.put(bytes.toJS, _key.toJS));
+      await _run('readwrite', (s) => s.put(bytes.toJS, _key(name)));
       return true;
     } catch (error, stack) {
       _log('save', error, stack);
@@ -85,9 +91,9 @@ class IndexedDbBackgroundImageStore implements BackgroundImageStore {
   }
 
   @override
-  Future<void> clear() async {
+  Future<void> clear(String name) async {
     try {
-      await _run('readwrite', (s) => s.delete(_key.toJS));
+      await _run('readwrite', (s) => s.delete(_key(name)));
     } catch (error, stack) {
       _log('remove', error, stack);
     }

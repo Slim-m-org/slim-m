@@ -116,7 +116,7 @@ void main() {
     for (final child in themeLinkedColours.values.expand((c) => c)) {
       expect(draft.links.isLinked(child), isTrue, reason: child);
     }
-    expect(draft.startedFrom, 'base:forest');
+    expect(draft.startedFrom, 'builtin:forest');
     draft.setColour('accent', const Color(0xFFFF7A1A));
     expect(draft.document.colours['accentFill'], const Color(0xFFFF7A1A));
   });

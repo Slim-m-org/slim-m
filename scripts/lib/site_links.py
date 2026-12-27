@@ -57,25 +57,26 @@ def sources() -> dict[str, str]:
     return {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in sorted(files) if path != Path(__file__).resolve()}
 
 
+def _in_place(place: str, text: str, links: dict[str, str], signup: tuple[str, ...]) -> tuple[list[str], set[str]]:
+    """What is wrong in one file, and the names it uses."""
+    named = [(name, html.unescape(href)) for name, href in NAMED.findall(text) if "{" not in name]
+    named += [(name, "") for _, _, name, _, _ in TEXT.findall(text)]
+    found = [f'{place}: the link "{name}" is not in deploy/start/links.toml' for name, _ in named if name not in links]
+    found += [f'{place}: "{name}" leads to {href}, but deploy/start/links.toml says {links[name]}; run scripts/build-start-pages.py'
+              for name, href in named if name in links and href and href != links[name]]
+    bare = TEXT.sub("", NAMED.sub("", text))
+    found += [f"{place}: {address} stands there without a name; add it to deploy/start/links.toml and write data-link"
+              for address in OUTSIDE.findall(bare) if not KNOWN.match(address) and not address.startswith(signup)]
+    return found, {name for name, _ in named}
+
+
 def problems(texts: dict[str, str], links: dict[str, str], signup: tuple[str, ...] = ()) -> list[str]:
     """What is wrong with the names and addresses in `texts`. `signup` is what switches.toml names besides the list."""
     found, used = [], set()
     for place, text in texts.items():
-        for name, href in NAMED.findall(text):
-            if "{" in name:
-                continue
-            used.add(name)
-            if name not in links:
-                found.append(f'{place}: the link "{name}" is not in deploy/start/links.toml')
-            elif href and html.unescape(href) != links[name]:
-                found.append(f'{place}: "{name}" leads to {html.unescape(href)}, but deploy/start/links.toml says {links[name]}; run scripts/build-start-pages.py')
-        for _, _, name, _, _ in TEXT.findall(text):
-            used.add(name)
-            if name not in links:
-                found.append(f'{place}: the link "{name}" is not in deploy/start/links.toml')
-        bare = TEXT.sub("", NAMED.sub("", text))
-        found += [f"{place}: {address} stands there without a name; add it to deploy/start/links.toml and write data-link"
-                  for address in OUTSIDE.findall(bare) if not KNOWN.match(address) and not address.startswith(signup)]
+        wrong, names = _in_place(place, text, links, signup)
+        found += wrong
+        used |= names
     found += [f'deploy/start/links.toml: no page uses "{name}"' for name in links if name not in used]
     found += [f'deploy/start/links.toml: "{name}" is a fixed release; use /get/<system>' for name, address in links.items() if RELEASE_FILE.search(address)]
     return found

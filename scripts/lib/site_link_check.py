@@ -42,11 +42,28 @@ def used(site: Path = SITE) -> dict[str, list[str]]:
     return {address: sorted(pages) for address, pages in found.items()}
 
 
+def _outside_code(text: str) -> list[str]:
+    kept, fence = [], ""
+    for line in text.splitlines():
+        mark = line[:3]
+        if fence:
+            fence = "" if mark == fence else fence
+        elif mark in ("```", "~~~"):
+            fence = mark
+        else:
+            kept.append(line)
+    return kept
+
+
 def headings(text: str) -> set[str]:
     """The #sections GitHub makes of a document."""
     found: dict[str, int] = {}
     slugs = set(re.findall(r'<a (?:id|name)="([^"]+)"', text))
-    for title in re.findall(r"(?m)^#{1,6} +(.+?)(?: +#+)?$", re.sub(r"(?ms)^(```|~~~).*?^\1", "", text)):
+    for line in _outside_code(text):
+        mark, _, title = line.partition(" ")
+        if not re.fullmatch(r"#{1,6}", mark):
+            continue
+        title = title.strip().rstrip("#").rstrip()
         shown = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
         slug = re.sub(r"[^\w\- ]", "", shown.lower()).replace(" ", "-")
         again = found.get(slug, 0)
