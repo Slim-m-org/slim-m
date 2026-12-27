@@ -4,12 +4,42 @@
 /// failed republish left running with no publication at all.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
 
+class _Capture extends Fake implements rtc.MediaStreamTrack {
+  @override
+  bool enabled = true;
+}
+
+class _Stream extends Fake implements rtc.MediaStream {
+  @override
+  String get id => 'stream';
+  @override
+  String get ownerTag => 'local';
+}
+
 class _Track extends Fake implements lk.LocalAudioTrack {
   int stops = 0;
+
+  @override
+  bool muted = false;
+  @override
+  bool get isActive => stops == 0;
+  @override
+  rtc.MediaStreamTrack mediaStreamTrack = _Capture();
+  @override
+  rtc.MediaStream mediaStream = _Stream();
+  @override
+  void updateMediaStreamAndTrack(
+      rtc.MediaStream stream, rtc.MediaStreamTrack track) {
+    mediaStream = stream;
+    mediaStreamTrack = track;
+  }
 
   @override
   lk.TrackProcessor? processor = _Processor();
@@ -106,6 +136,13 @@ void main() {
     expect(second.muted, isTrue,
         reason: 'a second microphone left unmuted keeps sending while muted');
     expect(port.open, isFalse);
+  });
+
+  test('a mute silences the capture before livekit gets to it', () {
+    unawaited(port.setEnabled(false, const lk.AudioCaptureOptions()));
+
+    expect(first.track.mediaStreamTrack.enabled, isFalse);
+    expect(second.track.mediaStreamTrack.enabled, isFalse);
   });
 
   test('a second microphone publication is removed, keeping the first',

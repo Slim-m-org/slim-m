@@ -1,303 +1,364 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Appearance's Theme card: the theme in use with where it came from and its
-/// one main action, Browse themes, Follow Space default and High contrast,
-/// each driven by a tap.
+/// Appearance's first card: the theme in use, the pencil beside its name and
+/// the bar with every theme, System, Light and Dark first.
 library;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/background/providers/app_background_controller.dart';
 import 'package:slimm_app/src/features/settings/providers/display_preferences.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_file_io.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
+import 'package:slimm_app/src/features/settings/widgets/appearance_settings_section.dart';
 import 'package:slimm_app/src/features/settings/widgets/appearance_theme_card.dart';
-import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
-import 'package:slimm_app/src/features/settings/widgets/theme_miniature.dart';
+import 'package:slimm_app/src/features/settings/widgets/theme_bar.dart';
+import 'package:slimm_app/src/features/settings/widgets/theme_stage.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import 'appearance_rig.dart';
-import 'theme_gallery_rig.dart';
+import 'theme_bar_rig.dart';
+import 'themes_fake_space.dart';
+import 'themes_rig.dart';
 
-Finder _key(Key key) => find.byKey(key);
-
-Finder _action(String label) => find.descendant(
-  of: _key(AppearanceThemeCard.actionKey),
-  matching: find.text(label),
+const _forest = ThemeSlot(source: BuiltInThemeSource(AppThemeChoice.forest));
+const _halloween = ThemeSlot(
+  source: BuiltInThemeSource(AppThemeChoice.halloween),
+);
+final _linen = ThemeSlot(
+  source: const OfficialThemeSource('linen'),
+  document: ShippedThemes.linen,
 );
 
-String _editorName(WidgetTester tester) => tester
-    .widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('theme-editor-name')),
-        matching: find.byWidgetPredicate((w) => w is EditableText),
-      ),
-    )
-    .controller
-    .text;
+const _tile = ThemeBar.keyOf;
+final _edit = find.byKey(AppearanceThemeCard.editKey);
 
-Finder _toggle(String label) => find.descendant(
-  of: find.byWidgetPredicate((w) => w is SettingsToggleRow && w.label == label),
-  matching: find.byWidgetPredicate((w) => w is AppToggle),
-);
-
-Future<void> _tap(WidgetTester tester, Finder finder) async {
-  await revealOnAppearance(tester, finder);
-  await tester.tap(finder);
-  await settleGallery(tester);
-}
-
-AppTokens _heroTokens(WidgetTester tester) =>
-    tester.widget<ThemeMiniature>(_key(AppearanceThemeCard.heroKey)).tokens;
-
-/// The Space default, whose file carries picture settings of its own.
-final _pine = () {
-  final plain = galleryDoc('Pine at dusk');
-  return ThemeDocument(
-    name: plain.name,
-    author: plain.author,
-    base: plain.base,
-    brightness: plain.brightness,
-    colours: plain.colours,
-    picture: const ThemePicture(dim: 0.6, vignette: true, blur: 0.8),
-  );
-}();
-
-AppearanceRig _withDefault() => AppearanceRig(
-  defaultId: 'pine',
-  themes: [stored('pine', 'Pine at dusk', author: 'ada', file: _pine.toJson())],
-);
+ThemeStage _stage(WidgetTester tester) =>
+    tester.widget(find.byKey(AppearanceThemeCard.stageKey));
 
 void main() {
-  group('the theme in use', () {
-    testWidgets('a built-in names itself and offers Customise', (tester) async {
-      final rig = AppearanceRig();
-      await rig.choose(AppThemeChoice.softDark);
-      await rig.pump(tester);
-
-      expect(find.text('Soft dark'), findsOneWidget);
-      expect(find.text('In use · Built in'), findsOneWidget);
-      expect(_action('Customise'), findsOneWidget);
-      expect(_heroTokens(tester), AppTokens.soft);
-    });
-
-    testWidgets('System has a split preview and no main action', (
-      tester,
-    ) async {
-      final rig = AppearanceRig();
-      await rig.choose(AppThemeChoice.system);
-      await rig.pump(tester);
-
-      expect(find.text('In use · Built in, follows your device'), findsOne);
-      expect(_key(AppearanceThemeCard.actionKey), findsNothing);
-      final hero = tester.widget<ThemeMiniature>(
-        _key(AppearanceThemeCard.heroKey),
-      );
-      expect(hero.tokens, AppTokens.light);
-      expect(hero.split, AppTokens.dark);
-    });
-
-    testWidgets('a Mine theme offers Edit, which opens it', (tester) async {
-      final rig = AppearanceRig();
-      final harbour = galleryDoc('Harbour');
-      final id = await rig.keep(harbour);
-      await rig.apply(harbour, MineThemeSource(id));
-      await rig.pump(tester);
-
-      expect(find.text('In use · Mine'), findsOneWidget);
-      await _tap(tester, _key(AppearanceThemeCard.actionKey));
-
-      expect(find.text('Edit theme'), findsOneWidget);
-      expect(_editorName(tester), 'Harbour');
-    });
-
-    testWidgets('Customise opens the editor on a copy of the built-in', (
-      tester,
-    ) async {
-      final rig = AppearanceRig();
-      await rig.choose(AppThemeChoice.forest);
-      await rig.pump(tester);
-
-      await _tap(tester, _key(AppearanceThemeCard.actionKey));
-
-      expect(find.text('New theme'), findsOneWidget);
-      expect(_editorName(tester), 'Forest copy');
-      expect(
-        find.byTooltip('Back to Themes'),
-        findsOneWidget,
-        reason: 'the editor sits above the gallery it saves into',
-      );
-    });
-
-    testWidgets('a file theme says Not saved', (tester) async {
-      final rig = AppearanceRig();
-      await rig.apply(galleryDoc('Lilac'), const FileThemeSource());
-      await rig.pump(tester);
-
-      expect(find.text('NOT SAVED'), findsOneWidget);
-      expect(_action('Save to Mine'), findsOneWidget);
-    });
-
-    testWidgets('Save to Mine keeps a Space theme, which is then edited', (
-      tester,
-    ) async {
-      final rig = _withDefault();
-      await rig.apply(_pine, const SpaceThemeSource('pine'));
-      await rig.pump(tester);
-
-      expect(find.text('In use · Space, by Ren'), findsOneWidget);
-      await _tap(tester, _action('Save to Mine'));
-
-      final mine = rig.container.read(myThemesProvider);
-      expect(mine, hasLength(1));
-      expect(
-        rig.container.read(customThemeSourceProvider),
-        MineThemeSource(mine.single.id),
-      );
-      expect(find.text('In use · Mine'), findsOneWidget);
-      expect(_action('Edit'), findsOneWidget);
-    });
-
-    testWidgets('a followed default hides Save to Mine once Mine has it', (
-      tester,
-    ) async {
-      final rig = _withDefault();
-      await rig.choose(AppThemeChoice.spaceDefault);
-      await rig.pump(tester);
-
-      expect(find.text('In use · Space default, by Ren'), findsOneWidget);
-      await _tap(tester, _action('Save to Mine'));
-
-      expect(rig.container.read(myThemesProvider), hasLength(1));
-      expect(
-        rig.container.read(themeControllerProvider),
-        AppThemeChoice.spaceDefault,
-      );
-      expect(_key(AppearanceThemeCard.actionKey), findsNothing);
-    });
-  });
-
-  group('a failure', () {
-    testWidgets('of Save to Mine shows on the card', (tester) async {
-      final rig = AppearanceRig();
-      for (var i = 0; i < myThemesMax; i++) {
-        await rig.keep(galleryDoc('Theme $i'));
-      }
-      await rig.apply(galleryDoc('Lilac'), const FileThemeSource());
-      await rig.pump(tester);
-
-      await _tap(tester, _action('Save to Mine'));
-
-      expect(
-        find.text('This device holds $myThemesMax themes. Delete one first.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('left on the gallery stays there', (tester) async {
-      final rig = AppearanceRig();
-      rig.gallery.pick = const ThemeFilePick(
-        fileName: 'b.json',
-        bytes: [0xff, 0xfe, 0xfd],
-      );
-      await rig.pump(tester);
-      await _tap(tester, _key(AppearanceThemeCard.browseKey));
-      await tester.tap(find.byKey(const Key('theme-import')));
-      await settleGallery(tester);
-      expect(find.byKey(const Key('themes-page-error')), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Back to Appearance'));
-      await settleGallery(tester);
-
-      expect(find.byKey(AppearanceThemeCard.browseKey), findsOneWidget);
-      expect(find.text('Could not import b.json.'), findsNothing);
-    });
-  });
-
-  group('Browse themes', () {
-    testWidgets('opens Themes beside the nav on a laptop', (tester) async {
-      await AppearanceRig().pump(tester);
-
-      await _tap(tester, _key(AppearanceThemeCard.browseKey));
-
-      expect(find.byKey(const Key('themes-page-list')), findsOneWidget);
-      expect(find.text('Appearance'), findsOneWidget, reason: 'the nav stays');
-      expect(find.byTooltip('Back to Appearance'), findsOneWidget);
-    });
-
-    testWidgets('opens Themes under its app bar on a phone', (tester) async {
-      await AppearanceRig().pump(tester, size: appearancePhone);
-
-      await _tap(tester, _key(AppearanceThemeCard.browseKey));
-
-      expect(
-        find.descendant(
-          of: find.byWidgetPredicate((w) => w is AppBar),
-          matching: find.text('Themes'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byTooltip('Back to Appearance'), findsOneWidget);
-    });
-  });
-
-  group('Follow Space default', () {
-    testWidgets('is absent when the Space has no default', (tester) async {
-      await AppearanceRig().pump(tester);
-      expect(find.text(AppearanceThemeCard.followLabel), findsNothing);
-    });
-
-    testWidgets('on follows the default; off keeps it, nothing repaints', (
-      tester,
-    ) async {
-      final rig = _withDefault();
-      await rig.choose(AppThemeChoice.dark);
-      await rig.pump(tester);
-
-      expect(
-        find.text('Use Pine at dusk and keep up with its changes.'),
-        findsOneWidget,
-      );
-      final toggle = _toggle(AppearanceThemeCard.followLabel);
-      await _tap(tester, toggle);
-      expect(
-        rig.container.read(themeControllerProvider),
-        AppThemeChoice.spaceDefault,
-      );
-
-      final background = rig.container.read(appBackgroundControllerProvider);
-      await _tap(tester, toggle);
-      expect(
-        rig.container.read(themeControllerProvider),
-        AppThemeChoice.custom,
-      );
-      expect(
-        rig.container.read(customThemeSourceProvider),
-        const SpaceThemeSource('pine'),
-      );
-      expect(
-        rig.container.read(customThemeProvider)!.tokens,
-        _pine.tokens,
-        reason: 'the same colours, so nothing repaints',
-      );
-      expect(rig.container.read(appBackgroundControllerProvider), background);
-      expect(find.text('In use · Space, by Ren'), findsOneWidget);
-    });
-  });
-
-  testWidgets('High contrast is on the card and repaints the preview', (
+  testWidgets('the bar holds every theme there is to choose, in one order', (
     tester,
   ) async {
-    final rig = AppearanceRig();
-    await rig.choose(AppThemeChoice.dark);
-    await rig.pump(tester);
-
-    final toggle = _toggle('High contrast');
-    await _tap(tester, toggle);
-
-    expect(rig.container.read(highContrastControllerProvider), isTrue);
-    expect(_heroTokens(tester), applyHighContrast(AppTokens.dark));
+    final rig = ThemesRig(
+      space: FakeThemeSpace(
+        themes: [
+          shared('t1', themeDoc('Pine')),
+          sharedFile('t2', 'Faint', failingDocument().toJson()),
+        ],
+      ),
+    );
+    await rig.wear(_forest);
+    await rig.container.read(myThemesProvider.notifier).save(themeDoc('Moss'));
+    await rig.open(tester);
+    final names = <String>{};
+    final at = barPosition(tester)..jumpTo(0);
+    while (true) {
+      await tester.pump();
+      final shown =
+          find
+              .descendant(
+                of: themeBar,
+                matching: find.byWidgetPredicate(
+                  (w) => w is Text && w.data != null,
+                ),
+              )
+              .evaluate()
+              .toList()
+            ..sort((a, b) {
+              double left(Element e) =>
+                  (e.renderObject! as RenderBox).localToGlobal(Offset.zero).dx;
+              return left(a).compareTo(left(b));
+            });
+      names.addAll([for (final e in shown) (e.widget as Text).data!]);
+      if (at.extentAfter == 0) break;
+      at.jumpTo((at.pixels + 100).clamp(0, at.maxScrollExtent));
+    }
+    expect(names, [
+      'System',
+      'Light',
+      'Dark',
+      'Dusk',
+      'Linen',
+      'Soft dark',
+      'True black',
+      'Catppuccin',
+      'Forest',
+      'Moss',
+      'Pine',
+    ]);
   });
+
+  for (final (name, size) in [('a laptop', laptop), ('a phone', phone)]) {
+    testWidgets('on $name it opens at the theme in use, and a tap wears '
+        'another without moving it', (tester) async {
+      final rig = ThemesRig();
+      await rig.wear(_forest);
+      await rig.open(tester, size: size);
+      expectTileInView(tester, _tile('builtin:forest'));
+      expect(tileMarked(tester, _tile('builtin:forest')), isTrue);
+
+      final other = find.byKey(_tile('builtin:catppuccin'));
+      final before = tester.getRect(other);
+      await tester.tap(other);
+      await settle(tester);
+      expect(rig.worn.showing(Brightness.light).name, 'Catppuccin');
+      expect(tileMarked(tester, _tile('builtin:catppuccin')), isTrue);
+      expect(tileMarked(tester, _tile('builtin:forest')), isFalse);
+      expect(tester.getRect(other), before);
+    });
+  }
+
+  testWidgets('System goes between the two chosen last and says which; any '
+      'other tile ends that', (tester) async {
+    final rig = ThemesRig();
+    await rig.wear(_linen);
+    await rig.wear(_forest);
+    await rig.open(tester);
+    await chooseTile(tester, ThemeBar.systemKey);
+    expect(rig.selection.mode, ThemeMode.system);
+    expect(
+      find.text('Your last light and dark theme: Linen, Forest'),
+      findsOneWidget,
+    );
+    expect(tileMarked(tester, ThemeBar.systemKey), isTrue);
+
+    await chooseTile(tester, _tile('builtin:catppuccin'));
+    expect(rig.selection.mode, ThemeMode.dark);
+    expect(rig.selection.light.name, 'Linen');
+    expect(find.text('by slim-m'), findsOneWidget);
+  });
+
+  testWidgets('whoever follows the system opens to exactly their pair', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.wear(_linen);
+    await rig.wear(_forest);
+    await rig.container
+        .read(themeSelectionProvider.notifier)
+        .setMode(ThemeMode.system);
+    final before = rig.selection.toJsonText();
+    await rig.open(tester);
+    expectTileInView(tester, ThemeBar.systemKey);
+    expect(
+      find.text('Your last light and dark theme: Linen, Forest'),
+      findsOneWidget,
+    );
+    expect(rig.selection.toJsonText(), before);
+  });
+
+  testWidgets('Halloween stays in the bar of whoever wore it, also when the '
+      'page is opened again', (tester) async {
+    final rig = ThemesRig();
+    await rig.wear(_halloween);
+    await rig.open(tester);
+    expectTileInView(tester, _tile('builtin:halloween'));
+    await chooseTile(tester, _tile('builtin:dark'));
+    expect(rig.worn.showing(Brightness.dark).name, 'Dark');
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.tap(find.text('open settings'));
+    await settle(tester);
+    await chooseTile(tester, _tile('builtin:halloween'));
+    expect(rig.worn.showing(Brightness.dark).name, 'Halloween');
+  });
+
+  testWidgets('a button beside the pencil opens the page with all of them', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.open(tester);
+    const says = 'All themes, sharing and importing';
+    expect(find.byTooltip(says), findsOneWidget);
+    expect(find.bySemanticsLabel(says), findsOneWidget);
+    await tapIn(tester, find.byKey(AppearanceThemeCard.allKey));
+    expect(byKey('theme-open-file'), findsOneWidget);
+    expect(byKey('theme-new'), findsOneWidget);
+  });
+
+  testWidgets('a mouse moves the bar with its arrows, gone at either end', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.container
+        .read(themeSelectionProvider.notifier)
+        .setMode(ThemeMode.system);
+    await rig.open(tester);
+    final more = find.bySemanticsLabel('More themes');
+    final earlier = find.bySemanticsLabel('Earlier themes');
+    expect(earlier, findsNothing);
+    for (var i = 0; i < 9 && more.evaluate().isNotEmpty; i++) {
+      await tester.tap(more);
+      await settle(tester);
+    }
+    expectTileInView(tester, _tile('builtin:forest'));
+    expect(earlier, findsOneWidget);
+
+    await tester.drag(
+      themeBar,
+      const Offset(600, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await settle(tester);
+    expect(more, findsOneWidget);
+    expect(rig.selection.mode, ThemeMode.system, reason: 'a drag is no press');
+  });
+
+  testWidgets('Enter on a tile wears it and keeps focus there', (tester) async {
+    final rig = ThemesRig();
+    await rig.wear(_forest);
+    await rig.open(tester);
+    final tile = find.byKey(_tile('builtin:catppuccin'));
+    for (var i = 0; i < 40; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(tester);
+      final focused = FocusManager.instance.primaryFocus!.rect;
+      if (tile.evaluate().isNotEmpty &&
+          tester.getRect(tile).contains(focused.center)) {
+        break;
+      }
+    }
+    final node = FocusManager.instance.primaryFocus;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    expect(rig.worn.showing(Brightness.dark).name, 'Catppuccin');
+    expect(FocusManager.instance.primaryFocus, node);
+  });
+
+  testWidgets('a theme nothing holds says Not saved and can be saved', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.wear(
+      ThemeSlot(source: const FileThemeSource(), document: themeDoc('Lilac')),
+    );
+    await rig.open(tester);
+    expect(find.text('NOT SAVED'), findsOneWidget);
+    await tapIn(tester, byKey('appearance-save-theme'));
+    expect(rig.container.read(myThemesProvider).single.document.name, 'Lilac');
+    expect(byKey('appearance-save-theme'), findsNothing);
+    expect(find.text('by you'), findsOneWidget);
+    expectTileInView(
+      tester,
+      _tile(rig.worn.showing(Brightness.dark).source.key),
+    );
+  });
+
+  testWidgets('the pencil copies a slim-m theme and edits an own one', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.wear(_forest);
+    await rig.open(tester);
+    expect(find.byTooltip('Edit a copy of Forest'), findsOneWidget);
+    await tapIn(tester, _edit);
+    expect(find.text('New theme'), findsOneWidget);
+    await tapIn(tester, byKey('theme-editor-save'));
+    expect(rig.worn.showing(Brightness.dark).name, 'Forest copy');
+    expect(find.byTooltip('Edit Forest copy'), findsOneWidget);
+    await tapIn(tester, _edit);
+    expect(find.text('Edit theme'), findsOneWidget);
+  });
+
+  testWidgets('a copy made while System decides takes the place of the one on '
+      'screen', (tester) async {
+    final rig = ThemesRig();
+    await rig.container
+        .read(themeSelectionProvider.notifier)
+        .setMode(ThemeMode.system);
+    await rig.open(tester);
+    await tapIn(tester, _edit);
+    await tapIn(tester, byKey('theme-editor-save'));
+    expect(rig.selection.mode, ThemeMode.system);
+    expect(
+      [
+        rig.selection.light.name,
+        rig.selection.dark.name,
+      ].where((n) => n.endsWith(' copy')),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('a followed default says who made it', (tester) async {
+    final rig = ThemesRig(
+      space: FakeThemeSpace(
+        themes: [shared('t1', themeDoc('Pine'))],
+        defaultId: 't1',
+      ),
+    );
+    await rig.container
+        .read(spaceDefaultSlotProvider.notifier)
+        .set(
+          ThemeSlot(
+            source: const SpaceThemeSource('t1'),
+            document: themeDoc('Pine'),
+          ),
+        );
+    await rig.open(tester);
+    expect(find.text('Space default, by Ren'), findsOneWidget);
+    expectTileInView(tester, _tile('space:t1'));
+  });
+
+  testWidgets('High contrast takes the picture out of the preview', (
+    tester,
+  ) async {
+    final rig = ThemesRig();
+    await rig.wear(_forest);
+    await rig.open(tester);
+    await chooseTile(tester, _tile('official:dusk'));
+    await decode(tester);
+    expect(_stage(tester).picture, isNotNull);
+    await rig.container
+        .read(highContrastControllerProvider.notifier)
+        .select(true);
+    await settle(tester);
+    expect(_stage(tester).picture, isNull);
+  });
+
+  for (final (scale, width) in [
+    (1.0, 320.0),
+    (1.3, 320.0),
+    (1.3, 360.0),
+    (1.3, 1280.0),
+  ]) {
+    testWidgets('nothing overflows at ${width.toInt()} wide and '
+        '${(scale * 100).round()} %', (tester) async {
+      final rig = ThemesRig();
+      await rig.container
+          .read(themeSelectionProvider.notifier)
+          .setMode(ThemeMode.system);
+      await rig.open(tester, size: Size(width, 780), textScale: scale);
+      expect(tester.takeException(), isNull);
+      for (final key in [
+        AppearanceThemeCard.stageKey,
+        AppearanceThemeCard.allKey,
+        AppearanceThemeCard.editKey,
+        ThemeBar.systemKey,
+        AppearanceSettingsSection.scaleSliderKey,
+        AppearanceSettingsSection.moreKey,
+      ]) {
+        await tester.ensureVisible(find.byKey(key));
+        await settle(tester);
+        final rect = tester.getRect(find.byKey(key));
+        expect(rect.left, greaterThanOrEqualTo(0), reason: '$key');
+        expect(rect.right, lessThanOrEqualTo(width), reason: '$key');
+      }
+      await reachTile(tester, _tile('builtin:forest'));
+      expectTileInView(tester, _tile('builtin:forest'));
+      if (width < 600) {
+        for (final key in [
+          AppearanceThemeCard.allKey,
+          AppearanceThemeCard.editKey,
+        ]) {
+          final size = tester.getSize(find.byKey(key));
+          expect(size.height, greaterThanOrEqualTo(AppSizes.rowTouch));
+          expect(size.width, greaterThanOrEqualTo(AppSizes.rowTouch));
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

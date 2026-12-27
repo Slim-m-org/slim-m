@@ -77,9 +77,7 @@ jobs:
       (needs.release-please.result == 'success' &&
        needs.release-please.outputs.server_released == 'true') ||
       startsWith(github.ref, 'refs/tags/server-v')
-    permissions:
-      checks: read
-      contents: read
+    permissions: {checks: read, contents: read}
     uses: ./.github/workflows/verify-release-checks.yml
     with:
       ref: ${{ needs.release-please.outputs.server_tag }}
@@ -92,9 +90,7 @@ jobs:
       (needs.release-please.result == 'success' &&
        needs.release-please.outputs.server_released == 'true') ||
       startsWith(github.ref, 'refs/tags/server-v')
-    permissions:
-      checks: read
-      contents: read
+    permissions: {checks: read, contents: read}
     uses: ./.github/workflows/verify-release-checks.yml
     with:
       ref: ${{ needs.release-please.outputs.server_tag }}
@@ -108,9 +104,7 @@ jobs:
       (needs.release-please.result == 'success' &&
        needs.release-please.outputs.client_released == 'true') ||
       startsWith(github.ref, 'refs/tags/client-v')
-    permissions:
-      checks: read
-      contents: read
+    permissions: {checks: read, contents: read}
     uses: ./.github/workflows/verify-release-checks.yml
     with:
       ref: ${{ needs.release-please.outputs.client_tag }}
@@ -283,8 +277,7 @@ jobs:
   server-binaries:
     needs: [release-please, verify-server-ci]
     if: needs.verify-server-ci.result == 'success'
-    permissions:
-      contents: read
+    permissions: {contents: read}
     uses: ./.github/workflows/server-binaries.yml
     with:
       ref: ${{ needs.release-please.outputs.server_ref }}
@@ -299,8 +292,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
-    permissions:
-      contents: write
+    permissions: {contents: write}
     env:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -317,6 +309,14 @@ jobs:
           # The same identity release-please creates the release with.
           gh_token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
+  # Takes the pre-release mark off once all a self-hoster pulls is up. No `if:` on purpose: one would let a failed build through.
+  server-release-ready:
+    needs: [release-please, server-image-merge, web-image, backup-image, voice-bridge-image, server-release-assets]
+    permissions: {contents: write}
+    uses: ./.github/workflows/server-release-ready.yml
+    with: {tag: "${{ needs.release-please.outputs.server_tag }}"}
+    secrets: {RELEASE_PLEASE_TOKEN: "${{ secrets.RELEASE_PLEASE_TOKEN }}"}
+
   # The portable Linux tarball, always, plus whichever packaging formats have
   # their inputs in the repo. Each format gates on its own file. See docs/ci.md.
   linux-client:
@@ -325,8 +325,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: release
-    permissions:
-      contents: write
+    permissions: {contents: write}
     env:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}

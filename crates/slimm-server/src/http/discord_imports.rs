@@ -67,7 +67,10 @@ impl From<Refusal> for ApiError {
 
 /// Moving a server is for whoever owns this Space, from looking at it to taking it out. What is
 /// changed through the answer is judged once more in the write.
-async fn for_owner(state: &AppState, caller: &SessionContext) -> Result<Imports, ApiError> {
+pub(super) async fn for_owner(
+    state: &AppState,
+    caller: &SessionContext,
+) -> Result<Imports, ApiError> {
     if super::space_owner::settled_owner(state).await? != Some(caller.user_id) {
         return Err(ApiError::ForbiddenBecause(OWNER_ONLY));
     }

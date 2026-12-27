@@ -15,6 +15,7 @@ MIRRORED_DIRECTORIES = {side.ATTACHMENTS, side.AVATARS}
 NOT_BACKED_UP_DIRECTORIES = {
     "previews": "derived from the attachment and rebuilt on demand",
     "uploads": "resumable uploads in flight, which finish as attachments",
+    "imports": "an export of Slack being copied, which its owner still has",
     "exports": "archives a member downloads and the server expires",
 }
 

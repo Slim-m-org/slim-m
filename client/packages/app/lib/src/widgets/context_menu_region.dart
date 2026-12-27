@@ -103,8 +103,8 @@ class ContextMenuRegion extends StatefulWidget {
   /// gets even though it has no hover state to pin.
   final ValueChanged<bool>? onVisibilityChanged;
 
-  /// Told `true` on press-down and `false` once the press is cancelled or
-  /// commits, for a caller that shows hold progress across the long-press
+  /// Told `true` on press-down and `false` once the press is cancelled,
+  /// commits or the finger lifts, for a caller that shows hold progress across the long-press
   /// threshold. Null for a caller with no such visual.
   final ValueChanged<bool>? onHoldChanged;
 
@@ -158,6 +158,9 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
 
+  /// Bumped when this region rebuilds, so an open sheet redraws its items as the anchored menu does.
+  final _sheetRevision = ValueNotifier<int>(0);
+
   /// The list this row sits in, subscribed to only while the menu is open,
   /// so a wheel or trackpad scroll (which fires no pointer down and so never
   /// reaches `TapRegion.onTapOutside`) still closes a menu the scroll just
@@ -167,6 +170,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   /// What [ContextMenuRegion.onVisibilityChanged] and [ContextMenuRegion.onOpenChanged] last heard, so a counting parent is told once each way.
   bool _toldVisible = false;
   bool _toldPinned = false;
+  bool _holding = false;
 
   /// What the sheet last showed, kept while it slides away from a region an item took off screen.
   List<Widget> _sheetItems = const [];
@@ -185,8 +189,20 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
   }
 
   @override
+  void didUpdateWidget(ContextMenuRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_sheetOpen) return;
+    // The sheet lives in another route, which cannot be marked dirty mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _sheetOpen) _sheetRevision.value++;
+    });
+  }
+
+  @override
   void dispose() {
     _watched?.removeListener(_closeOnScroll);
+    // A sheet still open listens on, and may not have subscribed yet.
+    if (!_sheetOpen) _sheetRevision.dispose();
     // A region unmounted while open never gets another chance to say it closed, which left a parent pinned open for good.
     final onOpenChanged = _toldPinned ? widget.onOpenChanged : null;
     final onVisibilityChanged = _toldVisible
@@ -264,31 +280,36 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       context,
       bare: true,
       semanticLabel: widget.sheetSemanticLabel,
-      builder: (sheetContext) {
-        _sheetContext = sheetContext;
-        if (_active) {
-          _sheetItems = widget.itemsBuilder(
-            context,
-            () => dismissAppSheet<void>(sheetContext),
-          );
-        }
-        final menu = Shortcuts(
-          shortcuts: menuArrowKeys,
-          child: AppSheetMenu(children: _sheetItems),
-        );
-        final header = widget.sheetHeaderBuilder?.call(sheetContext);
-        return SafeArea(
-          top: false,
-          child: header == null
-              ? menu
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [header, menu],
-                ),
-        );
-      },
+      builder: (_) => ListenableBuilder(
+        listenable: _sheetRevision,
+        builder: (sheetContext, _) => _sheetBody(sheetContext),
+      ),
     ).whenComplete(_onSheetClosed);
+  }
+
+  Widget _sheetBody(BuildContext sheetContext) {
+    _sheetContext = sheetContext;
+    if (_active) {
+      _sheetItems = widget.itemsBuilder(
+        context,
+        () => dismissAppSheet<void>(sheetContext),
+      );
+    }
+    final menu = Shortcuts(
+      shortcuts: menuArrowKeys,
+      child: AppSheetMenu(children: _sheetItems),
+    );
+    final header = widget.sheetHeaderBuilder?.call(sheetContext);
+    return SafeArea(
+      top: false,
+      child: header == null
+          ? menu
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [header, menu],
+            ),
+    );
   }
 
   void _onSheetClosed() {
@@ -307,6 +328,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
       _toldPinned = pinned;
       widget.onOpenChanged?.call(pinned);
     }
+  }
+
+  bool get _tellsHold => widget.enableLongPress && widget.onHoldChanged != null;
+
+  void _setHolding(bool holding) {
+    if (!mounted || holding == _holding) return;
+    _holding = holding;
+    widget.onHoldChanged?.call(holding);
   }
 
   void _closeOnScroll() {
@@ -401,20 +430,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
           // Kept out of the semantics tree once the child owns its own node; see this file's own doc comment for why.
           excludeFromSemantics: !widget.ownsFocusNode,
           // GestureDetector, never a raw recognizer: it is what publishes SemanticsAction.longPress, which context_menu_reachability_test guards.
-          onLongPressDown:
-              !widget.enableLongPress || widget.onHoldChanged == null
-              ? null
-              : (_) => widget.onHoldChanged!(true),
-          onLongPressCancel:
-              !widget.enableLongPress || widget.onHoldChanged == null
-              ? null
-              : () => widget.onHoldChanged!(false),
+          onLongPressDown: _tellsHold ? (_) => _setHolding(true) : null,
+          onLongPressCancel: _tellsHold ? () => _setHolding(false) : null,
           // Carries the down position; bare onLongPress below fires right after it and carries none, kept only for its own SemanticsAction.longPress.
           onLongPressStart: !widget.enableLongPress
               ? null
               : (details) {
                   AppHaptics.impact();
-                  widget.onHoldChanged?.call(false);
+                  _setHolding(false);
                   _setOpen(
                     true,
                     pinRow: false,
@@ -424,7 +447,14 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
           onLongPress: !widget.enableLongPress
               ? null
               : () => _setOpen(true, pinRow: false),
-          child: widget.child,
+          // A child that wins the long press for itself ends ours without a cancel, so the finger lifting has to count too.
+          child: _tellsHold
+              ? Listener(
+                  onPointerUp: (_) => _setHolding(false),
+                  onPointerCancel: (_) => _setHolding(false),
+                  child: widget.child,
+                )
+              : widget.child,
         ),
       ),
     );

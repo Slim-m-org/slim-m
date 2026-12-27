@@ -6,10 +6,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use slimm_fake_discord::rest::TOKEN;
 use slimm_fake_discord::{Fake, Limits, Spec, World, serve};
+use slimm_fake_slack::small;
 use slimm_server::discord::import::{Imports, SourceConfig};
 
 use super::text;
-use crate::response_contract::world::Contract;
+use crate::response_contract::world::{Contract, Payload};
 
 pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
     let spec = Spec {
@@ -108,6 +109,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .fetch_one(&c.pool)
         .await
         .unwrap();
+    ask_to_be_somebody(c, root).await;
     claim_somebody(c, root).await;
     c.bare(
         "eraseDiscordImportPerson",
@@ -135,11 +137,29 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
     for _ in 0..1200 {
         let shown = c.get("getDiscordImport", "/discord-import", root).await;
         if shown["removal"]["finished_at"].is_number() {
-            return;
+            return an_export_arrives(c, root).await;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy was never removed");
+}
+
+/// The file of a small made-up Slack workspace, until its preview can be seen.
+async fn an_export_arrives(c: &mut Contract, root: &str) {
+    let zip = small::packed(&small::export("https://files.example", true));
+    let begin = json!({ "file_name": "Harbour Slack export.zip", "size": zip.len() });
+    c.json("beginSlackImport", "POST", "/slack-import", root, begin)
+        .await;
+    c.call(
+        "sendSlackImportPart",
+        "PUT",
+        "/slack-import/file?offset=0",
+        Some(root),
+        Payload::Bytes(zip),
+    )
+    .await;
+    let read = until(c, root, "ready").await;
+    assert_eq!(read["import"]["export"]["preview"]["direct"], 2, "{read}");
 }
 
 /// Asks about a copied channel the way a later copy does, and has it kept.
@@ -184,6 +204,36 @@ async fn until(c: &mut Contract, root: &str, state: &str) -> Value {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the copy never was {state}");
+}
+
+/// Somebody asks for a copied account, twice: an administrator says no, then yes.
+async fn ask_to_be_somebody(c: &mut Contract, root: &str) {
+    let store = &c.state.store;
+    let member = store.create_user("asker", "Asker").await.unwrap().id;
+    let token = store.open_session(member, "cli").await.unwrap();
+    let token = token.access_token;
+    let people =
+        "SELECT user_id FROM imported_people WHERE is_bot = 0 AND is_webhook = 0 AND is_banned = 0
+                   ORDER BY user_id DESC LIMIT 1";
+    let person: uuid::Uuid = sqlx::query_scalar(people).fetch_one(&c.pool).await.unwrap();
+    let mine = "/me/claim-request";
+    for accept in [false, true] {
+        let body = json!({ "person_id": person });
+        c.json("askToClaim", "POST", mine, &token, body).await;
+        c.get("getMyClaimRequest", mine, &token).await;
+        let waiting = c.get("listClaimRequests", "/claim-requests", root).await;
+        let first = &waiting["people"][0]["requests"][0];
+        let more = format!(
+            "/claim-requests/people/{person}?after={}",
+            uuid::Uuid::nil()
+        );
+        c.get("listMembersAskingFor", &more, root).await;
+        let path = format!("/claim-requests/{}/answer", text(first, "id"));
+        let body = json!({ "accept": accept });
+        c.json("answerClaimRequest", "POST", &path, root, body)
+            .await;
+        c.bare("closeMyClaimRequest", "DELETE", mine, &token).await;
+    }
 }
 
 /// Somebody signs up and is the busiest person of the copy, by a code from the administrator.

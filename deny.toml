@@ -45,6 +45,11 @@ allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 name = "slimm-supervisor"
 allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 
+# And the sign-in portal its third (decision 0166).
+[[licenses.exceptions]]
+name = "slimm-portal"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
 # The wire types of the Discord-compatible bot API are slim-m's own crate.
 [[licenses.exceptions]]
 name = "slimm-discord"
@@ -65,6 +70,19 @@ allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 
 [[licenses.exceptions]]
 name = "log-core"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
+# The same for an export of Slack.
+[[licenses.exceptions]]
+name = "slimm-slack-reader"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
+[[licenses.exceptions]]
+name = "slimm-slack-signin"
+allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
+
+[[licenses.exceptions]]
+name = "slimm-fake-slack"
 allow = ["LicenseRef-PolyForm-Noncommercial-1.0.0"]
 
 # The call-audio listener has its own lockfile outside the workspace (decision 0105) and is scanned with it.

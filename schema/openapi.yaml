@@ -34,7 +34,7 @@
 openapi: 3.1.0
 info:
   title: slim-m API
-  version: 0.132.0 # x-release-please-version
+  version: 0.135.0 # x-release-please-version
   description: >
     The server surface: liveness, auth with opaque rotating tokens, channel
     management, text messaging with reactions, polls, deletion, and full-text
@@ -1887,7 +1887,8 @@ paths:
         callback to the caller. Only the `identify` scope is requested.
         At most six begin in a row, then one in ten minutes, because a finished link can
         change the number bots know a member by.
-        501 when the server has no Discord application configured.
+        A server without a Discord application of its own answers the address of its
+        sign-in portal instead, when it has one that offers Discord. 501 when it has neither.
       responses:
         "200":
           description: Where to send the browser.
@@ -1902,10 +1903,22 @@ paths:
                     format: uri
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The sign-in portal does not offer this at the moment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "501":
           description: Discord linking is not configured on this server.
+        "502":
+          description: The sign-in portal does not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /me/links/discord/complete:
     post:
       operationId: completeDiscordLink
@@ -2017,6 +2030,281 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "502":
           description: Discord did not answer.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
+  /me/links/slack/start:
+    post:
+      operationId: startSlackLink
+      tags: [users]
+      summary: Start linking a Slack account.
+      description: >
+        Answers the "Sign in with Slack" URL for the client to open in a
+        browser. It carries a one-time state, valid for ten minutes, that ties
+        the callback to the caller, and a nonce that ties Slack's answer to the
+        state. Only the `openid` scope is requested. Limited together with
+        `startDiscordLink`. A server without a Slack app of its own answers the
+        address of its sign-in portal instead, when it has one that offers
+        Slack. Off by default: 501 when it has neither.
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The sign-in portal does not offer this at the moment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: Slack linking is not configured on this server.
+        "502":
+          description: The sign-in portal does not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/links/slack/complete:
+    post:
+      operationId: completeSlackLink
+      tags: [users]
+      summary: Finish linking a Slack account from the app.
+      description: >
+        The callback holds the Slack account it read under a one-time
+        handoff code and shows it on a page that opens the app
+        (`slimm://slack-link?code=`, or `/app/#/link/slack?code=` in the web
+        client) beside the code to paste. This links that account, and only
+        when the caller is the member who started the link. If a Slack
+        workspace was copied and its export says the same person belongs to the
+        same workspace, what they wrote there becomes the caller's. Any other caller
+        gets 404 and the code is spent, as does a code that is wrong, expired
+        or used; the cases are not told apart. The code works once, for ten
+        minutes; dashes, spaces and letter case in it are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteDiscordLinkRequest"
+      responses:
+        "200":
+          description: The Slack account now linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkedAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /me/links/slack:
+    delete:
+      operationId: unlinkSlack
+      tags: [users]
+      summary: Remove the caller's Slack link, if any.
+      responses:
+        "204":
+          description: No Slack link remains.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /links/portal/callback:
+    get:
+      operationId: portalLinkCancelled
+      tags: [users]
+      summary: Where a sign-in portal sends the browser back when somebody said no.
+      description: >
+        For a server with SLIMM_LINK_PORTAL. Spends the state and answers a short
+        HTML page. A proof is not taken here, only by `portalLinkCallback`.
+      security: []
+      parameters:
+        - name: service
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page that says the link was cancelled.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: The link expired, was used already, or names no service.
+          content:
+            text/html:
+              schema:
+                type: string
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This server uses no sign-in portal.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
+    post:
+      operationId: portalLinkCallback
+      tags: [users]
+      summary: Where a sign-in portal has the browser bring who somebody is.
+      description: >
+        For a server with SLIMM_LINK_PORTAL. The portal's page posts a form, so
+        that nothing about the person is in an address. `proof` is a token the
+        portal signed: who somebody is at `service`, `discord` or `slack`. It
+        counts only from this server's portal, for this server's own address, for
+        the `state` it was asked with, once and for two minutes. From there on it
+        is as after `discordLinkCallback`: nothing is linked yet, and the page
+        shows a code that only the member who began can use.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [service, state, proof]
+              properties:
+                service:
+                  type: string
+                state:
+                  type: string
+                proof:
+                  type: string
+      responses:
+        "200":
+          description: The page that hands back to the app.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: The link expired, was used already, or names no service.
+          content:
+            text/html:
+              schema:
+                type: string
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This server uses no sign-in portal.
+          content:
+            text/html:
+              schema:
+                type: string
+        "502":
+          description: The proof does not count, or the portal did not answer.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
+  /links/slack/callback:
+    get:
+      operationId: slackLinkCallback
+      tags: [users]
+      summary: Where Slack sends the browser back after authorizing.
+      description: >
+        Unauthenticated: the one-time `state` from `/me/links/slack/start`
+        names the member who started the link, but the browser that comes back
+        cannot be told apart from anyone else's. So this spends the state,
+        trades `code` for an identity token, reads the ids of the person and
+        their workspace out of it and links
+        nothing: it holds the account under a fresh handoff code and answers a
+        page that opens the app with it and shows it to paste, for
+        `completeSlackLink`. Answers a short HTML page for the browser tab
+        in every case; an expired, replayed or unknown state holds nothing.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The page that hands back to the app, or a cancelled link.
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          description: A missing, expired or used state, or no code.
+          content:
+            text/html:
+              schema:
+                type: string
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: Slack did not answer, or its answer was not for this visit.
+          content:
+            text/html:
+              schema:
+                type: string
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
           content:
             text/html:
               schema:
@@ -2167,6 +2455,12 @@ paths:
                 type: string
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The Space only reads at the moment. Holds nothing and keeps the state.
+          content:
+            text/html:
+              schema:
+                type: string
   /users/{userId}/links:
     parameters:
       - name: userId
@@ -2898,7 +3192,7 @@ paths:
       description: >
         Unauthenticated, rate limited like `/version`. Answers a redirect
         to the file of the newest `client-v` release on GitHub that already has
-        it (for linux, to that release's page, which holds several packages).
+        it (for linux, the flatpak bundle).
         The release list is kept about 15 minutes. When GitHub cannot be
         reached the last answer is used, else the project's list of releases.
         An answer older than that is still served at once while a new one is
@@ -13074,7 +13368,8 @@ paths:
         Its open connections to the Discord-compatible API are told that it left the server and
         then that it joined it. Nothing changes in the Space.
         Needs MANAGE_SERVER and a person, and works three times in a row for one bot, then once
-        every 20 minutes. Recorded in the admin audit log as `bot.announce`.
+        every 20 minutes. A further call in the two seconds between leaving and joining is refused
+        with a 429 and does not count. Recorded in the admin audit log as `bot.announce`.
       responses:
         "204":
           description: The bot was told.
@@ -17579,6 +17874,118 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /slack-import:
+    post:
+      operationId: beginSlackImport
+      tags: [imports]
+      summary: Announce the export file of a Slack workspace, to copy it in.
+      description: >
+        The owner of this Space only. Absent when whoever runs the server switched it off
+        (SLIMM_SLACK_IMPORT). The file follows in parts (`sendSlackImportPart`). Once it is
+        read, `state` is `ready` and the copy is started, paused, ended and removed like one
+        of a Discord server, with the other routes of this kind.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BeginSlackImportRequest"
+      responses:
+        "201":
+          description: The copy waits for its file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Another copy is not finished.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The file is larger than this server takes (SLIMM_SLACK_IMPORT_MAX_BYTES).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "507":
+          description: The disk has no room for the file and for reading it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /slack-import/file:
+    put:
+      operationId: sendSlackImportPart
+      tags: [imports]
+      summary: Send the next part of an export file.
+      description: >
+        The owner of this Space only. A part holds at most `export.part_max_bytes`. After a
+        lost answer or a part that broke off, `export.received` of `getDiscordImport` says
+        where the next one begins. The last part begins the reading, whose progress is
+        `export.read`; a file that is no export ends the copy with `export_unreadable`.
+      parameters:
+        - name: offset
+          in: query
+          required: true
+          description: Where this part begins, which is where the file on the server ends.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The part is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscordImport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "408":
+          description: The part broke off. What arrived is kept.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: It does not begin where the file ends, another part is arriving, or no file is awaited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "507":
+          description: The disk is nearly full. The file can go on once there is room.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
   /discord-import/people/{user_id}:
     delete:
       operationId: eraseDiscordImportPerson
@@ -17719,6 +18126,179 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DiscordClaim"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /me/claim-request:
+    get:
+      operationId: getMyClaimRequest
+      tags: [imports]
+      summary: The caller's request for an old account, waiting or answered.
+      description: >
+        `request` is null when nothing was asked, or it was taken back or put away.
+      responses:
+        "200":
+          description: The one request there can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: askToClaim
+      tags: [imports]
+      summary: Say that a copied person was the caller ("This was me").
+      description: >
+        Waits, for as long as it takes, until an administrator answers it
+        (`answerClaimRequest`); nothing changes before. One request waits at a time, and
+        three can be made a day; both refusals are a 409. Asking for the same person again
+        changes nothing. 404 for anybody who cannot be claimed, without saying why. Bots
+        and trial accounts get a 403; somebody who linked another account from there, or
+        claimed another person, a 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskToClaimRequest"
+      responses:
+        "200":
+          description: The request as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyClaimRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: closeMyClaimRequest
+      tags: [imports]
+      summary: Take a waiting request back, or put an answered one away.
+      responses:
+        "204":
+          description: There is none now.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests:
+    get:
+      operationId: listClaimRequests
+      tags: [imports]
+      summary: Copied people whom members ask for, those who wait longest first.
+      description: >
+        Requires ADMINISTRATOR. At most 20 people, each with the first three members who
+        ask for them. `listMembersAskingFor` has the rest of the members. People go by
+        the name they had where they were copied from, also while names are hidden.
+      parameters:
+        - $ref: "#/components/parameters/AfterClaimRequest"
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimRequestPeople"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/people/{person_id}:
+    get:
+      operationId: listMembersAskingFor
+      tags: [imports]
+      summary: The members who ask for one copied person, oldest first.
+      description: Requires ADMINISTRATOR. At most 50 after `after`, and three without it.
+      parameters:
+        - name: person_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/AfterClaimRequest"
+      responses:
+        "200":
+          description: Who asks. Empty for somebody nobody asks for.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimRequestMembers"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /claim-requests/{request_id}/answer:
+    post:
+      operationId: answerClaimRequest
+      tags: [imports]
+      summary: Say yes or no to a member who asks for an old account.
+      description: >
+        Requires ADMINISTRATOR, and for a yes a rank above every role the copied person
+        would bring. A yes does what `claimDiscordPerson` does, with the same checks at
+        that moment, and ends every other request for the same person. Written to the
+        moderation audit log as `claim_request_accept` and `discord_claim`, or as
+        `claim_request_decline`. 404 when the request does not wait any more.
+        Nobody says yes to their own request where there is another administrator; the
+        only one does it with their password.
+      parameters:
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerClaimRequest"
+      responses:
+        "200":
+          description: Answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnsweredClaimRequest"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -18045,6 +18625,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    AfterClaimRequest:
+      name: after
+      in: query
+      required: false
+      description: The `next` of the part before.
+      schema:
+        type: string
+        format: uuid
     AppCommandId:
       name: commandId
       in: path
@@ -18575,12 +19163,20 @@ components:
           type: boolean
           description: >
             Whether this deployment can deliver push notifications at all
-            (a relay is configured). Absent on servers older than 0.8.0,
+            (it has a relay and a key the relay accepts). Can change while
+            the server runs. Absent on servers older than 0.8.0,
             which a client must treat as unknown rather than false.
             Deliberately unauthenticated: onboarding surfaces it before an
             account exists, so someone choosing a LAN-only server learns
             their phone will stay silent while they can still choose
             differently.
+        push_pending:
+          type: boolean
+          description: >
+            Whether the server is asking its push relay for its first key
+            right now, so `push_enabled` may turn true within seconds. A
+            client says nothing about missing push while this is true. Absent
+            on older servers, which means false.
         invite_required:
           type: boolean
           description: >
@@ -18622,9 +19218,18 @@ components:
         discord_link_enabled:
           type: boolean
           description: >
-            Whether members can link a Discord account (all three
-            SLIMM_DISCORD_* settings are set). Absent on older servers, which
+            Whether members can link a Discord account: all three
+            SLIMM_DISCORD_* settings are set, or the server's sign-in portal
+            (SLIMM_LINK_PORTAL) offers it. Absent on older servers, which
             a client reads as false.
+        slack_link_enabled:
+          type: boolean
+          description: >
+            Whether members can link a Slack account. Off, and then
+            clients do not offer it, unless the owner of the server set a Slack
+            app of their own (SLIMM_SLACK_CLIENT_ID, SLIMM_SLACK_CLIENT_SECRET
+            and SLIMM_SLACK_REDIRECT_URI) or a sign-in portal that offers
+            Slack (SLIMM_LINK_PORTAL). Absent on older servers, which a client reads as false.
         steam_link_enabled:
           type: boolean
           description: >
@@ -18787,7 +19392,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, history_copy, audit_log_filters, member_kick]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -18807,12 +19412,17 @@ components:
             counts for such bots only when it is there.
             `discord_claim_codes` means a
             member can become somebody copied from Discord with a code from an
-            administrator (`claimDiscordPerson`). `history_copy` means a channel
+            administrator (`claimDiscordPerson`). `claim_requests` means they can ask for it
+            without a code (`askToClaim`). `slack_import` means a Slack
+            workspace can be copied in from its export file (`beginSlackImport`).
+            `history_copy` means a channel
             says whether its older messages are still being copied in
             (`getChannelHistoryCopy`).
             `audit_log_filters` means `listAdminAuditLog` takes its filters.
             `member_kick` means `removeMember` takes `may_return`; a server
             without it ignores the field and bans, so a client must not send it.
+            `theme_picture_placement` means a shared theme's picture may carry
+            focus, panelDim and fade; a server without it refuses them.
 
 
             slim-m's safety model is manual reporting plus blocking and
@@ -20086,9 +20696,12 @@ components:
       properties:
         provider:
           type: string
-          enum: [discord, steam]
+          enum: [discord, slack, steam]
+          description: >
+            `slack` is only ever in the caller's own list, `listMyLinkedAccounts`.
         username:
           type: string
+          description: For Slack, the id of the person there.
         display_name:
           type: [string, "null"]
         linked_at:
@@ -20244,7 +20857,8 @@ components:
           type: string
           description: >
             `livekit_unreachable`, `disk_low`, `sweep_failing`, `backup`,
-            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http` or `data_key`. A client
+            `module_breaker`, `module_stalled`, `module_failing`, `push_relay`, `plain_http`,
+            `data_key` or `claim_requests`, which only an ADMINISTRATOR sees. A client
             shows an unknown kind by its `detail`.
         subject:
           type: string
@@ -21997,6 +22611,10 @@ components:
               additionalProperties: true
               description: >
                 `data` (base64), `dim` and `blur` from 0 to 1, and `vignette`.
+                Optional, on a server with `theme_picture_placement`: `focus`,
+                an `[x, y]` pair from 0 to 1 that a crop keeps in view;
+                panelDim, the side lists' own `dim`; and `fade`, from 0
+                (even) to 1 (gone by the bottom of the conversation).
                 A store listing carries `present: true` instead of `data`.
     SpaceTheme:
       type: object
@@ -22482,6 +23100,8 @@ components:
             - discord_claim_code_issue
             - discord_claim
             - bot_items_revoked
+            - claim_request_accept
+            - claim_request_decline
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -22497,6 +23117,9 @@ components:
             channel whose call the subject was disconnected from. For a
             temporary room it is the lobby's name, so no owner is named, or
             `Voice room` when the lobby is gone.
+            `claim_request_accept` is a yes to a member who asked for the
+            subject, a copied account, and `claim_request_decline` a no to the
+            subject, who asked.
             `discord_claim_code_issue` is a code for the subject, an account
             copied from Discord, and `discord_claim` that the actor used it.
         reason:
@@ -26358,6 +26981,111 @@ components:
           type: integer
           format: int64
           description: Unix milliseconds after which the link answers 404.
+    ImportOrigin:
+      type: string
+      enum: [discord, slack]
+      description: >
+        Where a copy is from. What is said of Discord here holds for a Slack workspace as
+        well, which has no bot, roles, code or owner who agrees.
+
+    BeginSlackImportRequest:
+      type: object
+      required: [file_name, size]
+      properties:
+        file_name:
+          type: string
+          description: As Slack named it, which is the only place that says what the workspace is called.
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+          description: In bytes.
+
+    SlackExport:
+      type: object
+      required: [file_name, size, received, part_max_bytes, read, preview]
+      properties:
+        file_name:
+          type: string
+        size:
+          type: integer
+          format: int64
+        received:
+          type: integer
+          format: int64
+          description: How many bytes are here; the next part begins there.
+        part_max_bytes:
+          type: integer
+          format: int64
+        read:
+          type: [number, "null"]
+          description: While the file is being read, the share that is done, from 0 to 1.
+        preview:
+          oneOf:
+            - $ref: "#/components/schemas/SlackExportPreview"
+            - type: "null"
+
+    SlackExportPreview:
+      type: object
+      description: What an export holds, once it is read.
+      required:
+        [workspace, channels, archived, private_channels, people, messages, threads, files, files_gone, direct, system, earlier, unreadable, canvases, oldest_ms, newest_ms]
+      properties:
+        workspace:
+          type: string
+          description: Empty when the name of the file does not say it.
+        channels:
+          type: integer
+          format: int64
+        archived:
+          type: integer
+          format: int64
+          description: How many of `channels` are archived at Slack.
+        private_channels:
+          type: integer
+          format: int64
+          description: How many of `channels` are private; only some exports hold those.
+        people:
+          type: integer
+          format: int64
+        messages:
+          type: integer
+          format: int64
+        threads:
+          type: integer
+          format: int64
+        files:
+          type: integer
+          format: int64
+        files_gone:
+          type: integer
+          format: int64
+          description: Files that Slack does not hand out any more.
+        direct:
+          type: integer
+          format: int64
+          description: Conversations between single people, which are never copied.
+        system:
+          type: integer
+          format: int64
+          description: Lines such as who joined, which are left out.
+        earlier:
+          type: integer
+          format: int64
+          description: Deleted messages and earlier versions, which are left out.
+        unreadable:
+          type: integer
+          format: int64
+        canvases:
+          type: integer
+          format: int64
+        oldest_ms:
+          type: [integer, "null"]
+          format: int64
+        newest_ms:
+          type: [integer, "null"]
+          format: int64
+
     DiscordImportOverview:
       type: object
       required: [names_shown, import, last_copy, held_back, removal, gone]
@@ -26408,8 +27136,10 @@ components:
 
     DiscordImportCopied:
       type: object
-      required: [guild_id, guild_name, has_people]
+      required: [origin, guild_id, guild_name, has_people]
       properties:
+        origin:
+          $ref: "#/components/schemas/ImportOrigin"
         guild_id:
           type: string
           description: Discord's id of the server.
@@ -26574,18 +27304,25 @@ components:
     DiscordImport:
       type: object
       required:
-        [id, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
+        [id, origin, state, phase, bot_name, space, space_confirmed, options, progress, created_at]
       properties:
         id:
           type: string
           format: uuid
+        origin:
+          $ref: "#/components/schemas/ImportOrigin"
+        export:
+          description: The file of a copy from Slack, until that copy is over.
+          oneOf:
+            - $ref: "#/components/schemas/SlackExport"
+            - type: "null"
         state:
           type: string
           enum: [waiting, ready, running, paused, done, cancelled, failed]
           description: >
-            `waiting` for the owner of the Discord server, `ready` once they
-            agreed. `failed` when the agreement ended or nothing happened for
-            14 days, with the reason in `problem` and `problem_code`.
+            `waiting` for the owner of the Discord server or for a whole file,
+            `ready` once they agreed or it is read. `failed` when the agreement ended or nothing happened for
+            14 days (7 with a file), with the reason in `problem` and `problem_code`.
         phase:
           type: string
           enum: [agreement, structure, people, history, finishing]
@@ -26621,7 +27358,7 @@ components:
             The same as one word: `token_refused` (give another with POST /discord-import/token;
             also while `waiting` or `ready`), `no_message_content`, `discord_away`,
             `server_problem`, `disk_full`, `emptied`, or for a failed copy `bot_removed`,
-            `owner_stopped`, `owner_changed` and `expired`. Later versions may add words.
+            `owner_stopped`, `owner_changed`, `expired`, `export_unreadable` and `export_gone`. Later versions may add words.
         invite_url:
           type: [string, "null"]
           description: >
@@ -26888,6 +27625,148 @@ components:
           items:
             type: string
           description: Names of roles an administrator has to give.
+
+    AskToClaimRequest:
+      type: object
+      required: [person_id]
+      properties:
+        person_id:
+          type: string
+          format: uuid
+
+    MyClaimRequest:
+      type: object
+      required: [request]
+      properties:
+        request:
+          type: [object, "null"]
+          required: [person_id, display_name, state, created_at]
+          properties:
+            person_id:
+              type: string
+              format: uuid
+            display_name:
+              type: string
+              description: The copied person's name as it is shown here.
+            state:
+              type: string
+              enum: [waiting, accepted, declined, gone]
+              description: >
+                `gone` means that nobody can become that person any more, because somebody
+                else did or because they were erased.
+            created_at:
+              type: integer
+              format: int64
+
+    ClaimRequest:
+      type: object
+      required: [id, member, created_at, needs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        member:
+          type: object
+          required: [user_id, username, display_name, avatar_updated_at, created_at]
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            username:
+              type: string
+            display_name:
+              type: string
+            avatar_updated_at:
+              type: [integer, "null"]
+              format: int64
+            created_at:
+              type: integer
+              format: int64
+              description: When they made their account.
+        created_at:
+          type: integer
+          format: int64
+        needs:
+          type: [string, "null"]
+          enum: [password, another_administrator, null]
+          description: >
+            What a yes takes beyond the caller's rights, set on their own request only:
+            their password when they are the only administrator, or somebody else.
+
+    ClaimRequestMembers:
+      type: object
+      required: [requests, next]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClaimRequest"
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` of the next part, null at the end.
+
+    ClaimRequestPeople:
+      type: object
+      required: [people, next]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            required: [person, waiting, requests, next]
+            properties:
+              person:
+                type: object
+                required: [user_id, username, display_name, messages]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                    description: Ends in `@discord` or `@slack`.
+                  display_name:
+                    type: string
+                  messages:
+                    type: integer
+                    format: int64
+              waiting:
+                type: integer
+                format: int64
+                description: How many members ask for this person.
+              requests:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClaimRequest"
+              next:
+                type: [string, "null"]
+                format: uuid
+                description: The `after` for more members, null when all are here.
+        next:
+          type: [string, "null"]
+          format: uuid
+          description: The `after` for more people, null at the end.
+
+    AnswerClaimRequest:
+      type: object
+      required: [accept]
+      properties:
+        accept:
+          type: boolean
+        password:
+          type: string
+          description: Only where `needs` of the request says so.
+
+    AnsweredClaimRequest:
+      type: object
+      required: [held_back]
+      properties:
+        held_back:
+          type: array
+          items:
+            type: string
+          description: Names of roles an administrator still has to give the member.
 
     DataExport:
       type: object

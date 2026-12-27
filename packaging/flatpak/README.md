@@ -180,7 +180,8 @@ flatpak run --user --env=TMPDIR=$HOME/.cache/slim-m-flatpak/tmp \
   org.flatpak.Builder --user --install-deps-from=flathub --force-clean \
   --state-dir=$HOME/.cache/slim-m-flatpak/state --repo=$HOME/.cache/slim-m-flatpak/repo \
   $HOME/.cache/slim-m-flatpak/build-dir packaging/flatpak/top.npcserver.slimm.yaml
-flatpak build-bundle $HOME/.cache/slim-m-flatpak/repo \
+flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+  $HOME/.cache/slim-m-flatpak/repo \
   $HOME/.cache/slim-m-flatpak/slim-m-client.flatpak top.npcserver.slimm
 flatpak install --user $HOME/.cache/slim-m-flatpak/slim-m-client.flatpak
 flatpak run top.npcserver.slimm   # launches; see the fourth defect above for how far

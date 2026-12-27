@@ -61,7 +61,8 @@ impl Imports {
             url: gate.url.clone(),
             key: gate.key.clone(),
         });
-        Self::made(inner.config.clone(), inner.address.clone(), gate)
+        let known = (inner.slack.clone(), inner.address.clone());
+        Self::made(inner.config.clone(), known, gate)
     }
 
     /// The key that the host shows as well when it asks something of this Space.
@@ -171,7 +172,7 @@ impl Imports {
         let made = state.store.create_discord_import(turn, by, (key, new));
         let id = made.await?;
         let id = id.ok_or(Refusal::Conflict("another copy is not finished"))?;
-        *live = Some(Live::new(id, reader, self.0.code.clone()));
+        *live = Some(Live::new(id, Some(reader), self.0.code.clone()));
         state.store.discord_import(id).await?.ok_or(ENDED)
     }
 }

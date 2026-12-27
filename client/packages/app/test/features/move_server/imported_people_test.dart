@@ -45,6 +45,7 @@ Future<List<_Request>> _pump(
   int permissions = 0,
   bool codes = true,
   bool discordSignIn = true,
+  bool slackSignIn = false,
   Size size = const Size(500, 1000),
   FutureOr<http.Response> Function(String path)? answer,
 }) async {
@@ -68,6 +69,7 @@ Future<List<_Request>> _pump(
             version: '1',
             protocol: 1,
             discordLinkEnabled: discordSignIn,
+            slackLinkEnabled: slackSignIn,
           ),
         ),
         apiProvider.overrideWith((ref) {
@@ -197,6 +199,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, _card);
     expect(find.textContaining('Link Discord'), findsOneWidget);
+  });
+
+  testWidgets('somebody from Slack is claimed by linking Slack', (
+    tester,
+  ) async {
+    const ben = api.UserProfile(
+      id: 'u6',
+      username: 'ben@slack',
+      displayName: 'Ben',
+      createdAt: 1,
+      isImported: true,
+      isWebhook: false,
+    );
+    await _pump(tester, _cardOf(ben), slackSignIn: true);
+    expect(find.textContaining('Link Slack'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, _cardOf(ben));
+    expect(find.textContaining('Link '), findsNothing);
   });
 
   testWidgets('removing what they wrote asks first', (tester) async {
@@ -372,7 +392,7 @@ void main() {
   testWidgets('connections name both ways to old messages', (tester) async {
     await _pump(tester, (_) => const ConnectionsSection());
     expect(find.textContaining('Linking Discord above'), findsOneWidget);
-    expect(find.text('Claim an old account'), findsOneWidget);
+    expect(find.text('I have a code'), findsOneWidget);
   });
 
   testWidgets('a long Discord name leaves room for the name on a small phone', (
@@ -412,7 +432,7 @@ void main() {
   });
 
   test('a Discord id is never shown as a username', () {
-    String? shown(String username) => usernameAtDiscord(
+    String? shown(String username) => usernameElsewhere(
       api.UserProfile(
         id: 'u9',
         username: username,

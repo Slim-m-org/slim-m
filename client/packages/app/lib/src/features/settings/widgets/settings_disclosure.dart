@@ -81,6 +81,7 @@ class _SettingsDisclosureState extends State<SettingsDisclosure> {
     return SettingsRowGroup(
       children: [
         Semantics(
+          container: true,
           button: true,
           expanded: _expanded,
           label: widget.title,

@@ -371,6 +371,16 @@ Every operation Discord's published description offers to a bot token, and what 
   An entry about the channel itself carries the channel's number, without its name or fields.
 - **Voice regions.** There is one, the server itself.
 
+## What a proxy needs
+
+A bot uses one host for REST, its gateway and its voice connection, so the proxy passes all of it to the server.
+
+- WebSocket upgrades have to pass on `/gateway` and on `/` as well, which is where a voice connection opens. A proxy that serves a page of its own at `/`, or upgrades only some paths, leaves bots without sound.
+- It passes `Host` on unchanged, or with the port that bots reach it at. The voice address is made from it: a `Host` without a port is handed out with 443, and with 80 when `X-Forwarded-Proto` says `http`.
+- `X-Forwarded-Proto: https` belongs on what came in over TLS, so that the links a bot is handed start the same way.
+
+The Caddyfile in `deploy/` does all three as it stands.
+
 ## What "not planned" means
 
 These operations belong to something slim-m is not going to have.

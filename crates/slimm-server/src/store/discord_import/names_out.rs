@@ -11,6 +11,7 @@ use sqlx::{Sqlite, SqliteConnection, Transaction};
 use uuid::Uuid;
 
 use super::blocks::{LeftOut, discord_ids_of, numbers_out};
+use super::lost::split_lost;
 use super::mentions::{Found, Who, Words, without};
 use super::pages::PlacedMessage;
 use super::parts::insert_cards;
@@ -260,17 +261,23 @@ async fn forget_in_message(
         is: &is_them,
         names: &erased.names,
     };
+    let kept: Map<String, Value> = serde_json::from_str(&body)?;
+    // The note about lost files is no part of what was sent, which the text is compared with.
+    let (words, note) = split_lost(&content, &kept);
     let mut texts = Texts {
         // Whoever edited it here wrote every word of it.
         content: if is_edited_here {
             String::new()
         } else {
-            content.clone()
+            words.to_owned()
         },
         cards: cards_of(tx, id).await?,
         forwarded: forward.as_ref().map(|origin| origin.3.clone()),
     };
-    let changed = texts.take_out(&serde_json::from_str(&body)?, &who);
+    let changed = texts.take_out(&kept, &who);
+    if changed.content {
+        texts.content.push_str(note);
+    }
     sqlx::query("UPDATE imported_message_extras SET body = ? WHERE message_id = ?")
         .bind(numbers_out(&body, is_them))
         .bind(id)

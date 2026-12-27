@@ -31,12 +31,14 @@ class Version {
     this.spaceName,
     this.spaceDescription,
     this.pushEnabled,
+    this.pushPending = false,
     this.inviteRequired,
     this.claimed,
     this.gifSearchEnabled,
     this.iconUpdatedAt,
     this.linkPreviewsEnabled,
     this.discordLinkEnabled,
+    this.slackLinkEnabled,
     this.steamLinkEnabled,
     this.managed = false,
     this.voiceEnabled = true,
@@ -85,6 +87,10 @@ class Version {
   /// staying quiet.
   final bool? pushEnabled;
 
+  /// Whether the server is getting its push relay key right now, so
+  /// [pushEnabled] may turn true within seconds.
+  final bool pushPending;
+
   /// Whether creating an account here needs an invite code. Null on servers
   /// older than 0.14.2, which is "unknown": the sign-up screen stays quiet
   /// rather than promising either way.
@@ -114,6 +120,9 @@ class Version {
   /// Whether members can link a Discord account here; null on older servers,
   /// read as false.
   final bool? discordLinkEnabled;
+
+  /// Whether members can link Slack here; null on older servers, read as false.
+  final bool? slackLinkEnabled;
 
   /// Whether members can link Steam here; null on older servers, read as false.
   final bool? steamLinkEnabled;
@@ -252,6 +261,10 @@ class Version {
   /// Whether a removal can let the member come back. An older server ignores the field and bans, so never send it there.
   bool get supportsMemberKick => capabilities?.contains('member_kick') ?? false;
 
+  /// Whether a shared theme's picture may carry `focus`, `panelDim` and `fade`. An older server refuses them, so leave them out there.
+  bool get supportsThemePlacement =>
+      capabilities?.contains('theme_picture_placement') ?? false;
+
   /// Whether `POST /auth/username/check` exists. False on older servers.
   bool get usernameCheck => capabilities?.contains('username_check') ?? false;
 
@@ -276,12 +289,14 @@ class Version {
         version: json['version'] as String,
         protocol: json['protocol'] as int,
         pushEnabled: json['push_enabled'] as bool?,
+        pushPending: json['push_pending'] as bool? ?? false,
         inviteRequired: json['invite_required'] as bool?,
         claimed: json['claimed'] as bool?,
         gifSearchEnabled: json['gif_search_enabled'] as bool?,
         iconUpdatedAt: json['icon_updated_at'] as int?,
         linkPreviewsEnabled: json['link_previews_enabled'] as bool?,
         discordLinkEnabled: json['discord_link_enabled'] as bool?,
+        slackLinkEnabled: json['slack_link_enabled'] as bool?,
         steamLinkEnabled: json['steam_link_enabled'] as bool?,
         managed: json['managed'] as bool? ?? false,
         voiceEnabled: json['voice_enabled'] as bool? ?? true,

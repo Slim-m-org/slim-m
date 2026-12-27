@@ -7,6 +7,7 @@ use slimm_server::call_audio::session::EndReason;
 
 use crate::support;
 use support::call_audio_world::{MODULE, Rig, now_ms};
+use support::module_hooks_world::trapping;
 use support::wait::wait_for;
 
 async fn started_rig(name: &str) -> Rig {
@@ -178,4 +179,34 @@ async fn a_session_ended_from_outside_reports_its_reason_to_the_module() {
     assert_eq!(stopped["data"]["reason"], "overload");
     assert_eq!(EndReason::Overload.wire(), "overload");
     assert_eq!(json!(stopped["data"]["segments_sent"]), json!(0));
+}
+
+/// Whoever asks for a call to be heard is who its start and stop count for.
+#[tokio::test]
+async fn one_member_starting_and_stopping_leaves_a_failing_module_on() {
+    let rig = Rig::start_hearing_with("call-audio-events-breaker", 1, trapping()).await;
+    for _ in 0..4 {
+        rig.store
+            .record_module_background_failure(MODULE)
+            .await
+            .unwrap();
+    }
+    let alone = &rig.people[0];
+    rig.join(alone).await;
+    rig.ask(alone).await;
+    failures(&rig, 5).await;
+    rig.stop(alone).await;
+    failures(&rig, 6).await;
+
+    let module = rig.store.installed_module(MODULE).await.unwrap().unwrap();
+    assert!(module.enabled, "one member switched it off");
+}
+
+async fn failures(rig: &Rig, count: i64) {
+    wait_for("the failed event run", || async {
+        let health = rig.store.module_health().await.unwrap();
+        let so_far = health.get(MODULE).map(|h| h.consecutive_failures);
+        (so_far >= Some(count)).then_some(())
+    })
+    .await;
 }

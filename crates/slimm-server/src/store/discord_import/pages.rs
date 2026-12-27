@@ -114,43 +114,67 @@ impl Store {
         page: &Page<'_>,
         authors: &HashMap<Snowflake, UserId>,
     ) -> anyhow::Result<Written> {
+        self.write_discord_pages(&[(page, authors)]).await
+    }
+
+    /// Pages of several channels in one go, which waits for the disk once.
+    pub(crate) async fn write_discord_pages(
+        &self,
+        pages: &[(&Page<'_>, &HashMap<Snowflake, UserId>)],
+    ) -> anyhow::Result<Written> {
         let names_shown = self.imported_names_shown().await?;
         let mut tx = self.begin_write().await?;
-        let mut people = Vec::with_capacity(page.people.len());
-        let ids = page.people.iter().map(|person| Snowflake(person.snowflake));
-        let blocked = blocked_among(&mut tx, page.key, ids).await?;
-        let welcome = |person: &&PersonRow| !blocked.contains(&Snowflake(person.snowflake));
-        for person in page.people.iter().filter(welcome) {
-            let user = save_person(&mut tx, (page.guild, page.key), person, names_shown).await?;
-            people.push((Snowflake(person.snowflake), user));
+        let mut people = Vec::new();
+        for (page, authors) in pages {
+            people.extend(write_page(&mut tx, page, authors, names_shown).await?);
         }
-        let next: i64 =
-            sqlx::query_scalar("SELECT next_seq FROM discord_channels WHERE snowflake = ?")
-                .bind(to_column(page.channel))
-                .fetch_one(&mut *tx)
-                .await?;
-        let fresh: HashMap<_, _> = people.iter().copied().collect();
-        let author = |id: &Snowflake| fresh.get(id).or_else(|| authors.get(id)).copied();
-        let placed: Vec<_> = page
-            .messages
-            .iter()
-            .enumerate()
-            .rev()
-            .map(|(n, m)| {
-                (
-                    next - n as i64 * SEQ_STEP,
-                    m,
-                    m.author.as_ref().and_then(author),
-                )
-            })
-            .collect();
-        let target = Target {
-            key: page.key,
-            channel: page.channel,
-            channel_id: page.channel_id,
-        };
-        let added = insert_messages(&mut tx, &target, &placed).await?;
-        sqlx::query(
+        tx.commit().await?;
+        // A copied poll may still be open.
+        self.alarms.poll_end.ring();
+        Ok(Written { people })
+    }
+}
+
+async fn write_page(
+    tx: &mut SqliteConnection,
+    page: &Page<'_>,
+    authors: &HashMap<Snowflake, UserId>,
+    names_shown: bool,
+) -> anyhow::Result<Vec<(Snowflake, UserId)>> {
+    let mut people = Vec::with_capacity(page.people.len());
+    let ids = page.people.iter().map(|person| Snowflake(person.snowflake));
+    let blocked = blocked_among(tx, page.key, ids).await?;
+    let welcome = |person: &&PersonRow| !blocked.contains(&Snowflake(person.snowflake));
+    for person in page.people.iter().filter(welcome) {
+        let user = save_person(tx, (page.guild, page.key), person, names_shown).await?;
+        people.push((Snowflake(person.snowflake), user));
+    }
+    let next: i64 = sqlx::query_scalar("SELECT next_seq FROM discord_channels WHERE snowflake = ?")
+        .bind(to_column(page.channel))
+        .fetch_one(&mut *tx)
+        .await?;
+    let fresh: HashMap<_, _> = people.iter().copied().collect();
+    let author = |id: &Snowflake| fresh.get(id).or_else(|| authors.get(id)).copied();
+    let placed: Vec<_> = page
+        .messages
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(n, m)| {
+            (
+                next - n as i64 * SEQ_STEP,
+                m,
+                m.author.as_ref().and_then(author),
+            )
+        })
+        .collect();
+    let target = Target {
+        key: page.key,
+        channel: page.channel,
+        channel_id: page.channel_id,
+    };
+    let added = insert_messages(tx, &target, &placed).await?;
+    sqlx::query(
             "UPDATE discord_channels SET before = COALESCE(?, before), next_seq = ?, copied = copied + ?,
                     state = ? WHERE snowflake = ?",
         )
@@ -161,13 +185,9 @@ impl Store {
         .bind(to_column(page.channel))
         .execute(&mut *tx)
         .await?;
-        write_uneven(&mut tx, page.key, page.channel, page.uneven).await?;
-        write_notes(&mut tx, page.import, page.notes).await?;
-        tx.commit().await?;
-        // A copied poll may still be open.
-        self.alarms.poll_end.ring();
-        Ok(Written { people })
-    }
+    write_uneven(tx, page.key, page.channel, page.uneven).await?;
+    write_notes(tx, page.import, page.notes).await?;
+    Ok(people)
 }
 
 /// Oldest first, so that a reply finds its original when both are in one batch.

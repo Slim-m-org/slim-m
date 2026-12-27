@@ -46,17 +46,23 @@ pub enum Capability {
     DiscordApi,
     /// Whether an administrator can hand out a code that makes a member somebody copied from Discord.
     DiscordClaimCodes,
+    /// Whether a member can ask an administrator for an old account without a code ("This was me").
+    ClaimRequests,
+    /// Whether a Slack workspace can be copied in from its export file (docs/slack-import.md).
+    SlackImport,
     /// A channel says whether its older messages are still being copied in.
     HistoryCopy,
     /// Whether `GET /space/audit-log` takes filters and records what a permission write changed.
     AuditLogFilters,
     /// Whether a removal can let the member come back (`may_return`); an older server drops the field and bans.
     MemberKick,
+    /// Whether a shared theme's picture may say where it sits: `focus`, `panelDim` and `fade`; an older server refuses them.
+    ThemePicturePlacement,
 }
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 14] = [
+    pub const ALL: [Capability; 17] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
@@ -68,9 +74,12 @@ impl Capability {
         Capability::CanvasComments,
         Capability::DiscordApi,
         Capability::DiscordClaimCodes,
+        Capability::ClaimRequests,
+        Capability::SlackImport,
         Capability::HistoryCopy,
         Capability::AuditLogFilters,
         Capability::MemberKick,
+        Capability::ThemePicturePlacement,
     ];
 
     /// The name this goes over the wire under.
@@ -87,9 +96,12 @@ impl Capability {
             Capability::CanvasComments => "canvas_comments",
             Capability::DiscordApi => "discord_api",
             Capability::DiscordClaimCodes => "discord_claim_codes",
+            Capability::ClaimRequests => "claim_requests",
+            Capability::SlackImport => "slack_import",
             Capability::HistoryCopy => "history_copy",
             Capability::AuditLogFilters => "audit_log_filters",
             Capability::MemberKick => "member_kick",
+            Capability::ThemePicturePlacement => "theme_picture_placement",
         }
     }
 
@@ -125,6 +137,8 @@ impl Capability {
             ),
             Capability::DiscordApi => (Method::GET, "/gateway"),
             Capability::DiscordClaimCodes => (Method::POST, "/me/discord-claim"),
+            Capability::ClaimRequests => (Method::POST, "/me/claim-request"),
+            Capability::SlackImport => (Method::POST, "/slack-import"),
             Capability::HistoryCopy => (
                 Method::GET,
                 "/channels/00000000-0000-0000-0000-000000000000/history-copy",
@@ -134,6 +148,7 @@ impl Capability {
                 Method::PUT,
                 "/members/00000000-0000-0000-0000-000000000000/removal",
             ),
+            Capability::ThemePicturePlacement => (Method::POST, "/space/themes"),
         }
     }
 }

@@ -34,8 +34,16 @@ BACKUP = ("docker compose run --rm --no-deps backup python3 /scripts/backup.py "
 KEY = 'SLIMM_DATA_KEY_FILE_HOST="$(pwd)/data-key.b64" docker compose run --rm restore'
 # Commands the operator notes do not have word for word; what each one names is checked below.
 OWN = {
+    "sudo apt install -y git nano",
+    "sudo dnf install -y git nano",
     "sudo apt update",
-    "sudo apt install -y docker.io docker-compose-v2 git",
+    'su -c "apt update; apt install -y sudo; /usr/sbin/usermod -aG sudo $USER"',
+    "sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)",
+    "sudo zypper --non-interactive install docker docker-compose git nano",
+    "sudo pacman -Syu --noconfirm docker docker-compose git nano",
+    "sudo systemctl enable --now docker",
+    "sudo systemctl enable docker",
+    "sudo reboot",
     "sudo usermod -aG docker $USER",
     "git clone https://github.com/Slim-m-org/slim-m.git",
     "cd slim-m",
@@ -134,7 +142,7 @@ class GuideCommands(unittest.TestCase):
 
     def test_the_ports_are_the_ones_opened(self) -> None:
         def setting(name: str) -> str:
-            return re.search(rf"(?m)^#? ?{name}=(\d+)", ENV).group(1)
+            return re.search(rf"(?m)^#? ?{name}=([\d-]+)", ENV).group(1)
 
         cells = re.findall(r"<tr><t[dh][^>]*>(\d[^<]*)<", HOST)
         self.assertEqual(cells, [
@@ -142,8 +150,7 @@ class GuideCommands(unittest.TestCase):
             "443 TCP and UDP",
             f"{setting('LIVEKIT_TCP_PORT')} TCP",
             f"{setting('LIVEKIT_TURN_UDP_PORT')} UDP",
-            f"{setting('LIVEKIT_TURN_RELAY_PORT_START')} to {setting('LIVEKIT_TURN_RELAY_PORT_END')} UDP",
-            f"{setting('LIVEKIT_UDP_PORT_START')} to {setting('LIVEKIT_UDP_PORT_END')} UDP",
+            f"{setting('LIVEKIT_UDP_PORTS').replace('-', ' to ')} UDP",
         ])
 
 
@@ -193,9 +200,9 @@ class MoveFacts(unittest.TestCase):
             path.read_text(encoding="utf-8")
             for path in (ROOT / "client/packages/app/lib").rglob("*.dart")
         )
-        for words in ("Move from Discord", "Space settings", "Open Discord", "Check the bot", "Bot token",
+        for words in ("Import a server", "Next steps", "Space settings", "Open Discord", "Check the bot", "Bot token",
                       "Add the bot", "Start copying", "New code",
-                      "Claim an old account", "Connections", "For a bot written for Discord"):
+                      "This was me", "Connections", "For a bot written for Discord"):
             self.assertIn(words, MOVE)
             self.assertIn(words, app, words)
         reader = read("crates/slimm-discord-reader/src/command.rs")

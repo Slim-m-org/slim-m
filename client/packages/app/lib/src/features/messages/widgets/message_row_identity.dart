@@ -16,6 +16,7 @@ import '../../../format.dart';
 import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../../members/providers/user_profiles.dart';
+import '../../move_server/providers/move_server_words.dart';
 import '../providers/posted_as.dart';
 import 'author_avatar.dart';
 import 'author_label.dart';
@@ -408,9 +409,9 @@ class MessageRowHeader extends ConsumerWidget {
             const SizedBox(width: AppSpacing.s8),
             const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot'),
           ],
-          if (resolution.profile?.isImported ?? false) ...[
+          if (resolution.profile case final person? when person.isImported) ...[
             const SizedBox(width: AppSpacing.s4),
-            const AppBadge(variant: AppBadgeVariant.tag, label: 'From Discord'),
+            AppBadge(variant: AppBadgeVariant.tag, label: cameFrom(person)),
           ],
           if (resolution.profile?.trial ?? false) ...[
             const SizedBox(width: AppSpacing.s8),

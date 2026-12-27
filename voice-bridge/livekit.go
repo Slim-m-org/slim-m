@@ -56,6 +56,7 @@ type liveHall struct {
 	echo *Echo
 	// pulse is for the goroutine that settles the sound.
 	pulse *Pulse
+	asked *Asked
 }
 
 // enter joins a call. The room is told of what happens there.
@@ -64,7 +65,7 @@ func enter(r *Room) (hall, error) {
 	err := room.JoinWithContextAndToken(r.call.ctx, r.call.start.LiveKitURL, r.call.start.LiveKitToken,
 		lksdk.WithAutoSubscribe(false), lksdk.WithConnectTimeout(connectTime),
 		lksdk.WithDisableRegionDiscovery(), lksdk.WithLogger(logger.GetDiscardLogger()))
-	return liveHall{room, &Echo{}, &Pulse{last: time.Now(), steady: time.Now()}}, err
+	return liveHall{room, &Echo{}, &Pulse{last: time.Now(), steady: time.Now()}, &Asked{}}, err
 }
 
 func callbacks(r *Room) *lksdk.RoomCallback {
@@ -112,6 +113,23 @@ type liveVoice struct {
 }
 
 func (h liveHall) publish() (voice, error) {
+	for {
+		made, older, err := h.offer()
+		if err != nil {
+			return nil, err
+		}
+		if len(older) == 0 {
+			return made, nil
+		}
+		for _, track := range older {
+			h.withdraw(track)
+		}
+		made.unpublish()
+	}
+}
+
+// offer publishes one track, and says which earlier ones LiveKit never answered on.
+func (h liveHall) offer() (voice, []*lksdk.LocalTrack, error) {
 	h.echo.forget()
 	track, err := lksdk.NewLocalTrack(opus, lksdk.WithRTCPHandler(func(packet rtcp.Packet) {
 		if _, ok := packet.(*rtcp.ReceiverReport); ok {
@@ -119,16 +137,17 @@ func (h liveHall) publish() (voice, error) {
 		}
 	}))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	h.asked.add(track)
 	pub, err := h.room.LocalParticipant.PublishTrack(track, &lksdk.TrackPublicationOptions{
 		Name: "microphone", Source: livekit.TrackSource_MICROPHONE, Stereo: true, DisableDTX: true,
 	})
 	if err != nil {
 		h.withdraw(track)
-		return nil, err
+		return nil, nil, err
 	}
-	return &liveVoice{track, pub, h}, nil
+	return &liveVoice{track, pub, h}, h.asked.answered(track), nil
 }
 
 // withdraw takes back a track that the SDK gave up on. LiveKit may still get to the request, and

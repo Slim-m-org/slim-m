@@ -91,3 +91,13 @@ jobs:
           files=(dist/SHA256SUMS)
           [ -f dist/SHA256SUMS.asc ] && files+=(dist/SHA256SUMS.asc)
           gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Every producer of client files ends by calling this workflow, so latest follows them from here.
+  latest:
+    needs: [sums]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/latest-release.yml
+    secrets:
+      RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}

@@ -174,7 +174,6 @@ class ThreadParentCard extends ConsumerWidget {
                   BoundedFadeBox(
                     key: const ValueKey('thread-parent-body'),
                     maxHeight: threadParentMaxBodyHeight,
-                    fadeColor: tokens.surfaceBase,
                     child: MessageBody(
                       content: content,
                       maskedLinks: ref.watch(

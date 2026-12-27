@@ -268,7 +268,7 @@ impl Control {
 
     /// `None` when it cannot be made or is too long for the note; the server sleeps all the same.
     async fn version_answer(&self) -> Option<Value> {
-        let Ok(answer) = crate::http::version_answer(&self.state, self.links).await else {
+        let Ok(answer) = crate::http::version_answer(&self.state, &self.links).await else {
             tracing::warn!("could not make the version answer for the time asleep");
             return None;
         };

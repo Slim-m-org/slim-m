@@ -37,6 +37,8 @@
 # running `docker compose up -d`. See deploy/README.md for the full
 # walkthrough.
 
+# The z on mounts of host files lets containers read them where SELinux is on, and does nothing elsewhere; deploy/README.md, SELinux.
+
 # Shared container hardening: read-only root, no capabilities, no new privileges, no crash dumps (deploy/README.md).
 x-hardened: &hardened
   read_only: true
@@ -88,8 +90,16 @@ services:
       SLIMM_DISCORD_CLIENT_ID: ${SLIMM_DISCORD_CLIENT_ID:-}
       SLIMM_DISCORD_CLIENT_SECRET: ${SLIMM_DISCORD_CLIENT_SECRET:-}
       SLIMM_DISCORD_REDIRECT_URI: ${SLIMM_DISCORD_REDIRECT_URI:-}
+      SLIMM_LINK_PORTAL: ${SLIMM_LINK_PORTAL:-}
+      SLIMM_PUBLIC_ADDRESS: ${SLIMM_PUBLIC_ADDRESS:-}
       # off keeps out bots written for Discord (/api, /gateway, /cdn); docs/OPERATING.md.
       SLIMM_DISCORD_API: ${SLIMM_DISCORD_API:-on}
+      SLIMM_SLACK_CLIENT_ID: ${SLIMM_SLACK_CLIENT_ID:-}
+      SLIMM_SLACK_CLIENT_SECRET: ${SLIMM_SLACK_CLIENT_SECRET:-}
+      SLIMM_SLACK_REDIRECT_URI: ${SLIMM_SLACK_REDIRECT_URI:-}
+      # off closes copying a Slack workspace from its export file; docs/slack-import.md.
+      SLIMM_SLACK_IMPORT: ${SLIMM_SLACK_IMPORT:-on}
+      SLIMM_SLACK_IMPORT_MAX_BYTES: ${SLIMM_SLACK_IMPORT_MAX_BYTES:-}
       # on lets a crash or a debugger read the server's memory, for debugging only; docs/OPERATING.md, Crash dumps.
       SLIMM_CRASH_DUMPS: ${SLIMM_CRASH_DUMPS:-}
       # Both blank means no Steam link (decision 0115); the server reads blank as unset.
@@ -113,7 +123,7 @@ services:
       SLIMM_VOICE_BRIDGE_URL: ${SLIMM_VOICE_BRIDGE_URL:-}
       SLIMM_VOICE_BRIDGE_SECRET: ${SLIMM_VOICE_BRIDGE_SECRET:-}
       SLIMM_VOICE_BRIDGE_LIVEKIT_URL: ${SLIMM_VOICE_BRIDGE_LIVEKIT_URL:-}
-      # Both blank means push is off, which is a supported way to run; docs/OPERATING.md.
+      # A blank URL means push is off, so an update never turns it on; deploy/README.md, Phone notifications.
       SLIMM_PUSH_RELAY_URL: ${SLIMM_PUSH_RELAY_URL:-}
       SLIMM_PUSH_RELAY_KEY: ${SLIMM_PUSH_RELAY_KEY:-}
       # The defaults below are the server's own; a blank number would stop startup, so they are spelled out.
@@ -263,7 +273,7 @@ services:
       SLIMM_API_DOMAIN: ${SLIMM_API_DOMAIN:?set SLIMM_API_DOMAIN in .env to the domain this host serves, for example chat.example.com}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env to the address Let's Encrypt may write to}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro,z
       - caddy_data:/data     # ACME account + issued certificates, must persist
       - caddy_config:/config
     healthcheck:
@@ -292,8 +302,8 @@ services:
         condition: service_healthy
     volumes:
       - slimm_data:/data
-      - ./deploy/litestream:/sidecar:ro
-      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro
+      - ./deploy/litestream:/sidecar:ro,z
+      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro,z
     environment:
       # Litestream reads these two exact variable names natively.
       LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID:-}
@@ -340,10 +350,10 @@ services:
       - /tmp:rw,noexec,nosuid,size=64m
     volumes:
       - slimm_data:/data:ro
-      - ./scripts:/scripts:ro
-      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro
+      - ./scripts:/scripts:ro,z
+      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro,z
       # A named volume by default; point SLIMM_BACKUP_DIR at a host path on another disk to survive this one.
-      - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup
+      - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup:z
       - slimm_backup_status:/backup-status
     command:
       - python3
@@ -381,12 +391,12 @@ services:
       - /tmp:rw,noexec,nosuid,size=64m
     volumes:
       - slimm_data:/data
-      - ./scripts:/scripts:ro
-      - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup:ro
+      - ./scripts:/scripts:ro,z
+      - ${SLIMM_BACKUP_DIR:-slimm_backups}:/backup:ro,z
       # The offline identity of an encrypted backup goes here only while restoring.
-      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro
-      # Your copy of the data key, as /key; /dev/null stands in when the database is not sealed.
-      - ${SLIMM_DATA_KEY_FILE_HOST:-/dev/null}:/key:ro
+      - ${SLIMM_AGE_DIR:-./deploy/age}:/age:ro,z
+      # Your copy of the data key, as /key; an empty file stands in when the database is not sealed.
+      - ${SLIMM_DATA_KEY_FILE_HOST:-./deploy/no-key}:/key:ro,z
     entrypoint: ["python3", "/scripts/restore.py", "--backup-root=/backup", "--data-dir=/data"]
 
   web:

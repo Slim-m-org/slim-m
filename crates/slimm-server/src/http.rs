@@ -90,9 +90,10 @@ mod screen_stamps;
 pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use claim_token::ClaimToken;
+pub(crate) use linked_services::LinkedServices;
 pub(crate) use space::validate_name as validate_space_name;
-pub(crate) use version::{LinkedServices, answer as version_answer, learn_capabilities};
 pub use version::{Managed, capability_names};
+pub(crate) use version::{answer as version_answer, learn_capabilities};
 mod connector_limited;
 mod form_choices;
 mod identity_proof;
@@ -104,12 +105,16 @@ mod invites;
 mod join_gate;
 mod link_handoff;
 pub mod link_preview;
+mod link_proof;
 pub mod linked_accounts;
 mod linked_avatar;
+mod linked_services;
 mod manager_limited;
 mod member_permissions;
 mod members;
 mod participant;
+pub mod portal_link;
+pub mod slack_link;
 pub mod steam_api;
 pub mod steam_link;
 pub mod steam_presence;
@@ -191,6 +196,7 @@ pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
 pub(crate) use messages::announce_deletion;
 pub(crate) use messages::message_forwards::publish_cascaded;
+pub(crate) use module_rooms::end_channel as end_module_rooms;
 pub(crate) use reaction_emoji::reaction_key;
 pub(crate) use threads::notify_reply;
 mod reactions;
@@ -203,6 +209,7 @@ mod role_ladder;
 mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
+mod claim_requests;
 mod data_exports;
 mod discord_claims;
 mod discord_imports;
@@ -225,6 +232,7 @@ mod search_dates;
 mod server_logs;
 mod session_revocation;
 mod sign_in_alert;
+mod slack_imports;
 mod slow_store;
 mod space;
 mod space_afk;
@@ -320,6 +328,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
     let route_timings = route_timing::RouteTimings::new();
     let uploads = attachments::upload_routes()
         .merge(diagnostics::transfer_routes())
+        .merge(slack_imports::part_routes(&state))
         .route_layer(axum::middleware::from_fn(route_timing::record))
         .layer(Extension(route_timings.clone()));
     let uploads = cap_inflight(uploads, MAX_INFLIGHT_UPLOADS, INFLIGHT_WAIT)
@@ -427,9 +436,11 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(role_preview::routes())
         .merge(safety::routes())
         .merge(data_exports::routes())
+        .merge(claim_requests::routes())
         .merge(discord_claims::routes())
         .merge(discord_imports::routes())
         .merge(hosted_move::routes())
+        .merge(slack_imports::routes(&state))
         .merge(imported_people::routes())
         .merge(history_copy::routes())
         .merge(download_links::routes())

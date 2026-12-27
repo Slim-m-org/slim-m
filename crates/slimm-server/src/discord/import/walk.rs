@@ -18,6 +18,7 @@ use super::layout::chosen;
 use super::map::{Mapped, map};
 use super::posts;
 use super::rights::{self, End};
+use super::small;
 use super::words;
 use crate::ids::ChannelId;
 use crate::store::discord_import::{
@@ -58,7 +59,8 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
             && !job.is_closed(channel.snowflake)
     });
     open.iter().for_each(|channel| families.begin(channel));
-    for channel in open {
+    let (small, large) = small::apart(job, open);
+    for some in groups(large, small) {
         // In order of size, so that the largest has begun before the smallest asks.
         let turn = loop {
             tokio::select! {
@@ -69,9 +71,14 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
         let (job, families) = (job.clone(), families.clone());
         walks.spawn(async move {
             let _turn = turn;
-            one(&job, &channel).await?;
-            if families.end(&channel) {
-                family::check(&job, head_of(&channel)).await?;
+            match &some[..] {
+                [channel] => one(&job, channel).await?,
+                several => small::copy(&job, several).await?,
+            }
+            for channel in &some {
+                if families.end(channel) {
+                    family::check(&job, head_of(channel)).await?;
+                }
             }
             Ok(())
         });
@@ -80,6 +87,16 @@ pub(super) async fn copy(job: &Arc<Job>) -> Result<(), Stop> {
         flat(done)?;
     }
     Ok(())
+}
+
+/// Each large one by itself, then the small ones by the group.
+fn groups(large: Vec<ChannelRow>, small: Vec<ChannelRow>) -> impl Iterator<Item = Vec<ChannelRow>> {
+    let mut small = small.into_iter();
+    let small = std::iter::from_fn(move || {
+        let some: Vec<_> = small.by_ref().take(small::AT_ONCE).collect();
+        (!some.is_empty()).then_some(some)
+    });
+    large.into_iter().map(|one| vec![one]).chain(small)
 }
 
 fn flat(done: Result<Result<(), Stop>, tokio::task::JoinError>) -> Result<(), Stop> {
@@ -131,7 +148,7 @@ async fn sizes(job: &Arc<Job>) -> Result<(), Stop> {
 }
 
 /// Everything about one channel but the check, which its whole family shares.
-async fn one(job: &Job, channel: &ChannelRow) -> Result<(), Stop> {
+pub(super) async fn one(job: &Job, channel: &ChannelRow) -> Result<(), Stop> {
     let id = channel.snowflake;
     if channel.is_forum() {
         posts::of_forum(job, channel).await?;

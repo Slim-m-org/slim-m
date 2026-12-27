@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// What the Themes gallery does: apply, import, export, publish, save to Mine,
-/// delete, remove and the Space default, one at a time, with the failure kept
-/// on the page.
+/// What the Themes page does: use, open and save a file, share, keep, delete,
+/// remove and the Space default, one at a time, with the failure kept on the
+/// page.
 library;
 
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../api_failure.dart';
-import '../../../providers/providers.dart' show AppThemeChoice;
 import '../../../providers/toasts.dart';
 import 'my_themes.dart';
-import 'stored_theme.dart';
 import 'theme_draft.dart';
 import 'theme_file_io.dart';
 import 'theme_gallery.dart';
 import 'theme_labels.dart';
+import 'theme_pictures.dart';
+import 'theme_selection.dart';
+import 'theme_slot.dart';
 import 'theme_source.dart';
 import 'theme_store_actions.dart';
 
-/// A failure shown at the top of the gallery until it is dismissed.
+/// A failure shown at the top of the page until it is dismissed.
 class ThemeGalleryError {
   const ThemeGalleryError(this.message, {this.detail});
 
@@ -35,7 +37,7 @@ class ThemeGalleryError {
 class ThemeGalleryStatus {
   const ThemeGalleryStatus({this.busy = false, this.error});
 
-  /// True while an action runs; every card and button waits for it.
+  /// True while an action runs; every tile and button waits for it.
   final bool busy;
   final ThemeGalleryError? error;
 }
@@ -74,18 +76,21 @@ const _full = ThemeGalleryError(
   'This device holds $myThemesMax themes. Delete one first.',
 );
 
+const _unplaced =
+    'This Space shows the theme without its fade and picture position.';
+
 /// The first three problems a file had, then how many more.
-ThemeGalleryError themeImportError(String fileName, List<String> problems) =>
+ThemeGalleryError themeFileError(String fileName, List<String> problems) =>
     ThemeGalleryError(
-      'Could not import $fileName.',
+      'Could not open $fileName.',
       detail: [
         ...problems.take(3),
         if (problems.length > 3) 'And ${problems.length - 3} more.',
       ].join('\n'),
     );
 
-/// The gallery's actions, run through the app's [container] so one outlives
-/// the card, and the page, that started it.
+/// The page's actions, run through the app's [container] so one outlives the
+/// tile, and the page, that started it.
 class ThemeGalleryActions {
   ThemeGalleryActions(this.container);
 
@@ -103,6 +108,10 @@ class ThemeGalleryActions {
     ThemeGalleryError? error;
     try {
       error = await action();
+    } on ThemePictureNotKept {
+      error = const ThemeGalleryError(
+        'Could not keep the picture on this device.',
+      );
     } catch (e, stack) {
       error = ThemeGalleryError(
         reportFailureSentence(api.LogTag.ui, whatFailed, e, stack),
@@ -111,47 +120,49 @@ class ThemeGalleryActions {
     status._end(error);
   }
 
-  /// Applies [entry]; the card in use and a broken one do nothing.
-  Future<void> apply(ThemeGalleryEntry entry) async {
-    if (entry.inUse || entry.broken != null) return;
-    final document = entry.document;
-    await _run('apply the theme', () async {
-      switch (entry.source) {
-        case BuiltInThemeSource(:final choice):
-          await applyThemeChoice(container, choice);
-        case MineThemeSource() when document != null:
-          await applyThemeDocument(container, document, source: entry.source);
-        case SpaceThemeSource(:final id) when document != null:
-          await applySpaceTheme(
-            container,
-            id,
-            document,
-            hasPicture: entry.pictureId != null,
-          );
-        case _:
-          break;
-      }
-      return null;
-    });
-  }
+  void _say(String message) => container
+      .read(toastsProvider.notifier)
+      .show(message, severity: AppToastSeverity.success);
 
-  Future<void> importFile() => _run('import the theme', () async {
+  /// Wears [slot] and stops going between two themes with the system, unless
+  /// it takes the place of the one [showing] by it.
+  Future<void> use(ThemeSlot slot, {Brightness? showing}) => _run(
+    'use the theme',
+    () async {
+      await wearTheme(container, slot, keepsSystem: slot.brightness == showing);
+      return null;
+    },
+  );
+
+  Future<void> openFile() => _run('open the theme', () async {
     final pick = await container.read(themeFilePickerProvider)();
     if (pick == null) return null;
     final parsed = readThemeFile(pick.bytes);
     final document = parsed.document;
     if (document == null) {
-      return themeImportError(pick.fileName, parsed.problems);
+      return themeFileError(pick.fileName, parsed.problems);
     }
-    final id = await container.read(myThemesProvider.notifier).save(document);
-    return id == null ? _full : null;
+    final data = document.picture?.data;
+    final picture = data == null ? null : await prepareThemePicture(data);
+    if (data != null && picture == null) {
+      return themeFileError(pick.fileName, const [
+        'Its picture cannot be read.',
+      ]);
+    }
+    final kept = await keepOwnTheme(container, document, bytes: picture?.bytes);
+    return kept == null ? _full : null;
   });
 
-  Future<void> export(ThemeDocument document) => _run('export', () async {
+  Future<void> saveFile(ThemeEntry entry) => _run('save the file', () async {
+    final slot = entry.slot;
+    final document = entry.copyable!;
+    final file = slot == null
+        ? document.copyWith(dropPicture: true)
+        : await themeFileOf(container, slot, document: document);
     try {
       await container.read(themeFileSaverProvider)(
         themeFileName(document.name),
-        utf8.encode(document.toJsonText()),
+        utf8.encode(file.toJsonText()),
       );
       return null;
     } on Object catch (error, stack) {
@@ -165,87 +176,138 @@ class ThemeGalleryActions {
     }
   });
 
-  Future<void> publish(ThemeDocument document) => _run(
-    'publish the theme',
-    () async {
-      await publishTheme(container, document);
-      container
-          .read(toastsProvider.notifier)
-          .show('Published to the Space.', severity: AppToastSeverity.success);
-      return null;
-    },
-  );
+  Future<void> share(ThemeEntry entry) => _run('share the theme', () async {
+    final (theme: _, :placed) = await shareTheme(
+      container,
+      entry.slot!,
+      entry.copyable!,
+    );
+    _say(placed ? 'Shared with this Space.' : _unplaced);
+    return null;
+  });
 
-  /// Keeps [document] in Mine; when it is the theme in use, that now comes from Mine.
-  Future<void> saveToMine(ThemeDocument document) => _run(
-    'save the theme',
-    () async {
-      final id = await container.read(myThemesProvider.notifier).save(document);
-      if (id == null) return _full;
-      final applied = container.read(customThemeProvider);
-      if (applied != null &&
-          themeMatchText(applied) == themeMatchText(document)) {
-        await container
-            .read(customThemeSourceProvider.notifier)
-            .set(MineThemeSource(id));
-      }
-      return null;
-    },
-  );
+  /// Keeps a theme nothing holds any more; it is worn from there.
+  Future<void> keep(ThemeSlot slot) => _run('save the theme', () async {
+    final kept = await keepOwnTheme(
+      container,
+      slot.document!,
+      bytes: await pictureBytesOf(container, slot),
+    );
+    if (kept == null) return _full;
+    await container
+        .read(themeSelectionProvider.notifier)
+        .refresh(slot.source, slotOfMine(kept));
+    await releasePicture(container, slot.picture);
+    return null;
+  });
 
-  /// On follows the Space default and its changes; off keeps [current] as a
-  /// Space theme, so nothing repaints.
-  Future<void> follow(bool on, ThemeGalleryEntry current) => _run(
+  /// On wears the Space default and its changes; off keeps wearing it as it
+  /// is, so nothing repaints. A copy of a theme the app ships goes back to
+  /// that one, as the copy leaves the Space with the default.
+  Future<void> follow(bool on) => _run(
     on ? 'follow the Space default' : 'stop following the Space default',
     () async {
-      final document = current.document;
-      if (on) {
-        await applyThemeChoice(container, AppThemeChoice.spaceDefault);
-      } else if (document != null) {
-        await applyThemeDocument(
+      final followed = container.read(spaceDefaultSlotProvider);
+      if (!on) {
+        final listed = container.read(themeGalleryProvider).spaceDefault;
+        if (followed == null) return null;
+        final shipped =
+            listed != null && listed.isShipped && listed.isWorn(followed);
+        await wearTheme(container, shipped ? listed.slot! : followed);
+        return null;
+      }
+      if (followed != null) await keepSpacePicture(container, followed);
+      await container.read(themeSelectionProvider.notifier).follow();
+      return null;
+    },
+  );
+
+  Future<void> delete(ThemeEntry entry) => _run('delete the theme', () async {
+    final id = (entry.slot!.source as MineThemeSource).id;
+    await container.read(myThemesProvider.notifier).remove(id);
+    await releasePicture(container, entry.slot!.picture);
+    return null;
+  });
+
+  Future<void> remove(ThemeEntry entry) => _run('remove the theme', () async {
+    await removeStoreTheme(container, entry.spaceId!);
+    return null;
+  });
+
+  /// Makes [entry] what new members see, sharing it first when the Space does
+  /// not have it yet; null clears it. The shared copy of a slim-m or plain
+  /// theme goes again with the choice, since no list shows it.
+  Future<void> setDefault(ThemeEntry? entry) => _run(
+    entry == null ? 'clear the Space default' : 'set the Space default',
+    () async {
+      final before = container.read(themeGalleryProvider).spaceDefault;
+      var id = entry?.spaceId;
+      final shared = entry != null && id == null;
+      if (shared) {
+        final (:theme, :placed) = await shareTheme(
           container,
-          document,
-          source: current.source,
-          background: false,
+          entry.slot!,
+          entry.copyable!,
+          author: entry.isShipped ? 'slim-m' : null,
         );
+        id = theme.id;
+        if (!placed) _say(_unplaced);
+      }
+      try {
+        await setSpaceDefaultTheme(container, id);
+      } catch (_) {
+        if (shared) await _dropCopy(id!);
+        rethrow;
+      }
+      if (before != null && before.isShipped && before.spaceId != id) {
+        await _dropCopy(before.spaceId!);
       }
       return null;
     },
   );
 
-  Future<void> delete(String mineId) => _run('delete the theme', () async {
-    await container.read(myThemesProvider.notifier).remove(mineId);
-    return null;
-  });
+  /// A copy left behind costs the Space one place and nothing else.
+  Future<void> _dropCopy(String id) async {
+    try {
+      await removeStoreTheme(container, id);
+    } catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.data,
+        'Could not remove a copy of a shipped theme',
+        error,
+        stack,
+      );
+    }
+  }
+}
 
-  Future<void> remove(String spaceId) => _run('remove the theme', () async {
-    await removeStoreTheme(container, spaceId);
-    return null;
-  });
-
-  /// A null [spaceId] clears the Space default.
-  Future<void> setDefault(String? spaceId) => _run(
-    spaceId == null ? 'clear the default theme' : 'set the default theme',
-    () async {
-      await setSpaceDefaultTheme(container, spaceId);
-      return null;
-    },
+/// The editor on the person's own theme, or on a copy of any other; null when
+/// its file cannot be read.
+ThemeEditorSeed? editorSeed(ThemeEntry entry) {
+  final document = entry.copyable;
+  if (document == null) return null;
+  final picture = entry.slot?.picture;
+  if (entry.slot?.source case MineThemeSource(:final id)) {
+    return ThemeEditorSeed(document, mineId: id, picture: picture);
+  }
+  return ThemeEditorSeed(
+    document.copyWith(
+      name: themeCopyName(entry.name),
+      author: '',
+      dropPicture: picture == null,
+    ),
+    picture: picture,
+    startedFrom: entry.id,
   );
 }
 
-/// A new theme that starts as a copy of the built-in [choice], or null for
-/// System, which is not one palette.
-ThemeEditorSeed? customiseSeed(AppThemeChoice choice) {
-  final base = themeBaseOf(choice);
-  if (base == null) return null;
-  return _copy(ThemeEditorSeed.fromBase(base).document, themeLabel(choice));
-}
-
-/// A copy of [entry]'s file under a new name, or null when it cannot be read.
-ThemeEditorSeed? editCopySeed(ThemeGalleryEntry entry) {
-  final document = entry.document;
-  return document == null ? null : _copy(document, entry.name);
-}
-
-ThemeEditorSeed _copy(ThemeDocument source, String name) =>
-    ThemeEditorSeed(source.copyWith(name: themeCopyName(name), author: ''));
+/// [editorSeed] for the theme worn, whether or not the page lists it.
+ThemeEditorSeed wornEditorSeed(ThemeSlot worn, ThemeEntry? listed) =>
+    (listed == null ? null : editorSeed(listed)) ??
+    ThemeEditorSeed(
+      (worn.document ??
+              builtInDocument((worn.source as BuiltInThemeSource).choice))
+          .copyWith(name: themeCopyName(worn.name), author: ''),
+      picture: worn.picture,
+      startedFrom: worn.source.key,
+    );

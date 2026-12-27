@@ -35,7 +35,6 @@ import '../features/settings/screens/admin/dock_screen.dart';
 import '../features/settings/screens/admin/emoji_screen.dart';
 import '../features/settings/screens/admin/soundboard_screen.dart';
 import '../features/settings/screens/admin/invites_screen.dart';
-import '../features/settings/screens/admin/customize_screen.dart';
 import '../features/settings/screens/admin/performance_screen.dart';
 import '../features/settings/screens/admin/space_voice_screen.dart';
 import '../features/settings/screens/admin/reports_screen.dart';
@@ -77,6 +76,9 @@ import 'settings_pages.dart';
 /// Appearance pane; kept out of [Routes] because nothing navigates to them.
 const _oldThemesPath = '/settings/themes';
 const _oldThemeEditorPath = '/settings/themes/edit';
+
+/// Where Customize lived before it became a pane at every width.
+const _oldCustomizePath = '/settings/customize';
 
 /// The app's router.
 ///
@@ -180,11 +182,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.adminInvites,
         pageBuilder: (context, state) =>
             modalPage(context, const InvitesScreen()),
-      ),
-      GoRoute(
-        path: Routes.adminCustomize,
-        pageBuilder: (context, state) =>
-            modalPage(context, const CustomizeScreen()),
       ),
       GoRoute(
         path: Routes.adminRoles,
@@ -317,6 +314,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             modalPage(context, const CallStatsScreen()),
       ),
       GoRoute(
+        path: _oldCustomizePath,
+        redirect: (_, _) => Routes.spaceSettingsPane('customize'),
+      ),
+      GoRoute(
         path: _oldThemesPath,
         redirect: (_, _) => Routes.personalSettingsPage('appearance', 'themes'),
       ),
@@ -414,6 +415,11 @@ String? _redirect({
   return null;
 }
 
+/// A thread as a page of its own, with the theme's picture behind it as in the
+/// chat it came from.
+Page<void> threadModalPage(BuildContext context, String threadId) =>
+    modalPage(context, ThreadScreen(channelId: threadId), showsPicture: true);
+
 Page<void> _threadPage(BuildContext context, GoRouterState state) {
   final threadId = state.pathParameters['channelId']!;
   final width = MediaQuery.sizeOf(context).width;
@@ -423,7 +429,7 @@ Page<void> _threadPage(BuildContext context, GoRouterState state) {
       child: _ThreadDockRedirect(threadId: threadId),
     );
   }
-  return modalPage(context, ThreadScreen(channelId: threadId));
+  return threadModalPage(context, threadId);
 }
 
 Page<void> _noChannelPage(BuildContext context) => fadeThroughPage(

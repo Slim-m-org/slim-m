@@ -36,7 +36,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Startup splash'), findsOneWidget);
-    expect(find.text('Standard (default)'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'currently Standard, default$')),
+      findsOneWidget,
+    );
     // The old on/off toggle is gone - Disabled is a choice instead.
     expect(
       find.byWidgetPredicate(

@@ -157,7 +157,7 @@ impl Stage {
         assert_eq!(state["user_id"], json!(self.world.bot_id));
         let server = self.live.next("VOICE_SERVER_UPDATE").await;
         assert_eq!(server["guild_id"], json!(self.world.guild));
-        let endpoint = format!("{}/gateway/voice", self.addr);
+        let endpoint = self.addr.to_string();
         assert_eq!(server["endpoint"], json!(endpoint));
         let mut call = self.dialed().await;
         assert_eq!(call.path, "/v1/call");
@@ -173,7 +173,11 @@ impl Stage {
     }
 
     pub async fn voice(&self, first: Value) -> Client {
-        let address = format!("ws://{}/gateway/voice?v=8", self.addr);
+        self.voice_at("/gateway/voice?v=8", first).await
+    }
+
+    pub async fn voice_at(&self, path: &str, first: Value) -> Client {
+        let address = format!("ws://{}{path}", self.addr);
         let (mut socket, _) = connect_async(address).await.unwrap();
         let hello = frame(&mut socket).await.unwrap();
         assert_eq!((&hello["op"], &hello["d"]["v"]), (&json!(8), &json!(8)));
@@ -400,4 +404,40 @@ async fn a_call_that_breaks_goes_on_behind_a_new_connection() {
     stage.ask(None, (false, false)).await;
     assert!(stage.live.next("VOICE_STATE_UPDATE").await["channel_id"].is_null());
     let (_, _call, _) = stage.join(&lounge).await;
+}
+
+/// The address is `host:port`. A program connects to it as it is, or keeps the older path.
+/// discordgo names no version.
+#[tokio::test]
+async fn a_voice_connection_is_taken_at_the_bare_address_and_at_the_path() {
+    let mut stage = Stage::start("calls-root", SPEAKER).await;
+    let lounge = stage.lounge.clone();
+    let (token, _call, _) = stage.join(&lounge).await;
+    for path in ["/?v=8", "", "/gateway/voice?v=8", "/gateway/voice"] {
+        let _bot = stage.voice_at(path, identify(&token)).await;
+        let mut pipe = stage.dialed().await;
+        assert_eq!(pipe.path, "/v1/voice", "{path}");
+        assert_eq!(pipe.next().await, identify(&token), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn only_a_websocket_handshake_is_taken_from_the_front_page() {
+    let stage = Stage::start("calls-front", SPEAKER).await;
+    let client = reqwest::Client::new();
+    let page = format!("http://{}/", stage.addr);
+    for (query, upgrade) in [("", false), ("?v=8", false), ("", true), ("?icon", true)] {
+        let mut asked = client.get(format!("{page}{query}"));
+        if upgrade {
+            asked = asked
+                .header("connection", "upgrade")
+                .header("upgrade", "websocket");
+        }
+        let said = asked.send().await.unwrap();
+        let text = said.text().await.unwrap();
+        assert!(!text.contains("websocket"), "{query} {upgrade}: {text}");
+        if !query.contains("icon") {
+            assert!(text.contains("<h1>"), "{query} {upgrade}: {text}");
+        }
+    }
 }

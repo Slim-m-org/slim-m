@@ -14,11 +14,8 @@ import 'dart:async';
 
 import '../features/canvas/providers/canvas_recent_colours.dart';
 import '../features/canvas/providers/canvas_tools_hidden.dart';
-import '../features/settings/providers/background_from_theme.dart';
 import '../features/settings/providers/my_themes.dart';
-import '../features/settings/providers/recent_themes.dart';
-import '../features/settings/providers/stored_theme.dart';
-import '../features/settings/providers/theme_source.dart';
+import '../features/settings/providers/theme_selection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
@@ -26,7 +23,6 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'app_lock_preference.dart';
 import '../features/accounts/providers/account_server_moves.dart'
     show carryMovedSpacePreferences;
-import '../features/background/providers/app_background_controller.dart';
 import '../features/messages/providers/attachment_preview_quality.dart';
 import '../desktop/providers/close_to_tray_preference.dart';
 import '../desktop/providers/desktop_splash_preference.dart';
@@ -67,19 +63,14 @@ Future<void> restoreOrDefault(
 /// controller is added here or `startup_restore_registry_test.dart` fails.
 final Map<String, RestorablePreference Function(ProviderContainer)>
 restorablePreferences = {
-  'theme': (c) => c.read(themeControllerProvider.notifier),
-  'custom theme': (c) => c.read(customThemeProvider.notifier),
-  'custom theme source': (c) => c.read(customThemeSourceProvider.notifier),
-  'recent themes': (c) => c.read(recentThemesProvider.notifier),
+  'theme': (c) => c.read(themeSelectionProvider.notifier),
   'my themes': (c) => c.read(myThemesProvider.notifier),
   'canvas recent colours': (c) => c.read(canvasRecentColoursProvider.notifier),
   'canvas tools hidden': (c) => c.read(canvasToolsHiddenProvider.notifier),
-  'space default theme': (c) => c.read(spaceDefaultThemeProvider.notifier),
+  'space default theme': (c) => c.read(spaceDefaultSlotProvider.notifier),
   'time format': (c) => c.read(timeFormatControllerProvider.notifier),
   'motion': (c) => c.read(motionPreferenceControllerProvider.notifier),
   'high contrast': (c) => c.read(highContrastControllerProvider.notifier),
-  'background': (c) => c.read(appBackgroundControllerProvider.notifier),
-  'background from': (c) => c.read(backgroundFromThemeProvider.notifier),
   'image cache limit': (c) =>
       c.read(imageCacheLimitControllerProvider.notifier),
   'attachment preview quality': (c) =>

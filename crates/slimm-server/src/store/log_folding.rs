@@ -303,6 +303,8 @@ mod tests {
         for _ in 0..2 {
             rig.write(MANY_PAGES).await;
         }
+        // A connection on its way back to the pool takes the mark off again.
+        let _held = rig.writer.acquire().await.unwrap();
         rig.folding.fold_if_worth_it().await.unwrap();
         assert!(rig.folding.is_too_long.load(Ordering::Relaxed));
     }

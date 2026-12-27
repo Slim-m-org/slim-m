@@ -12,10 +12,10 @@ import 'package:slimm_app/src/features/settings/widgets/settings_section_header.
 import 'package:slimm_app/src/features/settings/widgets/settings_slider_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../snapshots/ui_snapshot_appearance_fixture.dart';
 import '../../ui_snapshot_support.dart';
 
-const _route = '/settings?pane=appearance';
+const _appearance = '/settings?pane=appearance';
+const _display = '$_appearance&page=display';
 const _inset = AppSpacing.s16;
 
 final _segments = find.byWidgetPredicate((w) => w is AppSegmentedControl);
@@ -57,15 +57,15 @@ List<Finder> _each(Finder finder) => [
 Future<void> _render(
   WidgetTester tester,
   String viewport,
+  String route,
   Future<void> Function(WidgetTester tester) check, {
   TextScaler? textScaler,
-}) async => renderSurface(
+}) => renderSurface(
   tester,
-  _route,
+  route,
   viewport,
   'dark',
   'settings-control-column-$viewport',
-  overrides: await backgroundPictureOverrides(tester),
   textScaler: textScaler,
   afterSettle: check,
 );
@@ -73,41 +73,44 @@ Future<void> _render(
 void main() {
   setUpAll(loadRealFonts);
 
-  testWidgets('on a laptop every control shares the column', (tester) async {
-    await _render(tester, 'laptop-1280', (tester) async {
-      final segments = _each(_segments);
-      final sliders = _each(_sliders);
-      expect(
-        segments,
-        hasLength(5),
-        reason: 'Clock, Motion, Density, Thread lines, Reaction size',
-      );
-      expect(
-        sliders,
-        hasLength(5),
-        reason: 'Dim, Blur, scale, DMs and spacing',
-      );
+  for (final (page, route, choices, slides) in [
+    ('Appearance', _appearance, 1, 1),
+    ('More display options', _display, 4, 2),
+  ]) {
+    testWidgets('on a laptop every control of $page shares the column', (
+      tester,
+    ) async {
+      await _render(tester, 'laptop-1280', route, (tester) async {
+        final segments = _each(_segments);
+        final sliders = _each(_sliders);
+        expect(segments, hasLength(choices));
+        expect(sliders, hasLength(slides));
 
-      final inner = _cardInner(tester, segments.first);
-      final left = inner.right - kSettingsControlColumnWidth;
-      for (final s in segments) {
-        final rect = tester.getRect(s);
-        expect(rect.left, moreOrLessEquals(left), reason: '$s left');
-        expect(rect.right, moreOrLessEquals(inner.right), reason: '$s right');
-      }
-      for (final s in sliders) {
-        final track = _track(tester, s);
-        expect(track.left, moreOrLessEquals(left), reason: '$s left');
-        expect(track.right, moreOrLessEquals(inner.right), reason: '$s right');
-      }
+        final inner = _cardInner(tester, segments.first);
+        final left = inner.right - kSettingsControlColumnWidth;
+        for (final s in segments) {
+          final rect = tester.getRect(s);
+          expect(rect.left, moreOrLessEquals(left), reason: '$s left');
+          expect(rect.right, moreOrLessEquals(inner.right), reason: '$s right');
+        }
+        for (final s in sliders) {
+          final track = _track(tester, s);
+          expect(track.left, moreOrLessEquals(left), reason: '$s left');
+          expect(
+            track.right,
+            moreOrLessEquals(inner.right),
+            reason: '$s right',
+          );
+        }
+      });
     });
-  });
+  }
 
   testWidgets('on a laptop a slider value ends at the inset with its unit', (
     tester,
   ) async {
-    await _render(tester, 'laptop-1280', (tester) async {
-      for (final label in ['Interface scale', 'Space between groups']) {
+    await _render(tester, 'laptop-1280', _display, (tester) async {
+      for (final label in ['Space between groups']) {
         final row = find.byWidgetPredicate(
           (w) => w is SettingsSliderRow && w.label == label,
         );
@@ -140,32 +143,39 @@ void main() {
     });
   });
 
-  testWidgets('on a phone every control spans its card', (tester) async {
-    await _render(tester, 'phone-portrait', (tester) async {
-      final controls = [..._each(_segments), ..._each(_sliders)];
-      expect(controls, hasLength(10));
-      for (final c in _each(_segments)) {
-        final inner = _cardInner(tester, c);
-        final rect = tester.getRect(c);
-        expect(rect.left, moreOrLessEquals(inner.left), reason: '$c');
-        expect(rect.width, moreOrLessEquals(inner.width), reason: '$c');
-        expect(rect.height, greaterThanOrEqualTo(AppSizes.rowTouch));
-      }
-      for (final s in _each(_sliders)) {
-        final inner = _cardInner(tester, s);
-        final track = _track(tester, s);
-        expect(track.left, moreOrLessEquals(inner.left), reason: '$s');
-        expect(track.width, moreOrLessEquals(inner.width), reason: '$s');
-      }
+  for (final (page, route, count) in [
+    ('Appearance', _appearance, 2),
+    ('More display options', _display, 6),
+  ]) {
+    testWidgets('on a phone every control of $page spans its card', (
+      tester,
+    ) async {
+      await _render(tester, 'phone-portrait', route, (tester) async {
+        final controls = [..._each(_segments), ..._each(_sliders)];
+        expect(controls, hasLength(count));
+        for (final c in _each(_segments)) {
+          final inner = _cardInner(tester, c);
+          final rect = tester.getRect(c);
+          expect(rect.left, moreOrLessEquals(inner.left), reason: '$c');
+          expect(rect.width, moreOrLessEquals(inner.width), reason: '$c');
+          expect(rect.height, greaterThanOrEqualTo(AppSizes.rowTouch));
+        }
+        for (final s in _each(_sliders)) {
+          final inner = _cardInner(tester, s);
+          final track = _track(tester, s);
+          expect(track.left, moreOrLessEquals(inner.left), reason: '$s');
+          expect(track.width, moreOrLessEquals(inner.width), reason: '$s');
+        }
+      });
     });
-  });
+  }
 
   testWidgets('on a phone a slider row keeps the laptop rhythm', (
     tester,
   ) async {
-    await _render(tester, 'phone-portrait', (tester) async {
+    await _render(tester, 'phone-portrait', _display, (tester) async {
       final rows = find.byWidgetPredicate((w) => w is SettingsSliderRow);
-      expect(rows, findsNWidgets(5));
+      expect(rows, findsNWidgets(2));
       for (final row in _each(rows)) {
         final widget = tester.widget<SettingsSliderRow>(row);
         Rect text(String s) => tester.getRect(
@@ -186,7 +196,7 @@ void main() {
   testWidgets('on a phone a press on the end labels still takes the track', (
     tester,
   ) async {
-    await _render(tester, 'phone-portrait', (tester) async {
+    await _render(tester, 'phone-portrait', _display, (tester) async {
       final row = find.byWidgetPredicate(
         (w) => w is SettingsSliderRow && w.label == 'Space between groups',
       );
@@ -214,6 +224,7 @@ void main() {
     await _render(
       tester,
       'phone-portrait',
+      _appearance,
       (tester) async => expect(tester.takeException(), isNull),
       textScaler: const TextScaler.linear(2),
     );

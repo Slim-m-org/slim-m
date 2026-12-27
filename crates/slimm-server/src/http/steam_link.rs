@@ -17,25 +17,28 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
 use axum::routing::{delete, post, put};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
-use super::invite_page::request_origin;
-use super::link_handoff::handoff_page;
-use super::linked_accounts::{MAX_NAME_CHARS, STATE_LIFETIME_MS, STEAM, page};
-use super::page_shell::respond;
+use super::link_proof::{self, MAX_NAME_CHARS, Service, StartDto, page};
+use super::linked_accounts::STEAM;
 use super::steam_api::SteamApi;
 use crate::config::Config;
 use crate::ratelimit::Class;
-use crate::store::{PendingLink, now_ms};
+use crate::store::PendingLink;
 
 const OPENID_URL: &str = "https://steamcommunity.com/openid/login";
 const OPENID_NS: &str = "http://specs.openid.net/auth/2.0";
 const IDENTIFIER_SELECT: &str = "http://specs.openid.net/auth/2.0/identifier_select";
 const CLAIMED_PREFIX: &str = "https://steamcommunity.com/openid/id/";
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
+const SERVICE: Service = Service {
+    name: STEAM,
+    label: "Steam",
+    longest_code: 256,
+};
 const MAX_PARAMS: usize = 40;
 const MAX_VALUE_CHARS: usize = 2048;
 
@@ -184,11 +187,6 @@ pub fn routes() -> Router<AppState> {
         .route("/links/steam/callback", axum::routing::get(callback))
 }
 
-#[derive(Serialize)]
-struct StartDto {
-    url: String,
-}
-
 async fn start(
     State(state): State<AppState>,
     parts: Parts,
@@ -201,19 +199,8 @@ async fn start(
             "Steam linking is not set up on this server",
         ));
     };
-    let link_state = crate::auth::generate_secret();
-    state
-        .store
-        .create_link_state(
-            ctx.user_id,
-            STEAM,
-            &link_state,
-            now_ms() + STATE_LIFETIME_MS,
-        )
-        .await?;
-    Ok(Json(StartDto {
-        url: steam.login_url(&link_state),
-    }))
+    let address = |link_state: &str| steam.login_url(link_state);
+    link_proof::begin(&state, ctx.user_id, SERVICE, address).await
 }
 
 async fn callback(
@@ -229,6 +216,9 @@ async fn callback(
             "Steam linking is not set up on this server.",
         ));
     };
+    if let Some(page) = link_proof::only_reads(&state) {
+        return Ok(page);
+    }
     let bad =
         params.len() > MAX_PARAMS || params.values().any(|v| v.chars().count() > MAX_VALUE_CHARS);
     let Some(link_state) = params
@@ -273,14 +263,7 @@ async fn callback(
         display_name: None,
         avatar_hash: None,
     };
-    let handoff = state
-        .store
-        .create_link_handoff(STEAM, &pending, now_ms() + STATE_LIFETIME_MS)
-        .await?;
-    Ok(respond(
-        StatusCode::OK,
-        handoff_page(STEAM, "Steam", &handoff, request_origin(&parts).as_deref()),
-    ))
+    link_proof::hand_over(&state, &parts, SERVICE, &pending).await
 }
 
 async fn unlink(

@@ -121,6 +121,7 @@ class SettingsPaneBody extends StatelessWidget {
               title: page.title,
               backLabel: page.backLabel,
               onBack: () => stack.pop(),
+              actions: page.actions?.call(context),
               onClose: onClose,
             ),
           Expanded(child: content),

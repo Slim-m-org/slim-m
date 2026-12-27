@@ -388,14 +388,17 @@ impl Pass<'_> {
 
     /// The line a loose thread hangs off was made here and is not Discord's to miss.
     fn is_copied(&self, id: &MessageId) -> bool {
-        Snowflake::from_uuid(id.0)
-            .is_some_and(|s| s.is_imported(id.0, Kind::Message, &self.job.key))
+        self.number_of(id).is_some()
+    }
+
+    fn number_of(&self, id: &MessageId) -> Option<Snowflake> {
+        Snowflake::imported_from(id.0, Kind::Message, &self.job.key)
     }
 
     /// Whether Discord has a message after the one here. A copied one may show a later time than
     /// it has there, so only its number counts.
     fn is_after(&self, message: &PlacedMessage, below: &Below) -> bool {
-        match Snowflake::from_uuid(below.id.0).filter(|_| self.is_copied(&below.id)) {
+        match self.number_of(&below.id) {
             Some(number) => message.snowflake > number,
             None => message.created_at > below.created_at,
         }

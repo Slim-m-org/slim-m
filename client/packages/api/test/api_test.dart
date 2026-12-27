@@ -61,6 +61,7 @@ void main() {
         'protocol': 1,
       });
       expect(old.pushEnabled, isNull);
+      expect(old.pushPending, isFalse);
 
       final current = Version.fromJson({
         'name': 'slim-m',

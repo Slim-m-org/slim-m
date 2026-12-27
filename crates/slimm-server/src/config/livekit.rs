@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The media server's settings, read as a whole.
+//! What the settings say about the voice server.
 
 use super::Config;
+
+/// The shortest LiveKit API secret accepted.
+pub const MIN_LIVEKIT_SECRET_CHARS: usize = 32;
 
 impl Config {
     /// The LiveKit URL, key and secret, but only when all three carry a value.

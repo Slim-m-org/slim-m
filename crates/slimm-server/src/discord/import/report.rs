@@ -13,7 +13,7 @@ use crate::store::discord_import::{Import, ImportState, Note};
 const PER_CHANNEL: f64 = 100.0;
 /// And fifty requests a second for the whole server.
 const ALL_CHANNELS: f64 = 5000.0;
-const FAILED_FILES_SHOWN: i64 = 200;
+const FAILED_GROUPS_SHOWN: i64 = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Progress {
@@ -106,9 +106,6 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         };
         store.note_discord_import(job.id, &[left_out]).await?;
     }
-    for (_, name, why) in store.failed_discord_files(FAILED_FILES_SHOWN).await? {
-        job.note("file_missing", &name, &why).await?;
-    }
     let guild = job.guild_column();
     for (name, count, some) in store.discord_channels_with_taken_ids(guild).await? {
         let detail =
@@ -137,17 +134,18 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
     }
     store.note_discord_import(job.id, &notes).await?;
     let totals = store.discord_import_totals(job.guild_column(), 0).await?;
-    let differences = store
+    let mut differences: Vec<_> = store
         .discord_import_notes(job.id)
         .await?
         .into_iter()
         .map(|(kind, subject, detail, count)| Difference {
             kind,
             subject,
-            detail,
+            detail: job.origin.told(&detail),
             count,
         })
         .collect();
+    differences.extend(failed_files(job).await?);
     let import = store.discord_import(job.id).await?;
     let report = Report {
         channels: totals.channels,
@@ -161,4 +159,29 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         .end_discord_import(job.id, ImportState::Done, None, Some(&report))
         .await?;
     Ok(())
+}
+
+/// How many files could not be fetched, then which and why. A name and a reason make one line.
+async fn failed_files(job: &Job) -> anyhow::Result<Vec<Difference>> {
+    let store = &job.state.store;
+    let guild = job.guild_column();
+    let (total, groups) = store
+        .failed_discord_file_groups(guild, FAILED_GROUPS_SHOWN)
+        .await?;
+    if total == 0 {
+        return Ok(Vec::new());
+    }
+    let all = Difference {
+        kind: "files_failed".to_owned(),
+        subject: "files".to_owned(),
+        detail: "could not be copied".to_owned(),
+        count: total,
+    };
+    let each = groups.into_iter().map(|(name, why, count)| Difference {
+        kind: "file_missing".to_owned(),
+        subject: name,
+        detail: job.origin.told(&why),
+        count,
+    });
+    Ok(std::iter::once(all).chain(each).collect())
 }

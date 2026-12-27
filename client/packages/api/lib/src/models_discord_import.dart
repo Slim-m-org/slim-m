@@ -2,6 +2,22 @@
 /// Copying a Discord server into the space.
 library;
 
+import 'models_slack_import.dart';
+
+/// Where a copy is from. A server older than copies from Slack names none.
+enum ImportOrigin {
+  discord('Discord'),
+  slack('Slack');
+
+  const ImportOrigin(this.label);
+
+  /// As people say it.
+  final String label;
+
+  static ImportOrigin parse(Object? name) =>
+      name == slack.name ? slack : discord;
+}
+
 /// Where a copy is. An unknown state reads as [failed], which offers a new one.
 enum DiscordImportState {
   /// For the owner of the Discord server to agree.
@@ -83,11 +99,13 @@ class DiscordImportOverview {
 /// A Discord server of which something is here.
 class DiscordImportCopied {
   const DiscordImportCopied({
+    this.origin = ImportOrigin.discord,
     required this.guildId,
     required this.guildName,
     required this.hasPeople,
   });
 
+  final ImportOrigin origin;
   final String guildId;
 
   /// What a removal wants typed.
@@ -98,6 +116,7 @@ class DiscordImportCopied {
 
   factory DiscordImportCopied.fromJson(Map<String, dynamic> json) =>
       DiscordImportCopied(
+        origin: ImportOrigin.parse(json['origin']),
         guildId: json['guild_id'] as String,
         guildName: json['guild_name'] as String,
         hasPeople: json['has_people'] as bool,
@@ -194,6 +213,8 @@ class DiscordImportRemoval {
 class DiscordImport {
   const DiscordImport({
     required this.id,
+    this.origin = ImportOrigin.discord,
+    this.export,
     required this.state,
     required this.phase,
     required this.botName,
@@ -215,6 +236,10 @@ class DiscordImport {
   });
 
   final String id;
+  final ImportOrigin origin;
+
+  /// The file of a copy from Slack, until that copy is over.
+  final SlackExport? export;
   final DiscordImportState state;
 
   /// agreement, structure, people, history or finishing.
@@ -256,7 +281,10 @@ class DiscordImport {
 
   factory DiscordImport.fromJson(Map<String, dynamic> json) {
     final report = json['report'] as Map<String, dynamic>?;
+    final export = json['export'] as Map<String, dynamic>?;
     return DiscordImport(
+      origin: ImportOrigin.parse(json['origin']),
+      export: export == null ? null : SlackExport.fromJson(export),
       id: json['id'] as String,
       state: DiscordImportState.values.firstWhere(
         (s) => s.name == json['state'],

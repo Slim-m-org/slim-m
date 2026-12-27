@@ -54,6 +54,12 @@ const PUBLIC: &[(&str, &str)] = &[
         "discordLinkCallback",
         "a browser redirect with signed state",
     ),
+    ("portalLinkCallback", "a browser's form with a signed proof"),
+    (
+        "portalLinkCancelled",
+        "a browser redirect with signed state",
+    ),
+    ("slackLinkCallback", "a browser redirect with signed state"),
     ("steamLinkCallback", "a browser redirect with signed state"),
     ("checkInvite", "a prospective member checks a code"),
     (

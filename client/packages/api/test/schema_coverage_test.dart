@@ -66,6 +66,8 @@ const Map<String, String> _allowlist = {
   'PUT /attachments/uploads/{}': 'sends a raw body through '
       'SlimmApi._sendStreamed, the same as POST /attachments does for '
       'uploadAttachmentStream, so there is no _send call to match',
+  'PUT /slack-import/file': 'sends a part of an export as a raw body, the '
+      'same shape as PUT /attachments/uploads/{}',
   'GET /diagnostics/download': 'streams raw filler bytes through the '
       'connection test\'s probe on a pinned client, to time the transfer, so '
       'there is no _send call to match',
@@ -102,6 +104,14 @@ const Map<String, String> _allowlist = {
   'GET /invite/{}': 'an HTML page a browser loads from a shared https link, '
       'never this client',
   'GET /links/steam/callback': 'where Steam sends the member\'s browser '
+      'back; the browser loads it, never this client',
+  'GET /links/portal/callback':
+      'where a sign-in portal sends the member\'s browser back, never a call '
+          'this client makes',
+  'POST /links/portal/callback':
+      'the form a sign-in portal has the member\'s browser send, never a call '
+          'this client makes',
+  'GET /links/slack/callback': 'where Slack sends the member\'s browser '
       'back; the browser loads it, never this client',
   'GET /links/discord/callback': 'where Discord sends the member\'s browser '
       'back; the browser loads it, never this client',

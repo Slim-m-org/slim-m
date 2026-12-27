@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/page_transitions.dart';
@@ -47,11 +48,17 @@ void main() {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_Pages((context) => [page(context, 'one')]));
+    await tester.pumpWidget(
+      ProviderScope(child: _Pages((context) => [page(context, 'one')])),
+    );
     await tester.pump(const Duration(seconds: 1));
 
     await tester.pumpWidget(
-      _Pages((context) => [page(context, 'one'), page(context, 'two')]),
+      ProviderScope(
+        child: _Pages(
+          (context) => [page(context, 'one'), page(context, 'two')],
+        ),
+      ),
     );
     await tester.pump();
     final afterFirstFrame = curves.length;

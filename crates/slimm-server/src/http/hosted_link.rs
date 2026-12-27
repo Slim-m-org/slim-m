@@ -2,14 +2,18 @@
 //! Linking Discord on a server that somebody hosts for others: the application's secret stays with
 //! the host, whose pages ask Discord and send the browser back with a statement this server can check.
 
+use anyhow::Context;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64;
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 
+use super::link_proof::{CallbackQuery, Service};
 use super::linked_accounts::DiscordUser;
 use crate::config::Config;
+
+const LONGEST_STATEMENT: usize = 4096;
 
 pub(super) struct Host {
     /// Where a member goes to say who they are; it names this Space already.
@@ -42,7 +46,9 @@ impl Host {
         url.into()
     }
 
-    pub fn read(&self, state: &str, who: &str, proof: &str) -> anyhow::Result<DiscordUser> {
+    /// Reads what [`as_code`] made.
+    pub fn read(&self, state: &str, code: &str) -> anyhow::Result<DiscordUser> {
+        let (who, proof) = code.split_once('.').context("no proof")?;
         let mut mac = Hmac::<Sha256>::new_from_slice(self.key.as_bytes())?;
         mac.update(format!("who.{who}").as_bytes());
         mac.verify_slice(&BASE64.decode(proof)?)?;
@@ -50,4 +56,15 @@ impl Host {
         anyhow::ensure!(said.state == state, "it was made for another link");
         Ok(said.who)
     }
+}
+
+/// The statement and its proof as the one code that comes back from any other service.
+pub(super) fn as_code(service: Service, query: CallbackQuery) -> (Service, CallbackQuery) {
+    let said = query.who.as_deref().zip(query.proof.as_deref());
+    let code = said.map(|(who, proof)| format!("{who}.{proof}"));
+    let service = Service {
+        longest_code: LONGEST_STATEMENT,
+        ..service
+    };
+    (service, CallbackQuery { code, ..query })
 }

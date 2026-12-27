@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Low Orbit",
+  "author": "slim-m",
+  "base": "trueBlack",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#06080E",
+    "surfaceBase": "#0D1019",
+    "surfaceRaised": "#171C26",
+    "borderSubtle": "#2E333D",
+    "borderStrong": "#646A77",
+    "textPrimary": "#EAEFF3",
+    "textSecondary": "#BBC5D1",
+    "textDisabled": "#727984",
+    "accent": "#72E3C2",
+    "accentFill": "#72E3C2",
+    "accentOn": "#05100C",
+    "accentSoft": "#1E3436",
+    "accentRing": "#4072E3C2",
+    "focusRing": "#72E3C2",
+    "dangerText": "#FD998E",
+    "dangerBorder": "#CA564D",
+    "warnText": "#DDAC54",
+    "warnSoft": "#1FDDAC54",
+    "stripe": "#14BBC5D1"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.15,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.85,
+        0.6
+      ],
+      "panelDim": 0.3,
+      "fade": 0.35
+    }
+  }
+}

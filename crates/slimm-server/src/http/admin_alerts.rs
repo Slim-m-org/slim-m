@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE, require_manage_server};
-use crate::admin_alerts::RECOVERED_VISIBLE_MS;
+use crate::admin_alerts::{AlertKind, RECOVERED_VISIBLE_MS};
 use crate::store::{AdminAlert, now_ms};
 
 const BODY_LIMIT: usize = 1024;
@@ -60,12 +60,17 @@ async fn snapshot(
     state: &AppState,
     user_id: crate::ids::UserId,
 ) -> Result<AdminAlertsDto, ApiError> {
+    let rights = state.store.base_permissions(user_id).await?;
     let alerts = state
         .store
         .list_admin_alerts(now_ms() - RECOVERED_VISIBLE_MS)
         .await?;
     Ok(AdminAlertsDto {
-        alerts: alerts.into_iter().map(Into::into).collect(),
+        alerts: alerts
+            .into_iter()
+            .filter(|alert| AlertKind::is_shown(alert, rights))
+            .map(Into::into)
+            .collect(),
         muted: state.store.admin_alerts_muted(user_id).await?,
     })
 }

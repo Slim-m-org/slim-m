@@ -7,6 +7,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../api_failure.dart';
 import 'move_server_rights.dart';
+import 'move_server_words.dart';
 
 /// Groups in the order they are shown: what somebody should do first.
 enum ReportGroup {
@@ -38,6 +39,7 @@ enum ReportGroup {
     'Parts of messages left out',
     'The messages are here, without these parts.',
   ),
+  never('Never copied', 'Left out on purpose. Nothing to do.'),
   setUp('Not taken over', 'Set up here yourself what you still need.'),
   emptied(
     'Removed here as well',
@@ -58,7 +60,10 @@ enum ReportGroup {
 ReportGroup reportGroupOf(String kind) => switch (kind) {
   'no_access' || 'not_read' => ReportGroup.unreadable,
   'channel_left_out' ||
+  'files_failed' ||
   'file_missing' ||
+  'slack_files_gone' ||
+  'slack_unreadable' ||
   'emoji_left_out' ||
   'no_room' ||
   'lost' ||
@@ -89,6 +94,7 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'picture' ||
   'bans' => ReportGroup.looks,
   'kept_only' => ReportGroup.setUp,
+  _ when _leftBehind.containsKey(kind) => ReportGroup.never,
   'emptied' => ReportGroup.emptied,
   'repaired' => ReportGroup.repaired,
   _ when _messageParts.containsKey(kind) => ReportGroup.messages,
@@ -159,6 +165,20 @@ const _messageParts = {
   ),
 };
 
+/// What an export from Slack holds and no copy takes.
+const _leftBehind = {
+  'slack_direct': (
+    'Direct messages',
+    'Conversations between single people stay private.',
+  ),
+  'slack_system': (
+    'Lines by Slack itself',
+    'Such as who joined or renamed a channel.',
+  ),
+  'slack_earlier': ('Deleted messages and earlier versions', null),
+  'slack_canvases': ('Canvases', 'There is no place for them here.'),
+};
+
 /// Kinds about a channel, whose bare name does not say that it is one.
 const _aboutChannel = {
   'announcement',
@@ -183,6 +203,9 @@ String _thing(String subject) =>
   if (_messageParts[d.kind] case (final title, final detail)?) {
     return (title: title, detail: detail);
   }
+  if (_leftBehind[d.kind] case (final title, final detail)?) {
+    return (title: title, detail: detail);
+  }
   final said = d.detail.startsWith('slim-m')
       ? '${d.detail}.'
       : sentenceCase(d.detail);
@@ -203,6 +226,14 @@ String _thing(String subject) =>
           'show the time of the message above.',
     ),
     'picture' => (title: _thing(name), detail: said),
+    'slack_files_gone' => (
+      title: 'Files Slack has no more',
+      detail: 'The messages name them.',
+    ),
+    'slack_unreadable' => (
+      title: 'Damaged messages',
+      detail: 'They could not be read in the export.',
+    ),
     'everyone_held_back' => (
       title: 'Allowed on Discord, not here: ${d.detail}.',
       detail: null,
@@ -220,6 +251,10 @@ String _thing(String subject) =>
       detail: 'Called :${_emojiName(d.detail)}: here.',
     ),
     'emoji_left_out' => (title: 'Emoji :$name:', detail: said),
+    'files_failed' => (
+      title: '${countOf(d.count, 'file', 'files')} could not be copied',
+      detail: null,
+    ),
     'file_missing' => (title: 'File $name', detail: said),
     // A channel, which can be called like one of the parts.
     'not_read' when d.detail == 'pins' => (

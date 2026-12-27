@@ -90,6 +90,7 @@ const auditActions = <String>[
   'discord_import.begin',
   'discord_import.code',
   'discord_import.token',
+  'discord_import.begin_slack',
   'discord_import.start',
   'discord_import.pause',
   'discord_import.cancel',

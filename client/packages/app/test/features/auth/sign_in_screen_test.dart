@@ -197,6 +197,19 @@ void main() {
       expect(notice, findsNothing);
     });
 
+    testWidgets('a new server that is still getting its key shows no notice', (
+      tester,
+    ) async {
+      final notice = await pumpWithVersion(tester, {
+        'name': 'slim-m',
+        'version': '0.8.0',
+        'protocol': 1,
+        'push_enabled': false,
+        'push_pending': true,
+      });
+      expect(notice, findsNothing);
+    });
+
     testWidgets('a server too old to say is not accused of having no push', (
       tester,
     ) async {

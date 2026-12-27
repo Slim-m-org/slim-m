@@ -24,25 +24,19 @@ abstract final class AppIcons {
   static const IconData members = LucideIcons.users300;
 
   /// A rail row or header for a channel `@everyone` cannot view, in place of
-  /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked] -
-  /// all three read as "restricted" - but is named for this call site so a
-  /// reader never has to guess whether the choice was deliberate.
+  /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked].
   static const IconData restrictedChannel = LucideIcons.lock300;
 
-  /// A performance settings pane: personal image cache and preview quality,
-  /// or Space retention, canvas and screen-share capacity - the
-  /// memory-and-speed dials either way. A gauge, distinct from [settings]'s
-  /// gear.
+  /// A performance settings pane, personal or the Space's: a gauge, distinct
+  /// from [settings]'s gear.
   static const IconData performance = LucideIcons.gauge300;
 
   /// The operator storage view: disk usage and sweep health. Distinct from
   /// [performance]'s gauge - this is what is on disk, not how fast it runs.
   static const IconData storage = LucideIcons.hardDrive300;
 
-  /// The server metrics screen: request latency and volume over time,
-  /// distinct from [performance]'s static capacity dials and [analytics]'s
-  /// usage counts - a pulse line reads as "traffic happening" rather than a
-  /// fixed setting or a tally.
+  /// The server metrics screen: a pulse for traffic over time, distinct from
+  /// [performance]'s fixed dials and [analytics]'s counts.
   static const IconData requestLatency = LucideIcons.activity300;
 
   /// Where video encode or decode runs: the CPU, the GPU, or straight through.
@@ -52,10 +46,11 @@ abstract final class AppIcons {
 
   static const IconData back = LucideIcons.arrowLeft300;
   static const IconData add = LucideIcons.plus300;
+  static const IconData newMessage = LucideIcons.squarePen300;
   static const IconData search = LucideIcons.search300;
 
   /// Narrowing a list by who, what, where or when.
-  static const IconData filter = LucideIcons.listFilter300;
+  static const IconData filter = LucideIcons.funnel300;
   static const IconData info = LucideIcons.info300;
 
   /// Connected to the server over its own network rather than the internet.
@@ -184,6 +179,9 @@ abstract final class AppIcons {
   /// A light or a dark theme, on its card in the theme gallery.
   static const IconData themeLight = LucideIcons.sun300;
   static const IconData themeDark = LucideIcons.moon300;
+
+  /// The way to the page with every theme, last in the row of them.
+  static const IconData allThemes = LucideIcons.layoutGrid300;
 
   /// Handing an opened image to the system share sheet; see `image_export.dart`.
   static const IconData share = LucideIcons.share2300;
@@ -414,6 +412,7 @@ abstract final class AppIcons {
   static const IconData highlight = LucideIcons.sparkles300;
   static const IconData danger = LucideIcons.octagonAlert300;
   static const IconData check = LucideIcons.check300;
+  static const IconData chevronLeft = LucideIcons.chevronLeft300;
   static const IconData chevronRight = LucideIcons.chevronRight300;
   static const IconData copy = LucideIcons.copy300;
 

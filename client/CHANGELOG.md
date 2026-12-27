@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.169.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.168.0...client-v0.169.0) (2026-12-27)
+
+
+### Features
+
+* **client:** theme pictures behind the whole chat on a phone, and one row of themes ([#2737](https://github.com/Slim-m-org/slim-m/issues/2737)) ([299c4a7](https://github.com/Slim-m-org/slim-m/commit/299c4a7693471dbeb1b7f7db4a16331e0ea5de82))
+* import a server while a space is new, and phone notifications for self-hosted spaces ([#2735](https://github.com/Slim-m-org/slim-m/issues/2735)) ([87d90a1](https://github.com/Slim-m-org/slim-m/commit/87d90a1e26ab2d2b323410043611388f54280706))
+
+## [0.168.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.167.0...client-v0.168.0) (2026-12-27)
+
+
+### Features
+
+* ten new themes and a direct messages page that shows what was said ([#2726](https://github.com/Slim-m-org/slim-m/issues/2726)) ([a57c7a7](https://github.com/Slim-m-org/slim-m/commit/a57c7a7288f1d3546de0124f0691f1bab07aa988))
+
+
+### Bug Fixes
+
+* **client:** installing on linux works when you follow the steps ([#2731](https://github.com/Slim-m-org/slim-m/issues/2731)) ([5d98b29](https://github.com/Slim-m-org/slim-m/commit/5d98b29ab4b5e1fef3a7a4bd503eda1c08b7cec6))
+
+## [0.167.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.166.0...client-v0.167.0) (2026-12-26)
+
+
+### Features
+
+* claim old messages with "This was me" ([#2724](https://github.com/Slim-m-org/slim-m/issues/2724)) ([f37f55f](https://github.com/Slim-m-org/slim-m/commit/f37f55fa38e2efccd198dd8b79385980b7a990ef))
+* move a Space over from Slack ([#2720](https://github.com/Slim-m-org/slim-m/issues/2720)) ([1d4f8fc](https://github.com/Slim-m-org/slim-m/commit/1d4f8fcfd569a8f627f4a3e348336a4400188673))
+
+
+### Bug Fixes
+
+* app freeze when the microphone restarts in a call, and a small default mark in choice lists ([#2721](https://github.com/Slim-m-org/slim-m/issues/2721)) ([bd0940e](https://github.com/Slim-m-org/slim-m/commit/bd0940e3e9965e0bfb27a704ba8fbf8ca60b0ace))
+
+## [0.166.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.165.0...client-v0.166.0) (2026-12-26)
+
+
+### Features
+
+* keep a sign-in until the server really ends it, and list calls truthfully ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
+
+### Bug Fixes
+
+* **client:** send the microphone on every join ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
 ## [0.165.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.164.0...client-v0.165.0) (2026-12-25)
 
 

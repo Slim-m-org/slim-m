@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: site-links
+
+# Asks every address the website links to. Never on a pull request, since other people's sites decide its colour; see docs/ci.md.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+# Granted per job, so nothing is inherited.
+permissions: {}
+
+jobs:
+  links:
+    name: every link of the website works
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: follow every link
+        run: python3 scripts/check-site-links.py

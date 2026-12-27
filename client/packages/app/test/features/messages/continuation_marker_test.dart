@@ -19,7 +19,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/messages/widgets/continuation_marker.dart';
 import 'package:slimm_app/src/features/settings/widgets/display_density_preview.dart';
-import 'package:slimm_app/src/features/settings/widgets/display_settings_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/display_settings_page.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_identity.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_text.dart';
@@ -523,9 +523,7 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: buildTheme(Brightness.dark, AppTokens.dark),
-            home: Scaffold(
-              body: ListView(children: const [DisplaySettingsSection()]),
-            ),
+            home: const Scaffold(body: DisplaySettingsPage()),
           ),
         ),
       );

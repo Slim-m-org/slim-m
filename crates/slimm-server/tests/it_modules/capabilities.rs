@@ -50,9 +50,12 @@ async fn the_real_router_serves_every_capability() {
             Capability::CanvasComments,
             Capability::DiscordApi,
             Capability::DiscordClaimCodes,
+            Capability::ClaimRequests,
+            Capability::SlackImport,
             Capability::HistoryCopy,
             Capability::AuditLogFilters,
             Capability::MemberKick,
+            Capability::ThemePicturePlacement,
         ],
     );
 }
@@ -89,9 +92,12 @@ async fn version_advertises_what_the_router_serves() {
             "canvas_comments",
             "discord_api",
             "discord_claim_codes",
+            "claim_requests",
+            "slack_import",
             "history_copy",
             "audit_log_filters",
-            "member_kick"
+            "member_kick",
+            "theme_picture_placement"
         ])
     );
 }

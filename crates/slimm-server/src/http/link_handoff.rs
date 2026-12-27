@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Finishing a Discord or Steam link from the app of the member who started it.
+//! Finishing a Discord, Slack or Steam link from the app of the member who started it.
 //! The callback's browser has no session, so it only holds the identity under a
 //! handoff code; the app links it with its own bearer, and only for the starter.
 
@@ -11,8 +11,10 @@ use serde::Deserialize;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
+use super::link_proof::Service;
 use super::linked_accounts::{DISCORD, DiscordLinks, LinkedAccountDto, STEAM, store_avatar};
-use super::page_shell::{WEB_PROBE, percent_encode, shell};
+use super::page_shell::{WEB_PROBE, escape, percent_encode, shell};
+use super::slack_link::SLACK;
 use crate::ids::UserId;
 use crate::store::{AccountLinkError, LinkedAccount, PendingLink, now_ms};
 
@@ -20,7 +22,7 @@ use crate::store::{AccountLinkError, LinkedAccount, PendingLink, now_ms};
 const REFUSED: &str = "that link code is not valid, or it has expired";
 const MAX_CODE_CHARS: usize = 64;
 /// Room for a code of at most [`MAX_CODE_CHARS`] in a JSON object, with slack for escapes.
-const BODY_LIMIT: usize = 1024;
+pub(super) const BODY_LIMIT: usize = 1024;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -30,8 +32,8 @@ pub(super) fn routes() -> Router<AppState> {
 }
 
 #[derive(Deserialize)]
-struct CompleteBody {
-    code: String,
+pub(super) struct CompleteBody {
+    pub code: String,
 }
 
 async fn complete_discord(
@@ -69,7 +71,7 @@ async fn complete_steam(
     Ok(Json(account.into()))
 }
 
-async fn take_pending(
+pub(super) async fn take_pending(
     state: &AppState,
     user_id: UserId,
     provider: &str,
@@ -85,7 +87,11 @@ async fn take_pending(
         .ok_or(ApiError::NotFound(REFUSED))
 }
 
-fn account_from(provider: &str, pending: PendingLink, has_avatar: bool) -> LinkedAccount {
+pub(super) fn account_from(
+    provider: &str,
+    pending: PendingLink,
+    has_avatar: bool,
+) -> LinkedAccount {
     let now = now_ms();
     LinkedAccount {
         provider: provider.to_owned(),
@@ -99,15 +105,20 @@ fn account_from(provider: &str, pending: PendingLink, has_avatar: bool) -> Linke
 }
 
 async fn save(state: &AppState, user_id: UserId, account: &LinkedAccount) -> Result<(), ApiError> {
-    match state.store.save_linked_account(user_id, account).await {
-        Ok(()) => Ok(()),
-        Err(AccountLinkError::TakenByAnotherMember) if account.provider == STEAM => Err(
-            ApiError::Conflict("that Steam account is already linked to someone else here"),
-        ),
-        Err(AccountLinkError::TakenByAnotherMember) => Err(ApiError::Conflict(
-            "that Discord account is already linked to someone else here",
-        )),
-        Err(AccountLinkError::Internal(error)) => Err(error.into()),
+    let saved = state.store.save_linked_account(user_id, account).await;
+    saved.map_err(|error| link_error(&account.provider, error))
+}
+
+pub(super) fn link_error(provider: &str, error: AccountLinkError) -> ApiError {
+    match (error, provider) {
+        (AccountLinkError::Internal(error), _) => error.into(),
+        (_, STEAM) => {
+            ApiError::Conflict("that Steam account is already linked to someone else here")
+        }
+        (_, SLACK) => {
+            ApiError::Conflict("that Slack account is already linked to someone else here")
+        }
+        _ => ApiError::Conflict("that Discord account is already linked to someone else here"),
     }
 }
 
@@ -126,20 +137,27 @@ navigator.clipboard.writeText(document.getElementById('code').textContent)\
 .then(function(){b.textContent='Copied'}).catch(function(){})}})()</script>";
 
 /// What the browser shows once the provider has approved: the way back into
-/// the app. `provider` is the lowercase wire name, `label` the display one.
+/// the app of `member`, whose username the page names for whoever was only sent here.
 pub(super) fn handoff_page(
-    provider: &str,
-    label: &str,
+    Service {
+        name: provider,
+        label,
+        ..
+    }: Service,
     code: &str,
+    member: &str,
     origin: Option<&str>,
 ) -> String {
     let code_param = percent_encode(code);
     let server_param = origin
         .map(|origin| format!("&amp;server={}", percent_encode(origin)))
         .unwrap_or_default();
+    let place = origin.and_then(|origin| origin.split_once("://"));
+    let place = place.map(|(_, host)| format!(" on {}", escape(host)));
     let inner = format!(
         "<h1>Finish in slim-m</h1>\
-         <p class=\"muted\">{label} approved. Open slim-m on the account that started the link.</p>\
+         <p>This links your {label} account to <strong>@{member}</strong>{place}.</p>\
+         <p class=\"muted note\">Not you? Close this page. Give the code below to nobody.</p>\
          <div class=\"actions\">\
          <a class=\"btn primary\" href=\"slimm://{provider}-link?code={code_param}{server_param}\">Open slim-m</a>\
          <a class=\"btn\" id=\"web\" hidden href=\"/app/#/link/{provider}?code={code_param}{server_param}\">Open in browser</a>\
@@ -149,6 +167,8 @@ pub(super) fn handoff_page(
          <button class=\"btn\" id=\"copy\" type=\"button\" hidden>Copy code</button>\
          <p class=\"muted foot\">It works once, for ten minutes.</p>",
         grouped = grouped(code),
+        member = escape(member),
+        place = place.unwrap_or_default(),
     );
     shell(
         "Finish linking - slim-m",
@@ -161,9 +181,27 @@ pub(super) fn handoff_page(
 mod tests {
     use super::*;
 
+    const DISCORD_LINK: Service = Service {
+        name: "discord",
+        label: "Discord",
+        longest_code: 256,
+    };
+
+    #[test]
+    fn the_page_says_whose_account_gets_the_link_and_to_keep_the_code() {
+        let html = handoff_page(
+            DISCORD_LINK,
+            "ABCDE",
+            "ada<b>",
+            Some("https://chat.example"),
+        );
+        assert!(html.contains("to <strong>@ada&lt;b&gt;</strong> on chat.example."));
+        assert!(html.contains("Give the code below to nobody."));
+    }
+
     #[test]
     fn the_page_carries_the_code_three_ways() {
-        let html = handoff_page("discord", "Discord", "ABCDEFGHJKLMNPQRSTUVWXYZ2", None);
+        let html = handoff_page(DISCORD_LINK, "ABCDEFGHJKLMNPQRSTUVWXYZ2", "ada", None);
         assert!(html.contains("slimm://discord-link?code=ABCDEFGHJKLMNPQRSTUVWXYZ2"));
         assert!(html.contains("href=\"/app/#/link/discord?code=ABCDEFGHJKLMNPQRSTUVWXYZ2\""));
         assert!(html.contains("ABCDE-FGHJK-LMNPQ-RSTUV-WXYZ2"));
@@ -171,7 +209,7 @@ mod tests {
 
     #[test]
     fn the_page_names_the_server_the_link_came_from() {
-        let html = handoff_page("discord", "Discord", "ABCDE", Some("https://chat.example"));
+        let html = handoff_page(DISCORD_LINK, "ABCDE", "ada", Some("https://chat.example"));
         assert!(
             html.contains(
                 "slimm://discord-link?code=ABCDE&amp;server=https%3A%2F%2Fchat.example\""
@@ -184,9 +222,14 @@ mod tests {
 
     #[test]
     fn the_steam_page_points_at_the_steam_link() {
-        let html = handoff_page("steam", "Steam", "ABCDEFGHJKLMNPQRSTUVWXYZ2", None);
+        let steam = Service {
+            name: "steam",
+            label: "Steam",
+            longest_code: 256,
+        };
+        let html = handoff_page(steam, "ABCDEFGHJKLMNPQRSTUVWXYZ2", "ada", None);
         assert!(html.contains("slimm://steam-link?code="));
-        assert!(html.contains("Steam approved."));
+        assert!(html.contains("your Steam account"));
     }
 
     #[test]

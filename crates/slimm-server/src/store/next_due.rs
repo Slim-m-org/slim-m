@@ -42,12 +42,13 @@ impl Store {
                  JOIN channels c ON c.id = s.channel_id
                  WHERE s.refresh_due_at IS NOT NULL AND c.deleted_at IS NULL AND {CANVAS_OPEN_SQL}
                UNION ALL SELECT MIN(expires_at) FROM data_exports WHERE status = 'ready'
-               UNION ALL SELECT MIN(updated_at) + ?1 FROM discord_imports
+               UNION ALL SELECT MIN(updated_at + CASE origin WHEN 'slack' THEN ?2 ELSE ?1 END) FROM discord_imports
                  WHERE state IN ('waiting', 'ready', 'paused')
                    AND id = (SELECT id FROM discord_imports ORDER BY created_at DESC, id DESC LIMIT 1))"
         );
         sqlx::query_scalar(AssertSqlSafe(sql))
             .bind(crate::discord::import::RESTS_AT_MOST_MS)
+            .bind(crate::discord::import::A_FILE_RESTS_MS)
             .fetch_one(&self.pool)
             .await
             .context("read the next appointment")

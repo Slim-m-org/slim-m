@@ -258,6 +258,7 @@ class SettingsSubRow extends StatelessWidget {
     );
     if (onTap == null) return row;
     return Semantics(
+      container: true,
       button: true,
       label: semanticLabel ?? label,
       child: InkWell(

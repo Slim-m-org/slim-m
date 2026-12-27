@@ -10,16 +10,21 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart' show WidgetTester;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/settings/providers/official_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_file_io.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_store.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../support/file_asset_bundle.dart';
 
 ThemeDocument themeFixture(
   String name,
@@ -117,37 +122,72 @@ class _Mine extends MyThemesController {
   }
 }
 
-class _Slot extends StoredThemeController {
-  _Slot(this.seeded) : super(customThemeKey);
+class _Selection extends ThemeSelectionController {
+  _Selection(this.seeded);
 
-  final ThemeDocument? seeded;
+  final ThemeSelection seeded;
 
   @override
-  ThemeDocument? build() {
+  ThemeSelection build() {
     super.build();
     return seeded;
   }
 }
 
-class _Source extends CustomThemeSourceController {
-  _Source(this.seeded);
+class _SpaceDefault extends SpaceDefaultSlotController {
+  _SpaceDefault(this.seeded);
 
-  final ThemeSource? seeded;
+  final ThemeSlot? seeded;
 
   @override
-  ThemeSource? build() {
+  ThemeSlot? build() {
     super.build();
     return seeded;
   }
 }
 
-class _Filter extends ThemeGalleryFilterController {
-  _Filter(this.seeded);
+/// The Space default as a member wears it.
+final pineSlot = ThemeSlot(
+  source: const SpaceThemeSource('pine'),
+  document: pineAtDusk,
+);
 
-  final ThemeGalleryFilter seeded;
+ThemeSlot mineSlot(String id, ThemeDocument document) =>
+    ThemeSlot(source: MineThemeSource(id), document: document);
 
-  @override
-  ThemeGalleryFilter build() => seeded;
+/// An official theme as it is worn, read from the files the app ships.
+ThemeSlot officialSlot(String id) {
+  final document = parseThemeFile(
+    File('assets/themes/$id/theme.json').readAsStringSync(),
+  ).document!;
+  return ThemeSlot(
+    source: OfficialThemeSource(id),
+    document: document,
+    picture: document.picture == null ? null : OfficialPicture(id),
+  );
+}
+
+/// [slot] worn as the only theme.
+ThemeSelection wearing(ThemeSlot slot) => const ThemeSelection().copyWith(
+  mode: themeModeOf(slot.brightness),
+  light: slot.brightness == Brightness.light ? slot : null,
+  dark: slot.brightness == Brightness.dark ? slot : null,
+  following: false,
+);
+
+const plainlyDark = ThemeSelection(mode: ThemeMode.dark, following: false);
+
+/// Dark and Light by the device, which is what a capture's theme decides.
+const byDevice = ThemeSelection(following: false);
+
+/// Pictures decode outside the fake clock.
+Future<void> decodePictures(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 80)),
+    );
+    await tester.pump();
+  }
 }
 
 /// What a capture changes from the fixture.
@@ -155,12 +195,10 @@ List<Override> themesFixture({
   bool mine = true,
   bool store = true,
   bool emptyStore = false,
-  ThemeDocument? applied,
-  ThemeSource? source,
-  AppThemeChoice? choice,
-  ThemeGalleryFilter filter = ThemeGalleryFilter.all,
+  ThemeSelection selection = byDevice,
   ThemeFilePick? pick,
 }) => [
+  themeAssetsProvider.overrideWithValue(FileAssetBundle()),
   meProvider.overrideWith(
     (ref) async => const api.Me(
       id: 'user-nick',
@@ -170,14 +208,10 @@ List<Override> themesFixture({
       permissions: Perm.manageServer,
     ),
   ),
-  themeControllerProvider.overrideWith(
-    (ref) => ThemeController(ref)
-      ..state =
-          choice ??
-          (applied == null ? AppThemeChoice.dark : AppThemeChoice.custom),
+  themeSelectionProvider.overrideWith(() => _Selection(selection)),
+  spaceDefaultSlotProvider.overrideWith(
+    () => _SpaceDefault(store && !emptyStore ? pineSlot : null),
   ),
-  customThemeProvider.overrideWith(() => _Slot(applied)),
-  customThemeSourceProvider.overrideWith(() => _Source(source)),
   myThemesProvider.overrideWith(
     () => _Mine([
       if (mine) ...[
@@ -193,7 +227,6 @@ List<Override> themesFixture({
           : _store,
     ),
   spaceThemePictureProvider.overrideWith((ref, id) async => _picture),
-  themeGalleryFilterProvider.overrideWith(() => _Filter(filter)),
   if (pick != null) themeFilePickerProvider.overrideWithValue(() async => pick),
 ];
 

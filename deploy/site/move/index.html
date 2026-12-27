@@ -18,93 +18,127 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/base.css?v=7a9e32d0">
-<link rel="stylesheet" href="/home/home.css?v=2c708743">
-<link rel="stylesheet" href="/home/guide.css?v=719963f8">
+<link rel="stylesheet" href="/home/site.css?v=546159e7">
+<script src="/home/rail.js?v=27b1430b" defer></script>
 </head>
 <body>
+<!--shell:menu-->
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top">
 <div class="wrap">
 <a class="brand" href="/">
 <svg viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><circle cx="21" cy="9" r="3.2"/><circle cx="9" cy="21" r="3.2"/><rect x="15" y="15" width="11" height="11" rx="3.5"/></svg>
-slim-m</a>
-<nav aria-label="Pages">
-<a class="more" href="/move/" aria-current="page">Move from Discord</a>
-<a class="more" href="/host/">Host your own</a>
+<span>slim-m</span></a>
+<nav id="menu" popover aria-label="Pages">
+<a href="/move/" aria-current="page"><span class="nb">Move to slim-m</span></a>
+<a href="/host/">Host your own</a>
 <a href="/start/app/">Get the app</a>
+<a href="/support">Support</a>
 </nav>
+<a class="btn main" href="/start/">Get started</a>
+<button class="btn open-menu" type="button" popovertarget="menu" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
 </header>
+<!--/shell:menu-->
 
 <main id="main">
-<div class="guide-top">
+<div class="board">
 <div class="wrap">
-<h1>Move your Discord server to slim-m</h1>
+<div class="words">
+<!--slack:services-->
+<nav class="choice services" aria-label="Where you move from">
+<a href="/move/" aria-current="page"><svg class="mark" viewBox="0 0 256 199" aria-hidden="true"><path fill="#5865f2" d="M216.856 16.597A208.5 208.5 0 0 0 164.042 0c-2.275 4.113-4.933 9.645-6.766 14.046q-29.538-4.442-58.533 0c-1.832-4.4-4.55-9.933-6.846-14.046a207.8 207.8 0 0 0-52.855 16.638C5.618 67.147-3.443 116.4 1.087 164.956c22.169 16.555 43.653 26.612 64.775 33.193A161 161 0 0 0 79.735 175.3a136.4 136.4 0 0 1-21.846-10.632a109 109 0 0 0 5.356-4.237c42.122 19.702 87.89 19.702 129.51 0a132 132 0 0 0 5.355 4.237a136 136 0 0 1-21.886 10.653c4.006 8.02 8.638 15.67 13.873 22.848c21.142-6.58 42.646-16.637 64.815-33.213c5.316-56.288-9.08-105.09-38.056-148.36M85.474 135.095c-12.645 0-23.015-11.805-23.015-26.18s10.149-26.2 23.015-26.2s23.236 11.804 23.015 26.2c.02 14.375-10.148 26.18-23.015 26.18m85.051 0c-12.645 0-23.014-11.805-23.014-26.18s10.148-26.2 23.014-26.2c12.867 0 23.236 11.804 23.015 26.2c0 14.375-10.148 26.18-23.015 26.18"/></svg>Discord</a>
+<a href="/move/slack/"><svg class="mark" viewBox="0 0 256 256" aria-hidden="true"><path fill="#e01e5a" d="M53.841 161.32c0 14.832-11.987 26.82-26.819 26.82S.203 176.152.203 161.32c0-14.831 11.987-26.818 26.82-26.818H53.84zm13.41 0c0-14.831 11.987-26.818 26.819-26.818s26.819 11.987 26.819 26.819v67.047c0 14.832-11.987 26.82-26.82 26.82c-14.83 0-26.818-11.988-26.818-26.82z"/><path fill="#36c5f0" d="M94.07 53.638c-14.832 0-26.82-11.987-26.82-26.819S79.239 0 94.07 0s26.819 11.987 26.819 26.819v26.82zm0 13.613c14.832 0 26.819 11.987 26.819 26.819s-11.987 26.819-26.82 26.819H26.82C11.987 120.889 0 108.902 0 94.069c0-14.83 11.987-26.818 26.819-26.818z"/><path fill="#2eb67d" d="M201.55 94.07c0-14.832 11.987-26.82 26.818-26.82s26.82 11.988 26.82 26.82s-11.988 26.819-26.82 26.819H201.55zm-13.41 0c0 14.832-11.988 26.819-26.82 26.819c-14.831 0-26.818-11.987-26.818-26.82V26.82C134.502 11.987 146.489 0 161.32 0s26.819 11.987 26.819 26.819z"/><path fill="#ecb22e" d="M161.32 201.55c14.832 0 26.82 11.987 26.82 26.818s-11.988 26.82-26.82 26.82c-14.831 0-26.818-11.988-26.818-26.82V201.55zm0-13.41c-14.831 0-26.818-11.988-26.818-26.82c0-14.831 11.987-26.818 26.819-26.818h67.25c14.832 0 26.82 11.987 26.82 26.819s-11.988 26.819-26.82 26.819z"/></svg>Slack</a>
+</nav>
+<!--/slack:services-->
+<h1>Move from Discord</h1>
 <p>A bot copies your server into your Space. Your Discord server stays as it is.</p>
-<div class="actions"><a class="btn main" href="/start/own/">Get started</a> <a class="btn" href="#steps">See the steps</a></div>
+<div class="actions"><a class="btn main" href="/start/own-bot/server/">Start the move</a> <a class="btn" href="#steps">See the steps</a></div>
+</div>
+<!--shell:art--><svg class="art" viewBox="0 0 448 256" aria-hidden="true"><rect class="blue on" x="16" y="32" width="122" height="170" rx="3"/><path class="blue bar" d="M16 32h122v20h-122z"/><text class="name" x="23" y="46">Before</text><rect class="blue on" x="28" y="62" width="98" height="33" rx="6"/><text x="38" y="84"># general</text><rect class="blue on" x="28" y="106" width="98" height="33" rx="6"/><text x="38" y="128"># clips</text><rect class="blue on" x="28" y="150" width="98" height="33" rx="6"/><text x="38" y="172"># music</text><rect class="green on" x="310" y="32" width="122" height="170" rx="3"/><path class="green bar" d="M310 32h122v20h-122z"/><text class="name" x="317" y="46">After</text><rect class="green on" x="322" y="62" width="98" height="33" rx="6"/><text x="332" y="84"># general</text><rect class="green on" x="322" y="106" width="98" height="33" rx="6"/><text x="332" y="128"># clips</text><rect class="green on" x="322" y="150" width="98" height="33" rx="6"/><text x="332" y="172"># music</text><path class="yellow" d="M148 92Q185 59 219 58Q253 58 299 85M289 85L298 86L295 78"/><path class="red" d="M228 131Q241 137 245 142Q249 147 248 152Q246 158 240 162Q235 166 228 168Q220 169 213 166Q206 164 202 158Q199 153 200 147Q201 141 207 137Q213 133 228 131M211 133Q217 125 224 126Q231 126 238 132M224 117Q226 118 228 119Q229 120 228 121Q228 122 227 124Q226 125 224 124Q223 124 222 124Q220 124 220 122Q219 121 220 120Q220 120 221 118Q222 117 225 116M200 141Q183 138 183 150Q183 162 203 158M247 157Q258 154 258 144Q259 135 264 134Q268 133 264 137Q260 141 258 152Q255 164 244 162M216 169Q216 172 215 177Q213 175 210 176M232 169Q231 173 233 176Q236 176 238 176M218 144v5M231 144v5M218 155Q224 161 231 155"/><path class="red" d="M180 178Q204 177 226 178Q248 180 272 179"/><path class="pink hand" d="M262 196l4 17 4-6 8-2z"/><rect class="pink hand" x="275" y="210" width="48" height="18" rx="6"/><text class="who" x="282" y="223">Priya</text></svg><!--/shell:art-->
 </div>
 </div>
 
 <div class="wrap guide">
-<nav class="contents" aria-labelledby="contents-title">
-<h2 id="contents-title">On this page</h2>
+<!--shell:rail-->
+<details class="rail">
+<summary>Guides</summary>
+<nav aria-label="Guides">
 <ul>
-<li><a href="#first">Common questions</a></li>
-<li><a href="#copied">What gets copied</a></li>
-<li><a href="#steps">How to move with your own bot</a></li>
+<li><a href="/move/" aria-current="page">Move from Discord</a>
+<ul>
+<li><a href="#compare">What comes over</a></li>
+<li><a href="#steps">Move with your own bot</a></li>
 <li><a href="#people">What your members need to do</a></li>
 <li><a href="#bots">Your bots</a></li>
 <li><a href="#undo">Copy again or undo</a></li>
+<li><a href="#first">Common questions</a></li>
 <li><a href="#broken">Troubleshooting</a></li>
 </ul>
+</li>
+<li><a href="/move/slack/">Move from Slack</a></li>
+<li><a href="/host/">Host your own</a></li>
+<li><a href="/host/care/">Look after your server</a></li>
+</ul>
 </nav>
+</details>
+<!--/shell:rail-->
 
 <div class="article">
-<section id="first" aria-labelledby="first-title">
-<h2 id="first-title">Common questions</h2>
-<dl class="asked">
-<dt>Does anything change on Discord?</dt>
-<dd>No. The bot only reads. The one thing it adds is its own <code>/move</code> command.</dd>
-<dt>What will my members notice?</dt>
-<dd>Just a new bot in the member list, until you invite them to your Space.</dd>
-<dt id="time">How long will it take?</dt>
-<dd>That depends on your largest channel, at about 100 messages a second. 100,000 messages take around 20 minutes, a million around three hours, plus time for files. You can close the app in the meantime.</dd>
-<dt id="privacy">Who can read the messages?</dt>
-<dd>They go straight to your Space's server, and whoever runs it can read them. Private messages between people are never copied. Bots can't see them.</dd>
-<dt>Can I undo it?</dt>
-<dd>Yes. You can stop at any time, or <a href="#undo">remove the copy</a> afterwards.</dd>
-</dl>
-</section>
-
-<section id="copied" aria-labelledby="copied-title">
-<h2 id="copied-title">What gets copied</h2>
+<section id="compare" aria-labelledby="compare-title">
+<h2 id="compare-title">What comes over</h2>
+<!--compare-->
+<div class="panel compare">
+<ul class="whole-list">
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Text channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Voice channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Private channels<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Messages<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Files and pictures<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Custom emoji<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Pinned messages<span class="sr">: Comes over</span></div></li>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Names and pictures<span class="sr">: Comes over</span></div></li>
+</ul>
+<ul>
+<li class="yes"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><div>Claim old messages <span>Once people join</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Threads<span class="sr">: Partly</span> <span>Archived and locked ones arrive open</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Reactions<span class="sr">: Partly</span> <span>Totals, not who reacted</span></div></li>
+<li class="partly"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><div>Roles<span class="sr">: Partly</span> <span>Some rights have no match here</span></div></li>
+<li class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><div>Bots<span class="sr">: Not copied</span> <span>Many keep working through our interface</span></div></li>
+<li class="no"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><div>Direct messages <span>Not copied</span></div></li>
+</ul>
+</div>
+<!--/compare-->
+<div id="copied">
+<h3>The full list</h3>
+<div class="rows">
+<details>
+<summary>Copied</summary>
 <ul>
 <li>Channels, categories, threads and forums</li>
 <li>Messages with their files, replies, pins, polls and reactions</li>
 <li>Roles and channel permissions. Nobody can see more than they could on Discord.</li>
 <li>Emoji, and the names and pictures of your members</li>
-</ul>
-<p>Private messages, logins, invites, webhooks, events and your bots are not copied.</p>
-<details>
-<summary>See the full list</summary>
-<h3>Also copied</h3>
-<ul>
 <li>Forwarded messages, and private threads unless you turn that off.</li>
 <li>Reactions and poll votes, as totals without names.</li>
-<li>The server name and icon, unless you turn that off.</li>
+<li>The server name and icon, if you turn that on.</li>
 <li>Members, as accounts marked "From Discord" until they claim them.</li>
 <li>Bans, so a banned person can't claim their old account. They don't keep anyone out of your Space.</li>
 </ul>
-<h3>Not copied</h3>
+</details>
+<details>
+<summary>Not copied</summary>
 <ul>
+<li>Private messages, logins, invites, webhooks, events and your bots.</li>
 <li>Deleted messages and earlier versions of edited ones.</li>
 <li>Channels the bot can't see.</li>
 <li>Soundboard sounds, AutoMod rules, onboarding and the welcome screen.</li>
 <li>Age restrictions on channels. The report lists those channels.</li>
 <li>Sticker packs. Stickers people sent are kept as pictures.</li>
 </ul>
-<h3>What looks different</h3>
+</details>
+<details>
+<summary>What looks different</summary>
 <ul>
 <li>Announcement and stage channels become regular channels. A forum becomes a channel with a thread for each post.</li>
 <li>Role colors are matched to the closest of ten.</li>
@@ -114,27 +148,17 @@ slim-m</a>
 <li>A Space can hold 5000 private threads. A copy uses up to 4000 of them.</li>
 </ul>
 </details>
+</div>
+</div>
 </section>
 
 <section id="steps" aria-labelledby="steps-title">
-<h2 id="steps-title">How to move with your own bot</h2>
-<p id="need">You need your own Space (<a href="/start/own/">start one</a>, or <a href="/host/care/#update">update</a> yours to 0.129.0 or newer). The owner of the Discord server has to run one command. Check that you have <a href="/host/care/#limits">enough storage</a> first.</p>
+<h2 id="steps-title">Move with your own bot</h2>
+<p class="note" id="need">You need your own Space (<a href="/start/own/">start one</a>, or <a href="/host/care/#update">update</a> yours to 0.134.0 or newer). The owner of the Discord server has to run one command. Check that you have <a href="/host/care/#limits">enough storage</a> first.</p>
 <ol class="steps">
 <li>
-<h3>Open the move screen</h3>
-<p>In the app, open your Space's menu, then "Space settings" and "Move from Discord".</p>
-<details class="look">
-<summary>Show screenshot</summary>
-<div class="figures">
-<figure>
-<picture>
-<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="/home/img/guide-move-start-dark.webp">
-<img src="/home/img/guide-move-start-light.webp" width="780" height="1975" loading="lazy" alt="The Move from Discord screen: a list of what is copied, three steps for making a bot, a field for the bot token and a button that says Check the bot.">
-</picture>
-<figcaption>The start of the move screen.</figcaption>
-</figure>
-</div>
-</details>
+<h3>Open "Import a server"</h3>
+<p>In your new Space, choose "Import a server" under "Next steps". Do this before you invite anyone.</p>
 </li>
 <li>
 <h3>Create a bot on Discord</h3>
@@ -155,8 +179,8 @@ slim-m</a>
 <li>
 <h3>Approve the copy</h3>
 <p>In the Discord server, the owner types <code>/move start</code> and enters the code from the app. The bot shows the address your server will be copied to. If it matches the one in the app, press "Copy this server". If not, stop.</p>
-<details class="look">
-<summary>Show screenshot</summary>
+<details>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -171,8 +195,8 @@ slim-m</a>
 <li>
 <h3>Choose what to copy</h3>
 <p>Pick the channels and press "Start copying". Let your members know first. The messages are theirs too.</p>
-<details class="look">
-<summary>Show screenshot</summary>
+<details>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -187,8 +211,8 @@ slim-m</a>
 <li>
 <h3>Let it run</h3>
 <p>You can close the app. Discord and your Space keep working in the meantime.</p>
-<details class="look">
-<summary>Show screenshot</summary>
+<details>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -203,8 +227,8 @@ slim-m</a>
 <li>
 <h3>Read the report</h3>
 <p>It lists what's different. Check the permissions before you invite people, then delete the bot on Discord.</p>
-<details class="look">
-<summary>Show screenshot</summary>
+<details>
+<summary><span class="shut">Show screenshot</span><span class="opened">Hide screenshot</span></summary>
 <div class="figures">
 <figure>
 <picture>
@@ -224,15 +248,15 @@ slim-m</a>
 <ol>
 <li>You send them an <a href="/host/#invite">invite</a>, and they create a new account.</li>
 <li>Their old messages are already there, under their Discord name.</li>
-<li>To claim them, they enter a code from an admin in the app, under "Connections", "Claim an old account". Each code works once and lasts three days.</li>
+<li>To make them their own again, they link Discord under "Settings", "Connections", if your server <a data-link="operating.settings" href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#every-server-setting">offers it</a>. Otherwise they tap "This was me" on the profile of their old name, and an admin confirms it whenever they have time. A claim code works too: it is for one use and lasts three days.</li>
 </ol>
-<p>If your server has <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/OPERATING.md#every-server-setting">Discord sign-in</a>, they can link their Discord account instead. Claiming can't be undone. You reassign moderator roles yourself.</p>
+<p>Claiming can't be undone. You reassign moderator roles yourself.</p>
 </section>
 
 <section id="bots" aria-labelledby="bots-title">
 <h2 id="bots-title">Your bots</h2>
 <p>Add each bot again under "Space settings", "Bots". Use the token shown under "For a bot written for Discord", and point the bot at your Space's address instead of <code>discord.com</code>. Whoever runs the bot can do this.</p>
-<p>In our tests, most bots needed no other changes. Some features work differently, so test yours before everyone moves. See <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/operations.md">what bots can use</a> and the <a href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#discord-voice-bots-optional-off-by-default">extra setup for voice bots</a>.</p>
+<p>In our tests, most bots needed no other changes. Some features work differently, so test yours before everyone moves. See <a data-link="moving.bots" href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/operations.md">what bots can use</a> and the <a data-link="moving.voice_bots" href="https://github.com/Slim-m-org/slim-m/blob/main/deploy/README.md#discord-voice-bots-optional-off-by-default">extra setup for voice bots</a>.</p>
 </section>
 
 <section id="undo" aria-labelledby="undo-title">
@@ -241,11 +265,38 @@ slim-m</a>
 <p><strong>Remove the copy</strong> on the move screen, as the owner of the Space. This deletes the copied messages, files, emoji and members. Anything your members posted here or claimed stays.</p>
 </section>
 
+<section id="first" aria-labelledby="first-title">
+<h2 id="first-title">Common questions</h2>
+<div class="rows">
+<details>
+<summary>Does anything change on Discord?</summary>
+<p>No. The bot only reads. The one thing it adds is its own <code>/move</code> command.</p>
+</details>
+<details>
+<summary>What will my members notice?</summary>
+<p>Just a new bot in the member list, until you invite them to your Space.</p>
+</details>
+<details>
+<summary>How long will it take?</summary>
+<p id="time">That depends on your largest channel, at about 100 messages a second. 100,000 messages take around 20 minutes, a million around three hours, plus time for files. You can close the app in the meantime.</p>
+</details>
+<details>
+<summary>Who can read the messages?</summary>
+<p id="privacy">They go straight to your Space's server, and whoever runs it can read them. Private messages between people are never copied. Bots can't see them.</p>
+</details>
+<details>
+<summary>Can I undo it?</summary>
+<p>Yes. You can stop at any time, or <a href="#undo">remove the copy</a> afterwards.</p>
+</details>
+</div>
+</section>
+
 <section id="broken" aria-labelledby="broken-title">
 <h2 id="broken-title">Troubleshooting</h2>
+<div class="rows">
 <details>
-<summary>I can't find "Move from Discord"</summary>
-<p>Only the Space's owner can see it. That's whoever created the first account. If it says the server can't copy yet, <a href="/host/care/#update">update the server</a>.</p>
+<summary>I can't find "Import a server"</summary>
+<p>Only the owner sees it, and only until somebody else joins. If you hid "Next steps", search for it in "Space settings". In older apps it's there as "Move from Discord or Slack". If it says the server can't copy yet, <a href="/host/care/#update">update the server</a>.</p>
 </details>
 <details>
 <summary>The app refuses the bot</summary>
@@ -269,25 +320,27 @@ slim-m</a>
 </details>
 <details>
 <summary>Something else</summary>
-<p>Read the <a href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/guide.md">detailed notes</a>, which include measured times, or <a href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your bot token anywhere.</p>
+<p>Read the <a data-link="moving.guide" href="https://github.com/Slim-m-org/slim-m/blob/main/docs/discord-compat/guide.md">detailed notes</a>, which include measured times, or <a data-link="repo.issues" href="https://github.com/Slim-m-org/slim-m/issues">open an issue</a>. Never paste your bot token anywhere.</p>
 </details>
+</div>
 </section>
 </div>
 </div>
 </main>
 
+<!--shell:foot-->
 <footer>
 <div class="wrap">
 <ul>
-<li><a href="/">Home</a></li>
-<li><a href="/move/">Move from Discord</a></li>
+<li><a href="/move/" aria-current="page"><span class="nb">Move to slim-m</span></a></li>
 <li><a href="/host/">Host your own</a></li>
+<li><a href="/start/app/">Get the app</a></li>
 <li><a href="/support">Support</a></li>
 <li><a href="/privacy">Privacy</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m">Source</a></li>
-<li><a href="https://github.com/Slim-m-org/slim-m/blob/main/LICENSE">License</a></li>
+<li><a data-link="repo.home" href="https://github.com/Slim-m-org/slim-m">Source</a></li>
 </ul>
 </div>
 </footer>
+<!--/shell:foot-->
 </body>
 </html>

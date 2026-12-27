@@ -123,6 +123,11 @@ pub(super) fn layer_beside(path: &Path) -> Option<&'static str> {
     (arrives && IN_PLACE.load(Ordering::Acquire)).then_some(PLAIN_LAYER)
 }
 
+/// For a database that is made anew if it is lost, and is no part of the Space.
+pub(crate) fn layer_of_scratch() -> Option<&'static str> {
+    IN_PLACE.load(Ordering::Acquire).then_some(PLAIN_LAYER)
+}
+
 pub(super) fn is_set() -> bool {
     setting(SOCKET).is_some()
 }

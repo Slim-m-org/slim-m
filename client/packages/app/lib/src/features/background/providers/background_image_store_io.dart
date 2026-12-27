@@ -12,24 +12,27 @@ import 'background_image_store.dart';
 
 BackgroundImageStore createBackgroundImageStore() => FileBackgroundImageStore();
 
-/// One file under the application support directory, or under [directory].
+/// One file per picture under the application support directory, or under [directory].
 class FileBackgroundImageStore implements BackgroundImageStore {
   FileBackgroundImageStore({Directory? directory}) : _directory = directory;
 
   final Directory? _directory;
 
-  Future<File> _file() async {
+  Future<File?> _file(String name) async {
+    if (!isPictureName(name)) return null;
     final base = _directory ?? await getApplicationSupportDirectory();
     final dir = Directory(p.join(base.path, 'appearance'));
     if (!await dir.exists()) await dir.create(recursive: true);
-    return File(p.join(dir.path, 'background.png'));
+    return File(p.join(dir.path, '$name.png'));
   }
 
   @override
-  Future<Uint8List?> read() async {
+  Future<Uint8List?> read(String name) async {
     try {
-      final file = await _file();
-      return await file.exists() ? await file.readAsBytes() : null;
+      final file = await _file(name);
+      return file != null && await file.exists()
+          ? await file.readAsBytes()
+          : null;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.media,
@@ -42,9 +45,10 @@ class FileBackgroundImageStore implements BackgroundImageStore {
   }
 
   @override
-  Future<bool> write(Uint8List bytes) async {
+  Future<bool> write(String name, Uint8List bytes) async {
     try {
-      final file = await _file();
+      final file = await _file(name);
+      if (file == null) return false;
       final partial = File('${file.path}.part');
       await partial.writeAsBytes(bytes, flush: true);
       await partial.rename(file.path);
@@ -61,10 +65,10 @@ class FileBackgroundImageStore implements BackgroundImageStore {
   }
 
   @override
-  Future<void> clear() async {
+  Future<void> clear(String name) async {
     try {
-      final file = await _file();
-      if (await file.exists()) await file.delete();
+      final file = await _file(name);
+      if (file != null && await file.exists()) await file.delete();
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.media,

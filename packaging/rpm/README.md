@@ -52,6 +52,10 @@ The client keeps its sign-in in a file, so the package neither requires nor reco
 
 The private `.so` files are kept out of rpm's dependency namespace in both directions, through `__provides_exclude_from` and `__requires_exclude`, so the package neither advertises `libwebrtc.so` to the distribution nor tries to resolve it there.
 
+`libjvm.so` is excluded the same way.
+The `jni` package (a dependency of `path_provider_android`) declares itself a plugin on Linux too, so the bundle carries `libdartjni.so`, which links `libjvm.so` and is only ever opened by Android code.
+Left in, `dnf` installs a Java runtime with the app.
+
 ## Icons
 
 The package installs the "Off-grid" mark into the hicolor theme at nine sizes, plus the SVG at `scalable/apps`.

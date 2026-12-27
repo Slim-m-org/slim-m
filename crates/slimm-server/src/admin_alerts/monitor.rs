@@ -26,6 +26,9 @@ const SEALING_PAUSED: &str = "sealing_paused";
 const PROFILE_PICTURES: &str = "profile_pictures";
 const PRE_UPDATE: &str = "pre_update";
 
+/// The push relay alert subject for the key, beside the one for sends it never answered.
+const RELAY_KEY: &str = "key";
+
 /// The data key problems that are fixed on the machine itself, not in the app.
 const HOST_DATA_KEY_SUBJECTS: [&str; 4] = ["volume", "stale_file", "stray_copies", "plain_copies"];
 
@@ -116,6 +119,9 @@ impl Monitor {
 
         let relay = watch::relay_problem(self.push.relay_consecutive_failures());
         self.settle(AlertKind::PushRelay, "", relay).await;
+        let key =
+            watch::relay_key_problem(self.push.relay_standing()).filter(|_| !self.settings.managed);
+        self.settle(AlertKind::PushRelay, RELAY_KEY, key).await;
 
         self.settle(
             AlertKind::PlainHttp,
@@ -128,6 +134,7 @@ impl Monitor {
         self.settle_stalled().await;
         self.settle_failing().await;
         self.settle_data_key().await;
+        super::settle_claim_requests(&self.notifier).await;
     }
 
     /// The problem while the seal sweep waits for room on the backup disk, or `None` when the
@@ -268,7 +275,7 @@ impl Monitor {
                     }
                     Err(err) => warn_unsettled(kind, "raise", &err),
                 },
-                Some(written) if *written != detail && rewrites_changed_detail(kind) => {
+                Some(written) if *written != detail && rewrites_changed_detail(kind, subject) => {
                     match self.notifier.try_refresh(kind, subject, &detail).await {
                         Ok(()) => {
                             self.open.insert(key, detail);
@@ -293,8 +300,8 @@ impl Monitor {
 }
 
 /// Whether a new sentence for an open alert is worth a write: not for the ones that carry a number that moves every tick.
-fn rewrites_changed_detail(kind: AlertKind) -> bool {
-    matches!(kind, AlertKind::Backup | AlertKind::DataKey)
+fn rewrites_changed_detail(kind: AlertKind, subject: &str) -> bool {
+    matches!(kind, AlertKind::Backup | AlertKind::DataKey) || subject == RELAY_KEY
 }
 
 fn warn_unsettled(kind: AlertKind, action: &str, err: &anyhow::Error) {

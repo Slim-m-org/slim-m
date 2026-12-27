@@ -10,7 +10,10 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
+import 'held_capture.dart';
 import 'mic_recovery.dart' show senderLevelToDb;
+import 'replaced_captures.dart';
+import 'restart_wait.dart';
 
 /// Keeps one microphone published: a second one, left by a recovery that ran
 /// while a full restart was still republishing, is removed as soon as it lands.
@@ -63,6 +66,12 @@ abstract interface class MicPort {
   Future<void> stopUnpublished();
 }
 
+/// A port that silences its capture ahead of the mute itself.
+abstract interface class SilencingMic {
+  /// Gives the microphone its sound back after a mute that failed.
+  void restoreSound();
+}
+
 /// Publishes [track] so no sound leaves before the mute lands: livekit's `disable()` does nothing until `start()` ran, and publishing starts the track, so the platform track is silenced directly.
 @visibleForTesting
 Future<void> publishAudioTrackMuted(
@@ -79,17 +88,31 @@ Future<void> publishAudioTrackMuted(
   await track.mute(stopOnMute: false);
 }
 
-class LiveKitMicPort implements MicPort {
-  LiveKitMicPort(this._room);
+class LiveKitMicPort implements MicPort, SilencingMic {
+  LiveKitMicPort(this._room, {ReplacedCaptures? replaced})
+      : _replaced = replaced ?? ReplacedCaptures();
 
   final lk.Room? Function() _room;
+
+  /// Where the captures a swap replaced wait for the call to end.
+  final ReplacedCaptures _replaced;
   final _lost = StreamController<void>.broadcast();
 
   @override
   Stream<void> get lost => _lost.stream;
 
+  /// The full restart under way, whose republish still needs the track that has no publication.
+  late final _restart = RestartWait(rebuilding: () {
+    // ignore: invalid_use_of_internal_member
+    final engine = _room()?.engine;
+    if (engine == null || engine.isClosed) return false;
+    // Between two attempts only the request for the next one is set.
+    return engine.isFullReconnectInProgress || engine.fullReconnectOnNext;
+  });
+
   @override
   void onRoomEvent(lk.RoomEvent event) {
+    _restart.onRoomEvent(event);
     if (event is lk.LocalTrackUnpublishedEvent &&
         event.publication.source == lk.TrackSource.microphone) {
       _lost.add(null);
@@ -113,6 +136,11 @@ class LiveKitMicPort implements MicPort {
     _lastTrack = _publication?.track ?? track;
   }
 
+  /// Called ahead of whatever makes livekit let go of [track]'s capture.
+  void _hold(lk.LocalAudioTrack? track) {
+    if (track != null) holdCapture(track, _replaced);
+  }
+
   @override
   Future<void> stopUnpublished() async {
     final track = _lastTrack;
@@ -120,7 +148,29 @@ class LiveKitMicPort implements MicPort {
     _lastTrack = null;
     AppLog.at(LogLevel.warning, LogTag.voice,
         'Stopping a microphone left capturing with no publication');
+    _hold(track);
     await track.stop();
+  }
+
+  /// Counts the [setEnabled] calls, so a finished one can tell a later ask stands.
+  int _asks = 0;
+
+  /// Silences every capture now: livekit's own mute waits behind a republish, and finds nothing to mute before it.
+  void _silence() {
+    for (final track in {_lastTrack, ..._publications.map((p) => p.track)}) {
+      track?.mediaStreamTrack.enabled = false;
+    }
+  }
+
+  @override
+  void restoreSound() => _unsilence();
+
+  /// Takes a [_silence] back where livekit never muted the track, so its own unmute changed nothing.
+  void _unsilence() {
+    for (final publication in _publications) {
+      final track = publication.track;
+      if (track != null && !track.muted) track.mediaStreamTrack.enabled = true;
+    }
   }
 
   /// Keeps the publication livekit's own lookups return, so every later mute reaches the one left.
@@ -131,6 +181,7 @@ class LiveKitMicPort implements MicPort {
         'A second microphone was published; removing it');
     try {
       for (final extra in extras) {
+        _hold(extra.track);
         await _room()
             ?.localParticipant
             ?.removePublishedTrack(extra.sid, notify: false);
@@ -146,6 +197,7 @@ class LiveKitMicPort implements MicPort {
     await stopUnpublished();
     for (final publication in _publications) {
       if (publication.track == _lastTrack) _lastTrack = null;
+      _hold(publication.track);
       await _room()
           ?.localParticipant
           ?.removePublishedTrack(publication.sid, notify: false);
@@ -172,6 +224,7 @@ class LiveKitMicPort implements MicPort {
   Future<void> release() async {
     for (final publication in _publications) {
       final track = publication.track;
+      _hold(track);
       await track?.stop();
       // livekit leaves a processor's output running after stop; a restart sets it up again.
       await track?.processor?.destroy();
@@ -198,6 +251,7 @@ class LiveKitMicPort implements MicPort {
   Future<void> reopenMuted(lk.AudioCaptureOptions options) async {
     final track = _publication?.track;
     if (track == null) return _publishMuted(options);
+    _hold(track);
     await track.restartTrack(options);
     await track.disable();
   }
@@ -211,17 +265,30 @@ class LiveKitMicPort implements MicPort {
 
   @override
   Future<void> setEnabled(bool enabled, lk.AudioCaptureOptions? options) async {
+    final ask = ++_asks;
+    if (!enabled) {
+      _silence();
+      if (_restart.awaited) await _restart.giveUp();
+    } else if (!hasTrack && _restart.pending) {
+      final goesOn = await _restart.wait();
+      if (!goesOn || ask != _asks) return;
+    }
     if (enabled && options != null && options.stopAudioCaptureOnMute) {
       // The reopen uses the track's own options, so they must be current.
       adoptOptions(options);
     }
     // A fresh publish opens a new capture, so an orphaned one must not keep running beside it.
-    if (enabled && !hasTrack) await stopUnpublished();
+    if (enabled && !hasTrack && !_restart.running) await stopUnpublished();
+    if (!enabled && (options?.stopAudioCaptureOnMute ?? true)) {
+      _publications.map((p) => p.track).forEach(_hold);
+    }
     await _room()?.localParticipant?.setMicrophoneEnabled(
           enabled,
           audioCaptureOptions: options,
         );
-    if (enabled) return;
+    // A later ask is already behind this one in livekit's queue, and must not be undone here.
+    if (ask != _asks) return;
+    if (enabled) return _unsilence();
     // livekit mutes only the first microphone publication it finds.
     for (final publication in _publications) {
       await publication.mute(
@@ -245,7 +312,11 @@ class LiveKitMicPort implements MicPort {
 
   @override
   Future<void> restart(lk.AudioCaptureOptions options) async {
-    await _publication?.track?.restartTrack(options);
+    final track = _publication?.track;
+    _hold(track);
+    await track?.restartTrack(options);
+    // A reopened capture starts live, whatever the mute that landed meanwhile said.
+    if (track != null && track.muted) await track.disable();
   }
 
   @override

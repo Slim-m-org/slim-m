@@ -247,12 +247,13 @@ func TestLiveRightGoesWhilePublishing(t *testing.T) {
 	l.may(true)
 	at, before := time.Now(), l.person.Load()
 	for l.person.Load() < before+20 {
-		if time.Since(at) > 12*time.Second {
-			t.Fatal("silent for more than 12 s after the right came back")
+		if time.Since(at) > 4*time.Second {
+			t.Fatal("silent for more than 4 s after the right came back")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Logf("heard again after %v", time.Since(at).Round(time.Millisecond))
+	eventually(t, "the bot has more than one microphone", func() bool { return l.mics() == 1 })
 }
 
 const (

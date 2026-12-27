@@ -8,10 +8,16 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
 use crate::ids::UserId;
+
+/// How long the server is gone for a bot told of it anew, as after a real new invite. Some delete
+/// what they keep about it and make it again in two tasks side by side, and with too little time
+/// between, the deletion may end last.
+pub(crate) const AWAY: Duration = Duration::from_secs(2);
 
 /// How many sessions of one bot hear of the server, and how many of private messages.
 type Ears = [usize; 2];
@@ -21,6 +27,14 @@ struct Heard {
     ears: Ears,
     /// Rises when the bot is to be told of the server once more.
     announced: watch::Sender<u64>,
+    /// When it last rose.
+    at: Option<Instant>,
+}
+
+impl Heard {
+    fn is_away(&self) -> bool {
+        self.at.is_some_and(|at| at.elapsed() < AWAY)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -79,12 +93,19 @@ impl ListeningBots {
         }
     }
 
+    /// Whether `bot` is between being told that it left and that it is back.
+    pub fn is_announcing(&self, bot: UserId) -> bool {
+        self.all().get(&bot).is_some_and(Heard::is_away)
+    }
+
     /// Has the sessions of `bot` that hear of the server tell it of the server once more. `false`
-    /// when there is none.
+    /// when there is none, or one telling is still under way.
     pub fn announce(&self, bot: UserId) -> bool {
-        let all = self.all();
-        let heard = all.get(&bot).filter(|heard| heard.ears[0] > 0);
+        let mut all = self.all();
+        let heard = all.get_mut(&bot);
+        let heard = heard.filter(|heard| heard.ears[0] > 0 && !heard.is_away());
         heard.is_some_and(|heard| {
+            heard.at = Some(Instant::now());
             heard.announced.send_modify(|times| *times += 1);
             true
         })

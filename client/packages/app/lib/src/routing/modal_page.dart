@@ -15,10 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../features/accounts/providers/account_providers.dart';
-import '../features/voice/providers/voice_flags.dart';
+import '../features/background/widgets/app_background_host.dart';
+import '../features/settings/providers/theme_trial.dart';
+import '../features/settings/widgets/theme_trial_host.dart';
+import '../features/voice/widgets/strip_edge.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
-import '../widgets/bottom_edge_safe_area.dart';
 import '../widgets/rise_fade_transition.dart';
 
 /// How large the floating panel is allowed to get.
@@ -48,19 +49,20 @@ const Color kScrimColor = Color(0x99000000);
 /// threw away whatever the screen and any sheet over it were holding.
 /// [_ModalSurface] re-lays the same [child] out instead, and the transition
 /// follows the width the same way.
+///
+/// With [showsPicture] the whole-window form has the picture of the theme in
+/// use behind it, as a conversation has, and [child] leaves its surfaces clear.
 Page<void> modalPage(
   BuildContext context,
   Widget child, {
   double maxWidth = kModalMaxWidth,
   double maxHeight = kModalMaxHeight,
+  bool showsPicture = false,
 }) {
   // The motion spec's one 280ms moment: scrim and panel enter together, the
   // panel rising 16px; the exit runs faster (180ms, ease-in) because leaving
   // should always feel quicker than arriving.
-  return CustomTransitionPage<void>(
-    opaque: false,
-    barrierDismissible: true,
-    barrierColor: kScrimColor,
+  return _ModalPage(
     barrierLabel: 'Dismiss',
     transitionDuration: AppMotion.reduced(context, AppMotion.slow),
     reverseTransitionDuration: AppMotion.reduced(context, AppMotion.base),
@@ -76,12 +78,108 @@ Page<void> modalPage(
       }
       return RiseFadeTransition(animation: animation, rise: 16, child: child);
     },
-    child: _ModalSurface(
-      maxWidth: maxWidth,
-      maxHeight: maxHeight,
-      child: _EscapeDismisses(child: AppBoundedWidth(child: child)),
+    child: _AsideForThemeTrial(
+      child: _ModalSurface(
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+        showsPicture: showsPicture,
+        child: _EscapeDismisses(child: AppBoundedWidth(child: child)),
+      ),
     ),
   );
+}
+
+/// A [CustomTransitionPage] whose dim steps aside while a theme is tried on the
+/// app under it.
+class _ModalPage extends CustomTransitionPage<void> {
+  const _ModalPage({
+    required super.child,
+    required super.transitionsBuilder,
+    super.transitionDuration,
+    super.reverseTransitionDuration,
+    super.barrierLabel,
+  }) : super(
+         opaque: false,
+         barrierDismissible: true,
+         barrierColor: kScrimColor,
+       );
+
+  @override
+  Route<void> createRoute(BuildContext context) => _ModalRoute(this);
+}
+
+class _ModalRoute extends PageRoute<void> {
+  _ModalRoute(_ModalPage page) : super(settings: page);
+
+  _ModalPage get _page => settings as _ModalPage;
+
+  @override
+  bool get opaque => _page.opaque;
+
+  @override
+  bool get barrierDismissible => _page.barrierDismissible;
+
+  @override
+  Color? get barrierColor => _page.barrierColor;
+
+  @override
+  String? get barrierLabel => _page.barrierLabel;
+
+  @override
+  bool get maintainState => _page.maintainState;
+
+  @override
+  Duration get transitionDuration => _page.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => _page.reverseTransitionDuration;
+
+  @override
+  Widget buildModalBarrier() => Consumer(
+    builder: (_, ref, _) =>
+        ref.watch(themeTrialProvider.select((t) => t != null))
+        ? const ThemeTrialShield()
+        : super.buildModalBarrier(),
+  );
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: _page.child,
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _page.transitionsBuilder(context, animation, secondaryAnimation, child);
+}
+
+/// Out of sight, focus and reach while a theme is tried, and otherwise as it
+/// was left.
+class _AsideForThemeTrial extends ConsumerWidget {
+  const _AsideForThemeTrial({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trying = ref.watch(themeTrialProvider.select((t) => t != null));
+    return TickerMode(
+      enabled: !trying,
+      child: ExcludeFocus(
+        excluding: trying,
+        child: Offstage(offstage: trying, child: child),
+      ),
+    );
+  }
 }
 
 /// Pops the route on Escape from anywhere inside it.
@@ -117,22 +215,24 @@ class _EscapeDismisses extends StatelessWidget {
 
 /// The whole window on a phone, the floating panel on a desktop, around one
 /// [child] whose state moves with it when the window crosses the width.
-class _ModalSurface extends StatefulWidget {
+class _ModalSurface extends ConsumerStatefulWidget {
   const _ModalSurface({
     required this.child,
     required this.maxWidth,
     required this.maxHeight,
+    required this.showsPicture,
   });
 
   final Widget child;
   final double maxWidth;
   final double maxHeight;
+  final bool showsPicture;
 
   @override
-  State<_ModalSurface> createState() => _ModalSurfaceState();
+  ConsumerState<_ModalSurface> createState() => _ModalSurfaceState();
 }
 
-class _ModalSurfaceState extends State<_ModalSurface> {
+class _ModalSurfaceState extends ConsumerState<_ModalSurface> {
   final _contentKey = GlobalKey();
 
   @override
@@ -148,26 +248,39 @@ class _ModalSurfaceState extends State<_ModalSurface> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Above the content while typing, so a focused field keeps the keyboard's edge, the same as the shell.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final page = keyboardUp
+        ? _TopStripLayout(content: content)
+        : Column(
+            children: [
+              // The strip below holds the bottom inset, so the content must not add it a second time.
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: content,
+                ),
+              ),
+              const SafeArea(
+                top: false,
+                bottom: false,
+                child: VoiceStripIndicator(),
+              ),
+              StripEdge(
+                tucked: true,
+                stands: ref.watch(callStripShowsProvider),
+              ),
+            ],
+          );
     // The opaque page fills the window, so the barrier and the page behind it must not be read out.
     return BlockSemantics(
       // A Material, not a bare colour: text placed here with no Material above it drew Flutter's yellow underline.
       child: Material(
         color: tokens.surfaceBase,
-        child: keyboardUp
-            ? _TopStripLayout(content: content)
-            : Column(
-                children: [
-                  // The strip below holds the bottom inset, so the content must not add it a second time.
-                  Expanded(
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeBottom: true,
-                      child: content,
-                    ),
-                  ),
-                  const BottomEdgeSafeArea(child: VoiceStripIndicator()),
-                ],
-              ),
+        child: widget.showsPicture
+            ? AppBackgroundHost(
+                child: PaneSurface(color: tokens.surfaceBase, child: page),
+              )
+            : page,
       ),
     );
   }
@@ -181,10 +294,7 @@ class _TopStripLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stripShows =
-        ref.watch(voiceFlagsProvider.select((v) => v.callLive)) ||
-        ref.watch(accountsSnapshotProvider.select((a) => a.callElsewhere)) !=
-            null;
+    final stripShows = ref.watch(callStripShowsProvider);
     return Column(
       children: [
         if (stripShows)

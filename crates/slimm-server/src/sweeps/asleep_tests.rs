@@ -94,6 +94,7 @@ async fn a_module_timer_rings_when_set_and_when_put_back() {
         input: "",
         channel_id: None,
         run_at,
+        armed_by: None,
     };
     assert!(store.set_module_timer("m", &timer, 8).await.unwrap());
     assert!(rang(&store.alarms.module_timer).await);

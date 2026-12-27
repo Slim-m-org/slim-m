@@ -12,7 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/main.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';
 import 'package:slimm_app/src/desktop/startup_screen.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
@@ -342,24 +344,29 @@ void main() {
       await tester.pump();
       expect(_splashBrightness(tester), system);
 
-      await container.read(themeControllerProvider.notifier).select(choice);
+      await container
+          .read(themeSelectionProvider.notifier)
+          .pick(ThemeSlot(source: BuiltInThemeSource(choice)));
       await tester.pump();
 
       expect(_splashSurface(tester), expected);
     });
   }
 
-  for (final (choice, provider) in [
-    (AppThemeChoice.spaceDefault, spaceDefaultThemeProvider),
-    (AppThemeChoice.custom, customThemeProvider),
-  ]) {
+  for (final (name, keep)
+      in <(String, Future<void> Function(ProviderContainer))>[
+        (
+          'Space default',
+          (c) => c.read(spaceDefaultSlotProvider.notifier).set(_paper),
+        ),
+        ('own', (c) => c.read(themeSelectionProvider.notifier).pick(_paper)),
+      ]) {
     testWidgets('a splash under a dark system paints the stored light '
-        '${choice.name} theme the app opens in', (tester) async {
+        '$name theme the app opens in', (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       final container = _splashing();
-      await container.read(themeControllerProvider.notifier).select(choice);
-      await container.read(provider.notifier).set(_paperDocument);
+      await keep(container);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -374,6 +381,11 @@ void main() {
     });
   }
 }
+
+final _paper = ThemeSlot(
+  source: const MineThemeSource('paper'),
+  document: _paperDocument,
+);
 
 final _paperDocument = ThemeDocument.of(
   AppTokens.light.copyWith(surfaceRaised: const Color(0xFFFFF8E7)),

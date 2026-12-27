@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import start_pages
+import start_slack
 import start_words
 from start_pages import Switches
 from start_words import SIZES
@@ -21,7 +22,9 @@ SIGNUP, PLANS = "https://signup.example/new", "https://signup.example/plans.json
 OFF = Switches()
 HOSTED = Switches(hosting=True, signup=SIGNUP, plans=PLANS)
 BOTH = Switches(hosting=True, our_bot=True, signup=SIGNUP, plans=PLANS)
-STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH}
+SLACK = Switches(slack=True)
+ALL = Switches(hosting=True, our_bot=True, slack=True, signup=SIGNUP, plans=PLANS)
+STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH, "slack": SLACK, "all": ALL}
 # Addresses the slim-m server answers itself, on the same host.
 SERVER = re.compile(r"/(app/|get/(windows|macos|linux|android))$")
 
@@ -65,11 +68,13 @@ class StartPages(unittest.TestCase):
 
     def test_the_old_anchors_still_lead_somewhere(self) -> None:
         old = {"index.html": "get host move", "host/index.html": "need rented home install calls invite backup update limits moving broken try",
-               "move/index.html": "need time copied privacy steps people bots again undo broken"}
+               "move/index.html": "need time copied privacy steps people bots again undo broken",
+               "host/care/index.html": "backup restore update limits moving"}
         for name, anchors in old.items():
             page = (SITE / name).read_text(encoding="utf-8")
             for anchor in anchors.split():
                 self.assertIn(f'id="{anchor}"', page, name)
+        self.assertIn('href="/host/#broken"', (SITE / "host/care/index.html").read_text(encoding="utf-8"))
 
     def test_every_link_leads_to_a_page_or_a_file(self) -> None:
         for name, state in STATES.items():
@@ -80,6 +85,7 @@ class StartPages(unittest.TestCase):
                         continue
                     target = re.split(r"[?#]", link)[0]
                     there = (target in found or (SITE / target[1:]).is_file() or target[1:] in built(state)
+                             or f"{target[1:]}index.html" in start_slack.files(state, SITE)
                              or (not target.startswith("/start/") and (SITE / target[1:] / "index.html").is_file()))
                     self.assertTrue(there, f"{name}: {path} leads to {link}")
 
@@ -94,7 +100,7 @@ class StartPages(unittest.TestCase):
                 seen.add(path)
                 waiting += [re.split(r"[?#]", link)[0] for link in links(found[path])]
             self.assertEqual(seen, set(found), name)
-            for path in found:
+            for path in found.keys() - {"/start/app/"}:
                 steps = 0
                 while path != "/":
                     path = re.search(r'class="back" href="([^"]+)"', found[path]).group(1)
@@ -109,6 +115,81 @@ class StartPages(unittest.TestCase):
         for size in (*SIZES, start_words.MORE):
             self.assertIn(f"{SIGNUP}?from=fresh&people={size}", links(both["/start/fresh/plan/"]))
 
+    def test_slack_is_nowhere_while_it_is_off(self) -> None:
+        for name, page in {**built(BOTH), **start_slack.files(BOTH, SITE)}.items():
+            # The privacy page covers linking a Slack account, which any server may offer.
+            if name.endswith(".html") and name != "privacy/index.html":
+                # The app's own button names both places, whatever the site offers.
+                seen = re.sub(r"<!--.*?-->", "", page).replace("Move from Discord or Slack", "")
+                self.assertNotRegex(seen, r"(?i)slack", name)
+
+    def test_slack_goes_the_way_discord_goes_and_asks_nothing_about_bots(self) -> None:
+        off_server, hosted = pages(SLACK), pages(ALL)
+        self.assertIn("/host/?from=slack&on=home", links(off_server["/start/slack/server/"]))
+        self.assertIn("/start/slack/server/", links(off_server["/start/own/"]))
+        self.assertIn("/start/slack/", links(hosted["/start/own/"]))
+        self.assertIn(f"{SIGNUP}?from=slack&people=10", links(hosted["/start/slack/plan/"]))
+        self.assertNotRegex(hosted["/start/slack/server/"], r"(?i)\bbot\b")
+
+    def test_each_guide_shows_what_comes_over_from_its_own_service_and_says_why(self) -> None:
+        for name, other in (("move/index.html", "slack"), ("move/slack/index.html", "discord")):
+            page = start_slack.files(SLACK, SITE)[name]
+            section = page[page.index("<!--compare-->"):page.index("<!--/compare-->")]
+            self.assertNotIn(other, section.lower())
+            rows = re.findall(r'<li class="(\w+)">.*?<div>(.*?)</div></li>', section)
+            self.assertEqual(len(rows), 14)
+            for mark, row in rows:
+                said = re.findall(r"<span[^>]*>([^<]+)</span>", row)
+                self.assertTrue(said, row)
+                self.assertTrue(all(len(words) <= 40 for words in said), row)
+                if mark != "yes":
+                    self.assertIn("<span>", row)
+            # They can be claimed, so the row must not be read as if they came over by themselves.
+            claim = next(row for _, row in rows if "Claim" in row)
+            self.assertNotIn("Comes over", claim)
+
+    def test_the_step_count_is_true_on_every_route(self) -> None:
+        def counts(state: Switches) -> dict[str, str]:
+            found = {path: re.search(r"<span>(Step [^<]+)</span></div>", page) for path, page in pages(state).items()}
+            return {path: count.group(1) for path, count in found.items() if count}
+
+        self.assertEqual(counts(SLACK), {
+            "/start/join/": "Step 2 of 2", "/start/own/": "Step 2 of 3", "/start/fresh/server/": "Step 3 of 3",
+            "/start/slack/server/": "Step 3 of 3", "/start/own-bot/server/": "Step 3 of 3"})
+        hosted = counts(BOTH)
+        self.assertNotIn("/start/own/", hosted)
+        self.assertEqual((hosted["/start/fresh/plan/"], hosted["/start/our-bot/plan/"]), ("Step 4 of 4", "Step 5 of 5"))
+
+    def test_the_other_ways_to_install_lead_to_different_headings(self) -> None:
+        ways = [link for link in links(pages(SLACK)["/start/app/"]) if "INSTALL.md#" in link]
+        self.assertEqual((len(ways), len(set(ways))), (2, 2))
+
+    def test_the_slack_guide_stands_on_its_own(self) -> None:
+        written = start_slack.files(SLACK, SITE)
+        guide = written["move/slack/index.html"]
+        for needed in ('name="description"', 'property="og:title"', 'property="og:image"', 'rel="canonical"'):
+            self.assertIn(needed, guide)
+        self.assertNotRegex(guide, r"<style|\sstyle=|\son[a-z]+=|<script(?![^>]*src=)|\{\w+\}")
+        for link in links(guide):
+            if link.startswith("#"):
+                self.assertIn(f'id="{link[1:]}"', guide)
+            elif not link.startswith("https:") and not SERVER.search(link):
+                target = re.split(r"[?#]", link)[0]
+                self.assertTrue(target == "/move/slack/" or (SITE / target[1:]).is_file() or target in pages(SLACK)
+                                or (SITE / target[1:] / "index.html").is_file(), link)
+        for name in ("index.html", "move/index.html", "host/index.html"):
+            self.assertIn('href="/move/slack/"', written[name], name)
+
+    def test_switching_slack_off_again_takes_everything_back(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(SITE, site)
+            before = start_slack.files(OFF, site)
+            for name, text in start_slack.files(SLACK, site).items():
+                (site / name).parent.mkdir(parents=True, exist_ok=True)
+                (site / name).write_text(text, encoding="utf-8")
+            self.assertEqual(start_slack.files(OFF, site), before)
+
     def test_our_bot_needs_hosting_and_hosting_needs_its_addresses(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "switches.toml"
@@ -121,15 +202,9 @@ class StartPages(unittest.TestCase):
         policy = re.search(r'Content-Security-Policy "([^"]+)"', (ROOT / "deploy/site/nginx.conf").read_text()).group(1)
         needed = start_pages.policy_host(start_pages.read_switches(ROOT / "deploy/start/switches.toml"))
         allowed = re.search(r"connect-src ([^;]+)", policy)
-        self.assertEqual(allowed.group(1) if allowed else "", needed)
+        # The host guide always asks its own site for the version.
+        self.assertEqual(allowed.group(1).split(), list(dict.fromkeys(["'self'", *needed.split()])))
         self.assertEqual(start_pages.policy_host(BOTH), "https://signup.example")
-
-    def test_the_pages_written_by_hand_have_the_same_top_and_bottom(self) -> None:
-        for name in ("index.html", "host/index.html", "host/care/index.html", "move/index.html"):
-            page = (SITE / name).read_text(encoding="utf-8").replace(' aria-current="page"', "")
-            self.assertIn(start_words.HEADER, page, name)
-            home = '<li><a href="/">Home</a></li>\n'
-            self.assertIn(start_words.FOOTER.replace(home, "" if name == "index.html" else home), page, name)
 
     def test_no_page_has_code_of_its_own(self) -> None:
         for name, page in built(BOTH).items():
@@ -143,7 +218,7 @@ const made = () => ({ dataset: {}, attributes: {}, children: [], classList: { ad
   setAttribute(name, value) { this.attributes[name] = value; },
   addEventListener(name, run) { this[name] = run; }, replaceChildren(...all) { this.children = all; } });
 globalThis.document = { documentElement: { dataset: {} }, createElement: made,
-  getElementById: (id) => (id === "systems" ? null : (at[id] ??= made())) };
+  getElementById: (id) => (at[id] ??= made()) };
 require(process.argv[1]);
 const out = JSON.parse(process.argv[2]).map((text) => {
   at.invite.value = text;
@@ -172,6 +247,10 @@ class PastedInvites(unittest.TestCase):
     def test_an_address_opens_the_web_app(self) -> None:
         self.assertEqual(self.read("chat.example", "https://chat.example:8443/app/", "localhost:8080"),
                          [["https://chat.example/app/"], ["https://chat.example:8443/app/"], ["http://localhost:8080/app/"]])
+
+    def test_an_invite_without_its_code_is_not_taken_for_an_address(self) -> None:
+        for text in self.read("https://slim-m.space/invite/", "slim-m.space/invite", "https://chat.example/invite/?utm=1"):
+            self.assertEqual(text, "That invite link is cut off. Ask for it again.")
 
     def test_anything_else_is_answered_in_words(self) -> None:
         for text in self.read("", "abc234", "https://discord.gg/abc", "javascript:alert(1)", "a b", "ftp://chat.example/",

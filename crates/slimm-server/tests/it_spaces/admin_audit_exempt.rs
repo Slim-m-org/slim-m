@@ -23,6 +23,7 @@ const REACTIONS: &str =
 const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
 const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
+const PART_OF_A_COPY: &str = "a part of the file whose copy POST /slack-import began";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -56,6 +57,9 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "/discord-import/people/{user_id}/claim-code",
         MOD_LOG,
     ),
+    ("POST", "/claim-requests/{request_id}/answer", MOD_LOG),
+    ("POST", "/me/claim-request", OWN_ACCOUNT),
+    ("DELETE", "/me/claim-request", OWN_ACCOUNT),
     ("POST", "/me/discord-claim", MOD_LOG),
     ("POST", "/me/discord-claim/preview", OWN_ACCOUNT),
     ("POST", "/bots", MOD_LOG),
@@ -116,6 +120,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("DELETE", "/me/avatar", OWN_ACCOUNT),
     ("DELETE", "/me/banner", OWN_ACCOUNT),
     ("DELETE", "/me/links/discord", OWN_ACCOUNT),
+    ("DELETE", "/me/links/slack", OWN_ACCOUNT),
     ("DELETE", "/me/nickname", OWN_DATA),
     ("DELETE", "/me/links/steam", OWN_ACCOUNT),
     (
@@ -146,6 +151,9 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/me/banner", OWN_ACCOUNT),
     ("POST", "/me/links/discord/complete", OWN_ACCOUNT),
     ("POST", "/me/links/discord/start", OWN_ACCOUNT),
+    ("POST", "/me/links/slack/complete", OWN_ACCOUNT),
+    ("POST", "/me/links/slack/start", OWN_ACCOUNT),
+    ("POST", "/links/portal/callback", OWN_ACCOUNT),
     ("POST", "/me/links/steam/complete", OWN_ACCOUNT),
     ("POST", "/me/links/steam/start", OWN_ACCOUNT),
     (
@@ -391,6 +399,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/read-states/read", OWN_DATA),
     ("POST", "/voice/transcription-notice/ack", OWN_DATA),
     ("PUT", "/attachments/uploads/{upload_id}", OWN_DATA),
+    ("PUT", "/slack-import/file", PART_OF_A_COPY),
     (
         "PUT",
         "/channels/{channel_id}/canvas/media-slots/{kind}/{user_id}",

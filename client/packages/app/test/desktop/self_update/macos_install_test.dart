@@ -110,6 +110,23 @@ void main() {
       expect(apps(), ['.slim-m.app.previous', 'slim-m.app']);
     });
 
+    test('an app installed as slimm_app.app takes a zip holding slim-m.app, '
+        'and keeps its own path', () async {
+      final old = '${root.path}/Applications/slimm_app.app';
+      Directory(layout.bundle.path).renameSync(old);
+      final renamed = detectMacosLayout(
+        '$old/Contents/MacOS/slimm_app',
+        home: '${root.path}/home',
+      )!;
+      await install(
+        over: renamed,
+        unpack: (archive, into) async =>
+            _makeBundle('${into.path}/slim-m.app', 'new'),
+      );
+      expect(_marker(old), 'new');
+      expect(apps(), ['.slimm_app.app.previous', 'slimm_app.app']);
+    });
+
     test('an interrupted unpack leaves the current bundle untouched', () async {
       await expectLater(
         install(

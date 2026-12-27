@@ -4,8 +4,12 @@
 /// route, not a second copy of the control.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/widgets/invite_landing_section.dart';
 import '../../settings/screens/admin/attachment_limit_section.dart';
@@ -18,8 +22,11 @@ import '../../settings/widgets/join_policy_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
+import '../../../routing/routes.dart';
+import '../../move_server/providers/import_offer.dart';
 import '../../move_server/providers/move_server.dart';
-import '../../settings/widgets/settings_info_line.dart';
+import '../../move_server/screens/move_server_screen.dart' show moveServerTitle;
+import '../../settings/widgets/settings_detail_row.dart';
 import '../providers/admin_setup_controller.dart';
 import '../providers/capacity_guidance.dart';
 import '../widgets/capacity_card.dart';
@@ -58,8 +65,9 @@ class AdminSetupStepBody extends ConsumerWidget {
         AdminSetupStep.server => const [CapacityCard(), SetupTipsCard()],
         AdminSetupStep.profile => [
           if (ref.watch(roleLadderProvider).isOwner &&
-              ref.watch(claimCodesOfferedProvider))
-            const _MoveHint(),
+              ref.watch(claimCodesOfferedProvider) &&
+              ref.watch(spaceIsNewProvider) == true)
+            const _ImportHint(),
           const InviteLandingSection(),
         ],
         AdminSetupStep.joining => const [
@@ -85,16 +93,24 @@ class AdminSetupStepBody extends ConsumerWidget {
   }
 }
 
-/// The copy brings the name and the picture along, so nobody types them twice.
-class _MoveHint extends StatelessWidget {
-  const _MoveHint();
+/// An import brings the name and the picture along, so nobody types them twice.
+class _ImportHint extends ConsumerWidget {
+  const _ImportHint();
 
   @override
-  Widget build(BuildContext context) => const SettingsSectionCard(
+  Widget build(BuildContext context, WidgetRef ref) => SettingsSectionCard(
     children: [
-      SettingsInfoLine(
-        'Coming from Discord? Skip this step. After the setup, open Move from '
-        'Discord in the Space settings; it brings the name and picture.',
+      SettingsActionRow(
+        message: 'Coming from Discord or Slack?',
+        action: AppButton(
+          label: moveServerTitle,
+          size: AppButtonSize.sm,
+          onPressed: () {
+            final router = GoRouter.of(context);
+            ref.read(adminSetupControllerProvider.notifier).close();
+            unawaited(router.push(Routes.adminMoveServer));
+          },
+        ),
       ),
     ],
   );

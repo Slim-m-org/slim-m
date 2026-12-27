@@ -25,7 +25,7 @@ use crate::ids::{ChannelId, UserId};
 mod bridge;
 mod pipe;
 
-pub(crate) use pipe::router;
+pub(crate) use pipe::{from_root, router};
 
 /// How long a bot may take to open its voice connection before asking again starts anew.
 const TO_CONNECT: Duration = Duration::from_secs(5);

@@ -25,6 +25,7 @@ Future<void> applyMessagesBatched(
   CursorAdvance advance, {
   bool skipCovered = true,
   bool markRead = false,
+  bool complete = false,
 }) async {
   final db = store.db;
   final recent = store.recentOps;
@@ -52,7 +53,12 @@ Future<void> applyMessagesBatched(
 
     await db.batch((batch) {
       batch.insertAllOnConflictUpdate(db.messages, [
-        for (final message in writes) rows_impl.rowFor(message),
+        for (final message in writes)
+          rows_impl.rowFor(
+            message,
+            held: stored[message.id],
+            complete: complete,
+          ),
       ]);
     });
     for (final message in writes) {
@@ -112,6 +118,7 @@ Future<void> replaceHeldBatched(
         rows,
         CursorAdvance.always,
         skipCovered: false,
+        complete: true,
       );
     }
     await cursors_impl.restandHelper(store, channelId);

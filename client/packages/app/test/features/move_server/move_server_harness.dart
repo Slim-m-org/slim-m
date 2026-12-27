@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
+import 'package:slimm_app/src/features/move_server/providers/import_offer.dart';
+import 'package:slimm_app/src/features/move_server/providers/slack_upload.dart';
 import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart'
     show externalUrlLauncherProvider;
@@ -20,6 +22,8 @@ import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../../ui_snapshot_support.dart' show snapshotBoundary;
 
 const progressJson = {
   'channels': 3,
@@ -62,6 +66,54 @@ const channelsJson = [
   },
   {'id': '3', 'name': 'hangout', 'kind': 'voice', 'category': 'Town'},
 ];
+
+const slackChannelsJson = [
+  {'id': '1', 'name': 'general', 'kind': 'text', 'messages': 48000},
+  {'id': '2', 'name': 'random', 'kind': 'text', 'messages': 200},
+  {'id': '3', 'name': 'old-crew', 'kind': 'text', 'messages': 10},
+];
+
+/// The file of a Slack copy, of which [received] of 100 bytes are here.
+Map<String, dynamic> exportJson({
+  int received = 0,
+  double? read,
+  Map<String, dynamic>? preview,
+}) => {
+  'file_name': 'Harbour Slack export.zip',
+  'size': 100,
+  'received': received,
+  'part_max_bytes': 40,
+  'read': read,
+  'preview': preview,
+};
+
+const previewJson = {
+  'workspace': 'Harbour',
+  'channels': 12,
+  'archived': 3,
+  'private_channels': 0,
+  'direct': 0,
+  'people': 34,
+  'messages': 48210,
+  'threads': 912,
+  'files': 1840,
+  'files_gone': 26,
+  'oldest_ms': 1400000000000,
+  'newest_ms': 1790000000000,
+};
+
+/// A copy from Slack; [export] is its file.
+Map<String, dynamic> slackJson(
+  String state, {
+  Map<String, dynamic>? export,
+  Map<String, dynamic> more = const {},
+}) => importJson(state, {
+  'origin': 'slack',
+  'export': export,
+  'bot_name': '',
+  'progress': {...progressJson, 'seconds_left': null},
+  ...more,
+});
 
 Map<String, dynamic> copiedJson({
   String name = 'Harbour',
@@ -106,6 +158,7 @@ class MoveWorld {
 
   /// What the server says it can do; null answers no version.
   List<String>? capabilities;
+  String version = '1';
 
   /// Whether people can link their Discord account.
   bool links = false;
@@ -127,6 +180,9 @@ class MoveWorld {
 
   /// Answers a write by itself when it is not null.
   http.Response? Function(String call)? onWriteAnswer;
+
+  /// Takes a part of an export.
+  http.Response Function(http.Request part)? onPart;
 
   /// What a write does to the copy.
   void Function(String call)? onWrite;
@@ -165,7 +221,7 @@ class MoveWorld {
     if (call == 'GET /version' && capabilities != null) {
       return jsonHttpResponse({
         'name': 'slim-m',
-        'version': '1',
+        'version': version,
         'protocol': 1,
         'discord_link_enabled': links,
         'capabilities': capabilities,
@@ -183,6 +239,7 @@ class MoveWorld {
       return jsonHttpResponse(channels);
     }
     if (request.method == 'GET') return jsonHttpResponse(const <Object>[]);
+    if (call == 'PUT /slack-import/file') return onPart!(request);
     writes.add((
       call,
       request.body.isEmpty
@@ -235,6 +292,9 @@ Future<MoveWorld> pumpMoveServer(
   bool owner = true,
   Size size = const Size(900, 2400),
   double textScale = 1,
+  Brightness brightness = Brightness.light,
+  Future<SlackFile?> Function()? pickSlack,
+  bool spaceIsNew = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -244,30 +304,40 @@ Future<MoveWorld> pumpMoveServer(
   final world = MoveWorld();
   arrange(world);
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        roleLadderProvider.overrideWithValue(
-          RoleLadder(permissions: 0, isOwner: owner),
-        ),
-        membersProvider.overrideWith((ref) async => members),
-        rolesProvider.overrideWith((ref) async => [helpers, otherHelpers]),
-        apiProvider.overrideWith((ref) {
-          final client = testApi((request) async => world.answer(request));
-          ref.onDispose(client.close);
-          return client;
-        }),
-        externalUrlLauncherProvider.overrideWithValue((
-          url, {
-          mode = LaunchMode.platformDefault,
-        }) async {
-          world.opened.add(url);
-          return true;
-        }),
-      ],
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(
-          body: SingleChildScrollView(child: MoveServerPane()),
+    RepaintBoundary(
+      key: snapshotBoundary,
+      child: ProviderScope(
+        overrides: [
+          spaceIsNewProvider.overrideWithValue(spaceIsNew),
+          if (pickSlack != null)
+            slackFilePickerProvider.overrideWithValue(pickSlack),
+          roleLadderProvider.overrideWithValue(
+            RoleLadder(permissions: 0, isOwner: owner),
+          ),
+          membersProvider.overrideWith((ref) async => members),
+          rolesProvider.overrideWith((ref) async => [helpers, otherHelpers]),
+          apiProvider.overrideWith((ref) {
+            final client = testApi((request) async => world.answer(request));
+            ref.onDispose(client.close);
+            return client;
+          }),
+          externalUrlLauncherProvider.overrideWithValue((
+            url, {
+            mode = LaunchMode.platformDefault,
+          }) async {
+            world.opened.add(url);
+            return true;
+          }),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(
+            brightness,
+            brightness == Brightness.light ? AppTokens.light : AppTokens.dark,
+          ),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: MoveServerPane()),
+          ),
         ),
       ),
     ),

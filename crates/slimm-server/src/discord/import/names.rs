@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 use super::Imports;
+use crate::hidden_chars::fold_accents;
 use crate::ids::UserId;
 use crate::store::Store;
 
@@ -42,8 +43,8 @@ impl Names {
             .map(|person| Name {
                 id: person.id,
                 is_out: person.is_bot || person.is_banned,
-                display_name: person.display_name.to_lowercase().into(),
-                username: person.username.to_lowercase().into(),
+                display_name: fold_accents(&person.display_name).into(),
+                username: fold_accents(&person.username).into(),
             })
             .collect();
         names.sort_by(|a, b| (&a.display_name, a.id.0).cmp(&(&b.display_name, b.id.0)));
@@ -82,7 +83,7 @@ impl Imports {
         }
         let limit = wanted.limit;
         let names = self.0.names.get(store).await?;
-        let text = wanted.text.to_lowercase();
+        let text = fold_accents(wanted.text);
         let (mut found, mut inside) = (Vec::new(), Vec::new());
         for name in names
             .iter()

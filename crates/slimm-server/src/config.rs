@@ -54,12 +54,12 @@ pub struct Config {
     /// `/v1/send` is appended when calling it. Blank reads as unset.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_url: Option<String>,
-    /// Bearer key this deployment authenticates to the relay with.
+    /// Bearer key this deployment authenticates to the relay with. Blank reads as unset, and then
+    /// the server gets one from the relay by itself; see [`crate::push::registration`].
     ///
-    /// Both push settings are optional together: a LAN-only or
-    /// NAT-unreachable self-host has nowhere for a relay to reach it, and
-    /// running with push disabled is a supported first-class configuration,
-    /// not an error.
+    /// Without a relay URL push is off, which is a supported first-class configuration for a
+    /// LAN-only or NAT-unreachable self-host, not an error.
+    #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_key: Option<String>,
 
     /// The LiveKit SFU clients connect to, for example
@@ -276,6 +276,13 @@ pub struct Config {
     pub discord_client_secret: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_redirect_uri: Option<String>,
+    /// The sign-in portal that says who somebody is on Discord or Slack, for a server without an
+    /// application of its own there (decision 0166). Blank, the default, asks nobody.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub link_portal: Option<String>,
+    /// This server's own https address, which `link_portal` needs: a proof counts only for it.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub public_address: Option<String>,
     /// Whether bots written for Discord can connect here (`/api`, `/gateway` and `/cdn`,
     /// docs/discord-compat/design.md). `SLIMM_DISCORD_API=off` closes all of it; copying a
     /// Discord server does not depend on it.
@@ -322,6 +329,34 @@ pub struct Config {
     /// 1 says whether this version can run on the database as it is, changes nothing and ends.
     #[serde(default, deserialize_with = "empty_as_none")]
     pub check: Option<u64>,
+
+    /// Whether a Slack workspace can be copied in from its export file. `SLIMM_SLACK_IMPORT=off`
+    /// refuses new ones; nothing else depends on it.
+    #[serde(default = "on", deserialize_with = "switch")]
+    pub slack_import: bool,
+    /// The largest export that is taken, in bytes. It lies on the media volume until it is copied.
+    #[serde(
+        default = "slack_max_bytes",
+        deserialize_with = "slack_max_bytes_or_blank"
+    )]
+    pub slack_import_max_bytes: u64,
+    /// Where the files of a workspace are fetched from. Blank means Slack itself; only a test
+    /// points it elsewhere.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_files_url: Option<String>,
+
+    /// The Slack app members link their accounts through (`/me/links/slack/start`,
+    /// docs/decisions/0164-linking-slack.md), like the Discord one above: all three or no Slack
+    /// link. The redirect URI ends in `/links/slack/callback` on this server's public address.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_client_id: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_client_secret: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_redirect_uri: Option<String>,
+    /// Where people sign in with Slack. Blank means Slack itself; only a test points it elsewhere.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub slack_url: Option<String>,
 
     /// Steam linking and "now playing" (decision 0115). The Web API key is
     /// from steamcommunity.com/dev/apikey; the redirect URI is this server's
@@ -386,85 +421,6 @@ pub const OFFICIAL_ADDONS_REPO: &str = "Slim-m-org/slim-addons";
 /// because the Dock does not follow redirects.
 pub const LEGACY_ADDONS_REPO: &str = "NC1107/slim-addons";
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            port: default_port(),
-            bind_address: default_bind_address(),
-            database_path: default_database_path(),
-            data_key: None,
-            data_key_file: None,
-            data_key_fd: None,
-            database_sealing: false,
-            hash_concurrency: default_hash_concurrency(),
-            push_relay_url: None,
-            push_relay_key: None,
-            livekit_url: None,
-            livekit_api_key: None,
-            livekit_api_secret: None,
-            livekit_service_url: None,
-            attachments_dir: default_attachments_dir(),
-            modules_dir: None,
-            attachment_max_bytes: default_attachment_max_bytes(),
-            max_total_attachment_bytes: None,
-            min_free_disk_bytes: None,
-            blob_sealing: false,
-            blob_sweep_bytes_per_sec: default_blob_sweep_bytes_per_sec(),
-            gif_provider: None,
-            gif_api_key: None,
-            link_previews: false,
-            cors_allowed_origins: None,
-            trust_proxy_hops: 0,
-            trusted_proxies: None,
-            addons_repo: default_addons_repo(),
-            dev_module_dir: None,
-            code_runner_url: None,
-            connector_supervisor_socket: None,
-            supervisor_secret: None,
-            connector_api_url: None,
-            call_people_max: None,
-            listener_url: None,
-            listener_secret: None,
-            listener_livekit_url: None,
-            voice_bridge_url: None,
-            voice_bridge_secret: None,
-            voice_bridge_livekit_url: None,
-            discord_client_id: None,
-            discord_client_secret: None,
-            discord_redirect_uri: None,
-            discord_api: on(),
-            discord_api_url: None,
-            discord_cdn_url: None,
-            move_gate_url: None,
-            move_gate_key: None,
-            discord_link_url: None,
-            control_socket: None,
-            control_fd: None,
-            listen_fd: None,
-            space_run: None,
-            migrate: None,
-            check: None,
-            steam_api_key: None,
-            steam_redirect_uri: None,
-            backup_status_dir: None,
-            claim_token: None,
-            move_pack: None,
-            managed: false,
-            read_only: false,
-            space_name: None,
-            pre_update_copy: PreUpdateCopy::default(),
-            pre_update_keep_days: default_pre_update_keep_days(),
-            alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
-            log_dir: None,
-            log_keep_days: default_log_keep_days(),
-            log_max_bytes: default_log_max_bytes(),
-        }
-    }
-}
-
-/// The shortest LiveKit API secret accepted.
-pub const MIN_LIVEKIT_SECRET_CHARS: usize = 32;
-
 impl Config {
     /// Where the HTTP and WebSocket surface listens.
     pub fn listen_addr(&self) -> SocketAddr {
@@ -517,8 +473,10 @@ use defaults::{
     default_port, default_pre_update_keep_days,
 };
 use deserialize::{blank_as_none, empty_as_none, off_unless, on, pre_update_copy, switch};
+use deserialize::{slack_max_bytes, slack_max_bytes_or_blank};
 
 pub use deserialize::PreUpdateCopy;
+pub use livekit::MIN_LIVEKIT_SECRET_CHARS;
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};
 

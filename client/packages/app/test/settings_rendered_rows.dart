@@ -10,7 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
+import 'package:slimm_app/src/features/settings/widgets/appearance_theme_card.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_detail_row.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_search.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_segmented_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_select_row.dart';
@@ -44,7 +47,8 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpSettingsAt(
   addTearDown(tester.view.reset);
   final fixture = await fixtureContainer(
     extraOverrides: [
-      // The Move from Discord pane only exists for the owner.
+      // The pane for an import only exists for an owner who has one.
+      hasImportProvider.overrideWithValue(true),
       roleLadderProvider.overrideWithValue(
         RoleLadder(permissions: Perm.all, isOwner: true),
       ),
@@ -136,6 +140,18 @@ Future<List<RenderedRow>> renderedSettingsRows(
   for (final e in find.byType(SettingsDetailRow).evaluate()) {
     final w = e.widget as SettingsDetailRow;
     add(w.title, w.detail);
+  }
+  // The theme card's two are found by search but drawn without a row's title.
+  for (final e
+      in find
+          .descendant(
+            of: find.byKey(AppearanceThemeCard.cardKey),
+            matching: find.byWidgetPredicate(
+              (w) => w is SettingsHighlightTarget && w.label != null,
+            ),
+          )
+          .evaluate()) {
+    add((e.widget as SettingsHighlightTarget).label, null);
   }
   await teardownFixture(tester, fixture.container, fixture.db);
   return rows;

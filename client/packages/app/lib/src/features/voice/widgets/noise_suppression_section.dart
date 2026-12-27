@@ -15,19 +15,23 @@ class NoiseSuppressionSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final choice = ref.watch(noiseSuppressionProvider);
-    final spaceStrong =
-        ref.watch(spaceStrongNoiseSuppressionProvider).valueOrNull ?? false;
+    final spaceStrong = ref
+        .watch(spaceStrongNoiseSuppressionProvider)
+        .valueOrNull;
+    final supported = ref.watch(strongestSupportedProvider);
+    final saved = ref.watch(noiseSuppressionProvider);
+    final choice = saved.selectedFor(
+      spaceStrong: spaceStrong,
+      supported: supported,
+    );
+    final marked = NoiseSuppressionChoice.defaultFor(spaceStrong: spaceStrong);
     final description = switch (choice) {
-      NoiseSuppressionChoice.spaceDefault =>
-        'This Space uses ${spaceStrong ? 'Strong' : 'Standard'}.',
       NoiseSuppressionChoice.strongest =>
         'Strongest removes the most noise and uses more CPU.',
       _ => 'Strong also removes keyboards, fans and room noise.',
     };
     final strongInactive = ref.watch(strongNoiseInactiveProvider);
-    final supported = ref.watch(strongestSupportedProvider);
-    final name = choice == NoiseSuppressionChoice.strongest && supported
+    final name = choice == NoiseSuppressionChoice.strongest
         ? 'Strongest'
         : 'Strong';
     return SettingsSelectRow<NoiseSuppressionChoice>(
@@ -35,14 +39,24 @@ class NoiseSuppressionSection extends ConsumerWidget {
       description: strongInactive
           ? "$name isn't running on this mic."
           : description,
-      value: choice,
+      // Until the Space's default is known nothing is chosen, so picking the shown one is saved too.
+      value: marked == null && saved == NoiseSuppressionChoice.spaceDefault
+          ? saved
+          : choice,
+      unknownLabel: noiseSuppressionName(choice),
       choices: [
         for (final value in NoiseSuppressionChoice.offered(
           supported: supported,
         ))
-          SettingsChoice(value: value, label: noiseSuppressionName(value)),
+          SettingsChoice(
+            value: value,
+            label: noiseSuppressionName(value),
+            isDefault: value == marked,
+          ),
       ],
-      onChanged: (v) => ref.read(noiseSuppressionProvider.notifier).set(v),
+      onChanged: (v) => ref
+          .read(noiseSuppressionProvider.notifier)
+          .set(v.savedFor(spaceStrong: spaceStrong)),
     );
   }
 }

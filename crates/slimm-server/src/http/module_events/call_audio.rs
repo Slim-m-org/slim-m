@@ -74,7 +74,8 @@ pub(crate) fn started(state: &AppState, outcome: &Outcome, names: Names) {
         included: outcome.include.iter().map(ToString::to_string).collect(),
         names,
     };
-    push(state, module_id, (STARTED, None), outcome.ids.mint(), data);
+    let asker = Some(outcome.requested_by);
+    push(state, module_id, (STARTED, asker), outcome.ids.mint(), data);
 }
 
 pub(crate) fn participant(
@@ -138,5 +139,6 @@ pub(crate) fn stopped(state: &AppState, outcome: &Outcome, reason: &'static str)
         reason,
         segments_sent: outcome.ids.segments_sent(),
     };
-    push(state, module_id, (STOPPED, None), outcome.ids.mint(), data);
+    let asker = Some(outcome.requested_by);
+    push(state, module_id, (STOPPED, asker), outcome.ids.mint(), data);
 }

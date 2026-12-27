@@ -13,6 +13,7 @@ import '../../app_motion.dart';
 import '../../app_tokens.dart';
 import '../../touch_targets.dart';
 import '../../app_typography.dart';
+import '../surfaces/default_mark.dart';
 import 'focusable_tap_target.dart';
 
 class AppSegmentedOption {
@@ -20,9 +21,13 @@ class AppSegmentedOption {
     required this.label,
     this.disabled = false,
     this.disabledReason,
+    this.isDefault = false,
   });
 
   final String label;
+
+  /// Carries the "Default" mark beside [label].
+  final bool isDefault;
 
   /// Shown but not choosable, in [AppTokens.textDisabled] and wiring no tap
   /// handler at all.
@@ -100,20 +105,28 @@ class AppSegmentedControl extends StatelessWidget {
   ) {
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
-    return [
-      for (final option in options)
-        (TextPainter(
-          text: TextSpan(
-            text: option.label,
-            style: AppText.caption.copyWith(
-              fontFamily: AppFonts.sans,
-              fontWeight: AppWeights.medium,
-            ),
+    // The labels are drawn with the inherited letter spacing, so they are measured with it.
+    final style = DefaultTextStyle.of(context).style.merge(
+          AppText.caption.copyWith(
+            fontFamily: AppFonts.sans,
+            fontWeight: AppWeights.medium,
           ),
+        );
+    double measure(String text, TextStyle style) => (TextPainter(
+          text: TextSpan(text: text, style: style),
           textDirection: direction,
           textScaler: scaler,
         )..layout())
-            .width,
+            .width;
+    final mark = style.merge(
+      AppText.micro.copyWith(fontWeight: AppWeights.regular),
+    );
+    return [
+      for (final option in options)
+        measure(option.label, style) +
+            (option.isDefault
+                ? AppDefaultMarked.gap + measure(kDefaultMarkWord, mark)
+                : 0),
     ];
   }
 
@@ -281,7 +294,10 @@ class AppSegmentedControl extends StatelessWidget {
       onTap: option.disabled ? null : () => onSegmentSelected(index),
       enabled: !option.disabled,
       selected: selected,
-      semanticLabel: option.label,
+      semanticLabel: defaultChoiceSemantics(
+        option.label,
+        isDefault: option.isDefault,
+      ),
       builder: (context, focused, hovered) {
         return AnimatedContainer(
           duration: AppMotion.reduced(
@@ -307,23 +323,28 @@ class AppSegmentedControl extends StatelessWidget {
           ),
           // A filled segment's tap target already names it.
           child: ExcludeSemantics(
-            excluding: fill,
-            child: Text(
-              option.label,
-              textAlign: TextAlign.center,
-              maxLines: ellipsis ? 1 : null,
-              overflow: ellipsis ? TextOverflow.ellipsis : null,
-              style: AppText.caption.copyWith(
-                color: switch ((option.disabled, selected)) {
-                  (true, _) => tokens.textDisabled,
-                  (false, true) => tokens.textPrimary,
-                  (false, false) => tokens.textSecondary,
-                },
-                fontWeight: selected ? AppWeights.medium : AppWeights.regular,
-                fontFamily: AppFonts.sans,
-                // Grey alone read as merely unselected beside a selected neighbour.
-                decoration: option.disabled ? TextDecoration.lineThrough : null,
-                decorationColor: tokens.textDisabled,
+            excluding: fill || option.isDefault,
+            child: AppDefaultMarked(
+              isDefault: option.isDefault,
+              style: AppText.micro,
+              name: Text(
+                option.label,
+                textAlign: TextAlign.center,
+                maxLines: ellipsis ? 1 : null,
+                overflow: ellipsis ? TextOverflow.ellipsis : null,
+                style: AppText.caption.copyWith(
+                  color: switch ((option.disabled, selected)) {
+                    (true, _) => tokens.textDisabled,
+                    (false, true) => tokens.textPrimary,
+                    (false, false) => tokens.textSecondary,
+                  },
+                  fontWeight: selected ? AppWeights.medium : AppWeights.regular,
+                  fontFamily: AppFonts.sans,
+                  // Grey alone read as merely unselected beside a selected neighbour.
+                  decoration:
+                      option.disabled ? TextDecoration.lineThrough : null,
+                  decorationColor: tokens.textDisabled,
+                ),
               ),
             ),
           ),

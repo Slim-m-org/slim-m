@@ -31,6 +31,10 @@ pub(super) async fn remove(
         store.is_not_gone(channel.snowflake).await?;
     }
     let mut repairs = Repairs::default();
+    // An export can leave out what an earlier one held, such as everything before some day.
+    if !job.source.is_live() {
+        return Ok(repairs);
+    }
     let Some(channel_id) = channel.channel_id.filter(|_| !gone.is_empty()) else {
         return Ok(repairs);
     };
@@ -109,6 +113,9 @@ async fn settle_emptied(job: &Job) -> Result<(), Stop> {
 
 /// Asks about every channel and thread that Discord shows nothing of or has deleted.
 pub(super) async fn ask(job: &Job) -> Result<(), Stop> {
+    if !job.source.is_live() {
+        return Ok(());
+    }
     settle_emptied(job).await?;
     let store = &job.state.store;
     for name in store.ask_about_deleted(job.guild_column()).await? {

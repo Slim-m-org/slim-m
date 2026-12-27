@@ -243,7 +243,7 @@ class MessageStore {
     Iterable<api.Message> messages, {
     CursorAdvance advance = CursorAdvance.whenContiguous,
   }) =>
-      batch_impl.applyMessagesBatched(this, messages, advance);
+      batch_impl.applyMessagesBatched(this, messages, advance, complete: true);
 
   /// Makes [page] the only delivered rows held from seq [from] through
   /// [through], in one write, so a reader never sees the span without its rows.

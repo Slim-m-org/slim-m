@@ -16,22 +16,20 @@ test('switching to the dark theme in Settings repaints the app and is remembered
   await step('alice opens personal settings, then Appearance', async () => {
     await alice.click(L.PERSONAL_SETTINGS);
     await alice.click(L.APPEARANCE_PANE);
-    await alice.see(L.THEME_ROW);
-  });
-  await step('she opens Browse themes, which lists the themes, and picks Dark', async () => {
-    await alice.click(L.THEME_ROW);
     await alice.see(L.THEME_DARK);
+  });
+  await step('she picks Dark, near the start of the row of themes', async () => {
     await alice.click(L.THEME_DARK);
   });
-  await step('Dark is the selected option and the background goes dark', async () => {
+  await step('the background goes dark', async () => {
     await expect.poll(async () => luminance(await pixelAt(alice.page, BACKDROP.x, BACKDROP.y))).toBeLessThan(80);
   });
   await step('the choice was written to storage, so it survives a reload', async () => {
-    // Theme is kept per Space, under 'flutter.slimm.space.<origin>.slimm.appearance.theme'.
+    // Theme is kept per Space, under 'flutter.slimm.space.<origin>.slimm.appearance.theme_selection'.
     const stored = await alice.page.evaluate(() => {
-      const key = Object.keys(localStorage).find((k) => k.startsWith('flutter.') && k.endsWith('slimm.appearance.theme'));
+      const key = Object.keys(localStorage).find((k) => k.startsWith('flutter.') && k.endsWith('slimm.appearance.theme_selection'));
       return key ? JSON.parse(localStorage.getItem(key) ?? 'null') : null;
     });
-    expect(stored).toBe('dark');
+    expect(JSON.parse(stored ?? '{}').mode).toBe('dark');
   });
 });

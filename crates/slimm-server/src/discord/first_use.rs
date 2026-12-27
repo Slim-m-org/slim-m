@@ -47,7 +47,8 @@ fn part_of(path: &str) -> Option<&str> {
     ["api", "cdn", "gateway"].contains(&first).then_some(first)
 }
 
-async fn pass(State(door): State<Arc<Door>>, request: Request) -> Response {
+async fn pass(State(door): State<Arc<Door>>, mut request: Request) -> Response {
+    super::voice::from_root(&mut request);
     let Some(part) = part_of(request.uri().path()) else {
         return door.native.clone().oneshot(request).await.into_response();
     };

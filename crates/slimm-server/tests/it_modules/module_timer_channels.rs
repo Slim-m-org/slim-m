@@ -34,6 +34,7 @@ async fn arm(w: &World, channel: Option<ChannelId>) {
         input: "",
         channel_id: channel,
         run_at: 1,
+        armed_by: None,
     };
     assert!(w.store.set_module_timer("pomo", &timer, 32).await.unwrap());
 }

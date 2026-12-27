@@ -91,6 +91,8 @@ def check_command(snapshot, key_file, template=None, image=None, docker_found=No
     mounts = ["-v", f"{avatars}:/restore/media/avatars:ro"] if avatars else []
     pictures = ["--media-dir", "/restore/media"] if avatars else []
     return ["docker", "run", "--rm", "--network", "none",
+            # With SELinux on, a file in somebody's home is closed to containers; this one only reads.
+            "--security-opt", "label=disable",
             "--user", _owner_of(key_file),
             "-v", f"{snapshot.parent}:/restore/db:ro", "-v", f"{key_file}:/restore/key:ro", *mounts,
             image or default_image(), CHECK,

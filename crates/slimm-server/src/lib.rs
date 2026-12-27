@@ -63,6 +63,7 @@ pub mod watch_player;
 pub use notifications::notification_schedule;
 pub mod form_files;
 pub mod permissions;
+mod portal_links_cli;
 pub mod presence;
 mod private_files;
 pub mod private_messages;
@@ -95,6 +96,7 @@ pub use damaged_cli::open_damaged;
 pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub use database_cli::{change_data_key, export_database, unseal_database};
 pub use operator_cli::{clear_totp, import_emoji};
+pub use portal_links_cli::portal_links;
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
@@ -322,6 +324,7 @@ async fn serve(
         .map_err(anyhow::Error::msg)?;
     let limiter = ratelimit::RateLimiter::with_proxy_trust(config.trust_proxy_hops, proxies);
     let push = push::PushSender::new(&config)?;
+    push.recall_relay_key(&store).await;
     let voice = voice::VoiceService::new(&config)?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
@@ -333,7 +336,7 @@ async fn serve(
     let dock = http::dock::Dock::new(&config);
     let code_runner = code_runner::CodeRunner::new(&config)?;
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
-    let tts = tts::TtsService::of(&call_audio, voice.clone(), hub.clone());
+    let tts = tts::TtsService::of(&call_audio, store.clone(), voice.clone(), hub.clone());
     let discord_imports = discord::import::Imports::new(&config);
     let state = state::Services {
         store,
@@ -400,26 +403,14 @@ async fn serve(
     };
     log_copy::trace::now("the router is made");
     tokio::spawn(http::learn_capabilities(state.clone(), router.clone()));
-    let mut router = router
+    let router = router
         .layer(axum::Extension(http::BackupStatusDir(
             config.backup_status_dir.clone(),
         )))
         .layer(axum::Extension(http::ServerLogsDir(
             logging.dir().map(std::path::Path::to_path_buf),
         )));
-    let discord = http::linked_accounts::DiscordLinks::new(&config)?;
-    let links = http::LinkedServices {
-        discord: discord.is_some(),
-        steam: steam.is_some(),
-        managed: config.managed,
-        claim: config.claim_token.is_some(),
-    };
-    if let Some(discord) = discord {
-        router = router.layer(axum::Extension(discord));
-    }
-    if let Some(steam) = steam {
-        router = router.layer(axum::Extension(steam));
-    }
+    let (mut router, links) = http::LinkedServices::mount(router, &config, steam)?;
     if let Some(token) = &config.claim_token {
         router = router.layer(axum::Extension(http::ClaimToken::new(token)));
     }

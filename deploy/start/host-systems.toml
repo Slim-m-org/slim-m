@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+# What differs on /host/ from one system to the next. Only systems the whole guide was tried on.
+# With two or more, the page asks "Your system"; the first one is shown until somebody chooses.
+# `name` is the address (/host/#ubuntu). Every other key fills the place <!--system:key--> of the page.
+
+[[system]]
+name = "ubuntu"
+title = "Ubuntu"
+tried = "<p>Tried with Ubuntu 26.04 and 24.04.</p>"
+install = '''
+<p>Follow <a data-link="docker.ubuntu">Docker's guide for Ubuntu</a>, then run:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Type <code>exit</code> and sign in again.</p>
+'''
+
+[[system]]
+name = "debian"
+title = "Debian"
+tried = "<p>Tried with Debian 13 and 12.</p>"
+install = '''
+<p>Follow <a data-link="docker.debian">Docker's guide for Debian</a>, then run:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo apt install -y git nano &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Type <code>exit</code> and sign in again.</p>
+<details>
+<summary>It says "sudo: command not found", or that you're not in the sudoers file</summary>
+<p>Run this first and enter the root password. Then sign out, sign in again and run the box above.</p>
+<pre class="commands" tabindex="0" aria-label="Command to set up sudo"><code>su -c "apt update; apt install -y sudo; /usr/sbin/usermod -aG sudo $USER"</code></pre>
+</details>
+'''
+
+[[system]]
+name = "fedora"
+title = "Fedora Server"
+tried = "<p>Tried with Fedora Server 45.</p>"
+install = '''
+<p>Make the whole disk available:</p>
+<pre class="commands" tabindex="0" aria-label="Command to use the whole disk"><code>sudo lvextend -r -l +100%FREE $(findmnt -no SOURCE /)</code></pre>
+<p>It's fine if it says there is nothing to change, or no such volume. Then follow <a data-link="docker.fedora">Docker's guide for Fedora</a> and run:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Type <code>exit</code> and sign in again.</p>
+'''
+
+[[system]]
+name = "almalinux"
+title = "AlmaLinux"
+tried = "<p>Tried with AlmaLinux 10 and 9.</p>"
+install = '''
+<p>Follow <a data-link="docker.almalinux">Docker's guide for AlmaLinux</a>, then run:</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install git and allow docker"><code>sudo dnf install -y git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Type <code>exit</code> and sign in again.</p>
+'''
+
+[[system]]
+name = "opensuse"
+title = "openSUSE Leap"
+tried = "<p>Tried with openSUSE Leap 16.1.</p>"
+install = '''
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo zypper --non-interactive install docker docker-compose git nano &amp;&amp; \
+sudo systemctl enable --now docker &amp;&amp; \
+sudo usermod -aG docker $USER</code></pre>
+<p>Type <code>exit</code> and sign in again.</p>
+'''
+
+[[system]]
+name = "arch"
+title = "Arch Linux"
+tried = "<p>Tried in December 2026.</p>"
+install = '''
+<p>This also updates the system and restarts the computer.</p>
+<pre class="commands" tabindex="0" aria-label="Commands to install docker and git"><code>sudo pacman -Syu --noconfirm docker docker-compose git nano &amp;&amp; \
+sudo systemctl enable docker &amp;&amp; \
+sudo usermod -aG docker $USER &amp;&amp; \
+sudo reboot</code></pre>
+<p>Sign in again once it's back.</p>
+'''

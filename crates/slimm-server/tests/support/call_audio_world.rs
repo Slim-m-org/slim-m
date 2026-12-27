@@ -68,25 +68,34 @@ impl Rig {
 
     pub async fn start_with(name: &str, how_many: usize, max_sessions: u32, armed: bool) -> Self {
         let voice = VoiceService::for_test("http://127.0.0.1:1", API_KEY, API_SECRET);
-        Self::start_on(name, how_many, (max_sessions, armed), voice).await
+        let wasm = event_recorder_wasm();
+        Self::start_on(name, how_many, (max_sessions, armed), (voice, wasm)).await
+    }
+
+    /// A deployment whose module is `wasm` in place of the one that records what it is sent.
+    pub async fn start_hearing_with(name: &str, how_many: usize, wasm: Vec<u8>) -> Self {
+        let voice = VoiceService::for_test("http://127.0.0.1:1", API_KEY, API_SECRET);
+        Self::start_on(name, how_many, (2, true), (voice, wasm)).await
     }
 
     /// A deployment whose LiveKit room service answers at `sfu_url`.
     pub async fn start_with_sfu(name: &str, how_many: usize, sfu_url: &str) -> Self {
         let voice = VoiceService::for_test(sfu_url, API_KEY, API_SECRET);
-        Self::start_on(name, how_many, (2, true), voice).await
+        let wasm = event_recorder_wasm();
+        Self::start_on(name, how_many, (2, true), (voice, wasm)).await
     }
 
     /// A deployment whose LiveKit cannot mint the listener's token.
     pub async fn start_without_voice(name: &str, how_many: usize) -> Self {
-        Self::start_on(name, how_many, (2, true), VoiceService::disabled()).await
+        let parts = (VoiceService::disabled(), event_recorder_wasm());
+        Self::start_on(name, how_many, (2, true), parts).await
     }
 
     async fn start_on(
         name: &str,
         how_many: usize,
         (max_sessions, armed): (u32, bool),
-        voice: VoiceService,
+        (voice, wasm): (VoiceService, Vec<u8>),
     ) -> Self {
         let (path, db_guard) = super::TestDbGuard::new(name);
         let (dir, dir_guard) = super::TestDirGuard::new("slimm-call-audio-data");
@@ -132,7 +141,6 @@ impl Rig {
         std::mem::forget(slimm_server::http::spawn_module_events(state.clone()));
         let router = http::router(state.clone());
 
-        let wasm = event_recorder_wasm();
         let sha = sha256_hex(&wasm);
         let approved = vec!["call.audio".to_owned(), "kv.store".to_owned()];
         let manifest = manifest(&sha);

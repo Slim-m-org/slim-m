@@ -37,11 +37,14 @@ async fn a_running_bot_hears_that_it_is_added_once_more() {
     assert_eq!(done, (204, Value::Null));
     let gone = first.next("GUILD_DELETE").await;
     let left = Instant::now();
+    // While the bot is away a second press is refused, and costs none of the bot's three.
+    let (status, said) = world.announce(&world.bot_uuid, admin).await;
+    assert_eq!((status, &said["retry_after_seconds"]), (429, &json!(2)));
     assert_eq!(gone, json!({"id": world.guild}));
     let back = first.next("GUILD_CREATE").await;
     // A bot that deletes and makes its record side by side needs the first done before the second.
     let away = left.elapsed();
-    assert!(away >= Duration::from_millis(800), "back after {away:?}");
+    assert!(away >= Duration::from_millis(1800), "back after {away:?}");
     // discord.py takes a server with this field for one that was away, not for a new one.
     assert_eq!(opening["unavailable"], false);
     assert!(back.get("unavailable").is_none(), "{}", back["unavailable"]);
@@ -68,6 +71,8 @@ async fn a_running_bot_hears_that_it_is_added_once_more() {
 
     for _ in 0..2 {
         assert_eq!(world.announce(&world.bot_uuid, admin).await.0, 204);
+        first.next("GUILD_DELETE").await;
+        first.next("GUILD_CREATE").await;
     }
     let (status, said) = world.announce(&world.bot_uuid, admin).await;
     assert_eq!(status, 429, "{said}");

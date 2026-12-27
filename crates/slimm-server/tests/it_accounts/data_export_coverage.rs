@@ -44,6 +44,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ("access_tokens", "user_id", Fate::Excluded(CREDENTIAL)),
     ("admin_audit_log", "actor_id", Fate::Excluded(STAFF_RECORD)),
     ("app_surfaces", "created_by", Fate::Excluded(BOT_CONFIG)),
+    ("module_timers", "armed_by", Fate::Excluded(DERIVED)),
     (
         "blocked_author_canvas_comments",
         "author_id",
@@ -257,6 +258,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     ("poll_votes", "user_id", Fate::Exported("poll_votes.jsonl")),
     ("polls", "created_by", Fate::Excluded(BOT_CONFIG)),
+    ("portal_proofs", "user_id", Fate::Excluded(CREDENTIAL)),
     (
         "push_outbox",
         "mass_authority_user_id",
@@ -353,6 +355,16 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "discord_claim_codes",
         "issued_by",
         Fate::Excluded(CREDENTIAL),
+    ),
+    (
+        "imported_claim_requests",
+        "member_id",
+        Fate::Excluded("a question to the administrators, gone once the answer was seen"),
+    ),
+    (
+        "imported_claim_requests",
+        "imported_id",
+        Fate::Excluded("the copied account that was asked for, not the member"),
     ),
     (
         "discord_vouched",

@@ -1,0 +1,43 @@
+{
+  "format": "slimm-theme",
+  "version": 1,
+  "name": "Deep Forest",
+  "author": "slim-m",
+  "base": "forest",
+  "brightness": "dark",
+  "tokens": {
+    "surfaceSunken": "#0B1410",
+    "surfaceBase": "#121F19",
+    "surfaceRaised": "#1D2F27",
+    "borderSubtle": "#34443C",
+    "borderStrong": "#687B72",
+    "textPrimary": "#EFEFE6",
+    "textSecondary": "#C5C9BB",
+    "textDisabled": "#7A8277",
+    "accent": "#ECCA76",
+    "accentFill": "#ECCA76",
+    "accentOn": "#110D04",
+    "accentSoft": "#373C29",
+    "accentRing": "#40ECCA76",
+    "focusRing": "#ECCA76",
+    "dangerText": "#FEAEA4",
+    "dangerBorder": "#CA564D",
+    "warnText": "#ECBA62",
+    "warnSoft": "#1FECBA62",
+    "stripe": "#14C5C9BB"
+  },
+  "backdrop": {
+    "effect": null,
+    "picture": {
+      "dim": 0.01,
+      "vignette": false,
+      "blur": 0,
+      "focus": [
+        0.55,
+        0.4
+      ],
+      "panelDim": 0.35,
+      "fade": 0.45
+    }
+  }
+}

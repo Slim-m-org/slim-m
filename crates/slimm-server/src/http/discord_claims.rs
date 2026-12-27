@@ -35,7 +35,7 @@ pub fn routes() -> Router<AppState> {
 impl From<NoCode> for ApiError {
     fn from(why: NoCode) -> Self {
         match why {
-            NoCode::Unknown => Self::NotFound("nobody from Discord has that id"),
+            NoCode::Unknown => Self::NotFound("nobody who was copied has that id"),
             NoCode::NotAPerson => Self::Conflict("a bot or webhook has nobody to claim it"),
             NoCode::Banned => Self::Conflict("that person is banned"),
             NoCode::Claimed => Self::Conflict("somebody has claimed that account already"),
@@ -50,14 +50,12 @@ impl From<NoClaim> for ApiError {
         match why {
             NoClaim::Unusable => Self::NotFound(REFUSED),
             NoClaim::NotAPerson => Self::ForbiddenBecause("a bot cannot claim an account"),
-            NoClaim::Trial => {
-                Self::ForbiddenBecause("a trial account cannot claim one from Discord")
-            }
+            NoClaim::Trial => Self::ForbiddenBecause("a trial account cannot claim an old one"),
             NoClaim::LinkedToAnother => {
-                Self::Conflict("you have linked another Discord account than that person's")
+                Self::Conflict("the account you have linked is not that person's, unlink it first")
             }
             NoClaim::SomebodyAlready => {
-                Self::Conflict("you have claimed another account from Discord already")
+                Self::Conflict("you have claimed another old account already")
             }
             NoClaim::Internal(err) => err.into(),
         }
@@ -83,7 +81,11 @@ async fn issue(
     Ok(Json(ResetCodeIssued { code, expires_at }))
 }
 
-async fn may_issue(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+pub(super) async fn may_issue(
+    state: &AppState,
+    by: UserId,
+    person: UserId,
+) -> Result<(), ApiError> {
     require_base_permission(state, by, Permissions::ADMINISTRATOR).await?;
     check_rank(state, by, person).await
 }
@@ -124,7 +126,11 @@ async fn look_up(state: &AppState, member: UserId, code: &str) -> Result<Claimab
 }
 
 /// Whether every role that `person` brings is below the highest of `by`.
-async fn check_rank(state: &AppState, by: UserId, person: UserId) -> Result<(), ApiError> {
+pub(super) async fn check_rank(
+    state: &AppState,
+    by: UserId,
+    person: UserId,
+) -> Result<(), ApiError> {
     if let Some(position) = state.store.highest_role_of_claim(person).await? {
         Ladder::of(state, by).await?.reach_role(position)?;
     }

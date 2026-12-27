@@ -45,7 +45,7 @@ export 'ui_snapshot_fixture_data.dart'
 
 /// The widths that take a different branch, not a catalogue of devices.
 ///
-/// The five named ones are device shapes, kept for general coverage.
+/// The first six are device shapes, kept for general coverage.
 /// The rest are pairs straddling one specific pixel a real layout branches
 /// on - `kCompactWidth`, `LayoutClass`'s own second boundary, and three more
 /// local to `onboarding_shell.dart` and `settings_panes.dart` - a width one
@@ -54,6 +54,7 @@ export 'ui_snapshot_fixture_data.dart'
 const viewports = <String, Size>{
   'phone-portrait': Size(390, 844),
   'phone-landscape': Size(844, 390),
+  'phone-320': Size(320, 640),
   'tablet-portrait': Size(834, 1194),
   'desktop-narrow': Size(900, 600),
   'desktop': Size(1400, 880),
@@ -74,6 +75,7 @@ const viewports = <String, Size>{
   'settings-800': Size(800, 844),
   // The laptop and full-hd windows the canvas dock's row count is judged at.
   'laptop-1280': Size(1280, 900),
+  'laptop-1440': Size(1440, 900),
   'full-hd': Size(1920, 1080),
 };
 

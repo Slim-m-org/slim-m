@@ -37,11 +37,11 @@ extension AttachmentPreviewQualityX on AttachmentPreviewQuality {
     _ => 1.0,
   };
 
-  /// The picker label, with the default marked the way the image-cache row is.
+  /// The picker label.
   String get label => switch (this) {
     AttachmentPreviewQuality.dataSaver => 'Data saver',
     AttachmentPreviewQuality.balanced => 'Balanced',
-    AttachmentPreviewQuality.sharp => 'Sharp (default)',
+    AttachmentPreviewQuality.sharp => 'Sharp',
   };
 }
 

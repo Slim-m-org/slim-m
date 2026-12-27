@@ -403,7 +403,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         _showDetails();
       }
     });
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final voice = ref.watch(voiceFlagsProvider);
     final controller = ref.read(voiceControllerProvider.notifier);
     final channelId = widget.channelId;
@@ -462,33 +461,26 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     );
 
     // DmCallPane's own conversation already covers text for a DM's call; only a real voice channel gets the docked/tabbed pane below.
-    if (widget.isDm) {
-      return PaneSurface(color: tokens.surfaceBase, child: callBody);
-    }
-    return PaneSurface(
-      color: tokens.surfaceBase,
-      child: VoiceCallWithChatPane(
-        channelId: channelId,
-        docks: PaneRoom.sidePaneDocks(context),
-        call: callBody,
-        details: stage == 'call'
-            ? CallDetailsPanel(channelId: channelId)
-            : null,
-        // The compact shell carries this strip itself; a wider one has none, and a call must always be endable.
-        underChat: LayoutClass.of(context).showsBothPanes
-            ? BottomSurface(
-                child: VoiceStripIndicator(
-                  beforeReturn: voice.channelId == channelId
-                      ? () =>
-                            ref
-                                    .read(voiceChatPaneVisibleProvider.notifier)
-                                    .state =
-                                false
-                      : null,
-                ),
-              )
-            : null,
-      ),
+    if (widget.isDm) return callBody;
+    return VoiceCallWithChatPane(
+      channelId: channelId,
+      docks: PaneRoom.sidePaneDocks(context),
+      call: callBody,
+      details: stage == 'call' ? CallDetailsPanel(channelId: channelId) : null,
+      // The compact shell carries this strip itself; a wider one has none, and a call must always be endable.
+      underChat: LayoutClass.of(context).showsBothPanes
+          ? BottomSurface(
+              child: VoiceStripIndicator(
+                beforeReturn: voice.channelId == channelId
+                    ? () =>
+                          ref
+                                  .read(voiceChatPaneVisibleProvider.notifier)
+                                  .state =
+                              false
+                    : null,
+              ),
+            )
+          : null,
     );
   }
 }

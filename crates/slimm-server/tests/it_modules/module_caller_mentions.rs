@@ -401,6 +401,7 @@ async fn a_timer_post_cannot_borrow_a_names_everyone_even_from_a_principal_that_
         input: "",
         channel_id: Some(channel.id),
         run_at: 1,
+        armed_by: None,
     };
     assert!(w.store.set_module_timer("pomo", &timer, 32).await.unwrap());
 

@@ -6,13 +6,17 @@ use std::time::Duration;
 use super::problem::EXPIRED;
 use crate::sleep::work;
 use crate::state::AppState;
+use crate::store::discord_import::Origin;
 use crate::store::now_ms;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a copy may wait for somebody to go on with it.
 pub(crate) const RESTS_AT_MOST_MS: i64 = 14 * DAY_MS;
+/// A file with everything somebody's workspace said lies here for less long.
+pub(crate) const A_FILE_RESTS_MS: i64 = 7 * DAY_MS;
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 const WHY: &str = "nothing happened for 14 days, so the copy ended and the bot's token was deleted; what was copied is still here, and a new copy goes on from it";
+const WHY_FILE: &str = "nothing happened for 7 days, so the copy ended and the export was deleted; what was copied is still here, and a new copy goes on from it";
 
 pub(super) fn spawn(state: AppState) {
     tokio::spawn(async move {
@@ -39,12 +43,20 @@ pub async fn expire(state: &AppState) -> anyhow::Result<bool> {
     if import.state.is_over() || live_one.is_some_and(super::Live::is_working) {
         return Ok(false);
     }
-    let since = now_ms() - RESTS_AT_MOST_MS;
+    let (rests, why) = match import.origin {
+        Origin::Discord => (RESTS_AT_MOST_MS, WHY),
+        Origin::Slack => (A_FILE_RESTS_MS, WHY_FILE),
+    };
+    let since = now_ms() - rests;
     let is_over = store
-        .expire_discord_import(import.id, since, (EXPIRED, WHY))
+        .expire_discord_import(import.id, since, (EXPIRED, why))
         .await?;
     if is_over && live_one.is_some() {
         *live = None;
+    }
+    drop(live);
+    if is_over {
+        super::slack::tidy(state).await;
     }
     Ok(is_over)
 }

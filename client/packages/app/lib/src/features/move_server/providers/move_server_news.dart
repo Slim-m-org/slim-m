@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
 import '../../../sync/providers/sync_status.dart';
+import 'move_server.dart' show removalGoesOn;
 
 const _seenKey = 'move_server_news_seen';
 
@@ -28,7 +29,10 @@ typedef MoveServerNews = ({String key, String words, bool isGood});
 /// What [import] has to tell, or null.
 MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
   if (import == null) return null;
-  final name = import.guildName ?? 'Your server';
+  final name = switch (import.guildName) {
+    final name? when name.isNotEmpty => name,
+    _ => 'Your server',
+  };
   final key = '${import.id}:${import.state.name}:${import.problemCode ?? ''}';
   final ended = import.finishedAt;
   final isOld =
@@ -46,6 +50,10 @@ MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
       words: 'The copy of $name has paused. Nothing is lost.',
       isGood: false,
     ),
+    DiscordImportState.failed
+        when import.phase == 'agreement' &&
+            import.origin == ImportOrigin.slack =>
+      (key: key, words: 'The export could not be read.', isGood: false),
     DiscordImportState.failed when import.phase == 'agreement' => (
       key: key,
       words: 'The copy of $name ended before it began.',
@@ -60,41 +68,72 @@ MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
   };
 }
 
-/// The newest copy, for this news alone. Whatever starts one asks again here.
-final latestDiscordImportProvider = FutureProvider.autoDispose<DiscordImport?>((
-  ref,
-) async {
-  ref.watch(syncResyncProvider);
-  if (!ref.watch(roleLadderProvider.select((ladder) => ladder.isOwner))) {
-    return null;
-  }
-  Timer? timer;
-  var disposed = false;
-  ref.onDispose(() {
-    disposed = true;
-    timer?.cancel();
-  });
-  void askAgain() {
-    if (disposed) return;
-    final interval = ref.read(moveServerNewsIntervalProvider);
-    timer = Timer(interval, ref.invalidateSelf);
-  }
+/// Whether [overview] has something here to report on, copy again or remove.
+bool hasImport(DiscordImportOverview overview) {
+  if (overview.copied != null || removalGoesOn(overview)) return true;
+  final import = overview.import;
+  if (import == null) return false;
+  return switch (import.state) {
+    DiscordImportState.failed || DiscordImportState.cancelled => false,
+    DiscordImportState.done =>
+      (overview.removal?.finishedAt ?? -1) < import.createdAt,
+    _ => true,
+  };
+}
 
-  try {
-    final import = (await ref.watch(apiProvider).getDiscordImport()).import;
-    if (import?.state == DiscordImportState.running) {
-      askAgain();
-      final container = ref.container;
-      unawaited(_forgetMoveServerNews(container, import!.id));
-    }
-    return import;
-  } on ApiException catch (error, stack) {
-    // The page of the copy tells of failures; one that passes must not end the asking.
-    if (error is! NotFoundException && error is! ForbiddenException) askAgain();
-    AppLog.swallowed(LogTag.ui, 'ask how the copy goes', error, stack);
-    return null;
-  }
-});
+/// Where the copy stands, asked away from its page: for this news and for
+/// [hasImportProvider]. Whatever starts or removes one asks again here.
+final latestImportOverviewProvider =
+    FutureProvider.autoDispose<DiscordImportOverview?>((ref) async {
+      ref.watch(syncResyncProvider);
+      if (!ref.watch(roleLadderProvider.select((ladder) => ladder.isOwner))) {
+        return null;
+      }
+      Timer? timer;
+      var disposed = false;
+      ref.onDispose(() {
+        disposed = true;
+        timer?.cancel();
+      });
+      void askAgain() {
+        if (disposed) return;
+        final interval = ref.read(moveServerNewsIntervalProvider);
+        timer = Timer(interval, ref.invalidateSelf);
+      }
+
+      final last = ref.state.valueOrNull;
+      try {
+        final overview = await ref.watch(apiProvider).getDiscordImport();
+        final import = overview.import;
+        if (import?.state == DiscordImportState.running) {
+          askAgain();
+          final container = ref.container;
+          unawaited(_forgetMoveServerNews(container, import!.id));
+        }
+        return overview;
+      } on ApiException catch (error, stack) {
+        // The page of the copy tells of failures; one that passes keeps the last answer.
+        final isPassing =
+            error is! NotFoundException && error is! ForbiddenException;
+        if (isPassing) {
+          askAgain();
+        }
+        AppLog.swallowed(LogTag.ui, 'ask how the copy goes', error, stack);
+        return isPassing ? last : null;
+      }
+    });
+
+/// False until the server said otherwise, so a Space without a copy never shows a way to one.
+final hasImportProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(
+    latestImportOverviewProvider.select(
+      (asked) => switch (asked.valueOrNull) {
+        final overview? => hasImport(overview),
+        null => false,
+      },
+    ),
+  ),
+);
 
 /// The keys of what was seen; null until they are read, so nothing flashes up.
 final _seenProvider = FutureProvider<Set<String>>((ref) async {
@@ -104,7 +143,7 @@ final _seenProvider = FutureProvider<Set<String>>((ref) async {
 
 final moveServerNewsProvider = Provider.autoDispose<MoveServerNews?>((ref) {
   final news = newsOf(
-    ref.watch(latestDiscordImportProvider).valueOrNull,
+    ref.watch(latestImportOverviewProvider).valueOrNull?.import,
     now: DateTime.now(),
   );
   final seen = ref.watch(_seenProvider).valueOrNull;

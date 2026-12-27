@@ -1,0 +1,272 @@
+/* SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 */
+/* The parts of a guide: steps, table, note, code, picture. */
+
+/* Part: steps */
+.steps {
+  margin-top: var(--s5);
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 var(--s5) 3rem;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--raised);
+  content: counter(step);
+  color: var(--accent);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.steps > li:not(:last-child)::after {
+  position: absolute;
+  top: 2.25rem;
+  bottom: 0.25rem;
+  left: calc(1rem - 0.5px);
+  width: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.steps h3 {
+  padding-top: 0.25rem;
+}
+
+.steps > li > h3 + p {
+  margin-top: var(--s1);
+}
+
+/* Part: table */
+.table {
+  margin-top: var(--s4);
+  padding-block: var(--s2);
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+th,
+td {
+  padding: var(--s2) var(--s4) var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-weight: 600;
+}
+
+tr > :last-child {
+  padding-right: 0;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+thead th {
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.facts th {
+  width: 12rem;
+}
+
+.plans th {
+  width: 9rem;
+}
+
+/* Part: what comes over. The things that come over whole stand side by side, then one line for each with a reason. */
+.compare {
+  margin-top: var(--s4);
+  padding-block: var(--s3);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.compare ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare li {
+  display: flex;
+  gap: var(--s2);
+  margin: 0;
+  padding-block: 5px;
+}
+
+.compare ul + ul {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.whole-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  column-gap: var(--s2);
+}
+
+.compare div span:last-child {
+  margin-left: var(--s1);
+  color: var(--soft);
+}
+
+.compare .icon {
+  height: 1.3125rem;
+  stroke-width: 2.25;
+}
+
+.yes .icon {
+  color: var(--good);
+}
+
+.partly .icon {
+  color: var(--partly);
+}
+
+.none .icon {
+  color: var(--edge);
+}
+
+.no .icon {
+  color: var(--bad);
+}
+
+/* Part: note */
+.note {
+  max-width: none;
+  margin-top: var(--s4);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r2);
+  background: var(--accent-soft);
+}
+
+/* Part: code. Long command lines scroll inside their own box, never the page. */
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.commands {
+  margin: var(--s3) 0 0;
+  padding: var(--s3) var(--s4);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--sunken);
+  font: 0.875rem/1.7 var(--mono);
+}
+
+.copyable {
+  position: relative;
+}
+
+.copyable > .commands {
+  padding-right: calc(2.75rem + var(--s2));
+}
+
+/* There is more to the right, so the text fades out before the button. */
+.copyable.more::after {
+  position: absolute;
+  top: 1px;
+  right: calc(2.75rem + 1px);
+  bottom: 1px;
+  width: var(--s5);
+  background: linear-gradient(to right, transparent, var(--sunken));
+  content: "";
+  pointer-events: none;
+}
+
+/* Text that scrolls sideways goes under it. */
+.copy {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  place-items: start center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: var(--s3) 0 0;
+  border: 0;
+  border-radius: var(--r2);
+  background: var(--sunken);
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--text);
+}
+
+.copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.commands code {
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+/* Pictures of the app */
+.shot img,
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--sunken);
+  box-shadow: var(--shadow);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s5);
+  margin-top: var(--s2);
+}
+
+figure {
+  flex: 1 1 14rem;
+  max-width: 18rem;
+  margin: 0;
+}
+
+figcaption {
+  margin-top: var(--s2);
+  color: var(--soft);
+  font-size: 0.875rem;
+}

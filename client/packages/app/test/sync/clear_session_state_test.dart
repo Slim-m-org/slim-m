@@ -16,7 +16,9 @@ import 'package:slimm_app/src/features/emoji/providers/recent_emoji.dart';
 import 'package:slimm_app/src/features/members/providers/activity_sharing_settings.dart';
 import 'package:slimm_app/src/features/palette/providers/conversation_search_memory.dart';
 import 'package:slimm_app/src/features/messages/providers/message_search_query.dart';
-import 'package:slimm_app/src/features/settings/providers/stored_theme.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/sync/providers/sync_session_end.dart';
@@ -79,22 +81,25 @@ void main() {
 
   test('the Space default theme is dropped with the session', () async {
     final container = await _container(_alice);
-    final theme = ThemeDocument.of(
-      AppTokens.forest,
-      name: 'Old space',
-      author: 'Ren',
-      base: 'forest',
-      brightness: Brightness.dark,
+    final theme = ThemeSlot(
+      source: const SpaceThemeSource('t1'),
+      document: ThemeDocument.of(
+        AppTokens.forest,
+        name: 'Old space',
+        author: 'Ren',
+        base: 'forest',
+        brightness: Brightness.dark,
+      ),
     );
-    await container.read(spaceDefaultThemeProvider.notifier).set(theme);
-    expect(container.read(spaceDefaultThemeProvider), isNotNull);
+    await container.read(spaceDefaultSlotProvider.notifier).set(theme);
+    expect(container.read(spaceDefaultSlotProvider), isNotNull);
 
     await clearSessionState(container.read(_refProvider));
     await pumpEventQueue();
 
-    expect(container.read(spaceDefaultThemeProvider), isNull);
+    expect(container.read(spaceDefaultSlotProvider), isNull);
     final prefs = await container.read(preferencesProvider.future);
-    expect(prefs.getString(spaceDefaultThemeKey), isNull);
+    expect(prefs.getString(spaceDefaultSlotKey), 'null');
   });
 
   test(

@@ -20,7 +20,7 @@ pub static MALLOC_CONF: &[u8; 113] =
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
      export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>] | \
      open-damaged <file> [--key-file <path>] | unseal-database | export-database <file> | \
-     change-data-key --new-key-file <path> [--leave-unreadable]]";
+     change-data-key --new-key-file <path> [--leave-unreadable] | portal-links <YYYY-MM-DD>]";
 
 fn main() -> anyhow::Result<()> {
     // First, so no secret is in memory yet; the PDF worker takes this path too.
@@ -80,6 +80,10 @@ async fn serve() -> anyhow::Result<()> {
                 slimm_server::change_data_key(&file, true).await
             }
             _ => anyhow::bail!("change-data-key needs --new-key-file\n{USAGE}"),
+        },
+        Some("portal-links") => match args.next() {
+            Some(day) => slimm_server::portal_links(&day).await,
+            None => anyhow::bail!("portal-links needs a day\n{USAGE}"),
         },
         // Refused rather than ignored: an unrecognised argument silently
         // starting a server is how a typo becomes a no-op nobody notices.

@@ -1,7 +1,21 @@
 # slim-m desktop client (portable Linux build)
 
 This is the Flutter bundle exactly as the release pipeline builds it: the app, its plugins, the Flutter engine and the WebRTC library, plus the asset tree under `data/`.
-Nothing here needs installing.
+Install these libraries first.
+
+On Ubuntu and Debian:
+
+```bash
+sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0 libgles2
+```
+
+On Fedora:
+
+```bash
+sudo dnf install mpv-libs libayatana-appindicator-gtk3
+```
+
+Then start the app from this folder:
 
 ```bash
 ./slim-m

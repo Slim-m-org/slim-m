@@ -55,13 +55,23 @@ services:
     environment:
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN in .env to enable voice}
     volumes:
-      - ./deploy/caddy-voice:/etc/caddy/conf.d:ro
+      - ./deploy/caddy-voice:/etc/caddy/conf.d:ro,z
 
   livekit:
     <<: *hardened
     # Pinned to an exact release and its digest; check github.com/livekit/livekit/releases for newer patches.
     image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     restart: unless-stopped
+    # Names the interface with the route out, which is eth0 or eth1 by chance; deploy/README.md, Networks.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        out="$$(ip route | awk '/^default/ { print $$5; exit }')"
+        LIVEKIT_CONFIG="$$(printf '%s' "$$LIVEKIT_CONFIG" | sed "s/CALL_INTERFACE/$${out:-eth0}/")"
+        export LIVEKIT_CONFIG
+        exec /livekit-server "$$@"
+      - livekit-server
     healthcheck:
       # Alpine's busybox wget against LiveKit's own unauthenticated "OK" liveness route; see deploy/README.md.
       test: ["CMD", "wget", "--quiet", "--spider", "-T", "3", "http://127.0.0.1:7880/"]
@@ -83,15 +93,15 @@ services:
         aliases:
           - livekit-api
     ports:
+      # IPv4 only: LiveKit offers no IPv6 address, and Docker runs one process of about 5 MB per port and address family (deploy/README.md).
+      #
       # TCP fallback for clients that cannot do UDP at all. Configurable because
       # 7881 is popular and this may not be the only SFU on the host.
-      - "${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}"
-      # STUN/TURN (UDP), the default LiveKit/TURN port.
-      - "${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
-      # TURN's relay ports, distinct from the media range below. Missing them is
-      # worse than no TURN: relay candidates are advertised and all time out.
-      - "${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}:${LIVEKIT_TURN_RELAY_PORT_START:-30000}-${LIVEKIT_TURN_RELAY_PORT_END:-30100}/udp"
-      - "${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50100}/udp"
+      - "0.0.0.0:${LIVEKIT_TCP_PORT:-7881}:${LIVEKIT_TCP_PORT:-7881}"
+      # STUN/TURN (UDP), the default LiveKit/TURN port. Its relay ports stay inside the container, deploy/README.md.
+      - "0.0.0.0:${LIVEKIT_TURN_UDP_PORT:-3478}:${LIVEKIT_TURN_UDP_PORT:-3478}/udp"
+      # Everybody's call media shares this; an .env from before LIVEKIT_UDP_PORTS uses the first port of its old range.
+      - "0.0.0.0:${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}:${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}/udp"
       # TURN/TLS is off: LiveKit always advertises it on 443, which Caddy owns.
       # It needs an SNI router on 443; see deploy/README.md.
     environment:
@@ -103,11 +113,14 @@ services:
           - "0.0.0.0"
         rtc:
           tcp_port: ${LIVEKIT_TCP_PORT:-7881}
-          port_range_start: ${LIVEKIT_UDP_PORT_START:-50000}
-          port_range_end: ${LIVEKIT_UDP_PORT_END:-50100}
+          udp_port: ${LIVEKIT_UDP_PORTS:-${LIVEKIT_UDP_PORT_START:-50000}}
           # Both defaults suit a host reached from the internet; a LAN-only host sets them, deploy/README.md.
           use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
           node_ip: "${LIVEKIT_NODE_IP:-}"
+          # Filled in by the entrypoint above; with the internal network in the list, calls over tcp_port connect only by chance.
+          interfaces:
+            includes:
+              - CALL_INTERFACE
           # Explicit so a changed server default cannot silently start pausing tracks.
           congestion_control:
             enabled: true
@@ -123,10 +136,8 @@ services:
         turn:
           enabled: true
           udp_port: ${LIVEKIT_TURN_UDP_PORT:-3478}
-          # Narrowed from LiveKit's 30000-40000 default: nobody publishes ten
-          # thousand ports, and unpublished relay ports connect nothing.
-          relay_range_start: ${LIVEKIT_TURN_RELAY_PORT_START:-30000}
-          relay_range_end: ${LIVEKIT_TURN_RELAY_PORT_END:-30100}
+          relay_range_start: 30000
+          relay_range_end: 40000
           # TURN/TLS is off: its listener needs a certificate of its own and
           # cannot borrow Caddy's. The four keys to add: deploy/README.md.
         # Lets the server learn joins, leaves and screen shares the instant

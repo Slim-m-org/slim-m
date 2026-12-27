@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The personal background: importing and keeping a picture, restoring it,
-/// and what the host does with it, including turning it off for high contrast.
+/// The picture behind the app: preparing one, painting it once under the
+/// panes, taking it away for high contrast, and letting its bitmap go.
 library;
 
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -11,15 +13,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:slimm_app/src/features/background/providers/app_background_controller.dart';
 import 'package:slimm_app/src/features/background/providers/background_image_store.dart';
+import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
 import 'package:slimm_app/src/features/background/widgets/app_background_host.dart';
 import 'package:slimm_app/src/features/settings/providers/display_preferences.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_pictures.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 Uint8List get _forest =>
     File('test/fixtures/background_forest.png').readAsBytesSync();
+
+const _kept = KeptPicture('forest');
+const _layer = Key('app_background_layer');
+
+ThemeSlot _pictured([
+  ThemePicture treatment = const ThemePicture(
+    dim: 0.7,
+    vignette: true,
+    blur: 0,
+  ),
+]) => ThemeSlot(
+  source: const MineThemeSource('m1'),
+  document: builtInDocument(AppThemeChoice.dark).copyWith(picture: treatment),
+  picture: _kept,
+);
 
 Future<Uint8List> _widePng(int w, int h) async {
   final rec = ui.PictureRecorder();
@@ -33,24 +54,57 @@ Future<Uint8List> _widePng(int w, int h) async {
   return data!.buffer.asUint8List();
 }
 
-/// Decodes the picture and keeps it, as the mounted host does by watching it.
-Future<ui.Image?> _decoded(ProviderContainer c) {
-  c.listen(backgroundPictureProvider, (_, _) {});
-  return c.read(backgroundPictureProvider.future);
+/// One that no format makes small.
+Future<Uint8List> _noisyPng(int w, int h) async {
+  final random = math.Random(7);
+  final buffer = await ui.ImmutableBuffer.fromUint8List(
+    Uint8List.fromList([
+      for (var i = 0; i < w * h; i++) ...[
+        for (var c = 0; c < 3; c++) random.nextInt(256),
+        255,
+      ],
+    ]),
+  );
+  final codec = await ui.ImageDescriptor.raw(
+    buffer,
+    width: w,
+    height: h,
+    pixelFormat: ui.PixelFormat.rgba8888,
+  ).instantiateCodec();
+  final image = (await codec.getNextFrame()).image;
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
 }
 
-class _BrokenPrefs extends Fake implements SharedPreferences {
-  @override
-  Future<bool> setBool(String key, bool value) =>
-      Future.error(StateError('disk full'));
-}
-
-ProviderContainer _container(MemoryBackgroundImageStore store) {
+Future<ProviderContainer> _container() async {
+  final store = MemoryBackgroundImageStore();
+  await store.write('forest', _forest);
   final container = ProviderContainer(
     overrides: [backgroundImageStoreProvider.overrideWithValue(store)],
   );
   addTearDown(container.dispose);
   return container;
+}
+
+/// Decodes the picture and keeps it, as the mounted host does by watching it.
+Future<AppPicture?> _decoded(ProviderContainer c) {
+  c.listen(appPictureProvider(_kept), (_, _) {});
+  return c.read(appPictureProvider(_kept).future);
+}
+
+Future<void> _wear(ProviderContainer c, ThemeSlot slot) =>
+    c.read(themeSelectionProvider.notifier).pick(slot);
+
+/// Holds back the picture called 'slow'.
+class _SlowStore extends MemoryBackgroundImageStore {
+  final gate = Completer<void>();
+
+  @override
+  Future<Uint8List?> read(String name) async {
+    if (name == 'slow') await gate.future;
+    return super.read(name);
+  }
 }
 
 class _Probe extends StatefulWidget {
@@ -63,11 +117,9 @@ class _Probe extends StatefulWidget {
 }
 
 class _ProbeState extends State<_Probe> {
-  final int _id = DateTime.now().microsecondsSinceEpoch;
-
   @override
   Widget build(BuildContext context) {
-    widget.builds?.add(_id);
+    widget.builds?.add(identityHashCode(this));
     return Text(
       AppBackgroundScope.paneColor(context, Colors.red).a.toStringAsFixed(2),
       textDirection: TextDirection.ltr,
@@ -86,194 +138,157 @@ Widget _host(ProviderContainer c, Widget child) => UncontrolledProviderScope(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  group('controller', () {
-    test('import keeps the picture, flags it and reads its range', () async {
-      final store = MemoryBackgroundImageStore();
-      final c = _container(store);
-      final ok = await c
-          .read(appBackgroundControllerProvider.notifier)
-          .importPicture(_forest);
-      final s = c.read(appBackgroundControllerProvider);
-      expect(ok, isTrue);
-      expect(s.hasImage, isTrue);
-      expect(await store.read(), isNotNull);
-      expect(
-        s.range.lightest.computeLuminance(),
-        greaterThan(s.range.darkest.computeLuminance()),
-      );
-      expect(s.range.darkest.computeLuminance(), lessThan(0.05));
-    });
-
-    test('import shrinks the longest side to 2560', () async {
-      final store = MemoryBackgroundImageStore();
-      final c = _container(store);
-      await c
-          .read(appBackgroundControllerProvider.notifier)
-          .importPicture(await _widePng(3600, 900));
-      final codec = await ui.instantiateImageCodec((await store.read())!);
-      final frame = await codec.getNextFrame();
-      expect(frame.image.width, backgroundMaxSide);
-      expect(frame.image.height, 640);
-    });
-
-    test('a failed settings write keeps no picture and says so', () async {
-      final store = MemoryBackgroundImageStore();
-      final c = ProviderContainer(
-        overrides: [
-          backgroundImageStoreProvider.overrideWithValue(store),
-          preferencesProvider.overrideWith((ref) => _BrokenPrefs()),
-        ],
-      );
-      addTearDown(c.dispose);
-
-      final ok = await c
-          .read(appBackgroundControllerProvider.notifier)
-          .importPicture(_forest);
-
-      expect(ok, isFalse);
-      expect(c.read(appBackgroundControllerProvider).hasImage, isFalse);
-      expect(await store.read(), isNull);
-    });
-
-    test(
-      'bytes that are not a picture are refused and nothing is kept',
-      () async {
-        final store = MemoryBackgroundImageStore();
-        final c = _container(store);
-        final ok = await c
-            .read(appBackgroundControllerProvider.notifier)
-            .importPicture(Uint8List.fromList([1, 2, 3, 4]));
-        expect(ok, isFalse);
-        expect(c.read(appBackgroundControllerProvider).hasImage, isFalse);
-        expect(await store.read(), isNull);
-      },
+  test('a chosen picture is measured, and shrunk to 2560', () async {
+    final forest = (await prepareThemePicture(_forest))!;
+    expect(
+      forest.range.lightest.computeLuminance(),
+      greaterThan(forest.range.darkest.computeLuminance()),
     );
-
-    test(
-      'settings and range survive a restart, and none clears them',
-      () async {
-        final store = MemoryBackgroundImageStore();
-        final first = _container(store);
-        final notifier = first.read(appBackgroundControllerProvider.notifier);
-        await notifier.importPicture(_forest);
-        await notifier.setDim(0.8);
-        await notifier.setVignette(false);
-        await notifier.setBlur(0.5);
-        final range = first.read(appBackgroundControllerProvider).range;
-
-        final second = _container(store);
-        await second.read(appBackgroundControllerProvider.notifier).restore();
-        final s = second.read(appBackgroundControllerProvider);
-        expect(
-          (s.hasImage, s.dim, s.vignette, s.blur),
-          (true, 0.8, false, 0.5),
-        );
-        expect(s.range.lightest, range.lightest);
-
-        await second.read(appBackgroundControllerProvider.notifier).remove();
-        expect(await store.read(), isNull);
-        final third = _container(store);
-        await third.read(appBackgroundControllerProvider.notifier).restore();
-        expect(third.read(appBackgroundControllerProvider).hasImage, isFalse);
-      },
-    );
-
-    test('a fresh install has no picture, a strong dim and vignette on', () {
-      final c = _container(MemoryBackgroundImageStore());
-      final s = c.read(appBackgroundControllerProvider);
-      expect(
-        (s.hasImage, s.dim, s.vignette),
-        (false, kBackgroundDefaultDim, true),
-      );
-    });
+    final wide = (await prepareThemePicture(await _widePng(3600, 900)))!;
+    final codec = await ui.instantiateImageCodec(wide.bytes);
+    final image = (await codec.getNextFrame()).image;
+    expect((image.width, image.height), (themePictureMaxSide, 640));
   });
 
-  group('host', () {
-    testWidgets('panes stay opaque with no picture', (tester) async {
-      final c = _container(MemoryBackgroundImageStore());
-      await tester.pumpWidget(_host(c, const _Probe()));
-      expect(find.text('1.00'), findsOneWidget);
-      expect(find.byKey(const Key('app_background_layer')), findsNothing);
-    });
+  test('bytes that are not a picture are refused', () async {
+    expect(await prepareThemePicture(Uint8List.fromList([1, 2, 3])), isNull);
+  });
 
-    testWidgets('a picture paints one layer and makes panes translucent', (
-      tester,
-    ) async {
-      final store = MemoryBackgroundImageStore();
-      final c = _container(store);
-      await tester.runAsync(
-        () => c
-            .read(appBackgroundControllerProvider.notifier)
-            .importPicture(_forest),
-      );
-      await tester.runAsync(() => _decoded(c));
-      await tester.pumpWidget(_host(c, const _Probe()));
-      await tester.pump();
-      expect(find.byKey(const Key('app_background_layer')), findsOneWidget);
-      expect(
-        find.text(kBackgroundPaneAlpha.toStringAsFixed(2)),
-        findsOneWidget,
-      );
-    });
+  test('a picture over the limit is shrunk before it is shared', () async {
+    final large = await _noisyPng(1200, 800);
+    expect(large.length, greaterThan(1 << 20));
+    final small = await shareableThemePicture(large, maxBytes: 1 << 20);
+    expect(small!.length, lessThanOrEqualTo(1 << 20));
+    final fits = await _widePng(64, 64);
+    expect(await shareableThemePicture(fits, maxBytes: 1 << 20), same(fits));
+  });
 
-    testWidgets('high contrast puts the panes back to opaque', (tester) async {
-      final store = MemoryBackgroundImageStore();
-      final c = _container(store);
-      await tester.runAsync(
-        () => c
-            .read(appBackgroundControllerProvider.notifier)
-            .importPicture(_forest),
-      );
-      await tester.runAsync(() => _decoded(c));
-      await tester.pumpWidget(_host(c, const _Probe()));
-      await tester.pump();
-      await tester.runAsync(
-        () => c.read(highContrastControllerProvider.notifier).select(true),
-      );
-      await tester.pump();
-      expect(find.byKey(const Key('app_background_layer')), findsNothing);
-      expect(find.text('1.00'), findsOneWidget);
-    });
+  test('a picture nobody shows lets its bitmap go', () async {
+    final c = await _container();
+    final held = c.listen(appPictureProvider(_kept), (_, _) {});
+    final image = (await c.read(appPictureProvider(_kept).future))!.image;
+    expect(image.debugDisposed, isFalse);
+    held.close();
+    await pumpEventQueue();
+    expect(image.debugDisposed, isTrue);
+  });
 
-    testWidgets('changing the dim does not rebuild the panes below', (
-      tester,
-    ) async {
-      final c = _container(MemoryBackgroundImageStore());
-      await tester.runAsync(
-        () => c
-            .read(appBackgroundControllerProvider.notifier)
-            .importPicture(_forest),
-      );
-      await tester.runAsync(() => _decoded(c));
-      final builds = <int>[];
-      final probe = _Probe(builds);
-      await tester.pumpWidget(_host(c, probe));
-      await tester.pump();
-      final before = builds.length;
-      await tester.runAsync(() async {
-        await c.read(appBackgroundControllerProvider.notifier).setDim(0.9);
-        await c.read(appBackgroundControllerProvider.notifier).setBlur(0.4);
-      });
-      await tester.pump();
-      expect(builds.length, before);
-    });
+  testWidgets('panes stay opaque with no picture', (tester) async {
+    final c = await _container();
+    await tester.pumpWidget(_host(c, const _Probe()));
+    expect(find.text('1.00'), findsOneWidget);
+    expect(find.byKey(_layer), findsNothing);
+  });
 
-    testWidgets('turning it on keeps the state of what is below', (
-      tester,
-    ) async {
-      final c = _container(MemoryBackgroundImageStore());
-      final builds = <int>[];
-      await tester.pumpWidget(_host(c, _Probe(builds)));
-      final id = builds.last;
-      await tester.runAsync(
-        () => c
-            .read(appBackgroundControllerProvider.notifier)
-            .importPicture(_forest),
-      );
-      await tester.runAsync(() => _decoded(c));
+  testWidgets('one layer under the panes, gone with high contrast', (
+    tester,
+  ) async {
+    final c = await _container();
+    await _wear(c, _pictured());
+    await tester.runAsync(() => _decoded(c));
+    await tester.pumpWidget(_host(c, const _Probe()));
+    await tester.pump();
+    expect(find.byKey(_layer), findsOneWidget);
+    expect(find.text(kBackgroundPaneAlpha.toStringAsFixed(2)), findsOneWidget);
+
+    await c.read(highContrastControllerProvider.notifier).select(true);
+    await tester.pump();
+    expect(find.byKey(_layer), findsNothing);
+    expect(find.text('1.00'), findsOneWidget);
+  });
+
+  testWidgets('a picture coming and going keeps the state below', (
+    tester,
+  ) async {
+    final c = await _container();
+    final builds = <int>[];
+    await tester.pumpWidget(_host(c, _Probe(builds)));
+    await tester.runAsync(() => _decoded(c));
+    await _wear(c, _pictured());
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_layer), findsOneWidget);
+    await _wear(c, const ThemeSlot.plainDark());
+    await tester.pump();
+    expect(find.byKey(_layer), findsNothing);
+    expect(builds.toSet(), hasLength(1));
+  });
+
+  testWidgets('the last picture stays until the next one is decoded', (
+    tester,
+  ) async {
+    final store = _SlowStore();
+    await store.write('forest', _forest);
+    await store.write('slow', _forest);
+    final c = ProviderContainer(
+      overrides: [backgroundImageStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(c.dispose);
+    // Decoding only ends outside the fake clock, so each load starts there.
+    Future<ProviderSubscription<Object?>> begin(
+      ThemePictureRef picture,
+    ) async => (await tester.runAsync(
+      () async => c.listen(appPictureProvider(picture), (_, _) {}),
+    ))!;
+    Future<void> loaded(ThemePictureRef picture) =>
+        tester.runAsync(() => c.read(appPictureProvider(picture).future));
+
+    await _wear(c, _pictured());
+    final first = await begin(_kept);
+    await loaded(_kept);
+    await tester.pumpWidget(_host(c, const _Probe()));
+    await tester.pump();
+    first.close();
+    AppBackgroundPainter painted() =>
+        tester.widget<CustomPaint>(find.byKey(_layer)).painter!
+            as AppBackgroundPainter;
+    final before = painted().image;
+
+    const slow = KeptPicture('slow');
+    final second = await begin(slow);
+    final next = _pictured();
+    await _wear(
+      c,
+      ThemeSlot(source: next.source, document: next.document, picture: slow),
+    );
+    for (var i = 0; i < 3; i++) {
       await tester.pump();
-      await tester.pump();
-      expect(builds.last, id);
-    });
+      expect(painted().image, same(before));
+      expect(before.debugDisposed, isFalse);
+    }
+
+    await tester.runAsync(() async => store.gate.complete());
+    await loaded(slow);
+    await tester.pump();
+    await tester.pump();
+    second.close();
+    expect(painted().image, isNot(same(before)));
+    expect(before.debugDisposed, isTrue, reason: 'only one is held');
+
+    await _wear(c, const ThemeSlot.plainDark());
+    await tester.pump();
+    expect(find.byKey(_layer), findsNothing);
+  });
+
+  testWidgets('the picture is never paler than its text allows', (
+    tester,
+  ) async {
+    final c = await _container();
+    await _wear(
+      c,
+      _pictured(const ThemePicture(dim: 0, vignette: false, blur: 0)),
+    );
+    final picture = (await tester.runAsync(() => _decoded(c)))!;
+    await tester.pumpWidget(_host(c, const _Probe()));
+    await tester.pump();
+    final layer = tester.widget<AppBackgroundLayer>(
+      find.byWidgetPredicate(
+        (w) => w is AppBackgroundLayer && w.base == AppTokens.dark.surfaceBase,
+      ),
+    );
+    expect(
+      layer.style.dim,
+      minimumBackgroundDim(AppTokens.dark, picture.range),
+    );
   });
 }

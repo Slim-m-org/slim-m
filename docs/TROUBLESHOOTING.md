@@ -13,10 +13,12 @@ LiveKit's media, TURN and TCP fallback ports are published straight from the hos
 
 Check:
 
-- Forward all four from the internet to the host: `7881/tcp`, `3478/udp`, `30000-30100/udp` (TURN relay) and `50000-50100/udp` (media).
-  These are the defaults; `LIVEKIT_TCP_PORT`, `LIVEKIT_TURN_UDP_PORT`, `LIVEKIT_TURN_RELAY_PORT_START`/`_END` and `LIVEKIT_UDP_PORT_START`/`_END` move them.
+- Forward all three from the internet to the host: `7881/tcp`, `3478/udp` and `50000-50003/udp` (media).
+  These are the defaults; `LIVEKIT_TCP_PORT`, `LIVEKIT_TURN_UDP_PORT` and `LIVEKIT_UDP_PORTS` move them.
+  With an older `.env`, the media port is its `LIVEKIT_UDP_PORT_START`.
 - TURN over TLS is not configured by default, so a network that allows only outbound 443 cannot reach the server for media.
   [deploy/README.md](../deploy/README.md#turntls-needs-443-and-a-router-that-splits-it-by-name) says how to turn it on; LiveKit only advertises it on 443, whatever `tls_port` says.
+- With ufw on, allow the media ports there too (`sudo ufw allow 50000:50003/udp`), or people who need TURN cannot connect.
 - `docker compose ps` should show `livekit` as healthy.
 
 If LiveKit exits at startup with `could not resolve external IP`, that is the host's DNS, not the firewall; see the same section of the deploy guide.
@@ -85,13 +87,15 @@ Nothing is deleted; drafts and unsent messages stay in the database.
 ## Push notifications do not arrive
 
 Cause, most likely: the server has no relay configured.
-Push needs `SLIMM_PUSH_RELAY_URL` and `SLIMM_PUSH_RELAY_KEY` together; with neither, the server runs fine and sends no push.
+Push needs `SLIMM_PUSH_RELAY_URL`; without it the server runs fine and sends no push.
+A new `.env` has it, one from before it was the default does not: see [Phone notifications](../deploy/README.md#phone-notifications).
 
 Check:
 
-- The shipped `docker-compose.yml` does not pass either variable to the server container, so on that stack push is off until you add them (for example in a `docker-compose.override.yml`).
+- `/version` on your server says `push_enabled`.
+  While that is false although a relay is set, the server has no key the relay accepts: an admin alert says why, and `docker compose logs server | grep push:` shows each try.
 - The relay URL must be `https://`.
-  A plain `http://` URL is accepted only for a loopback or private address, and any other value stops the server at startup with the variable named.
+  A plain `http://` URL is accepted only for a loopback or private address, and any other value turns push off with an error in the log, or stops the server at startup when `SLIMM_PUSH_RELAY_KEY` is set too.
 - If you run your own relay, keep `RELAY_SEND_TIMEOUT_SECONDS` under 25, the time the server waits for a send; the default is 8.
   A longer deadline makes the server give up on a slow provider before it sees which devices were reached.
 - The recipient's device must have registered with the server.

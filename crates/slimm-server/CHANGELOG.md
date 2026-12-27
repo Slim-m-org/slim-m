@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.135.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.134.0...server-v0.135.0) (2026-12-27)
+
+
+### Features
+
+* import a server while a space is new, and phone notifications for self-hosted spaces ([#2735](https://github.com/Slim-m-org/slim-m/issues/2735)) ([87d90a1](https://github.com/Slim-m-org/slim-m/commit/87d90a1e26ab2d2b323410043611388f54280706))
+* ten new themes and a direct messages page that shows what was said ([#2726](https://github.com/Slim-m-org/slim-m/issues/2726)) ([a57c7a7](https://github.com/Slim-m-org/slim-m/commit/a57c7a7288f1d3546de0124f0691f1bab07aa988))
+
+
+### Bug Fixes
+
+* **client:** installing on linux works when you follow the steps ([#2731](https://github.com/Slim-m-org/slim-m/issues/2731)) ([5d98b29](https://github.com/Slim-m-org/slim-m/commit/5d98b29ab4b5e1fef3a7a4bd503eda1c08b7cec6))
+
+## [0.134.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.133.0...server-v0.134.0) (2026-12-26)
+
+
+### Features
+
+* claim old messages with "This was me" ([#2724](https://github.com/Slim-m-org/slim-m/issues/2724)) ([f37f55f](https://github.com/Slim-m-org/slim-m/commit/f37f55fa38e2efccd198dd8b79385980b7a990ef))
+* move a Space over from Slack ([#2720](https://github.com/Slim-m-org/slim-m/issues/2720)) ([1d4f8fc](https://github.com/Slim-m-org/slim-m/commit/1d4f8fcfd569a8f627f4a3e348336a4400188673))
+
+
+### Bug Fixes
+
+* **server:** voice for more Discord bots, spoken channel names, module timers ([#2718](https://github.com/Slim-m-org/slim-m/issues/2718)) ([b91d989](https://github.com/Slim-m-org/slim-m/commit/b91d98901e542be8e659d46d6cf36b5bc65ece49))
+
+## [0.133.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.132.0...server-v0.133.0) (2026-12-26)
+
+
+### Features
+
+* keep a sign-in until the server really ends it, and list calls truthfully ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+
+
+### Bug Fixes
+
+* **client:** send the microphone on every join ([#2713](https://github.com/Slim-m-org/slim-m/issues/2713)) ([98293d4](https://github.com/Slim-m-org/slim-m/commit/98293d4105465f67b2ada36adfc8641afcdae854))
+* **server:** keep every confirmed message through a power cut ([#2714](https://github.com/Slim-m-org/slim-m/issues/2714)) ([4811783](https://github.com/Slim-m-org/slim-m/commit/4811783a3ab0b67cf22c18f590d91aadfa7126e1))
+* **server:** know the devices and networks around the server ([#2710](https://github.com/Slim-m-org/slim-m/issues/2710)) ([0974fb9](https://github.com/Slim-m-org/slim-m/commit/0974fb92c497cbb5ee62a77992f9e57991412324))
+
 ## [0.132.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.131.0...server-v0.132.0) (2026-12-25)
 
 

@@ -28,6 +28,8 @@ pub struct Outcome {
     pub session_id: Uuid,
     pub channel: ChannelId,
     pub consumer: Consumer,
+    /// Who asked for the call to be heard.
+    pub requested_by: UserId,
     pub effects: Vec<Effect>,
     pub view: CallAudioView,
     pub include: Vec<UserId>,

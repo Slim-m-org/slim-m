@@ -66,6 +66,7 @@ import '../web_update/web_update_banner_host.dart';
 import '../widgets/update_banner_host.dart';
 import '../features/voice/providers/shortcut_overrides.dart';
 import '../features/voice/widgets/call_keyboard_pill.dart' show ShellKeyboard;
+import '../features/voice/widgets/strip_edge.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
 import '../widgets/whats_new_gate.dart';
 import '../features/messages/widgets/bot_form_gate.dart';
@@ -355,6 +356,10 @@ class HomeShell extends ConsumerWidget {
           voiceChannelId == channelId &&
           !chatOverCall &&
           (!isDm || facts.dmCallOpen);
+      final recording = recordingElsewhere(context, ref, channelId) != null;
+      // The call's dock and an open panel keep the inset themselves, so a shadow or a panel runs to the screen's edge.
+      final ownsInset =
+          panelOpen || (callOnScreen && !facts.canvasOpen && !recording);
       return CompactDrawerScaffold(
         channelId: channelId,
         onBack: facts.canvasFullscreen
@@ -371,6 +376,7 @@ class HomeShell extends ConsumerWidget {
         showRail: !facts.canvasOpen,
         showMembers: !(isDm || facts.notFound),
         membersByEdgeDrag: !facts.canvasOpen,
+        opaque: facts.canvasOpen,
         body: ShellKeyboard(
           up: keyboardUp,
           child: Column(
@@ -378,11 +384,20 @@ class HomeShell extends ConsumerWidget {
               const RailConnectionBar(),
               // Its own semantics node for the same reason the wide layout gives the pane one: the modal barrier inside this pane's navigator drops everything painted before it, which here is the connection bar.
               Expanded(
-                child: Semantics(
-                  container: true,
-                  child: videoStripAbove(
-                    CallMiniPlayerHost(keyboardUp: keyboardUp, child: _page),
-                    show: facts.videoStrip,
+                child: Builder(
+                  builder: (context) => MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: !ownsInset,
+                    child: Semantics(
+                      container: true,
+                      child: videoStripAbove(
+                        CallMiniPlayerHost(
+                          keyboardUp: keyboardUp,
+                          child: _page,
+                        ),
+                        show: facts.videoStrip,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -404,6 +419,12 @@ class HomeShell extends ConsumerWidget {
                                   false
                         : null,
                   ),
+                ),
+              if (!ownsInset)
+                StripEdge(
+                  stands:
+                      recording ||
+                      (!callOnScreen && ref.watch(callStripShowsProvider)),
                 ),
             ],
           ),

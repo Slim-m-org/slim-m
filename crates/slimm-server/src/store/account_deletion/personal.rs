@@ -114,6 +114,7 @@ pub(super) async fn purge_personal_data(
     // No group should keep naming a tombstone; the rest of each group keeps its history.
     Store::leave_all_group_dms(tx, user_id).await?;
     exec!(tx, "DELETE FROM linked_accounts WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM portal_proofs WHERE user_id = ?", user_id);
     let copied = accounts_that_tell(tx, user_id).await?;
     exec!(tx, "DELETE FROM imported_people WHERE user_id = ?", user_id);
     // The account that stood for them before they linked theirs still carries their name.
@@ -140,6 +141,12 @@ pub(super) async fn purge_personal_data(
     exec!(
         tx,
         "DELETE FROM discord_claim_codes WHERE issued_by = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "DELETE FROM imported_claim_requests WHERE member_id = ? OR imported_id = ?",
+        user_id,
         user_id
     );
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);

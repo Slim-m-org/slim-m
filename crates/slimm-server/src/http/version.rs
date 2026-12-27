@@ -12,6 +12,8 @@ use serde::Serialize;
 
 use super::error::ApiError;
 use super::extract::{Json, READ, RateLimited};
+use super::linked_services::LinkedServices;
+use super::portal_link::PortalLinks;
 use super::{AppState, PROTOCOL_VERSION, build_id, capability, router};
 use crate::store::JoinPolicy;
 
@@ -38,6 +40,9 @@ pub(crate) struct Version {
     /// The add-on API level modules are checked against (decision 0100).
     addon_api: u32,
     push_enabled: bool,
+    /// Whether this server is asking its push relay for a key right now, so `push_enabled` may turn
+    /// true in a moment and a client should not say yet that push is missing.
+    push_pending: bool,
     /// Whether creating an account here needs an invite code. Onboarding
     /// needs this before an account exists, so it rides on /version.
     invite_required: bool,
@@ -66,6 +71,9 @@ pub(crate) struct Version {
     /// Whether members can link a Discord account here (all three
     /// `SLIMM_DISCORD_*` settings are set), so a client can hide the option.
     discord_link_enabled: bool,
+    /// Whether members can link a Slack account here (all three
+    /// `SLIMM_SLACK_CLIENT_*` and `SLIMM_SLACK_REDIRECT_URI` settings are set).
+    slack_link_enabled: bool,
     /// Whether members can link Steam here (`SLIMM_STEAM_API_KEY` and
     /// `SLIMM_STEAM_REDIRECT_URI` are set), so a client can hide the option.
     steam_link_enabled: bool,
@@ -217,6 +225,13 @@ struct ServerIdentityDto {
     color_strip: [u8; 4],
 }
 
+/// Where a proof of an account elsewhere can come from on this server.
+type LinkSources = (
+    Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+    Option<axum::Extension<super::slack_link::SlackLinks>>,
+    Option<axum::Extension<PortalLinks>>,
+);
+
 /// Build version, the wire-protocol envelope version a client negotiates,
 /// whether this deployment can deliver push at all, what optional features it
 /// serves, and the server's trust-on-first-use identity.
@@ -231,48 +246,30 @@ struct ServerIdentityDto {
 pub(super) async fn version(
     _limited: RateLimited<READ>,
     State(state): State<AppState>,
-    discord: Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
+    (discord, slack, portal): LinkSources,
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
     claim: Option<axum::Extension<super::ClaimToken>>,
 ) -> Result<Json<Version>, ApiError> {
     let links = LinkedServices {
         discord: discord.is_some(),
+        slack: slack.is_some(),
+        portal: portal.map(|axum::Extension(portal)| portal),
         steam: steam.is_some(),
         managed: managed.is_some(),
         claim: claim.is_some(),
     };
-    answer(&state, links).await.map(Json)
-}
-
-/// Which other services members can link here.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LinkedServices {
-    pub(crate) discord: bool,
-    pub(crate) steam: bool,
-    pub(crate) managed: bool,
-    pub(crate) claim: bool,
-}
-
-impl LinkedServices {
-    /// For a server nobody can be in yet.
-    pub(crate) fn none(config: &crate::config::Config) -> Self {
-        Self {
-            discord: false,
-            steam: false,
-            managed: config.managed,
-            claim: false,
-        }
-    }
+    answer(&state, &links).await.map(Json)
 }
 
 /// The body of `/version`, also for whoever answers it while this server sleeps.
-pub(crate) async fn answer(state: &AppState, links: LinkedServices) -> Result<Version, ApiError> {
+pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<Version, ApiError> {
     let identity = state.store.server_identity().await?;
     let landing = state.store.space_landing().await?;
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
     let claimed = state.store.is_bootstrapped().await?;
+    let offered = |service| links.portal.as_ref().is_some_and(|it| it.offers(service));
     Ok(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
@@ -282,6 +279,7 @@ pub(crate) async fn answer(state: &AppState, links: LinkedServices) -> Result<Ve
         protocol: PROTOCOL_VERSION,
         addon_api: crate::module_runtime::ADDON_API,
         push_enabled: state.push.is_enabled(),
+        push_pending: state.push.relay_standing() == crate::push::RelayStanding::Registering,
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
         claimed,
         claim_token_required: links.claim && !claimed,
@@ -289,7 +287,8 @@ pub(crate) async fn answer(state: &AppState, links: LinkedServices) -> Result<Ve
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
-        discord_link_enabled: links.discord,
+        discord_link_enabled: links.discord || offered(super::linked_accounts::DISCORD),
+        slack_link_enabled: links.slack || offered(super::slack_link::SLACK),
         steam_link_enabled: links.steam,
         managed: links.managed,
         read_only: state.hub.is_read_only(),

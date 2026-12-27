@@ -64,6 +64,8 @@ impl fmt::Debug for Config {
             discord_client_id,
             discord_client_secret,
             discord_redirect_uri,
+            link_portal,
+            public_address,
             discord_api,
             discord_api_url,
             discord_cdn_url,
@@ -76,6 +78,13 @@ impl fmt::Debug for Config {
             space_run,
             migrate,
             check,
+            slack_import,
+            slack_import_max_bytes,
+            slack_files_url,
+            slack_client_id,
+            slack_client_secret,
+            slack_redirect_uri,
+            slack_url,
             steam_api_key,
             steam_redirect_uri,
             backup_status_dir,
@@ -135,6 +144,8 @@ impl fmt::Debug for Config {
             .field("discord_client_id", discord_client_id)
             .field("discord_client_secret", &Redacted(discord_client_secret))
             .field("discord_redirect_uri", discord_redirect_uri)
+            .field("link_portal", link_portal)
+            .field("public_address", public_address)
             .field("discord_api", discord_api)
             .field("discord_api_url", discord_api_url)
             .field("discord_cdn_url", discord_cdn_url)
@@ -147,6 +158,13 @@ impl fmt::Debug for Config {
             .field("space_run", space_run)
             .field("migrate", migrate)
             .field("check", check)
+            .field("slack_import", slack_import)
+            .field("slack_import_max_bytes", slack_import_max_bytes)
+            .field("slack_files_url", slack_files_url)
+            .field("slack_client_id", slack_client_id)
+            .field("slack_client_secret", &Redacted(slack_client_secret))
+            .field("slack_redirect_uri", slack_redirect_uri)
+            .field("slack_url", slack_url)
             .field("steam_api_key", &Redacted(steam_api_key))
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)

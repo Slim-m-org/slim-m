@@ -231,6 +231,11 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
       _highlight.value = null;
       return;
     }
+    final page = _allPanes
+        .where((p) => p.id == entry.pane)
+        .firstOrNull
+        ?.subPages[entry.page];
+    if (page != null) _stackFor(entry.pane).replace(page());
     // A target that never mounted would otherwise light up whenever it is first built.
     _highlightExpiry = Timer(_highlightExpiryDelay, () {
       if (_highlight.value == entry.label) _highlight.value = null;
@@ -249,10 +254,15 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
     for (final group in widget.groups) ...group.panes,
   ];
 
+  SettingsPane? _lastShown;
+
   SettingsPane? get _selected {
-    final panes = _allPanes;
-    if (panes.isEmpty) return null;
-    return panes.where((p) => p.id == _selectedId).firstOrNull;
+    final found = _allPanes.where((p) => p.id == _selectedId).firstOrNull;
+    if (found != null) return _lastShown = found;
+    final last = _lastShown;
+    return last != null && last.keptWhileOpen && last.id == _selectedId
+        ? last
+        : null;
   }
 
   @override
@@ -309,7 +319,7 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
               ? () => unawaited(stack.pop())
               : () => unawaited(_leave(() => _select(null))),
         ),
-        actions: page == null ? pane.actions : null,
+        actions: page == null ? pane.actions : page.actions?.call(context),
       ),
       body: body,
     );

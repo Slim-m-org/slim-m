@@ -47,11 +47,16 @@ pub fn canned_room_wasm(output: &Value) -> Vec<u8> {
 /// A module that answers `output` as its room reply, unless the input it is sent holds
 /// `marker`, when it answers `ok:false`.
 pub fn marker_fails_wasm(marker: &str, output: &Value) -> Vec<u8> {
-    let ok = json!({ "ok": true, "output": output.to_string() }).to_string();
+    let ok = json!({ "ok": true, "output": output.to_string() });
+    marker_fails_raw_wasm(marker, &ok.to_string())
+}
+
+/// [`marker_fails_wasm`] with the whole answer given, for one that asks the host for more.
+pub fn marker_fails_raw_wasm(marker: &str, ok: &str) -> Vec<u8> {
     let bad = r#"{"ok":false,"error":"the module tripped"}"#;
     let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
     let (k, ok_len, bad_len) = (marker.len(), ok.len(), bad.len());
-    let (marker, ok, bad) = (escape(marker), escape(&ok), escape(bad));
+    let (marker, ok, bad) = (escape(marker), escape(ok), escape(bad));
     let text = format!(
         r#"(module
             (memory (export "memory") 1)

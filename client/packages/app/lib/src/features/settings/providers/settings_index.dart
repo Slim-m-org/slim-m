@@ -11,6 +11,7 @@ import '../../../routing/routes.dart' show connectionsPane, desktopPane;
 import 'settings_index_appearance.dart';
 import 'settings_index_call_stats.dart';
 import 'settings_index_gates.dart';
+import 'settings_index_help.dart';
 import 'settings_index_voice.dart';
 
 export 'settings_index_appearance.dart';
@@ -30,6 +31,7 @@ class SettingsEntry {
     this.pane,
     this.label, {
     this.description,
+    this.page,
     this.keywords = const [],
     this.conditional = false,
     this.available,
@@ -51,6 +53,9 @@ class SettingsEntry {
   /// The pane id it lives on, as `?pane=` names it.
   final String pane;
 
+  /// The pane's page it is on, a key of `SettingsPane.subPages`; null is the pane itself.
+  final String? page;
+
   /// The row's own label, which is also how the pane finds it to highlight.
   final String label;
   final String? description;
@@ -63,6 +68,7 @@ class SettingsEntry {
     pane,
     label,
     description: description,
+    page: page,
     keywords: [...keywords, ...more],
     conditional: conditional,
     available: available,
@@ -119,6 +125,13 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
+    'Slack',
+    keywords: ['connections', 'link', 'unlink'],
+    gate: SettingsGate.slackLink,
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
     'Steam',
     keywords: ['connections', 'link', 'unlink', 'game'],
     conditional: true,
@@ -140,16 +153,30 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     connectionsPane,
-    'Claim an old account',
-    description: 'With a code from an administrator of this Space.',
-    keywords: ['discord', 'connections', 'claim code', 'imported'],
+    'This was me',
+    description: 'Say who you were before this Space was copied.',
+    keywords: ['discord', 'slack', 'connections', 'claim', 'old account'],
     conditional: true,
   ),
   SettingsEntry(
     connectionsPane,
-    'Old messages from Discord',
-    description: 'If this Space was copied from a Discord server.',
-    keywords: ['connections', 'claim', 'history', 'imported'],
+    'I have a code',
+    description: 'A claim code from an administrator of this Space.',
+    keywords: ['discord', 'slack', 'connections', 'claim code', 'imported'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
+    'Claim an old account',
+    description: 'If this Space was copied from Discord or Slack.',
+    keywords: [
+      'discord',
+      'slack',
+      'connections',
+      'claim',
+      'history',
+      'imported',
+    ],
     conditional: true,
   ),
   SettingsEntry(
@@ -378,106 +405,7 @@ const personalSettingsIndex = <SettingsEntry>[
     'Check a report by ID',
     description: 'Paste the ID of a report from another device.',
   ),
-  SettingsEntry(
-    'troubleshooting',
-    'This device',
-    keywords: ['debug log', 'logs', 'diagnostics', 'bug'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Call stats',
-    description: 'Live audio and video numbers for a call.',
-    keywords: ['bitrate', 'fps', 'packet loss', 'latency', 'network'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Debug log',
-    description: 'What this device caught this session.',
-    keywords: ['logs', 'diagnostics', 'errors', 'bug'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Send debug log',
-    description: 'Share it with the admins.',
-    keywords: ['report', 'bug', 'logs', 'send'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Copy call diagnostics',
-    description: 'Audio and video numbers to paste into a bug report.',
-    keywords: ['report', 'bug', 'logs', 'call', 'quality', 'copy'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Device check',
-    description: 'Tests your microphone, camera and screen capture.',
-    keywords: ['microphone', 'camera', 'screen capture', 'permissions'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Connection',
-    description: 'How this device reaches the server right now.',
-    keywords: ['route', 'cloudflare', 'lan', 'ping', 'relay', 'location'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Connection test',
-    description: 'Latency and speed to the server.',
-    keywords: ['speed', 'ping', 'latency', 'lan', 'cloudflare', 'network'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Last call audio',
-    description: 'How the audio held up.',
-    keywords: ['voice', 'static', 'jitter', 'packet loss', 'quality', 'call'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Notifications',
-    description: 'Reset push on this phone.',
-    keywords: ['push', 'alert', 'reset'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    'notifications',
-    'Test notification',
-    keywords: ['notifications', 'push', 'alert', 'send test'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Reset notifications',
-    description: 'Try this if notifications stopped arriving on this phone.',
-    keywords: ['notifications', 'push', 'register', 'ios', 'iphone'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Record a mic sample',
-    description: 'Save 30 seconds of your raw microphone to a file.',
-    keywords: ['microphone', 'recording', 'wav', 'noise', 'sample'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Run setup again',
-    description: 'Profile, notifications and voice, one step at a time.',
-    keywords: ['onboarding', 'welcome', 'tour', 'first run', 'setup'],
-  ),
-  SettingsEntry(
-    'troubleshooting',
-    'Run Space setup again',
-    description: 'Capacity, who can join, uploads, retention and voice.',
-    keywords: ['admin', 'first run', 'capacity', 'setup', 'wizard'],
-    conditional: true,
-  ),
-  SettingsEntry(
-    'about',
-    'Automatic updates',
-    description: 'Tell me at startup when a new version is available.',
-    keywords: ['update', 'version'],
-  ),
-  SettingsEntry('about', 'Updates', keywords: ['version', 'changelog']),
+  ...helpSettingsIndex,
 ];
 
 bool _desktop() => isDesktopHost;

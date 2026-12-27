@@ -6,7 +6,8 @@ The code is `client/packages/app/lib/src/features/move_server/`.
 
 ## Where it stands
 
-- Space settings, Configuration, "Move from Discord".
+- "Import a server": under "Next steps" while the owner is the only person in the Space.
+- Space settings, Configuration has its row only once an import exists; while the Space is new its search finds it.
   Only the owner of the Space sees it, and the routes let nobody else in, apart from handing out a claim code and removing what a person wrote.
   One pane whose cards follow the state of the copy: the bot, the owner's code, the channels, the progress, the report.
   Names and the removal are about `copied`, the server something is here of, which the newest copy need not be about.
@@ -16,7 +17,9 @@ The code is `client/packages/app/lib/src/features/move_server/`.
   It says that nobody is behind the account and how to claim it, and offers no message, call, note or moderation.
   Reporting and blocking stay, because the messages are there to read.
   Administrators can remove what the person wrote, and hand out a claim code.
-- Account settings, Connections: linking Discord brings old messages, and "Claim an old account" takes a code.
+- Account settings, Connections: linking Discord brings old messages, "This was me" asks an administrator, and "I have a code" takes a code.
+  The app names them in this order everywhere, the one that needs nobody first (`ClaimWay`).
+- Space settings, Account recovery: the requests that wait, for administrators.
 
 ## While it copies
 
@@ -40,6 +43,21 @@ Somebody who joins reads in the first step of the welcome that their old message
 
 `GET /discord-import` is asked every two seconds while a state can change by itself, and every ten after a failed answer.
 A 404 there reads as "This server cannot copy from Discord yet", unless a copy went on a moment ago: then it is a failed answer.
+
+## "This was me"
+
+The app hides it until `capabilities` holds `claim_requests` ([decision 0165](../decisions/0165-this-was-me.md)).
+
+| Route | Who | Does |
+| --- | --- | --- |
+| `GET /me/claim-request` | any member | their one request, waiting or answered |
+| `POST /me/claim-request` | any member | asks for a copied person |
+| `DELETE /me/claim-request` | any member | takes it back, or puts the answer away |
+| `GET /claim-requests` | administrators | the copied people asked for, each with the first members who ask |
+| `GET /claim-requests/people/{id}` | administrators | the rest of the members who ask for one person |
+| `POST /claim-requests/{id}/answer` | administrators | yes or no |
+
+`needs` on a request says what a yes takes when it is the administrator's own: their password, or another administrator.
 
 ## Claim codes
 

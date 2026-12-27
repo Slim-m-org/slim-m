@@ -108,7 +108,9 @@ jobs:
           flatpak-builder --user --install-deps-from=flathub --force-clean \
             --repo=dist/flatpak-repo build-dir \
             packaging/flatpak/top.npcserver.slimm.yaml
-          flatpak build-bundle dist/flatpak-repo \
+          flatpak build-bundle \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            dist/flatpak-repo \
             dist/slim-m-client-pr-check.flatpak top.npcserver.slimm
 
       # Not continue-on-error, unlike release.yml's own build step: the whole

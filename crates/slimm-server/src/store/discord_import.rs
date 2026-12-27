@@ -11,6 +11,7 @@ mod caught_up;
 mod channels;
 mod choice;
 mod claim_codes;
+mod claim_requests;
 mod claims;
 mod counts;
 mod edits;
@@ -20,6 +21,7 @@ mod forwards;
 mod gone;
 mod jobs;
 mod leftovers;
+mod lost;
 mod mentions;
 mod names_out;
 mod numbers;
@@ -35,22 +37,26 @@ mod removal;
 mod repair;
 mod rules;
 mod second_look;
+mod slack;
 mod starting_channel;
 mod starting_sections;
+mod states;
 mod structure;
 mod topics;
 mod unshown;
 
-pub(crate) use blocks::{block_people, discord_ids_of, person_tag};
+pub(crate) use blocks::{block_people, block_slack_link, discord_ids_of, person_tag};
 pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
 pub(crate) use claim_codes::{Claimable, NoClaim, NoCode};
+pub(crate) use claim_requests::{NoAnswer, NoRequest};
+pub(super) use claims::claim_person;
 pub(crate) use claims::{Claim, POWERS, is_still_linked};
 pub(crate) use counts::Uneven;
 pub(crate) use files::{OpenFile, StoredFile};
 pub use gone::Gone;
 pub(crate) use gone::{Going, Settled};
 pub(in crate::store) use jobs::TOKEN;
-pub(crate) use jobs::{Import, ImportState, NewImport, Note, Phase};
+pub(crate) use jobs::{Import, NewImport, Note};
 pub(crate) use names_out::{CARD_TEXTS, FORWARDED_TEXT, TEXT, TOPIC_MAX};
 pub(crate) use numbers::{accounts_that_tell, hide_numbers};
 pub(crate) use pages::{Page, PlacedMessage, WantedFile, WantedForward, written_at};
@@ -62,6 +68,7 @@ pub use removal::{Removal, Removed};
 pub(crate) use repair::Below;
 pub(crate) use rules::LeftOut;
 pub(crate) use second_look::{Resumed, SecondLook};
+pub(crate) use states::{ImportState, Origin, Phase};
 pub(crate) use structure::{Everyone, Laying, NewChannelRow, NewRole};
 
 /// History counts down from here and what is said afterwards counts up.
@@ -72,7 +79,8 @@ pub(crate) const SEQ_STEP: i64 = 1024;
 /// Beside a message that shows a later time than it was said at.
 pub(crate) const SAID_AT: &str = "said_at";
 
-/// Discord ids are 63-bit numbers, so a signed column holds every one of them.
+/// Discord ids are 63-bit numbers, so a signed column holds every one of them. Those from before
+/// 2015 are negative in it, which keeps them in order.
 pub(crate) fn to_column(id: slimm_discord::ids::Snowflake) -> i64 {
     id.0 as i64
 }

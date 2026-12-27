@@ -95,10 +95,12 @@ fn a_blank_attachment_ceiling_means_no_ceiling_rather_than_a_boot_failure() {
 fn blank_sidecar_urls_read_as_unset_and_real_ones_survive() {
     let env = std::collections::HashMap::from([
         ("PUSH_RELAY_URL".to_owned(), String::new()),
+        ("PUSH_RELAY_KEY".to_owned(), String::new()),
         ("CODE_RUNNER_URL".to_owned(), "  ".to_owned()),
     ]);
     let config: Config = envy::from_iter(env).expect("blank sidecar URLs parse");
     assert_eq!(config.push_relay_url, None);
+    assert_eq!(config.push_relay_key, None);
     assert_eq!(config.code_runner_url, None);
 
     let env = std::collections::HashMap::from([(
@@ -252,6 +254,7 @@ fn config_holding_every_secret() -> Config {
         gif_api_key: Some("gif-key-VALUE".to_owned()),
         listener_secret: Some("listener-secret-VALUE".to_owned()),
         discord_client_secret: Some("discord-secret-VALUE".to_owned()),
+        slack_client_secret: Some("slack-secret-VALUE".to_owned()),
         ..Config::default()
     }
 }
@@ -356,4 +359,27 @@ fn an_update_copies_the_database_unless_said_otherwise_and_keeps_it_a_fortnight(
     assert_eq!(copy("off").unwrap(), PreUpdateCopy::Off);
     assert!(copy("no thanks").is_err());
     assert!(read("KEEP_DAYS", "0").is_err());
+}
+
+#[test]
+fn copies_from_slack_are_on_and_have_a_limit() {
+    let with = |said: &[(&str, &str)]| {
+        let said = said.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
+        envy::from_iter::<_, Config>(said).unwrap()
+    };
+    let set = with(&[("SLACK_IMPORT", "off"), ("SLACK_IMPORT_MAX_BYTES", "1000")]);
+    assert!(with(&[]).slack_import);
+    assert_eq!(
+        (set.slack_import, set.slack_import_max_bytes),
+        (false, 1000)
+    );
+    let blank = with(&[
+        ("SLACK_IMPORT", ""),
+        ("SLACK_IMPORT_MAX_BYTES", ""),
+        ("SLACK_FILES_URL", ""),
+    ]);
+    let default = Config::default();
+    assert!(blank.slack_import);
+    assert_eq!(blank.slack_import_max_bytes, default.slack_import_max_bytes);
+    assert_eq!(blank.slack_files_url, None);
 }

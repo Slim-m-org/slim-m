@@ -419,4 +419,79 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.167.0',
+    headline: 'Move here from Slack',
+    points: [
+      WhatsNewPoint(
+        'A Space owner can bring a Slack workspace over: channels, messages, '
+        'threads, reactions and files, from the export file Slack gives them. '
+        'It is in the Space settings, next to moving from Discord.',
+      ),
+      WhatsNewPoint(
+        'Get your own old messages back: open the profile on one of them and '
+        'tap "This was me". An administrator confirms it when they have time. '
+        'A code from them still works. Direct messages are never copied.',
+      ),
+      WhatsNewPoint(
+        'On Linux and Windows, the app should no longer freeze when your '
+        'microphone restarts during a call, like when you change noise '
+        'suppression.',
+      ),
+      WhatsNewPoint(
+        'When the connection comes back while you are muted, the app no longer '
+        'opens your microphone again. Nobody could hear you before either.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.168.0',
+    headline: 'Ten new themes and a better direct messages page',
+    points: [
+      WhatsNewPoint(
+        'Ten themes made by slim-m, most of them with a real picture behind '
+        'your chats. They are in Settings, Appearance, All themes.',
+      ),
+      WhatsNewPoint(
+        'The Appearance page is tidier: choose Light, Dark or System at the '
+        'top and see your theme in a large preview.',
+      ),
+      WhatsNewPoint(
+        'Make your own theme with your own picture. Set how much of it shows '
+        'in the chat and in the side panels, and let it fade towards new '
+        'messages.',
+      ),
+      WhatsNewPoint(
+        'The direct messages page now shows the last message, the time and '
+        'how many are unread for each conversation.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.169.0',
+    headline: 'Import a server while your Space is new',
+    points: [
+      WhatsNewPoint(
+        'Bringing over a Discord server or a Slack workspace is now called '
+        '"Import a server". You find it under "Next steps" until somebody '
+        'else joins your Space.',
+      ),
+      WhatsNewPoint(
+        'If a file could not be copied from Slack, the message now says which '
+        'one, and the report says why.',
+      ),
+      WhatsNewPoint(
+        'When an administrator confirms "This was me", you see it right away.',
+      ),
+      WhatsNewPoint(
+        'On a phone, a message no longer stays highlighted after you hold a '
+        'reaction or an emoji in it.',
+      ),
+      WhatsNewPoint(
+        'On a phone, the picture of a theme shows behind the whole chat, and '
+        'threads show it too. Themes are now one row to swipe through in '
+        'Appearance.',
+      ),
+    ],
+  ),
 ];

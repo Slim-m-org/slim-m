@@ -75,7 +75,9 @@ runs:
         flatpak-builder --user --install-deps-from=flathub --force-clean \
           --repo=dist/flatpak-repo build-dir \
           packaging/flatpak/top.npcserver.slimm.yaml
-        flatpak build-bundle dist/flatpak-repo \
+        flatpak build-bundle \
+          --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+          dist/flatpak-repo \
           "dist/slim-m-client-${{ inputs.version }}.flatpak" \
           top.npcserver.slimm
 

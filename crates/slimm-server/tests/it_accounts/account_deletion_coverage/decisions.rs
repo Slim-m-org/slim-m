@@ -46,6 +46,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
         OnDelete::CascadesFrom("devices"),
     ),
     ("app_surfaces", "created_by", OnDelete::Anonymize),
+    ("module_timers", "armed_by", OnDelete::Anonymize),
     (
         "blocked_author_canvas_comments",
         "author_id",
@@ -201,6 +202,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("poll_votes", "user_id", OnDelete::Purge),
     ("polls", "created_by", OnDelete::Anonymize),
+    ("portal_proofs", "user_id", OnDelete::Purge),
     (
         "push_outbox",
         "mass_authority_user_id",
@@ -273,6 +275,8 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ),
     ("discord_imports", "started_by", OnDelete::Anonymize),
     ("discord_claim_codes", "issued_by", OnDelete::Purge),
+    ("imported_claim_requests", "member_id", OnDelete::Purge),
+    ("imported_claim_requests", "imported_id", OnDelete::Purge),
     ("discord_members", "user_id", OnDelete::Purge),
     ("discord_vouched", "user_id", OnDelete::Purge),
     ("discord_thread_members", "user_id", OnDelete::Purge),

@@ -2,6 +2,7 @@
 //! A copy from beginning to end. Every step can run again: it finds what is here
 //! already, so a pause, a crash and a second copy all go on from the same place.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,7 @@ use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::watch;
 
 use super::family::{TOO_FRESH_MS, head_of};
-use super::job::{Job, Stop};
+use super::job::{Job, Stop, note};
 use super::layout::chosen;
 use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use super::structure::Listing;
@@ -20,7 +21,7 @@ use super::{
     files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, topics,
     words,
 };
-use crate::store::discord_import::{ChannelRow, ChannelState, Phase};
+use crate::store::discord_import::{ChannelRow, ChannelState, Note, Phase};
 use crate::store::now_ms;
 
 /// How often the time spent is written down, from which the time left is worked out.
@@ -113,7 +114,9 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     if store.is_later_discord_copy(job.id).await? {
         job.note("kept_as_here", "a later copy", KEPT).await?;
     }
-    structure::copy(job).await?;
+    note_findings(job).await?;
+    let listing = structure::copy(job).await?;
+    plan_anew(job).await;
     store
         .set_discord_import_phase(job.id, Phase::People)
         .await?;
@@ -127,12 +130,19 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     let (all_asked, last) = watch::channel(false);
     let texts = async {
         walk::copy(job).await?;
+        plan_anew(job).await;
         store
             .set_discord_import_phase(job.id, Phase::Finishing)
             .await?;
         // What was made or said on Discord while the long walk went on.
-        let listing = structure::copy(job).await?;
-        walk::copy(job).await?;
+        let listing = match job.source.is_live() {
+            true => {
+                let listing = structure::copy(job).await?;
+                walk::copy(job).await?;
+                listing
+            }
+            false => listing,
+        };
         // As late as can be: whoever was taken out by now must not see what is read next.
         privates::members(job).await?;
         store.close_passed_over_channels(job.guild_column()).await?;
@@ -163,22 +173,40 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     Ok(())
 }
 
+/// Statistics from when the Space was empty make SQLite scan what it should look up.
+async fn plan_anew(job: &Job) {
+    if let Err(err) = job.state.store.refresh_statistics_after_a_copy().await {
+        tracing::warn!(error = %err, "refreshing the query statistics after a copy failed");
+    }
+}
+
+/// What the source knows to stay behind goes into the report at once.
+async fn note_findings(job: &Job) -> anyhow::Result<()> {
+    let found = job.source.findings().into_iter();
+    let found = found.map(|(kind, subject, detail, count)| Note {
+        count,
+        ..note(kind, subject, detail)
+    });
+    let notes: Vec<Note> = found.collect();
+    job.state.store.note_discord_import(job.id, &notes).await
+}
+
 /// Messages newer than the walk's start, in channels where something new was said.
 /// A thread that was archived since it was listed is in no list of open ones, so it is asked.
 async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
     // A clock that runs ahead of Discord's must not make a message look older than this.
     let asked_at = now_ms() - TOO_FRESH_MS;
-    let mut now = job.patiently(|| job.source.channels()).await?;
-    now.extend(job.patiently(|| job.source.active_threads()).await?);
-    let now: Vec<Channel> = now.iter().filter_map(Channel::read).collect();
     let Listing {
-        mut newest,
-        mut open_threads,
-    } = listing;
-    for channel in now {
-        open_threads.remove(&channel.id);
-        newest.extend(channel.last_message.map(|last| (channel.id, last)));
-    }
+        newest,
+        open_threads,
+    } = match job.source.is_live() {
+        true => listed_again(job, listing).await?,
+        // What was listed at the start still holds.
+        false => Listing {
+            open_threads: HashSet::new(),
+            ..listing
+        },
+    };
     let mut complete = Vec::new();
     for channel in job.state.store.discord_channels(job.guild_column()).await? {
         let head = head_of(&channel);
@@ -219,6 +247,18 @@ async fn catch_up(job: &Arc<Job>, listing: Listing) -> Result<(), Stop> {
         .discord_channels_are_complete(asked_at, &complete)
         .await?;
     Ok(())
+}
+
+/// The newest messages as they are now, and the threads that are in no list of open ones any more.
+async fn listed_again(job: &Job, mut listing: Listing) -> Result<Listing, Stop> {
+    let mut now = job.patiently(|| job.source.channels()).await?;
+    now.extend(job.patiently(|| job.source.active_threads()).await?);
+    for channel in now.iter().filter_map(Channel::read) {
+        listing.open_threads.remove(&channel.id);
+        let last = channel.last_message.map(|last| (channel.id, last));
+        listing.newest.extend(last);
+    }
+    Ok(listing)
 }
 
 async fn newer(job: &Job, channel: &ChannelRow) -> Result<(), Trouble> {

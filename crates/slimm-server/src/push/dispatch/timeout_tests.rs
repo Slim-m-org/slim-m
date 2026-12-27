@@ -12,6 +12,7 @@ use crate::ids::{ChannelId, MessageId, Seq};
 use crate::presence::PresenceTracker;
 use crate::push::SentMessage;
 use crate::push::outbox::Outbox;
+use crate::push::relay_key::RelayKey;
 use crate::push::resend::{self, Resend};
 
 /// Accepts by its backlog and never answers.
@@ -21,7 +22,8 @@ async fn hanging_relay() -> (TcpListener, Enabled) {
     let enabled = Enabled {
         http: impatient.build().unwrap(),
         send_url: format!("http://{}/v1/send", relay.local_addr().unwrap()),
-        key: "key".to_owned(),
+        relay_url: String::new(),
+        key: RelayKey::given("key"),
         forbidden: AtomicU64::new(0),
         relay_failures: AtomicU32::new(0),
         legacy_kinds_until: AtomicI64::new(0),

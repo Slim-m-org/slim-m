@@ -101,6 +101,7 @@ impl Store {
                     .await?;
             }
         }
+        super::push::reseal_relay_keys(&mut tx, own, new).await?;
         if !has_lost_identity {
             seed::reseal(&mut tx, own, new).await?;
         }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The theme editor's one place to save, pinned under the colours at every
-/// width: Save, Save and apply, and while they are off, why, with Fix all.
+/// width: Discard and Save, and while Save is off, why, with Fix all.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,7 +15,7 @@ class ThemeEditorFooter extends StatelessWidget {
     required this.compact,
     required this.inset,
     required this.onSave,
-    required this.onSaveAndApply,
+    required this.onDiscard,
     required this.onFixAll,
     required this.onShowContrast,
   });
@@ -30,7 +30,7 @@ class ThemeEditorFooter extends StatelessWidget {
   /// The page's side inset, so the buttons end where the cards do.
   final double inset;
   final VoidCallback onSave;
-  final VoidCallback onSaveAndApply;
+  final VoidCallback onDiscard;
   final VoidCallback onFixAll;
 
   /// Brings the Contrast card into view.
@@ -62,18 +62,18 @@ class ThemeEditorFooter extends StatelessWidget {
     final save = AppButton(
       key: const Key('theme-editor-save'),
       label: 'Save',
-      variant: AppButtonVariant.secondary,
-      full: compact,
-      disabled: busy || blocked,
-      onPressed: onSave,
-    );
-    final apply = AppButton(
-      key: const Key('theme-editor-apply'),
-      label: 'Save and apply',
       variant: AppButtonVariant.primary,
       full: compact,
-      disabled: busy || blocked,
-      onPressed: onSaveAndApply,
+      busy: busy,
+      disabled: blocked,
+      onPressed: onSave,
+    );
+    final discard = AppButton(
+      key: const Key('theme-editor-discard'),
+      label: 'Discard',
+      full: compact,
+      disabled: busy,
+      onPressed: onDiscard,
     );
     return DecoratedBox(
       key: const Key('theme-editor-footer'),
@@ -99,8 +99,8 @@ class ThemeEditorFooter extends StatelessWidget {
                   Row(
                     spacing: AppSpacing.s8,
                     children: [
+                      Expanded(child: discard),
                       Expanded(child: save),
-                      Expanded(child: apply),
                     ],
                   ),
                 ],
@@ -109,8 +109,8 @@ class ThemeEditorFooter extends StatelessWidget {
                 spacing: AppSpacing.s8,
                 children: [
                   Expanded(child: why ?? const SizedBox.shrink()),
+                  discard,
                   save,
-                  apply,
                 ],
               ),
       ),
@@ -185,6 +185,7 @@ class _Link extends StatelessWidget {
     final radius = BorderRadius.circular(AppRadii.control);
     return Semantics(
       key: const Key('theme-editor-why-link'),
+      container: true,
       button: true,
       label: label,
       onTap: onTap,

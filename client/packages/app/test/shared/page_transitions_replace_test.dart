@@ -15,11 +15,14 @@ const Key _b = Key('channel-b');
 const Key _c = Key('channel-c');
 const double _legible = 0.05;
 
-GoRouter _router() => GoRouter(
+GoRouter _router({bool picture = false}) => GoRouter(
   initialLocation: '/a',
   routes: [
     ShellRoute(
-      builder: (context, state, child) => Scaffold(body: child),
+      builder: (context, state, child) => AppBackgroundScope(
+        paneAlpha: picture ? kBackgroundPaneAlpha : null,
+        child: Scaffold(body: child),
+      ),
       routes: [
         for (final id in ['a', 'b', 'c'])
           GoRoute(
@@ -47,8 +50,13 @@ double _opacity(WidgetTester tester, Key key) {
   return opacity;
 }
 
-Future<void> _pumpApp(WidgetTester tester, GoRouter router, bool reduce) async {
-  tester.view.physicalSize = const Size(1280, 900);
+Future<void> _pumpApp(
+  WidgetTester tester,
+  GoRouter router,
+  bool reduce, {
+  Size window = const Size(1280, 900),
+}) async {
+  tester.view.physicalSize = window;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -65,32 +73,48 @@ Future<void> _pumpApp(WidgetTester tester, GoRouter router, bool reduce) async {
   await tester.pumpAndSettle();
 }
 
-void main() {
-  testWidgets('switching channels never shows both contents at once', (
-    tester,
-  ) async {
-    final router = _router();
-    await _pumpApp(tester, router, false);
-    expect(_opacity(tester, _a), 1);
+Future<void> _expectNeverBothLegible(
+  WidgetTester tester,
+  GoRouter router,
+  Size window,
+) async {
+  await _pumpApp(tester, router, false, window: window);
+  expect(_opacity(tester, _a), 1);
 
-    router.go('/b');
-    await tester.pump();
-    var worst = 0.0;
-    for (
-      var t = Duration.zero;
-      t <= AppMotion.base * 1.2;
-      t += const Duration(milliseconds: 10)
-    ) {
-      final a = _opacity(tester, _a);
-      final b = _opacity(tester, _b);
-      final both = a < b ? a : b;
-      if (both > worst) worst = both;
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-    expect(worst, lessThan(_legible), reason: 'both panes legible at once');
-    expect(_opacity(tester, _b), 1);
-    expect(find.byKey(_a), findsNothing);
-  });
+  router.go('/b');
+  await tester.pump();
+  var worst = 0.0;
+  for (
+    var t = Duration.zero;
+    t <= AppMotion.base * 1.2;
+    t += const Duration(milliseconds: 10)
+  ) {
+    final a = _opacity(tester, _a);
+    final b = _opacity(tester, _b);
+    final both = a < b ? a : b;
+    if (both > worst) worst = both;
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+  expect(worst, lessThan(_legible), reason: 'both panes legible at once');
+  expect(_opacity(tester, _b), 1);
+  expect(find.byKey(_a), findsNothing);
+}
+
+void main() {
+  testWidgets(
+    'switching channels never shows both contents at once',
+    (tester) =>
+        _expectNeverBothLegible(tester, _router(), const Size(1280, 900)),
+  );
+
+  testWidgets(
+    'nor does a phone over a picture',
+    (tester) => _expectNeverBothLegible(
+      tester,
+      _router(picture: true),
+      const Size(390, 844),
+    ),
+  );
 
   testWidgets('a switch interrupted mid-flight still never overlaps', (
     tester,

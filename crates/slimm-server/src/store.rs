@@ -86,6 +86,7 @@ mod sealed_pictures;
 mod sealed_secrets;
 mod second_files;
 pub use second_files::SecondFile;
+pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
 use messages::{

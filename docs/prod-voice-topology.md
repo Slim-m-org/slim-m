@@ -9,8 +9,7 @@ The source of these facts is [the voice and stream audit](research/voice-stream-
 ## The media path
 
 - UDP 50000-50200 carries call media, published straight through to the LiveKit container.
-  The shipped overlay publishes 50000-50100, so prod is 100 ports wider.
-  Ten people need far fewer than 100, and the width is drift, not a requirement.
+  The shipped overlay shares four ports among everybody since 2026-12-26, so the width is drift, not a requirement.
 - TCP 7881 is the ICE-TCP fallback for a client that cannot send UDP.
 - TURN over TLS answers on `turn.npc-server.top` at 443 and 5349, terminated by Traefik in front of LiveKit.
   LiveKit advertises it only as `turns:turn.npc-server.top:443?transport=tcp`, so the 443 route is the one clients use; Traefik sends that name to LiveKit by SNI and every other name on 443 to the HTTP routers.
