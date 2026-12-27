@@ -55,6 +55,9 @@ abstract final class Perm {
   /// Set or clear your own space nickname (decision 0144).
   static const int changeNickname = 1 << 22;
 
+  /// Read the debug logs members send, and nothing else (decision 0170).
+  static const int readDebugLogs = 1 << 23;
+
   /// Every bit that has a name, in the fixed order the editor lists them.
   static const List<(int bit, String label)> editable = [
     (administrator, 'Administrator'),
@@ -80,6 +83,7 @@ abstract final class Perm {
     (viewTranscripts, 'View transcripts'),
     (useSoundboard, 'Use the soundboard'),
     (changeNickname, 'Change nickname'),
+    (readDebugLogs, 'Read debug logs'),
   ];
 
   /// Every named bit, which the server's evaluator resolves an administrator and the Space owner to.
@@ -205,6 +209,12 @@ abstract final class Perm {
         changeNickname,
         'Change nickname',
         'Set their own name in this Space.',
+      ),
+      PermSpec(
+        readDebugLogs,
+        'Read debug logs',
+        'Read what members send when something breaks.',
+        elevated: true,
       ),
     ]),
     PermGroup('Extensions', [

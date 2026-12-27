@@ -53,6 +53,8 @@ export 'src/screen_overlay_channel.dart';
 export 'src/session_lock_channel.dart';
 export 'src/shortcuts.dart';
 export 'src/system_idle.dart';
+export 'src/system_name.dart';
+export 'src/browser_name.dart' show describeBrowser;
 export 'src/taskbar_attention.dart';
 export 'src/kwin_keep_above_stub.dart'
     if (dart.library.io) 'src/kwin_keep_above.dart';

@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../diagnostics/debug_log.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -310,6 +311,9 @@ final apiProvider = Provider<SlimmApi>((ref) {
       onError: (_) {},
     ),
   );
+  final log = ref.read(debugLogProvider.notifier);
+  api.onAction = (action, status) =>
+      log.step('$action ${status ?? 'got no answer'}');
   ref.onDispose(api.close);
   return api;
 });

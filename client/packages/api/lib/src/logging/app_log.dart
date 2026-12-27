@@ -22,6 +22,9 @@ abstract final class LogTag {
   static const platform = 'platform';
   static const ui = 'ui';
   static const net = 'net';
+
+  /// Something the person did or the app went through, by name only.
+  static const step = 'step';
 }
 
 /// One already-redacted entry.

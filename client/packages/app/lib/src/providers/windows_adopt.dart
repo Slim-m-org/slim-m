@@ -3,6 +3,7 @@
 /// action that does it and restarts through the launcher.
 library;
 
+import '../diagnostics/last_run.dart';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,7 @@ final windowsAdoptActionProvider = Provider<WindowsAdoptAction>((ref) {
       version: info.version,
       root: root,
     );
+    await LastRun.closed();
     await spawnRelaunch(executable: layout.launcher.path);
     exit(0);
   };

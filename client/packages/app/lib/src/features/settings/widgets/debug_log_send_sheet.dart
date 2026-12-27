@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The sheet that sends the debug log to the admins: says what goes, takes an
-/// optional note, and shows sent or the reason it was not.
+/// The sheet that sends the debug log to the admins: says what goes, asks what
+/// happened, and shows sent or the reason it was not.
 library;
 
 import 'package:flutter/material.dart';
@@ -35,13 +35,20 @@ class _DebugLogSendSheetState extends ConsumerState<DebugLogSendSheet> {
   }
 
   Future<void> _send(DebugLogContents contents) async {
+    final size = MediaQuery.sizeOf(context);
+    final window = (
+      width: size.width,
+      height: size.height,
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      textScale: MediaQuery.textScalerOf(context).scale(100) / 100,
+    );
     setState(() {
       _busy = true;
       _error = null;
     });
     final failure = await ref
         .read(debugLogSenderProvider)
-        .send(contents, _note.text);
+        .send(contents, _note.text, window);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -108,8 +115,10 @@ class _DebugLogSendSheetState extends ConsumerState<DebugLogSendSheet> {
 
   List<Widget> _form(AppTokens tokens, DebugLogContents? contents) => [
     Text(
-      'Sends the debug log, your app version and your platform to the '
-      'admins of this Space. Tokens and passwords are removed first.',
+      'Goes to the admins of this Space, and anyone they let read reports: '
+      'app version, system, time zone, window size, call state and the log '
+      'with your recent steps. Not your messages. Tokens and passwords are '
+      'removed first.',
       style: AppText.body.copyWith(color: tokens.textSecondary),
     ),
     if (contents != null) ...[
@@ -123,14 +132,14 @@ class _DebugLogSendSheetState extends ConsumerState<DebugLogSendSheet> {
     ],
     const SizedBox(height: AppSpacing.s12),
     LabeledField(
-      label: 'Note',
-      helper: 'Optional. What went wrong?',
+      label: 'What happened?',
+      helper: 'Optional. What were you doing?',
       child: AppInput(
         key: const ValueKey('debug-log-note-field'),
         controller: _note,
         maxLength: api.InputLimits.debugLogNote,
         maxLines: 3,
-        semanticLabel: 'Note for the admins',
+        semanticLabel: 'What happened?',
       ),
     ),
     if (_error != null) ...[

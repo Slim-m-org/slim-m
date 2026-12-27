@@ -10,6 +10,7 @@ import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'models.dart';
 import 'request_fate.dart';
+import 'action_name.dart';
 import 'client.dart';
 import 'web_session_flow.dart';
 
@@ -100,12 +101,23 @@ extension SlimmApiTransport on SlimmApi {
 
     // Set when an attempt that got no answer may have been carried out all the same.
     TransportException? applied;
-    final response = once
-        ? await attempt()
-        : await replayingDroppedSocket(method, attempt, onDropped: (dropped) {
-            if (dropped.fate == RequestFate.maybeApplied) applied = dropped;
-          });
+    final http.Response response;
+    try {
+      response = once
+          ? await attempt()
+          : await replayingDroppedSocket(method, attempt, onDropped: (dropped) {
+              if (dropped.fate == RequestFate.maybeApplied) applied = dropped;
+            });
+    } on TransportException {
+      if (actionName(method, path) case final action?) {
+        onAction?.call(action, null);
+      }
+      rethrow;
+    }
     onHeaders?.call(response.headers);
+    if (actionName(method, path) case final action?) {
+      onAction?.call(action, response.statusCode);
+    }
 
     // One automatic rotation, then replay. Only for authenticated calls, and
     // never twice for the same request.

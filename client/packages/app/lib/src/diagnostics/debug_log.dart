@@ -126,7 +126,14 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
   /// How far back an identical record still folds into an earlier one.
   final Duration dedupeWindow;
   static const _dedupeDepth = 20;
+
+  /// How many steps are kept, so a busy session cannot push the failures out.
+  static const maxSteps = 60;
+
+  /// Steps are saved sooner than the rest: they matter most when the app dies.
+  static const _stepSaveDelay = Duration(seconds: 5);
   Timer? _saveTimer;
+  bool _stepSaveDue = false;
   bool _dirty = false;
   final Set<Object> _detailSources = {};
 
@@ -179,12 +186,34 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
             ...state.take(index),
             ...state.skip(index + 1),
           ];
-    state = _bounded(next);
-    _scheduleSave();
+    final step = event.source == LogTag.step;
+    state = _bounded(step ? _boundedSteps(next) : next);
+    _scheduleSave(soon: step);
+  }
+
+  /// Records that [what] happened: a name of an action or a screen, never
+  /// anything a person wrote or anyone's name or address.
+  void step(String what) => write(
+    LogRecord(
+      at: DateTime.now(),
+      level: LogLevel.info,
+      tag: LogTag.step,
+      message: what,
+    ),
+  );
+
+  List<DiagnosticEvent> _boundedSteps(List<DiagnosticEvent> events) {
+    var kept = 0;
+    return [
+      for (final e in events)
+        if (e.source != LogTag.step || ++kept <= maxSteps) e,
+    ];
   }
 
   int _recentMatch(DiagnosticEvent event) {
-    final depth = state.length < _dedupeDepth ? state.length : _dedupeDepth;
+    // A step folds only into the one right before it, or the order of what happened is lost.
+    final reach = event.source == LogTag.step ? 1 : _dedupeDepth;
+    final depth = state.length < reach ? state.length : reach;
     for (var i = 0; i < depth; i++) {
       final candidate = state[i];
       if (event.at.difference(candidate.at) > dedupeWindow) break;
@@ -237,21 +266,28 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
   Future<void> erase() async {
     _saveTimer?.cancel();
     _saveTimer = null;
+    _stepSaveDue = false;
     _dirty = false;
     state = const [];
     await persistence?.save(const []);
   }
 
-  void _scheduleSave() {
+  void _scheduleSave({bool soon = false}) {
     if (persistence == null) return;
     _dirty = true;
-    _saveTimer ??= Timer(saveDelay, flush);
+    if (soon && !_stepSaveDue && saveDelay > _stepSaveDelay) {
+      _saveTimer?.cancel();
+      _saveTimer = null;
+      _stepSaveDue = true;
+    }
+    _saveTimer ??= Timer(_stepSaveDue ? _stepSaveDelay : saveDelay, flush);
   }
 
   @override
   void flush() {
     _saveTimer?.cancel();
     _saveTimer = null;
+    _stepSaveDue = false;
     if (!_dirty || persistence == null) return;
     _dirty = false;
     unawaited(persistence!.save(state));
@@ -269,6 +305,7 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
     'Running:',
     'Graphics adapters:',
     'Hardware video encoder:',
+    'Last run:',
   ];
 
   /// Process-wide: the device is the same whichever account's log is read.
@@ -287,10 +324,16 @@ class DebugLog extends StateNotifier<List<DiagnosticEvent>>
             when !shown.any((e) => e.message == fact.message))
           fact,
     ];
-    return [
-      ...dropped,
-      ...shown.reversed,
-    ].map((e) => redactText(e.toString())).join('\n');
+    String? day;
+    final lines = <String>[
+      for (final fact in dropped) redactText(fact.toString()),
+    ];
+    for (final e in shown.reversed) {
+      final date = e.at.toIso8601String().substring(0, 10);
+      if (date != day) lines.add('-- ${day = date} --');
+      lines.add(redactText(e.toString()));
+    }
+    return lines.join('\n');
   }
 }
 

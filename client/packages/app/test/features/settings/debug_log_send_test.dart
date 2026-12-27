@@ -74,7 +74,10 @@ void main() {
 
   testWidgets('names what is sent before sending anything', (tester) async {
     final sent = await _open(tester, _created);
-    expect(find.textContaining('debug log, your app version'), findsOneWidget);
+    expect(
+      find.textContaining('app version, system, time zone'),
+      findsOneWidget,
+    );
     expect(
       find.text('2 log entries, version 0.1.0+1, ${debugLogPlatform()}'),
       findsOneWidget,
@@ -99,6 +102,10 @@ void main() {
     expect(body['app_version'], '0.1.0+1');
     expect(body['log'], contains('refresh failed'));
     expect(body['log'], isNot(contains('topsecret')));
+    expect(body['log'], contains('App: 0.1.0+1 on '));
+    expect(body['log'], contains('Window: 800x600 at '));
+    expect(body['log'], contains('Call: not in a call\n'));
+    expect(body['log'], isNot(contains('my settings reset')));
     expect(find.text('Sent. The admins can now read it.'), findsOneWidget);
   });
 
@@ -114,7 +121,8 @@ void main() {
     await pumpFrames(tester);
 
     final body = jsonDecode(sent.single.body) as Map<String, dynamic>;
-    expect(body['log'], startsWith('Space server logging: verbose\n'));
+    expect(body['log'], startsWith('Sent: '));
+    expect(body['log'], contains('Space server logging: verbose\n\n'));
     expect(body['log'], contains('refresh failed'));
   });
 
