@@ -27,6 +27,8 @@ class HealthInterval {
   });
 
   final double seconds;
+
+  /// Made up where there may have been sound; see `heardConcealedSamples`.
   final double concealedSamples;
   final double samples;
   final double concealmentEvents;

@@ -11,6 +11,8 @@ The mean jitter buffer is the change in `jitterBufferDelay` over the change in `
 For our own track: packets and bytes sent, the capture level from the media source, and the round trip and loss the far end reports.
 Each reading is turned into an interval, the change since the previous reading, so a long clean stretch cannot hide a recent burst.
 A muted remote is skipped, because a sender that is not sending would read as concealment.
+Silence that was made up for silence is left out of the concealed samples, because a call server that does not send silence causes it on a clean line.
+It counts again for 20 ms with every packet that was lost, and in full when no packet arrived at all, so that a broken line still shows.
 
 ## Thresholds
 
