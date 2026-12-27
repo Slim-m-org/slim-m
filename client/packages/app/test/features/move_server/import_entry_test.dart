@@ -10,8 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/admin_setup/widgets/owner_checklist.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
-import 'package:slimm_app/src/features/move_server/screens/move_server_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -39,8 +39,9 @@ final _moveRoute = GoRoute(
 
 Future<MoveWorld> _pumpSettings(
   WidgetTester tester,
-  void Function(MoveWorld world) arrange,
-) async {
+  void Function(MoveWorld world) arrange, {
+  int others = 0,
+}) async {
   tester.view.physicalSize = const Size(1100, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -52,6 +53,9 @@ Future<MoveWorld> _pumpSettings(
         _owner,
         myPermissionsProvider.overrideWithValue(Perm.all),
         myVisibleChannelsProvider.overrideWith((ref) async => const []),
+        membersProvider.overrideWith(
+          (ref) async => members.take(others + 1).toList(),
+        ),
         apiProvider.overrideWith((ref) {
           final client = testApi((request) async => world.answer(request));
           ref.onDispose(client.close);
@@ -143,8 +147,17 @@ void main() {
   });
 
   for (final words in ['import', 'discord', 'slack', 'move']) {
-    testWidgets('search for "$words" finds nothing to import', (tester) async {
+    testWidgets('a new Space finds it by searching "$words"', (tester) async {
       await _pumpSettings(tester, (_) {});
+      await _search(tester, words);
+      await tester.tap(find.byKey(_result));
+      await settle(tester);
+      expect(find.text('Your Discord bot'), findsOneWidget);
+      expect(find.text(_name), findsOneWidget, reason: 'the heading, no row');
+    });
+
+    testWidgets('a Space in use finds nothing for "$words"', (tester) async {
+      await _pumpSettings(tester, others: 1, (_) {});
       await _search(tester, words);
       expect(find.byKey(_result), findsNothing);
     });

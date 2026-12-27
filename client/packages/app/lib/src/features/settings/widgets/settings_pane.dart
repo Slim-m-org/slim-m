@@ -24,6 +24,7 @@ class SettingsPane {
     this.compactRoute,
     this.actions,
     this.wide = false,
+    this.listed = true,
     this.keptWhileOpen = false,
     this.headingBuilder,
     this.subPages = const {},
@@ -61,6 +62,9 @@ class SettingsPane {
   /// App-bar actions shown while this pane is the one on screen, standing in
   /// for the standalone screen's own (roles' "New role", say).
   final List<Widget>? actions;
+
+  /// False leaves the nav without a row; search and links still open the pane.
+  final bool listed;
 
   /// Stays on screen when it leaves the groups while selected, so what it just
   /// did can still be read.
