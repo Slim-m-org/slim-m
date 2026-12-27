@@ -494,4 +494,22 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.170.0',
+    headline: 'Linking an account is one button',
+    points: [
+      WhatsNewPoint(
+        'Linking Discord, Slack or Steam now takes one button. A small window '
+        'shows the steps, and has the place for a code if you get one.',
+      ),
+      WhatsNewPoint(
+        'A linked Slack account shows your name and your workspace. Link it '
+        'again if you linked it before this version.',
+      ),
+      WhatsNewPoint(
+        '"Claim an old account" only shows in a Space that was copied from '
+        'Discord or Slack.',
+      ),
+    ],
+  ),
 ];
