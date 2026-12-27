@@ -9,6 +9,7 @@ use sqlx::{QueryBuilder, SqliteConnection};
 use uuid::Uuid;
 
 use super::blocks::LeftOut;
+use super::lost::keep_lost;
 use super::pages::PlacedMessage;
 use super::parts::{insert_cards, insert_files, insert_reactions, insert_texts, insert_votes};
 use super::{SAID_AT, to_column};
@@ -34,6 +35,15 @@ impl Store {
         let mut tx = self.begin_write().await?;
         let left_out = LeftOut::read(&mut tx, &key).await?;
         let mut message = left_out.out_of_message(message)?.into_owned();
+        let is_other_files = has_other_files(&mut tx, &message).await?;
+        let kept: Option<String> =
+            sqlx::query_scalar("SELECT body FROM imported_message_extras WHERE message_id = ?")
+                .bind(message.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if !is_other_files {
+            keep_lost(&mut message, kept.as_deref())?;
+        }
         let here: Option<ChannelId> = sqlx::query_scalar(
             "UPDATE messages SET content = ?, edited_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING channel_id",
         )
@@ -45,11 +55,6 @@ impl Store {
         let Some(here) = here else {
             return Ok(());
         };
-        let kept: Option<String> =
-            sqlx::query_scalar("SELECT body FROM imported_message_extras WHERE message_id = ?")
-                .bind(message.id)
-                .fetch_optional(&mut *tx)
-                .await?;
         for sql in [
             "DELETE FROM message_embed_fields WHERE message_id = ?",
             "DELETE FROM message_embeds WHERE message_id = ?",
@@ -64,7 +69,7 @@ impl Store {
         message.extras = with_own_notes(message.extras.take(), kept)?;
         insert_texts(&mut tx, &[&message]).await?;
         insert_cards(&mut tx, &[&message]).await?;
-        if has_other_files(&mut tx, &message).await? {
+        if is_other_files {
             for sql in [
                 "DELETE FROM message_attachments WHERE message_id = ?",
                 "DELETE FROM discord_import_files WHERE message_id = ?",

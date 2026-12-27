@@ -33,6 +33,17 @@ const _member = api.UserProfile(
 );
 
 void main() {
+  test('plain letters find an accented name', () {
+    const member = api.UserProfile(
+      id: 'u2',
+      username: 'bn',
+      displayName: 'Bj\u00f6rn Okafor',
+      createdAt: 0,
+    );
+    expect(memberMatchesQuery(member, 'bjorn'), isTrue);
+    expect(memberMatchesQuery(member, 'BJ\u00d6'), isTrue);
+  });
+
   group('channelMatchesQuery', () {
     test('an empty query matches every channel', () {
       expect(channelMatchesQuery(_channel('general'), ''), isTrue);

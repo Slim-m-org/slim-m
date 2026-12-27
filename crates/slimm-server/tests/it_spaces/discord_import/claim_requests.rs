@@ -4,6 +4,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::discord::import;
+use slimm_server::hub::Event;
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
 
@@ -144,8 +145,14 @@ async fn a_no_and_a_request_taken_back_leave_everything_as_it_was() {
     let (status, _) = desk.asks(&token, other).await;
     assert_eq!(status, StatusCode::CONFLICT, "one at a time");
     let first = desk.waiting().await.remove(0);
+    let mut events = side.state.hub.subscribe();
     let (status, _) = desk.answers(&desk.owner, &first, false).await;
     assert_eq!(status, StatusCode::OK);
+    assert!(
+        std::iter::from_fn(|| events.try_recv().ok())
+            .any(|event| matches!(event, Event::ProfileChanged(id) if id == robin)),
+        "the member's app hears of the no"
+    );
     assert_eq!(desk.state_of(&token).await, "declined");
     assert_eq!(
         desk.answers(&desk.owner, &first, true).await.0,

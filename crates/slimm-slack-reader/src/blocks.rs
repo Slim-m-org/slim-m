@@ -238,7 +238,7 @@ mod tests {
             { "type": "rich_text_quote", "elements": [text("said\ntwice", json!({}))] },
             { "type": "rich_text_preformatted", "elements": [text("let x = *y;", json!({}))] },
         ] }]);
-        let wanted = "Hi <@11> **bold** **_both_**`a*b`[page](https://a.example)<#22>\u{1f44b}\u{1f3fc}:party-parrot:@here\n\
+        let wanted = "Hi <@11> **bold** **_both_**`a*b`[page](https://a.example)<#22>\u{1f44b}\u{1f3fc}:party_parrot:@here\n\
             - one\n   3. ~~three~~\n\n> said\n> twice\n```\nlet x = *y;\n```";
         assert_eq!(render(&blocks, &names()), wanted);
     }

@@ -17,6 +17,7 @@ use super::messages::parse_uuid;
 use super::space_owner::turn_for;
 use crate::admin_alerts::{Notifier, settle_claim_requests};
 use crate::discord::import;
+use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::store::discord_import::{NoAnswer, NoClaim, NoRequest};
@@ -292,6 +293,7 @@ async fn answer(
     }
     let (judge, turn) = turn_for(&state, &ctx).await?;
     may_answer(&judge, ctx.user_id, request, body.accept).await?;
+    let parties = judge.store.claim_request_parties(request).await?;
     let held_back = if body.accept {
         let done = judge.store.accept_claim_request(turn, ctx.user_id, request);
         let (member, claim) = done.await?;
@@ -301,6 +303,10 @@ async fn answer(
             .store
             .decline_claim_request(turn, ctx.user_id, request);
         done.await?;
+        // What their app listens to for the answer; an accepted claim sends the same.
+        if let Some((member, _)) = parties {
+            state.hub.publish(Event::ProfileChanged(member));
+        }
         Vec::new()
     };
     settle_claim_requests(&Notifier::from_state(&state)).await;

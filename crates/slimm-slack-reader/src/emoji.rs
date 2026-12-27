@@ -25,6 +25,14 @@ fn flag(name: &str) -> Option<String> {
     is_country.then(|| country.bytes().filter_map(letter).collect())
 }
 
+/// A workspace's own emoji as a Space names it, where `-` and blanks are `_`.
+pub fn own_name(name: &str) -> String {
+    let name = name.to_ascii_lowercase().replace(['-', ' '], "_");
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect()
+}
+
 /// The emoji called `name`, which may end in `::skin-tone-3`. `None` for a workspace's own.
 pub fn standard(name: &str) -> Option<String> {
     let (name, tone) = match name.split_once("::skin-tone-") {

@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
@@ -43,6 +44,38 @@ void main() {
     await pumpMoveServer(tester, (world) => world.capabilities = const []);
     expect(find.text('Where are you moving from?'), findsNothing);
     expect(find.text('Your Discord bot'), findsOneWidget);
+  });
+
+  testWidgets('a server from before Slack says that it needs an update', (
+    tester,
+  ) async {
+    for (final (version, says) in [('0.133.2', 1), ('0.134.0', 0)]) {
+      await tester.pumpWidget(const SizedBox());
+      await pumpMoveServer(tester, (world) {
+        world
+          ..capabilities = const []
+          ..version = version;
+      });
+      expect(
+        find.text('Update your server to move from Slack.'),
+        findsNWidgets(says),
+        reason: version,
+      );
+      expect(find.text('Your Discord bot'), findsOneWidget);
+    }
+  });
+
+  test('lost files are counted in one line, then named', () {
+    final total = reportLine(
+      const api.DiscordImportDifference(
+        kind: 'files_failed',
+        subject: 'files',
+        detail: 'could not be copied',
+        count: 219,
+      ),
+    );
+    expect(total.title, '219 files could not be copied');
+    expect(total.detail, isNull);
   });
 
   testWidgets('the first question can be answered again', (tester) async {

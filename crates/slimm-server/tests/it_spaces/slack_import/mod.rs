@@ -5,6 +5,8 @@ mod again;
 mod arriving;
 mod claims;
 mod linking;
+mod lost_files;
 mod migration;
+mod names;
 mod whole;
 mod world;

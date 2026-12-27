@@ -290,7 +290,7 @@ fn reactions(value: &Value) -> Vec<Value> {
 /// The number of a workspace's own emoji. The export has no pictures of them, so whoever fills a
 /// Space can only look for one of the same name.
 pub fn own_emoji(name: &str) -> Snowflake {
-    timeless("emoji", &name.to_lowercase())
+    timeless("emoji", &emoji::own_name(name))
 }
 
 enum Shared {

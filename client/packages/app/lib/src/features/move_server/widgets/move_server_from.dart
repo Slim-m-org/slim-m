@@ -8,6 +8,7 @@ import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_detail_row.dart';
+import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/slack_upload.dart';
 import 'move_server_begin.dart';
@@ -55,6 +56,12 @@ class _MoveServerFromState extends ConsumerState<MoveServerFrom> {
             if (widget.withContents) const SlackContents(),
           ],
         },
+        if (ref.watch(slackNeedsUpdateProvider))
+          const SettingsSectionCard(
+            children: [
+              SettingsInfoLine('Update your server to move from Slack.'),
+            ],
+          ),
         if (offersSlack)
           SettingsSectionCard(
             children: [

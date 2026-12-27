@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../api_failure.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/widgets/member_picker.dart';
 import '../../settings/widgets/settings_detail_row.dart';
@@ -88,12 +89,12 @@ class _ClaimRequestRowState extends ConsumerState<ClaimRequestRow>
         'Waiting for an administrator. Nothing changes until they answer.',
       ),
       api.ClaimRequestState.accepted => (
-        'Your old messages are yours again',
-        'An administrator confirmed that you were $name.',
+        claimAnswerTitle(request.state)!,
+        sentenceCase('An administrator confirmed that you were $name'),
       ),
       api.ClaimRequestState.declined => (
-        'Not confirmed',
-        'An administrator could not confirm that you were $name. '
+        claimAnswerTitle(request.state)!,
+        '${sentenceCase('An administrator could not confirm that you were $name')} '
             'If you were, have a word with them and ask again.',
       ),
       api.ClaimRequestState.gone => (
