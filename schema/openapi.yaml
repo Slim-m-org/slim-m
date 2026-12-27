@@ -18894,12 +18894,20 @@ components:
           type: boolean
           description: >
             Whether this deployment can deliver push notifications at all
-            (a relay is configured). Absent on servers older than 0.8.0,
+            (it has a relay and a key the relay accepts). Can change while
+            the server runs. Absent on servers older than 0.8.0,
             which a client must treat as unknown rather than false.
             Deliberately unauthenticated: onboarding surfaces it before an
             account exists, so someone choosing a LAN-only server learns
             their phone will stay silent while they can still choose
             differently.
+        push_pending:
+          type: boolean
+          description: >
+            Whether the server is asking its push relay for its first key
+            right now, so `push_enabled` may turn true within seconds. A
+            client says nothing about missing push while this is true. Absent
+            on older servers, which means false.
         invite_required:
           type: boolean
           description: >

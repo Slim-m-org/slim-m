@@ -9,6 +9,8 @@
 //! checks `user_id`, so a forged or stale device id can only ever fail closed
 //! rather than touch a foreign device's registration.
 
+mod relay_keys;
+
 use super::{Store, now_ms};
 use crate::ids::{DeviceId, UserId};
 use crate::notifications::DEFAULT_PUSH_PREVIEW;

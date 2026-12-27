@@ -115,6 +115,8 @@ pub(super) struct RelayFailure {
     pub(super) retryable: bool,
     /// The connection stood and no answer came in time, so the relay may have done its work.
     pub(super) timed_out: bool,
+    /// A 401: the relay does not accept the key.
+    pub(super) is_key_refused: bool,
     /// What a 429 or 503 asked for through `Retry-After` in whole seconds.
     pub(super) retry_after: Option<Duration>,
     /// As in [`Answer`].
@@ -127,6 +129,7 @@ impl RelayFailure {
         Self {
             retryable: false,
             timed_out: false,
+            is_key_refused: false,
             retry_after: None,
             not_sent: 0,
             reason: reason.into(),
@@ -138,6 +141,7 @@ impl RelayFailure {
         Self {
             retryable: !timed_out,
             timed_out,
+            is_key_refused: false,
             retry_after: None,
             not_sent: 0,
             reason: err.without_url().to_string(),
@@ -249,6 +253,7 @@ async fn send_chunk<M: Borrow<SealedMessage>>(
         return Err(RelayFailure {
             retryable: status.as_u16() == 429 || status.is_server_error(),
             timed_out: false,
+            is_key_refused: status.as_u16() == 401,
             retry_after: retry_after(&response),
             not_sent: 0,
             reason: format!("relay answered {status}"),
@@ -270,7 +275,7 @@ fn send_ids<M: Borrow<SealedMessage>>(messages: &[M]) -> Option<String> {
     Some(ids?.join(","))
 }
 
-fn retry_after(response: &reqwest::Response) -> Option<Duration> {
+pub(super) fn retry_after(response: &reqwest::Response) -> Option<Duration> {
     let seconds = response
         .headers()
         .get(reqwest::header::RETRY_AFTER)?
@@ -282,7 +287,7 @@ fn retry_after(response: &reqwest::Response) -> Option<Duration> {
     Some(Duration::from_secs(seconds))
 }
 
-async fn read_capped(response: &mut reqwest::Response) -> Result<Vec<u8>, RelayFailure> {
+pub(super) async fn read_capped(response: &mut reqwest::Response) -> Result<Vec<u8>, RelayFailure> {
     let too_large = || RelayFailure::permanent("relay answer was larger than this server reads");
     if response
         .content_length()

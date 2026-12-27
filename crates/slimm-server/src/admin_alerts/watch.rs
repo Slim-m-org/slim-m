@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use crate::push::RelayStanding;
 use crate::store::SweepStatus;
 
 /// How long LiveKit must stay unreachable before admins hear about it.
@@ -150,6 +151,38 @@ pub fn relay_problem(consecutive_failures: u32) -> Option<String> {
     (consecutive_failures >= RELAY_FAILURE_LIMIT).then(|| {
         format!("The push relay has not answered the last {consecutive_failures} notifications.")
     })
+}
+
+/// The problem when this server has no key its push relay accepts. The first tries without an
+/// answer are quiet: a relay may be restarting.
+pub fn relay_key_problem(standing: RelayStanding) -> Option<String> {
+    let problem = match standing {
+        RelayStanding::Off | RelayStanding::Registering | RelayStanding::Ready => return None,
+        RelayStanding::NoAnswer { tries } if tries < RELAY_FAILURE_LIMIT => return None,
+        RelayStanding::NoAnswer { .. } => {
+            "The push relay has not given this server a key yet, so phones get no notifications. \
+             The server keeps trying."
+        }
+        RelayStanding::Full => {
+            "The push relay gives out no new keys, most likely because it is full, so phones get \
+             no notifications. The server keeps trying."
+        }
+        RelayStanding::NotARelay { status } => {
+            return Some(format!(
+                "The address in SLIMM_PUSH_RELAY_URL answers {status} instead of giving this \
+                 server a key, so phones get no notifications."
+            ));
+        }
+        RelayStanding::KeyRefused { is_own: true } => {
+            "The push relay no longer accepts this server's key, so phones get no notifications. \
+             The server asks for a new one, at most once a day."
+        }
+        RelayStanding::KeyRefused { is_own: false } => {
+            "The push relay does not accept the key in SLIMM_PUSH_RELAY_KEY, so phones get no \
+             notifications."
+        }
+    };
+    Some(problem.to_owned())
 }
 
 #[cfg(test)]

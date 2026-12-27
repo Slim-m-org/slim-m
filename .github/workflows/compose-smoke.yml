@@ -65,6 +65,8 @@ jobs:
           {
             echo "SLIMM_API_DOMAIN=localhost"
             echo "SLIMM_VERSION=smoke"
+            # A test server must not take a key from the real relay.
+            echo "SLIMM_PUSH_RELAY_URL="
           } >> .env
           docker compose config >/dev/null || {
             echo "::error::the text-only example does not even render"
@@ -147,8 +149,11 @@ jobs:
           # Refusing to start without credentials is a security property, not a
           # convenience, so it gets a test of its own; see docs/ci.md.
           cp deploy/.env.example .env
-          echo "SLIMM_VERSION=smoke" >> .env
-          echo "COMPOSE_FILE=docker-compose.yml:docker-compose.voice.yml" >> .env
+          {
+            echo "SLIMM_VERSION=smoke"
+            echo "SLIMM_PUSH_RELAY_URL="
+            echo "COMPOSE_FILE=docker-compose.yml:docker-compose.voice.yml"
+          } >> .env
           if docker compose config >/dev/null 2>err.txt; then
             echo "::error::the voice overlay started with no LiveKit credentials set"
             exit 1

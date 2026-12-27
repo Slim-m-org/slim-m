@@ -44,12 +44,12 @@ pub struct Config {
     /// `/v1/send` is appended when calling it. Blank reads as unset.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_url: Option<String>,
-    /// Bearer key this deployment authenticates to the relay with.
+    /// Bearer key this deployment authenticates to the relay with. Blank reads as unset, and then
+    /// the server gets one from the relay by itself; see [`crate::push::registration`].
     ///
-    /// Both push settings are optional together: a LAN-only or
-    /// NAT-unreachable self-host has nowhere for a relay to reach it, and
-    /// running with push disabled is a supported first-class configuration,
-    /// not an error.
+    /// Without a relay URL push is off, which is a supported first-class configuration for a
+    /// LAN-only or NAT-unreachable self-host, not an error.
+    #[serde(default, deserialize_with = "blank_as_none")]
     pub push_relay_key: Option<String>,
 
     /// The LiveKit SFU clients connect to, for example
