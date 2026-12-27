@@ -19,6 +19,8 @@ import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import '../../members/widgets/invite_friend.dart';
+import '../../move_server/providers/import_offer.dart';
+import '../../move_server/providers/move_server_news.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/admin_setup_controller.dart';
@@ -109,10 +111,12 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
           done: hasProfile,
           container.read(firstRunControllerProvider.notifier).start,
         ),
-        if (ref.watch(roleLadderProvider).isOwner)
+        if (ref.watch(roleLadderProvider).isOwner &&
+            (ref.watch(hasImportProvider) ||
+                ref.watch(spaceIsNewProvider) == true))
           _step(
             AppIcons.moveIntoCategory,
-            'Move from Discord or Slack',
+            'Import a server',
             () => unawaited(router.push(Routes.adminMoveServer)),
           ),
         _step(

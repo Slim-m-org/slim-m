@@ -11,7 +11,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
-import 'move_server_news.dart' show latestDiscordImportProvider;
+import 'move_server_news.dart' show latestImportOverviewProvider;
 import 'move_server_words.dart' show originOf;
 
 /// How often a copy that goes on is asked for; tests shrink it.
@@ -174,7 +174,7 @@ class MoveServerActions {
       return await write;
     } finally {
       _ref.invalidate(discordImportProvider);
-      _ref.invalidate(latestDiscordImportProvider);
+      _ref.invalidate(latestImportOverviewProvider);
     }
   }
 

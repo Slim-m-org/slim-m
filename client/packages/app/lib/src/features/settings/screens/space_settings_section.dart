@@ -24,6 +24,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../move_server/providers/move_server_news.dart';
 import '../../move_server/screens/move_server_screen.dart';
 import '../../../routing/routes.dart';
 import 'admin/account_recovery_screen.dart';
@@ -77,9 +78,11 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
   // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
   final visibleChannels =
       ref.watch(myVisibleChannelsProvider).valueOrNull ?? const [];
+  final isOwner = ref.watch(roleLadderProvider).isOwner;
   final access = _SpaceAccess(
     permissions,
-    isOwner: ref.watch(roleLadderProvider).isOwner,
+    // A new Space is offered an import by its setup, not from here.
+    hasImport: isOwner && ref.watch(hasImportProvider),
     rolesViaOverwrite: visibleChannels.any(
       (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
     ),
@@ -103,12 +106,12 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
 class _SpaceAccess {
   _SpaceAccess(
     this.permissions, {
-    required this.isOwner,
+    required this.hasImport,
     required this.rolesViaOverwrite,
   });
 
   final int permissions;
-  final bool isOwner;
+  final bool hasImport;
   final bool rolesViaOverwrite;
 
   bool get canModerate =>
@@ -198,12 +201,13 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           compactRoute: Routes.adminCustomize,
           builder: (_) => const CustomizePane(),
         ),
-      if (access.isOwner)
+      if (access.hasImport)
         SettingsPane(
           id: 'move-server',
           label: moveServerTitle,
           icon: AppIcons.moveIntoCategory,
           compactRoute: Routes.adminMoveServer,
+          keptWhileOpen: true,
           builder: (_) => const MoveServerPane(),
         ),
       if (access.canManageRoles)

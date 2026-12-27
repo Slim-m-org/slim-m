@@ -2,7 +2,9 @@
 # Moving from Slack
 
 The owner of a Space can copy a Slack workspace into it, once, from the export file that Slack gives a workspace's owners and administrators.
-Space settings, Configuration, "Move from Discord or Slack".
+"Import a server", under "Next steps" while the owner is the only person in the Space.
+Space settings, Configuration shows the row once an import exists.
+Older apps call it "Move from Discord or Slack" and always show the row.
 The copy needs no Slack app, no sign-in at Slack and no token, and nothing changes at Slack ([decision 0163](decisions/0163-moving-from-slack.md)).
 
 ## What Slack puts into the file

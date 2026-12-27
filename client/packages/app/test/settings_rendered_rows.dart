@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_detail_row.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_segmented_row.dart';
@@ -44,7 +45,8 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpSettingsAt(
   addTearDown(tester.view.reset);
   final fixture = await fixtureContainer(
     extraOverrides: [
-      // The pane for moving here only exists for the owner.
+      // The pane for an import only exists for an owner who has one.
+      hasImportProvider.overrideWithValue(true),
       roleLadderProvider.overrideWithValue(
         RoleLadder(permissions: Perm.all, isOwner: true),
       ),

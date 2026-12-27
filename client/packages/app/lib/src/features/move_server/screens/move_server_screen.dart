@@ -17,6 +17,8 @@ import '../../settings/screens/settings_screen_scaffold.dart';
 import '../../settings/widgets/settings_empty.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../../members/providers/member_presence.dart';
+import '../providers/import_offer.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_news.dart';
 import '../providers/move_server_words.dart';
@@ -34,7 +36,7 @@ import '../widgets/move_server_token.dart';
 import '../widgets/slack_preview.dart';
 import '../widgets/slack_upload_card.dart';
 
-const moveServerTitle = 'Move from Discord or Slack';
+const moveServerTitle = 'Import a server';
 
 class MoveServerScreen extends StatelessWidget {
   const MoveServerScreen({super.key});
@@ -56,13 +58,14 @@ class MoveServerPane extends ConsumerWidget {
     if (!ref.watch(roleLadderProvider).isOwner) {
       return const _Nothing(
         icon: AppIcons.shield,
-        title: 'Only the owner of this Space can move a server here.',
+        title: 'Only the owner of this Space can import a server.',
       );
     }
     final container = ProviderScope.containerOf(context, listen: false);
     ref.listen(discordImportProvider, (_, next) {
       final news = newsOf(next.valueOrNull?.import, now: DateTime.now());
       if (news != null) unawaited(sawMoveServerNews(container, news.key));
+      if (next.valueOrNull case final seen?) _passOn(container, seen);
     });
     final overview = ref.watch(discordImportProvider);
     return AppAsyncView<_Answer>(
@@ -86,6 +89,14 @@ class MoveServerPane extends ConsumerWidget {
             )
           : _States(answer.overview!),
     );
+  }
+}
+
+/// Tells the rest of the app when this page sees an import appear or go.
+void _passOn(ProviderContainer container, api.DiscordImportOverview seen) {
+  if (!container.exists(latestImportOverviewProvider)) return;
+  if (container.read(hasImportProvider) != hasImport(seen)) {
+    container.invalidate(latestImportOverviewProvider);
   }
 }
 
@@ -192,7 +203,7 @@ class _States extends StatelessWidget {
         _OnlyEnded(newer),
       if (!isReady && hasPeople) claiming,
       MoveServerHeldBack(overview),
-      _from(overview.import),
+      _Start(hasImport: hasImport(overview), child: _from(overview.import)),
     ];
   }
 
@@ -204,6 +215,31 @@ class _States extends StatelessWidget {
         : null,
     withContents: overview.lastCopy == null,
   );
+}
+
+/// The steps to a new import, or why there are none.
+class _Start extends ConsumerWidget {
+  const _Start({required this.hasImport, required this.child});
+
+  final bool hasImport;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (hasImport) return child;
+    return switch (ref.watch(spaceIsNewProvider)) {
+      true => child,
+      false => const _Nothing(
+        icon: AppIcons.moveIntoCategory,
+        title: 'Import a server when a Space is new.',
+      ),
+      null when ref.watch(membersProvider).hasError => AppErrorState(
+        message: 'Could not check whether this Space is new.',
+        onRetry: () => ref.invalidate(membersProvider),
+      ),
+      null => const SizedBox.shrink(),
+    };
+  }
 }
 
 /// A copy that was cancelled or failed, with no finished one before it.
