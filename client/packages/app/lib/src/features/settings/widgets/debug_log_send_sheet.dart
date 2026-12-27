@@ -115,10 +115,8 @@ class _DebugLogSendSheetState extends ConsumerState<DebugLogSendSheet> {
 
   List<Widget> _form(AppTokens tokens, DebugLogContents? contents) => [
     Text(
-      'Goes to the admins of this Space, and anyone they let read reports: '
-      'app version, system, time zone, window size, call state and the log '
-      'with your recent steps. Not your messages. Tokens and passwords are '
-      'removed first.',
+      'Admins and people they allow see your app log, recent steps and '
+      'device details. Your messages are not included.',
       style: AppText.body.copyWith(color: tokens.textSecondary),
     ),
     if (contents != null) ...[
