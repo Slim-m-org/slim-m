@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: server-release-ready
+
+# Turns a server release from pre-release into a normal one; release.yml calls it last, see docs/ci.md.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The server release, as server-vX.Y.Z"
+        type: string
+        required: true
+    secrets:
+      RELEASE_PLEASE_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  mark:
+    name: mark the server release ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # write, not read: it edits a release.
+    permissions:
+      contents: write
+    steps:
+      - name: take the pre-release mark off
+        env:
+          # The workflow token cannot edit a release whose commit differs from main under .github/workflows.
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          TAG: ${{ inputs.tag }}
+        # --latest=false: GitHub's latest stays on a client release, which has the downloads.
+        run: gh release edit "$TAG" --prerelease=false --latest=false --repo "$GITHUB_REPOSITORY"

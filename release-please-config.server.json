@@ -17,6 +17,7 @@
     "crates/slimm-server": {
       "release-type": "rust",
       "component": "server",
+      "prerelease": true,
       "package-name": "slimm-server"
     },
     ".": {
