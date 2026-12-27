@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.134.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.133.0...server-v0.134.0) (2026-12-26)
+
+
+### Features
+
+* claim old messages with "This was me" ([#2724](https://github.com/Slim-m-org/slim-m/issues/2724)) ([f37f55f](https://github.com/Slim-m-org/slim-m/commit/f37f55fa38e2efccd198dd8b79385980b7a990ef))
+* move a Space over from Slack ([#2720](https://github.com/Slim-m-org/slim-m/issues/2720)) ([1d4f8fc](https://github.com/Slim-m-org/slim-m/commit/1d4f8fcfd569a8f627f4a3e348336a4400188673))
+
+
+### Bug Fixes
+
+* **server:** voice for more Discord bots, spoken channel names, module timers ([#2718](https://github.com/Slim-m-org/slim-m/issues/2718)) ([b91d989](https://github.com/Slim-m-org/slim-m/commit/b91d98901e542be8e659d46d6cf36b5bc65ece49))
+
 ## [0.133.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.132.0...server-v0.133.0) (2026-12-26)
 
 
