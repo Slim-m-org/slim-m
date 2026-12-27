@@ -15,25 +15,16 @@ use slimm_server::http;
 use tokio::net::TcpListener;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
-use tracing::Subscriber;
 use tracing_subscriber::Registry;
-use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::layer::SubscriberExt;
 
 use crate::support;
+use crate::support::statements::CountQueries;
+
 type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 const FRAMES: usize = 20;
-
-struct CountQueries(Arc<AtomicUsize>);
-
-impl<S: Subscriber> Layer<S> for CountQueries {
-    fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
-        if event.metadata().target() == "sqlx::query" {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-}
 
 async fn connect(addr: std::net::SocketAddr, ticket: &str) -> Client {
     let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();

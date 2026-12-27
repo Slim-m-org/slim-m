@@ -19,6 +19,10 @@ pub mod app;
 #[allow(dead_code)]
 pub mod ws;
 
+/// How many statements ran, for a test that has its process to itself.
+#[allow(dead_code)]
+pub mod statements;
+
 /// The locks a process holds on a file.
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]

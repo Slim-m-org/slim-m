@@ -185,7 +185,7 @@ async fn the_portals_links_are_listed_from_an_encrypted_database() {
     };
     let pool = slimm_server::db::open_settled(&config).await.unwrap().pool;
     pool.close().await;
-    let out = Command::new("sh")
+    let out = tokio::process::Command::new("sh")
         .args([
             "-c",
             "exec 5<\"$1\"; exec \"$2\" portal-links 2026-01-01",
@@ -198,6 +198,7 @@ async fn the_portals_links_are_listed_from_an_encrypted_database() {
         .env("SLIMM_DATABASE_SEALING", "true")
         .env("SLIMM_DATABASE_PATH", &config.database_path)
         .output()
+        .await
         .unwrap();
     assert!(out.status.success(), "{}", text(&out.stderr));
 }

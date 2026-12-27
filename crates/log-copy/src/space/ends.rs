@@ -29,8 +29,7 @@ pub(super) fn no_place(kind: io::ErrorKind, why: String) -> io::Error {
 /// Whether a start failed only because of the second place.
 pub fn is_no_place(err: &io::Error) -> bool {
     err.get_ref()
-        .and_then(|it| it.downcast_ref::<NoPlace>())
-        .is_some()
+        .is_some_and(<dyn std::error::Error + Send + Sync>::is::<NoPlace>)
 }
 
 /// After [`is_no_place`]: ends this process so that it is started again.

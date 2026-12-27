@@ -12,22 +12,12 @@ use futures_util::SinkExt;
 use serde_json::json;
 use slimm_server::hub::Hub;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
-use tracing::Subscriber;
 use tracing_subscriber::Registry;
-use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::layer::SubscriberExt;
 
 use crate::support;
+use crate::support::statements::CountQueries;
 use support::ws::{Client, connect, serve, settle, user_ticket_and_id};
-
-struct CountQueries(Arc<AtomicUsize>);
-
-impl<S: Subscriber> Layer<S> for CountQueries {
-    fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
-        if event.metadata().target() == "sqlx::query" {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-}
 
 async fn watch(ws: &mut Client, channel: &str) {
     let frame = json!({ "type": "canvas.watch", "channel_ids": [channel] });

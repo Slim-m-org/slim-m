@@ -15,7 +15,7 @@
 
 FROM rust:1.97.1-alpine@sha256:3c38f3f82c2f3d73da3b38e18d279393a04cb43ddded0e35088a8c3324d40900 AS builder
 # make builds the bundled jemalloc (tikv-jemalloc-sys); the bundled SQLite asks linux-headers which ciphers an arm64 processor has.
-RUN apk add --no-cache musl-dev make linux-headers
+RUN apk add --no-cache linux-headers make musl-dev
 # Build against the committed .sqlx query cache; no database at build time.
 ENV SQLX_OFFLINE=true
 WORKDIR /build

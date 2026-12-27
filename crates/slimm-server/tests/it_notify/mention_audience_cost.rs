@@ -14,20 +14,11 @@ use slimm_server::hub::Hub;
 use slimm_server::mentions::mentioned_viewers;
 use slimm_server::permissions::Permissions;
 use slimm_server::store::Store;
-use tracing::Subscriber;
 use tracing_subscriber::Registry;
-use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::layer::SubscriberExt;
 
 use crate::support;
-struct CountQueries(Arc<AtomicUsize>);
-
-impl<S: Subscriber> Layer<S> for CountQueries {
-    fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
-        if event.metadata().target() == "sqlx::query" {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-}
+use crate::support::statements::CountQueries;
 
 #[tokio::test]
 async fn a_message_mentioning_nobody_runs_no_query() {

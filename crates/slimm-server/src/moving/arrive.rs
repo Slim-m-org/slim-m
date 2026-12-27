@@ -352,7 +352,7 @@ impl Desk {
         };
         note(folder, REPORT, &report)?;
         // Only for the room, and not before the report stands.
-        std::fs::remove_file(&database)?;
+        tokio::fs::remove_file(&database).await?;
         Ok(report)
     }
 

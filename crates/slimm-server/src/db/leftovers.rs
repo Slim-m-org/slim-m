@@ -64,7 +64,7 @@ fn is_used(path: &Path, database: &Path, folder: &Path, modules: &Path) -> bool 
         return true;
     }
     let id = name
-        .and_then(|name| name.to_str())
+        .and_then(std::ffi::OsStr::to_str)
         .and_then(|name| name.strip_suffix(".db"));
     path.parent() == Some(modules) && id.is_some_and(crate::module_runtime::valid_file_id)
 }
