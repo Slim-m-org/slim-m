@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.168.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.167.0...client-v0.168.0) (2026-12-27)
+
+
+### Features
+
+* ten new themes and a direct messages page that shows what was said ([#2726](https://github.com/Slim-m-org/slim-m/issues/2726)) ([a57c7a7](https://github.com/Slim-m-org/slim-m/commit/a57c7a7288f1d3546de0124f0691f1bab07aa988))
+
+
+### Bug Fixes
+
+* **client:** installing on linux works when you follow the steps ([#2731](https://github.com/Slim-m-org/slim-m/issues/2731)) ([5d98b29](https://github.com/Slim-m-org/slim-m/commit/5d98b29ab4b5e1fef3a7a4bd503eda1c08b7cec6))
+
 ## [0.167.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.166.0...client-v0.167.0) (2026-12-26)
 
 
