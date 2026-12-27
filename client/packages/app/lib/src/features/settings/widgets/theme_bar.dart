@@ -239,99 +239,95 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
     action();
   }
 
+  Widget _systemTile(ThemeSelection chosen, {required bool worn}) => _BarTile(
+    key: ThemeBar.systemKey,
+    name: 'System',
+    label:
+        'System, ${chosen.light.name} by day, ${chosen.dark.name} at '
+        'night',
+    preview: _HalfAndHalf(light: chosen.light, dark: chosen.dark),
+    worn: worn,
+    enabled: widget.enabled,
+    onUse: () => _press(widget.onSystem),
+  );
+
+  Widget _themeTile(ThemeEntry entry, {required bool worn}) => _BarTile(
+    key: ThemeBar.keyOf(entry.id),
+    name: entry.name,
+    label: themeTileLabel(entry),
+    preview: ThemePreview(slot: entry.slot!),
+    worn: worn,
+    enabled: widget.enabled,
+    onUse: () => _press(() => widget.onUse(entry.slot!)),
+  );
+
+  Widget _row(double tile, int count, Widget Function(int index) tileAt) =>
+      NotificationListener(
+        onNotification: _onScroll,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          child: ListView.builder(
+            key: const Key('theme-bar-list'),
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(
+              _inset,
+              _inset,
+              _inset - _gap,
+              _inset,
+            ),
+            itemExtent: tile + _gap,
+            itemCount: count,
+            itemBuilder: (_, index) => Padding(
+              padding: const EdgeInsets.only(right: _gap),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: tileAt(index),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _arrow(int by, double previewHeight) => Positioned(
+    top: _inset,
+    height: previewHeight,
+    left: by < 0 ? AppSpacing.s8 : null,
+    right: by > 0 ? AppSpacing.s8 : null,
+    child: _Arrow(more: _more, by: by, onPressed: () => _page(by)),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final gallery = ref.watch(themeGalleryProvider);
     final chosen = ref.watch(themeSelectionProvider);
     final worn = ref.watch(chosenThemeProvider);
-    final entries = _entries(gallery, chosen);
+    final entries = _entries(ref.watch(themeGalleryProvider), chosen);
     final system = worn.mode == ThemeMode.system;
     final showing = worn.showing(Theme.of(context).brightness);
     // Zero is System's own place.
     final at = system ? 0 : 1 + entries.indexWhere((e) => e.isWorn(showing));
     final count = entries.length + 1;
-    final name = _nameStyle;
-    final nameHeight =
-        (MediaQuery.textScalerOf(context).scale(name.fontSize!) * name.height!)
-            .ceilToDouble();
-
-    Widget tileAt(int index) {
-      if (index == 0) {
-        return _BarTile(
-          key: ThemeBar.systemKey,
-          name: 'System',
-          label:
-              'System, ${chosen.light.name} by day, ${chosen.dark.name} at '
-              'night',
-          preview: _HalfAndHalf(light: chosen.light, dark: chosen.dark),
-          worn: system,
-          enabled: widget.enabled,
-          onUse: () => _press(widget.onSystem),
-        );
-      }
-      final entry = entries[index - 1];
-      return _BarTile(
-        key: ThemeBar.keyOf(entry.id),
-        name: entry.name,
-        label: themeTileLabel(entry),
-        preview: ThemePreview(slot: entry.slot!),
-        worn: index == at,
-        enabled: widget.enabled,
-        onUse: () => _press(() => widget.onUse(entry.slot!)),
-      );
-    }
+    Widget tileAt(int index) => index == 0
+        ? _systemTile(chosen, worn: system)
+        : _themeTile(entries[index - 1], worn: index == at);
 
     return LayoutBuilder(
       builder: (context, box) {
         final tile = _tileWidth(box.maxWidth);
         _place(at, count, tile, box.maxWidth, system ? null : showing.source);
         final previewHeight = tile / kThemePreviewAspect;
-        final list = NotificationListener(
-          onNotification: _onScroll,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-            child: ListView.builder(
-              key: const Key('theme-bar-list'),
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(
-                _inset,
-                _inset,
-                _inset - _gap,
-                _inset,
-              ),
-              itemExtent: tile + _gap,
-              itemCount: count,
-              itemBuilder: (_, index) => Padding(
-                padding: const EdgeInsets.only(right: _gap),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: tileAt(index),
-                ),
-              ),
-            ),
-          ),
-        );
         return SizedBox(
-          height: _inset * 2 + previewHeight + AppSpacing.s8 + nameHeight,
+          height:
+              _inset * 2 + previewHeight + AppSpacing.s8 + _nameHeight(context),
           child: Stack(
             children: [
-              Positioned.fill(child: list),
-              if (!AppTouchTargets.of(context))
-                for (final by in const [-1, 1])
-                  Positioned(
-                    top: _inset,
-                    height: previewHeight,
-                    left: by < 0 ? AppSpacing.s8 : null,
-                    right: by > 0 ? AppSpacing.s8 : null,
-                    child: _Arrow(
-                      more: _more,
-                      by: by,
-                      onPressed: () => _page(by),
-                    ),
-                  ),
+              Positioned.fill(child: _row(tile, count, tileAt)),
+              if (!AppTouchTargets.of(context)) ...[
+                _arrow(-1, previewHeight),
+                _arrow(1, previewHeight),
+              ],
             ],
           ),
         );
@@ -341,6 +337,11 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
 }
 
 final _nameStyle = AppText.caption.copyWith(fontWeight: AppWeights.medium);
+
+double _nameHeight(BuildContext context) =>
+    (MediaQuery.textScalerOf(context).scale(_nameStyle.fontSize!) *
+            _nameStyle.height!)
+        .ceilToDouble();
 
 /// A small preview with its name under it.
 class _BarTile extends StatelessWidget {
