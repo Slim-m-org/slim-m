@@ -178,7 +178,7 @@ docker compose -f docker-compose.yml -f docker-compose.voice.yml up -d
 Once the overlay is in play the three LiveKit settings are required and Compose refuses to start until they are set, naming the missing one.
 That is deliberate: half-configured voice that comes up and then fails at call time is worse than not starting.
 
-`SLIMM_VERSION` in `.env` is required and has no default: set it to a published server release, which is the number after the newest `server-v` on the [releases page](https://github.com/Slim-m-org/slim-m/releases).
+`SLIMM_VERSION` in `.env` is required and has no default: set it to a published server release, which is the number after the newest `server-v` on the [releases page](https://github.com/Slim-m-org/slim-m/releases) that is not marked Pre-release (that one is still being built).
 The client and schema releases on that page count on their own, and their numbers have no server image.
 A default of the rolling `latest` tag would let a plain `docker compose pull` run an unreleased build, or step across a migration without notice.
 Bump it on every upgrade rather than leaving it: a stale tag is a server that predates every security fix since.
