@@ -58,6 +58,15 @@ class PaintedPixels {
   /// The largest difference in one channel between the means of two areas.
   double step(Rect a, Rect b) => distance(mean(a), mean(b));
 
+  /// The rows of [area] that differ from the row above by more than [limit].
+  List<int> edges(Rect area, {required double limit}) {
+    Rect row(int y) => Rect.fromLTWH(area.left, y.toDouble(), area.width, 1);
+    return [
+      for (var y = area.top.ceil() + 1; y < area.bottom.floor(); y++)
+        if (step(row(y - 1), row(y)) > limit) y,
+    ];
+  }
+
   static double distance(List<double> a, List<double> b) =>
       [for (var c = 0; c < 3; c++) (a[c] - b[c]).abs()].reduce(math.max);
 }

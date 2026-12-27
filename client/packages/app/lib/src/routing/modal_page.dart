@@ -15,12 +15,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../features/accounts/providers/account_providers.dart';
 import '../features/settings/providers/theme_trial.dart';
 import '../features/settings/widgets/theme_trial_host.dart';
-import '../features/voice/providers/voice_flags.dart';
+import '../features/voice/widgets/strip_edge.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
-import '../widgets/bottom_edge_safe_area.dart';
 import '../widgets/rise_fade_transition.dart';
 
 /// How large the floating panel is allowed to get.
@@ -211,7 +209,7 @@ class _EscapeDismisses extends StatelessWidget {
 
 /// The whole window on a phone, the floating panel on a desktop, around one
 /// [child] whose state moves with it when the window crosses the width.
-class _ModalSurface extends StatefulWidget {
+class _ModalSurface extends ConsumerStatefulWidget {
   const _ModalSurface({
     required this.child,
     required this.maxWidth,
@@ -223,10 +221,10 @@ class _ModalSurface extends StatefulWidget {
   final double maxHeight;
 
   @override
-  State<_ModalSurface> createState() => _ModalSurfaceState();
+  ConsumerState<_ModalSurface> createState() => _ModalSurfaceState();
 }
 
-class _ModalSurfaceState extends State<_ModalSurface> {
+class _ModalSurfaceState extends ConsumerState<_ModalSurface> {
   final _contentKey = GlobalKey();
 
   @override
@@ -259,7 +257,15 @@ class _ModalSurfaceState extends State<_ModalSurface> {
                       child: content,
                     ),
                   ),
-                  const BottomEdgeSafeArea(child: VoiceStripIndicator()),
+                  const SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: VoiceStripIndicator(),
+                  ),
+                  StripEdge(
+                    tucked: true,
+                    stands: ref.watch(callStripShowsProvider),
+                  ),
                 ],
               ),
       ),
@@ -275,10 +281,7 @@ class _TopStripLayout extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final stripShows =
-        ref.watch(voiceFlagsProvider.select((v) => v.callLive)) ||
-        ref.watch(accountsSnapshotProvider.select((a) => a.callElsewhere)) !=
-            null;
+    final stripShows = ref.watch(callStripShowsProvider);
     return Column(
       children: [
         if (stripShows)
