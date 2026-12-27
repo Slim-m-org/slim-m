@@ -301,10 +301,46 @@ Keep a copy of the key away from this machine before you turn this on.
 
 1. Move the data key out of the data volume into a file only the server can read, and name it in `SLIMM_DATA_KEY_FILE`, as [The data key](#the-data-key) describes.
    The file has to belong to uid 65532 with mode 0600 or 0400.
-   The server refuses to encrypt while the key lies beside the database, while others can read its file, and while it comes from `SLIMM_DATA_KEY`: `docker inspect` shows the environment.
+   The server refuses to encrypt while the only key is the one beside the database, while others can read its file, and while it comes from `SLIMM_DATA_KEY`: `docker inspect` shows the environment.
    It reads the file at the start and never again.
 2. Make a backup, and make sure there is as much free space on the data volume as the database takes, plus 32 MiB.
 3. Stop everything that has the database open, a Litestream container included, set `SLIMM_DATABASE_SEALING=on` and start the server.
+
+With the compose file from this repository that is five steps.
+Add `docker-compose.override.yml` to `COMPOSE_FILE` when your `.env` sets that, or Compose does not read it.
+
+1. Update to a version that can do this, see that it runs, and take a backup:
+
+   ```bash
+   docker compose run --rm --no-deps backup python3 /scripts/backup.py \
+     --backup-root /backup --database-path /data/slimm.db \
+     --media-dir /data/media --modules-dir /data/modules
+   ```
+
+2. Write the key into a file, copy that file to somewhere that is not this machine, and then give it to the server's user:
+
+   ```bash
+   docker compose exec -T server slimm-server export-data-key > slimm-data.key
+   sudo chown 65532:65532 slimm-data.key && sudo chmod 400 slimm-data.key
+   ```
+
+3. Mount it, in `docker-compose.override.yml`:
+
+   ```yaml
+   services:
+     server:
+       environment:
+         SLIMM_BLOB_SEALING: "true"
+       volumes:
+         - ./slimm-data.key:/run/secrets/slimm_data_key:ro,z
+   ```
+
+4. Set `SLIMM_DATA_KEY_FILE=/run/secrets/slimm_data_key` and `SLIMM_DATABASE_SEALING=on` in `.env`, run `docker compose up -d`, and look for `the database is encrypted now` in `docker compose logs server`.
+5. Delete the key that still lies in the data volume, because whoever gets the volume would have it too:
+
+   ```bash
+   docker compose run --rm --no-deps --entrypoint rm restore /data/slimm-data.key
+   ```
 
 The server writes an encrypted copy beside the database, checks it, and puts it in the old one's place; this takes a few seconds for each gigabyte.
 It can be killed at any moment: until the swap the old database is whole and in use, and the next start begins again.
@@ -353,6 +389,7 @@ Previews are made again when somebody asks for them, and an upload that was not 
 ### Going back
 
 Set `SLIMM_DATABASE_SEALING=off`, stop the server and run `slimm-server unseal-database`.
+With compose that is `docker compose down`, then `docker compose run --rm --no-deps server unseal-database`, then `docker compose up -d`; the key stays where it is.
 Turning the setting off alone changes nothing: an encrypted database stays encrypted.
 
 ### Making everything unreadable for good
