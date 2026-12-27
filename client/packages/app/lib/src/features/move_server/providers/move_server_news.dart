@@ -49,6 +49,10 @@ MoveServerNews? newsOf(DiscordImport? import, {required DateTime now}) {
       words: 'The copy of $name has paused. Nothing is lost.',
       isGood: false,
     ),
+    DiscordImportState.failed
+        when import.phase == 'agreement' &&
+            import.origin == ImportOrigin.slack =>
+      (key: key, words: 'The export could not be read.', isGood: false),
     DiscordImportState.failed when import.phase == 'agreement' => (
       key: key,
       words: 'The copy of $name ended before it began.',

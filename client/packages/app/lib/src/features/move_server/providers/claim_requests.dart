@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
+import '../../../providers/toasts.dart';
 import 'move_server.dart';
 import 'move_server_words.dart';
 
@@ -31,13 +32,37 @@ final claimWayProvider = Provider.family<ClaimWay, ImportOrigin>((ref, origin) {
   return ref.watch(claimRequestsOfferedProvider) ? ClaimWay.ask : ClaimWay.code;
 });
 
-/// The caller's own request; null when there is none.
-final myClaimRequestProvider = FutureProvider.autoDispose<MyClaimRequest?>((
-  ref,
-) async {
-  if (!ref.watch(claimRequestsOfferedProvider)) return null;
-  return ref.watch(apiProvider).getMyClaimRequest();
-});
+/// The caller's own request; null when there is none. An answer arrives as a
+/// change of the caller's profile, and is told once.
+final myClaimRequestProvider =
+    AsyncNotifierProvider.autoDispose<OwnClaimRequest, MyClaimRequest?>(
+      OwnClaimRequest.new,
+    );
+
+class OwnClaimRequest extends AutoDisposeAsyncNotifier<MyClaimRequest?> {
+  @override
+  Future<MyClaimRequest?> build() async {
+    if (!ref.watch(claimRequestsOfferedProvider)) return null;
+    final self = ref.watch(sessionProvider).tokens?.userId;
+    final subscription = ref.watch(liveEventsProvider).listen((event) {
+      if (event is ProfileChanged && event.userId == self) ref.invalidateSelf();
+    });
+    ref.onDispose(() => unawaited(subscription.cancel()));
+    listenSelf((previous, next) {
+      if (previous?.valueOrNull?.state != ClaimRequestState.waiting) return;
+      final words = claimAnswerTitle(next.valueOrNull?.state);
+      if (words != null) ref.read(toastsProvider.notifier).show(words);
+    });
+    return ref.watch(apiProvider).getMyClaimRequest();
+  }
+}
+
+/// What an administrator's answer is called; null while there is none.
+String? claimAnswerTitle(ClaimRequestState? state) => switch (state) {
+  ClaimRequestState.accepted => 'Your old messages are yours again',
+  ClaimRequestState.declined => 'Not confirmed',
+  _ => null,
+};
 
 /// What waits, for an administrator only. It starts over at each change.
 final waitingClaimRequestsProvider =

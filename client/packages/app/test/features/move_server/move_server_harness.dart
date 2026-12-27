@@ -157,6 +157,7 @@ class MoveWorld {
 
   /// What the server says it can do; null answers no version.
   List<String>? capabilities;
+  String version = '1';
 
   /// Whether people can link their Discord account.
   bool links = false;
@@ -219,7 +220,7 @@ class MoveWorld {
     if (call == 'GET /version' && capabilities != null) {
       return jsonHttpResponse({
         'name': 'slim-m',
-        'version': '1',
+        'version': version,
         'protocol': 1,
         'discord_link_enabled': links,
         'capabilities': capabilities,

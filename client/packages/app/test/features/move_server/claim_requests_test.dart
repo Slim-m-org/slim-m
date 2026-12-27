@@ -17,8 +17,10 @@ import 'package:slimm_app/src/features/settings/screens/admin/account_recovery_s
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
+import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
@@ -89,6 +91,7 @@ class _Server {
     bool links = false,
     bool requests = true,
     bool answered = true,
+    Stream<api.ServerEvent> events = const Stream.empty(),
   }) async {
     tester.view.physicalSize = const Size(420, 1200);
     tester.view.devicePixelRatio = 1;
@@ -97,6 +100,17 @@ class _Server {
       ProviderScope(
         overrides: [
           myPermissionsProvider.overrideWithValue(permissions),
+          liveEventsProvider.overrideWithValue(events),
+          sessionProvider.overrideWithValue(
+            api.SessionStore(
+              tokens: const api.TokenPair(
+                userId: 'self',
+                accessToken: 'a',
+                refreshToken: 'r',
+                accessExpiresAt: 1 << 50,
+              ),
+            ),
+          ),
           serverInfoProvider.overrideWith(
             (ref) async => !answered
                 ? await Completer<api.Version>().future
@@ -271,6 +285,39 @@ void main() {
       await settle(tester);
       expect(find.text(words), findsNothing);
       expect(find.text('This was me'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the answer arrives while the page is open', (tester) async {
+    for (final (state, title) in [
+      ('accepted', 'Your old messages are yours again'),
+      ('declined', 'Not confirmed'),
+    ]) {
+      final events = StreamController<api.ServerEvent>.broadcast();
+      addTearDown(events.close);
+      Map<String, Object?> asked(String state) => {
+        'person_id': _ben.id,
+        'display_name': 'Ada B.',
+        'state': state,
+        'created_at': 5,
+      };
+      final server = _Server()..mine = asked('waiting');
+      await tester.pumpWidget(const SizedBox());
+      await server.show(
+        tester,
+        (_) => const ConnectionsSection(),
+        events: events.stream,
+      );
+      expect(find.text('You asked to be Ada B.'), findsOneWidget);
+      server.mine = asked(state);
+      events.add(const api.ProfileChanged(userId: 'self'));
+      await settle(tester);
+      expect(find.text(title), findsOneWidget, reason: state);
+      expect(find.textContaining('B..'), findsNothing);
+      final toasts = ProviderScope.containerOf(
+        tester.element(find.text(title)),
+      ).read(toastsProvider);
+      expect(toasts.single.message, title);
     }
   });
 

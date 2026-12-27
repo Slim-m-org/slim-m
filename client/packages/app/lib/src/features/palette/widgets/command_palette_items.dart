@@ -22,6 +22,7 @@ import '../../modules/widgets/entry_kind_style.dart';
 import '../../voice/providers/channel_look_route.dart';
 import '../../../routing/routes.dart';
 import '../../settings/screens/space_settings_section.dart';
+import '../../composer/widgets/mention_match.dart' show foldForMatch;
 
 export 'palette_message_items.dart';
 
@@ -150,8 +151,10 @@ bool memberMatchesQuery(api.UserProfile member, String query) =>
     memberMatchReason(member, query) != null;
 
 bool _memberNameMatches(api.UserProfile member, String query) =>
-    query.isEmpty ||
-    api.foldMarks(member.displayName).contains(api.foldMarks(query));
+    query.isEmpty || _plain(member.displayName).contains(_plain(query));
+
+/// Without accents, whether they are letters of their own or marks on one.
+String _plain(String text) => foldForMatch(api.foldMarks(text));
 
 /// The reason a member matched [query] off their display name, or null when
 /// the name itself matched (or the query is empty): the row then says why a
@@ -159,7 +162,7 @@ bool _memberNameMatches(api.UserProfile member, String query) =>
 PaletteReason? memberMatchReason(api.UserProfile member, String query) {
   if (query.isEmpty) return null;
   final q = api.foldMarks(query);
-  if (api.foldMarks(member.displayName).contains(q)) return null;
+  if (_plain(member.displayName).contains(_plain(query))) return null;
   if (member.username.toLowerCase().contains(q)) {
     return (label: 'Username', value: member.username);
   }

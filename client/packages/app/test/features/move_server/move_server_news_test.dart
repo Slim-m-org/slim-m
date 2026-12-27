@@ -162,4 +162,14 @@ void main() {
     );
     expect(news?.words, 'The copy of Harbour ended before it began.');
   });
+
+  test('an export that could not be read says so', () {
+    final news = newsOf(
+      DiscordImport.fromJson(
+        slackJson('failed', more: {'phase': 'agreement', 'problem': 'bad'}),
+      ),
+      now: DateTime.now(),
+    );
+    expect(news?.words, 'The export could not be read.');
+  });
 }
