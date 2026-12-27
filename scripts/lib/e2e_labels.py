@@ -28,7 +28,6 @@ APPEARANCE_PANE = "Appearance"
 CHANGE_AVATAR = "Change profile picture"
 CROP_TITLE = "Crop your picture"
 USE_PICTURE = "Use picture"
-MORE_THEMES = "More themes"
 THEME_DARK = "Dark"
 
 BACK_TO_CHANNELS = "Back to channels"

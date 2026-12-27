@@ -91,6 +91,17 @@ void main() {
     });
   }
 
+  test('whoever used Halloween before is still offered it', () async {
+    final before = await _startOver({
+      themeChoiceKey: 'halloween',
+      themeSelectionKey: const ThemeSelection(following: false).toJsonText(),
+    });
+    expect(before.selection.dark.name, 'Dark');
+    expect(before.selection.usedHalloween, isTrue);
+    final never = await _startOver({themeChoiceKey: 'forest'});
+    expect(never.selection.usedHalloween, isFalse);
+  });
+
   test('Halloween keeps its webs', () async {
     final start = await _startOver({themeChoiceKey: 'halloween'});
     expect(start.showing.tokens.backdrop, AppBackdrop.halloweenWebs);

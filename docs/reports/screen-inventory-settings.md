@@ -92,7 +92,7 @@ Four routed admin screens have **zero coverage in the surfaces harness**, confir
 - **personal-settings-nav-compact** — nav is the whole screen below 800px width, tapping a pane pushes a second screen with "Back to settings." Coverage: covered.
 - **personal-settings-nav-wide-with-pane** — persistent 240px nav column beside the pane body at or above 800px. Coverage: covered, including the exact `settings-799`/`settings-800` breakpoint pair.
 - **personal-account-section** — profile, presence status, avatar. See the overlays doc for the avatar crop sheet and the moderation doc for account deletion's confirmation.
-- **personal-appearance-section** - the theme in use as a preview, its name with a pencil, and a bar with every theme from System to All. Coverage: covered, plain, picture, own, Space, Not saved and System themes, the bar at its end, 130 % text and 320 px width.
+- **personal-appearance-section** - the theme in use as a preview, its name with a button for all themes and a pencil, and a bar with every theme, System, Light and Dark first. Coverage: covered, plain, picture, own, Space, Not saved and System themes, the bar at its end, 130 % text and 320 px width.
 - **personal-notifications-section** — push status row (registered/blocked/off, three tones), sound toggle, per-category preference sheet (All/Mentions-and-DMs/Nothing). Coverage: none.
 - **personal-safety-devices-section** — device list, per-device sign-out (no confirmation, single tap), busy/error inline. Coverage: none.
 - **personal-safety-blocked-section** — blocked list with resolved names, unblock (no confirmation). See the moderation doc.

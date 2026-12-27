@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The first card of Appearance: the theme in use drawn large, its name with a
-/// pencil beside it, and one row with every theme to choose.
+/// The first card of Appearance: the theme in use drawn large, its name with
+/// the way to all themes and a pencil beside it, and one row to choose from.
 library;
 
 import 'dart:async';
@@ -32,6 +32,7 @@ class AppearanceThemeCard extends ConsumerStatefulWidget {
   static const cardKey = Key('appearance-theme-card');
   static const stageKey = Key('appearance-theme-stage');
   static const editKey = Key('appearance-edit-theme');
+  static const allKey = Key('appearance-all-themes');
 
   @override
   ConsumerState<AppearanceThemeCard> createState() =>
@@ -75,7 +76,8 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
           child: _Name(
             name: system ? 'System' : showing.name,
             line: system
-                ? '${worn.light.name} by day, ${worn.dark.name} at night'
+                ? 'Your last light and dark theme: '
+                      '${worn.light.name}, ${worn.dark.name}'
                 : worn.followed != null
                 ? spaceDefaultLine(gallery.spaceDefault?.author)
                 : _source(showing, entry),
@@ -89,6 +91,13 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
                   disabled: status.busy,
                   onPressed: () => unawaited(_actions.keep(showing)),
                 ),
+              AppIconButton(
+                key: AppearanceThemeCard.allKey,
+                icon: AppIcons.allThemes,
+                semanticLabel: 'All themes, sharing and importing',
+                tooltip: 'All themes, sharing and importing',
+                onPressed: () => _open(themesSubPage()),
+              ),
               _pencil(showing, entry),
             ],
           ),
@@ -113,7 +122,6 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
                   .read(themeSelectionProvider.notifier)
                   .setMode(ThemeMode.system),
             ),
-            onAll: () => _open(themesSubPage()),
           ),
         ),
       ],
@@ -186,48 +194,66 @@ class _Name extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final touch = AppTouchTargets.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lines(TextStyle style, int count) =>
+        scaler.scale(style.fontSize!) * style.height! * count;
     return Padding(
       // The pencil's own padding makes up the rest, so its glyph lines up with the rows below.
       padding: EdgeInsets.fromLTRB(
         AppSpacing.s16,
         AppSpacing.s12,
-        AppTouchTargets.of(context) ? AppSpacing.s4 : AppSpacing.s12,
+        touch ? AppSpacing.s4 : AppSpacing.s12,
         AppSpacing.s12,
       ),
-      child: Row(
-        spacing: AppSpacing.s12,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(
-                  name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.ui.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-                if (unsaved)
-                  const AppBadge(
-                    variant: AppBadgeVariant.warn,
-                    label: 'Not saved',
-                  )
-                else if (line case final line?)
+      // Room for System's two lines, so choosing it moves no tile under a finger.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: touch
+              ? lines(AppText.ui, 1) + 2 + lines(AppText.caption, 2)
+              : 0,
+        ),
+        child: Row(
+          spacing: AppSpacing.s12,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
                   Text(
-                    line,
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.ui.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: AppWeights.semi,
                     ),
                   ),
-              ],
+                  if (unsaved)
+                    const AppBadge(
+                      variant: AppBadgeVariant.warn,
+                      label: 'Not saved',
+                    )
+                  else if (line case final line?)
+                    Text(
+                      line,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          ...actions,
-        ],
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s4,
+              children: actions,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -16,15 +16,9 @@ test('switching to the dark theme in Settings repaints the app and is remembered
   await step('alice opens personal settings, then Appearance', async () => {
     await alice.click(L.PERSONAL_SETTINGS);
     await alice.click(L.APPEARANCE_PANE);
-    await alice.see(L.MORE_THEMES);
+    await alice.see(L.THEME_DARK);
   });
-  await step('she moves the row of themes on to Dark and picks it', async () => {
-    // Only the tiles near the ones in view are built.
-    await expect(async () => {
-      if (await alice.exact(L.THEME_DARK).count()) return;
-      await alice.click(L.MORE_THEMES);
-      throw new Error('Dark is not in view yet');
-    }).toPass({ timeout: 30_000 });
+  await step('she picks Dark, near the start of the row of themes', async () => {
     await alice.click(L.THEME_DARK);
   });
   await step('the background goes dark', async () => {

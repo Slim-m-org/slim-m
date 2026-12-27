@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
-import 'package:slimm_app/src/features/settings/widgets/theme_bar.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 
 import '../ui_snapshot_support.dart';
@@ -46,16 +45,11 @@ Future<void> _render(
 );
 
 Future<void> _toEnd(WidgetTester tester) async {
-  await tester.dragUntilVisible(
-    find.byKey(ThemeBar.allKey),
-    find.byKey(const Key('theme-bar-list')),
-    const Offset(-300, 0),
-  );
-  await tester.drag(
-    find.byKey(const Key('theme-bar-list')),
-    const Offset(-300, 0),
-  );
-  await tester.pump(const Duration(milliseconds: 600));
+  final bar = find.byKey(const Key('theme-bar-list'));
+  for (var i = 0; i < 12; i++) {
+    await tester.drag(bar, const Offset(-300, 0));
+    await tester.pump(const Duration(milliseconds: 600));
+  }
 }
 
 void main() {

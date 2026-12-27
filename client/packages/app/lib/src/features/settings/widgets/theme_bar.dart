@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Every theme there is to choose, in one row that scrolls sideways: System
-/// first, the slim-m set, the person's own, the Space's, and last the way to
-/// the page with all of them. It opens with the one in use in the middle.
+/// first, then Light and Dark, the slim-m set, the other plain ones, the
+/// person's own and the Space's. It opens with the one in use in the middle.
 library;
 
 import 'dart:async';
@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/run_guarded.dart';
+import '../../../providers/providers.dart' show AppThemeChoice;
 import '../providers/resolved_theme.dart';
 import '../providers/theme_gallery.dart';
 import '../providers/theme_selection.dart';
@@ -27,6 +28,12 @@ import 'theme_tile_button.dart';
 
 const _gap = AppSpacing.s12;
 const _inset = AppSpacing.s16;
+
+/// What somebody without a picture theme looks for, right after System.
+const _first = [
+  BuiltInThemeSource(AppThemeChoice.light),
+  BuiltInThemeSource(AppThemeChoice.dark),
+];
 
 /// About how much width one tile takes, its gap included.
 const _stride = 108.0;
@@ -44,16 +51,13 @@ class ThemeBar extends ConsumerStatefulWidget {
     required this.enabled,
     required this.onUse,
     required this.onSystem,
-    required this.onAll,
   });
 
   final bool enabled;
   final ValueChanged<ThemeSlot> onUse;
   final VoidCallback onSystem;
-  final VoidCallback onAll;
 
   static const systemKey = Key('theme-bar-system');
-  static const allKey = Key('theme-bar-all');
 
   static Key keyOf(String id) => Key('theme-bar-$id');
 
@@ -64,8 +68,8 @@ class ThemeBar extends ConsumerStatefulWidget {
 class _ThemeBarState extends ConsumerState<ThemeBar> {
   ScrollController? _scroll;
 
-  /// Themes in use that nothing else keeps, such as Halloween or one that is
-  /// not saved; each stays, with its picture, for as long as the page is open.
+  /// Themes in use that nothing else keeps, such as one that is not saved;
+  /// each stays, with its picture, for as long as the page is open.
   final _unlisted = <ThemeSlot>[];
 
   /// The tile the row was last placed at, and the width it had then.
@@ -137,9 +141,11 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
       }
     }
     _unlisted.where((s) => _isSaved(s, gallery)).toList().forEach(_letGo);
+    final first = gallery.plain.where((e) => _first.contains(e.slot!.source));
     return [
+      ...first,
       ...gallery.official,
-      ...gallery.plain,
+      ...gallery.plain.where((e) => !first.contains(e)),
       for (final slot in _unlisted)
         if (gallery.entryOf(slot) == null)
           ThemeEntry(kind: ThemeKind.plain, name: slot.name, slot: slot),
@@ -243,7 +249,7 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
     final showing = worn.showing(Theme.of(context).brightness);
     // Zero is System's own place.
     final at = system ? 0 : 1 + entries.indexWhere((e) => e.isWorn(showing));
-    final count = entries.length + 2;
+    final count = entries.length + 1;
     final name = _nameStyle;
     final nameHeight =
         (MediaQuery.textScalerOf(context).scale(name.fontSize!) * name.height!)
@@ -261,16 +267,6 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
           worn: system,
           enabled: widget.enabled,
           onUse: () => _press(widget.onSystem),
-        );
-      }
-      if (index == count - 1) {
-        return _BarTile(
-          key: ThemeBar.allKey,
-          name: 'All',
-          label: 'All themes',
-          preview: const _AllPreview(),
-          enabled: true,
-          onUse: widget.onAll,
         );
       }
       final entry = entries[index - 1];
@@ -355,7 +351,7 @@ class _BarTile extends StatelessWidget {
     required this.preview,
     required this.enabled,
     required this.onUse,
-    this.worn,
+    required this.worn,
   });
 
   final String name;
@@ -363,7 +359,7 @@ class _BarTile extends StatelessWidget {
   final Widget preview;
   final bool enabled;
   final VoidCallback onUse;
-  final bool? worn;
+  final bool worn;
 
   @override
   Widget build(BuildContext context) {
@@ -391,9 +387,7 @@ class _BarTile extends StatelessWidget {
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: _nameStyle.copyWith(
-                  color: worn ?? false
-                      ? tokens.textPrimary
-                      : tokens.textSecondary,
+                  color: worn ? tokens.textPrimary : tokens.textSecondary,
                 ),
               ),
             ),
@@ -431,26 +425,6 @@ class _LeftHalf extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_LeftHalf oldClipper) => false;
-}
-
-class _AllPreview extends StatelessWidget {
-  const _AllPreview();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AspectRatio(
-      aspectRatio: kThemePreviewAspect,
-      child: ColoredBox(
-        color: tokens.surfaceSunken,
-        child: Icon(
-          AppIcons.allThemes,
-          size: AppSizes.icon20,
-          color: tokens.textSecondary,
-        ),
-      ),
-    );
-  }
 }
 
 /// Moves the row for a mouse, which has no sideways wheel; gone at its end.

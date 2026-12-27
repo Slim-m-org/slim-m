@@ -75,7 +75,7 @@ void main() {
     await rig.open(tester);
     await tester.drag(themeBar, const Offset(-200, 0));
     await settle(tester);
-    await chooseTile(tester, ThemeBar.allKey);
+    await tapIn(tester, find.byKey(AppearanceThemeCard.allKey));
     await tapIn(tester, themeTile('official:dusk'));
     await tapIn(tester, find.byTooltip('Back to Appearance'));
     expect(rig.worn.showing(Brightness.dark).name, 'Dusk');
@@ -96,6 +96,7 @@ void main() {
       tappable.map((n) => n.label),
       containsAll([
         'System, Light by day, Dark at night',
+        'All themes, sharing and importing',
         startsWith('Edit a copy of '),
         'More display options',
       ]),

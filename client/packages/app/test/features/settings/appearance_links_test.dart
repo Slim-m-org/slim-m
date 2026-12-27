@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/features/settings/widgets/appearance_theme_card.dart';
-import 'package:slimm_app/src/features/settings/widgets/theme_bar.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/routing/settings_pages.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -21,17 +20,6 @@ const _phone = Size(390, 844);
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-}
-
-/// Scrolls the theme bar to its end and presses the last tile.
-Future<void> _openAll(WidgetTester tester) async {
-  final all = find.byKey(ThemeBar.allKey);
-  await tester.dragUntilVisible(
-    all,
-    find.byKey(const Key('theme-bar-list')),
-    const Offset(-200, 0),
-  );
-  await _tap(tester, all);
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -81,27 +69,28 @@ void main() {
   String location(GoRouter router) =>
       router.routeInformationProvider.value.uri.toString();
 
-  testWidgets('the All tile opens Themes in the pane and the link says so', (
-    tester,
-  ) async {
-    final router = await open(
-      tester,
-      _wide,
-      Routes.personalSettingsPane('appearance'),
-    );
+  testWidgets(
+    'the button for all themes opens Themes in the pane and the link says so',
+    (tester) async {
+      final router = await open(
+        tester,
+        _wide,
+        Routes.personalSettingsPane('appearance'),
+      );
 
-    await _openAll(tester);
-    expect(find.byKey(const Key('themes-page-list')), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget, reason: 'the nav stays');
-    expect(
-      location(router),
-      Routes.personalSettingsPage('appearance', 'themes'),
-    );
+      await _tap(tester, find.byKey(AppearanceThemeCard.allKey));
+      expect(find.byKey(const Key('themes-page-list')), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget, reason: 'the nav stays');
+      expect(
+        location(router),
+        Routes.personalSettingsPage('appearance', 'themes'),
+      );
 
-    await _tap(tester, find.byTooltip('Back to Appearance'));
-    expect(find.byKey(AppearanceThemeCard.stageKey), findsOneWidget);
-    expect(location(router), Routes.personalSettingsPane('appearance'));
-  });
+      await _tap(tester, find.byTooltip('Back to Appearance'));
+      expect(find.byKey(AppearanceThemeCard.stageKey), findsOneWidget);
+      expect(location(router), Routes.personalSettingsPane('appearance'));
+    },
+  );
 
   testWidgets('a new-theme link opens the editor above Themes', (tester) async {
     final router = await open(

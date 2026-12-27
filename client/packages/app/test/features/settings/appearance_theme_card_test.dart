@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Appearance's first card: the theme in use, the pencil beside its name and
-/// the bar with every theme, System first and the way to all of them last.
+/// the bar with every theme, System, Light and Dark first.
 library;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -78,17 +78,16 @@ void main() {
     }
     expect(names, [
       'System',
-      'Dusk',
-      'Linen',
       'Light',
       'Dark',
+      'Dusk',
+      'Linen',
       'Soft dark',
       'True black',
       'Catppuccin',
       'Forest',
       'Moss',
       'Pine',
-      'All',
     ]);
   });
 
@@ -120,7 +119,10 @@ void main() {
     await rig.open(tester);
     await chooseTile(tester, ThemeBar.systemKey);
     expect(rig.selection.mode, ThemeMode.system);
-    expect(find.text('Linen by day, Forest at night'), findsOneWidget);
+    expect(
+      find.text('Your last light and dark theme: Linen, Forest'),
+      findsOneWidget,
+    );
     expect(tileMarked(tester, ThemeBar.systemKey), isTrue);
 
     await chooseTile(tester, _tile('builtin:catppuccin'));
@@ -141,32 +143,38 @@ void main() {
     final before = rig.selection.toJsonText();
     await rig.open(tester);
     expectTileInView(tester, ThemeBar.systemKey);
-    expect(find.text('Linen by day, Forest at night'), findsOneWidget);
+    expect(
+      find.text('Your last light and dark theme: Linen, Forest'),
+      findsOneWidget,
+    );
     expect(rig.selection.toJsonText(), before);
   });
 
-  testWidgets('Halloween stays in the bar of whoever wears it, also after '
-      'another is chosen', (tester) async {
+  testWidgets('Halloween stays in the bar of whoever wore it, also when the '
+      'page is opened again', (tester) async {
     final rig = ThemesRig();
     await rig.wear(_halloween);
     await rig.open(tester);
     expectTileInView(tester, _tile('builtin:halloween'));
     await chooseTile(tester, _tile('builtin:dark'));
     expect(rig.worn.showing(Brightness.dark).name, 'Dark');
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tester.tap(find.text('open settings'));
+    await settle(tester);
     await chooseTile(tester, _tile('builtin:halloween'));
     expect(rig.worn.showing(Brightness.dark).name, 'Halloween');
   });
 
-  testWidgets('the All tile opens the page with all of them', (tester) async {
+  testWidgets('a button beside the pencil opens the page with all of them', (
+    tester,
+  ) async {
     final rig = ThemesRig();
     await rig.open(tester);
-    await reachTile(tester, ThemeBar.allKey);
-    expect(
-      tileSemantics(tester, ThemeBar.allKey).properties.label,
-      'All themes',
-    );
-    await tester.tap(find.byKey(ThemeBar.allKey));
-    await settle(tester);
+    const says = 'All themes, sharing and importing';
+    expect(find.byTooltip(says), findsOneWidget);
+    expect(find.bySemanticsLabel(says), findsOneWidget);
+    await tapIn(tester, find.byKey(AppearanceThemeCard.allKey));
     expect(byKey('theme-open-file'), findsOneWidget);
     expect(byKey('theme-new'), findsOneWidget);
   });
@@ -186,7 +194,7 @@ void main() {
       await tester.tap(more);
       await settle(tester);
     }
-    expectTileInView(tester, ThemeBar.allKey);
+    expectTileInView(tester, _tile('builtin:forest'));
     expect(earlier, findsOneWidget);
 
     await tester.drag(
@@ -326,6 +334,7 @@ void main() {
       expect(tester.takeException(), isNull);
       for (final key in [
         AppearanceThemeCard.stageKey,
+        AppearanceThemeCard.allKey,
         AppearanceThemeCard.editKey,
         ThemeBar.systemKey,
         AppearanceSettingsSection.scaleSliderKey,
@@ -337,10 +346,13 @@ void main() {
         expect(rect.left, greaterThanOrEqualTo(0), reason: '$key');
         expect(rect.right, lessThanOrEqualTo(width), reason: '$key');
       }
-      await reachTile(tester, ThemeBar.allKey);
-      expectTileInView(tester, ThemeBar.allKey);
+      await reachTile(tester, _tile('builtin:forest'));
+      expectTileInView(tester, _tile('builtin:forest'));
       if (width < 600) {
-        for (final key in [ThemeBar.allKey, AppearanceThemeCard.editKey]) {
+        for (final key in [
+          AppearanceThemeCard.allKey,
+          AppearanceThemeCard.editKey,
+        ]) {
           final size = tester.getSize(find.byKey(key));
           expect(size.height, greaterThanOrEqualTo(AppSizes.rowTouch));
           expect(size.width, greaterThanOrEqualTo(AppSizes.rowTouch));

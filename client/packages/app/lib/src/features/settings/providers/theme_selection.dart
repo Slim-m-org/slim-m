@@ -11,7 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import '../../../providers/preference_controller.dart';
-import '../../../providers/providers.dart' show preferencesProvider;
+import '../../../providers/providers.dart'
+    show AppThemeChoice, preferencesProvider, themeChoiceKey;
 import '../../accounts/providers/account.dart';
 import '../../accounts/providers/account_host.dart';
 import '../../accounts/providers/account_providers.dart';
@@ -26,6 +27,8 @@ import 'theme_write_queue.dart';
 const themeSelectionKey = 'slimm.appearance.theme_selection';
 const spaceDefaultSlotKey = 'slimm.appearance.space_default_slot';
 
+const _halloween = BuiltInThemeSource(AppThemeChoice.halloween);
+
 ThemeMode themeModeOf(Brightness kind) =>
     kind == Brightness.light ? ThemeMode.light : ThemeMode.dark;
 
@@ -35,7 +38,8 @@ class ThemeSelection {
     this.light = const ThemeSlot.plainLight(),
     this.dark = const ThemeSlot.plainDark(),
     this.following = true,
-  });
+    bool pastHalloween = false,
+  }) : _pastHalloween = pastHalloween;
 
   final ThemeMode mode;
   final ThemeSlot light;
@@ -43,6 +47,12 @@ class ThemeSelection {
 
   /// The Space default is worn while the Space has one. On until somebody picks.
   final bool following;
+
+  final bool _pastHalloween;
+
+  /// Whether Halloween was ever chosen here, which is what still offers it.
+  bool get usedHalloween =>
+      _pastHalloween || light.source == _halloween || dark.source == _halloween;
 
   ThemeSlot slot(Brightness kind) => kind == Brightness.light ? light : dark;
 
@@ -56,6 +66,15 @@ class ThemeSelection {
     light: light ?? this.light,
     dark: dark ?? this.dark,
     following: following ?? this.following,
+    pastHalloween: usedHalloween,
+  );
+
+  ThemeSelection _withPastHalloween() => ThemeSelection(
+    mode: mode,
+    light: light,
+    dark: dark,
+    following: following,
+    pastHalloween: true,
   );
 
   /// This with [slot] in the place of its own kind.
@@ -68,6 +87,7 @@ class ThemeSelection {
     'following': following,
     'light': light.toJson(),
     'dark': dark.toJson(),
+    if (usedHalloween) 'halloween': true,
   });
 
   /// Null for text this version cannot read; a slot it cannot read goes plain.
@@ -86,6 +106,7 @@ class ThemeSelection {
       following: raw['following'] == true,
       light: read('light', const ThemeSlot.plainLight()),
       dark: read('dark', const ThemeSlot.plainDark()),
+      pastHalloween: raw['halloween'] == true,
     );
   }
 }
@@ -112,7 +133,9 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
       final ThemeSelection read =
           _stored(prefs) ??
           await oneAtATime(prefs, () => _carryOver(prefs, mine, slot, host));
-      if (!_disposed) state = read;
+      // What a version before the pair of themes stored is still there.
+      final past = prefs.getString(themeChoiceKey) == _halloween.choice.name;
+      if (!_disposed) state = past ? read._withPastHalloween() : read;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
