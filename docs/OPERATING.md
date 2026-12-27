@@ -198,12 +198,11 @@ Voice and screen share need more, and Docker publishing a port does not open it 
 For a call to carry media from outside your network, forward all of these to the host:
 
 - 7881/tcp, the fallback for a client that cannot send UDP.
-- 50000-50100/udp, the call media range.
-- 30000-30100/udp, TURN's relay ports, a separate block.
+- 50000-50003/udp, the call media.
 - 3478/udp, STUN and TURN.
 
-Each pair follows its `LIVEKIT_*` variable in `.env`, so change the variable if something else holds the port.
-Leaving the TURN relay range closed is worse than having no TURN: relay candidates are advertised and time out, so calls hang instead of failing fast.
+Each follows its `LIVEKIT_*` variable in `.env`, so change the variable if something else holds the port.
+An older `.env` with `LIVEKIT_UDP_PORT_START` keeps working and uses that one port; [deploy/README.md](../deploy/README.md#voice-and-screen-share) says more.
 TURN over TLS is not configured.
 LiveKit only ever advertises it on 443, which Caddy holds, so enabling it needs a router on 443 that splits TURN out by name; [deploy/README.md](../deploy/README.md#turntls-needs-443-and-a-router-that-splits-it-by-name) says how.
 Until then a client on a network that allows only outbound 443 cannot use TURN to get out.
