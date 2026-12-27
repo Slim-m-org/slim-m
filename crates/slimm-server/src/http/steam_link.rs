@@ -261,6 +261,7 @@ async fn callback(
             .unwrap_or_else(|| steam_id.clone()),
         external_id: steam_id,
         display_name: None,
+        workspace: None,
         avatar_hash: None,
     };
     link_proof::hand_over(&state, &parts, SERVICE, &pending).await

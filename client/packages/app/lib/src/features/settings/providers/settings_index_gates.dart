@@ -5,11 +5,11 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../providers/server_info.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../../spotify/spotify_link.dart';
 import '../../../spotify/spotify_link_status.dart';
 import '../../voice/providers/call_stats.dart';
+import 'connections_offered.dart';
 import 'linked_accounts.dart';
 import 'settings_index.dart';
 import 'theme_selection.dart';
@@ -20,8 +20,11 @@ enum SettingsGate {
   steamLinked,
   spaceDefaultTheme,
 
-  /// The server offers linking Slack, through an app of its own or a portal.
+  /// The Connections page has a Slack row.
   slackLink,
+
+  /// There is an old account to claim, or a request of the caller's own.
+  claim,
 
   /// The Space transcribes calls, so there are stats to show.
   callTranscripts,
@@ -36,8 +39,12 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
     ref.watch(myLinkedAccountsProvider).valueOrNull?.any((l) => l.isSteam) ??
         false,
   SettingsGate.spaceDefaultTheme => ref.watch(spaceDefaultSlotProvider) != null,
-  SettingsGate.slackLink =>
-    ref.watch(serverInfoProvider).valueOrNull?.slackLinkEnabled ?? false,
+  SettingsGate.slackLink => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.slack),
+  ),
+  SettingsGate.claim => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.claim),
+  ),
   SettingsGate.callTranscripts => ref.watch(callStatsAvailableProvider),
 };
 

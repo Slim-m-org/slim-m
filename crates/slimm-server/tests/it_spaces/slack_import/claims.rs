@@ -32,6 +32,7 @@ async fn a_code_makes_a_member_who_they_were() {
         external_id: "175928847299117063".to_owned(),
         username: "ben".to_owned(),
         display_name: None,
+        workspace: None,
         linked_at: 1,
         avatar_updated_at: None,
         share_activity: false,

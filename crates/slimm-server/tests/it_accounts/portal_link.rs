@@ -156,6 +156,10 @@ async fn a_member_links_slack_through_the_portal() {
         (&account["provider"], &account["username"]),
         (&json!("slack"), &json!("U0BEN"))
     );
+    assert_eq!(
+        (&account["display_name"], &account["workspace"]),
+        (&json!("Ben Berth"), &json!("Harbour"))
+    );
 
     // The same identity as through an application of the server's own.
     let own = with_slack(http::router(space.state.clone())).await;

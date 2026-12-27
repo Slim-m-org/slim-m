@@ -17,6 +17,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
 
@@ -114,6 +115,8 @@ void main() {
       'https://discord.com/oauth2/authorize?x=1',
     );
     expect(h.requests, contains('POST /me/links/discord/start'));
+    dismissAppSheet<void>(tester.element(find.text('Code from the page')));
+    await pumpFrames(tester);
     await _unmount(tester);
   });
 

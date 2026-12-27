@@ -13,7 +13,7 @@ import 'package:slimm_platform/platform.dart';
 /// server they chose; this only decides where the join button goes.
 const officialServer = 'https://slim-m.space';
 
-/// Where Firebase Test Lab devices land instead: Google's automated runs tap
+/// Where Google's test devices land instead: Google's automated runs tap
 /// "Join the official Space" and must never create accounts or ring members on
 /// the real instance.
 const reviewServer = 'https://review.slim-m.space';

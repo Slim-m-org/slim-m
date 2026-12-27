@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Finishing an account link in the app with the handoff code the browser page
 /// shows. It arrives as a tapped link, a web redirect or a paste; the server
-/// links only for the account that started the link. Discord and Steam share it.
+/// links only for the account that started the link. Every service shares it.
 library;
+
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -43,7 +45,7 @@ class LinkFailure {
   final bool aboutCode;
 }
 
-/// Where finishing a link stands, for the Connections section to show.
+/// Where one service's link stands, for the link dialog to show.
 sealed class LinkStatus {
   const LinkStatus();
 }
@@ -52,22 +54,93 @@ class LinkIdle extends LinkStatus {
   const LinkIdle();
 }
 
+/// The server is being asked where the browser should go.
+class LinkStarting extends LinkStatus {
+  const LinkStarting();
+}
+
+/// The sign-in page at [url] is out and nothing has come back yet.
+class LinkWaiting extends LinkStatus {
+  const LinkWaiting(this.url, {this.failedToOpen = false});
+
+  /// Reopened as it is, because every new start is rate limited.
+  final String url;
+
+  /// No browser took [url].
+  final bool failedToOpen;
+}
+
+/// The visit is older than the server holds it for. A code already shown can still work.
+class LinkExpired extends LinkStatus {
+  const LinkExpired();
+}
+
 class LinkFinishing extends LinkStatus {
   const LinkFinishing();
 }
 
-/// The attempt ended without a link; [message] stays until dismissed.
+class LinkDone extends LinkStatus {
+  const LinkDone();
+}
+
+/// The attempt ended without a link.
 class LinkFailed extends LinkStatus {
   const LinkFailed(this.message);
 
   final String message;
 }
 
-class LinkStatusController extends Notifier<LinkStatus> {
-  @override
-  LinkStatus build() => const LinkIdle();
+/// What a server that does not say holds a visit for.
+const linkVisitLifetime = Duration(minutes: 10);
 
-  void set(LinkStatus next) => state = next;
+class LinkStatusController extends Notifier<LinkStatus> {
+  Timer? _expiry;
+  int _attempt = 0;
+  bool _disposed = false;
+
+  @override
+  LinkStatus build() {
+    ref.onDispose(() {
+      _disposed = true;
+      _expiry?.cancel();
+    });
+    return const LinkIdle();
+  }
+
+  LinkStatus get current => state;
+
+  void set(LinkStatus next) {
+    _expiry?.cancel();
+    state = next;
+  }
+
+  /// Marks a new start, answering the number [isStarting] knows it by.
+  int begin() {
+    set(const LinkStarting());
+    return ++_attempt;
+  }
+
+  /// Whether [attempt] is still wanted: not closed, replaced or torn down.
+  bool isStarting(int attempt) =>
+      !_disposed && attempt == _attempt && state is LinkStarting;
+
+  void waitFor(String url, Duration lifetime) {
+    set(LinkWaiting(url));
+    _expiry = Timer(lifetime, () => set(const LinkExpired()));
+  }
+
+  /// Whether a browser took the page, without touching its expiry.
+  void opened(bool opened) {
+    if (_disposed) return;
+    if (state case LinkWaiting(:final url)) {
+      state = LinkWaiting(url, failedToOpen: !opened);
+    }
+  }
+
+  /// The dialog is gone; an answer already on its way still counts.
+  void close() {
+    if (!_disposed && state is! LinkFinishing) set(const LinkIdle());
+  }
 }
 
 class LinkFinisher {
@@ -102,8 +175,9 @@ class LinkFinisher {
     try {
       await completeLink(code);
       if (!_closed) {
+        _lastDelivered = code;
         onLinked();
-        status.set(const LinkIdle());
+        status.set(const LinkDone());
       }
       return null;
     } on api.NotFoundException {
@@ -130,7 +204,8 @@ class LinkFinisher {
     status.set(const LinkFinishing());
     final failure = await complete(code);
     if (_closed) return;
-    if (failure == null) return;
+    // A pasted code may have linked while this one was on its way.
+    if (failure == null || status.current is LinkDone) return;
     if (!failure.aboutCode) _lastDelivered = null;
     status.set(LinkFailed(failure.message));
   }

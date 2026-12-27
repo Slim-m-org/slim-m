@@ -40,6 +40,8 @@ pub struct LinkedAccount {
     pub external_id: String,
     pub username: String,
     pub display_name: Option<String>,
+    /// The Slack workspace's name; `None` for every other provider.
+    pub workspace: Option<String>,
     pub linked_at: i64,
     /// When the server stored the account's picture; `None` when it has none.
     pub avatar_updated_at: Option<i64>,
@@ -56,6 +58,7 @@ pub struct PendingLink {
     pub external_id: String,
     pub username: String,
     pub display_name: Option<String>,
+    pub workspace: Option<String>,
     /// The provider's picture hash; the picture itself is fetched on completion.
     pub avatar_hash: Option<String>,
 }
@@ -141,14 +144,15 @@ impl Store {
         sqlx::query!(
             "INSERT INTO link_handoffs
                  (handoff_hash, user_id, provider, external_id, username, display_name,
-                  avatar_hash, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                  workspace, avatar_hash, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             hash,
             pending.user_id,
             provider,
             pending.external_id,
             pending.username,
             pending.display_name,
+            pending.workspace,
             pending.avatar_hash,
             expires_at
         )
@@ -172,7 +176,7 @@ impl Store {
             r#"DELETE FROM link_handoffs
                WHERE handoff_hash = ? AND provider = ? AND user_id = ?
                RETURNING user_id AS "user_id!: UserId", external_id AS "external_id!",
-                         username AS "username!", display_name, avatar_hash,
+                         username AS "username!", display_name, workspace, avatar_hash,
                          expires_at AS "expires_at!""#,
             hash,
             provider,
@@ -188,6 +192,7 @@ impl Store {
                 external_id: row.external_id,
                 username: row.username,
                 display_name: row.display_name,
+                workspace: row.workspace,
                 avatar_hash: row.avatar_hash,
             }))
     }
@@ -201,15 +206,16 @@ impl Store {
     ) -> Result<(), AccountLinkError> {
         let result = sqlx::query!(
             "INSERT INTO linked_accounts
-                 (user_id, provider, external_id, username, display_name, linked_at,
+                 (user_id, provider, external_id, username, display_name, workspace, linked_at,
                   avatar_updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (user_id, provider) DO UPDATE SET
                  share_activity = CASE WHEN linked_accounts.external_id = excluded.external_id
                      THEN linked_accounts.share_activity ELSE 0 END,
                  external_id = excluded.external_id,
                  username = excluded.username,
                  display_name = excluded.display_name,
+                 workspace = excluded.workspace,
                  linked_at = excluded.linked_at,
                  avatar_updated_at = excluded.avatar_updated_at",
             user_id,
@@ -217,6 +223,7 @@ impl Store {
             account.external_id,
             account.username,
             account.display_name,
+            account.workspace,
             account.linked_at,
             account.avatar_updated_at
         )
@@ -234,7 +241,7 @@ impl Store {
     pub async fn linked_accounts(&self, user_id: UserId) -> anyhow::Result<Vec<LinkedAccount>> {
         let rows = sqlx::query_as!(
             LinkedAccount,
-            r#"SELECT provider, external_id, username, display_name, linked_at,
+            r#"SELECT provider, external_id, username, display_name, workspace, linked_at,
                     avatar_updated_at, share_activity AS "share_activity: bool"
              FROM linked_accounts WHERE user_id = ? ORDER BY provider"#,
             user_id

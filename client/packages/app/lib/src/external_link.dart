@@ -18,14 +18,17 @@ Future<bool> defaultExternalUrlLauncher(
 }) => launchUrl(url, mode: mode);
 
 /// Opens [rawUrl] outside the app if it is http or https, and ignores
-/// anything else, including a string that does not parse.
-Future<void> openExternalHttpUrl(
+/// anything else, including a string that does not parse. False when nothing
+/// was opened.
+Future<bool> openExternalHttpUrl(
   String rawUrl, {
   ExternalUrlLauncher launcher = launchUrl,
 }) async {
   final uri = Uri.tryParse(rawUrl);
-  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
-  await launcher(uri, mode: LaunchMode.externalApplication);
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+    return false;
+  }
+  return launcher(uri, mode: LaunchMode.externalApplication);
 }
 
 /// Opens Steam on the game with [appId] (`steam://run/<id>`), which shows the

@@ -43,6 +43,7 @@ pub async fn links(side: &Side, member: UserId, discord: i64) -> Vec<String> {
         external_id: discord.to_string(),
         username: "somebody".to_owned(),
         display_name: None,
+        workspace: None,
         linked_at: 1,
         avatar_updated_at: None,
         share_activity: false,

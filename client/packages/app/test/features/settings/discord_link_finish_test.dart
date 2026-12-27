@@ -143,7 +143,7 @@ void main() {
   });
 
   group('completeDelivered', () {
-    test('reports through the status, and ends idle once linked', () async {
+    test('reports through the status, and ends done once linked', () async {
       final rig = await _rig((_) => _json(200, _linked));
       final seen = <LinkStatus>[];
       rig.container.listen(
@@ -153,7 +153,7 @@ void main() {
 
       await rig.finisher.completeDelivered(_code);
 
-      expect(seen.map((s) => s.runtimeType), [LinkFinishing, LinkIdle]);
+      expect(seen.map((s) => s.runtimeType), [LinkFinishing, LinkDone]);
     });
 
     test('a failure stays on the status until dismissed', () async {
@@ -187,7 +187,7 @@ void main() {
         await rig.finisher.completeDelivered(_code);
 
         expect(rig.bodies, hasLength(2));
-        expect(rig.status, isA<LinkIdle>());
+        expect(rig.status, isA<LinkDone>());
       },
     );
 
@@ -213,7 +213,7 @@ void main() {
 
         expect(await rig.finisher.complete(_code), isNull);
 
-        expect(rig.status, isA<LinkIdle>());
+        expect(rig.status, isA<LinkDone>());
       },
     );
   });

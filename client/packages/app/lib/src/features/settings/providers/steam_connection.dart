@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Steam link in Connections, and the "share what I'm playing" switch in
-/// Activity (decision 0115). The server holds the switch, because it
+/// The "share what I'm playing" switch in Activity (decision 0115). The server holds the switch, because it
 /// is what lets it ask Steam about this member, so a change is a request and
 /// the switch shows the choice at once while the request is in flight.
 library;
@@ -8,25 +7,13 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../../external_link.dart';
 import '../../../api_failure.dart';
 import 'linked_accounts.dart';
 import 'settings_actions.dart';
 
 class SteamConnectionState {
-  const SteamConnectionState({
-    this.busy = false,
-    this.error,
-    this.sharing,
-    this.sharingError,
-  });
+  const SteamConnectionState({this.sharing, this.sharingError});
 
-  final bool busy;
-
-  /// A sentence for the last link or unlink failure; stays until dismissed.
-  final String? error;
-
-  /// The switch's own failure, shown beside the switch rather than the link.
   final String? sharingError;
 
   /// The switch as just chosen, until the refetched link says the same.
@@ -37,50 +24,8 @@ class SteamConnection extends Notifier<SteamConnectionState> {
   @override
   SteamConnectionState build() => const SteamConnectionState();
 
-  void dismissError() => state = SteamConnectionState(
-    sharing: state.sharing,
-    sharingError: state.sharingError,
-  );
-
   void dismissSharingError() =>
-      state = SteamConnectionState(error: state.error, sharing: state.sharing);
-
-  Future<void> link() async {
-    state = const SteamConnectionState(busy: true);
-    final error = await _guarded(
-      whatFailed: 'start linking Steam',
-      action: () async {
-        try {
-          final url = await ref.read(settingsActionsProvider).startSteamLink();
-          await openExternalHttpUrl(
-            url,
-            launcher: ref.read(externalUrlLauncherProvider),
-          );
-        } on api.NotConfiguredException catch (error, stack) {
-          api.AppLog.swallowed(
-            api.LogTag.ui,
-            'Could not start the Steam link',
-            error,
-            stack,
-          );
-          ref.read(steamLinkUnavailableProvider.notifier).state = true;
-        }
-      },
-    );
-    state = SteamConnectionState(error: error);
-  }
-
-  Future<void> unlink() async {
-    state = const SteamConnectionState(busy: true);
-    final error = await _guarded(
-      whatFailed: 'unlink Steam',
-      action: () async {
-        await ref.read(settingsActionsProvider).unlinkSteam();
-        ref.invalidate(myLinkedAccountsProvider);
-      },
-    );
-    state = SteamConnectionState(error: error);
-  }
+      state = SteamConnectionState(sharing: state.sharing);
 
   Future<void> setSharing(bool enabled) async {
     state = SteamConnectionState(sharing: enabled);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Whether this Android device is a Firebase Test Lab device.
+/// Whether this Android device is one Google tests apps on.
 ///
-/// Google's automated runs (the Play pre-launch report) execute on those
-/// devices, and Test Lab sets the `firebase.test.lab` system setting there.
-/// Every other host answers false without asking.
+/// The Play pre-launch report runs on Firebase Test Lab, which sets the
+/// `firebase.test.lab` system setting, and on Google's emulator images, where
+/// that setting was missing. Every other host answers false without asking.
 library;
 
 import 'package:flutter/services.dart';

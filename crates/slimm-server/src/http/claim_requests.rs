@@ -76,6 +76,8 @@ struct OwnRequestDto {
 #[derive(Serialize)]
 struct MineDto {
     request: Option<OwnRequestDto>,
+    /// Where people who can still be claimed were copied from; empty when there are none.
+    claimable_from: Vec<&'static str>,
 }
 
 async fn own(state: &AppState, member: UserId) -> Result<Json<MineDto>, ApiError> {
@@ -86,7 +88,11 @@ async fn own(state: &AppState, member: UserId) -> Result<Json<MineDto>, ApiError
         state: request.state,
         created_at: request.created_at,
     });
-    Ok(Json(MineDto { request }))
+    let claimable_from = state.store.claimable_origins().await?;
+    Ok(Json(MineDto {
+        request,
+        claimable_from,
+    }))
 }
 
 async fn mine(

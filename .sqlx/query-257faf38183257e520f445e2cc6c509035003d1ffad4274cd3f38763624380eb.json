@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM link_handoffs\n               WHERE handoff_hash = ? AND provider = ? AND user_id = ?\n               RETURNING user_id AS \"user_id!: UserId\", external_id AS \"external_id!\",\n                         username AS \"username!\", display_name, avatar_hash,\n                         expires_at AS \"expires_at!\"",
+  "query": "DELETE FROM link_handoffs\n               WHERE handoff_hash = ? AND provider = ? AND user_id = ?\n               RETURNING user_id AS \"user_id!: UserId\", external_id AS \"external_id!\",\n                         username AS \"username!\", display_name, workspace, avatar_hash,\n                         expires_at AS \"expires_at!\"",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "avatar_hash",
+        "name": "workspace",
         "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "link_handoffs",
+            "name": "workspace"
+          }
+        }
+      },
+      {
+        "name": "avatar_hash",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "expires_at!",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -79,8 +90,9 @@
       false,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "92510748cac700a2e057113c2748cb614b4057f5373776657f4f17f6c87becd5"
+  "hash": "257faf38183257e520f445e2cc6c509035003d1ffad4274cd3f38763624380eb"
 }

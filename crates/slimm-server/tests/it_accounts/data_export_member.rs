@@ -238,6 +238,7 @@ async fn a_linked_account_carries_the_members_sharing_choice() {
         external_id: "76561197960287930".into(),
         username: "alice-steam".into(),
         display_name: None,
+        workspace: None,
         linked_at: 1,
         avatar_updated_at: None,
         share_activity: false,

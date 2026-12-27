@@ -111,6 +111,27 @@ impl<T> Part<T> {
 }
 
 impl Store {
+    /// The services, `discord` or `slack`, from which somebody copied can still be claimed.
+    pub(crate) async fn claimable_origins(&self) -> anyhow::Result<Vec<&'static str>> {
+        let mut origins = Vec::new();
+        for origin in ["discord", "slack"] {
+            let is_open: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM imported_people p JOIN users u ON u.id = p.user_id
+                  WHERE p.origin = ? AND p.is_bot = 0 AND p.is_webhook = 0 AND p.is_banned = 0
+                    AND u.is_webhook = 1 AND u.deleted_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id))
+                 AND NOT EXISTS (SELECT 1 FROM discord_removals WHERE finished_at IS NULL)",
+            )
+            .bind(origin)
+            .fetch_one(&self.pool)
+            .await?;
+            if is_open {
+                origins.push(origin);
+            }
+        }
+        Ok(origins)
+    }
+
     /// Asks for `person`. Asking for the same person again changes nothing.
     pub(crate) async fn ask_to_be(&self, member: UserId, person: UserId) -> Result<(), NoRequest> {
         let key = self.discord_key().await?;

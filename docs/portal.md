@@ -11,7 +11,8 @@ Nobody runs one for others yet, and most operators never need this page: a serve
 
 - A name of its own with https, for example `id.example.com`, and a proxy in front that brings the certificate.
 - An application at Discord, at Slack or at both, each with one redirect address, `https://id.example.com/callback`.
-  Discord is asked for `identify` and Slack for `openid`, and nothing else.
+  Discord is asked for `identify` and Slack for `openid profile`, never `email`, and nothing else.
+  From Slack's answer the portal takes the two ids, the person's name and the workspace's name ([decision 0169](decisions/0169-slack-names.md)).
   At Slack the application has to be distributed to other workspaces, or only people of its own can sign in.
 - No disk, no database. 64 MB of memory are plenty.
 
@@ -39,7 +40,7 @@ The proxy must not log paths with their query, nor addresses of visitors: the po
 
 ## What it knows, and for how long
 
-- For the moment of a visit it sees the addresses of the server and of the visitor, and who the person is at Discord or Slack. So it does see that this person belongs to that server.
+- For the moment of a visit it sees the addresses of the server and of the visitor, and who the person is at Discord or Slack, with their name and, at Slack, the workspace's name. So it does see that this person belongs to that server.
 - Nothing of that goes to a disk. The visit itself travels with the browser, sealed, for ten minutes.
 - To limit how often somebody asks, it counts calls per visitor in memory, under a hash of their address, and drops the counts after about a minute.
 - The log has numbers every ten minutes, and a line for each time Discord or Slack did not answer as expected. Neither says who, from where or for which server.

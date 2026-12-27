@@ -64,6 +64,7 @@ mod invite_usability;
 mod invites;
 mod join_gate;
 mod join_policy;
+mod linked_names;
 mod login_refusals;
 mod login_throttle;
 mod me;

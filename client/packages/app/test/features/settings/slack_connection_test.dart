@@ -123,18 +123,22 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('Link'));
+    await tester.tap(find.bySemanticsLabel('Link Slack'));
     await waitUntil(
       tester,
       () => server.launched.isNotEmpty,
       reason: 'the browser never opened',
     );
     expect(server.launched.single.host, 'slack.com');
+    dismissAppSheet<void>(tester.element(find.text('Code from the page')));
+    await pumpFrames(tester);
 
     server.links = [_slack];
     await tester.tap(find.byTooltip('Refresh linked accounts'));
     await pumpFrames(tester);
-    expect(find.text('U0BEN, seen only by you'), findsOneWidget);
+    expect(find.text('Linked'), findsOneWidget);
+    expect(find.textContaining('U0BEN'), findsNothing);
+    expect(find.byKey(const ValueKey('brand-slack')), findsOneWidget);
 
     await tester.tap(find.text('Unlink'));
     await pumpFrames(tester);
@@ -142,27 +146,21 @@ void main() {
     expect(find.text('Not linked'), findsOneWidget);
   });
 
-  testWidgets(
-    'the code from the browser page finishes it, a wrong one says so',
-    (tester) async {
-      final server = _Server()..completeStatus = 404;
+  for (final (display, workspace, shown) in [
+    ('Nick', 'Example Studio', 'Nick, Example Studio'),
+    ('Nick', null, 'Nick'),
+    (null, 'Example Studio', 'Example Studio'),
+  ]) {
+    testWidgets('a linked account reads $shown, never its id', (tester) async {
+      final server = _Server()
+        ..links = [
+          {..._slack, 'display_name': ?display, 'workspace': ?workspace},
+        ];
       await _pump(tester, server);
-      await tester.tap(find.text('Enter code').first);
-      await pumpFrames(tester);
-      final field = find.byKey(const ValueKey('slack-link-code-field'));
-      await tester.enterText(field, 'ABCD');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await pumpFrames(tester);
-      expect(find.textContaining('That code did not work.'), findsOneWidget);
-
-      server.completeStatus = 200;
-      await tester.enterText(field, 'ABCE');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await pumpFrames(tester);
-      expect(field, findsNothing);
-      expect(find.text('U0BEN, seen only by you'), findsOneWidget);
-    },
-  );
+      expect(find.text(shown), findsOneWidget);
+      expect(find.textContaining('U0BEN'), findsNothing);
+    });
+  }
 
   for (final offers in [false, null]) {
     testWidgets('a server that says $offers shows no Slack', (tester) async {
@@ -179,12 +177,12 @@ void main() {
       ..offersDiscord = true
       ..startStatus = 500;
     await _pump(tester, server);
-    await tester.tap(find.text('Link').last);
+    await tester.tap(find.bySemanticsLabel('Link Slack'));
     await pumpFrames(tester);
     expect(find.textContaining('start linking Slack'), findsOneWidget);
 
     server.startStatus = 501;
-    await tester.tap(find.text('Link').last);
+    await tester.tap(find.text('Start again'));
     await pumpFrames(tester);
     expect(find.text('Slack'), findsNothing);
     expect(find.text('Discord'), findsOneWidget);

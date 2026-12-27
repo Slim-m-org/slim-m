@@ -71,21 +71,21 @@ class SettingsActions {
 
   Future<void> acceptSpaceRules() => _api.acceptSpaceRules();
 
-  Future<String> startDiscordLink() => _api.startDiscordLink();
+  Future<LinkStart> startDiscordLink() => _api.startDiscordLink();
 
   Future<LinkedAccount> completeDiscordLink(String code) =>
       _api.completeDiscordLink(code);
 
   Future<void> unlinkDiscord() => _api.unlinkDiscord();
 
-  Future<String> startSlackLink() => _api.startSlackLink();
+  Future<LinkStart> startSlackLink() => _api.startSlackLink();
 
   Future<LinkedAccount> completeSlackLink(String code) =>
       _api.completeSlackLink(code);
 
   Future<void> unlinkSlack() => _api.unlinkSlack();
 
-  Future<String> startSteamLink() => _api.startSteamLink();
+  Future<LinkStart> startSteamLink() => _api.startSteamLink();
 
   Future<LinkedAccount> completeSteamLink(String code) =>
       _api.completeSteamLink(code);

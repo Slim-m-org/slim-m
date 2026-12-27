@@ -205,16 +205,20 @@ On Android, Google's Firebase Cloud Messaging carries it the same way.</p>
 <h2 id="linking-title">Linking a Discord or Slack account</h2>
 <p>If you choose to link an account, the official sign-in page at id.<span class="nb">slim-m.space</span> confirms that it's yours, so that your own old messages can be put under your name.
 You first see the address of the <span class="nb">slim-m</span> server that asked.
-If you go on, that server gets your Discord id and name, or your Slack id and the id of your workspace.
+If you go on, that server gets your Discord id and name, or your Slack name, your workspace's name and the ids of both.
+For Slack, the page asks for your basic profile and takes only those names and ids from the answer.
+It doesn't ask for your email address.
+On the server, your Slack link and its names are shown to you and not to other members.
 Whoever runs that server is responsible for it from then on, and you can remove the link in the app under Settings, Connections.</p>
 <p>The page can't read or send messages.
-While you sign in, it sees your id and name, your IP address and the address of the server, so for that moment it knows that you belong to that server.
+While you sign in, it sees your id and name (and your workspace's name at Slack), your IP address and the address of the server, so for that moment it knows that you belong to that server.
 None of this is written to a disk, and there is no database.
 To stop abuse it counts calls per IP address, in memory only and for about a minute.
 Its log has totals, and a line when Discord or Slack doesn't answer, without ids, names or addresses.
 One cookie, for ten minutes, holds your sign-in together.
 The <span class="nb">slim-m</span> server gets the answer in a form, so your id isn't in your browser's history.</p>
 <p>A server can also use its own app at Discord or Slack, and then this page isn't involved.
+For Slack, such a server gets the same names and ids.
 <span class="nb">slim-m</span> isn't affiliated with Discord or Slack.</p>
 </section>
 
