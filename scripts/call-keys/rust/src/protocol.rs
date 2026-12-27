@@ -11,18 +11,17 @@ use sha2::{Digest, Sha256};
 
 pub const LABEL_CARD_ID: &[u8] = b"slim-m call card id v1\0";
 pub const LABEL_VOUCH: &[u8] = b"slim-m call card vouch v1\0";
-pub const LABEL_DEVICE: &[u8] = b"slim-m call card device v1\0";
 pub const LABEL_CODE: &[u8] = b"slim-m call code v1\0";
 pub const LABEL_CODE_SALT: &[u8] = b"slim-m call code salt v1\0";
 
-pub const INFO_MEDIA: &[u8] = b"slim-m call media v1";
+pub const INFO_MEDIA: &str = "slim-m call media v1";
 /// Set aside for captions made on the speaker's own device; nothing uses it yet.
-pub const INFO_CAPTION: &[u8] = b"slim-m call caption v1";
+pub const INFO_CAPTION: &str = "slim-m call caption v1";
 
 pub const VERSION: u8 = 1;
 pub const KIND_CARD: u8 = 1;
 pub const KIND_KEY: u8 = 2;
-pub const CARD_BYTES: usize = 101;
+pub const CARD_BYTES: usize = 86;
 pub const KEY_PLAIN_BYTES: usize = 102;
 pub const KEY_BOX_BYTES: usize = 24 + 16 + KEY_PLAIN_BYTES;
 pub const KEY_RING: u32 = 16;
@@ -36,6 +35,9 @@ pub type Refusal = &'static str;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
+    /// The highest version this app can do; the version in use is the first byte.
+    pub highest: u8,
+    pub call: [u8; 16],
     pub channel: [u8; 16],
     pub subject: [u8; 16],
     pub role: u8,
@@ -43,7 +45,6 @@ pub struct Card {
     /// Bits for later; an unknown one is ignored, never refused.
     pub abilities: u8,
     pub box_public: [u8; 32],
-    pub device_public: [u8; 32],
 }
 
 impl Card {
@@ -51,13 +52,14 @@ impl Card {
         let mut out = [0u8; CARD_BYTES];
         out[0] = VERSION;
         out[1] = KIND_CARD;
-        out[2..18].copy_from_slice(&self.channel);
-        out[18..34].copy_from_slice(&self.subject);
-        out[34] = self.role;
-        out[35] = self.app;
-        out[36] = self.abilities;
-        out[37..69].copy_from_slice(&self.box_public);
-        out[69..].copy_from_slice(&self.device_public);
+        out[2] = self.highest;
+        out[3..19].copy_from_slice(&self.call);
+        out[19..35].copy_from_slice(&self.channel);
+        out[35..51].copy_from_slice(&self.subject);
+        out[51] = self.role;
+        out[52] = self.app;
+        out[53] = self.abilities;
+        out[54..].copy_from_slice(&self.box_public);
         out
     }
 }
@@ -102,9 +104,9 @@ fn part<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
 /// What a card arrives with, and what the receiving app already knows.
 pub struct Presented<'a> {
     pub card: &'a [u8],
-    pub device_signature: [u8; 64],
     pub vouch: [u8; 64],
     pub pinned_server: [u8; 32],
+    pub call: [u8; 16],
     pub channel: [u8; 16],
 }
 
@@ -119,14 +121,18 @@ pub fn check_card(given: &Presented) -> Result<Card, Refusal> {
     if bytes[1] != KIND_CARD {
         return Err("kind");
     }
+    if bytes[2] < VERSION {
+        return Err("highest version");
+    }
     let card = Card {
-        channel: part(bytes, 2),
-        subject: part(bytes, 18),
-        role: bytes[34],
-        app: bytes[35],
-        abilities: bytes[36],
-        box_public: part(bytes, 37),
-        device_public: part(bytes, 69),
+        highest: bytes[2],
+        call: part(bytes, 3),
+        channel: part(bytes, 19),
+        subject: part(bytes, 35),
+        role: bytes[51],
+        app: bytes[52],
+        abilities: bytes[53],
+        box_public: part(bytes, 54),
     };
     let app_fits = match card.role {
         ROLE_PERSON => matches!(card.app, 1 | 2),
@@ -136,6 +142,9 @@ pub fn check_card(given: &Presented) -> Result<Card, Refusal> {
     if !app_fits {
         return Err("app");
     }
+    if card.call != given.call {
+        return Err("call");
+    }
     if card.channel != given.channel {
         return Err("channel");
     }
@@ -144,19 +153,6 @@ pub fn check_card(given: &Presented) -> Result<Card, Refusal> {
     }
     if !verified(&given.pinned_server, LABEL_VOUCH, bytes, &given.vouch) {
         return Err("vouch");
-    }
-    let device_ok = if card.device_public == [0u8; 32] {
-        given.device_signature == [0u8; 64]
-    } else {
-        verified(
-            &card.device_public,
-            LABEL_DEVICE,
-            bytes,
-            &given.device_signature,
-        )
-    };
-    if !device_ok {
-        return Err("device signature");
     }
     Ok(card)
 }
@@ -188,7 +184,14 @@ pub struct KeyContext {
     pub last: Option<(u32, [u8; 32])>,
 }
 
-pub fn open_key(message: &[u8], context: &KeyContext) -> Result<(u32, [u8; 32]), Refusal> {
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opened {
+    New(u32, [u8; 32]),
+    /// The same number and secret again: nothing is installed a second time.
+    Repeat,
+}
+
+pub fn open_key(message: &[u8], context: &KeyContext) -> Result<Opened, Refusal> {
     if message.len() != KEY_BOX_BYTES {
         return Err("length");
     }
@@ -219,15 +222,17 @@ pub fn open_key(message: &[u8], context: &KeyContext) -> Result<(u32, [u8; 32]),
     match context.last {
         Some((last, _)) if number < last => Err("old key"),
         Some((last, known)) if number == last && key != known => Err("changed key"),
-        _ => Ok((number, key)),
+        Some((last, _)) if number == last => Ok(Opened::Repeat),
+        _ => Ok(Opened::New(number, key)),
     }
 }
 
-/// One key per use, made from the secret that a key message carries (HKDF-Expand, SHA-256).
-pub fn derive(secret: &[u8; 32], info: &[u8]) -> [u8; 32] {
+/// One key per use, sender and key number (HKDF-Expand, SHA-256). The info is plain ASCII.
+pub fn derive(secret: &[u8; 32], label: &str, sender: &[u8; 32], number: u32) -> [u8; 32] {
+    let info = format!("{label} {} {number:08x}", hex::encode(sender));
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::from_prk(secret)
-        .and_then(|h| h.expand(info, &mut out).map_err(|_| hkdf::InvalidPrkLength))
+        .and_then(|h| h.expand(info.as_bytes(), &mut out).map_err(|_| hkdf::InvalidPrkLength))
         .expect("fixed lengths");
     out
 }

@@ -4,7 +4,6 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:call_keys_vectors/protocol.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -42,38 +41,30 @@ Future<void> main() async {
       card['name'] as String: card,
   };
   final server = unhex(made['server_public'] as String);
+  final call = unhex(cards['alice']!['call'] as String);
   final channel = unhex(cards['alice']!['channel'] as String);
   Card check(Json c) => calls.checkCard(
     unhex(c['card'] as String),
-    deviceSignature: unhex(c['device_signature'] as String),
     vouch: unhex(c['vouch'] as String),
     pinnedServer: server,
+    call: call,
     channel: channel,
   );
 
   for (final c in cards.values) {
     final secret = SecureKey.fromList(sodium, unhex(c['box_secret'] as String));
-    final seed = c['device_seed'] as String?;
-    final device = seed == null
-        ? null
-        : sodium.crypto.sign.seedKeyPair(
-            SecureKey.fromList(sodium, unhex(seed)),
-          );
     final card = Card(
+      highest: c['highest'] as int,
+      call: call,
       channel: channel,
       subject: unhex(c['subject'] as String),
       role: c['role'] as int,
       app: c['app'] as int,
       abilities: c['abilities'] as int,
       boxPublic: sodium.crypto.scalarmult.base(n: secret),
-      devicePublic: device?.publicKey ?? Uint8List(32),
     ).encode();
     _same(hex(card), c['card'], '${c['name']} card');
     _same(hex(cardId(card)), c['card_id'], '${c['name']} card id');
-    if (device != null) {
-      final signature = calls.sign(device.secretKey, labelDevice, card);
-      _same(hex(signature), c['device_signature'], 'device signature');
-    }
     _same(_refusal(() => check(c)), null, '${c['name']} accepted');
   }
 
@@ -111,13 +102,17 @@ Future<void> main() async {
       ),
     );
     _same(hex(sealed), k['message'], '$what message');
-    final (number, opened) = calls.openKey(sealed, ends);
+    final (number, opened) = calls.openKey(sealed, ends)!;
     _same(number, k['number'], '$what number');
     _same(hex(opened), k['secret'], '$what secret');
     _same(number % keyRing, k['key_index'], '$what key index');
-    _same(hex(calls.derive(opened, infoMedia)), k['media_key'], '$what media');
     _same(
-      hex(calls.derive(opened, infoCaption)),
+      hex(calls.derive(opened, infoMedia, cardId(ends.from), number)),
+      k['media_key'],
+      '$what media',
+    );
+    _same(
+      hex(calls.derive(opened, infoCaption, cardId(ends.from), number)),
       k['caption_key'],
       '$what caption',
     );
@@ -144,6 +139,10 @@ Future<void> main() async {
     final message = unhex(k['message'] as String);
     final got = _refusal(() => calls.openKey(message, context(k)));
     _same(got, k['reason'], k['name'] as String);
+  }
+  for (final k in (made['repeated_keys'] as List).cast<Json>()) {
+    final message = unhex(k['message'] as String);
+    _same(calls.openKey(message, context(k)), null, k['name'] as String);
   }
   stdout.writeln(
     'dart: every vector matches with libsodium ${sodium.version}, '

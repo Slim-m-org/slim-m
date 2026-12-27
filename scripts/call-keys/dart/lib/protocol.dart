@@ -10,7 +10,6 @@ import 'package:sodium/sodium_sumo.dart';
 
 const labelCardId = 'slim-m call card id v1\u0000';
 const labelVouch = 'slim-m call card vouch v1\u0000';
-const labelDevice = 'slim-m call card device v1\u0000';
 const labelCode = 'slim-m call code v1\u0000';
 const labelCodeSalt = 'slim-m call code salt v1\u0000';
 const infoMedia = 'slim-m call media v1';
@@ -21,7 +20,7 @@ const infoCaption = 'slim-m call caption v1';
 const _version = 1;
 const _kindCard = 1;
 const _kindKey = 2;
-const cardBytes = 101;
+const cardBytes = 86;
 const keyBoxBytes = 24 + 16 + 102;
 const keyRing = 16;
 
@@ -55,41 +54,44 @@ bool _equal(List<int> a, List<int> b) => hex(a) == hex(b);
 
 class Card {
   const Card({
+    required this.highest,
+    required this.call,
     required this.channel,
     required this.subject,
     required this.role,
     required this.app,
     required this.abilities,
     required this.boxPublic,
-    required this.devicePublic,
   });
 
   /// The caller has checked the length.
   factory Card.decode(Uint8List bytes) => Card(
-    channel: bytes.sublist(2, 18),
-    subject: bytes.sublist(18, 34),
-    role: bytes[34],
-    app: bytes[35],
-    abilities: bytes[36],
-    boxPublic: bytes.sublist(37, 69),
-    devicePublic: bytes.sublist(69),
+    highest: bytes[2],
+    call: bytes.sublist(3, 19),
+    channel: bytes.sublist(19, 35),
+    subject: bytes.sublist(35, 51),
+    role: bytes[51],
+    app: bytes[52],
+    abilities: bytes[53],
+    boxPublic: bytes.sublist(54),
   );
 
+  final int highest;
+  final Uint8List call;
   final Uint8List channel;
   final Uint8List subject;
   final int role;
   final int app;
   final int abilities;
   final Uint8List boxPublic;
-  final Uint8List devicePublic;
 
   Uint8List encode() => _join([
-    [_version, _kindCard],
+    [_version, _kindCard, highest],
+    call,
     channel,
     subject,
     [role, app, abilities],
     boxPublic,
-    devicePublic,
   ]);
 }
 
@@ -129,12 +131,6 @@ class CallKeys {
   final SodiumSumo _sodium;
   final SecureKey _probe;
 
-  Uint8List sign(SecureKey secretKey, String label, Uint8List card) =>
-      _sodium.crypto.sign.detached(
-        message: _join([ascii.encode(label), card]),
-        secretKey: secretKey,
-      );
-
   bool _verified(
     Uint8List publicKey,
     String label,
@@ -158,14 +154,15 @@ class CallKeys {
 
   Card checkCard(
     Uint8List bytes, {
-    required Uint8List deviceSignature,
     required Uint8List vouch,
     required Uint8List pinnedServer,
+    required Uint8List call,
     required Uint8List channel,
   }) {
     if (bytes.length != cardBytes) throw const Refused('length');
     if (bytes[0] != _version) throw const Refused('version');
     if (bytes[1] != _kindCard) throw const Refused('kind');
+    if (bytes[2] < _version) throw const Refused('highest version');
     final card = Card.decode(bytes);
     final appFits = switch (card.role) {
       1 => card.app == 1 || card.app == 2,
@@ -173,16 +170,12 @@ class CallKeys {
       _ => throw const Refused('role'),
     };
     if (!appFits) throw const Refused('app');
+    if (!_equal(card.call, call)) throw const Refused('call');
     if (!_equal(card.channel, channel)) throw const Refused('channel');
     if (_weakBoxKey(card.boxPublic)) throw const Refused('weak key');
     if (!_verified(pinnedServer, labelVouch, bytes, vouch)) {
       throw const Refused('vouch');
     }
-    final noDevice = card.devicePublic.every((b) => b == 0);
-    final deviceOk = noDevice
-        ? deviceSignature.every((b) => b == 0)
-        : _verified(card.devicePublic, labelDevice, bytes, deviceSignature);
-    if (!deviceOk) throw const Refused('device signature');
     return card;
   }
 
@@ -201,7 +194,8 @@ class CallKeys {
     ),
   ]);
 
-  (int, Uint8List) openKey(Uint8List message, KeyContext ends) {
+  /// Null when the message repeats the last secret: nothing is installed a second time.
+  (int, Uint8List)? openKey(Uint8List message, KeyContext ends) {
     if (message.length != keyBoxBytes) throw const Refused('length');
     final Uint8List plain;
     try {
@@ -227,19 +221,25 @@ class CallKeys {
     if (number == 0) throw const Refused('number');
     if (ends.last case (final last, final known)) {
       if (number < last) throw const Refused('old key');
-      if (number == last && !_sodium.memcmp(secret, known)) {
+      if (number == last) {
+        if (_sodium.memcmp(secret, known)) return null;
         throw const Refused('changed key');
       }
     }
     return (number, secret);
   }
 
-  Uint8List derive(Uint8List secret, String info) => _sodium
-      .crypto
-      .kdfHkdfSha256
+  /// One key per use, sender and key number. The info is plain ASCII.
+  Uint8List derive(
+    Uint8List secret,
+    String label,
+    Uint8List sender,
+    int number,
+  ) => _sodium.crypto.kdfHkdfSha256
       .expand(
         masterKey: SecureKey.fromList(_sodium, secret),
-        context: info,
+        context:
+            '$label ${hex(sender)} ${number.toRadixString(16).padLeft(8, '0')}',
         outLen: 32,
       )
       .extractBytes();

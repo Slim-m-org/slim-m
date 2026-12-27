@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0170 - Calls are end-to-end encrypted with keys that live as long as the call
 
-Status: proposed, 2026-12-27; the scope and the choice about captions are decided by the owner, the design waits for an independent review.
+Status: proposed, 2026-12-27; the scope and the choice about captions are decided by the owner, the design was corrected after a first independent review.
 Nothing is built.
 The specification is [call-encryption.md](../call-encryption.md).
 
@@ -17,12 +17,13 @@ On captions the owner asked to look at Teams and then chose: first a choice per 
 - Voice, video and screen shares are end-to-end encrypted. Messages are not, and no personal keys, device approval or recovery codes are built.
 - Keys are made for each call and thrown away. There is nothing to set up and nothing to recover.
 - Every sender has a secret of their own and seals it for each person in the call with `crypto_box`. No MLS while calls have at most 50 people.
-- The server vouches for each person's call key with its identity key (0112). A code of 8 words, which nobody has to use, shows whether the server swapped keys.
+- The server vouches for each person's call key with its identity key (0112). Eight words, which nobody has to compare, show whether everybody sees the same people with the same keys.
 - Direct and group calls are always encrypted.
 - A voice channel is encrypted or normal, set by whoever manages it. Normal channels keep captions and transcripts (0105, 0113) as they are; encrypted ones have none.
 - A change is true for the next call. A running call never changes, and no message exists that asks an app to stop encrypting.
-- Bots can play into encrypted calls and never get a key to hear them.
-- An app that cannot decrypt is not let into an encrypted call and is told why. In a direct call the caller may choose to go on without encryption during the transition.
+- Bots can play into encrypted calls and never get a key to hear them. Whether a bot that cannot encrypt may play too is open; the recommendation is no.
+- An app that cannot decrypt is not let into an encrypted call and is told why. In a direct call both sides may agree to an open call during the transition, but never with somebody they already had an encrypted call with.
+- Encrypted calls hold 50 people.
 - The formats leave room for captions from the speaker's device: a key of their own from the same secret, a message kind and an ability bit. They are not built.
 
 ## Consequences
@@ -30,7 +31,7 @@ On captions the owner asked to look at Teams and then chose: first a choice per 
 - slim-m reaches Discord's level for direct and group calls, and for channels set to encrypted.
 - 0105's "the listener is in the call with consent" and 0113's `always` are true only for normal calls.
 - Voice commands do not work in encrypted calls.
-- A server that swaps keys is noticed only by people who compare the code. Discord has the same limit.
+- A server that swaps keys is noticed only by people who compare the words. Discord has the same limit.
 - The app gets libsodium as a new native library, and the WebRTC builds must hold four named changes before a lock is shown.
 
 ## Considered and left out
@@ -39,4 +40,4 @@ On captions the owner asked to look at Teams and then chose: first a choice per 
 - One key for the whole call: every bot that plays could also listen.
 - A helper on the server for captions: a lock with a listener behind it is hard to explain. The owner decided against it.
 - Encrypting unless somebody turns captions on: the lock would come and go.
-- Lasting device keys from the start: a warning for every new phone, for a protection few would use. The card has a field for it.
+- Lasting device keys: a warning for every new phone, for a protection few would use. Adding them later needs version 2 of the card.

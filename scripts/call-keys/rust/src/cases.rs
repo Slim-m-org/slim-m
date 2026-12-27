@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::protocol::*;
 
+const CALL: [u8; 16] = [0xca; 16];
 const CHANNEL: [u8; 16] = [0xc1; 16];
 const SERVER_SEED: [u8; 32] = [0x51; 32];
 
@@ -16,7 +17,6 @@ struct Party {
     role: u8,
     app: u8,
     secret: [u8; 32],
-    device_seed: Option<[u8; 32]>,
 }
 
 const PARTIES: [Party; 4] = [
@@ -26,7 +26,6 @@ const PARTIES: [Party; 4] = [
         role: ROLE_PERSON,
         app: 1,
         secret: [0x11; 32],
-        device_seed: Some([0x1d; 32]),
     },
     Party {
         name: "ben",
@@ -34,7 +33,6 @@ const PARTIES: [Party; 4] = [
         role: ROLE_PERSON,
         app: 1,
         secret: [0x22; 32],
-        device_seed: None,
     },
     Party {
         name: "music",
@@ -42,7 +40,6 @@ const PARTIES: [Party; 4] = [
         role: ROLE_BOT,
         app: 3,
         secret: [0x33; 32],
-        device_seed: None,
     },
     Party {
         name: "cleo",
@@ -50,28 +47,21 @@ const PARTIES: [Party; 4] = [
         role: ROLE_PERSON,
         app: 2,
         secret: [0x44; 32],
-        device_seed: None,
     },
 ];
 
 impl Party {
     fn card(&self) -> Card {
         Card {
+            highest: VERSION,
+            call: CALL,
             channel: CHANNEL,
             subject: self.subject,
             role: self.role,
             app: self.app,
             abilities: 0,
             box_public: SecretKey::from(self.secret).public_key().to_bytes(),
-            device_public: self.device_seed.map_or([0; 32], |seed| {
-                SigningKey::from_bytes(&seed).verifying_key().to_bytes()
-            }),
         }
-    }
-
-    fn device_signature(&self, card: &[u8]) -> [u8; 64] {
-        self.device_seed
-            .map_or([0; 64], |seed| sign(&seed, LABEL_DEVICE, card))
     }
 }
 
@@ -93,16 +83,16 @@ pub fn build(words: &[&str]) -> Value {
             let card = p.card().encode();
             json!({
                 "name": p.name,
+                "highest": VERSION,
+                "call": hex::encode(CALL),
                 "channel": hex::encode(CHANNEL),
                 "subject": hex::encode(p.subject),
                 "role": p.role,
                 "app": p.app,
                 "abilities": 0,
                 "box_secret": hex::encode(p.secret),
-                "device_seed": p.device_seed.map(hex::encode),
                 "card": hex::encode(card),
                 "card_id": hex::encode(card_id(&card)),
-                "device_signature": hex::encode(p.device_signature(&card)),
                 "vouch": hex::encode(sign(&SERVER_SEED, LABEL_VOUCH, &card)),
             })
         })
@@ -135,6 +125,7 @@ pub fn build(words: &[&str]) -> Value {
         "codes": codes,
         "refused_cards": refused_cards(),
         "refused_keys": refused_keys(),
+        "repeated_keys": repeated_keys(),
     })
 }
 
@@ -148,148 +139,61 @@ fn key_vector(from: &str, to: &str, number: u32, key: [u8; 32], nonce: [u8; 24])
         &key,
     );
     let message = seal_key(&plain, &nonce, &to_card.box_public, &sender.secret);
+    let sender_id = card_id(&from_card.encode());
     let context = KeyContext {
         from: from_card,
         to: to_card,
         to_secret: receiver.secret,
         last: None,
     };
-    assert_eq!(open_key(&message, &context), Ok((number, key)));
+    assert_eq!(open_key(&message, &context), Ok(Opened::New(number, key)));
     json!({
         "from": from, "to": to, "number": number, "key_index": number % KEY_RING,
         "secret": hex::encode(key),
-        "media_key": hex::encode(derive(&key, INFO_MEDIA)),
-        "caption_key": hex::encode(derive(&key, INFO_CAPTION)), "nonce": hex::encode(nonce),
+        "media_key": hex::encode(derive(&key, INFO_MEDIA, &sender_id, number)),
+        "caption_key": hex::encode(derive(&key, INFO_CAPTION, &sender_id, number)), "nonce": hex::encode(nonce),
         "plain": hex::encode(plain), "message": hex::encode(message),
     })
 }
 
 fn refused_cards() -> Vec<Value> {
-    let alice = party("alice");
-    let good = alice.card();
-    let sealed = |name: &str, reason: &str, card: &[u8], seed: &[u8; 32], device: [u8; 64]| {
-        refused_card(name, reason, card, device, sign(seed, LABEL_VOUCH, card))
+    let good = party("alice").card();
+    let bytes = good.encode();
+    let vouched = |name: &str, reason: &str, card: &[u8]| {
+        refused_card(name, reason, card, sign(&SERVER_SEED, LABEL_VOUCH, card))
     };
-    let own = |card: &[u8]| alice.device_signature(card);
     let edited = |at: usize, value: u8| {
         let mut bytes = good.encode();
         bytes[at] = value;
         bytes
     };
-    let bytes = good.encode();
-    let mut other_channel = good.clone();
-    other_channel.channel = [0xc2; 16];
-    let other_channel = other_channel.encode();
     let mut stretched = sign(&SERVER_SEED, LABEL_VOUCH, &bytes);
     add_group_order(&mut stretched);
-    let wrong_label = sign(&SERVER_SEED, LABEL_DEVICE, &bytes);
-
+    let another = sign(&[0x52; 32], LABEL_VOUCH, &bytes);
+    let wrong_label = sign(&SERVER_SEED, LABEL_CARD_ID, &bytes);
     let mut out = vec![
-        sealed(
-            "one byte short",
-            "length",
-            &bytes[..100],
-            &SERVER_SEED,
-            own(&bytes),
-        ),
-        sealed(
-            "a later version",
-            "version",
-            &edited(0, 2),
-            &SERVER_SEED,
-            own(&edited(0, 2)),
-        ),
-        sealed(
-            "a key message as a card",
-            "kind",
-            &edited(1, 2),
-            &SERVER_SEED,
-            own(&edited(1, 2)),
-        ),
-        sealed(
-            "an unknown role",
-            "role",
-            &edited(34, 4),
-            &SERVER_SEED,
-            own(&edited(34, 4)),
-        ),
-        sealed(
-            "a person from a server program",
-            "app",
-            &edited(35, 3),
-            &SERVER_SEED,
-            own(&edited(35, 3)),
-        ),
-        sealed(
-            "a bot from an app",
-            "app",
-            &edited(34, 2),
-            &SERVER_SEED,
-            own(&edited(34, 2)),
-        ),
-        sealed(
-            "a card of another channel",
-            "channel",
-            &other_channel,
-            &SERVER_SEED,
-            own(&other_channel),
-        ),
-        sealed(
-            "another server's vouch",
-            "vouch",
-            &bytes,
-            &[0x52; 32],
-            own(&bytes),
-        ),
-        refused_card(
-            "a vouch made for another purpose",
-            "vouch",
-            &bytes,
-            own(&bytes),
-            wrong_label,
-        ),
-        refused_card(
-            "a vouch with the group order added",
-            "vouch",
-            &bytes,
-            own(&bytes),
-            stretched,
-        ),
-        sealed(
-            "a missing device signature",
-            "device signature",
-            &bytes,
-            &SERVER_SEED,
-            [0; 64],
-        ),
+        vouched("one byte short", "length", &bytes[..CARD_BYTES - 1]),
+        vouched("a later version", "version", &edited(0, 2)),
+        vouched("a key message as a card", "kind", &edited(1, 2)),
+        vouched("highest below its own version", "highest version", &edited(2, 0)),
+        vouched("an unknown role", "role", &edited(51, 4)),
+        vouched("a person from a server program", "app", &edited(52, 3)),
+        vouched("a bot from an app", "app", &edited(51, 2)),
+        vouched("a card of an earlier call", "call", &edited(3, 0xcb)),
+        vouched("a card of another channel", "channel", &edited(19, 0xc2)),
+        refused_card("another server's vouch", "vouch", &bytes, another),
+        refused_card("a vouch made for another purpose", "vouch", &bytes, wrong_label),
+        refused_card("a vouch with the group order added", "vouch", &bytes, stretched),
     ];
-    let mut no_device = good.clone();
-    no_device.device_public = [0; 32];
-    let no_device = no_device.encode();
-    out.push(sealed(
-        "a signature without a device key",
-        "device signature",
-        &no_device,
-        &SERVER_SEED,
-        own(&no_device),
-    ));
-    let mut identity_point = good.clone();
-    identity_point.device_public = [0; 32];
-    identity_point.device_public[0] = 1;
-    let mut forged = [0u8; 64];
-    forged[0] = 1;
-    out.push(sealed(
-        "a device key that accepts any text",
-        "device signature",
-        &identity_point.encode(),
-        &SERVER_SEED,
-        forged,
-    ));
     for (name, point) in weak_points() {
         let mut weak = good.clone();
         weak.box_public = point;
-        let weak = weak.encode();
-        out.push(sealed(name, "weak key", &weak, &SERVER_SEED, own(&weak)));
+        out.push(vouched(name, "weak key", &weak.encode()));
+    }
+    // The vouch covers every field, so one made for the true card fits no edited one.
+    for (name, at) in [("highest version raised after the vouch", 2), ("abilities changed after the vouch", 53)] {
+        let vouch = sign(&SERVER_SEED, LABEL_VOUCH, &bytes);
+        out.push(refused_card(name, "vouch", &edited(at, 9), vouch));
     }
     out
 }
@@ -324,10 +228,10 @@ fn add_group_order(signature: &mut [u8; 64]) {
     }
 }
 
-fn refused_card(name: &str, reason: &str, card: &[u8], device: [u8; 64], vouch: [u8; 64]) -> Value {
+fn refused_card(name: &str, reason: &str, card: &[u8], vouch: [u8; 64]) -> Value {
     json!({
         "name": name, "reason": reason, "card": hex::encode(card),
-        "device_signature": hex::encode(device), "vouch": hex::encode(vouch),
+        "vouch": hex::encode(vouch),
     })
 }
 
@@ -415,6 +319,23 @@ fn refused_keys() -> Vec<Value> {
     ]
 }
 
+/// A message handed out a second time, as after a reconnect.
+fn repeated_keys() -> Vec<Value> {
+    let (alice, ben) = (party("alice"), party("ben"));
+    let id = |p: &Party| card_id(&p.card().encode());
+    let plain = key_plain(&id(alice), &id(ben), 3, &[0x75; 32]);
+    let message = |nonce: u8| {
+        hex::encode(seal_key(&plain, &[nonce; 24], &ben.card().box_public, &alice.secret))
+    };
+    let case = |name: &str, nonce: u8| {
+        json!({
+            "name": name, "from": "alice", "to": "ben", "message": message(nonce),
+            "last_number": 3, "last_key": hex::encode([0x75; 32]),
+        })
+    };
+    vec![case("the same message again", 5), case("the same secret sealed again", 6)]
+}
+
 fn bytes<const N: usize>(value: &Value) -> [u8; N] {
     hex::decode(value.as_str().unwrap())
         .unwrap()
@@ -428,22 +349,23 @@ pub fn check_refusals(made: &Value) -> usize {
         let card = hex::decode(case["card"].as_str().unwrap()).unwrap();
         check_card(&Presented {
             card: &card,
-            device_signature: bytes(&case["device_signature"]),
             vouch: bytes(&case["vouch"]),
             pinned_server: bytes(&made["server_public"]),
+            call: CALL,
             channel: CHANNEL,
         })
         .map(|_| ())
     };
-    // A bit from a later version must not lock anybody out.
+    // A bit or a highest version from later must not lock anybody out.
     let mut later = party("ben").card();
     later.abilities = 0x81;
+    later.highest = 7;
     let bytes_later = later.encode();
     let accepted = check_card(&Presented {
         card: &bytes_later,
-        device_signature: [0; 64],
         vouch: sign(&SERVER_SEED, LABEL_VOUCH, &bytes_later),
         pinned_server: server_public(&SERVER_SEED),
+        call: CALL,
         channel: CHANNEL,
     });
     assert_eq!(accepted, Ok(later));
@@ -460,7 +382,8 @@ pub fn check_refusals(made: &Value) -> usize {
         );
     }
     let keys = made["refused_keys"].as_array().unwrap();
-    for case in keys {
+    let repeats = made["repeated_keys"].as_array().unwrap();
+    for case in keys.iter().chain(repeats) {
         let (from, to) = (
             party(case["from"].as_str().unwrap()),
             party(case["to"].as_str().unwrap()),
@@ -475,13 +398,8 @@ pub fn check_refusals(made: &Value) -> usize {
             last,
         };
         let message = hex::decode(case["message"].as_str().unwrap()).unwrap();
-        let reason = case["reason"].as_str().unwrap();
-        assert_eq!(
-            open_key(&message, &context),
-            Err(reason),
-            "{}",
-            case["name"]
-        );
+        let wanted = case["reason"].as_str().map_or(Ok(Opened::Repeat), Err);
+        assert_eq!(open_key(&message, &context), wanted, "{}", case["name"]);
     }
     cards.len() + keys.len()
 }
