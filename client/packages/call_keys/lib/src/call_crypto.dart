@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+library;
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:sodium/sodium_sumo.dart';
+
+import 'call_card.dart';
+
+const _kindKey = 2;
+const _nonceBytes = 24;
+const _plainBytes = 102;
+const sealedKeyBytes = _nonceBytes + 16 + _plainBytes;
+
+/// A card or key message that is not taken. [reason] is for logs and tests and holds no secret.
+class RefusedBytes implements Exception {
+  const RefusedBytes(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'RefusedBytes: $reason';
+}
+
+/// This app's key pair for one call.
+class CallKeyPair {
+  CallKeyPair(this.public, this.secret);
+
+  final Uint8List public;
+  final SecureKey secret;
+
+  void dispose() => secret.dispose();
+}
+
+/// Both ends of a key message as the receiver knows them, and the last secret of this sender.
+class KeyEnds {
+  const KeyEnds({
+    required this.from,
+    required this.to,
+    required this.toSecret,
+    this.last,
+  });
+
+  final Uint8List from;
+  final Uint8List to;
+  final SecureKey toSecret;
+  final (int, Uint8List)? last;
+}
+
+/// The bytes of docs/call-encryption.md, section 5, with libsodium.
+class CallCrypto {
+  CallCrypto(this._sodium)
+    : _probe = SecureKey.fromList(
+        _sodium,
+        Uint8List(32)..fillRange(0, 32, 0x42),
+      );
+
+  static Future<CallCrypto> load() async =>
+      CallCrypto(await SodiumSumoInit.init());
+
+  final SodiumSumo _sodium;
+  final SecureKey _probe;
+
+  CallKeyPair newPair() {
+    final pair = _sodium.crypto.box.keyPair();
+    return CallKeyPair(pair.publicKey, pair.secretKey);
+  }
+
+  Uint8List random(int length) => _sodium.randombytes.buf(length);
+
+  /// The card in [bytes] if every check of section 5.1 holds, in the order given there.
+  CallCard checkCard(
+    Uint8List bytes, {
+    required Uint8List vouch,
+    required Uint8List pinnedServer,
+    required Uint8List call,
+    required Uint8List channel,
+  }) {
+    if (bytes.length != cardBytes) throw const RefusedBytes('length');
+    if (bytes[0] != 1) throw const RefusedBytes('version');
+    if (bytes[1] != kindCard) throw const RefusedBytes('kind');
+    if (bytes[2] < 1) throw const RefusedBytes('highest version');
+    final card = CallCard.decode(bytes);
+    final appFits = switch (CallRole.of(card.role)) {
+      CallRole.person => card.app == 1 || card.app == 2,
+      CallRole.bot || CallRole.spokenText => card.app == 3,
+      null => throw const RefusedBytes('role'),
+    };
+    if (!appFits) throw const RefusedBytes('app');
+    if (!samePublicBytes(card.call, call)) throw const RefusedBytes('call');
+    if (!samePublicBytes(card.channel, channel)) {
+      throw const RefusedBytes('channel');
+    }
+    if (_isWeak(card.boxPublic)) throw const RefusedBytes('weak key');
+    if (vouch.length != 64 || !_isVouched(bytes, vouch, pinnedServer)) {
+      throw const RefusedBytes('vouch');
+    }
+    return card;
+  }
+
+  bool _isVouched(Uint8List card, Uint8List vouch, Uint8List server) =>
+      _sodium.crypto.sign.verifyDetached(
+        message: joinBytes([
+          ascii.encode('slim-m call card vouch v1\u0000'),
+          card,
+        ]),
+        signature: vouch,
+        publicKey: server,
+      );
+
+  /// libsodium refuses a shared point of zero, which is what a key of small order gives.
+  bool _isWeak(Uint8List public) {
+    try {
+      _sodium.crypto.scalarmult(n: _probe, p: public).dispose();
+      return false;
+    } on SodiumException {
+      return true;
+    }
+  }
+
+  /// [secret] with its [number], sealed from the owner of [fromSecret] for the card [to].
+  /// [nonce] is random; only a test gives its own.
+  Uint8List sealKey({
+    required Uint8List from,
+    required Uint8List to,
+    required SecureKey fromSecret,
+    required int number,
+    required Uint8List secret,
+    Uint8List? nonce,
+  }) {
+    final counted = ByteData(4)..setUint32(0, number);
+    final plain = joinBytes([
+      [1, _kindKey],
+      cardIdOf(from),
+      cardIdOf(to),
+      counted.buffer.asUint8List(),
+      secret,
+    ]);
+    final once = nonce ?? random(_nonceBytes);
+    final box = _sodium.crypto.box.easy(
+      message: plain,
+      nonce: once,
+      publicKey: CallCard.decode(to).boxPublic,
+      secretKey: fromSecret,
+    );
+    plain.fillRange(0, plain.length, 0);
+    return joinBytes([once, box]);
+  }
+
+  /// The number and secret in [message]; null when it repeats the last one.
+  (int, Uint8List)? openKey(Uint8List message, KeyEnds ends) {
+    if (message.length != sealedKeyBytes) throw const RefusedBytes('length');
+    final Uint8List plain;
+    try {
+      plain = _sodium.crypto.box.openEasy(
+        cipherText: message.sublist(_nonceBytes),
+        nonce: message.sublist(0, _nonceBytes),
+        publicKey: CallCard.decode(ends.from).boxPublic,
+        secretKey: ends.toSecret,
+      );
+    } on SodiumException {
+      throw const RefusedBytes('does not open');
+    }
+    try {
+      return _readKey(plain, ends);
+    } finally {
+      plain.fillRange(0, plain.length, 0);
+    }
+  }
+
+  (int, Uint8List)? _readKey(Uint8List plain, KeyEnds ends) {
+    if (plain[0] != 1) throw const RefusedBytes('version');
+    if (plain[1] != _kindKey) throw const RefusedBytes('kind');
+    if (!samePublicBytes(plain.sublist(2, 34), cardIdOf(ends.from))) {
+      throw const RefusedBytes('sender');
+    }
+    if (!samePublicBytes(plain.sublist(34, 66), cardIdOf(ends.to))) {
+      throw const RefusedBytes('receiver');
+    }
+    final number = ByteData.sublistView(plain, 66, 70).getUint32(0);
+    final secret = plain.sublist(70);
+    if (number == 0) throw const RefusedBytes('number');
+    if (ends.last case (final last, final known)) {
+      if (number < last) throw const RefusedBytes('old key');
+      if (number == last) {
+        if (_sodium.memcmp(secret, known)) return null;
+        throw const RefusedBytes('changed key');
+      }
+    }
+    return (number, secret);
+  }
+
+  /// What LiveKit gets for the sender with [cardId] (section 5.3).
+  Uint8List mediaKey(Uint8List secret, Uint8List cardId, int number) =>
+      _derive(secret, 'slim-m call media v1', cardId, number);
+
+  /// Set aside for captions made on the speaker's own device (section 9).
+  Uint8List captionKey(Uint8List secret, Uint8List cardId, int number) =>
+      _derive(secret, 'slim-m call caption v1', cardId, number);
+
+  Uint8List _derive(Uint8List secret, String label, Uint8List id, int number) {
+    final master = SecureKey.fromList(_sodium, secret);
+    try {
+      final key = _sodium.crypto.kdfHkdfSha256.expand(
+        masterKey: master,
+        context:
+            '$label ${hexOf(id)} ${number.toRadixString(16).padLeft(8, '0')}',
+        outLen: 32,
+      );
+      try {
+        return key.extractBytes();
+      } finally {
+        key.dispose();
+      }
+    } finally {
+      master.dispose();
+    }
+  }
+
+  /// The eight words for the people with [cardIds] (section 5.4). Takes 64 MiB
+  /// and a noticeable moment, so an app computes it away from its interface.
+  List<String> callWords(List<Uint8List> cardIds, List<String> wordList) {
+    final sorted = [...cardIds]..sort((a, b) => hexOf(a).compareTo(hexOf(b)));
+    final count = ByteData(2)..setUint16(0, sorted.length);
+    final digest = labelledHash(
+      'slim-m call code v1\u0000',
+      joinBytes([count.buffer.asUint8List(), ...sorted]),
+    );
+    final salt = labelledHash('slim-m call code salt v1\u0000', const []);
+    final hashed = _sodium.crypto.pwhash.callRaw(
+      outLen: 16,
+      password: Int8List.sublistView(digest),
+      salt: salt.sublist(0, 16),
+      opsLimit: 2,
+      memLimit: 64 * 1024 * 1024,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+    final first88Bits = hashed.extractBytes().sublist(0, 11);
+    var bits = BigInt.parse(hexOf(first88Bits), radix: 16);
+    hashed.dispose();
+    final words = <String>[];
+    for (var i = 0; i < 8; i++) {
+      words.insert(0, wordList[(bits & BigInt.from(0x7ff)).toInt()]);
+      bits >>= 11;
+    }
+    return words;
+  }
+}
