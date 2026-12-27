@@ -71,9 +71,9 @@ While names are switched off, the placeholders show as "Slack member" without a 
 
 ## Linking Slack
 
-"Sign in with Slack" tells the server two ids, the person's and their workspace's, and nothing else.
-No email address, name or picture is asked for, and Slack's token is dropped unused.
-The link is shown to the member alone, not on their profile ([decision 0164](decisions/0164-linking-slack.md)).
+"Sign in with Slack" tells the server two ids, the person's and their workspace's, and the names of both.
+No email address is asked for and no picture is kept, and Slack's token is dropped once the names are read.
+The link is shown to the member alone, not on their profile ([decision 0164](decisions/0164-linking-slack.md), [decision 0169](decisions/0169-slack-names.md)).
 
 ### Setting it up
 
@@ -85,7 +85,7 @@ There are two ways, and the server has to be reachable at an https address for b
 
 1. Open <https://api.slack.com/apps>, "Create New App", "From scratch". Give it the name of your Space and pick your workspace.
 2. Under "OAuth & Permissions", "Redirect URLs", add `https://<your server>/links/slack/callback` and save.
-3. Add no scopes and no bot, and leave PKCE off. The server asks for `openid` by itself.
+3. Add no scopes and no bot, and leave PKCE off. The server asks for `openid` and `profile` by itself.
 4. Copy the "Client ID" and the "Client Secret" from "Basic Information" into the server's environment as `SLIMM_SLACK_CLIENT_ID` and `SLIMM_SLACK_CLIENT_SECRET`, with the address of step 2 as `SLIMM_SLACK_REDIRECT_URI`, and restart it.
 
 An app works in the workspace it was made in.

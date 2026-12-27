@@ -7,6 +7,7 @@ The project decided on one official Slack app for all servers, behind that porta
 Slack can switch that app off, and then linking through it ends for every server at once.
 Without either the app does not offer linking, and people from Slack use "This was me" or a code, which need nothing from Slack.
 Replaces "No sign-in with Slack" in [0163](0163-moving-from-slack.md).
+What is asked of Slack and what a member sees has changed since: see [0169](0169-slack-names.md).
 
 ## The question
 

@@ -4,6 +4,7 @@
 Status: accepted, 2026-12-26, built and off.
 No portal runs anywhere yet: switching it on is the owner's step.
 Adds to [0164](0164-linking-slack.md), which knows only an application of a server's own.
+What Slack is asked for has changed since: see [0169](0169-slack-names.md).
 
 ## The question
 
