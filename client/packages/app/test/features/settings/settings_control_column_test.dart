@@ -74,7 +74,7 @@ void main() {
   setUpAll(loadRealFonts);
 
   for (final (page, route, choices, slides) in [
-    ('Appearance', _appearance, 2, 1),
+    ('Appearance', _appearance, 1, 1),
     ('More display options', _display, 4, 2),
   ]) {
     testWidgets('on a laptop every control of $page shares the column', (
@@ -144,7 +144,7 @@ void main() {
   });
 
   for (final (page, route, count) in [
-    ('Appearance', _appearance, 3),
+    ('Appearance', _appearance, 2),
     ('More display options', _display, 6),
   ]) {
     testWidgets('on a phone every control of $page spans its card', (

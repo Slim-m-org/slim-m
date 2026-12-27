@@ -248,11 +248,15 @@ class _Chat extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(
-                  who,
-                  style: AppText.ui.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
+                Flexible(
+                  child: Text(
+                    who,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.ui.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: AppWeights.semi,
+                    ),
                   ),
                 ),
                 Text(

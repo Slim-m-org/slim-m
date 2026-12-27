@@ -32,11 +32,14 @@ class _FakeClient:
             return self._stored_theme
         return None
 
-    def find(self, label, field=None):
+    def find(self, label, field=None, exact=False):
         return {'t': label} if label in self._visible else None
 
-    def click(self, label, settle=1.5):
+    def click(self, label, settle=1.5, exact=False):
         self.clicks.append(label)
+        # The theme bar's second page is the one that holds Dark.
+        if self.clicks.count(L.MORE_THEMES) == 2:
+            self._visible.add(L.THEME_DARK)
 
     def wait_for(self, label, timeout=None, field=None):
         return {'t': label}
@@ -61,7 +64,11 @@ class _FakeApi:
 
 class ChangeThemeTest(unittest.TestCase):
     def test_passes_when_the_choice_was_written_to_storage(self):
-        e2e_settings.change_theme(_FakeClient(stored_theme='{"mode":"dark"}'))
+        client = _FakeClient(stored_theme='{"mode":"dark"}')
+        e2e_settings.change_theme(client)
+        self.assertEqual(
+            client.clicks[-3:], [L.MORE_THEMES, L.MORE_THEMES, L.THEME_DARK],
+            'the bar is moved on until Dark is there, and no further')
 
     def test_fails_when_another_mode_was_written(self):
         with self.assertRaises(AssertionError):

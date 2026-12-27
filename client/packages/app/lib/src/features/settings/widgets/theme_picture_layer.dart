@@ -11,9 +11,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/bounded_image_decode.dart';
 import '../providers/theme_pictures.dart';
 
-/// The window width a blur is meant for; a smaller drawing blurs less.
-const _appWidth = 1280.0;
-
 class ThemeGround extends StatelessWidget {
   const ThemeGround({
     super.key,
@@ -39,6 +36,8 @@ class ThemeGround extends StatelessWidget {
     final style = data == null || treated == null
         ? null
         : AppBackgroundStyle.readable(tokens, treated, data.range);
+    // A blur is meant for the whole window, so a small drawing gets less of it.
+    final window = MediaQuery.sizeOf(context).width;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -53,7 +52,7 @@ class ThemeGround extends StatelessWidget {
                 style: AppBackgroundStyle(
                   dim: style.dim,
                   vignette: style.vignette,
-                  blur: style.blur * box.maxWidth / _appWidth,
+                  blur: style.blur * box.maxWidth / window,
                   focus: style.focus,
                   panelDim: style.panelDim,
                   fade: style.fade,

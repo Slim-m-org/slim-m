@@ -180,6 +180,9 @@ abstract final class AppIcons {
   static const IconData themeLight = LucideIcons.sun300;
   static const IconData themeDark = LucideIcons.moon300;
 
+  /// The way to the page with every theme, last in the row of them.
+  static const IconData allThemes = LucideIcons.layoutGrid300;
+
   /// Handing an opened image to the system share sheet; see `image_export.dart`.
   static const IconData share = LucideIcons.share2300;
 

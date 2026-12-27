@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # 0167 - One light and one dark theme, and a picture belongs to its theme
 
-Status: accepted, 2026-12-26.
+Status: accepted, 2026-12-26; Appearance amended the same day, see the end.
 Changes [0104](0104-personal-background-picture.md), [0106](0106-space-theme-store.md) and [0122](0122-theme-gallery.md).
 
 ## The question
@@ -66,3 +66,22 @@ Whoever uses Halloween keeps it, webs included.
 ## What was left out
 
 A filter, a search, counts, icons for light and dark on tiles, a picture credit on tiles, and picture controls on Appearance.
+
+## Amendment, 2026-12-26: one bar instead of Mode and three rows
+
+The owner did not understand Mode, because a theme has one look: Light and Dark there chose a theme somebody could not see.
+"Make your own" and "All themes" took a row each for one press.
+
+Mode, the two rows under System, "All themes", "Make your own" and the five recent themes are gone from Appearance.
+In their place is one bar that scrolls sideways and opens at the theme in use: System, the slim-m themes, the plain ones, the person's own, the Space's, and an "All" tile that opens the Themes page.
+A theme that cannot be used is only on that page.
+Somebody who wears Halloween has it in the bar too.
+
+System is a tile, half the light and half the dark theme.
+It uses the light and the dark theme chosen last, and the line under the preview names both.
+Any other tile is worn at once and ends System, whatever its kind, so no theme waits for the device any more.
+A new theme saved in the editor is the exception: under System it takes the place of the one on screen, if it is of the same kind.
+
+A pencil beside the name edits an own theme and starts a copy of any other.
+The stored value is the same as before, so whoever followed the system keeps their pair.
+The list of recent themes stays stored and is no longer read.

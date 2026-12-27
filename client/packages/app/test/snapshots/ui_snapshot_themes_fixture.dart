@@ -15,7 +15,6 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/official_themes.dart';
-import 'package:slimm_app/src/features/settings/providers/recent_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_file_io.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
@@ -147,21 +146,6 @@ class _SpaceDefault extends SpaceDefaultSlotController {
   }
 }
 
-class _Recent extends RecentThemesController {
-  _Recent(this.seeded);
-
-  final List<ThemeSlot> seeded;
-
-  @override
-  List<RecentTheme> build() {
-    super.build();
-    return [
-      for (final slot in seeded)
-        RecentTheme(source: slot.source, theme: slot.document),
-    ];
-  }
-}
-
 /// The Space default as a member wears it.
 final pineSlot = ThemeSlot(
   source: const SpaceThemeSource('pine'),
@@ -212,7 +196,6 @@ List<Override> themesFixture({
   bool store = true,
   bool emptyStore = false,
   ThemeSelection selection = byDevice,
-  List<ThemeSlot> recent = const [],
   ThemeFilePick? pick,
 }) => [
   themeAssetsProvider.overrideWithValue(FileAssetBundle()),
@@ -229,7 +212,6 @@ List<Override> themesFixture({
   spaceDefaultSlotProvider.overrideWith(
     () => _SpaceDefault(store && !emptyStore ? pineSlot : null),
   ),
-  recentThemesProvider.overrideWith(() => _Recent(recent)),
   myThemesProvider.overrideWith(
     () => _Mine([
       if (mine) ...[

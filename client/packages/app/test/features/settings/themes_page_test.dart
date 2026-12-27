@@ -102,7 +102,7 @@ void main() {
     expect(rig.pictures.pictures.keys, ['space-t1']);
   });
 
-  testWidgets('under System a theme that waits for the device says so', (
+  testWidgets('under System a theme chosen here is worn at once', (
     tester,
   ) async {
     final rig = _rig();
@@ -111,9 +111,8 @@ void main() {
         .setMode(ThemeMode.system);
     await rig.open(tester, page: 'themes');
     await tapIn(tester, themeTile('builtin:forest'));
-    expect(rig.toasts, ['Forest is used when this device is dark.']);
-    expect(rig.selection.dark.name, 'Forest');
-    expect(rig.worn.showing(Brightness.light).name, 'Light');
+    expect(rig.selection.mode, ThemeMode.dark);
+    expect(rig.worn.showing(Brightness.light).name, 'Forest');
   });
 
   testWidgets('nothing the app ships is read before the page or the row is '

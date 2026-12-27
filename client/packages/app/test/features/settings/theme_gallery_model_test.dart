@@ -70,15 +70,6 @@ void main() {
     );
   });
 
-  test('one kind holds that kind only, a broken theme with it', () async {
-    final faint = failingDocument();
-    final rig = _rig([sharedFile('t1', 'Faint', faint.toJson())]);
-    final light = (await _gallery(rig)).only(Brightness.light);
-    expect(light.all.map((e) => e.name), ['Linen', 'Light']);
-    final dark = (await _gallery(rig)).only(Brightness.dark);
-    expect(dark.all.map((e) => e.name), contains('Faint'));
-  });
-
   test('a shared theme says why it cannot be used', () async {
     final gallery = await _gallery(
       _rig([

@@ -6,7 +6,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_trial.dart';
@@ -156,22 +155,6 @@ void main() {
       tester.getRect(themeTile('builtin:forest')).overlaps(node.rect),
       isTrue,
     );
-  });
-
-  testWidgets('a slot page steps within its kind', (tester) async {
-    final rig = ThemesRig();
-    await rig.container
-        .read(themeSelectionProvider.notifier)
-        .setMode(ThemeMode.system);
-    await rig.open(tester);
-    await tapIn(tester, byKey('appearance-light-theme'));
-    expect(find.text('Light theme'), findsOneWidget);
-    await tapIn(tester, byKey('theme-try'));
-    expect(_tried(rig), 'Light');
-    await tapIn(tester, byKey('theme-trial-next'));
-    expect(_tried(rig), 'Linen');
-    await tapIn(tester, byKey('theme-trial-next'));
-    expect(_tried(rig), 'Light');
   });
 
   for (final (name, size, scale) in [

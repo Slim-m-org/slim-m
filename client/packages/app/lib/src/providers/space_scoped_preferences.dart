@@ -11,7 +11,6 @@ const Set<String> spaceScopedKeys = {
   'slimm.appearance.theme_selection',
   'slimm.appearance.space_default_slot',
   'slimm.appearance.space_default_theme',
-  'slimm.appearance.recent_themes',
   'slimm.appearance.time_format',
   'slimm.appearance.message_density',
   'slimm.appearance.group_spacing',

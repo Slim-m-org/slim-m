@@ -45,24 +45,38 @@ extension on ProviderContainer {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('a pick moves Light and Dark with it', () async {
+  test('a pick is worn at once and leaves the other kind alone', () async {
     final c = _container();
-    await c.chooser.setMode(ThemeMode.dark);
-    await c.chooser.pick(_linen);
-    expect(c.chosen.mode, ThemeMode.light);
-    expect(c.worn.showing(Brightness.dark).name, 'Linen');
-    await c.chooser.pick(_forest);
-    expect(c.chosen.mode, ThemeMode.dark);
-    expect(c.chosen.light.name, 'Linen', reason: 'each kind keeps its own');
+    for (final mode in ThemeMode.values) {
+      await c.chooser.setMode(mode);
+      await c.chooser.pick(_linen);
+      expect(c.chosen.mode, ThemeMode.light, reason: '$mode');
+      expect(c.worn.showing(Brightness.dark).name, 'Linen');
+      await c.chooser.setMode(mode);
+      await c.chooser.pick(_forest);
+      expect(c.chosen.mode, ThemeMode.dark, reason: '$mode');
+      expect(c.chosen.light.name, 'Linen');
+    }
   });
 
-  test('under System a pick fills its own place and System stays', () async {
+  test(
+    'System goes between the light and the dark theme chosen last',
+    () async {
+      final c = _container();
+      await c.chooser.pick(_linen);
+      await c.chooser.pick(_forest);
+      await c.chooser.setMode(ThemeMode.system);
+      expect(c.worn.showing(Brightness.light).name, 'Linen');
+      expect(c.worn.showing(Brightness.dark).name, 'Forest');
+    },
+  );
+
+  test('a pick that keeps System only takes the place of its kind', () async {
     final c = _container();
     await c.chooser.setMode(ThemeMode.system);
-    await c.chooser.pick(_linen);
-    await c.chooser.pick(_forest);
+    await c.chooser.pick(_forest, keepsSystem: true);
     expect(c.chosen.mode, ThemeMode.system);
-    expect(c.worn.showing(Brightness.light).name, 'Linen');
+    expect(c.worn.showing(Brightness.light).name, 'Light');
     expect(c.worn.showing(Brightness.dark).name, 'Forest');
   });
 
@@ -90,9 +104,9 @@ void main() {
 
   test('themes, pictures and mode survive a restart', () async {
     final c = _container();
-    await c.chooser.setMode(ThemeMode.system);
     await c.chooser.pick(_linen);
     await c.chooser.pick(_pine);
+    await c.chooser.setMode(ThemeMode.system);
 
     final again = _container();
     await again.chooser.restore();
@@ -127,10 +141,7 @@ void main() {
   test('an own theme turned light moves over and stays worn', () async {
     final c = _container();
     const source = MineThemeSource('m1');
-    await c.chooser.pick(
-      ThemeSlot(source: source, document: themeDoc('Moss')),
-      replacingDefault: true,
-    );
+    await c.chooser.pick(ThemeSlot(source: source, document: themeDoc('Moss')));
     final light = themeDoc('Moss', base: 'light');
     await c.chooser.refresh(source, ThemeSlot(source: source, document: light));
     expect(c.chosen.light.source, source);

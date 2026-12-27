@@ -135,23 +135,6 @@ class ThemeGallery {
 
   ThemeEntry? entryOf(ThemeSlot worn) =>
       all.where((e) => e.isWorn(worn)).firstOrNull;
-
-  /// Only the themes of one [kind], for the Light theme and Dark theme pages.
-  ThemeGallery only(Brightness? kind) {
-    if (kind == null) return this;
-    List<ThemeEntry> keep(List<ThemeEntry> entries) => [
-      for (final e in entries)
-        if (e.brightness == null || e.brightness == kind) e,
-    ];
-    return ThemeGallery(
-      official: keep(official),
-      plain: keep(plain),
-      unsaved: keep(unsaved),
-      mine: keep(mine),
-      space: keep(space),
-      spaceState: spaceState,
-    );
-  }
 }
 
 /// A Space theme's file: the document, and why it cannot be used if so.

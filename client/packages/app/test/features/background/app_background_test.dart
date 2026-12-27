@@ -94,7 +94,7 @@ Future<AppPicture?> _decoded(ProviderContainer c) {
 }
 
 Future<void> _wear(ProviderContainer c, ThemeSlot slot) =>
-    c.read(themeSelectionProvider.notifier).pick(slot, replacingDefault: true);
+    c.read(themeSelectionProvider.notifier).pick(slot);
 
 /// Holds back the picture called 'slow'.
 class _SlowStore extends MemoryBackgroundImageStore {

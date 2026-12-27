@@ -160,16 +160,13 @@ class ThemeSelectionController extends Notifier<ThemeSelection>
   Future<void> setMode(ThemeMode mode) =>
       _write(state.copyWith(mode: mode, following: false));
 
-  /// Wears [slot]: in the place of its own kind, moving Light and Dark with it.
-  /// With the system deciding it only fills that place, unless the Space's
-  /// theme was [replacingDefault], which was worn whatever the system said.
-  Future<void> pick(ThemeSlot slot, {bool replacingDefault = false}) => _write(
+  /// Wears [slot] in the place of its own kind. With [keepsSystem] the system
+  /// goes on deciding between that and the other one.
+  Future<void> pick(ThemeSlot slot, {bool keepsSystem = false}) => _write(
     state
         .withSlot(slot)
         .copyWith(
-          mode: state.mode == ThemeMode.system && !replacingDefault
-              ? ThemeMode.system
-              : themeModeOf(slot.brightness),
+          mode: keepsSystem ? ThemeMode.system : themeModeOf(slot.brightness),
           following: false,
         ),
   );
