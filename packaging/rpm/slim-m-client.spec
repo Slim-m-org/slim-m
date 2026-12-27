@@ -19,7 +19,8 @@
 # System libraries the bundle genuinely needs (gstreamer, gtk) are
 # deliberately still resolved, so this must not become a by-path exclusion.
 %global __provides_exclude_from ^%{bundledir}/.*\\.so$
-%global __requires_exclude ^lib(flutter_linux_gtk|webrtc)\\.so|^lib.*_plugin\\.so
+# libjvm is excluded: the jni package builds libdartjni.so on Linux too, where only Android code calls it, and it would pull in Java.
+%global __requires_exclude ^lib(flutter_linux_gtk|webrtc|jvm)\\.so|^lib.*_plugin\\.so
 
 Name:           slim-m-client
 # Bumped by hand for a COPR rebuild; the release workflow stamps the tag's
