@@ -21,8 +21,6 @@ struct Release {
     #[serde(default)]
     prerelease: bool,
     #[serde(default)]
-    html_url: String,
-    #[serde(default)]
     assets: Vec<Asset>,
 }
 
@@ -99,13 +97,8 @@ impl Release {
             System::Windows => file(format!("slim-m-setup-{version}.exe")),
             System::Mac => file(format!("slim-m-client-{version}-macos.zip")),
             System::Android => file("slim-m-client-android-arm64-v8a.apk".to_owned()),
-            // Three kinds of package, so the page that lists them, once all three are there.
-            System::Linux => {
-                for ending in [".rpm", ".flatpak", "-linux-amd64.tar.gz"] {
-                    self.asset(|name| name.ends_with(ending))?;
-                }
-                allowed(&self.html_url)
-            }
+            // The one package that runs on any distribution and names its own dependencies.
+            System::Linux => file(format!("slim-m-client-{version}.flatpak")),
         }
     }
 

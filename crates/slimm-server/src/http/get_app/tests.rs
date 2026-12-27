@@ -30,7 +30,7 @@ fn release(tag: &str, names: &[String]) -> Value {
             })
         })
         .collect();
-    json!({ "tag_name": tag, "html_url": format!("{BASE}/tag/{tag}"), "assets": assets })
+    json!({ "tag_name": tag, "assets": assets })
 }
 
 fn finished(version: &str) -> Value {
@@ -39,6 +39,10 @@ fn finished(version: &str) -> Value {
 
 fn read(list: Value) -> Downloads {
     Downloads::from_list(list.to_string().as_bytes()).unwrap()
+}
+
+fn flatpak(version: &str) -> String {
+    format!("{BASE}/download/client-v{version}/slim-m-client-{version}.flatpak")
 }
 
 fn windows_setup(version: &str) -> String {
@@ -56,10 +60,7 @@ fn versions_are_compared_as_numbers_not_text() {
         found.url(System::Windows),
         Some(windows_setup("0.158.1").as_str())
     );
-    assert_eq!(
-        found.url(System::Linux),
-        Some(format!("{BASE}/tag/client-v0.158.1").as_str())
-    );
+    assert_eq!(found.url(System::Linux), Some(flatpak("0.158.1").as_str()));
 }
 
 #[test]
@@ -76,10 +77,7 @@ fn a_release_without_its_files_yet_leaves_the_one_before_in_place() {
     );
     assert!(found.url(System::Mac).unwrap().contains("0.158.1"));
     assert!(found.url(System::Android).unwrap().contains("0.159.0"));
-    assert_eq!(
-        found.url(System::Linux),
-        Some(format!("{BASE}/tag/client-v0.158.1").as_str())
-    );
+    assert_eq!(found.url(System::Linux), Some(flatpak("0.158.1").as_str()));
 }
 
 #[test]
@@ -122,8 +120,9 @@ fn a_foreign_address_is_never_handed_out() {
         "https://github.com.evil.example/Slim-m-org/slim-m/releases/x",
     ] {
         let mut newest = finished("0.159.0");
-        newest["assets"][0]["browser_download_url"] = json!(address);
-        newest["html_url"] = json!(address);
+        for asset in [0, 4] {
+            newest["assets"][asset]["browser_download_url"] = json!(address);
+        }
         let found = read(json!([newest, finished("0.158.1")]));
         assert_eq!(
             found.url(System::Windows),
@@ -132,7 +131,7 @@ fn a_foreign_address_is_never_handed_out() {
         );
         assert_eq!(
             found.url(System::Linux),
-            Some(format!("{BASE}/tag/client-v0.158.1").as_str()),
+            Some(flatpak("0.158.1").as_str()),
             "{address}"
         );
     }

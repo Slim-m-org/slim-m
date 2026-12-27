@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+name: latest-release
+
+# Points GitHub's "latest release" back at a client release with files; see docs/ci.md.
+on:
+  release:
+    types: [published]
+  workflow_call:
+    secrets:
+      RELEASE_PLEASE_TOKEN:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latest-release
+  cancel-in-progress: false
+
+jobs:
+  mark:
+    name: mark the latest release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # write, not read: it edits a release.
+    permissions:
+      contents: write
+    env:
+      # The workflow token cannot edit a release whose commit differs from main under .github/workflows.
+      GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: python3 scripts/mark-latest-release.py
