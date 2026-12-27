@@ -32,7 +32,7 @@ PLACES = {
     },
     "host/index.html": {
         "host-kept": ("", '\n<p class="note kept-slack">You\'re moving from Slack. Set up your Space first, '
-                          'then <a href="/move/slack/">bring your export in</a>.</p>'),
+                          'then <a href="/move/slack/">bring your export in</a> before you invite anyone.</p>'),
         "host-next": ("", '\n<li><a href="/move/slack/">Move your Slack workspace over</a>.</li>'),
     },
 }

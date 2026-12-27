@@ -28,6 +28,7 @@ troubleshooting = "{file}/docs/TROUBLESHOOTING.md"
 lan = "{file}/deploy/README.md#running-on-a-lan-only"
 no_public_address = "{file}/deploy/README.md#if-you-are-behind-cgnat-or-have-no-public-ip"
 calls = "{file}/deploy/README.md#voice-and-screen-share"
+phone_notifications = "{file}/deploy/README.md#phone-notifications"
 rollback = "{file}/deploy/README.md#if-an-upgrade-goes-wrong"
 
 [moving]

@@ -200,7 +200,7 @@ class MoveFacts(unittest.TestCase):
             path.read_text(encoding="utf-8")
             for path in (ROOT / "client/packages/app/lib").rglob("*.dart")
         )
-        for words in ("Move from Discord", "Space settings", "Open Discord", "Check the bot", "Bot token",
+        for words in ("Import a server", "Next steps", "Space settings", "Open Discord", "Check the bot", "Bot token",
                       "Add the bot", "Start copying", "New code",
                       "This was me", "Connections", "For a bot written for Discord"):
             self.assertIn(words, MOVE)

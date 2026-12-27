@@ -194,6 +194,7 @@ If the Space turns it off again, the text is hidden but kept until the message i
 <h2 id="push-title">Push notifications</h2>
 <p>Apple delivers them.
 The push relay passes a notification from the server on to Apple and doesn't store it.
+It keeps your device's notification token next to a key for the server, until about 90 days without use.
 The text of a message in a notification is sealed to your device, so the relay can't read it, and you can turn the text off in Settings under Notifications.
 Apple still knows a notification went to your device, same as with any app.
 On Android, Google's Firebase Cloud Messaging carries it the same way.</p>
