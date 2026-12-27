@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use super::super::AppState;
 use super::super::error::ApiError;
-use super::super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
+use super::super::extract::{Authed, AuthedLimited, CALL_KEYS, Json, Query, enforce};
 use super::super::messages::parse_uuid;
 use super::voice_held;
 use crate::ids::{ChannelId, UserId};
@@ -153,10 +153,22 @@ pub(super) fn pulse(
     })
 }
 
+/// Whether the card a goodbye names lost its place to a later app of the same member.
+pub(super) fn is_replaced(
+    state: &AppState,
+    channel_id: ChannelId,
+    user_id: UserId,
+    raw_card_id: &str,
+) -> Result<bool, ApiError> {
+    let card = parse_card_id(raw_card_id)?;
+    let calls = state.voice.encrypted_calls();
+    Ok(calls.is_replaced(channel_id, user_id, &card))
+}
+
 /// Takes the caller's card for the running call and gives back the server's vouch for it with
 /// everybody else's.
 async fn put_card(
-    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    AuthedLimited(ctx): AuthedLimited<CALL_KEYS>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<PutCardRequest>,
@@ -193,7 +205,7 @@ async fn put_card(
     let keys = state
         .voice
         .encrypted_calls()
-        .put_card(channel_id, vouched, Instant::now())
+        .put_card(channel_id, call.call_id, vouched, Instant::now())
         .map_err(refusal)?;
     // The access may have gone while the card was signed, and its eviction found no card to take.
     if let Err(err) = require_in_call(&state, ctx.user_id, channel_id).await {
@@ -219,7 +231,7 @@ struct SealedKeyRequest {
 }
 
 async fn send_keys(
-    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    AuthedLimited(ctx): AuthedLimited<CALL_KEYS>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<SendKeysRequest>,
@@ -278,11 +290,11 @@ struct WantKeysRequest {
 }
 
 async fn want_keys(
-    AuthedLimited(ctx): AuthedLimited<WRITE>,
+    AuthedLimited(ctx): AuthedLimited<CALL_KEYS>,
     Path(channel_id): Path<String>,
     State(state): State<AppState>,
     Json(req): Json<WantKeysRequest>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<CallKeysDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     require_may_stay(&state, ctx.user_id, channel_id).await?;
     let card = parse_card_id(&req.card_id)?;
@@ -294,12 +306,12 @@ async fn want_keys(
         .iter()
         .map(|raw| parse_card_id(raw))
         .collect::<Result<Vec<_>, _>>()?;
-    state
+    let keys = state
         .voice
         .encrypted_calls()
-        .want_keys(channel_id, (ctx.user_id, &card), &cards)
+        .want_keys(channel_id, (ctx.user_id, &card), &cards, Instant::now())
         .map_err(refusal)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(keys.into()))
 }
 
 /// Asked before the call is looked up, so that nobody learns of one they may not see.
@@ -323,12 +335,17 @@ async fn require_in_call(
 ) -> Result<(), ApiError> {
     require_may_stay(state, user_id, channel_id).await?;
     let voice = &state.voice;
-    let is_in = voice.asked_calls().minted_recently(user_id, channel_id)
+    let is_in = voice.asked_calls().is_on_the_way(user_id, channel_id)
         || voice.has_heartbeat(user_id, channel_id)
         || voice.live_state().is_present(channel_id, user_id);
     match is_in {
         true => Ok(()),
-        false => Err(ApiError::ForbiddenBecause("join the call first")),
+        // An app that is in the call by the media server's word only waits for its next heartbeat.
+        false => Err(ApiError::Coded {
+            status: StatusCode::FORBIDDEN,
+            message: "join the call first",
+            code: "not_in_call",
+        }),
     }
 }
 

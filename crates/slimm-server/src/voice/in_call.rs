@@ -41,8 +41,10 @@ impl VoiceService {
         begun
     }
 
-    /// Ends `user_id`'s part in an encrypted call, once their heartbeat is forgotten.
+    /// Ends `user_id`'s part in an encrypted call, once their heartbeat is forgotten. The token
+    /// they came with gets them no new card either.
     pub fn take_back_card(&self, channel_id: ChannelId, user_id: UserId) {
+        self.asked_calls.use_up(user_id, channel_id);
         let somebody_else = self.anyone_on_call(channel_id)
             || self
                 .live_state

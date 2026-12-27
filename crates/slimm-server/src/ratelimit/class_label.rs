@@ -46,6 +46,7 @@ impl Class {
             Class::SignInAlert => "sign_in_alert",
             Class::AccountLink => "account_link",
             Class::ClaimCode => "claim_code",
+            Class::CallKeys => "call_keys",
             Class::PresenceActivity => "presence_activity",
             Class::ProfileEdit => "profile_edit",
             Class::Totp => "totp",

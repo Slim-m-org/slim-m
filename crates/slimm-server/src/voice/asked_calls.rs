@@ -41,6 +41,8 @@ struct Minted {
     touched: Instant,
     /// When a token was last minted; `None` for an entry only a grants push created.
     token_at: Option<Instant>,
+    /// Their part in the call ended since, so the token no longer says that they are coming.
+    is_used_up: bool,
     grants: Grants,
 }
 
@@ -69,6 +71,7 @@ impl AskedCalls {
             Minted {
                 touched: now,
                 token_at: Some(now),
+                is_used_up: false,
                 grants,
             },
         );
@@ -88,6 +91,24 @@ impl AskedCalls {
             .get(&(user_id, channel_id))
             .and_then(|minted| minted.token_at)
             .is_some_and(|at| at.elapsed() < window)
+    }
+
+    /// Whether they were handed a token for this call lately and their part in it has not ended
+    /// since. Stricter than [`Self::minted_recently`], which only tells a mint from a renewal.
+    pub fn is_on_the_way(&self, user_id: UserId, channel_id: ChannelId) -> bool {
+        self.minted_recently(user_id, channel_id)
+            && self
+                .lock()
+                .minted
+                .get(&(user_id, channel_id))
+                .is_some_and(|minted| !minted.is_used_up)
+    }
+
+    /// `user_id` left this call, was removed or was given up: coming back takes a new token.
+    pub fn use_up(&self, user_id: UserId, channel_id: ChannelId) {
+        if let Some(minted) = self.lock().minted.get_mut(&(user_id, channel_id)) {
+            minted.is_used_up = true;
+        }
     }
 
     /// Whether the SFU is known to hold exactly `grants` for this member: false when they differ
@@ -113,6 +134,7 @@ impl AskedCalls {
             .or_insert(Minted {
                 touched,
                 token_at: None,
+                is_used_up: false,
                 grants,
             });
     }

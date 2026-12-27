@@ -58,7 +58,7 @@ pub(in crate::http) async fn check_first_heartbeat(
 ) -> Result<(), ApiError> {
     let voice = &state.voice;
     if voice.live_state().is_present(channel.id, user_id)
-        || voice.asked_calls().minted_recently(user_id, channel.id)
+        || voice.asked_calls().is_on_the_way(user_id, channel.id)
     {
         return Ok(());
     }

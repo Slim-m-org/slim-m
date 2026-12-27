@@ -151,10 +151,18 @@ async fn somebody_who_lacks_a_key_sees_it_by_number_and_can_ask() {
     let numbers = body["numbers"].as_array().unwrap();
     assert!(numbers.contains(&json!({ "card_id": anns, "number": 3 })));
 
+    let wants = json!({ "card_id": bens, "from_cards": [anns] });
     let wanted = format!("/channels/{}/voice/keys/wanted", world.dm);
-    let body = json!({ "card_id": bens, "from_cards": [anns] });
-    let (status, _) = world.asks(&world.ben, "POST", &wanted, Some(body)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = world
+        .asks(&world.ben, "POST", &wanted, Some(wants.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["keys"][0]["from_card"], anns, "{body}");
+
+    // A newer key that was not sealed for ben: only ann can help.
+    sends(&world, &world.ann, &anns, 4, &[(&anns, 1)]).await;
+    let (_, body) = world.asks(&world.ben, "POST", &wanted, Some(wants)).await;
+    assert_eq!(body["keys"], json!([]));
     let frame = read_frame_of_type(&mut for_ann, "call.keys_wanted").await;
     assert_eq!(frame["from_card"], bens.as_str());
 }
@@ -250,4 +258,80 @@ async fn a_stranger_cannot_tell_a_running_call_from_none() {
     assert_eq!(before[0].0, StatusCode::FORBIDDEN);
     world.joins_with_card(&world.ann, &world.dm, 9).await;
     assert_eq!(ask().await, before);
+}
+
+#[tokio::test]
+async fn an_app_the_server_forgot_is_told_to_wait_for_its_next_heartbeat() {
+    let mut world = world().await;
+    let (call, _, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    let (mine, id) = card(&call, &world.dm, &world.ann.id.to_string(), 9);
+    world.restarts().await;
+
+    let (status, body) = world.brings(&world.ann, &world.dm, &mine).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "not_in_call");
+    let beat = format!("/channels/{}/voice/heartbeat?card_id={id}", world.dm);
+    let (_, body) = world.asks(&world.ann, "POST", &beat, None).await;
+    assert_eq!(body["known"], false);
+    let (status, body) = world.brings(&world.ann, &world.dm, &mine).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn the_token_of_somebody_removed_gets_them_no_new_card() {
+    let world = world().await;
+    let (call, _, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    world.joins_with_card(&world.ben, &world.dm, 10).await;
+    let channel = slimm_server::ids::ChannelId(world.dm.parse().unwrap());
+    let voice = &world.state.voice;
+    voice
+        .remove_participant(channel, world.ann.id)
+        .await
+        .unwrap();
+    let (new, _) = card(&call, &world.dm, &world.ann.id.to_string(), 11);
+    let (status, body) = world.brings(&world.ann, &world.dm, &new).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "not_in_call");
+
+    world.token(&world.ann, &world.dm, NEW_APP).await;
+    let (status, body) = world.brings(&world.ann, &world.dm, &new).await;
+    assert_eq!(status, StatusCode::OK, "asking anew is allowed: {body}");
+}
+
+#[tokio::test]
+async fn a_replaced_device_neither_comes_back_nor_takes_the_new_one_along() {
+    let world = world().await;
+    let (call, first, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    let (_, second, _) = world.joins_with_card(&world.ann, &world.dm, 10).await;
+    let (old, _) = card(&call, &world.dm, &world.ann.id.to_string(), 9);
+    let (status, body) = world.brings(&world.ann, &world.dm, &old).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "card_replaced");
+
+    let bye = |id: &str| format!("/channels/{}/voice/heartbeat?card_id={id}", world.dm);
+    let (status, _) = world.asks(&world.ann, "DELETE", &bye(&first), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let channel = slimm_server::ids::ChannelId(world.dm.parse().unwrap());
+    assert!(world.state.voice.has_heartbeat(world.ann.id, channel));
+    assert_eq!(kept(&world, &world.ann, &second).await.0, StatusCode::OK);
+
+    world.asks(&world.ann, "DELETE", &bye(&second), None).await;
+    assert!(!world.state.voice.has_heartbeat(world.ann.id, channel));
+}
+
+/// Other people make an app send keys, which must not cost it its place in the call.
+#[tokio::test]
+async fn sending_many_keys_leaves_the_heartbeat_its_allowance() {
+    let world = world().await;
+    let (_, anns, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    let (_, bens, _) = world.joins_with_card(&world.ben, &world.dm, 10).await;
+    let mut refused = false;
+    for number in 1..=200 {
+        let (status, _) = sends(&world, &world.ann, &anns, number, &[(&bens, 1)]).await;
+        refused |= status == StatusCode::TOO_MANY_REQUESTS;
+    }
+    assert!(refused, "keys have a limit of their own");
+    let beat = format!("/channels/{}/voice/heartbeat", world.dm);
+    let (status, _) = world.asks(&world.ann, "POST", &beat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
 }

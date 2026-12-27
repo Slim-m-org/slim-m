@@ -269,15 +269,22 @@ async fn token(
 /// Drops the caller's heartbeat after a clean leave, so the sweep never calls
 /// the SFU about someone already gone. Authentication only: forgetting your
 /// own liveness exposes nothing, and a revoked permission must not block
-/// cleanup. Also cancels a ring the caller started.
+/// cleanup. Also cancels a ring the caller started. An app whose card was
+/// replaced says goodbye to nothing: the call is on the member's other device.
 async fn forget_heartbeat(
     Authed(ctx): Authed,
     parts: Parts,
     Path(channel_id): Path<String>,
+    Query(params): Query<voice_heartbeat::HeartbeatParams>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
+    if let Some(card) = params.card_id
+        && voice_keys::is_replaced(&state, channel_id, ctx.user_id, &card)?
+    {
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let was_really_on_the_call = state
         .voice
         .forget_heartbeat_reporting_removed(ctx.user_id, channel_id);

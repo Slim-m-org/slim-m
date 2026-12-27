@@ -22,7 +22,7 @@ use crate::voice::CallRingOutcome;
 #[derive(Deserialize)]
 pub(super) struct HeartbeatParams {
     /// The caller's card in an encrypted call, to be answered with what is new there.
-    card_id: Option<String>,
+    pub(super) card_id: Option<String>,
 }
 
 /// Refreshes proof that the caller is still on this channel's call, gated on

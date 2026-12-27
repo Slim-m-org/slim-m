@@ -10,6 +10,7 @@ const LATER: Duration = Duration::from_secs(61);
 struct World {
     calls: EncryptedCallRegistry,
     channel: ChannelId,
+    call: Uuid,
     durable: tokio::sync::broadcast::Receiver<Event>,
     passing: tokio::sync::broadcast::Receiver<Event>,
     now: Instant,
@@ -21,10 +22,11 @@ impl World {
         let calls = EncryptedCallRegistry::new(EncryptedCalls::All);
         calls.announce_to(&hub);
         let (channel, now) = (ChannelId::generate(), Instant::now());
-        calls.begin(channel, mode, false, now);
+        let call = calls.begin(channel, mode, false, now).0.call_id;
         Self {
             calls,
             channel,
+            call,
             durable: hub.subscribe(),
             passing: hub.subscribe_ephemeral(),
             now,
@@ -33,7 +35,7 @@ impl World {
 
     fn joins(&self, user: UserId, mark: u8) -> Result<CallKeys, KeyRefusal> {
         self.calls
-            .put_card(self.channel, card(user, mark), self.now)
+            .put_card(self.channel, self.call, card(user, mark), self.now)
     }
 
     fn sends(&self, user: UserId, mark: u8, number: u32, to: &[u8]) -> Result<(), KeyRefusal> {
@@ -211,8 +213,59 @@ fn after_a_restart_nobody_is_called_gone_for_a_minute() {
     };
     calls.resume(vec![call], now);
     assert_eq!(calls.running(channel, false, now), Some(call));
-    let back = calls.put_card(channel, card(ann, 1), now).unwrap();
+    let back = calls
+        .put_card(channel, call.call_id, card(ann, 1), now)
+        .unwrap();
     assert!(!back.is_complete);
     let later = calls.keys(channel, ann, &[1; 32], now + LATER).unwrap();
     assert!(later.is_complete);
+}
+
+#[test]
+fn a_card_that_lost_its_place_never_gets_it_back() {
+    let world = World::start(None);
+    let ann = UserId::generate();
+    world.joins(ann, 1).unwrap();
+    world.joins(ann, 2).unwrap();
+    assert_eq!(world.joins(ann, 1).unwrap_err(), KeyRefusal::Replaced);
+    assert_eq!(world.kept_for(ann, 2).people.len(), 1);
+
+    world.calls.leave(world.channel, ann, false);
+    assert_eq!(world.joins(ann, 1).unwrap_err(), KeyRefusal::Replaced);
+    assert_eq!(world.sends(ann, 1, 1, &[]), Err(KeyRefusal::Replaced));
+    world.joins(ann, 2).unwrap();
+}
+
+#[test]
+fn what_is_kept_is_handed_out_and_only_the_rest_is_asked_for() {
+    let mut world = World::start(None);
+    let (ann, ben, eve) = (UserId::generate(), UserId::generate(), UserId::generate());
+    for (user, mark) in [(ann, 1), (ben, 2), (eve, 3)] {
+        world.joins(user, mark).unwrap();
+    }
+    world.sends(ann, 1, 1, &[3]).unwrap();
+    while world.passing.try_recv().is_ok() {}
+
+    let wants = |cards: &[CardId]| {
+        let mine = (eve, &[3; 32]);
+        world.calls.want_keys(world.channel, mine, cards, world.now)
+    };
+    let kept = wants(&[[1; 32]]).unwrap();
+    assert_eq!(kept.sealed, vec![([1; 32], [1; SEALED_KEY_BYTES])]);
+    assert!(world.passing.try_recv().is_err(), "ann was not bothered");
+
+    wants(&[[1; 32], [2; 32]]).unwrap();
+    let Event::CallKeys(news) = world.passing.try_recv().unwrap() else {
+        panic!("nobody was asked");
+    };
+    assert!(matches!(&news.notice, KeyNotice::Wanted { asked } if **asked == [ben]));
+}
+
+#[test]
+fn a_card_signed_for_the_call_before_gets_no_place_in_the_next() {
+    let world = World::start(None);
+    world.calls.end(world.channel);
+    world.calls.begin(world.channel, None, false, world.now);
+    let refused = world.joins(UserId::generate(), 1);
+    assert_eq!(refused.unwrap_err(), KeyRefusal::NoCall);
 }

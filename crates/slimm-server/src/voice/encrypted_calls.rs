@@ -5,7 +5,7 @@
 //! Cards and sealed keys live in memory only. News goes out under the lock, so that a card and
 //! its going never pass each other.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,9 @@ pub const MAX_PEOPLE: usize = 50;
 /// How long a call counts as running, and a card as in use, with nobody seen in it: the time from
 /// a token to the first sign of life, and from a restart until every app has called again.
 pub const GRACE: Duration = Duration::from_secs(60);
+
+/// How many earlier cards of one member a call remembers, far more than anybody has devices.
+const REPLACED_KEPT: usize = 64;
 
 /// Why a call is a normal one, as its people are told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +130,8 @@ struct Call {
     holders: HashMap<UserId, Holder>,
     /// By sender and receiver.
     sealed: HashMap<(UserId, UserId), SealedKey>,
+    /// Cards whose place a later one of the same member took; none of them comes back.
+    replaced: HashMap<UserId, VecDeque<CardId>>,
 }
 
 impl Call {
@@ -137,6 +142,7 @@ impl Call {
             resumed: None,
             holders: HashMap::new(),
             sealed: HashMap::new(),
+            replaced: HashMap::new(),
         }
     }
 
@@ -152,6 +158,20 @@ impl Call {
         Some(gone)
     }
 
+    fn remember_replaced(&mut self, user: UserId, card: CardId) {
+        let cards = self.replaced.entry(user).or_default();
+        if cards.len() == REPLACED_KEPT {
+            cards.pop_front();
+        }
+        cards.push_back(card);
+    }
+
+    fn is_replaced(&self, user: UserId, card: &CardId) -> bool {
+        self.replaced
+            .get(&user)
+            .is_some_and(|cards| cards.contains(card))
+    }
+
     fn is_mine(&self, user: UserId, card: &CardId) -> bool {
         self.check_card(user, card).is_ok()
     }
@@ -160,6 +180,7 @@ impl Call {
         match self.holders.get(&user) {
             Some(holder) if holder.card.id == *card => Ok(()),
             Some(_) => Err(KeyRefusal::Replaced),
+            None if self.is_replaced(user, card) => Err(KeyRefusal::Replaced),
             None => Err(KeyRefusal::NoCard),
         }
     }
@@ -271,20 +292,39 @@ impl EncryptedCallRegistry {
             .is_none_or(|call| call.holders.contains_key(&user) || call.holders.len() < MAX_PEOPLE)
     }
 
-    /// Gives `card` its owner's place, in the stead of an earlier card of theirs.
+    /// Whether a later card of `user` took the place of `card` in the running call.
+    pub fn is_replaced(&self, channel: ChannelId, user: UserId, card: &CardId) -> bool {
+        self.lock()
+            .get(&channel)
+            .is_some_and(|call| call.check_card(user, card) == Err(KeyRefusal::Replaced))
+    }
+
+    /// Gives `card`, made for the call `made_for`, its owner's place, in the stead of an earlier
+    /// card of theirs. A card that lost its place that way does not get it back.
     pub fn put_card(
         &self,
         channel: ChannelId,
+        made_for: Uuid,
         card: VouchedCard,
         now: Instant,
     ) -> Result<CallKeys, KeyRefusal> {
         let mut state = self.lock();
         let call = encrypted(&mut state, channel)?;
+        // The call may have ended and another begun while the card was checked and signed.
+        if call.call.call_id != made_for {
+            return Err(KeyRefusal::NoCall);
+        }
         let user = card.user_id;
         if call.is_mine(user, &card.id) {
             return Ok(call.keys_for(user, now));
         }
+        if call.is_replaced(user, &card.id) {
+            return Err(KeyRefusal::Replaced);
+        }
         let replaces = call.drop_holder(user).map(|old| old.card.id);
+        if let Some(old) = replaces {
+            call.remember_replaced(user, old);
+        }
         if call.holders.len() >= MAX_PEOPLE {
             return Err(KeyRefusal::Full);
         }
@@ -365,13 +405,15 @@ impl EncryptedCallRegistry {
         Ok(())
     }
 
-    /// Asks the owners of `cards` to send their newest key to `user` again.
+    /// Hands `user` what is kept for them, and asks those of `cards` whose key is not kept to
+    /// send it again, so that nobody can be made to send what the server still has.
     pub fn want_keys(
         &self,
         channel: ChannelId,
         (user, card): (UserId, &CardId),
         cards: &[CardId],
-    ) -> Result<(), KeyRefusal> {
+        now: Instant,
+    ) -> Result<CallKeys, KeyRefusal> {
         let mut state = self.lock();
         let call = encrypted(&mut state, channel)?;
         call.check_card(user, card)?;
@@ -379,6 +421,7 @@ impl EncryptedCallRegistry {
             .holders
             .iter()
             .filter(|(owner, h)| **owner != user && cards.contains(&h.card.id))
+            .filter(|(owner, _)| !call.sealed.contains_key(&(**owner, user)))
             .map(|(owner, _)| *owner)
             .collect();
         if !asked.is_empty() {
@@ -389,7 +432,7 @@ impl EncryptedCallRegistry {
                 notice: KeyNotice::Wanted { asked },
             })));
         }
-        Ok(())
+        Ok(call.keys_for(user, now))
     }
 
     /// Takes back the card of somebody who left, was removed or was given up. With `is_empty`

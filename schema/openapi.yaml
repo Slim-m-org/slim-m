@@ -10913,10 +10913,13 @@ paths:
       description: >
         The server checks that the card names the caller, this channel and the
         running call, and signs it with its identity key. A second card of the
-        same member takes the place of the first. Needs a token made in the
-        last two minutes or a place in the call. A 409 carries a `code`:
-        `call_is_over` when no such call runs, for which the app asks for a
-        new token, or `encrypted_call_full`.
+        same member takes the place of the first, which never gets it back.
+        Needs a token made in the last two minutes and not used up by leaving,
+        or a place in the call; without either a 403 carries the code
+        `not_in_call`, and the app tries again after its next heartbeat, as
+        after a restart of the server. A 409 carries a `code`: `call_is_over`
+        when no such call runs, for which the app asks for a new token,
+        `card_replaced` or `encrypted_call_full`.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -11014,8 +11017,9 @@ paths:
       tags: [voice]
       summary: Ask people in the call to send their newest key again.
       description: >
-        Each of them gets a `call.keys_wanted` event. A 409 carries
-        `call_is_over`, `card_unknown` or `card_replaced`.
+        The answer holds what the server kept for the caller's card. Only
+        those whose key it does not have get a `call.keys_wanted` event. A 409
+        carries `call_is_over`, `card_unknown` or `card_replaced`.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -11025,8 +11029,12 @@ paths:
             schema:
               $ref: "#/components/schemas/WantCallKeys"
       responses:
-        "204":
-          description: They were asked, as far as they are still there.
+        "200":
+          description: The cards and the kept keys; the others were asked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallKeys"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -11831,6 +11839,15 @@ paths:
         there is never anything to forget either way.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
+        - name: card_id
+          in: query
+          required: false
+          description: >
+            The caller's card in an encrypted call. When a later app of the
+            same member took its place, the goodbye changes nothing.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
       responses:
         "204":
           description: The heartbeat entry was dropped, or there was none to drop.

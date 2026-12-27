@@ -60,6 +60,17 @@ impl EncryptedWorld {
         super::app::builder(store).voice(voice(level).await).build()
     }
 
+    /// The server starts anew: it knows the running calls and nobody in them.
+    pub async fn restarts(&mut self) {
+        let level = self.state.voice.encrypted_calls().level();
+        let store = self.state.store.clone();
+        let calls = store.running_calls().await.unwrap();
+        self.state = Self::state(store, level).await;
+        let registry = self.state.voice.encrypted_calls();
+        registry.resume(calls, std::time::Instant::now());
+        self.router = http::router(self.state.clone());
+    }
+
     pub async fn asks(
         &self,
         who: &Account,
