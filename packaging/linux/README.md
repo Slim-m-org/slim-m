@@ -6,7 +6,7 @@ Install these libraries first.
 On Ubuntu and Debian:
 
 ```bash
-sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0
+sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0 libgles2
 ```
 
 On Fedora:

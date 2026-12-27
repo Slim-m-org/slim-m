@@ -54,7 +54,7 @@ One oddity worth knowing: `dnf upgrade` can answer "Nothing to do" for up to 48 
 `/get/linux` downloads the Flatpak bundle from the newest client release.
 The tarball is on the [Releases](https://github.com/Slim-m-org/slim-m/releases) page: pick the newest release whose name starts with "client".
 
-**Flatpak**, if you have it:
+**Flatpak** (Ubuntu needs `sudo apt install flatpak` first):
 
 ```bash
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -70,7 +70,7 @@ There is no flatpak remote for slim-m yet, so `flatpak update` will not find new
 On Ubuntu and Debian:
 
 ```bash
-sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0
+sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0-0 libgles2
 ```
 
 On Fedora:
@@ -108,6 +108,7 @@ Updates keep running from the same place, so the question does not come back aft
 ## macOS
 
 Download `slim-m-client-<version>-macos.zip` with `/get/macos` and unzip it.
+If you still have an older `slimm_app.app`, put that one in the bin.
 
 macOS blocks the app the first time, because the build is ad-hoc signed rather than notarized.
 To allow it:
