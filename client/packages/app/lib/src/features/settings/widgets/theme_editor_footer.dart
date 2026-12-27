@@ -185,6 +185,7 @@ class _Link extends StatelessWidget {
     final radius = BorderRadius.circular(AppRadii.control);
     return Semantics(
       key: const Key('theme-editor-why-link'),
+      container: true,
       button: true,
       label: label,
       onTap: onTap,

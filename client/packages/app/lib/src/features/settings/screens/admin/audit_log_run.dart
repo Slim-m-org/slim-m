@@ -53,6 +53,7 @@ class _AuditLogRunState extends ConsumerState<AuditLogRun> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
+          container: true,
           button: true,
           expanded: _open,
           label: '$actor $sentence, $exact',
