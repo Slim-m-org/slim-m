@@ -1,7 +1,7 @@
 # Keys for end-to-end encrypted private messages: notes for later
 
 Date: 2026-12-27.
-Status: stopped. The owner chose voice and video only ([decision 0170](../decisions/0170-end-to-end-encrypted-calls.md)); nothing here was built or tested.
+Status: stopped. The owner chose voice and video only ([decision 0171](../decisions/0171-end-to-end-encrypted-calls.md)); nothing here was built or tested.
 It adds to [e2ee-messages-2026-12.md](e2ee-messages-2026-12.md).
 
 ## What the owner had already answered
