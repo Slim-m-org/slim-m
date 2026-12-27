@@ -117,6 +117,7 @@ A link brings the messages of the person with the same id in the same workspace,
 - The index implements `Source`, which the copy from Discord reads from as well. Pause, resume, report, claiming, removal and progress are the same code; `Origin` keeps the two apart in words and `is_live` in behaviour, as nothing new can arrive from a file.
 - The key in a link stays in the index. The database, its backups and the messages hold addresses without it.
 - A file that could not be fetched is named under its message: "notes.txt could not be copied from Slack", five names at most and then how many more. A newer export brings the file, if its link works again, and the line goes. A copy from Discord writes the same line.
+  A message whose text was edited here before it ever had the line does not get one.
 - The report says how many files could not be copied, then each name with its reason and how often. A link that ran out reads "The link in the export has expired. Make a new export and copy again."
 - A thread is named after the first words of its message, without the people in them. Private channels have no name there or in topics.
 - When two channels have the same name, the folder of that name is read for the private one only.

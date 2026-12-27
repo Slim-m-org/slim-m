@@ -4,8 +4,10 @@
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use slimm_fake_slack::small;
+use slimm_server::ids::UserId;
 
 use super::world::Desk;
+use crate::support::overwrite_harness::KNOWN_PASSWORD;
 
 /// One day in `general` with these messages, on top of the small workspace.
 fn export(desk: &Desk, day: Value) -> Vec<u8> {
@@ -99,11 +101,10 @@ async fn whoever_is_removed_leaves_the_note_and_takes_their_name() {
         vec![file(&desk, "F0NOTES", "notes.txt", "expired")]
     )]);
     desk.copy(&export(&desk, day)).await;
-    let ann: slimm_server::ids::UserId =
-        sqlx::query_scalar("SELECT id FROM users WHERE username = 'ann@slack'")
-            .fetch_one(&desk.pool)
-            .await
-            .unwrap();
+    let ann: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ann@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
     let path = format!("/discord-import/people/{ann}");
     let (status, answer) = desk
         .ask((Method::DELETE.as_str(), &path), Value::Null)
@@ -167,6 +168,86 @@ async fn the_report_counts_every_file_and_gives_each_its_own_reason() {
             ("file_missing", "image.png", expired, 230),
             ("file_missing", "image.png", gone, 1),
             ("file_missing", "lost.txt", gone, 1),
+        ]
+    );
+}
+
+/// A new member who is Ben after a claim code, and their token.
+async fn claims_ben(desk: &Desk) -> String {
+    let store = &desk.state.store;
+    let hash = desk.state.auth.hash_password(KNOWN_PASSWORD.to_owned());
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(hash.await.unwrap())
+        .bind(desk.owner)
+        .execute(&desk.pool)
+        .await
+        .unwrap();
+    let ben: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ben@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
+    let member = store.create_user("benjamin", "Benjamin").await.unwrap().id;
+    let path = format!("/discord-import/people/{ben}/claim-code");
+    let password = json!({ "password": KNOWN_PASSWORD });
+    let (status, issued) = desk.ask(("POST", &path), password).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let token = store
+        .open_session(member, "cli")
+        .await
+        .unwrap()
+        .access_token;
+    let code = json!({ "code": issued["code"] });
+    let (status, claimed) = desk
+        .ask_as(&token, ("POST", "/me/discord-claim"), code)
+        .await;
+    assert!(status.is_success(), "{status} {claimed}");
+    let written = "SELECT COUNT(*) FROM messages m JOIN users u ON u.id = m.author_id
+                    WHERE u.username = 'ben@slack'";
+    let began = std::time::Instant::now();
+    while desk.count(written).await > 0 {
+        assert!(began.elapsed().as_secs() < 30, "not claimed");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    token
+}
+
+/// A copy made before there were notes, then claimed and edited, then copied again.
+#[tokio::test(flavor = "multi_thread")]
+async fn text_a_member_edited_gets_no_note_later() {
+    let desk = Desk::new("slack-lost-own-words").await;
+    let day = json!([
+        message(0, "plain", vec![file(&desk, "F0N", "notes.txt", "expired")]),
+        message(
+            5,
+            "untouched",
+            vec![file(&desk, "F0M", "more.txt", "expired")]
+        ),
+    ]);
+    let zip = export(&desk, day);
+    desk.copy(&zip).await;
+    for sql in [
+        "UPDATE messages SET content = substr(content, 1, instr(content, char(10)) - 1)
+          WHERE content LIKE '%could not be copied from Slack_'",
+        "UPDATE imported_message_extras SET body = json_remove(body, '$.lost_files')",
+    ] {
+        sqlx::query(sql).execute(&desk.pool).await.unwrap();
+    }
+    let token = claims_ben(&desk).await;
+    let (id, channel): (uuid::Uuid, uuid::Uuid) =
+        sqlx::query_as("SELECT id, channel_id FROM messages WHERE content = 'plain'")
+            .fetch_one(&desk.pool)
+            .await
+            .unwrap();
+    let path = format!("/channels/{channel}/messages/{id}");
+    let words = json!({ "content": "my own words" });
+    let (status, answer) = desk.ask_as(&token, ("PATCH", &path), words).await;
+    assert!(status.is_success(), "{status} {answer}");
+    desk.copy(&zip).await;
+    assert_eq!(
+        last(&desk, 2).await,
+        [
+            "my own words",
+            "untouched\n_more.txt could not be copied from Slack_"
         ]
     );
 }

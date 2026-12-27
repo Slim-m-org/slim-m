@@ -25,12 +25,14 @@ fn flag(name: &str) -> Option<String> {
     is_country.then(|| country.bytes().filter_map(letter).collect())
 }
 
-/// A workspace's own emoji as a Space names it, where `-` and blanks are `_`.
+/// A workspace's own emoji as a Space names it, where `-` and blanks are `_`. A name a Space
+/// could not have, such as one in Japanese, stays as sent.
 pub fn own_name(name: &str) -> String {
-    let name = name.to_ascii_lowercase().replace(['-', ' '], "_");
-    name.chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect()
+    let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | ' ');
+    match name.chars().all(fits) {
+        true => name.to_ascii_lowercase().replace(['-', ' '], "_"),
+        false => name.to_owned(),
+    }
 }
 
 /// The emoji called `name`, which may end in `::skin-tone-3`. `None` for a workspace's own.
@@ -55,7 +57,15 @@ pub fn standard(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::standard;
+    use super::{own_name, standard};
+
+    #[test]
+    fn an_own_name_is_never_emptied() {
+        assert_eq!(own_name("Party-parrot 2"), "party_parrot_2");
+        for name in ["\u{3042}\u{308a}", "\u{3042}_a", "\u{4e86}\u{89e3}"] {
+            assert_eq!(own_name(name), name);
+        }
+    }
 
     #[test]
     fn slack_names_become_emoji() {

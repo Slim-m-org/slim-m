@@ -73,6 +73,19 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   final done = find.textContaining('Harbour is copied');
 
+  testWidgets('one failed request keeps the way to the copy', (tester) async {
+    final world = await _pump(tester);
+    final shell = tester.element(find.text('shell'));
+    final container = ProviderScope.containerOf(shell, listen: false);
+    expect(container.read(hasImportProvider), isTrue);
+    final reads = world.reads;
+    world.readFault = 500;
+    await tester.pump(const Duration(seconds: 20));
+    await settle(tester);
+    expect(world.reads, greaterThan(reads));
+    expect(container.read(hasImportProvider), isTrue);
+  });
+
   testWidgets('the end of a copy reaches the owner once', (tester) async {
     final world = await _pump(tester);
     expect(find.textContaining('Harbour'), findsNothing);

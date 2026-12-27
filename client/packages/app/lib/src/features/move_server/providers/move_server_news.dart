@@ -101,6 +101,7 @@ final latestImportOverviewProvider =
         timer = Timer(interval, ref.invalidateSelf);
       }
 
+      final last = ref.state.valueOrNull;
       try {
         final overview = await ref.watch(apiProvider).getDiscordImport();
         final import = overview.import;
@@ -111,12 +112,14 @@ final latestImportOverviewProvider =
         }
         return overview;
       } on ApiException catch (error, stack) {
-        // The page of the copy tells of failures; one that passes must not end the asking.
-        if (error is! NotFoundException && error is! ForbiddenException) {
+        // The page of the copy tells of failures; one that passes keeps the last answer.
+        final isPassing =
+            error is! NotFoundException && error is! ForbiddenException;
+        if (isPassing) {
           askAgain();
         }
         AppLog.swallowed(LogTag.ui, 'ask how the copy goes', error, stack);
-        return null;
+        return isPassing ? last : null;
       }
     });
 

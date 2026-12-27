@@ -78,14 +78,25 @@ pub(crate) fn fold_name(name: &str) -> String {
     folded.trim_start_matches('@').trim().to_lowercase()
 }
 
-/// `text` without accents or case, so that `bjorn` finds `Bj\u{f6}rn`.
+/// `text` without accents or case, so that `bjorn` finds `Bj\u{f6}rn`, as the app's search does.
 pub(crate) fn fold_accents(text: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     use unicode_normalization::char::is_combining_mark;
     text.nfkd()
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)
-        .collect()
+        .fold(String::with_capacity(text.len()), |mut out, c| {
+            match c {
+                '\u{f8}' => out.push('o'),
+                '\u{142}' => out.push('l'),
+                '\u{111}' => out.push('d'),
+                '\u{e6}' => out.push_str("ae"),
+                '\u{153}' => out.push_str("oe"),
+                '\u{df}' => out.push_str("ss"),
+                c => out.push(c),
+            }
+            out
+        })
 }
 
 /// A control other than a line break or tab, or a bidi override. These rewrite how the

@@ -31,10 +31,10 @@ impl Store {
                 let threads = store.slack_threads().await?;
                 return Ok(Some((threads, (store, Some(Uuid::nil())))));
             };
-            // Workspaces have small numbers and Discord's servers large ones.
+            // CROSS keeps messages outside, or each page sorts them all. Small guild numbers are Slack's.
             let rows: Vec<(Uuid, i64)> = sqlx::query_as(
                 "SELECT m.id, CASE WHEN d.kind IN (10, 11, 12) THEN d.parent ELSE d.snowflake END
-                   FROM messages m JOIN discord_channels d ON d.channel_id = m.channel_id
+                   FROM messages m CROSS JOIN discord_channels d ON d.channel_id = m.channel_id
                   WHERE m.id > ?1 AND d.guild_id BETWEEN 0 AND ?2
                     AND (d.parent IS NOT NULL OR d.kind NOT IN (10, 11, 12)) ORDER BY m.id LIMIT ?3",
             )

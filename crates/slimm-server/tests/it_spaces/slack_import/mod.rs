@@ -8,5 +8,6 @@ mod linking;
 mod lost_files;
 mod migration;
 mod names;
+mod plan;
 mod whole;
 mod world;

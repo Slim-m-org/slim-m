@@ -106,8 +106,18 @@ pub(super) async fn tell_lost(
     origin: Origin,
     what: Lost,
 ) -> anyhow::Result<()> {
-    let row: Option<(MessageId, ChannelId, i64, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT f.message_id, m.channel_id, f.position, f.filename, m.content, e.body
+    type Told = (
+        MessageId,
+        ChannelId,
+        i64,
+        String,
+        String,
+        Option<String>,
+        bool,
+    );
+    let row: Option<Told> = sqlx::query_as(
+        "SELECT f.message_id, m.channel_id, f.position, f.filename, m.content, e.body,
+                EXISTS (SELECT 1 FROM message_edits x WHERE x.message_id = m.id)
            FROM discord_import_files f JOIN messages m ON m.id = f.message_id
            LEFT JOIN imported_message_extras e ON e.message_id = m.id
           WHERE f.id = ? AND m.deleted_at IS NULL",
@@ -115,7 +125,7 @@ pub(super) async fn tell_lost(
     .bind(file)
     .fetch_optional(&mut **conn)
     .await?;
-    let Some((message, channel, position, name, content, body)) = row else {
+    let Some((message, channel, position, name, content, body, is_edited)) = row else {
         return Ok(());
     };
     let mut extras: Map<String, Value> = match &body {
@@ -129,10 +139,10 @@ pub(super) async fn tell_lost(
         Lost::Came => {}
     }
     let old = std::mem::replace(&mut record.line, line_of(&record.names, origin));
-    // A line that is not at the end any more was edited here, and stays as whoever did left it.
+    // Text that was edited here gets no first line, and a line no longer at its end stays.
     let words = match without_line(&content, &old) {
         Some(words) => Some(Cow::Borrowed(words)),
-        None => old.is_empty().then_some(Cow::Borrowed(content.as_str())),
+        None => (old.is_empty() && !is_edited).then_some(Cow::Borrowed(content.as_str())),
     };
     let new = words.map(|words| with_line(&words, &record.line));
     match record.names.is_empty() {
