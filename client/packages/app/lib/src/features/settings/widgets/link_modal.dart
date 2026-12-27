@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import '../../../widgets/labeled_field.dart';
 import '../providers/link_finish.dart';
 import '../providers/link_service.dart';
 import '../providers/linked_accounts.dart';
+import 'link_modal_parts.dart';
 import 'link_service_mark.dart';
 
 const _maxPasteChars = 128;
@@ -23,11 +25,16 @@ const _maxPasteChars = 128;
 /// How long "linked" stays up before the dialog closes by itself.
 const linkDoneShownFor = Duration(milliseconds: 1500);
 
+/// Whether the app runs in a browser, which decides the button the hand-off
+/// page offers it.
+final linkOnWebProvider = Provider<bool>((ref) => kIsWeb);
+
 /// The service whose dialog is up, so one answer never opens a second.
 final openLinkModalProvider = StateProvider<LinkService?>((ref) => null);
 
 /// Shows the dialog of [service]; [start] also opens its sign-in page. Closing
-/// it ends the attempt, and an answer that arrives later opens it again.
+/// it ends the attempt, and an answer that arrives later opens it again. The
+/// dialog releases its own claim, since a torn-down tree never returns here.
 Future<void> showLinkModal(
   BuildContext context,
   LinkService service, {
@@ -43,8 +50,6 @@ Future<void> showLinkModal(
     semanticLabel: 'Link ${service.label}',
     builder: (_) => _LinkModal(service),
   );
-  container.read(service.status.notifier).close();
-  open.state = null;
 }
 
 class _LinkModal extends ConsumerStatefulWidget {
@@ -61,12 +66,16 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
   Timer? _closing;
   bool _busy = false;
   LinkFailure? _failure;
+  late final StateController<LinkService?> _open;
+  late final LinkStatusController _status;
 
   LinkService get _service => widget.service;
 
   @override
   void initState() {
     super.initState();
+    _open = ref.read(openLinkModalProvider.notifier);
+    _status = ref.read(_service.status.notifier);
     final status = ref.read(_service.status);
     if (status is LinkDone) _closeSoon();
     // A server without an app for it can answer before the first frame.
@@ -81,6 +90,13 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
   void dispose() {
     _closing?.cancel();
     _code.dispose();
+    final open = _open;
+    final status = _status;
+    // Deferred: no provider may be written while the tree comes down.
+    scheduleMicrotask(() {
+      status.close();
+      if (open.mounted) open.state = null;
+    });
     super.dispose();
   }
 
@@ -94,6 +110,11 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
     setState(() => _failure = null);
     final container = ProviderScope.containerOf(context, listen: false);
     unawaited(startLink(container, _service));
+  }
+
+  void _reopen() {
+    final container = ProviderScope.containerOf(context, listen: false);
+    unawaited(openLinkPage(container, _service));
   }
 
   Future<void> _paste() async {
@@ -154,8 +175,8 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
             padding: const EdgeInsets.only(bottom: AppSpacing.s16),
           ),
           ...switch (status) {
-            LinkDone() => [_Progress('${_service.label} is linked.')],
-            LinkFinishing() => const [_Progress('Finishing...', busy: true)],
+            LinkDone() => [LinkProgress('${_service.label} is linked.')],
+            LinkFinishing() => const [LinkProgress('Finishing...', busy: true)],
             _ => _steps(status),
           },
         ],
@@ -170,6 +191,10 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
       LinkExpired() => 'The sign-in page is too old now.',
       _ => null,
     };
+    // The words of the hand-off page's own buttons (link_handoff.rs).
+    final handBack = ref.watch(linkOnWebProvider)
+        ? 'Open in browser'
+        : 'Open slim-m';
     final codeError = _failure != null && _failure!.aboutCode
         ? _failure!.message
         : null;
@@ -181,27 +206,30 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
           retryLabel: 'Start again',
         )
       else ...[
-        _Step(
+        LinkStep(
           1,
-          status is LinkStarting
-              ? 'Opening ${_service.label}...'
-              : 'Sign in on the page that just opened.',
+          switch (status) {
+            LinkStarting() => 'Opening ${_service.label}...',
+            LinkWaiting(failedToOpen: true) => 'The browser did not open.',
+            _ => 'Sign in on the page that just opened.',
+          },
+          failed: status is LinkWaiting && status.failedToOpen,
           action: AppButton(
             label: 'Open the page again',
             size: AppButtonSize.sm,
             variant: AppButtonVariant.secondary,
-            disabled: status is LinkStarting,
-            onPressed: _start,
+            disabled: status is! LinkWaiting,
+            onPressed: _reopen,
           ),
         ),
-        const _Step(2, 'Come back here. Linking finishes by itself.'),
+        LinkStep(2, 'Press "$handBack" on that page.'),
       ],
       const SizedBox(height: AppSpacing.s12),
       Divider(height: 1, color: tokens.borderSubtle),
       const SizedBox(height: AppSpacing.s12),
       LabeledField(
         label: 'Code from the page',
-        helper: 'Only needed if the page shows a code instead.',
+        helper: 'If that button does nothing, paste the code from the page.',
         child: AppInput(
           key: ValueKey('link-code-field-${_service.name}'),
           controller: _code,
@@ -237,75 +265,5 @@ class _LinkModalState extends ConsumerState<_LinkModal> {
         onPressed: () => unawaited(_submit()),
       ),
     ];
-  }
-}
-
-class _Step extends StatelessWidget {
-  const _Step(this.number, this.text, {this.action});
-
-  final int number;
-  final String text;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final style = AppText.body.copyWith(color: tokens.textPrimary);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: AppSizes.icon20,
-            child: Text('$number.', style: style),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(text, style: style),
-                if (action case final action?) ...[
-                  const SizedBox(height: AppSpacing.s4),
-                  action,
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Progress extends StatelessWidget {
-  const _Progress(this.text, {this.busy = false});
-
-  final String text;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
-            child: busy
-                ? const LinearProgressIndicator()
-                : Icon(AppIcons.check, color: tokens.accent),
-          ),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: AppText.body.copyWith(color: tokens.textPrimary),
-          ),
-        ],
-      ),
-    );
   }
 }

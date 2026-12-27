@@ -73,19 +73,16 @@ String slackLabel(api.LinkedAccount link) {
   return known.isEmpty ? 'Linked' : known.join(', ');
 }
 
-/// Opens [service]'s sign-in page in the browser and waits for it to come back.
-/// Closing the dialog meanwhile ends the attempt before the browser opens.
+/// Asks the server for a new visit and opens it in the browser. Closing the
+/// dialog meanwhile ends the attempt, whether it then succeeds or fails.
 Future<void> startLink(ProviderContainer container, LinkService service) async {
   final status = container.read(service.status.notifier);
-  status.set(const LinkStarting());
+  final attempt = status.begin();
   try {
     final start = await service.begin(container.read(settingsActionsProvider));
-    if (status.current is! LinkStarting) return;
-    status.waitFor(start.lifetime ?? linkVisitLifetime);
-    await openExternalHttpUrl(
-      start.url,
-      launcher: container.read(externalUrlLauncherProvider),
-    );
+    if (!status.isStarting(attempt)) return;
+    status.waitFor(start.url, start.lifetime ?? linkVisitLifetime);
+    await openLinkPage(container, service);
   } on api.NotConfiguredException catch (error, stack) {
     api.AppLog.swallowed(
       api.LogTag.ui,
@@ -94,17 +91,45 @@ Future<void> startLink(ProviderContainer container, LinkService service) async {
       stack,
     );
     container.read(service.unavailable.notifier).state = true;
-    status.set(const LinkIdle());
+    if (status.isStarting(attempt)) status.set(const LinkIdle());
   } on api.ApiException catch (error, stack) {
-    status.set(
-      LinkFailed(
-        reportFailureSentence(
-          api.LogTag.ui,
-          'start linking ${service.label}',
-          error,
-          stack,
-        ),
-      ),
+    final sentence = reportFailureSentence(
+      api.LogTag.ui,
+      'start linking ${service.label}',
+      error,
+      stack,
+    );
+    if (status.isStarting(attempt)) status.set(LinkFailed(sentence));
+  }
+}
+
+/// Opens the page of the visit under way, noting whether a browser took it.
+Future<void> openLinkPage(
+  ProviderContainer container,
+  LinkService service,
+) async {
+  final status = container.read(service.status.notifier);
+  final current = status.current;
+  if (current is! LinkWaiting) return;
+  var opened = false;
+  try {
+    opened = await openExternalHttpUrl(
+      current.url,
+      launcher: container.read(externalUrlLauncherProvider),
+    );
+    if (!opened) {
+      api.AppLog.warning(
+        api.LogTag.ui,
+        'No browser opened the ${service.label} sign-in page',
+      );
+    }
+  } on Exception catch (error, stack) {
+    api.AppLog.swallowed(
+      api.LogTag.ui,
+      'Could not open the ${service.label} sign-in page',
+      error,
+      stack,
     );
   }
+  status.opened(opened);
 }

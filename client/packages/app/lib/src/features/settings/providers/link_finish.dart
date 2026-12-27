@@ -59,9 +59,15 @@ class LinkStarting extends LinkStatus {
   const LinkStarting();
 }
 
-/// The browser is open and nothing has come back yet.
+/// The sign-in page at [url] is out and nothing has come back yet.
 class LinkWaiting extends LinkStatus {
-  const LinkWaiting();
+  const LinkWaiting(this.url, {this.failedToOpen = false});
+
+  /// Reopened as it is, because every new start is rate limited.
+  final String url;
+
+  /// No browser took [url].
+  final bool failedToOpen;
 }
 
 /// The visit is older than the server holds it for. A code already shown can still work.
@@ -89,10 +95,15 @@ const linkVisitLifetime = Duration(minutes: 10);
 
 class LinkStatusController extends Notifier<LinkStatus> {
   Timer? _expiry;
+  int _attempt = 0;
+  bool _disposed = false;
 
   @override
   LinkStatus build() {
-    ref.onDispose(() => _expiry?.cancel());
+    ref.onDispose(() {
+      _disposed = true;
+      _expiry?.cancel();
+    });
     return const LinkIdle();
   }
 
@@ -103,14 +114,32 @@ class LinkStatusController extends Notifier<LinkStatus> {
     state = next;
   }
 
-  void waitFor(Duration lifetime) {
-    set(const LinkWaiting());
+  /// Marks a new start, answering the number [isStarting] knows it by.
+  int begin() {
+    set(const LinkStarting());
+    return ++_attempt;
+  }
+
+  /// Whether [attempt] is still wanted: not closed, replaced or torn down.
+  bool isStarting(int attempt) =>
+      !_disposed && attempt == _attempt && state is LinkStarting;
+
+  void waitFor(String url, Duration lifetime) {
+    set(LinkWaiting(url));
     _expiry = Timer(lifetime, () => set(const LinkExpired()));
   }
 
-  /// The person closed the dialog; an answer already on its way still counts.
+  /// Whether a browser took the page, without touching its expiry.
+  void opened(bool opened) {
+    if (_disposed) return;
+    if (state case LinkWaiting(:final url)) {
+      state = LinkWaiting(url, failedToOpen: !opened);
+    }
+  }
+
+  /// The dialog is gone; an answer already on its way still counts.
   void close() {
-    if (state is! LinkFinishing) set(const LinkIdle());
+    if (!_disposed && state is! LinkFinishing) set(const LinkIdle());
   }
 }
 

@@ -140,9 +140,18 @@ class _LinkOutcomesState extends ConsumerState<_LinkOutcomes> {
   @override
   void initState() {
     super.initState();
+    // A link that finished while this page was away is already on its row.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final open = ref.read(openLinkModalProvider);
+      for (final service in LinkService.values) {
+        if (service != open && ref.read(service.status) is LinkDone) {
+          ref.read(service.status.notifier).close();
+        }
+      }
+    });
     _showAfterFrame(
-      (status) =>
-          status is LinkFinishing || status is LinkFailed || status is LinkDone,
+      (status) => status is LinkFinishing || status is LinkFailed,
     );
   }
 
