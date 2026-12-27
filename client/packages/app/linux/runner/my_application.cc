@@ -11,6 +11,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "flutter_view_focus.h"
 #include "gl_context_guard.h"
+#include "key_order_channel.h"
 #include "linux_screen_overlay_channel.h"
 #include "linux_second_instance_channel.h"
 #include "linux_tray_probe_channel.h"
@@ -138,6 +139,8 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
   self->messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
+
+  key_order_channel_register(self->messenger);
 
   // The desktop half of composer_clipboard_image_stub.dart's channel; see
   // clipboard_image_channel.h.

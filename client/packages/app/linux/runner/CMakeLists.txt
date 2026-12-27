@@ -23,6 +23,8 @@ add_executable(${BINARY_NAME}
   "display_watch.cc"
   "flutter_view_focus.cc"
   "gl_context_guard.cc"
+  "key_order_channel.cc"
+  "key_order_guard.cc"
   "view_present_guard.cc"
   "screen_overlay.cc"
   "screen_overlay_panel.cc"
