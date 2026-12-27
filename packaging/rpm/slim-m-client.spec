@@ -70,6 +70,8 @@ BuildRequires:  patchelf
 # audio and screencast backends by soname, and libepoxy opens GL the same way.
 Requires:       libEGL.so.1()(64bit)
 Requires:       libGL.so.1()(64bit)
+# The engine draws with OpenGL ES; without this the app ends before its first window.
+Requires:       libGLESv2.so.2()(64bit)
 Requires:       libasound.so.2()(64bit)
 Requires:       libpulse.so.0()(64bit)
 Requires:       libpipewire-0.3.so.0()(64bit)
