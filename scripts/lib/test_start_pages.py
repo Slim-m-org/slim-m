@@ -117,7 +117,8 @@ class StartPages(unittest.TestCase):
 
     def test_slack_is_nowhere_while_it_is_off(self) -> None:
         for name, page in {**built(BOTH), **start_slack.files(BOTH, SITE)}.items():
-            if name.endswith(".html"):
+            # The privacy page covers linking a Slack account, which any server may offer.
+            if name.endswith(".html") and name != "privacy/index.html":
                 # The app's own button names both places, whatever the site offers.
                 seen = re.sub(r"<!--.*?-->", "", page).replace("Move from Discord or Slack", "")
                 self.assertNotRegex(seen, r"(?i)slack", name)
