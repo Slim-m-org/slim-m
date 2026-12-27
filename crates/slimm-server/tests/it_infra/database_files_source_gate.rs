@@ -36,7 +36,7 @@ const COPIER: &str = "another process";
 /// Reads the open database for a copy of it, and never closes what it opened; its log holds no locks.
 const NEVER_CLOSED: &str = "never closed";
 
-const KNOWN: [(&str, usize, &str); 48] = [
+const KNOWN: [(&str, usize, &str); 49] = [
     ("src/call_audio/commands/benchmark.rs", 1, NO_DATABASE),
     ("src/admin_alerts/backup_status.rs", 1, NO_DATABASE),
     (
@@ -64,6 +64,7 @@ const KNOWN: [(&str, usize, &str); 48] = [
     ("src/db/sealing.rs", 8, BEFORE_OPENING),
     ("src/db/second_place.rs", 3, COPY),
     ("src/db/snapshot.rs", 2, COPY),
+    ("src/discord/import/slack.rs", 1, NO_DATABASE),
     ("src/discord/view/voice.rs", 2, NO_DATABASE),
     ("src/emoji/import.rs", 1, NO_DATABASE),
     ("src/http/dock/fetch.rs", 1, NO_DATABASE),

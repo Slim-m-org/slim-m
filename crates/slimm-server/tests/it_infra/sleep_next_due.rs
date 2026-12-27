@@ -230,3 +230,23 @@ async fn every_other_limit_is_named_to_the_millisecond_and_gone_after_its_sweep(
     assert_eq!(w.ages_out("trial_accounts").await, [now - 1000]);
     assert_eq!(w.store.idle_trial_accounts(now).await.unwrap(), [w.owner]);
 }
+
+#[tokio::test]
+async fn a_copy_that_nobody_goes_on_with_ends_sooner_when_it_is_from_a_file() {
+    let w = world("slimm-due-copies").await;
+    for (origin, days) in [("discord", 14), ("slack", 7)] {
+        sqlx::query("DELETE FROM discord_imports")
+            .execute(&w.pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO discord_imports (id, state, origin, created_at, updated_at) VALUES (x'0a', 'ready', ?, 1, 1000)",
+        )
+        .bind(origin)
+        .execute(&w.pool)
+        .await
+        .unwrap();
+        let next = w.store.next_appointment().await.unwrap();
+        assert_eq!(next, Some(1000 + days * DAY_MS), "{origin}");
+    }
+}

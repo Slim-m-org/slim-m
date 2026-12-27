@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `slimm-server export-data-key` and `check-data-key`, run as the real binary.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -164,4 +165,39 @@ async fn check_reads_sealed_rows_the_wal_still_holds() {
     let ok = check(&db, &good);
     assert!(ok.status.success(), "{}", text(&ok.stderr));
     assert!(text(&ok.stdout).contains("opens"), "{}", text(&ok.stdout));
+}
+
+/// As whoever hosts servers hands the key over, which leaves it in no file and no environment.
+#[tokio::test]
+async fn the_portals_links_are_listed_from_an_encrypted_database() {
+    let (dir, _guard) = support::TestDirGuard::new("slimm-links-sealed");
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = DataKey::ephemeral();
+    let key_file = dir.join("handed.key");
+    std::fs::write(&key_file, key.to_base64()).unwrap();
+    std::fs::set_permissions(&key_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let config = slimm_server::config::Config {
+        database_path: dir.join("data/slimm.db").to_str().unwrap().to_owned(),
+        data_key_file: Some(key_file.to_str().unwrap().to_owned()),
+        database_sealing: true,
+        ..slimm_server::config::Config::default()
+    };
+    let pool = slimm_server::db::open_settled(&config).await.unwrap().pool;
+    pool.close().await;
+    let out = Command::new("sh")
+        .args([
+            "-c",
+            "exec 5<\"$1\"; exec \"$2\" portal-links 2026-01-01",
+            "sh",
+        ])
+        .arg(&key_file)
+        .arg(env!("CARGO_BIN_EXE_slimm-server"))
+        .env_remove("SLIMM_DATA_KEY")
+        .env("SLIMM_DATA_KEY_FD", "5")
+        .env("SLIMM_DATABASE_SEALING", "true")
+        .env("SLIMM_DATABASE_PATH", &config.database_path)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out.stderr));
 }

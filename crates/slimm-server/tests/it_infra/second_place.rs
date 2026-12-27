@@ -10,6 +10,7 @@ mod moves;
 mod pre_update;
 mod rig;
 mod sealed;
+mod slack;
 
 use std::path::Path;
 use std::time::{Duration, Instant};

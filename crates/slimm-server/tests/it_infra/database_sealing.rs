@@ -287,6 +287,16 @@ async fn a_changed_key_opens_everything_and_the_old_one_nothing() {
         .execute(&pool)
         .await
         .unwrap();
+    let (relay, relay_key) = ("https://relay.example", "smr_the-key-of-this-server");
+    let context = format!("push relay key {relay}");
+    sqlx::query(
+        "INSERT INTO push_relay_keys (relay_url, sealed_key, next_try_at) VALUES (?, ?, 1)",
+    )
+    .bind(relay)
+    .bind(old.seal(&context, relay_key).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
     slimm_server::identity::load_or_create(&pool).await.unwrap();
     assert!(
         slimm_server::identity::seed::seal(&pool, &old)
@@ -327,6 +337,11 @@ async fn a_changed_key_opens_everything_and_the_old_one_nothing() {
         new.open(&user.to_string(), &sealed).unwrap(),
         "JBSWY3DPEHPK3PXP"
     );
+    let sealed: String = sqlx::query_scalar("SELECT sealed_key FROM push_relay_keys")
+        .fetch_one(&start(&after).await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(new.open(&context, &sealed).unwrap(), relay_key);
 }
 
 #[tokio::test(flavor = "multi_thread")]
