@@ -183,6 +183,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   /// Checks the code on the server in the field before any account field opens.
   Future<void> _checkInvite() async {
+    // A link typed by hand is only known to be whole now.
+    if (_absorbInviteLink()) return;
     final address = _submittableAddress();
     if (address == null) return;
     final target = reduceServerAddress(address);
@@ -208,22 +210,32 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
-  /// A whole invite link fills both fields, as it does in the invite dialog;
-  /// the server it names is probed like a typed one.
+  /// What the invite field held before the edit being handled.
+  String _inviteBefore = '';
+
   void _onInviteEdited(String text) {
-    if (parseInviteLink(text) case (:final server, :final code)) {
-      _invite.controller.text = code;
-      final linked = probeTarget(server.toString());
-      if (linked != null && linked != probeTarget(_server.text)) {
-        _server.text = server.toString();
-        _invite.linkTo(linked);
-        _onServerEdited(_server.text);
-        unawaited(_checkLinkedInvite());
-      }
-    }
+    final typing = isTypingLink(_inviteBefore, text);
+    _inviteBefore = text;
+    if (!typing) _absorbInviteLink();
     setState(() {
       if (_error?.field == SignInErrorField.invite) _error = null;
     });
+  }
+
+  /// A whole invite link fills both fields, as it does in the invite dialog;
+  /// the server it names is probed like a typed one. True when that is another
+  /// server than the form's, whose check then runs from here.
+  bool _absorbInviteLink() {
+    final link = parseInviteLink(_invite.controller.text);
+    if (link == null) return false;
+    _inviteBefore = _invite.controller.text = link.code;
+    final linked = probeTarget(link.server.toString());
+    if (linked == null || linked == probeTarget(_server.text)) return false;
+    _server.text = link.server.toString();
+    _invite.linkTo(linked);
+    _onServerEdited(_server.text);
+    unawaited(_checkLinkedInvite());
+    return true;
   }
 
   /// The link's own Space answers first, then its code is checked there.

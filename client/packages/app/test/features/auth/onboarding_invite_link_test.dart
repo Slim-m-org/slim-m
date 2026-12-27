@@ -47,8 +47,9 @@ MockClient _server() => MockClient((request) async {
 
 Future<({Uri? chosen, Uri? probed, String? invite})> _pasteIntoDialog(
   WidgetTester tester,
-  String pasted,
-) async {
+  String pasted, {
+  bool typed = false,
+}) async {
   Uri? chosen;
   Uri? probed;
   String? invite;
@@ -83,7 +84,11 @@ Future<({Uri? chosen, Uri? probed, String? invite})> _pasteIntoDialog(
   await tester.tap(find.text('I have an invite'));
   await tester.pumpAndSettle();
   // Into the code field, where somebody handed a link would most likely put it.
-  await tester.enterText(find.byType(TextField).at(1), pasted);
+  final code = find.byType(TextField).at(1);
+  for (var end = typed ? 1 : pasted.length; end <= pasted.length; end++) {
+    await tester.enterText(code, pasted.substring(0, end));
+    await tester.pump();
+  }
   await tester.pumpAndSettle();
   await tester.tap(find.text('Continue'));
   await tester.pumpAndSettle();
@@ -150,6 +155,20 @@ void main() {
     expect(result.probed, Uri.parse('https://chat.example'));
     expect(result.invite, 'abc234');
   });
+
+  for (final link in const [
+    'https://chat.example/invite/abc234',
+    'slimm://join?server=https%3A%2F%2Fchat.example&code=abc234',
+  ]) {
+    testWidgets('typed letter by letter, $link keeps its whole code', (
+      tester,
+    ) async {
+      final result = await _pasteIntoDialog(tester, link, typed: true);
+
+      expect(result.chosen, Uri.parse('https://chat.example'));
+      expect(result.invite, 'abc234');
+    });
+  }
 
   testWidgets('userinfo smuggled through a link is stripped before it is '
       'probed or kept, exactly as a typed one is', (tester) async {
