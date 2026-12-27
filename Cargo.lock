@@ -3201,6 +3201,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "tracing",
  "url",
 ]
 
