@@ -45,8 +45,7 @@ def change_theme(client):
     """
     _open_personal(client)
     client.click(L.APPEARANCE_PANE, settle=2)
-    client.wait_for(L.THEME_DARK)
-    client.click(L.THEME_DARK, settle=2)
+    client.click(L.THEME_DARK, settle=2, exact=True)
 
     # Theme is per Space: the key is flutter.slimm.space.<origin>.slimm.appearance.theme_selection.
     stored = client.ev(

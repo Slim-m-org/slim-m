@@ -5,7 +5,6 @@
 /// steps aside for it.
 library;
 
-import '../../composer/providers/composer_panel.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +33,7 @@ class CompactDrawerScaffold extends ConsumerStatefulWidget {
     required this.showRail,
     required this.showMembers,
     this.membersByEdgeDrag = true,
+    this.opaque = false,
     this.onBack,
     super.key,
   });
@@ -50,6 +50,9 @@ class CompactDrawerScaffold extends ConsumerStatefulWidget {
 
   /// False over the canvas, where an edge stroke is a drawing and not a drawer.
   final bool membersByEdgeDrag;
+
+  /// True under the canvas, whose plain board would end in a strip of picture.
+  final bool opaque;
 
   @override
   ConsumerState<CompactDrawerScaffold> createState() =>
@@ -111,11 +114,6 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
       context,
       frameless: ref.watch(desktopWindowShellProvider).frameless,
     );
-    final panelOpen = watchComposerPanelOpen(
-      ref,
-      channelId,
-      MediaQuery.sizeOf(context).width,
-    );
     final chatOverCall = voiceChatOverCall(ref, channelId);
     // Held so the back handler's one-off read of it sees the loaded row.
     ref.watch(channelIsDmProvider(channelId));
@@ -165,9 +163,10 @@ class _CompactDrawerScaffoldState extends ConsumerState<CompactDrawerScaffold> {
             body: CloseDrawerOnBack(
               child: restore(
                 PaneSurface(
+                  opaque: widget.opaque,
                   color: Theme.of(context).extension<AppTokens>()!.surfaceBase,
-                  // An open composer panel runs to the screen edge itself, so it takes the home indicator's inset.
-                  child: SafeArea(bottom: !panelOpen, child: body),
+                  // The body keeps the home indicator's inset itself: whatever stands lowest runs under it.
+                  child: SafeArea(bottom: false, child: body),
                 ),
               ),
             ),

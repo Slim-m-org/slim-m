@@ -346,10 +346,7 @@ void main() {
 
       await container
           .read(themeSelectionProvider.notifier)
-          .pick(
-            ThemeSlot(source: BuiltInThemeSource(choice)),
-            replacingDefault: true,
-          );
+          .pick(ThemeSlot(source: BuiltInThemeSource(choice)));
       await tester.pump();
 
       expect(_splashSurface(tester), expected);
@@ -362,12 +359,7 @@ void main() {
           'Space default',
           (c) => c.read(spaceDefaultSlotProvider.notifier).set(_paper),
         ),
-        (
-          'own',
-          (c) => c
-              .read(themeSelectionProvider.notifier)
-              .pick(_paper, replacingDefault: true),
-        ),
+        ('own', (c) => c.read(themeSelectionProvider.notifier).pick(_paper)),
       ]) {
     testWidgets('a splash under a dark system paints the stored light '
         '$name theme the app opens in', (tester) async {

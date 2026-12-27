@@ -41,7 +41,6 @@ A Space added later starts from the same old values, which is the closest thing 
 | --- | --- | --- | --- |
 | Light theme, dark theme, mode, and whether the Space default is followed | `slimm.appearance.theme_selection` | Space | appearance |
 | Copy of the Space default theme | `slimm.appearance.space_default_slot` | Space | each server has its own default |
-| Recent themes | `slimm.appearance.recent_themes` | Space | a recent Space theme is one of that server's |
 | Time format | `slimm.appearance.time_format` | Space | appearance |
 | Message density | `slimm.appearance.message_density` | Space | message preference |
 | Group spacing | `slimm.appearance.group_spacing` | Space | message preference |

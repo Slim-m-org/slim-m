@@ -415,6 +415,11 @@ String? _redirect({
   return null;
 }
 
+/// A thread as a page of its own, with the theme's picture behind it as in the
+/// chat it came from.
+Page<void> threadModalPage(BuildContext context, String threadId) =>
+    modalPage(context, ThreadScreen(channelId: threadId), showsPicture: true);
+
 Page<void> _threadPage(BuildContext context, GoRouterState state) {
   final threadId = state.pathParameters['channelId']!;
   final width = MediaQuery.sizeOf(context).width;
@@ -424,7 +429,7 @@ Page<void> _threadPage(BuildContext context, GoRouterState state) {
       child: _ThreadDockRedirect(threadId: threadId),
     );
   }
-  return modalPage(context, ThreadScreen(channelId: threadId));
+  return threadModalPage(context, threadId);
 }
 
 Page<void> _noChannelPage(BuildContext context) => fadeThroughPage(

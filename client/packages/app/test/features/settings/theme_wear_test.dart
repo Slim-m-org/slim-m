@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/background/providers/theme_picture_ref.dart';
 import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
-import 'package:slimm_app/src/features/settings/providers/recent_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery_actions.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_pictures.dart';
@@ -50,10 +49,6 @@ Future<ThemeGallery> _loaded(ThemesRig rig) async {
 
 Future<ThemeSlot> _slotOf(ThemesRig rig, String name) async =>
     (await _loaded(rig)).all.firstWhere((e) => e.name == name).slot!;
-
-List<String> _recent(ThemesRig rig) => [
-  for (final r in rig.container.read(recentThemesProvider)) r.source.key,
-];
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -120,30 +115,6 @@ void main() {
     await rig.container.read(themeSelectionProvider.notifier).follow();
     await wearTheme(rig.container, const ThemeSlot.plainLight());
     expect(rig.pictures.pictures.keys, ['space-t1']);
-  });
-
-  test('the last five worn come first, the theme left behind next', () async {
-    final rig = _rig();
-    for (final choice in [
-      AppThemeChoice.dark,
-      AppThemeChoice.forest,
-      AppThemeChoice.softDark,
-      AppThemeChoice.trueBlack,
-      AppThemeChoice.catppuccin,
-      AppThemeChoice.forest,
-    ]) {
-      await wearTheme(
-        rig.container,
-        ThemeSlot(source: BuiltInThemeSource(choice)),
-      );
-    }
-    expect(_recent(rig), [
-      'builtin:forest',
-      'builtin:catppuccin',
-      'builtin:trueBlack',
-      'builtin:softDark',
-      'builtin:dark',
-    ]);
   });
 
   test('a changed default reaches a follower with its picture', () async {

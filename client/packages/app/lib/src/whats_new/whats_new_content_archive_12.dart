@@ -487,6 +487,11 @@ const List<WhatsNewEntry> whatsNewArchiveEntries12 = [
         'On a phone, a message no longer stays highlighted after you hold a '
         'reaction or an emoji in it.',
       ),
+      WhatsNewPoint(
+        'On a phone, the picture of a theme shows behind the whole chat, and '
+        'threads show it too. Themes are now one row to swipe through in '
+        'Appearance.',
+      ),
     ],
   ),
 ];

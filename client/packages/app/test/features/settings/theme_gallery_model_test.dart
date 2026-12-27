@@ -11,6 +11,7 @@ import 'package:slimm_app/src/features/settings/providers/my_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/official_themes.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_gallery_actions.dart';
+import 'package:slimm_app/src/features/settings/providers/theme_selection.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_source.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_store.dart';
@@ -55,28 +56,29 @@ void main() {
     expect(gallery.official.last.credit, isNull);
   });
 
-  test('Halloween is not offered, and whoever wears it keeps it', () async {
+  test('Halloween is offered only to whoever ever wore it', () async {
     final rig = _rig([]);
+    List<String> plain(ThemeGallery gallery) => [
+      for (final e in gallery.plain) e.name,
+    ];
+    expect(plain(await _gallery(rig)), isNot(contains('Halloween')));
     const halloween = ThemeSlot(
       source: BuiltInThemeSource(AppThemeChoice.halloween),
     );
     await rig.wear(halloween);
     final gallery = await _gallery(rig);
-    expect(gallery.all.map((e) => e.name), isNot(contains('Halloween')));
+    expect(plain(gallery).last, 'Halloween');
     expect(gallery.unsaved, isEmpty, reason: 'nothing is lost');
     expect(
       rig.worn.showing(Brightness.dark).tokens.backdrop,
       AppBackdrop.halloweenWebs,
     );
-  });
 
-  test('one kind holds that kind only, a broken theme with it', () async {
-    final faint = failingDocument();
-    final rig = _rig([sharedFile('t1', 'Faint', faint.toJson())]);
-    final light = (await _gallery(rig)).only(Brightness.light);
-    expect(light.all.map((e) => e.name), ['Linen', 'Light']);
-    final dark = (await _gallery(rig)).only(Brightness.dark);
-    expect(dark.all.map((e) => e.name), contains('Faint'));
+    await rig.wear(const ThemeSlot.plainDark());
+    expect(plain(await _gallery(rig)).last, 'Halloween');
+    final kept = ThemeSelection.fromJsonText(rig.selection.toJsonText())!;
+    expect(kept.dark.name, 'Dark');
+    expect(kept.usedHalloween, isTrue, reason: 'it survives a restart');
   });
 
   test('a shared theme says why it cannot be used', () async {

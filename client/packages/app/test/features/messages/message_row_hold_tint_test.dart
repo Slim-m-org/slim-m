@@ -103,4 +103,16 @@ void main() {
 
     expect(_tint(tester), Colors.transparent);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('holding the sent time leaves no tint behind', (tester) async {
+    await tester.pumpWidget(_row());
+    await tester.pump();
+
+    await _hold(
+      tester,
+      tester.getCenter(find.textContaining(RegExp(r'\d:\d\d'))),
+    );
+
+    expect(_tint(tester), Colors.transparent);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

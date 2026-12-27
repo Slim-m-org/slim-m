@@ -1737,6 +1737,9 @@
 "test/features/settings/appearance_media_options_test.dart": 3.1,
 "test/features/settings/appearance_reaction_preview_test.dart": 2.1,
 "test/features/settings/appearance_theme_card_test.dart": 7.5,
+"test/features/settings/theme_bar_return_test.dart": 4.0,
+"test/features/settings/appearance_system_line_test.dart": 3.0,
+"test/features/messages/bounded_fade_box_test.dart": 2.0,
 "test/features/settings/attachment_limit_section_test.dart": 2.2,
 "test/features/settings/audit_log_controller_filter_test.dart": 0.6,
 "test/features/settings/audit_log_filters_test.dart": 4.0,
@@ -1898,7 +1901,6 @@
 "test/features/settings/personal_space_search_test.dart": 1.7,
 "test/features/settings/picker_titles_test.dart": 0.6,
 "test/features/settings/reaction_size_test.dart": 1.9,
-"test/features/settings/recent_themes_test.dart": 0.8,
 "test/features/settings/reduce_motion_smoke_test.dart": 3.6,
 "test/features/settings/report_ban_reason_test.dart": 1.0,
 "test/features/settings/report_card_closes_queue_test.dart": 1.5,
@@ -2793,5 +2795,9 @@
 "test/features/settings/themes_page_layout_test.dart": 4.7,
 "test/features/settings/themes_page_test.dart": 12.1,
 "test/features/move_server/claim_requests_test.dart": 1.5,
-"test/features/settings/slack_connection_test.dart": 1.3
+"test/features/settings/slack_connection_test.dart": 1.3,
+"test/features/background/phone_bottom_strip_test.dart": 12.0,
+"test/features/background/phone_picture_test.dart": 4.0,
+"test/snapshots/ui_snapshot_phone_picture_test.dart": 31.0,
+"test/features/settings/appearance_links_test.dart": 2.0
 }

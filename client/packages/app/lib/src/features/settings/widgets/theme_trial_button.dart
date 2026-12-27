@@ -12,10 +12,7 @@ import '../providers/theme_gallery.dart';
 import '../providers/theme_trial.dart';
 
 class ThemeTrialButton extends ConsumerWidget {
-  const ThemeTrialButton({super.key, this.kind});
-
-  /// The kind the page shows, which the arrows then stay within.
-  final Brightness? kind;
+  const ThemeTrialButton({super.key});
 
   /// Beside the title, unless a phone's text is too large for both.
   static bool fitsHeader(BuildContext context) =>
@@ -33,11 +30,10 @@ class ThemeTrialButton extends ConsumerWidget {
       icon: AppIcons.preview,
       size: AppTouchTargets.of(context) ? AppButtonSize.md : AppButtonSize.sm,
       onPressed: () {
-        final chosen = ref.read(chosenThemeProvider);
-        final gallery = ref.read(themeGalleryProvider).only(kind);
-        final worn = kind == null
-            ? chosen.showing(Theme.of(context).brightness)
-            : chosen.slot(kind!);
+        final gallery = ref.read(themeGalleryProvider);
+        final worn = ref
+            .read(chosenThemeProvider)
+            .showing(Theme.of(context).brightness);
         ref.read(themeTrialProvider.notifier).start([
           for (final entry in gallery.all) ?entry.slot,
         ], gallery.entryOf(worn)?.slot ?? worn);

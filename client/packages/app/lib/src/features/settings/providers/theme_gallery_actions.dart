@@ -6,7 +6,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart' show Brightness, ThemeMode;
+import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -14,7 +14,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../providers/toasts.dart';
 import 'my_themes.dart';
-import 'resolved_theme.dart';
 import 'theme_draft.dart';
 import 'theme_file_io.dart';
 import 'theme_gallery.dart';
@@ -125,22 +124,15 @@ class ThemeGalleryActions {
       .read(toastsProvider.notifier)
       .show(message, severity: AppToastSeverity.success);
 
-  /// Wears [slot]. One that waits for the device to turn light or dark says
-  /// so, since nothing on screen changes; [device] is what it is now.
-  Future<void> use(ThemeSlot slot, Brightness device) =>
-      _run('use the theme', () async {
-        await wearTheme(container, slot);
-        final waits =
-            container.read(chosenThemeProvider).mode == ThemeMode.system &&
-            slot.brightness != device;
-        if (waits) {
-          _say(
-            '${slot.name} is used when this device is '
-            '${slot.brightness.name}.',
-          );
-        }
-        return null;
-      });
+  /// Wears [slot] and stops going between two themes with the system, unless
+  /// it takes the place of the one [showing] by it.
+  Future<void> use(ThemeSlot slot, {Brightness? showing}) => _run(
+    'use the theme',
+    () async {
+      await wearTheme(container, slot, keepsSystem: slot.brightness == showing);
+      return null;
+    },
+  );
 
   Future<void> openFile() => _run('open the theme', () async {
     final pick = await container.read(themeFilePickerProvider)();

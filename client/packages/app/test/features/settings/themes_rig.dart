@@ -105,9 +105,8 @@ class ThemesRig {
   WornTheme get worn => container.read(wornThemeProvider);
 
   /// [slot] worn as the only theme.
-  Future<void> wear(ThemeSlot slot) => container
-      .read(themeSelectionProvider.notifier)
-      .pick(slot, replacingDefault: true);
+  Future<void> wear(ThemeSlot slot) =>
+      container.read(themeSelectionProvider.notifier).pick(slot);
 
   /// Opens settings over the app as a tap on the gear does. [page] is a page
   /// of Appearance (`themes`, `display`, `editor`) or null for the pane.

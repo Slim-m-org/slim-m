@@ -15,7 +15,6 @@ import 'dart:async';
 import '../features/canvas/providers/canvas_recent_colours.dart';
 import '../features/canvas/providers/canvas_tools_hidden.dart';
 import '../features/settings/providers/my_themes.dart';
-import '../features/settings/providers/recent_themes.dart';
 import '../features/settings/providers/theme_selection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,7 +64,6 @@ Future<void> restoreOrDefault(
 final Map<String, RestorablePreference Function(ProviderContainer)>
 restorablePreferences = {
   'theme': (c) => c.read(themeSelectionProvider.notifier),
-  'recent themes': (c) => c.read(recentThemesProvider.notifier),
   'my themes': (c) => c.read(myThemesProvider.notifier),
   'canvas recent colours': (c) => c.read(canvasRecentColoursProvider.notifier),
   'canvas tools hidden': (c) => c.read(canvasToolsHiddenProvider.notifier),

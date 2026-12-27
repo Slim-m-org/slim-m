@@ -234,6 +234,7 @@ class _AddRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Semantics(
+      container: true,
       button: true,
       label: label,
       child: InkWell(

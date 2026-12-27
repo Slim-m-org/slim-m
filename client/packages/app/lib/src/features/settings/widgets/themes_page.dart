@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Settings > Appearance > Themes: every theme once, in named groups, one tap
-/// to use. The same page fills one slot (Light theme, Dark theme) and picks
-/// the Space default.
+/// to use. The same page picks the Space default.
 library;
 
 import 'dart:async';
@@ -28,30 +27,23 @@ import 'theme_tile.dart';
 import 'theme_tile_rows.dart';
 import 'theme_trial_button.dart';
 
-/// Opened from Appearance or `?page=themes`; [kind] shows one kind only, for
-/// the slot of that kind.
-SettingsSubPage themesSubPage([Brightness? kind]) => SettingsSubPage(
-  id: kind == null ? 'themes' : 'themes-${kind.name}',
-  title: switch (kind) {
-    null => 'Themes',
-    Brightness.light => 'Light theme',
-    Brightness.dark => 'Dark theme',
-  },
+/// Opened from Appearance or `?page=themes`.
+SettingsSubPage themesSubPage() => SettingsSubPage(
+  id: 'themes',
+  title: 'Themes',
   backLabel: 'Back to Appearance',
   urlId: 'themes',
   actions: (context) => [
     if (ThemeTrialButton.fitsHeader(context)) ...[
-      ThemeTrialButton(kind: kind),
+      const ThemeTrialButton(),
       const SizedBox(width: AppSpacing.s8),
     ],
   ],
-  builder: (_) => ThemesPage(kind: kind),
+  builder: (_) => const ThemesPage(),
 );
 
 class ThemesPage extends ConsumerStatefulWidget {
-  const ThemesPage({super.key, this.kind, this.picksDefault = false});
-
-  final Brightness? kind;
+  const ThemesPage({super.key, this.picksDefault = false});
 
   /// A tap makes a theme the Space default instead of wearing it.
   final bool picksDefault;
@@ -124,21 +116,18 @@ class _ThemesPageState extends ConsumerState<ThemesPage> {
   void _use(ThemeEntry entry) => unawaited(
     widget.picksDefault
         ? _actions.setDefault(entry)
-        : _actions.use(entry.slot!, Theme.of(context).brightness),
+        : _actions.use(entry.slot!),
   );
 
   @override
   Widget build(BuildContext context) {
-    final gallery = ref.watch(themeGalleryProvider).only(widget.kind);
+    final gallery = ref.watch(themeGalleryProvider);
     ref.watch(spaceThemePictureHoldProvider);
     ref.listen(themeGalleryStatusProvider, _showError);
     ref.listen<ThemeTrial?>(themeTrialProvider, _afterTrial);
     final status = ref.watch(themeGalleryStatusProvider);
     final chosen = ref.watch(chosenThemeProvider);
-    final kind = widget.kind;
-    final worn = kind == null
-        ? chosen.showing(Theme.of(context).brightness)
-        : chosen.slot(kind);
+    final worn = chosen.showing(Theme.of(context).brightness);
     final marked = widget.picksDefault
         ? gallery.spaceDefault
         : gallery.entryOf(worn);
@@ -189,11 +178,11 @@ class _ThemesPageState extends ConsumerState<ThemesPage> {
                 _box(_none(chosen: marked == null))
               else if (!ThemeTrialButton.fitsHeader(context))
                 _box(
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s8),
+                  const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.s8),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: ThemeTrialButton(kind: kind),
+                      child: ThemeTrialButton(),
                     ),
                   ),
                 ),

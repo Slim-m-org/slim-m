@@ -247,6 +247,7 @@ class _SettingsEntityRowState extends State<SettingsEntityRow> {
         child: onTap == null
             ? body
             : Semantics(
+                container: true,
                 button: true,
                 label: widget.onTapSemanticLabel ?? widget.headline,
                 child: GestureDetector(

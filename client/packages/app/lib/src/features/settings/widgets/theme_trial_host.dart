@@ -134,9 +134,8 @@ class _ThemeTrialBarState extends ConsumerState<ThemeTrialBar> {
     if (_busy) return;
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
-    final device = MediaQuery.platformBrightnessOf(context);
     final tried = container.read(themeTrialProvider)!.current;
-    await ThemeGalleryActions(container).use(tried, device);
+    await ThemeGalleryActions(container).use(tried);
     container.read(themeTrialProvider.notifier).end();
   }
 

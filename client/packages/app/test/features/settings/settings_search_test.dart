@@ -64,7 +64,7 @@ void main() {
     });
 
     test('a label prefix ranks first, and nonsense finds nothing', () {
-      expect(_labels('mode').first, 'Mode');
+      expect(_labels('theme').first, 'Theme');
       expect(_labels('qqzx'), isEmpty);
       expect(_labels('   '), isEmpty);
     });
@@ -74,16 +74,18 @@ void main() {
     });
 
     test('the theme gallery and following the Space are findable', () {
-      for (final word in ['gallery', 'store', 'import', 'recent']) {
+      for (final word in ['gallery', 'store', 'import', 'share', 'credits']) {
         expect(_labels(word), contains('All themes'), reason: word);
       }
       expect(_labels('follow space'), contains('Follow Space default'));
       for (final word in ['background', 'dim', 'blur', 'vignette']) {
-        expect(_labels(word), contains('Make your own'), reason: word);
+        expect(_labels(word), contains('Make your own theme'), reason: word);
       }
       expect(_labels('scale'), contains('Interface size'));
       expect(_labels('motion'), contains('Motion'));
-      expect(_labels('dark mode'), contains('Mode'));
+      for (final word in ['dark mode', 'dark', 'light', 'system', 'night']) {
+        expect(_labels(word), contains('Theme'), reason: word);
+      }
     });
   });
 
@@ -195,13 +197,13 @@ void main() {
     );
     await tester.enterText(_field, 'dark mode');
     await tester.pump();
-    expect(_result('Mode'), findsOneWidget);
+    expect(_result('Theme'), findsOneWidget);
 
     await tester.tap(_field);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(_result('Mode'), findsNothing);
+    expect(_result('Theme'), findsNothing);
     expect(find.text('Appearance'), findsWidgets);
     await teardownFixture(tester, fixture.container, fixture.db);
   });

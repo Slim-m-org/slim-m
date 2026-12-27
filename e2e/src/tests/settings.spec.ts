@@ -18,7 +18,7 @@ test('switching to the dark theme in Settings repaints the app and is remembered
     await alice.click(L.APPEARANCE_PANE);
     await alice.see(L.THEME_DARK);
   });
-  await step('she picks the Dark mode', async () => {
+  await step('she picks Dark, near the start of the row of themes', async () => {
     await alice.click(L.THEME_DARK);
   });
   await step('the background goes dark', async () => {

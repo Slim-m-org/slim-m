@@ -4,7 +4,7 @@ library;
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show Brightness;
+import 'package:flutter/material.dart' show Brightness, ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -16,7 +16,6 @@ import '../../background/providers/background_image_store.dart';
 import '../../background/providers/theme_picture_ref.dart';
 import 'my_themes.dart';
 import 'official_themes.dart';
-import 'recent_themes.dart';
 import 'resolved_theme.dart';
 import 'theme_draft.dart';
 import 'theme_pictures.dart';
@@ -26,8 +25,13 @@ import 'theme_source.dart';
 import 'theme_store.dart';
 
 /// Wears [slot], keeping a Space theme's picture here so it stays when the
-/// theme is removed from the Space.
-Future<void> wearTheme(ProviderContainer container, ThemeSlot slot) async {
+/// theme is removed from the Space. Following the system goes on only with
+/// [keepsSystem].
+Future<void> wearTheme(
+  ProviderContainer container,
+  ThemeSlot slot, {
+  bool keepsSystem = false,
+}) async {
   await keepSpacePicture(container, slot);
   final chosen = container.read(chosenThemeProvider);
   final leaving = [
@@ -35,12 +39,7 @@ Future<void> wearTheme(ProviderContainer container, ThemeSlot slot) async {
   ].where((s) => s.source != slot.source);
   await container
       .read(themeSelectionProvider.notifier)
-      .pick(slot, replacingDefault: chosen.followed != null);
-  final recent = container.read(recentThemesProvider.notifier);
-  for (final old in leaving.where((s) => s.brightness == slot.brightness)) {
-    await recent.record(old);
-  }
-  await recent.record(slot);
+      .pick(slot, keepsSystem: keepsSystem && chosen.mode == ThemeMode.system);
   await _releaseAll(container, leaving);
 }
 
@@ -59,8 +58,12 @@ Future<void> keepSpacePicture(
   await store.write(picture.storeName, bytes);
 }
 
-/// Deletes [picture] from this device unless a theme of any account still
-/// names it. The one older versions kept always stays: one of them would
+/// Pictures of themes that are still offered though nothing names them, by the
+/// name they are stored under.
+final heldThemePicturesProvider = Provider<Set<String>>((ref) => {});
+
+/// Deletes [picture] from this device unless it is held or a theme of any
+/// account still names it. The one older versions kept always stays: one of them would
 /// still look for it after a step back.
 Future<void> releasePicture(
   ProviderContainer container,
@@ -68,6 +71,8 @@ Future<void> releasePicture(
 ) async {
   final name = picture?.storeName;
   if (picture == null || name == null || name == legacyBackgroundName) return;
+  if (container.read(heldThemePicturesProvider).contains(name)) return;
+  final store = container.read(backgroundImageStoreProvider);
   final prefs = await container.read(preferencesProvider.future);
   final named = prefs.getKeys().any((key) {
     final keepsThemes =
@@ -79,7 +84,7 @@ Future<void> releasePicture(
     return text is String &&
         (text.contains('"${picture.key}"') || text.contains('"$name"'));
   });
-  if (!named) await container.read(backgroundImageStoreProvider).clear(name);
+  if (!named) await store.clear(name);
 }
 
 Future<void> _releaseAll(

@@ -33,9 +33,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> _shell(
     signedIn: true,
     extraOverrides: [backgroundImageStoreProvider.overrideWithValue(store)],
   );
-  await s.container
-      .read(themeSelectionProvider.notifier)
-      .pick(_pictured, replacingDefault: true);
+  await s.container.read(themeSelectionProvider.notifier).pick(_pictured);
   await MessageStore(s.db).upsertChannels([
     const api.Channel(id: 'c2', name: 'general', kind: 'text', createdAt: 0),
   ]);

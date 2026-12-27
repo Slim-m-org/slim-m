@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The first card of Appearance: light, dark or the device's choice, the theme
-/// in use drawn large, a few others one tap away, and the way to all of them.
+/// The first card of Appearance: the theme in use drawn large, its name with
+/// the way to all themes and a pencil beside it, and one row to choose from.
 library;
 
 import 'dart:async';
@@ -17,15 +17,11 @@ import '../providers/theme_pictures.dart';
 import '../providers/theme_selection.dart';
 import '../providers/theme_slot.dart';
 import '../providers/theme_source.dart';
-import 'settings_detail_row.dart';
 import 'settings_search.dart';
 import 'settings_section_header.dart';
-import 'settings_segmented_row.dart';
-import 'settings_select_row.dart' show SettingsChoice;
 import 'settings_sub_pages.dart';
+import 'theme_bar.dart';
 import 'theme_editor_page.dart';
-import 'theme_preview.dart';
-import 'theme_quick_row.dart';
 import 'theme_stage.dart';
 import 'theme_tile.dart' show spaceDefaultLine;
 import 'themes_page.dart';
@@ -33,11 +29,10 @@ import 'themes_page.dart';
 class AppearanceThemeCard extends ConsumerStatefulWidget {
   const AppearanceThemeCard({super.key});
 
+  static const cardKey = Key('appearance-theme-card');
   static const stageKey = Key('appearance-theme-stage');
+  static const editKey = Key('appearance-edit-theme');
   static const allKey = Key('appearance-all-themes');
-  static const makeKey = Key('appearance-make-theme');
-  static const lightKey = Key('appearance-light-theme');
-  static const darkKey = Key('appearance-dark-theme');
 
   @override
   ConsumerState<AppearanceThemeCard> createState() =>
@@ -70,30 +65,42 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
     });
     final showing = worn.showing(Theme.of(context).brightness);
     final entry = gallery.entryOf(showing);
+    final system = worn.mode == ThemeMode.system;
+    final unsaved = entry?.kind == ThemeKind.unsaved;
     return SettingsSectionCard(
+      key: AppearanceThemeCard.cardKey,
       children: [
-        SettingsSegmentedRow<ThemeMode>(
-          label: 'Mode',
-          value: worn.mode,
-          choices: const [
-            SettingsChoice(value: ThemeMode.light, label: 'Light'),
-            SettingsChoice(value: ThemeMode.dark, label: 'Dark'),
-            SettingsChoice(value: ThemeMode.system, label: 'System'),
-          ],
-          onChanged: (mode) => unawaited(
-            ref.read(themeSelectionProvider.notifier).setMode(mode),
-          ),
-        ),
         _Stage(slot: showing),
-        _Name(
-          slot: showing,
-          line: worn.followed != null
-              ? spaceDefaultLine(gallery.spaceDefault?.author)
-              : _source(showing, entry),
-          onSave: entry?.kind == ThemeKind.unsaved && !status.busy
-              ? () => unawaited(_actions.keep(showing))
-              : null,
-          unsaved: entry?.kind == ThemeKind.unsaved,
+        SettingsHighlightTarget(
+          label: 'Make your own theme',
+          child: _Name(
+            name: system ? 'System' : showing.name,
+            line: system
+                ? 'Your last light and dark theme: '
+                      '${worn.light.name}, ${worn.dark.name}'
+                : worn.followed != null
+                ? spaceDefaultLine(gallery.spaceDefault?.author)
+                : _source(showing, entry),
+            unsaved: unsaved && !system,
+            actions: [
+              if (unsaved)
+                AppButton(
+                  key: const Key('appearance-save-theme'),
+                  label: 'Save',
+                  semanticLabel: 'Save ${showing.name}',
+                  disabled: status.busy,
+                  onPressed: () => unawaited(_actions.keep(showing)),
+                ),
+              AppIconButton(
+                key: AppearanceThemeCard.allKey,
+                icon: AppIcons.allThemes,
+                semanticLabel: 'All themes, sharing and importing',
+                tooltip: 'All themes, sharing and importing',
+                onPressed: () => _open(themesSubPage()),
+              ),
+              _pencil(showing, entry),
+            ],
+          ),
         ),
         if (status.error case final error? when error != _inherited)
           Padding(
@@ -105,41 +112,33 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
               onDismiss: ref.read(themeGalleryStatusProvider.notifier).dismiss,
             ),
           ),
-        ThemeQuickRow(
-          worn: showing,
-          enabled: !status.busy,
-          onUse: (slot) =>
-              unawaited(_actions.use(slot, Theme.of(context).brightness)),
+        SettingsHighlightTarget(
+          label: 'Theme',
+          child: ThemeBar(
+            enabled: !status.busy,
+            onUse: (slot) => unawaited(_actions.use(slot)),
+            onSystem: () => unawaited(
+              ref
+                  .read(themeSelectionProvider.notifier)
+                  .setMode(ThemeMode.system),
+            ),
+          ),
         ),
-        if (worn.mode == ThemeMode.system)
-          for (final kind in const [Brightness.light, Brightness.dark])
-            _slotRow(kind, worn.slot(kind)),
-        SettingsDetailRow(
-          key: AppearanceThemeCard.allKey,
-          title: 'All themes',
-          detail: 'Made by slim-m, by you and by this Space.',
-          trailing: const _Chevron(),
-          onTap: () => _open(themesSubPage()),
-        ),
-        _editRow(showing, entry),
       ],
     );
   }
 
-  Widget _editRow(ThemeSlot slot, ThemeEntry? entry) {
-    const make = 'Make your own';
-    final own = entry?.kind == ThemeKind.mine;
-    final row = SettingsDetailRow(
-      key: AppearanceThemeCard.makeKey,
-      title: own ? 'Edit ${slot.name}' : make,
-      detail: own
-          ? 'Change its picture and colours.'
-          : 'Start from ${slot.name}. Add your own picture and colours.',
-      trailing: const _Chevron(),
-      onTap: () => _open(themeEditorSubPage(wornEditorSeed(slot, entry))),
+  Widget _pencil(ThemeSlot slot, ThemeEntry? entry) {
+    final label = entry?.kind == ThemeKind.mine
+        ? 'Edit ${slot.name}'
+        : 'Edit a copy of ${slot.name}';
+    return AppIconButton(
+      key: AppearanceThemeCard.editKey,
+      icon: AppIcons.edit,
+      semanticLabel: label,
+      tooltip: label,
+      onPressed: () => _open(themeEditorSubPage(wornEditorSeed(slot, entry))),
     );
-    // Search finds the row under the one name it has in the index.
-    return own ? SettingsHighlightTarget(label: make, child: row) : row;
   }
 
   String? _source(ThemeSlot slot, ThemeEntry? entry) => switch (entry?.kind) {
@@ -150,29 +149,6 @@ class _AppearanceThemeCardState extends ConsumerState<AppearanceThemeCard> {
       entry!.author == null ? 'from this Space' : 'by ${entry.author}',
     ThemeKind.unsaved || null => null,
   };
-
-  Widget _slotRow(Brightness kind, ThemeSlot slot) => SettingsDetailRow(
-    key: kind == Brightness.light
-        ? AppearanceThemeCard.lightKey
-        : AppearanceThemeCard.darkKey,
-    title: slot.name,
-    detail: 'When this device is ${kind.name}',
-    leading: ThemeThumb.of(slot, width: 64),
-    trailing: const _Chevron(),
-    onTapSemanticLabel: '${slot.name}, when this device is ${kind.name}',
-    onTap: () => _open(themesSubPage(kind)),
-  );
-}
-
-class _Chevron extends StatelessWidget {
-  const _Chevron();
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    AppIcons.chevronRight,
-    size: AppSizes.icon16,
-    color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-  );
 }
 
 /// The theme as the app shows it now, high contrast included.
@@ -200,70 +176,84 @@ class _Stage extends ConsumerWidget {
 
 class _Name extends StatelessWidget {
   const _Name({
-    required this.slot,
+    required this.name,
     required this.line,
     required this.unsaved,
-    required this.onSave,
+    required this.actions,
   });
 
-  final ThemeSlot slot;
+  final String name;
 
-  /// Who made it, or that the Space chose it.
+  /// Who made it, that the Space chose it, or which two System goes between.
   final String? line;
 
   /// Nothing on this device or in the Space holds it any more.
   final bool unsaved;
-  final VoidCallback? onSave;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final touch = AppTouchTargets.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double lines(TextStyle style, int count) =>
+        scaler.scale(style.fontSize!) * style.height! * count;
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s16,
-        vertical: AppSpacing.s12,
+      // The pencil's own padding makes up the rest, so its glyph lines up with the rows below.
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        AppSpacing.s12,
+        touch ? AppSpacing.s4 : AppSpacing.s12,
+        AppSpacing.s12,
       ),
-      child: Row(
-        spacing: AppSpacing.s12,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(
-                  slot.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.ui.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-                if (unsaved)
-                  const AppBadge(
-                    variant: AppBadgeVariant.warn,
-                    label: 'Not saved',
-                  )
-                else if (line case final line?)
+      // Room for System's two lines, so choosing it moves no tile under a finger.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: touch
+              ? lines(AppText.ui, 1) + 2 + lines(AppText.caption, 2)
+              : 0,
+        ),
+        child: Row(
+          spacing: AppSpacing.s12,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
                   Text(
-                    line,
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.ui.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: AppWeights.semi,
                     ),
                   ),
-              ],
+                  if (unsaved)
+                    const AppBadge(
+                      variant: AppBadgeVariant.warn,
+                      label: 'Not saved',
+                    )
+                  else if (line case final line?)
+                    Text(
+                      line,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (unsaved)
-            AppButton(
-              key: const Key('appearance-save-theme'),
-              label: 'Save',
-              semanticLabel: 'Save ${slot.name}',
-              disabled: onSave == null,
-              onPressed: onSave,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s4,
+              children: actions,
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

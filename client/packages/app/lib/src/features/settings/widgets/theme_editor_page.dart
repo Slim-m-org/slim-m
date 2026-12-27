@@ -147,7 +147,9 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
         return;
       }
       if (isNew) {
-        await ThemeGalleryActions(container).use(slotOfMine(saved), device);
+        await ThemeGalleryActions(
+          container,
+        ).use(slotOfMine(saved), showing: device);
       }
       if (!mounted) return;
       _draft.markSaved(saved);

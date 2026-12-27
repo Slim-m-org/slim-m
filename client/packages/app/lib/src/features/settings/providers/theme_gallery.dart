@@ -21,7 +21,7 @@ import 'theme_source.dart';
 import 'theme_store.dart';
 
 /// The plain themes, in the order the page shows them. Halloween is a
-/// built-in too but no longer offered; whoever wears it keeps it.
+/// built-in too, offered after them only to whoever has ever used it.
 const plainThemes = [
   AppThemeChoice.light,
   AppThemeChoice.dark,
@@ -135,23 +135,6 @@ class ThemeGallery {
 
   ThemeEntry? entryOf(ThemeSlot worn) =>
       all.where((e) => e.isWorn(worn)).firstOrNull;
-
-  /// Only the themes of one [kind], for the Light theme and Dark theme pages.
-  ThemeGallery only(Brightness? kind) {
-    if (kind == null) return this;
-    List<ThemeEntry> keep(List<ThemeEntry> entries) => [
-      for (final e in entries)
-        if (e.brightness == null || e.brightness == kind) e,
-    ];
-    return ThemeGallery(
-      official: keep(official),
-      plain: keep(plain),
-      unsaved: keep(unsaved),
-      mine: keep(mine),
-      space: keep(space),
-      spaceState: spaceState,
-    );
-  }
 }
 
 /// A Space theme's file: the document, and why it cannot be used if so.
@@ -208,8 +191,11 @@ final themeGalleryProvider = Provider.autoDispose<ThemeGallery>((ref) {
   }
 
   final official = [for (final t in set) fold(_official(t))];
-  final plain = [for (final choice in plainThemes) fold(_plain(choice))];
   final chosen = ref.watch(themeSelectionProvider);
+  final plain = [
+    for (final choice in plainThemes) fold(_plain(choice)),
+    if (chosen.usedHalloween) fold(_plain(AppThemeChoice.halloween)),
+  ];
   return ThemeGallery(
     official: official,
     plain: plain,

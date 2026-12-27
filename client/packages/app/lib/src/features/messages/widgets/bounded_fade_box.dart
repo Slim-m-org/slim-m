@@ -12,45 +12,33 @@ class BoundedFadeBox extends SingleChildRenderObjectWidget {
   const BoundedFadeBox({
     super.key,
     required this.maxHeight,
-    required this.fadeColor,
     this.fadeHeight = 32,
     super.child,
   });
 
   final double maxHeight;
 
-  /// The colour behind the child, so the fade reads as the text running out.
-  final Color fadeColor;
   final double fadeHeight;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBoundedFade(
-    maxHeight: maxHeight,
-    fadeColor: fadeColor,
-    fadeHeight: fadeHeight,
-  );
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoundedFade(maxHeight: maxHeight, fadeHeight: fadeHeight);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
     (renderObject as _RenderBoundedFade)
       ..maxHeight = maxHeight
-      ..fadeColor = fadeColor
       ..fadeHeight = fadeHeight;
   }
 }
 
 class _RenderBoundedFade extends RenderShiftedBox {
-  _RenderBoundedFade({
-    required double maxHeight,
-    required Color fadeColor,
-    required double fadeHeight,
-  }) : _maxHeight = maxHeight,
-       _fadeColor = fadeColor,
-       _fadeHeight = fadeHeight,
-       super(null);
+  _RenderBoundedFade({required double maxHeight, required double fadeHeight})
+    : _maxHeight = maxHeight,
+      _fadeHeight = fadeHeight,
+      super(null);
 
   double _maxHeight;
-  Color _fadeColor;
   double _fadeHeight;
   bool _overflows = false;
 
@@ -58,12 +46,6 @@ class _RenderBoundedFade extends RenderShiftedBox {
     if (value == _maxHeight) return;
     _maxHeight = value;
     markNeedsLayout();
-  }
-
-  set fadeColor(Color value) {
-    if (value == _fadeColor) return;
-    _fadeColor = value;
-    markNeedsPaint();
   }
 
   set fadeHeight(double value) {
@@ -90,30 +72,37 @@ class _RenderBoundedFade extends RenderShiftedBox {
   }
 
   @override
+  ShaderMaskLayer? get layer => super.layer as ShaderMaskLayer?;
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
-    if (child == null) return;
-    if (!_overflows) return context.paintChild(child, offset);
-    context.pushClipRect(needsCompositing, offset, Offset.zero & size, (
-      context,
-      offset,
-    ) {
-      context.paintChild(child, offset);
-      final band = Rect.fromLTWH(
-        offset.dx,
-        offset.dy + size.height - _fadeHeight,
-        size.width,
-        _fadeHeight,
+    if (child == null || !_overflows) {
+      layer = null;
+      if (child != null) context.paintChild(child, offset);
+      return;
+    }
+    // The text itself fades: a colour laid over it would show on a picture.
+    layer ??= ShaderMaskLayer();
+    layer!
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [Color(0xFF000000), Color(0x00000000)],
+        stops: [math.max(0, 1 - _fadeHeight / size.height), 1],
+      ).createShader(Offset.zero & size)
+      ..maskRect = offset & size
+      ..blendMode = BlendMode.dstIn;
+    context.pushLayer(layer!, (context, offset) {
+      context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & size,
+        (context, offset) => context.paintChild(child, offset),
       );
-      context.canvas.drawRect(
-        band,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_fadeColor.withValues(alpha: 0), _fadeColor],
-          ).createShader(band),
-      );
-    });
+    }, offset);
   }
 }
