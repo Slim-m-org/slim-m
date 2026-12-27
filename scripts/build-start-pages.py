@@ -3,7 +3,7 @@
 """Writes the start pages and the style, and fills the shared parts of every page, as deploy/start/switches.toml says.
 
     scripts/build-start-pages.py                      write them into deploy/site
-    scripts/build-start-pages.py --check              fail if deploy/site is not what the switches say
+    scripts/build-start-pages.py --check              fail if deploy/site is not what the switches and deploy/start/links.toml say
     scripts/build-start-pages.py --switches F --out D the whole site into folder D, with other switches
 
 A choice that is switched off is not hidden in the page, it is not in deploy/site at all.
@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import site_choice  # noqa: E402
+import site_links  # noqa: E402
 import site_shell  # noqa: E402
 import start_pages  # noqa: E402
 import start_slack  # noqa: E402
@@ -70,10 +71,16 @@ def main() -> int:
     args.add_argument("--check", action="store_true")
     given = args.parse_args()
     if given.check:
+        state = start_pages.read_switches(given.switches)
+        wrong = site_links.problems(site_links.sources(), site_links.listed(), tuple(filter(None, (state.signup, state.plans))))
+        for line in wrong:
+            print(line, file=sys.stderr)
+        if any("not in deploy/start/links.toml" in line for line in wrong):
+            return 1
         stale = differences(SITE, given.switches)
         for name in stale:
             print(f"{name} is not what the switches say, run scripts/build-start-pages.py", file=sys.stderr)
-        return 1 if stale else 0
+        return 1 if stale or wrong else 0
     if given.out:
         shutil.copytree(SITE, given.out, dirs_exist_ok=True)
     build(given.out or SITE, given.switches)

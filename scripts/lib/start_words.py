@@ -3,10 +3,7 @@
 import html
 
 import site_choice
-from site_shell import logo
-
-APP_STORE = "https://apps.apple.com/app/id6794496135"
-NOTES = "https://github.com/Slim-m-org/slim-m/blob/main/docs/INSTALL.md"
+from site_shell import link, logo
 
 ABOUT = "slim-m is a group chat with voice channels, screen sharing and a canvas the whole call can draw on. Every group has its own Space."
 
@@ -50,18 +47,15 @@ PAGE = """<!doctype html>
 
 WHAT_IS_A_SPACE = "A Space is your group's own place, with its own channels, calls and members."
 
-COPY_NOTE = 'Your Discord server stays as it is. <a href="/move/">What gets copied</a>'
-
-COPY_NOTE_SLACK = ('Your Discord server or Slack workspace stays as it is. '
-                   'What gets copied: <a href="/move/">from Discord</a>, <a href="/move/slack/">from Slack</a>.')
+COPY_NOTE = {
+    False: 'Your Discord server stays as it is. <a href="/move/">What gets copied</a>',
+    True: 'Your Discord server or Slack workspace stays as it is. <a href="/move/">What gets copied</a>',
+}
 
 BOT_NOTE = """
 <p>Either way, the bot only reads, and only the Discord server's owner can approve the copy. Our bot doesn't keep any messages. They go straight into your Space.</p>"""
 
-WHOSE_MARKS = {
-    False: "\n<p class='soft'>Discord is a trademark of its owner. We're not connected with it.</p>",
-    True: "\n<p class='soft'>Discord and Slack are trademarks of their owners. We're not connected with either.</p>",
-}
+JOIN_LEAD = "A Space is your group's own place for chat and calls. Nothing you type here leaves your browser."
 
 JOIN = """<div class="beside">
 <div class="panel">
@@ -86,10 +80,10 @@ JOIN = """<div class="beside">
 </section>
 </div>"""
 
-# The name in the address (#mac), the name a person knows, the download, what the button says, a line, the closed row.
+# The name in the address (#mac), the name a person knows, the download or the name of its link, what the button says, a line, the closed row.
 SYSTEMS = (
     ("linux", "Linux", "/get/linux", "Download<span> for Linux</span>",
-     f'Other formats: <a href="{NOTES}#other-linux">Flatpak</a> <a href="{NOTES}#fedora">RPM</a> <a href="{NOTES}#other-linux">Tarball</a>', None),
+     '<span class="label">Other ways to install:</span> <a data-link="install.fedora">Fedora</a> <a data-link="install.linux">Other Linux</a>', None),
     ("windows", "Windows", "/get/windows", "Download<span> for Windows</span>", "",
      ("Windows shows a warning", """<p>The app isn't signed yet, so Windows shows "Windows protected your PC".</p>
 <ol>
@@ -99,11 +93,11 @@ SYSTEMS = (
     ("mac", "Mac", "/get/macos", "Download<span> for Mac</span>", "",
      ("macOS blocks it the first time", """<p>The app isn't signed yet, so you allow it once:</p>
 <ol>
-<li>Open the app and close the warning.</li>
+<li>Drag the app into Applications, open it and close the warning.</li>
 <li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
 <li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
 </ol>""")),
-    ("iphone", "iPhone and iPad", APP_STORE, "Open<span> the App Store</span>", "From the App Store", None),
+    ("iphone", "iPhone and iPad", "install.app_store", "Open<span> the App Store</span>", "From the App Store", None),
     ("android", "Android", "/get/android", "Download<span> for Android</span>", "",
      ("Android asks before it installs", "<p>Android asks whether your browser may install apps. Allow it, then open the file.</p>")),
 )
@@ -117,7 +111,7 @@ def system(name: str, title: str, file: str, button: str, line: str, first: tupl
 {logo(name)}
 <h2 id="{name}-title" tabindex="-1">{title}</h2>
 {line and f"<p>{line}</p>"}
-<a class="btn" href="{file}">{button}</a>{closed}
+<a class="btn" {link(file)}>{button}</a>{closed}
 </section>"""
 
 
@@ -134,7 +128,8 @@ def app() -> str:
 <section class="more">
 <h2>What's next</h2>
 <p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
-<p>Having trouble? See the <a href="{NOTES}">install notes</a>.</p>
+<p>Having trouble? See the <a data-link="install.notes">install notes</a>.</p>
+<p class="soft">Free for noncommercial use.</p>
 </section>
 </div>"""
 
