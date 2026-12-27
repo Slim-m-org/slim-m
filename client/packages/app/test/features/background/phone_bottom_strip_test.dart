@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/composer/providers/composer_panel.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_panel_frame.dart';
 import 'package:slimm_app/src/features/settings/providers/theme_slot.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/screens/voice_in_call.dart';
 import 'package:slimm_app/src/features/voice/widgets/voice_strip_indicator.dart';
 
 import '../../snapshots/ui_snapshot_themes_fixture.dart';
@@ -133,4 +134,22 @@ void main() {
       }, overrides: [store]);
     });
   }
+
+  testWidgets("a call runs to the screen's edge, so its dock's shadow is not "
+      'cut off above it', (tester) async {
+    const slot = ThemeSlot.plainLight();
+    await onPhone(tester, slot, '/channels/c-main', (rig) async {
+      final stage = find.ancestor(
+        of: find.byKey(voiceCallDockKey),
+        matching: find.byWidgetPredicate(
+          (w) => w is VoiceInCall && w.channelId == 'c-main',
+        ),
+      );
+      expect(tester.getRect(stage).bottom, _bottom);
+      expect(
+        tester.getRect(find.byKey(voiceCallDockKey)).bottom,
+        _bottom - phoneBottomInset,
+      );
+    }, overrides: [_inCall]);
+  });
 }
