@@ -119,6 +119,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::CallCard(_)
         | Event::CallKeys(_)
         | Event::VoiceSessionClosed { .. }
+        | Event::Park(_)
         | Event::Stamped { .. } => None,
     }
 }

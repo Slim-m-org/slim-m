@@ -315,7 +315,7 @@ async fn identify(discord: &Discord, opening: &Opening, asked: Identify) -> Step
     for twin in discord.sessions.twins(&id) {
         let _ = twin.try_send(Order::EndIfAlone);
     }
-    tokio::spawn(session.run(inbox));
+    crate::sleep::work::spawn("bots", session.run(inbox));
     let out = waiting.answered().await.ok_or(End::Restart)?;
     Ok(Some(Attached {
         discord: discord.clone(),

@@ -86,7 +86,7 @@ pub async fn seed(store: &Store, media: &Media) -> anyhow::Result<StarterSeeded>
 /// Runs [`seed`] once in the background. Failures are logged, never fatal,
 /// and the next start tries again.
 pub(crate) fn spawn_seed(store: Store, media: Media) {
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("start_up", async move {
         match seed(&store, &media).await {
             Ok(seeded) if !seeded.added.is_empty() || !seeded.skipped.is_empty() => {
                 tracing::info!(

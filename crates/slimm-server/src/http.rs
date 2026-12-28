@@ -27,7 +27,7 @@ mod attachment_ids;
 mod attachment_limit;
 mod attachment_original;
 mod attachment_preview;
-mod attachment_range;
+pub(crate) mod attachment_range;
 mod attachment_uploads;
 mod attachment_voice;
 mod attachments;
@@ -90,9 +90,10 @@ mod screen_stamps;
 pub(crate) mod soundboard;
 pub(crate) use crate::hidden_chars;
 pub use claim_token::ClaimToken;
+pub(crate) use linked_services::LinkedServices;
 pub(crate) use space::validate_name as validate_space_name;
-pub(crate) use version::learn_capabilities;
 pub use version::{Managed, capability_names};
+pub(crate) use version::{answer as version_answer, learn_capabilities};
 mod connector_limited;
 mod form_choices;
 mod identity_proof;
@@ -107,6 +108,7 @@ pub mod link_preview;
 mod link_proof;
 pub mod linked_accounts;
 mod linked_avatar;
+mod linked_services;
 mod manager_limited;
 mod member_permissions;
 mod members;
@@ -157,7 +159,7 @@ pub use canvas::canvas_render::{
 };
 pub use members::hold_removal_places;
 pub(crate) use members::{AtOnce, log_what_is_left};
-pub(crate) use messages::message_layouts::PieceDto;
+pub(crate) use messages::message_layouts::{PieceDto, dtos as layout_dtos};
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
 pub use module_schedule::run_due as run_scheduled_modules;
@@ -215,6 +217,8 @@ mod download_links;
 mod favorites;
 mod history_copy;
 mod hold_music;
+mod hosted_link;
+mod hosted_move;
 mod imported_people;
 mod media_compression;
 pub(crate) mod private_threads;
@@ -229,6 +233,7 @@ mod server_logs;
 mod session_revocation;
 mod sign_in_alert;
 mod slack_imports;
+mod slow_store;
 mod space;
 mod space_afk;
 mod space_banner;
@@ -435,6 +440,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(claim_requests::routes())
         .merge(discord_claims::routes())
         .merge(discord_imports::routes())
+        .merge(hosted_move::routes())
         .merge(slack_imports::routes(&state))
         .merge(imported_people::routes())
         .merge(history_copy::routes())
@@ -501,7 +507,8 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .route_layer(axum::middleware::from_fn(route_timing::record))
         // Outer to the line above, so its `Extension` is on the request already.
         .layer(Extension(route_timings));
-    let app = finish_writes(app, REQUEST_TIMEOUT);
+    let app = finish_writes(app, REQUEST_TIMEOUT)
+        .layer(axum::middleware::from_fn(slow_store::answer_in_time));
     // Bounded, and the socket and the liveness probe are deliberately outside this.
     let app = cap_inflight(app, MAX_INFLIGHT_REQUESTS, INFLIGHT_WAIT)
         .layer(TimeoutLayer::with_status_code(

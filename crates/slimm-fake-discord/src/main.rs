@@ -3,7 +3,7 @@
 //!
 //! `slimm-fake-discord [name=value ...]` with `port`, `messages`, `people`, `seed`,
 //! `biggest` (a part of one), `speed` (0 turns the limits off), `files` (0 or 1),
-//! `threads_every` and `link_seconds`. `/_agree?code=` plays the owner,
+//! `threads_every`, `more` (channels) and `link_seconds`. `/_agree?code=` plays the owner,
 //! `/_go_on` changes messages all over the server, `/_answer_nothing` empties single pages,
 //! `signin=<port>` serves only the sign-in page; `/_now` shows everything without limits, for `against_discord.py`.
 
@@ -34,6 +34,7 @@ async fn main() -> std::io::Result<()> {
         biggest: of("biggest", 0.28),
         threads_every: of("threads_every", 500.0) as u64,
         files: of("files", 1.0) > 0.0,
+        more: of("more", 0.0) as u64,
     };
     let speed = of("speed", 1.0);
     let limits = Limits {

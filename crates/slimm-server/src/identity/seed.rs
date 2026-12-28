@@ -118,6 +118,30 @@ pub async fn seal(pool: &SqlitePool, key: &DataKey) -> anyhow::Result<bool> {
     Ok(sealed_now)
 }
 
+/// Seals a sealed seed again under `new`; one still stored raw is left for [`seal`].
+pub async fn reseal(
+    conn: &mut sqlx::SqliteConnection,
+    old: &DataKey,
+    new: &DataKey,
+) -> anyhow::Result<()> {
+    let sealed: Option<String> =
+        sqlx::query_scalar("SELECT secret_key_sealed FROM server_identity WHERE id = 1")
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten();
+    let Some(sealed) = sealed else {
+        return Ok(());
+    };
+    let encoded = old
+        .open_prefixed("enc1:", SEED_CONTEXT, &sealed)
+        .context("the present key does not open the sealed server identity")?;
+    sqlx::query("UPDATE server_identity SET secret_key_sealed = ? WHERE id = 1")
+        .bind(new.seal_prefixed("enc1:", SEED_CONTEXT, &encoded)?)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Truncates the WAL if a sealing left that owed, for a database sealed before the log could be emptied.
 pub async fn settle_owed_truncation(pool: &SqlitePool) -> anyhow::Result<()> {
     let owed: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM server_meta WHERE key = ?)")

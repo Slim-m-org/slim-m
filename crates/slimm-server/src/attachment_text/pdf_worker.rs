@@ -171,10 +171,15 @@ pub fn run_pdf_worker() -> anyhow::Result<()> {
     use std::io::{Read, Write};
     apply_limits()?;
     let mut bytes = Vec::new();
-    std::io::stdin()
+    let read = std::io::stdin()
         .lock()
         .take(MAX_PDF_BYTES + 1)
-        .read_to_end(&mut bytes)?;
+        .read_to_end(&mut bytes);
+    // Reading reports a failed allocation as an error; end as every other one here does, so the parent can tell.
+    if matches!(&read, Err(error) if error.kind() == io::ErrorKind::OutOfMemory) {
+        std::process::abort();
+    }
+    read?;
     if bytes.len() as u64 > MAX_PDF_BYTES {
         return Ok(());
     }

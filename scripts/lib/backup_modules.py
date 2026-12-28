@@ -11,8 +11,12 @@ the same transaction.
 import json
 import re
 import sqlite3
+import shutil
 from pathlib import Path
 from urllib.parse import quote
+
+import sealed_database
+import sqlite_read_only
 
 # The same charset the server accepts as a module id, so a stray file is never mirrored.
 _FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\.db$")
@@ -68,12 +72,44 @@ def _drop_sealed_twin(dest):
         Path(f"{dest}{suffix}").unlink(missing_ok=True)
 
 
-def backup_modules(modules_dir, backup_root):
+def _copy_sealed(source_db, sources, dest_dir):
+    """Mirrors the encrypted copies the server makes, each with the digest it is checked against.
+
+    Answers what was copied, and why the server could not copy the others.
+    """
+    copied, failed = [], []
+    with sealed_database.asked(source_db, "modules") as folder:
+        for source in sources:
+            error = folder / f"{source.name}{sealed_database.ERROR_SUFFIX}"
+            if error.is_file():
+                failed.append(f"{source.name}: {error.read_text()}")
+                continue
+            digest = f"{source.name}{sealed_database.DIGEST_SUFFIX}"
+            partial = dest_dir / f".{source.name}.partial"
+            shutil.copyfile(folder / source.name, partial)
+            shutil.copyfile(folder / digest, dest_dir / digest)
+            partial.replace(dest_dir / source.name)
+            _drop_sealed_twin(dest_dir / source.name)
+            copied.append(source.name)
+    return copied, failed
+
+
+def _backup_sealed(source_db, sources, dest_dir):
+    try:
+        copied, failed = _copy_sealed(source_db, sources, dest_dir)
+    except (sqlite3.Error, OSError) as error:
+        return {"total": len(sources), "copied": [], "failed": [f"encrypted module files: {error}"]}
+    return {"total": len(sources), "copied": copied, "failed": failed}
+
+
+def backup_modules(modules_dir, backup_root, source_db=None):
     dest_dir = Path(backup_root, "modules")
     sources = module_files(modules_dir)
     copied, failed = [], []
     if sources:
         dest_dir.mkdir(parents=True, exist_ok=True)
+    if sources and source_db and sealed_database.is_sealed(source_db):
+        return _backup_sealed(source_db, sources, dest_dir)
     for source in sources:
         dest = dest_dir / source.name
         partial = dest_dir / f".{source.name}.partial"
@@ -82,6 +118,7 @@ def backup_modules(modules_dir, backup_root):
             _vacuum_into(source, partial)
             partial.replace(dest)
             _drop_sealed_twin(dest)
+            Path(f"{dest}{sealed_database.DIGEST_SUFFIX}").unlink(missing_ok=True)
             copied.append(source.name)
         except sqlite3.Error as error:
             failed.append(f"{source.name}: {error}")
@@ -96,7 +133,7 @@ def expected_module_files(db_path):
     A module keeps a file only with a `data` section and an approved `data.store`.
     A snapshot from before the module tables existed expects none.
     """
-    conn = sqlite3.connect(f"file:{quote(str(Path(db_path).resolve()), safe='/')}?mode=ro", uri=True)
+    conn = sqlite_read_only.connect(db_path)
     try:
         rows = conn.execute(
             "SELECT id, data_schema, approved_host_capabilities FROM installed_modules"
@@ -124,6 +161,10 @@ def check_modules(backup_root, restored_db=None):
     """
     verified, broken = [], []
     for path in module_files(Path(backup_root, "modules")):
+        if sealed_database.is_sealed(path):
+            result = sealed_database.module_integrity(path)
+            (verified if result == "ok" else broken).append((path.name, result))
+            continue
         conn = sqlite3.connect(f"file:{quote(str(path.resolve()), safe='/')}?mode=ro", uri=True)
         try:
             result = conn.execute("PRAGMA integrity_check").fetchone()[0]

@@ -190,19 +190,21 @@ pub(crate) async fn locked_against(
     Ok(!manages(state, channel, user).await?)
 }
 
-/// Refuses a voice token when a lock or a user limit says so. Someone
-/// already in the call can always rejoin it, and the room's owner and
-/// anyone with MANAGE_CHANNELS are never turned away.
+/// Refuses a voice token when a lock, a user limit or the Space's plan says so. Someone
+/// already in the call can always rejoin it, and the room's owner and anyone with
+/// MANAGE_CHANNELS are turned away by the plan alone.
 pub(crate) async fn check_join(
     state: &AppState,
     channel: &Channel,
     user: UserId,
 ) -> Result<(), ApiError> {
+    let plan = state.voice.people_max();
     let locked = channel.room.is_room() && channel.room.locked;
-    if !locked && channel.room.user_limit == 0 {
+    if !locked && channel.room.user_limit == 0 && plan.is_none() {
         return Ok(());
     }
-    if manages(state, channel, user).await? {
+    let manages = manages(state, channel, user).await?;
+    if manages && plan.is_none() {
         return Ok(());
     }
     let present = match state.voice.list_participants(channel.id).await {
@@ -214,10 +216,18 @@ pub(crate) async fn check_join(
     if present.iter().any(|p| p.user_id == user) {
         return Ok(());
     }
+    if let Some(most) = plan.filter(|most| present.len() >= *most as usize) {
+        return Err(ApiError::ConflictDetail(format!(
+            "this call is full: this Space's plan allows {most} people in one call"
+        )));
+    }
+    if manages {
+        return Ok(());
+    }
     if locked {
         return Err(ApiError::Conflict("this room is locked"));
     }
-    if present.len() as i64 >= channel.room.user_limit {
+    if channel.room.user_limit > 0 && present.len() as i64 >= channel.room.user_limit {
         return Err(ApiError::Conflict("this call is full"));
     }
     Ok(())

@@ -100,6 +100,10 @@ async fn session(store: &Store, username: &str) -> (String, String) {
 }
 
 pub(super) async fn world(prefix: &str) -> World {
+    world_holding(prefix, None).await
+}
+
+async fn world_holding(prefix: &str, people_max: Option<u32>) -> World {
     let (path, guard) = support::TestDbGuard::new(prefix);
     let config = Config {
         port: 0,
@@ -112,7 +116,7 @@ pub(super) async fn world(prefix: &str) -> World {
     let present: Present = Arc::default();
     let removed: Removed = Arc::default();
     let sfu = fake_livekit(present.clone(), removed.clone()).await;
-    let voice = VoiceService::for_test(&sfu, API_KEY, API_SECRET);
+    let voice = VoiceService::for_test(&sfu, API_KEY, API_SECRET).with_people_max(people_max);
     let hub = Hub::new();
     let app = support::app::builder(store.clone())
         .hub(hub.clone())
@@ -351,6 +355,27 @@ async fn a_lock_and_a_limit_turn_away_new_people_but_never_the_owner_or_someone_
     );
     w.present.lock().unwrap().clear();
     assert_eq!(w.token_status(&w.bob.0, &id).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_hosted_plan_turns_away_the_one_too_many_even_an_owner() {
+    let w = world_holding("slimm-rooms-plan", Some(1)).await;
+    let room = w.open_room(&w.alice.0).await;
+    let id = room["id"].as_str().unwrap().to_owned();
+    w.present.lock().unwrap().push(w.bob.1.clone());
+
+    let uri = format!("/channels/{id}/voice/token");
+    let (status, told) = w.call("POST", &uri, &w.alice.0, Value::Null).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let told = told.to_string();
+    assert!(told.contains("allows 1 people in one call"), "{told}");
+    assert_eq!(
+        w.token_status(&w.bob.0, &id).await,
+        StatusCode::OK,
+        "rejoin"
+    );
+    w.present.lock().unwrap().clear();
+    assert_eq!(w.token_status(&w.alice.0, &id).await, StatusCode::OK);
 }
 
 #[tokio::test]

@@ -136,7 +136,7 @@ fn publish_paced(hub: crate::hub::Hub, channel_id: ChannelId, objects: Vec<Arc<C
             object,
         }));
     }
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("canvas", async move {
         let mut paced = true;
         for object in objects {
             paced = paced && hub.wait_for_publish_headroom().await;

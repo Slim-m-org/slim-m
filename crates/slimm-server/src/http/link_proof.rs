@@ -77,6 +77,9 @@ pub(super) struct CallbackQuery {
     pub code: Option<String>,
     pub state: Option<String>,
     pub error: Option<String>,
+    /// In place of a code: what the host of this server says about who came, and its proof.
+    pub who: Option<String>,
+    pub proof: Option<String>,
 }
 
 /// What the browser tab shows when there is nothing to hand back. Fixed text

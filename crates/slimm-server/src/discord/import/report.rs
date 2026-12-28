@@ -97,6 +97,15 @@ pub(super) async fn finish(job: &Job) -> Result<(), Stop> {
         job.note("reply_without_original", "replies", &detail)
             .await?;
     }
+    let left_out = store.left_out_discord_files().await?;
+    if left_out > 0 {
+        let detail = "older files that this server has no room for";
+        let left_out = Note {
+            count: left_out,
+            ..note("files_left_out", "files", detail)
+        };
+        store.note_discord_import(job.id, &[left_out]).await?;
+    }
     let guild = job.guild_column();
     for (name, count, some) in store.discord_channels_with_taken_ids(guild).await? {
         let detail =

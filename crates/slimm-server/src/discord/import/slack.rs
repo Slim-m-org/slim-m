@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures_util::{Stream, StreamExt};
 use slimm_discord_reader::Source;
-use slimm_slack_reader::{Broken, Origins, Reading, SlackSource, Summary};
+use slimm_slack_reader::{Broken, IndexPlace, Origins, Reading, SlackSource, Summary};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
@@ -90,8 +90,11 @@ fn zip_of(state: &AppState, id: Uuid) -> PathBuf {
     state.media.imports_dir().join(format!("{id}.zip"))
 }
 
-fn index_of(state: &AppState, id: Uuid) -> PathBuf {
-    state.media.imports_dir().join(format!("{id}.index"))
+fn index_of(state: &AppState, id: Uuid) -> IndexPlace {
+    IndexPlace {
+        path: state.media.imports_dir().join(format!("{id}.index")),
+        layer: crate::db::second_place::layer_of_scratch(),
+    }
 }
 
 /// How much of a file is here: as long as it is, whatever became of the request that wrote it.
@@ -253,7 +256,7 @@ impl Imports {
         let mut new = Live::new(import.id, None, self.0.code.clone());
         new.pages = Some(pages);
         let (imports, state, id) = (self.clone(), state.clone(), import.id);
-        new.answer = Some(tokio::spawn(async move {
+        new.answer = Some(crate::sleep::work::spawn("discord_import", async move {
             let ended = match slimm_slack_reader::read(reading, numbers).await {
                 Ok(summary) => imports.was_read(&state, id, &summary).await,
                 Err(err) => Err(problem_of(&err)),
@@ -315,7 +318,7 @@ impl Imports {
         let index = index_of(state, import.id);
         let source = match SlackSource::open(&index, &self.0.slack.origins).await {
             Ok(Some(source)) => source,
-            _ if !index.exists() => {
+            _ if !index.path.exists() => {
                 let words = "the export is not on this server any more; choose the file again, what was copied stays";
                 let why = Problem::new("export_gone", words);
                 let end = (ImportState::Failed, Some(why));

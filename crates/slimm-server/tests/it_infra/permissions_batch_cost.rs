@@ -27,11 +27,12 @@ use slimm_server::db;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{NewMessage, Store};
-use tracing::Subscriber;
 use tracing_subscriber::Registry;
-use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::layer::SubscriberExt;
 
 use crate::support;
+use crate::support::statements::CountQueries;
+
 async fn store() -> (Store, support::TestDbGuard) {
     let (path, guard) = support::TestDbGuard::new("slimm-perm-cost-test");
     let config = Config {
@@ -42,16 +43,6 @@ async fn store() -> (Store, support::TestDbGuard) {
     };
     let pool = db::connect(&config).await.expect("connect + migrate");
     (Store::new(pool), guard)
-}
-
-struct CountQueries(Arc<AtomicUsize>);
-
-impl<S: Subscriber> Layer<S> for CountQueries {
-    fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
-        if event.metadata().target() == "sqlx::query" {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
 }
 
 /// Runs `work` and answers how many statements it took, against the counter

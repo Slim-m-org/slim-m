@@ -39,7 +39,7 @@ async fn key(key_file: Option<&str>) -> anyhow::Result<DataKey> {
             .with_context(|| format!("reading {file}"))?;
         return parse_key(text.trim()).with_context(|| file.to_owned());
     }
-    let config = crate::config::Config::from_env()?;
+    let config = crate::config::Config::from_env_with_key()?;
     let (key, _) = source::read_existing(
         config.data_key.as_deref(),
         config.data_key_file.as_deref(),

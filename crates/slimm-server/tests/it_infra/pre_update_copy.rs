@@ -14,7 +14,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 use crate::support;
 
 /// The version before this one: every step but the newest.
-async fn old_server() -> Migrator {
+pub async fn old_server() -> Migrator {
     let mut old = Migrator::new(Path::new("./migrations")).await.unwrap();
     let newest = old.iter().map(|m| m.version).max().unwrap();
     old.migrations = old.iter().filter(|m| m.version < newest).cloned().collect();
@@ -28,7 +28,7 @@ async fn open_plain(path: &Path) -> SqlitePool {
     SqlitePool::connect_with(options).await.unwrap()
 }
 
-async fn database_of_the_old_server(dir: &Path) -> Config {
+pub async fn database_of_the_old_server(dir: &Path) -> Config {
     std::fs::create_dir_all(dir).unwrap();
     let path = dir.join("slimm.db");
     let pool = open_plain(&path).await;
@@ -44,7 +44,7 @@ async fn database_of_the_old_server(dir: &Path) -> Config {
     }
 }
 
-fn copies(dir: &Path) -> Vec<PathBuf> {
+pub fn copies(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir.join("pre-update")) else {
         return Vec::new();
     };
@@ -160,7 +160,7 @@ async fn a_new_database_and_a_second_start_make_no_copy() {
 }
 
 /// The copy under its unfinished name, once the server has begun it.
-fn unfinished(dir: &Path) -> bool {
+pub fn unfinished(dir: &Path) -> bool {
     let entries = std::fs::read_dir(dir.join("pre-update"))
         .into_iter()
         .flatten();

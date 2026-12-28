@@ -51,6 +51,7 @@ use super::error::ApiError;
 use super::extract::require_manage_server;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
 use crate::config::Config;
+use crate::lazy_client::LazyClient;
 use crate::ratelimit::Class;
 
 use fetch::FetchError;
@@ -101,7 +102,7 @@ pub struct Dock {
 }
 
 struct Enabled {
-    client: reqwest::Client,
+    client: LazyClient,
     /// The official source's bases, tried in order; see `Config::addons_repos`.
     official_bases: Vec<Url>,
     /// The root every source hangs off as `<root>/<owner>/<repo>/main/`.
@@ -126,6 +127,18 @@ impl Dock {
     /// The queues pushed events wait in; see `module_events`.
     pub(super) fn event_queues(&self) -> Arc<super::module_events::Queues> {
         Arc::clone(&self.event_queues)
+    }
+
+    pub(crate) fn has_queued_events(&self) -> bool {
+        self.event_queues.is_busy()
+    }
+
+    pub(crate) fn kept_rooms(&self) -> Vec<super::module_rooms::KeptRoom> {
+        self.rooms.kept()
+    }
+
+    pub(crate) fn open_kept_rooms(&self, rooms: Vec<super::module_rooms::KeptRoom>, now: i64) {
+        self.rooms.open_kept(rooms, now);
     }
 
     /// The rooms modules keep shared state in.
@@ -154,11 +167,15 @@ impl Dock {
     }
 
     /// The one module data store, so its pool cache outlives any run or install.
-    pub fn module_data(&self, dir: std::path::PathBuf) -> Arc<crate::module_runtime::SqliteData> {
+    pub fn module_data(
+        &self,
+        store: &crate::store::Store,
+    ) -> Arc<crate::module_runtime::SqliteData> {
         self.module_data
             .get_or_init(|| {
                 Arc::new(crate::module_runtime::SqliteData::new(
-                    dir,
+                    store.modules_dir(),
+                    store.module_keys(),
                     tokio::runtime::Handle::current(),
                 ))
             })
@@ -252,7 +269,7 @@ impl Dock {
             queue_depths,
             host_run: None,
             inner: Some(Arc::new(Enabled {
-                client: ssrf::build_client(allow_private),
+                client: LazyClient::new(move || ssrf::build_client(allow_private)),
                 official_bases,
                 source_root,
                 official_repos,

@@ -505,28 +505,24 @@ pub enum Event {
         channel_id: ChannelId,
         reason: VoiceRemovalReason,
     },
-    /// Someone started a call, joined one or went live in a channel `user_id` asked to hear
-    /// about. Private to `user_id`; the audience and the time limit are settled before this
-    /// is published (decision 0107).
+    /// Someone started a call, joined one or went live in a channel `user_id` asked to hear about
+    /// (decision 0107). Private to `user_id`; who hears it and how often is settled before.
     VoiceNotice {
         user_id: UserId,
         channel_id: ChannelId,
         actor_id: UserId,
         activity: crate::voice_notify::Activity,
     },
-    /// Someone played a soundboard clip in a call `user_id` is in (decision
-    /// 0118). Private to `user_id`: the play route publishes one per
-    /// participant, so only members of the call ever receive it. Ephemeral:
-    /// never persisted, no catch-up.
+    /// Someone played a soundboard clip in a call `user_id` is in (decision 0118). Private to
+    /// `user_id`: the play route publishes one per participant. Ephemeral, no catch-up.
     SoundboardPlayed {
         user_id: UserId,
         channel_id: ChannelId,
         clip_id: crate::ids::SoundClipId,
         player_id: UserId,
     },
-    /// A line `user_id` asked to speak with `/tts` was accepted and then failed
-    /// (decision 0142). Private to `user_id`, who typed it. Ephemeral: never
-    /// persisted, no catch-up.
+    /// A line `user_id` asked to speak with `/tts` was accepted and then failed (decision 0142).
+    /// Private to `user_id`, who typed it. Ephemeral: never persisted, no catch-up.
     TtsFailed {
         user_id: UserId,
         channel_id: ChannelId,
@@ -554,6 +550,9 @@ pub enum Event {
         left_at_ms: i64,
         alone_ms: i64,
     },
+    /// Asks every socket the front door keeps to leave. Internal like the one above, and sent by
+    /// [`crate::hub::Hub::order_to_park`] alone.
+    Park(crate::sleep::parking::Order),
     /// A moderation event with its number, added by [`crate::hub::Hub::publish`]
     /// and never built by a handler. See `hub::moderation_seq`.
     Stamped { seq: u64, event: Box<Event> },

@@ -24,13 +24,13 @@ use crate::store::discord_import::{Note, OpenFile, StoredFile};
 const STORED_AT_ONCE: usize = 32;
 /// Fetched files that wait for their step; they are on disk, and closed.
 const HELD_AT_MOST: usize = 64;
-const BATCH: i64 = 64;
+pub(super) const BATCH: i64 = 64;
 const TRIES: i64 = 3;
 /// Between two tries while Discord refuses every file and messages are still read.
 const SHUT_OUT_REST: Duration = Duration::from_secs(60);
 /// Nobody watches a copy that does nothing for longer than this.
 pub(super) const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
-const SHUT_OUT: &str =
+pub(super) const SHUT_OUT: &str =
     "Discord refuses to hand out more files for now; go on later, nothing is lost";
 
 /// Slack's answer to a link that ran out and to one that was withdrawn is the same.
@@ -58,8 +58,8 @@ enum Outcome {
 }
 
 /// What goes on at the same time.
-struct Files {
-    job: Arc<Job>,
+pub(super) struct Files {
+    pub job: Arc<Job>,
     /// Those of a number in here are not begun again.
     busy: HashSet<i64>,
     pace: Pace,
@@ -81,6 +81,9 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
         storing: JoinSet::new(),
         last: last.clone(),
     };
+    if job.options.files_that_fit {
+        return super::files_that_fit::copy(&mut files, last).await;
+    }
     let mut after = 0;
     loop {
         let waiting = job.new_files.notified();
@@ -90,7 +93,7 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
         for file in open {
             after = file.id;
             files.begin(file).await?;
-            if files.pace.is_shut_out() {
+            if files.is_shut_out() {
                 // Not before all messages are here: this would end their reading as well.
                 if *last.borrow() {
                     return Err(Stop::Later(Problem::new(DISCORD_AWAY, SHUT_OUT)));
@@ -118,7 +121,11 @@ pub(super) async fn copy(job: Arc<Job>, mut last: watch::Receiver<bool>) -> Resu
 }
 
 impl Files {
-    async fn begin(&mut self, file: OpenFile) -> Result<(), Stop> {
+    pub fn is_shut_out(&self) -> bool {
+        self.pace.is_shut_out()
+    }
+
+    pub async fn begin(&mut self, file: OpenFile) -> Result<(), Stop> {
         if !self.busy.insert(file.id) {
             return Ok(());
         }
@@ -158,7 +165,7 @@ impl Files {
     }
 
     /// Waits until something is over. False when nothing goes on.
-    async fn step(&mut self) -> Result<bool, Stop> {
+    pub async fn step(&mut self) -> Result<bool, Stop> {
         if self.storing.is_empty() && !self.ready.is_empty() {
             let some = self.ready.len().min(STORED_AT_ONCE);
             let some: Vec<Fetched> = self.ready.drain(..some).collect();

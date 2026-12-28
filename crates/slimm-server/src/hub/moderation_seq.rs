@@ -45,6 +45,11 @@ impl ModerationClock {
         self.last.load(Ordering::Acquire)
     }
 
+    /// Goes on from `head` of a server that ended in order, so nobody is told of events that never were.
+    pub(super) fn go_on_from(&self, head: u64) {
+        self.last.store(head, Ordering::Release);
+    }
+
     pub(super) fn advance(&self) -> u64 {
         let now = now_ms();
         let mut last = self.last.load(Ordering::Acquire);

@@ -4,6 +4,9 @@
 //! A row that the data key does not open counts as no key: the server simply asks for a new one,
 //! so these rows are not among those that keep a server from starting on the wrong data key.
 
+use sqlx::SqliteConnection;
+
+use crate::data_key::DataKey;
 use crate::store::Store;
 
 /// Where this server stands with one relay. Not `Debug`, so the key cannot reach a log.
@@ -33,6 +36,31 @@ const CLOCK_SLACK_MS: i64 = 60 * 60 * 1000;
 
 fn context(relay_url: &str) -> String {
     format!("push relay key {relay_url}")
+}
+
+/// Seals every key again under `new`. One that `old` does not open stays, and counts as none.
+pub(crate) async fn reseal_relay_keys(
+    conn: &mut SqliteConnection,
+    old: &DataKey,
+    new: &DataKey,
+) -> anyhow::Result<()> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT relay_url, sealed_key FROM push_relay_keys WHERE sealed_key IS NOT NULL",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for (relay_url, sealed) in rows {
+        let context = context(&relay_url);
+        let Ok(key) = old.open(&context, &sealed) else {
+            continue;
+        };
+        sqlx::query("UPDATE push_relay_keys SET sealed_key = ? WHERE relay_url = ?")
+            .bind(new.seal(&context, &key)?)
+            .bind(&relay_url)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 impl Store {

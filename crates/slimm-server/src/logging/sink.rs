@@ -2,7 +2,7 @@
 //! Hands formatted lines to one writer thread, so a slow disk never stalls a
 //! request: a full queue drops the line and counts it instead.
 
-use std::io;
+use std::io::{self, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
@@ -106,8 +106,55 @@ fn report(failing: &mut bool, result: io::Result<()>) {
         Ok(()) => *failing = false,
         Err(error) if !*failing => {
             *failing = true;
-            eprintln!("server log files: {error}");
+            // `eprintln!` panics when stderr is a file on the same full disk, and that would end the server.
+            let _ = writeln!(io::stderr(), "server log files: {error}");
         }
         Err(_) => {}
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    const CHILD: &str = "SLIMM_TEST_FULL_OUTPUT";
+
+    /// Not a test of its own: the process that the next one starts. Both of its outputs go to a file
+    /// on a disk that is full, where a panic for a lost line would end the server.
+    #[test]
+    fn writes_to_a_full_disk() {
+        use std::os::fd::AsRawFd;
+        if std::env::var_os(CHILD).is_none() {
+            return;
+        }
+        crate::http::panic_guard::install_hook();
+        let full = std::fs::File::options().write(true).open("/dev/full");
+        let full = full.unwrap();
+        for output in [1, 2] {
+            // SAFETY: both descriptors are open, and this process ends below.
+            assert_eq!(unsafe { libc::dup2(full.as_raw_fd(), output) }, output);
+        }
+        let settings = crate::logging::LogSettings {
+            base_filter: String::new(),
+            dir: None,
+            limits: crate::logging::FileLimits::new(1, 1),
+        };
+        let built = crate::logging::Logging::build(&settings, true);
+        tracing::dispatcher::with_default(&built.dispatch, || tracing::info!("a line"));
+        let error = io::Error::from(io::ErrorKind::StorageFull);
+        report(&mut false, Err(error));
+        std::process::exit(7);
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_written_ends_nothing() {
+        let name = "logging::sink::tests::writes_to_a_full_disk";
+        let ended = Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--nocapture"])
+            .env(CHILD, "1")
+            .status();
+        assert_eq!(ended.unwrap().code(), Some(7));
     }
 }

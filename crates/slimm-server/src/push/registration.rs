@@ -126,6 +126,8 @@ async fn step(enabled: &Enabled, store: &Store, first_pause: Duration) -> anyhow
         tokio::time::sleep(wait.min(LONGEST_PAUSE)).await;
         return Ok(());
     }
+    // A server that fell asleep now would lose the key that is on its way.
+    let _asking = crate::sleep::work::task("push_key");
     let tries = row.tries.saturating_add(1);
     let pause = pause_after(tries, (first_pause, LONGEST_PAUSE));
     let now = now_ms();

@@ -3,10 +3,12 @@
 //! there is a way back to the version before.
 //!
 //! It lies in `pre-update/` beside the database, holds everything the database held, and is
-//! deleted after [`Config::pre_update_keep_days`]. It has the database's own pages ([`pages`]), and is
-//! opened on a connection of the caller's pool, so a database that needs a key needs it here too.
+//! deleted after [`Config::pre_update_keep_days`]. It has the database's own pages ([`pages`]), so the
+//! copy of an encrypted database is encrypted under the same key. It is attached to a connection of
+//! the caller's pool, which gives it that key.
 
 mod folder;
+mod key;
 mod pages;
 
 use std::path::{Path, PathBuf};
@@ -17,9 +19,12 @@ use sqlx::migrate::Migrator;
 use sqlx::pool::PoolConnection;
 use sqlx::{Connection, Sqlite, SqlitePool};
 
+use super::cipher::{self, FileState};
+use super::second_place;
 use crate::config::{Config, PreUpdateCopy};
 
 pub use folder::{FOLDER, expire, spawn_expiry};
+pub(super) use key::{remove_all, remove_readable};
 
 /// Left free beside the copy and the update itself.
 const SPARE_BYTES: u64 = 256 * 1024 * 1024;
@@ -42,7 +47,7 @@ struct Update {
 }
 
 /// Copies the database when `migrations` has steps for it and it is not new.
-pub(super) async fn before_migrations(
+pub async fn before_migrations(
     pool: &SqlitePool,
     config: &Config,
     migrations: &Migrator,
@@ -66,6 +71,9 @@ async fn run(
     if config.pre_update_copy == PreUpdateCopy::Off {
         tracing::info!("no copy of the database before this update: SLIMM_PRE_UPDATE_COPY is off");
         return Ok(());
+    }
+    if second_place::is_set() {
+        return without_one_beside_a_second_place(config.pre_update_copy);
     }
     let limit = (config.pre_update_copy == PreUpdateCopy::On).then_some(LONGEST);
     let Err(error) = take(pool, database, &folder, &update, limit, free).await else {
@@ -96,6 +104,23 @@ async fn run(
     if let Err(error) = kept {
         tracing::warn!(%error, "could not keep the note about the missing copy for the admins");
     }
+    Ok(())
+}
+
+/// Whoever put an older copy back would get the newer state from there at the next start.
+fn without_one_beside_a_second_place(asked: PreUpdateCopy) -> anyhow::Result<()> {
+    ensure!(
+        asked != PreUpdateCopy::Required,
+        "SLIMM_PRE_UPDATE_COPY is required, but no copy is made of a database whose commits go to \
+         a second place: that place would bring the newer state back over it. The update did not \
+         run and the database is unchanged. Set SLIMM_PRE_UPDATE_COPY=off once you have another \
+         way back"
+    );
+    tracing::warn!(
+        "no copy of the database before this update, because its commits go to a second place, \
+         which would bring the newer state back over it. The way back to the version before is \
+         that place's own. SLIMM_PRE_UPDATE_COPY=off says that this is meant"
+    );
     Ok(())
 }
 
@@ -241,6 +266,9 @@ async fn write(
     from: i64,
 ) -> anyhow::Result<()> {
     let name = unfinished.to_str().context("its path is not UTF-8")?;
+    let is_encrypted = cipher::is_encrypted(pool)
+        .await
+        .context("asking whether the database is encrypted")?;
     let mut conn = pool.acquire().await.context("opening the database")?;
     let mut turn = conn
         .begin_with("BEGIN IMMEDIATE")
@@ -261,6 +289,10 @@ async fn write(
             // The copy may still be attached to it.
             conn.close_on_drop();
         })?;
+    ensure!(
+        !is_encrypted || cipher::state_of(unfinished)? == FileState::Sealed,
+        "the database is encrypted and the copy is not"
+    );
     let finished = tokio::fs::File::open(unfinished).await;
     finished
         .context("opening the finished copy")?

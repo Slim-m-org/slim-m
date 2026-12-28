@@ -32,6 +32,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::READ;
 use super::page_shell::PageRateLimited;
+use crate::lazy_client::LazyClient;
 use crate::net_guard::{GuardResolver, read_capped};
 use release::Downloads;
 pub(super) use system::{System, Visitor, visitor};
@@ -82,7 +83,7 @@ pub struct ClientDownloads {
 }
 
 struct Source {
-    client: reqwest::Client,
+    client: LazyClient,
     url: String,
     keep: Duration,
     keep_failed: Duration,
@@ -111,16 +112,19 @@ impl ClientDownloads {
     }
 
     fn with(url: String, allow_private: bool, keep: Duration, keep_failed: Duration) -> Self {
-        let client = reqwest::Client::builder()
-            .dns_resolver(Arc::new(GuardResolver { allow_private }))
-            // A proxy would do the DNS lookup the guard exists to check (issue 2111).
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(TOTAL_TIMEOUT)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .user_agent(USER_AGENT)
-            .build()
-            .expect("a client with no unusual TLS config always builds");
+        let build = move || {
+            reqwest::Client::builder()
+                .dns_resolver(Arc::new(GuardResolver { allow_private }))
+                // A proxy would do the DNS lookup the guard exists to check (issue 2111).
+                .no_proxy()
+                .redirect(Policy::none())
+                .timeout(TOTAL_TIMEOUT)
+                .connect_timeout(CONNECT_TIMEOUT)
+                .user_agent(USER_AGENT)
+                .build()
+                .expect("a client with no unusual TLS config always builds")
+        };
+        let client = LazyClient::new(build);
         Self {
             inner: Some(Arc::new(Source {
                 client,

@@ -18,6 +18,8 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 
+use super::second_files::SecondFiles;
+
 /// Where a sealed content blob was placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placement {
@@ -55,9 +57,12 @@ struct Ledger {
     lookup: Box<Lookup>,
 }
 
+/// Hears of files that came and went.
+type Second = Option<SecondFiles>;
+
 /// The store's record of sealed blobs, or nothing for a handle with no store behind it.
 #[derive(Clone, Default)]
-pub struct BlobLedger(Option<Arc<Ledger>>);
+pub struct BlobLedger(Option<Arc<Ledger>>, Second);
 
 impl fmt::Debug for BlobLedger {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -78,17 +83,43 @@ impl BlobLedger {
         + Sync
         + 'static,
     ) -> Self {
-        Self(Some(Arc::new(Ledger {
+        let ledger = Ledger {
             record: Box::new(record),
             lookup: Box::new(lookup),
-        })))
+        };
+        Self(Some(Arc::new(ledger)), None)
+    }
+
+    /// The same ledger, whose files have a second place.
+    pub fn with_second_files(mut self, files: Option<SecondFiles>) -> Self {
+        self.1 = files;
+        self
+    }
+
+    pub fn second_files(&self) -> Option<&SecondFiles> {
+        self.1.as_ref()
+    }
+
+    /// The sealed file `name` lies in its place and is recorded, now or already before.
+    pub(super) fn placed(&self, name: &str) {
+        if let Some(second) = &self.1 {
+            second.placed(name);
+        }
     }
 
     pub async fn record(&self, change: LedgerChange) -> io::Result<()> {
-        match &self.0 {
-            Some(ledger) => (ledger.record)(change).await.map_err(io::Error::other),
-            None => Ok(()),
+        let Some(ledger) = &self.0 else {
+            return Ok(());
+        };
+        let is_gone = !matches!(
+            change,
+            LedgerChange::Placed { .. } | LedgerChange::ProfilePlaced { .. }
+        );
+        (ledger.record)(change).await.map_err(io::Error::other)?;
+        if let Some(second) = self.1.as_ref().filter(|_| is_gone) {
+            second.freed();
         }
+        Ok(())
     }
 
     /// Where content `sha256` with `suffix` is recorded as stored sealed, if it is.

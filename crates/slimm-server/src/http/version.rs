@@ -2,6 +2,8 @@
 //! `/version`: what a server says about itself before anyone signs in. Split
 //! out of `http.rs` when that file reached its 500-line ceiling.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use axum::Router;
 use axum::extract::State;
 use base64::Engine as _;
@@ -10,6 +12,8 @@ use serde::Serialize;
 
 use super::error::ApiError;
 use super::extract::{Json, READ, RateLimited};
+use super::linked_services::LinkedServices;
+use super::portal_link::PortalLinks;
 use super::{AppState, PROTOCOL_VERSION, build_id, capability, router};
 use crate::store::JoinPolicy;
 
@@ -18,7 +22,7 @@ use crate::store::JoinPolicy;
 pub struct Managed;
 
 #[derive(Serialize)]
-pub(super) struct Version {
+pub(crate) struct Version {
     /// The product, always "slim-m"; [`Self::space_name`] is what an admin names it.
     name: &'static str,
     /// This deployment's own name, shown in the channel list header.
@@ -152,24 +156,37 @@ pub(super) struct Version {
 /// Which routes are mounted is a property of the binary and of whether the operator closed the
 /// Discord-compatible API, never of the request, so asking once for each is the whole answer; the
 /// alternative is rebuilding the router on every unauthenticated `/version`.
-static CAPABILITIES: [std::sync::OnceLock<Vec<&str>>; 2] =
-    [const { std::sync::OnceLock::new() }; 2];
+static CAPABILITIES: [tokio::sync::OnceCell<Vec<&str>>; 2] =
+    [const { tokio::sync::OnceCell::const_new() }; 2];
 
-/// [`capabilities`] read off the `router` a server has at hand. A router of its own for the list
-/// costs the first asker 15 ms and the process 5 MB for good.
-pub(crate) async fn learn_capabilities(state: &AppState, router: &Router) {
-    let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];
-    let names = capability_names(router.clone()).await;
-    known.get_or_init(|| names);
+/// The router of a server that has just started, until the list was read off it. One of its own
+/// for the list costs 26 ms and 9 MB for good.
+static AT_HAND: [Mutex<Option<Router>>; 2] = [const { Mutex::new(None) }; 2];
+
+const LEARNS_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// [`capabilities`] read off the `router` a server has at hand. It waits until whoever woke the
+/// server was answered, since it is a hundred requests' worth of work.
+pub(crate) async fn learn_capabilities(state: AppState, router: Router) {
+    let bots_are_off = state.hub.listening_bots().is_closed();
+    *at_hand(bots_are_off) = Some(router);
+    tokio::time::sleep(LEARNS_AFTER).await;
+    capabilities(state).await;
+}
+
+fn at_hand(bots_are_off: bool) -> MutexGuard<'static, Option<Router>> {
+    let router = &AT_HAND[usize::from(bots_are_off)];
+    router.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 async fn capabilities(state: AppState) -> Vec<&'static str> {
-    let known = &CAPABILITIES[usize::from(state.hub.listening_bots().is_closed())];
-    if let Some(cached) = known.get() {
-        return cached.clone();
-    }
-    let names = capability_names(router(state)).await;
-    known.get_or_init(|| names).clone()
+    let bots_are_off = state.hub.listening_bots().is_closed();
+    let learn = || {
+        let from = at_hand(bots_are_off).take();
+        capability_names(from.unwrap_or_else(|| router(state)))
+    };
+    let known = &CAPABILITIES[usize::from(bots_are_off)];
+    known.get_or_init(learn).await.clone()
 }
 
 /// The `/version` capability list a router serves, as wire names.
@@ -212,7 +229,7 @@ struct ServerIdentityDto {
 type LinkSources = (
     Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
     Option<axum::Extension<super::slack_link::SlackLinks>>,
-    Option<axum::Extension<super::portal_link::PortalLinks>>,
+    Option<axum::Extension<PortalLinks>>,
 );
 
 /// Build version, the wire-protocol envelope version a client negotiates,
@@ -234,13 +251,26 @@ pub(super) async fn version(
     managed: Option<axum::Extension<Managed>>,
     claim: Option<axum::Extension<super::ClaimToken>>,
 ) -> Result<Json<Version>, ApiError> {
+    let links = LinkedServices {
+        discord: discord.is_some(),
+        slack: slack.is_some(),
+        portal: portal.map(|axum::Extension(portal)| portal),
+        steam: steam.is_some(),
+        managed: managed.is_some(),
+        claim: claim.is_some(),
+    };
+    answer(&state, &links).await.map(Json)
+}
+
+/// The body of `/version`, also for whoever answers it while this server sleeps.
+pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<Version, ApiError> {
     let identity = state.store.server_identity().await?;
     let landing = state.store.space_landing().await?;
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
     let claimed = state.store.is_bootstrapped().await?;
-    let offered = |service| portal.as_ref().is_some_and(|portal| portal.offers(service));
-    Ok(Json(Version {
+    let offered = |service| links.portal.as_ref().is_some_and(|it| it.offers(service));
+    Ok(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
         space_description: Some(landing.description).filter(|d| !d.is_empty()),
@@ -252,15 +282,15 @@ pub(super) async fn version(
         push_pending: state.push.relay_standing() == crate::push::RelayStanding::Registering,
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
         claimed,
-        claim_token_required: claim.is_some() && !claimed,
+        claim_token_required: links.claim && !claimed,
         gif_search_enabled: state.gifs.is_enabled(),
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
-        discord_link_enabled: discord.is_some() || offered(super::linked_accounts::DISCORD),
-        slack_link_enabled: slack.is_some() || offered(super::slack_link::SLACK),
-        steam_link_enabled: steam.is_some(),
-        managed: managed.is_some(),
+        discord_link_enabled: links.discord || offered(super::linked_accounts::DISCORD),
+        slack_link_enabled: links.slack || offered(super::slack_link::SLACK),
+        steam_link_enabled: links.steam,
+        managed: links.managed,
         read_only: state.hub.is_read_only(),
         screen_share_max_height: state.store.screen_share_max_height().await?,
         video_codec_preference: video_limits.codec.as_str(),
@@ -279,16 +309,16 @@ pub(super) async fn version(
         canvas_note_style: true,
         canvas_channels: true,
         poll_max_options: crate::store::MAX_OPTIONS,
-        max_attachment_bytes: super::attachments::effective_attachment_max(&state).await?,
+        max_attachment_bytes: super::attachments::effective_attachment_max(state).await?,
         min_client_version: min_client_version(),
-        capabilities: capabilities(state).await,
+        capabilities: capabilities(state.clone()).await,
         identity: ServerIdentityDto {
             public_key: BASE64.encode(identity.public_key()),
             fingerprint: identity.fingerprint_hex(),
             fingerprint_groups: identity.fingerprint_groups(),
             color_strip: identity.color_strip(),
         },
-    }))
+    })
 }
 
 /// `SLIMM_MIN_CLIENT_VERSION`, empty read as unset.

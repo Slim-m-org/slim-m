@@ -11,18 +11,22 @@ WORKDIR /build
 FROM builder AS deps
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
+COPY vendor vendor
 COPY crates/slimm-portal/Cargo.toml crates/slimm-portal/Cargo.toml
 COPY crates/slimm-slack-signin/Cargo.toml crates/slimm-slack-signin/Cargo.toml
 # The other manifests too, with stubs, so the workspace matches Cargo.lock; only the portal is built.
 COPY crates/slimm-server/Cargo.toml crates/slimm-server/Cargo.toml
 COPY crates/slimm-supervisor/Cargo.toml crates/slimm-supervisor/Cargo.toml
 COPY crates/slimm-discord/Cargo.toml crates/slimm-discord/Cargo.toml
+COPY crates/log-copy/Cargo.toml crates/log-copy/Cargo.toml
+COPY crates/log-core/Cargo.toml crates/log-core/Cargo.toml
 COPY crates/slimm-discord-reader/Cargo.toml crates/slimm-discord-reader/Cargo.toml
 COPY crates/slimm-fake-discord/Cargo.toml crates/slimm-fake-discord/Cargo.toml
 COPY crates/slimm-slack-reader/Cargo.toml crates/slimm-slack-reader/Cargo.toml
 COPY crates/slimm-fake-slack/Cargo.toml crates/slimm-fake-slack/Cargo.toml
-RUN for crate in portal slack-signin server supervisor discord discord-reader fake-discord slack-reader fake-slack; do \
-        mkdir -p "crates/slimm-$crate/src" && touch "crates/slimm-$crate/src/lib.rs" || exit 1; \
+RUN for crate in slimm-portal slimm-slack-signin slimm-server slimm-supervisor slimm-discord slimm-discord-reader \
+            slimm-fake-discord slimm-slack-reader slimm-fake-slack log-copy log-core; do \
+        mkdir -p "crates/$crate/src" && touch "crates/$crate/src/lib.rs" || exit 1; \
     done \
     && mkdir -p crates/slimm-server/benches \
     && echo 'fn main() {}' \

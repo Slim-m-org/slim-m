@@ -64,7 +64,7 @@ impl Hub {
             return;
         }
         let (hub, pace) = (self.clone(), pace.clone());
-        tokio::spawn(async move {
+        crate::sleep::work::spawn("news", async move {
             tokio::time::sleep_until(at).await;
             // First, so that a change stored after this is told of again.
             pace.is_due();

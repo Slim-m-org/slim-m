@@ -45,7 +45,7 @@ fn words(
 /// By itself, because whoever notices that a copy stopped is often stopped along with it.
 pub(super) fn owner(state: &AppState, id: Uuid) {
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("pushes", async move {
         if let Err(err) = tell(&state, id).await {
             tracing::warn!(error = %err, "the owner was not told how a Discord import went");
         }

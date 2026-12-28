@@ -5,7 +5,7 @@
 //! minimal: a single Docker Compose deployment sets a handful of variables and
 //! nothing more.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::num::NonZeroU32;
 
 use serde::Deserialize;
@@ -33,6 +33,16 @@ pub struct Config {
     /// unset; a path that is set but cannot be read stops the start.
     #[serde(default, deserialize_with = "blank_as_none")]
     pub data_key_file: Option<String>,
+
+    /// Number of an inherited descriptor that key can be read from once, so its supervisor can
+    /// hand it over without a file or an environment that keeps it. Blank reads as unset.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub data_key_fd: Option<i32>,
+
+    /// Whether the database files are encrypted (decision 0157): a new one starts encrypted, a
+    /// plain one is converted at the next start. Turning it off never decrypts one.
+    #[serde(default, deserialize_with = "off_unless")]
+    pub database_sealing: bool,
 
     /// How many Argon2id password hashes may run at once. Each costs ~19 MiB, so
     /// this caps the transient memory a burst of logins can claim; requests over
@@ -230,6 +240,9 @@ pub struct Config {
     #[serde(default, deserialize_with = "blank_as_none")]
     pub connector_api_url: Option<String>,
 
+    /// The most people in one call, whatever a channel says; a hosted plan sets it.
+    pub call_people_max: Option<u32>,
+
     /// The `ws://` or `wss://` address of the optional call-audio listener
     /// (decision 0105). Unset leaves call audio off, like the other sidecars.
     #[serde(default, deserialize_with = "blank_as_none")]
@@ -281,6 +294,41 @@ pub struct Config {
     pub discord_api_url: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
+    /// The gate of whoever hosts this server, through which it copies with their bot, and the key
+    /// it is known by there. Both or neither (docs/discord-compat/hosted-move.md).
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_gate_url: Option<String>,
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_gate_key: Option<String>,
+    /// The page of whoever hosts this server where members say who they are at Discord. With
+    /// `move_gate_key` it turns linking on without an application of this server's own.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub discord_link_url: Option<String>,
+
+    /// A Unix socket on which a program on this machine may ask the server to end while nobody
+    /// needs it (docs/internals.md, "Sleeping between visits"). Blank, the default, means never.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub control_socket: Option<String>,
+    /// In place of `control_socket`: the number of that socket, made and handed down by whoever
+    /// started the server.
+    #[serde(default)]
+    pub control_fd: Option<i32>,
+    /// The number of a listening socket that whoever started the server handed down, in place of
+    /// binding `port`: whoever connects while no server runs then waits in it.
+    #[serde(default)]
+    pub listen_fd: Option<i32>,
+    /// How often this Space was started, counted by whoever starts it and raised before every
+    /// start. The front door then gives its sockets back only to the very next server.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub space_run: Option<u64>,
+
+    /// `only` brings the database up to this version and ends, `never` refuses to start on an older
+    /// one; see `one_task.rs`.
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub migrate: Option<String>,
+    /// 1 says whether this version can run on the database as it is, changes nothing and ends.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub check: Option<u64>,
 
     /// End-to-end encrypted calls (decision 0171): `off`, `direct` for direct and group calls, or
     /// `all`. Off until the apps can encrypt; nothing of it shows before.
@@ -337,6 +385,9 @@ pub struct Config {
     #[serde(default, deserialize_with = "off_unless")]
     pub read_only: bool,
 
+    /// `out:` or `in:` and the SHA-256 of the word that opens it, see [`crate::moving`].
+    #[serde(default, deserialize_with = "blank_as_none")]
+    pub move_pack: Option<String>,
     /// Somebody else runs this machine: `/version` says so and hints only its operator can act on stay quiet.
     #[serde(default, deserialize_with = "off_unless")]
     pub managed: bool,
@@ -367,57 +418,6 @@ pub struct Config {
     pub log_max_bytes: u64,
 }
 
-fn default_pre_update_keep_days() -> NonZeroU32 {
-    NonZeroU32::new(14).expect("not zero")
-}
-
-fn default_log_keep_days() -> u32 {
-    14
-}
-
-fn default_log_max_bytes() -> u64 {
-    256 * 1024 * 1024
-}
-
-/// More than the export of a large workspace, which is text only.
-fn default_alert_min_disk_free_mb() -> u64 {
-    crate::admin_alerts::watch::DEFAULT_MIN_DISK_FREE_MB
-}
-
-fn default_port() -> u16 {
-    8080
-}
-
-fn default_bind_address() -> IpAddr {
-    IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-}
-
-fn default_database_path() -> String {
-    "data/slimm.db".to_owned()
-}
-
-fn default_hash_concurrency() -> usize {
-    4
-}
-
-fn default_blob_sweep_bytes_per_sec() -> u64 {
-    16 * 1024 * 1024
-}
-
-fn default_attachments_dir() -> String {
-    "data/media".to_owned()
-}
-
-/// 1 GiB, forty times Discord's free 25 MiB. Safe as a default because a
-/// self-hosted operator owns the disk, can bound total use with
-/// `SLIMM_MAX_TOTAL_ATTACHMENT_BYTES`, and can lower this per instance. The
-/// upload path streams the body to disk while hashing it (see
-/// `http::attachments::upload`), so a ceiling this high costs a bounded amount
-/// of memory per upload rather than one that scales with the file's size.
-fn default_attachment_max_bytes() -> u64 {
-    1024 * 1024 * 1024
-}
-
 /// The official module registry's home since the move to the Slim-m-org
 /// GitHub organisation.
 pub const OFFICIAL_ADDONS_REPO: &str = "Slim-m-org/slim-addons";
@@ -425,83 +425,6 @@ pub const OFFICIAL_ADDONS_REPO: &str = "Slim-m-org/slim-addons";
 /// Where the official registry lived before that move, kept as a fallback
 /// because the Dock does not follow redirects.
 pub const LEGACY_ADDONS_REPO: &str = "NC1107/slim-addons";
-
-fn default_addons_repo() -> String {
-    OFFICIAL_ADDONS_REPO.to_owned()
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            port: default_port(),
-            bind_address: default_bind_address(),
-            database_path: default_database_path(),
-            data_key: None,
-            data_key_file: None,
-            hash_concurrency: default_hash_concurrency(),
-            push_relay_url: None,
-            push_relay_key: None,
-            livekit_url: None,
-            livekit_api_key: None,
-            livekit_api_secret: None,
-            livekit_service_url: None,
-            attachments_dir: default_attachments_dir(),
-            modules_dir: None,
-            attachment_max_bytes: default_attachment_max_bytes(),
-            max_total_attachment_bytes: None,
-            min_free_disk_bytes: None,
-            blob_sealing: false,
-            blob_sweep_bytes_per_sec: default_blob_sweep_bytes_per_sec(),
-            gif_provider: None,
-            gif_api_key: None,
-            link_previews: false,
-            cors_allowed_origins: None,
-            trust_proxy_hops: 0,
-            trusted_proxies: None,
-            addons_repo: default_addons_repo(),
-            dev_module_dir: None,
-            code_runner_url: None,
-            connector_supervisor_socket: None,
-            supervisor_secret: None,
-            connector_api_url: None,
-            listener_url: None,
-            listener_secret: None,
-            listener_livekit_url: None,
-            voice_bridge_url: None,
-            voice_bridge_secret: None,
-            voice_bridge_livekit_url: None,
-            discord_client_id: None,
-            discord_client_secret: None,
-            discord_redirect_uri: None,
-            link_portal: None,
-            public_address: None,
-            discord_api: on(),
-            slack_import: on(),
-            slack_import_max_bytes: slack_max_bytes(),
-            slack_files_url: None,
-            slack_client_id: None,
-            slack_client_secret: None,
-            slack_redirect_uri: None,
-            slack_url: None,
-            discord_api_url: None,
-            discord_cdn_url: None,
-            steam_api_key: None,
-            steam_redirect_uri: None,
-            backup_status_dir: None,
-            claim_token: None,
-            managed: false,
-            read_only: false,
-            space_name: None,
-            pre_update_copy: PreUpdateCopy::default(),
-            encrypted_calls: EncryptedCalls::default(),
-            pre_update_keep_days: default_pre_update_keep_days(),
-            alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
-            log_dir: None,
-            log_keep_days: default_log_keep_days(),
-            log_max_bytes: default_log_max_bytes(),
-        }
-    }
-}
 
 impl Config {
     /// Where the HTTP and WebSocket surface listens.
@@ -534,13 +457,26 @@ impl Config {
         let config = envy::prefixed("SLIMM_").from_env::<Config>()?;
         Ok(config)
     }
+
+    /// [`Self::from_env`] for a process that uses the data key, taking one that was handed over on
+    /// a descriptor. The healthcheck must not: it inherits the variable without the descriptor.
+    pub fn from_env_with_key() -> anyhow::Result<Self> {
+        crate::data_key::handed_over::take(Self::from_env()?)
+    }
 }
 
 mod call_sidecars;
+mod defaults;
 mod deserialize;
 mod livekit;
 mod redacted;
 
+use defaults::{
+    default_addons_repo, default_alert_min_disk_free_mb, default_attachment_max_bytes,
+    default_attachments_dir, default_bind_address, default_blob_sweep_bytes_per_sec,
+    default_database_path, default_hash_concurrency, default_log_keep_days, default_log_max_bytes,
+    default_port, default_pre_update_keep_days,
+};
 use deserialize::{
     blank_as_none, empty_as_none, encrypted_calls, off_unless, on, pre_update_copy, switch,
 };

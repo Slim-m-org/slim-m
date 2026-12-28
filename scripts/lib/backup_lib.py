@@ -57,6 +57,7 @@ import backup_modules
 import backup_prune_mirror
 import backup_report
 import restore_drill_lib
+import sealed_database
 import sqlite_read_only
 import snapshot_info
 
@@ -123,6 +124,9 @@ def parse_args(argv):
 
 
 def vacuum_into(source_db, dest_db):
+    if sealed_database.is_sealed(source_db):
+        sealed_database.snapshot_into(source_db, dest_db)
+        return
     conn = sqlite_read_only.connect(source_db)
     try:
         conn.execute("VACUUM INTO ?", (str(dest_db),))
@@ -152,7 +156,8 @@ def prune_snapshots(db_dir, keep):
     stale = snapshots[:-keep]
     removed = []
     for snap in stale:
-        snap.unlink(missing_ok=True)
+        sealed_database.remove(snap)
+        sealed_database.facts_path(str(snap).removesuffix(backup_age.SUFFIX)).unlink(missing_ok=True)
         backup_age.digest_path(snap).unlink(missing_ok=True)
         backup_prune_mirror.file_list_path(snap).unlink(missing_ok=True)
         Path(str(snap) + ".manifest.json").unlink(missing_ok=True)
@@ -224,9 +229,9 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     t0 = time.time()
     try:
         vacuum_into(source_db, partial_db)
-        os.replace(partial_db, dest_db)
+        sealed_database.move(partial_db, dest_db)
     finally:
-        partial_db.unlink(missing_ok=True)
+        sealed_database.remove(partial_db)
     vacuum_seconds = time.time() - t0
 
     groups = backup_mirror.mirror(dest_db, args.media_dir, backup_root,
@@ -235,13 +240,14 @@ def _take(args, source_db, backup_root, work_dir, timestamp):
     side_files = groups[backup_mirror.SIDE_FILES]
     snapshot_bytes = dest_db.stat().st_size
     modules_dir = getattr(args, "modules_dir", None) or str(source_db.parent / "modules")
-    modules = backup_modules.backup_modules(modules_dir, work_dir or backup_root)
+    modules = backup_modules.backup_modules(modules_dir, work_dir or backup_root, source_db)
     encryption = None
     final_db = dest_db
     verified = True
     if age_recipients:
         encryption = _seal(dest_db, db_dir, work_dir, backup_root, age_recipients)
         final_db = db_dir / f"{dest_db.name}{backup_age.SUFFIX}"
+        sealed_database.copy_facts(dest_db, db_dir / dest_db.name)
         backup_prune_mirror.write_file_list(dest_db, final_db)
         verified = _check_staged(dest_db, backup_root, work_dir)
     removed = prune_snapshots(db_dir, args.keep)

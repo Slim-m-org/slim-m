@@ -7,23 +7,23 @@
 //! methods `block_on` the async pool, as `http::module_host::SqliteKv` does.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use serde_json::Map;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Row, SqlitePool};
+use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::{AssertSqlSafe, Connection, Executor, Row, SqlitePool};
 use tokio::runtime::Handle;
 
 use super::data::{DataBackend, DataError, Outcome};
+use super::data_file::{BUSY_TIMEOUT, ModuleFile, ModuleKeys};
 use super::data_migrate::{newly_unique, plan};
 use super::data_rows::{Overflow, decode_scalar, read_rows};
 use super::data_schema::DataSchema;
 use super::data_sql::{Bind, Shape, Statement};
 
-const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 const PAGE_BYTES: u64 = 4096;
 const META_SCHEMA: &str = "schema";
 
@@ -80,6 +80,7 @@ struct Opened {
 
 pub struct SqliteData {
     dir: PathBuf,
+    keys: Option<ModuleKeys>,
     handle: Handle,
     open: Mutex<HashMap<String, Arc<Opened>>>,
     /// Held while a module's file is opened, migrated or deleted, so none of them sees another half done.
@@ -87,9 +88,11 @@ pub struct SqliteData {
 }
 
 impl SqliteData {
-    pub fn new(dir: PathBuf, handle: Handle) -> Self {
+    /// The files in `dir`, encrypted when there are `keys`.
+    pub fn new(dir: PathBuf, keys: Option<ModuleKeys>, handle: Handle) -> Self {
         Self {
             dir,
+            keys,
             handle,
             open: Mutex::new(HashMap::new()),
             file_locks: Mutex::new(HashMap::new()),
@@ -119,26 +122,28 @@ impl SqliteData {
         }
     }
 
-    fn path_for(&self, module_id: &str) -> Result<PathBuf, String> {
+    fn file_for(&self, module_id: &str) -> Result<ModuleFile, String> {
         if !valid_file_id(module_id) {
             return Err("invalid module id".to_owned());
         }
-        Ok(self.dir.join(format!("{module_id}.db")))
+        let path = self.dir.join(format!("{module_id}.db"));
+        Ok(ModuleFile::new(path, module_id, self.keys.as_ref()))
     }
 
     /// Creates missing tables, columns and indexes so the module's file matches `schema`.
     pub async fn apply_schema(&self, module_id: &str, schema: &DataSchema) -> Result<(), String> {
-        let path = self.path_for(module_id)?;
+        let file = self.file_for(module_id)?;
         let lock = self.file_lock(module_id);
         let _migrating = lock.lock().await;
-        let old = stored_schema(&path).await?;
+        let old = stored_schema(&file).await?;
         if old.as_ref() == Some(schema) {
             return Ok(());
         }
         let ddl = plan(old.as_ref(), schema)?;
-        create_file_private(&self.dir, &path).map_err(|_| "could not create the data file")?;
+        file.create_private(&self.dir)
+            .map_err(|_| "could not create the data file")?;
         self.close_cached(module_id).await;
-        run_ddl(&path, &ddl, schema).await.map_err(|err| {
+        run_ddl(&file, &ddl, schema).await.map_err(|err| {
             tracing::warn!(%err, module = module_id, "data schema migration failed");
             "could not migrate the module's data".to_owned()
         })
@@ -146,11 +151,11 @@ impl SqliteData {
 
     /// Whether `schema` could be applied, without touching the file.
     pub async fn check_schema(&self, module_id: &str, schema: &DataSchema) -> Result<(), String> {
-        let path = self.path_for(module_id)?;
-        let old = stored_schema(&path).await?;
+        let file = self.file_for(module_id)?;
+        let old = stored_schema(&file).await?;
         plan(old.as_ref(), schema)?;
         match old {
-            Some(old) => refuse_duplicates(&path, &newly_unique(&old, schema)).await,
+            Some(old) => refuse_duplicates(&file, &newly_unique(&old, schema)).await,
             None => Ok(()),
         }
     }
@@ -170,13 +175,16 @@ impl SqliteData {
 
     /// Removes the module's file and its journal files, and whether any existed; a missing file is fine.
     pub async fn delete_data(&self, module_id: &str) -> Result<bool, String> {
-        let path = self.path_for(module_id)?;
+        let file = self.file_for(module_id)?;
         let lock = self.file_lock(module_id);
         let _deleting = lock.lock().await;
         self.close_cached(module_id).await;
+        crate::db::gone(file.path.clone())
+            .await
+            .map_err(|_| "could not delete the module's data".to_owned())?;
         let mut removed = false;
         for suffix in ["", "-wal", "-shm"] {
-            let mut name = path.clone().into_os_string();
+            let mut name = file.path.clone().into_os_string();
             name.push(suffix);
             match tokio::fs::remove_file(PathBuf::from(name)).await {
                 Ok(()) => removed = true,
@@ -189,7 +197,7 @@ impl SqliteData {
 
     /// The module's open pool, opening it on first use. The open waits out a migration or delete
     /// of the same file, so what it caches is the schema the file holds once they are done.
-    fn opened(&self, module_id: &str, path: &Path) -> Result<Arc<Opened>, DataError> {
+    fn opened(&self, module_id: &str, file: ModuleFile) -> Result<Arc<Opened>, DataError> {
         if let Some(opened) = self.cached(module_id) {
             return Ok(opened);
         }
@@ -199,7 +207,7 @@ impl SqliteData {
             if let Some(opened) = self.cached(module_id) {
                 return Ok(opened);
             }
-            let fresh = Arc::new(open_existing(path).await?.ok_or(DataError::NoSchema)?);
+            let fresh = Arc::new(open_existing(file).await?.ok_or(DataError::NoSchema)?);
             let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
             open.insert(module_id.to_owned(), Arc::clone(&fresh));
             Ok(fresh)
@@ -211,8 +219,8 @@ impl SqliteData {
         module_id: &str,
         run: impl FnOnce(&Opened) -> Result<T, DataError>,
     ) -> Result<T, DataError> {
-        let path = self.path_for(module_id).map_err(|_| DataError::NoSchema)?;
-        let opened = self.opened(module_id, &path)?;
+        let file = self.file_for(module_id).map_err(|_| DataError::NoSchema)?;
+        let opened = self.opened(module_id, file)?;
         run(&opened)
     }
 }
@@ -255,53 +263,16 @@ fn take_turn(turn: &Mutex<()>, wait: Duration) -> Option<MutexGuard<'_, ()>> {
     }
 }
 
-#[cfg(unix)]
-fn create_file_private(dir: &Path, path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
-    match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-    {
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-        other => other.map(|_| ()),
-    }
-}
-
-#[cfg(not(unix))]
-fn create_file_private(dir: &Path, path: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)
-        .map(|_| ())
-}
-
-fn options(path: &Path) -> SqliteConnectOptions {
-    SqliteConnectOptions::new()
-        .filename(path)
-        .create_if_missing(false)
-        .journal_mode(SqliteJournalMode::Wal)
-        .busy_timeout(BUSY_TIMEOUT)
-}
-
 fn unreadable<E>(_: E) -> String {
     "could not read the module's data".to_owned()
 }
 
 /// The schema a file was last migrated to; `None` when it has no file or no schema yet.
-async fn stored_schema(path: &Path) -> Result<Option<DataSchema>, String> {
-    if !path.exists() {
+async fn stored_schema(file: &ModuleFile) -> Result<Option<DataSchema>, String> {
+    if !file.path.exists() {
         return Ok(None);
     }
-    let mut conn = options(path).connect().await.map_err(unreadable)?;
+    let mut conn = file.connect().await.map_err(unreadable)?;
     let row = sqlx::query("SELECT value FROM _slim_meta WHERE key = ?")
         .bind(META_SCHEMA)
         .fetch_optional(&mut conn)
@@ -323,8 +294,8 @@ fn is_missing_meta_table(err: &sqlx::Error) -> bool {
         .is_some_and(|db| db.message().contains("no such table"))
 }
 
-async fn open_existing(path: &Path) -> Result<Option<Opened>, DataError> {
-    let Some(schema) = stored_schema(path)
+async fn open_existing(file: ModuleFile) -> Result<Option<Opened>, DataError> {
+    let Some(schema) = stored_schema(&file)
         .await
         .map_err(|_| DataError::Unavailable)?
     else {
@@ -333,18 +304,24 @@ async fn open_existing(path: &Path) -> Result<Option<Opened>, DataError> {
     let pages = u64::from(schema.max_mb) * 1024 * 1024 / PAGE_BYTES;
     let interrupt = Interrupt::new();
     let watched = Arc::clone(&interrupt);
+    let options = file.options();
+    let opening = Arc::new(file);
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
         .after_connect(move |conn, _| {
-            let watched = Arc::clone(&watched);
+            let (watched, file) = (Arc::clone(&watched), Arc::clone(&opening));
             Box::pin(async move {
+                file.prepare(conn).await?;
+                // Not among the options, which run before the key: this one reads the file.
+                conn.execute(AssertSqlSafe(format!("PRAGMA max_page_count = {pages}")))
+                    .await?;
                 let mut handle = conn.lock_handle().await?;
                 handle.set_progress_handler(PROGRESS_OPS, move || watched.within_budget());
                 Ok(())
             })
         })
         .acquire_timeout(BUSY_TIMEOUT * 2)
-        .connect_with(options(path).pragma("max_page_count", pages.to_string()))
+        .connect_with(options)
         .await
         .map_err(|_| DataError::Unavailable)?;
     Ok(Some(Opened {
@@ -355,8 +332,12 @@ async fn open_existing(path: &Path) -> Result<Option<Opened>, DataError> {
     }))
 }
 
-async fn run_ddl(path: &Path, ddl: &[String], schema: &DataSchema) -> Result<(), sqlx::Error> {
-    let mut conn = options(path).connect().await?;
+async fn run_ddl(
+    file: &ModuleFile,
+    ddl: &[String],
+    schema: &DataSchema,
+) -> Result<(), sqlx::Error> {
+    let mut conn = file.connect().await?;
     let mut tx = conn.begin().await?;
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS _slim_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -379,11 +360,11 @@ async fn run_ddl(path: &Path, ddl: &[String], schema: &DataSchema) -> Result<(),
 }
 
 /// Refuses a new unique index over a column whose rows already repeat a value; NULLs may repeat.
-async fn refuse_duplicates(path: &Path, columns: &[(String, String)]) -> Result<(), String> {
+async fn refuse_duplicates(file: &ModuleFile, columns: &[(String, String)]) -> Result<(), String> {
     if columns.is_empty() {
         return Ok(());
     }
-    let mut conn = options(path).connect().await.map_err(unreadable)?;
+    let mut conn = file.connect().await.map_err(unreadable)?;
     let mut result = Ok(());
     for (table, column) in columns {
         let sql = format!(

@@ -15,6 +15,7 @@ use super::new_contacts::Telling;
 use super::{PushSender, SentMessage, deliver};
 use crate::http::panic_guard;
 use crate::ids::{ChannelId, DeviceId, MessageId};
+use crate::sleep::work;
 use crate::state::AppState;
 use crate::store::{Resumed, Store, WaitingPush, now_ms};
 
@@ -280,7 +281,10 @@ pub fn spawn_waiting_pushes(state: AppState) {
         enabled.key.is_here().await;
         tokio::time::sleep(FIRST_LOOK_AFTER).await;
         loop {
-            match pass(&state, started_at).await {
+            let working = work::pass().await;
+            let looked = pass(&state, started_at).await;
+            drop(working);
+            match looked {
                 Ok(true) => {}
                 Ok(false) => {
                     tokio::time::sleep(LET_THE_RELAY_BE).await;
@@ -333,7 +337,10 @@ pub async fn pass(state: &AppState, started_at: i64) -> anyhow::Result<bool> {
             }
         };
         let may_go_on = !outcome.is_relay_silent();
-        tokio::spawn(outbox.clone().finish(state.store.clone(), id, outcome));
+        work::spawn(
+            "pushes",
+            outbox.clone().finish(state.store.clone(), id, outcome),
+        );
         if !may_go_on {
             return Ok(false);
         }

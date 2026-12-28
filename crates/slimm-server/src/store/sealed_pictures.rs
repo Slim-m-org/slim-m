@@ -106,6 +106,15 @@ impl Store {
         Ok(!sealed_rows(&self.pool).await?.is_empty())
     }
 
+    /// Each sealed profile picture as (its name, the file it is stored as).
+    pub(crate) async fn sealed_picture_files(&self) -> anyhow::Result<Vec<(String, String)>> {
+        Ok(sqlx::query_as(
+            "SELECT name, stored_name FROM profile_files WHERE stored_name LIKE '%.sealed'",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// What `key` makes of the sealed profile pictures: they prove or disprove it only when
     /// `others` (what it makes of every other sealed row) does not already prove it.
     pub(super) async fn probe_sealed_pictures(

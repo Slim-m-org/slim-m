@@ -11,6 +11,9 @@ use crate::components::INTERACTION_WINDOW_MS;
 use crate::ids::{ChannelId, SessionId, UserId};
 use crate::private_messages::EndedFile;
 
+mod kept;
+pub(crate) use kept::KeptFile;
+
 /// What one person may have with bots at once, and everybody together. Past it the oldest end early.
 const PER_PERSON: usize = 100;
 const IN_ALL: usize = 10_000;

@@ -78,7 +78,7 @@ pub(super) async fn beat(
             .hub
             .publish(Event::VoiceActivityChanged { channel_id });
         let (store, voice) = (state.store.clone(), state.voice.clone());
-        tokio::spawn(async move {
+        crate::sleep::work::spawn("calls", async move {
             crate::reopen_deferred(&store, &voice, channel_id).await;
         });
     }

@@ -7,14 +7,14 @@ snapshot is often the wrong one to roll back to.
 """
 import sqlite3
 from pathlib import Path
-from urllib.parse import quote
+
+import sqlite_read_only
 
 
 def schema_version(db_path):
     """The highest migration applied to this database, or None when it cannot be read."""
-    uri = f"file:{quote(str(Path(db_path).resolve()), safe='/')}?mode=ro"
     try:
-        conn = sqlite3.connect(uri, uri=True)
+        conn = sqlite_read_only.connect(db_path)
     except sqlite3.Error:
         return None
     try:
@@ -31,9 +31,8 @@ def holds(db_path, migration):
     Asked of the one number, because numbers are not applied in order: a later release may
     add one below the highest.
     """
-    uri = f"file:{quote(str(Path(db_path).resolve()), safe='/')}?mode=ro"
     try:
-        conn = sqlite3.connect(uri, uri=True)
+        conn = sqlite_read_only.connect(db_path)
     except sqlite3.Error:
         return None
     try:

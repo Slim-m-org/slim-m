@@ -103,6 +103,7 @@ const voiceSettingsIndex = <SettingsEntry>[
     'voice',
     'Show captions',
     description: 'Turns captions on when a call is transcribed.',
+    gate: SettingsGate.callListener,
     keywords: ['subtitles', 'transcript', 'live', 'deaf', 'hearing'],
   ),
   SettingsEntry(

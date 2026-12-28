@@ -26,6 +26,8 @@ impl fmt::Debug for Config {
             database_path,
             data_key,
             data_key_file,
+            data_key_fd,
+            database_sealing,
             hash_concurrency,
             push_relay_url,
             push_relay_key,
@@ -53,6 +55,7 @@ impl fmt::Debug for Config {
             connector_supervisor_socket,
             supervisor_secret,
             connector_api_url,
+            call_people_max,
             listener_url,
             listener_secret,
             listener_livekit_url,
@@ -67,6 +70,15 @@ impl fmt::Debug for Config {
             discord_api,
             discord_api_url,
             discord_cdn_url,
+            move_gate_url,
+            move_gate_key,
+            discord_link_url,
+            control_socket,
+            control_fd,
+            listen_fd,
+            space_run,
+            migrate,
+            check,
             slack_import,
             slack_import_max_bytes,
             slack_files_url,
@@ -78,6 +90,7 @@ impl fmt::Debug for Config {
             steam_redirect_uri,
             backup_status_dir,
             claim_token,
+            move_pack,
             pre_update_copy,
             pre_update_keep_days,
             managed,
@@ -94,6 +107,8 @@ impl fmt::Debug for Config {
             .field("database_path", database_path)
             .field("data_key", &Redacted(data_key))
             .field("data_key_file", data_key_file)
+            .field("data_key_fd", data_key_fd)
+            .field("database_sealing", database_sealing)
             .field("hash_concurrency", hash_concurrency)
             .field("push_relay_url", push_relay_url)
             .field("push_relay_key", &Redacted(push_relay_key))
@@ -121,6 +136,7 @@ impl fmt::Debug for Config {
             .field("connector_supervisor_socket", connector_supervisor_socket)
             .field("supervisor_secret", &Redacted(supervisor_secret))
             .field("connector_api_url", connector_api_url)
+            .field("call_people_max", call_people_max)
             .field("listener_url", listener_url)
             .field("listener_secret", &Redacted(listener_secret))
             .field("listener_livekit_url", listener_livekit_url)
@@ -135,6 +151,15 @@ impl fmt::Debug for Config {
             .field("discord_api", discord_api)
             .field("discord_api_url", discord_api_url)
             .field("discord_cdn_url", discord_cdn_url)
+            .field("move_gate_url", move_gate_url)
+            .field("move_gate_key", &Redacted(move_gate_key))
+            .field("discord_link_url", discord_link_url)
+            .field("control_socket", control_socket)
+            .field("control_fd", control_fd)
+            .field("listen_fd", listen_fd)
+            .field("space_run", space_run)
+            .field("migrate", migrate)
+            .field("check", check)
             .field("slack_import", slack_import)
             .field("slack_import_max_bytes", slack_import_max_bytes)
             .field("slack_files_url", slack_files_url)
@@ -146,6 +171,7 @@ impl fmt::Debug for Config {
             .field("steam_redirect_uri", steam_redirect_uri)
             .field("backup_status_dir", backup_status_dir)
             .field("claim_token", &Redacted(claim_token))
+            .field("move_pack", &Redacted(move_pack))
             .field("pre_update_copy", pre_update_copy)
             .field("pre_update_keep_days", pre_update_keep_days)
             .field("managed", managed)

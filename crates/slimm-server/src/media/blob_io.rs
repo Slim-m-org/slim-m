@@ -148,6 +148,14 @@ impl BlobFile {
         }
     }
 
+    /// Authenticates only the first chunk of a sealed blob, which tells whether the key fits.
+    pub(super) fn verify_start(&self) -> io::Result<()> {
+        match &self.inner {
+            SyncInner::Plain(_) => Ok(()),
+            SyncInner::Sealed { sealed, .. } => sealed.chunk(0).map(drop),
+        }
+    }
+
     pub fn read_all(mut self) -> io::Result<Vec<u8>> {
         let mut out = Vec::with_capacity(self.len as usize);
         self.read_to_end(&mut out)?;

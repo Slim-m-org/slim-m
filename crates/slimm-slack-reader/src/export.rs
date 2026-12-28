@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 use crate::Broken;
 use crate::elements::{self, Ending, Part};
 use crate::held::{self, Held};
-use crate::index::{self, Day, Writer};
+use crate::index::{self, Day, IndexPlace, Writer};
 use crate::message::{self, LeftOut, Link, Said};
 use crate::numbers::workspace;
 use crate::roster::{Channel, Person, archive_category, guild};
@@ -53,7 +53,7 @@ const LISTS: [&str; 8] = [
 pub struct Reading {
     pub zip: PathBuf,
     /// Where the index goes; whatever is there already is made anew.
-    pub index: PathBuf,
+    pub index: IndexPlace,
     pub file_name: String,
     /// How much all of it may be when it is unpacked.
     pub most: u64,
@@ -94,7 +94,7 @@ pub async fn read(
     reading: Reading,
     held: impl Stream<Item = sqlx::Result<Vec<Held>>>,
 ) -> Result<Summary, Broken> {
-    match tokio::fs::remove_file(&reading.index).await {
+    match tokio::fs::remove_file(&reading.index.path).await {
         Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err.into()),
         _ => {}
     }

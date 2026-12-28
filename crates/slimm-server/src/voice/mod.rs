@@ -162,6 +162,7 @@ pub const DEVICE_ATTRIBUTE: &str = "slimm.device";
 #[derive(Clone)]
 pub struct VoiceService {
     inner: Option<std::sync::Arc<Enabled>>,
+    people_max: Option<u32>,
     /// Ephemeral, independent of `inner`: it costs nothing to keep even when
     /// no SFU is configured, and a `VoiceService::new` that later reloads a
     /// config with voice freshly enabled starts this bookkeeping empty either way.
@@ -213,6 +214,7 @@ impl VoiceService {
         let call_work = Alarm::default();
         Self {
             inner,
+            people_max: None,
             heartbeats: CallHeartbeats::ringing(call_work.clone()),
             rings: CallRings::new(),
             live_state: RoomLiveState::ringing(call_work.clone()),
@@ -258,7 +260,8 @@ impl VoiceService {
         };
         Ok(Self::with_inner(inner)
             .with_bridge(config.voice_bridge_settings()?)
-            .with_encrypted_calls(config.encrypted_calls))
+            .with_encrypted_calls(config.encrypted_calls)
+            .with_people_max(config.call_people_max))
     }
 
     /// A service with no SFU behind it, for tests and text-only deployments.
@@ -276,6 +279,16 @@ impl VoiceService {
             http: room_service_client(),
             service_url: http_url_for(url).expect("test url"),
         })))
+    }
+
+    /// The same service, holding every call to at most `most` people.
+    pub fn with_people_max(mut self, most: Option<u32>) -> Self {
+        self.people_max = most.filter(|most| *most > 0);
+        self
+    }
+
+    pub fn people_max(&self) -> Option<u32> {
+        self.people_max
     }
 
     /// The same service with a bridge for Discord voice bots.

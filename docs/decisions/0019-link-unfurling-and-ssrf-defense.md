@@ -101,3 +101,12 @@ It loads by itself only for this deployment and for servers the app holds a sign
 Previews of other servers load on tap: the card shows the host name and a "Show invite" button, and nothing, the icon included, is requested before it is pressed.
 A tap is remembered until the app closes or the person signs out, and is not stored.
 Hiding link previews, and removing them from a message, hide invite cards too.
+
+## Addendum 2026-12-24: few addresses, and an early end
+
+One link should cost the network only a few connections.
+So of each name at most three addresses are tried, wherever the guarded resolver is used, and all of them are still checked.
+In a chain of redirects each name after the first gets one, because a silent host ends the chain.
+A page therefore meets at most three silent addresses, and its picture, a second chain, three more.
+All redirects of a chain together have 8 seconds, and an idle connection is closed after 5 seconds instead of 90.
+The cost: a page behind a redirect gets no preview when the first address of its name is down.

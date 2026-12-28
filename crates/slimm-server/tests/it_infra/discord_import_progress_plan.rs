@@ -8,7 +8,7 @@ use crate::support;
 
 const COUNTS: [&str; 2] = [
     "SELECT COUNT(*) FROM discord_import_files WHERE problem IS NULL",
-    "SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL",
+    "SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL AND problem != 'left out'",
 ];
 
 #[tokio::test]

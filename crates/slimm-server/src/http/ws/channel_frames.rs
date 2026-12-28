@@ -384,6 +384,7 @@ pub(super) fn to_frame(
         | Event::CallCard(_)
         | Event::CallKeys(_)
         | Event::VoiceSessionClosed { .. }
+        | Event::Park(_)
         | Event::Stamped { .. } => return Ok(None),
     }))
 }

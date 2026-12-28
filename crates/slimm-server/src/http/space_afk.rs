@@ -89,6 +89,8 @@ async fn update(
     state.hub.publish(Event::SpaceSettingsChanged);
     // The voice access watch wakes on permission events only, so people already on a call are pushed here.
     let state = state.clone();
-    tokio::spawn(async move { super::voice::voice_access::evict_who_lost_access(&state).await });
+    crate::sleep::work::spawn("calls", async move {
+        super::voice::voice_access::evict_who_lost_access(&state).await
+    });
     Ok(Json(settings.into()))
 }

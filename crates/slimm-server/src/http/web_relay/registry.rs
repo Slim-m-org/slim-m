@@ -508,7 +508,9 @@ impl Relay {
 
     /// Tickets, for the routes that hand them out.
     pub(crate) fn mint_ticket(&self, grant: Grant, now_ms: i64) -> Option<(String, i64)> {
-        self.tickets.mint(grant, self.timing().ticket_ttl, now_ms)
+        let ttl = self.timing().ticket_ttl;
+        crate::sleep::work::keep_for("web_apps", ttl);
+        self.tickets.mint(grant, ttl, now_ms)
     }
 
     /// How many rooms are open.
