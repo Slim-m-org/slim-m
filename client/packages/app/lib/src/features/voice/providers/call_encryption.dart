@@ -24,7 +24,11 @@ import 'sealed_call.dart';
 
 /// The platforms whose calls passed the frame check (docs/call-encryption.md, section 12).
 /// Every other app tells the server nothing and is kept out of encrypted calls.
-const _checkedPlatforms = {TargetPlatform.linux, TargetPlatform.android};
+const _checkedPlatforms = {
+  TargetPlatform.linux,
+  TargetPlatform.android,
+  TargetPlatform.windows,
+};
 
 /// The highest version of the key formats this app can do; null where it cannot encrypt.
 final callEncryptionVersionProvider = Provider<int?>(
