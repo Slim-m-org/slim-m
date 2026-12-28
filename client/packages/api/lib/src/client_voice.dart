@@ -18,14 +18,22 @@ extension SlimmApiVoice on SlimmApi {
   ///
   /// [automatic] marks a rejoin nobody asked for, which the server refuses with a
   /// [ConflictException.isOnCallElsewhere] when the account's call is elsewhere by now.
+  ///
+  /// [encryption] is the highest version of the call key formats this app can do; without it the
+  /// server keeps the app out of encrypted calls. [agreesToNormal] says that its person agreed to
+  /// a direct or group call that is not encrypted, should one begin now.
   Future<VoiceToken> voiceToken(
     String channelId, {
     bool automatic = false,
+    int? encryption,
+    bool agreesToNormal = false,
   }) async {
     final tab = await voiceTab;
     final query = {
       if (tab != null) 'tab': tab,
       if (automatic) 'automatic': 'true',
+      if (encryption != null) 'encryption': '$encryption',
+      if (agreesToNormal) 'not_encrypted': 'true',
     };
     final json = await send(
       'POST',
@@ -117,9 +125,13 @@ extension SlimmApiVoice on SlimmApi {
   /// Best-effort by the caller's own convention, same as [sendVoiceHeartbeat]:
   /// if this never lands, the sweep still cleans up in time, just later and
   /// with a wasted RPC on the server's side.
-  Future<void> forgetVoiceHeartbeat(String channelId) => send(
+  ///
+  /// An app in an encrypted call names its [cardId], so that a goodbye from a
+  /// device that was replaced leaves the member's other device in the call.
+  Future<void> forgetVoiceHeartbeat(String channelId, {String? cardId}) => send(
         'DELETE',
         '/channels/$channelId/voice/heartbeat',
+        query: cardId == null ? null : {'card_id': cardId},
         expectNoContent: true,
       );
 

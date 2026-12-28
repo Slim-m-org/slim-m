@@ -389,5 +389,19 @@ void main() {
         expect(File('${root.path}/escaped.txt').existsSync(), isFalse);
       },
     );
+
+    test('a damaged entry fails the unpack', () async {
+      final into = Directory('${root.path}/out')..createSync();
+      final zip = zipOf({'slimm_app.exe': 'exe' * 400});
+      final bytes = zip.readAsBytesSync();
+      const localHeaderBytes = 30;
+      bytes[localHeaderBytes + 'slimm_app.exe'.length] = 0xFF;
+      zip.writeAsBytesSync(bytes);
+
+      await expectLater(
+        unpackZip(zip, into),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
   });
 }

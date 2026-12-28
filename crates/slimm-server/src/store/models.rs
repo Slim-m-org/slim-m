@@ -57,6 +57,9 @@ pub struct Channel {
     /// default, not a lock: SPEAK overwrites are what restrict speaking. See
     /// [`crate::store::Store::update_channel_settings`].
     pub join_muted: bool,
+    /// Whether the next call here is to be end-to-end encrypted, where the server and the Space
+    /// allow it (decision 0171). A running call keeps what it is.
+    pub call_encrypted: bool,
     /// Voice channels only: whether the call has a board. The stored flag; read [`Channel::canvas_open`].
     pub canvas_enabled: bool,
     /// Canvas channels only: whether the board has a call. The stored flag; read [`Channel::hosts_call`].
@@ -258,6 +261,7 @@ mod tests {
             created_at: 0,
             slow_mode_seconds: 0,
             join_muted: false,
+            call_encrypted: false,
             canvas_enabled,
             voice_enabled: false,
             default_notification: Default::default(),

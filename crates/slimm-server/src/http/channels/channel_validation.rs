@@ -41,9 +41,13 @@ pub(in crate::http) const ROOMS_VOICE_ONLY: &str =
 pub(in crate::http) const CANVAS_FLAG_VOICE_ONLY: &str = "canvas_enabled is for voice channels";
 pub(in crate::http) const VOICE_FLAG_CANVAS_ONLY: &str = "voice_enabled is for canvas channels";
 
+pub(in crate::http) const CALL_ENCRYPTED_CALLS_ONLY: &str =
+    "call_encrypted is for channels that can have a call";
+
 /// The per-kind settings a create request names, as the client sent them.
 pub(in crate::http) struct CreateFlags {
     pub join_muted: Option<bool>,
+    pub call_encrypted: Option<bool>,
     pub creates_rooms: Option<bool>,
     pub canvas_enabled: Option<bool>,
     pub voice_enabled: Option<bool>,
@@ -64,6 +68,9 @@ pub(in crate::http) fn validate_create_kind(
     }
     if flags.join_muted == Some(true) && kind != VOICE_CHANNEL_KIND {
         return Err(ApiError::BadRequest(JOIN_MUTED_VOICE_ONLY));
+    }
+    if flags.call_encrypted == Some(true) && kind == TEXT_CHANNEL_KIND {
+        return Err(ApiError::BadRequest(CALL_ENCRYPTED_CALLS_ONLY));
     }
     if flags.creates_rooms == Some(true) && kind != VOICE_CHANNEL_KIND {
         return Err(ApiError::BadRequest(ROOMS_VOICE_ONLY));

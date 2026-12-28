@@ -5,13 +5,15 @@ use std::sync::LazyLock;
 
 use ttf_parser::Face;
 
+use crate::packed::packed;
+
 /// The bundled font's family name, the one the SVG names.
 pub const FAMILY: &str = "IBM Plex Sans";
 
 /// IBM Plex Sans Regular, under the SIL Open Font License (see `fonts/OFL.txt`).
-pub const FONT_BYTES: &[u8] = include_bytes!("fonts/IBMPlexSans-Regular.ttf");
+pub static FONT_BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| packed!("IBMPlexSans-Regular.ttf"));
 
-static FACE: LazyLock<Option<Face<'static>>> = LazyLock::new(|| Face::parse(FONT_BYTES, 0).ok());
+static FACE: LazyLock<Option<Face<'static>>> = LazyLock::new(|| Face::parse(&FONT_BYTES, 0).ok());
 
 /// The width of a glyph the font lacks, in ems.
 const MISSING_ADVANCE: f32 = 0.55;

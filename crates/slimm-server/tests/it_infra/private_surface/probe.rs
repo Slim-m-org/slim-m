@@ -28,6 +28,9 @@ const NEVER: &[&str] = &[
     "/ws",
 ];
 
+/// The id of an app's card in an encrypted call, of the right shape and nobody's.
+const CARD_ID: &str = "0909090909090909090909090909090909090909090909090909090909090909";
+
 fn schema_routes() -> Vec<(Method, String)> {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir.parent().and_then(Path::parent).unwrap();
@@ -287,6 +290,11 @@ fn its_own_fields(private: &Private, template: &str, (channel, message): (&str, 
         json!({"options": [0]})
     } else if template.ends_with("/voice/speaking") {
         json!({"speaking": true})
+    } else if template.ends_with("/voice/card") {
+        json!({"card": "AAAA"})
+    } else if template.contains("/voice/keys") {
+        let key = json!({"to_card": CARD_ID, "sealed": "AAAA"});
+        json!({"card_id": CARD_ID, "number": 1, "keys": [key], "from_cards": [CARD_ID]})
     } else if matches!(template, "/discord-import" | "/discord-import/token") {
         json!({"token": "hello"})
     } else if template == "/slack-import" {
@@ -374,7 +382,7 @@ pub async fn ask_twice(
                 let body = loaded_body(&private, &template, channel, message).to_string();
                 let category = &private.category;
                 let uri = format!(
-                    "{path}?channel_id={channel}&message_id={message}&category_id={category}&q=hello&ids={channel}&days=0&after_seq=0&min_x=0&min_y=0&max_x=1&max_y=1&url=hello&offset=0&name=hello"
+                    "{path}?channel_id={channel}&message_id={message}&category_id={category}&q=hello&ids={channel}&days=0&after_seq=0&min_x=0&min_y=0&max_x=1&max_y=1&url=hello&offset=0&name=hello&card_id={CARD_ID}"
                 );
                 let stranger = (
                     with_strangers(&private, &uri),

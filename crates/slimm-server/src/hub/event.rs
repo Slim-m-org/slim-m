@@ -10,6 +10,7 @@ use crate::ids::{CallRingId, ChannelId, DeviceId, MessageId, RoleId, SessionId, 
 use crate::store::Channel;
 use crate::voice::CallRingOutcome;
 
+mod call_keys;
 mod canvas;
 mod connector_run;
 mod message;
@@ -19,6 +20,7 @@ mod presence_change;
 mod role_change;
 mod spoken_confirm;
 
+pub use call_keys::{CallCardNews, CallKeyNews, CardChange, KeyNotice, SealedFor};
 pub use canvas::{CanvasEvent, CommentChange};
 pub use connector_run::ConnectorRunRequest;
 pub use message::MessageEvent;
@@ -337,6 +339,8 @@ pub enum Event {
         caller_id: UserId,
         /// Who is actually rung; the frame reaches nobody else, the caller included.
         callees: Arc<[UserId]>,
+        /// What the call is, or `None` where encrypted calls are switched off.
+        mode: Option<crate::voice::Mode>,
     },
     /// A ring (started by [`Event::CallRinging`]) reached a terminal state:
     /// answered, declined, canceled by the caller, or timed out unanswered.
@@ -501,28 +505,24 @@ pub enum Event {
         channel_id: ChannelId,
         reason: VoiceRemovalReason,
     },
-    /// Someone started a call, joined one or went live in a channel `user_id` asked to hear
-    /// about. Private to `user_id`; the audience and the time limit are settled before this
-    /// is published (decision 0107).
+    /// Someone started a call, joined one or went live in a channel `user_id` asked to hear about
+    /// (decision 0107). Private to `user_id`; who hears it and how often is settled before.
     VoiceNotice {
         user_id: UserId,
         channel_id: ChannelId,
         actor_id: UserId,
         activity: crate::voice_notify::Activity,
     },
-    /// Someone played a soundboard clip in a call `user_id` is in (decision
-    /// 0118). Private to `user_id`: the play route publishes one per
-    /// participant, so only members of the call ever receive it. Ephemeral:
-    /// never persisted, no catch-up.
+    /// Someone played a soundboard clip in a call `user_id` is in (decision 0118). Private to
+    /// `user_id`: the play route publishes one per participant. Ephemeral, no catch-up.
     SoundboardPlayed {
         user_id: UserId,
         channel_id: ChannelId,
         clip_id: crate::ids::SoundClipId,
         player_id: UserId,
     },
-    /// A line `user_id` asked to speak with `/tts` was accepted and then failed
-    /// (decision 0142). Private to `user_id`, who typed it. Ephemeral: never
-    /// persisted, no catch-up.
+    /// A line `user_id` asked to speak with `/tts` was accepted and then failed (decision 0142).
+    /// Private to `user_id`, who typed it. Ephemeral: never persisted, no catch-up.
     TtsFailed {
         user_id: UserId,
         channel_id: ChannelId,
@@ -536,6 +536,10 @@ pub enum Event {
     /// Who a spoken "kick" or "timeout" could mean, offered to the speaker's account only.
     /// Ephemeral: never persisted, no catch-up, and it grants nothing.
     VoiceCommandConfirm(Arc<SpokenConfirm>),
+    /// Who is in an encrypted call. Durable: a missed one leaves keys going to somebody who left.
+    CallCard(Arc<CallCardNews>),
+    /// Its sealed keys. Ephemeral: every app compares key numbers and asks for what it lacks.
+    CallKeys(Arc<CallKeyNews>),
     /// A voice session closed. Internal: only the module event consumer reads
     /// it, and no websocket frame is ever built from it.
     VoiceSessionClosed {

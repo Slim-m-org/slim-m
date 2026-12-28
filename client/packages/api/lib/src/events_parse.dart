@@ -2,6 +2,7 @@
 library;
 
 import 'events.dart';
+import 'events_call_keys.dart';
 import 'models.dart';
 import 'events_tallies.dart';
 
@@ -508,6 +509,7 @@ ServerEvent? callFrame(Map<String, dynamic> decoded) {
         channelId: decoded['channel_id'] as String,
         ringId: decoded['ring_id'] as String,
         callerId: decoded['caller_id'] as String,
+        mode: CallMode.tryParse(decoded),
       ),
     'call.ring_ended'
         when decoded['channel_id'] is String &&
@@ -521,6 +523,14 @@ ServerEvent? callFrame(Map<String, dynamic> decoded) {
       ),
     _ => null,
   };
+}
+
+/// Cards and sealed keys of an encrypted call.
+ServerEvent? callKeysFrame(Map<String, dynamic> decoded) {
+  final news = callKeyNews(decoded);
+  final (channel, call) = (decoded['channel_id'], decoded['call_id']);
+  if (news == null || channel is! String || call is! String) return null;
+  return CallKeysChanged(channelId: channel, callId: call, news: news);
 }
 
 /// Resolves a frame's raw `status` string to a known [PresenceState], or null

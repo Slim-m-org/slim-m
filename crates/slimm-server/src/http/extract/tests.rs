@@ -38,6 +38,7 @@ fn every_rate_limit_code_maps_to_its_own_class() {
         (super::PRESENCE_ACTIVITY, Class::PresenceActivity),
         (super::PROFILE_EDIT, Class::ProfileEdit),
         (super::CLAIM_CODE, Class::ClaimCode),
+        (super::CALL_KEYS, Class::CallKeys),
     ];
     let mut seen = std::collections::HashSet::new();
     for (code, class) in pairs {

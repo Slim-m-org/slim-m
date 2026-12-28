@@ -10,8 +10,10 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-static NAMES: LazyLock<HashSet<&str>> =
-    LazyLock::new(|| include_str!("builtin_names.txt").lines().collect());
+use crate::packed::packed_text;
+
+static TEXT: LazyLock<String> = LazyLock::new(|| packed_text!("builtin_names.txt"));
+static NAMES: LazyLock<HashSet<&str>> = LazyLock::new(|| TEXT.lines().collect());
 
 /// True when `name` (already normalised) is a standard emoji's shortcode.
 pub fn is_builtin_name(name: &str) -> bool {

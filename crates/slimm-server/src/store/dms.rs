@@ -143,6 +143,7 @@ pub(super) fn new_dm_channel(id: ChannelId, name: String, created_at: i64) -> Ch
         // Never read: a DM has no slow-mode setter of its own.
         slow_mode_seconds: 0,
         join_muted: false,
+        call_encrypted: false,
         canvas_enabled: false,
         voice_enabled: false,
         default_notification: NotificationPreference::default(),
