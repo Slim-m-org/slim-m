@@ -38,6 +38,10 @@ const OPEN_WHILE_WAITING: &[(&str, &str)] = &[
     ("POST", "/me/links/slack/start"),
     ("POST", "/me/links/slack/complete"),
     ("DELETE", "/me/links/slack"),
+    // Being let in is told to their devices.
+    ("PUT", "/push"),
+    ("DELETE", "/push"),
+    ("PUT", "/push/lifecycle"),
     ("POST", "/auth/logout"),
     ("POST", "/auth/password"),
     ("GET", "/auth/totp"),

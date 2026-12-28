@@ -169,6 +169,9 @@ impl Store {
         }
 
         tx.commit().await?;
+        if held {
+            self.alarms.join_notice.ring();
+        }
         Ok(Account {
             id,
             username: username.to_owned(),

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT user_id AS \"user_id!: UserId\"\n               FROM devices\n               WHERE push_token_ref IS NOT NULL\n                 AND push_public_key IS NOT NULL AND platform IS NOT NULL\n                 AND EXISTS (\n                       SELECT 1 FROM sessions s\n                       JOIN refresh_tokens r ON r.session_id = s.id\n                        WHERE s.device_id = devices.id\n                          AND s.revoked_at IS NULL\n                          AND r.used_at IS NULL\n                          AND r.revoked_at IS NULL\n                          AND r.expires_at > ?\n                     )\n                 AND NOT EXISTS (SELECT 1 FROM pending_members p\n                                  WHERE p.user_id = devices.user_id AND p.held = 1)",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "devices",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "19f28185dcb085e3fa81c29cb585fbb6c1a733a13f4b22542def1ab1e6aea383"
+}

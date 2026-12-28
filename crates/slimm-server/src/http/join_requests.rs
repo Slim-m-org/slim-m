@@ -169,7 +169,10 @@ async fn accept(
     }
     let accepted = state.store.accept_join_request(turn, target, ctx.user_id);
     match accepted.await? {
-        Some(true) => joining::let_in(&state, &[target]).await,
+        Some(true) => {
+            joining::let_in(&state, &[target]).await;
+            crate::join_notice::tell_let_in(&state, vec![target]).await;
+        }
         Some(false) => {}
         None => return Err(ApiError::NotFound("that account is gone")),
     }

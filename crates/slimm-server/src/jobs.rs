@@ -8,7 +8,8 @@
 use crate::config::Config;
 use crate::state::AppState;
 use crate::{
-    admin_alerts, discord, http, push, soundboard, sweeps, voice_session_sweeps, voice_transcripts,
+    admin_alerts, discord, http, join_notice, push, soundboard, sweeps, voice_session_sweeps,
+    voice_transcripts,
 };
 
 /// Retention, erasure and expiry: a promise to members, so read only does not stop them.
@@ -55,6 +56,7 @@ pub(crate) fn spawn_unless_read_only(
     http::web_app_messages::spawn_sweep(state.clone());
     push::registration::spawn_relay_registration(&state.push, store.clone());
     push::outbox::spawn_waiting_pushes(state.clone());
+    join_notice::spawn_sweep(state);
     voice_transcripts::spawn_voice_transcript_sweep(state.clone());
     Some(http::spawn_module_events(state.clone()))
 }

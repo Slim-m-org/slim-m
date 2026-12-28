@@ -18,6 +18,7 @@ mod alerts;
 mod call_signals;
 mod delivery;
 pub(crate) mod harness;
+mod join_notices;
 mod mass_authority;
 mod missed_call;
 mod missed_call_preview;

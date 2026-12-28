@@ -387,7 +387,9 @@ impl Store {
                           AND r.used_at IS NULL
                           AND r.revoked_at IS NULL
                           AND r.expires_at > ?
-                     )"#,
+                     )
+                 AND NOT EXISTS (SELECT 1 FROM pending_members p
+                                  WHERE p.user_id = devices.user_id AND p.held = 1)"#,
             now
         )
         .fetch_all(&self.pool)

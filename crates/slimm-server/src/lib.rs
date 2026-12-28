@@ -46,6 +46,7 @@ pub mod hub;
 pub mod identity;
 pub mod ids;
 mod jobs;
+pub mod join_notice;
 mod lazy_client;
 pub mod limits;
 pub mod logging;

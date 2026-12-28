@@ -6,6 +6,7 @@ mod email;
 mod email_limits;
 mod held;
 mod known_account;
+mod notice_times;
 mod returning;
 mod waiting_too_long;
 

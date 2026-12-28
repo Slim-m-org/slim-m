@@ -42,7 +42,7 @@ Ask `GET /join/status` after every registration and every sign-in where `/versio
 `steps: ["rules"]` alone is the join gate as it always was: the socket opens and the rules banner shows.
 With any other step the account may only use its own routes.
 Everything else, the socket's ticket included, answers 403 with `code: "join_pending"`, so that code means "show the waiting screen" wherever it comes from.
-What works: `/join/status`, `/join/email`, `/space/rules`, `GET` and `PATCH /me`, linking Discord and Slack, the password and two-factor routes, signing out, deleting the account, `/account/keep`, and reading the rules channel.
+What works: `/join/status`, `/join/email`, `/space/rules`, `GET` and `PATCH /me`, linking Discord and Slack, the password and two-factor routes, registering for push, signing out, deleting the account, `/account/keep`, and reading the rules channel.
 
 There is no live connection while waiting.
 Ask `/join/status` again every 10 seconds for two minutes, then every 30, and only while the screen is seen.
@@ -52,6 +52,14 @@ A 401 there means the account is gone: turned down, or 30 days are over. The two
 Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
 Whoever may let people in gets `join_requests.changed` and reads the list again.
 Nobody else is told anything about an account that waits: no `profile.changed`, no `member.removed`, and `/users/{user_id}` answers as if it did not exist.
+
+Two pushes go with this, both as the relay's kind `admin_alert`, which every app shows by its title and body.
+Whoever is let in by somebody else, or by a changed setting, gets "You're in" on their devices.
+Whoever holds KICK_MEMBERS gets the number of people who wait, at most once in ten minutes and never with a reason or a name.
+The first notice comes 30 seconds after somebody begins to wait for approval, so that people who come together make one.
+Somebody who can still end the wait alone, with a link or an email, counts only after ten minutes.
+Quiet hours, "Do not disturb", notifications set to nothing and muted server alerts leave somebody out, and nothing is sent afterwards.
+No message is pushed to an account that waits.
 
 The screens are in `features/join_wait`.
 `JoinWaitController` decides whether the account waits, `SyncHold` keeps the socket closed meanwhile, and the router sends every other page to `/waiting`.

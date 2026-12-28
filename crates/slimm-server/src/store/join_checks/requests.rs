@@ -82,7 +82,7 @@ pub enum Declined {
 }
 
 /// The accounts a request is about: those who wait for more than the rules and are not banned.
-const WAITING: &str = "FROM pending_members p JOIN users u ON u.id = p.user_id
+pub(super) const WAITING: &str = "FROM pending_members p JOIN users u ON u.id = p.user_id
      WHERE p.held = 1 AND u.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)";
 

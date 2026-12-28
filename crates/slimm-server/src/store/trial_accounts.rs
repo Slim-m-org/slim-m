@@ -145,6 +145,9 @@ impl Store {
         };
         let held = begin(&mut tx, &marks_key, &gate, new).await?;
         tx.commit().await?;
+        if held {
+            self.alarms.join_notice.ring();
+        }
         Ok(Account {
             id,
             username: username.to_owned(),

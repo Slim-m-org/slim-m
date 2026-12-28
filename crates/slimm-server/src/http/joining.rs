@@ -100,6 +100,7 @@ pub(super) async fn let_in_together(state: &AppState, users: &[UserId]) {
     }
     if !users.is_empty() {
         state.hub.publish(Event::JoinRequestsChanged);
+        crate::join_notice::tell_let_in(state, users.to_vec()).await;
     }
 }
 

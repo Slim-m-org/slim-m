@@ -212,6 +212,9 @@ impl Store {
         }
 
         tx.commit().await?;
+        if lifted.is_some() {
+            self.alarms.join_notice.ring();
+        }
         Ok(lifted)
     }
 

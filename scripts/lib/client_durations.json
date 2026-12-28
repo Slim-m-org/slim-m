@@ -1991,6 +1991,7 @@
 "test/features/settings/settings_segmented_block_test.dart": 0.9,
 "test/features/settings/settings_segmented_row_test.dart": 1.0,
 "test/features/settings/settings_select_row_description_test.dart": 0.8,
+"test/features/settings/settings_select_row_fit_test.dart": 2.5,
 "test/features/settings/settings_select_row_search_test.dart": 1.1,
 "test/features/settings/settings_select_row_test.dart": 1.0,
 "test/features/settings/settings_shared_rows_test.dart": 1.0,

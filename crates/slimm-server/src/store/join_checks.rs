@@ -6,6 +6,7 @@ mod email;
 mod mail_address;
 mod marks;
 mod marks_key;
+mod notice;
 mod requests;
 mod settling;
 
@@ -23,6 +24,7 @@ pub use mail_address::MailAddress;
 pub use marks::Arrival;
 pub(super) use marks::{ban_marks, unban_marks};
 pub(super) use marks_key::reseal_marks_key;
+pub use notice::NOTICE_EVERY_MS;
 pub use requests::{Declined, JoinReason, JoinRequest, PowerRole};
 pub use settling::{LetIn, OwnStanding};
 pub(super) use settling::{drop_links_of_waiting, end_for_everybody, end_steps};
