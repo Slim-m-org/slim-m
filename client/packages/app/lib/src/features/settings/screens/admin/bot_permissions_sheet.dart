@@ -47,7 +47,7 @@ class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
     setState(() => _submitting = true);
     final client = ref.read(apiProvider);
     final saved = await guard(
-      whatFailed: "save ${widget.bot.displayName}'s permissions",
+      whatFailed: "save ${api.notForLog(widget.bot.displayName)}'s permissions",
       action: () async {
         done = await runWithAdminPassword(
           context,
@@ -56,7 +56,8 @@ class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
           description:
               'An Administrator bot keeps its power past any password change.',
           submitLabel: 'Save changes',
-          whatFailed: "save ${widget.bot.displayName}'s permissions",
+          whatFailed:
+              "save ${api.notForLog(widget.bot.displayName)}'s permissions",
           run: (password) => client.setBotPermissions(
             widget.bot.userId,
             _permissions,

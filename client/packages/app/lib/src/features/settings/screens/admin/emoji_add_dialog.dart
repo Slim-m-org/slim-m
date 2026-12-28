@@ -213,7 +213,7 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.media, 'upload an emoji', e, stack);
       reason = describeApiFailure(
-        'add the ${emojiShortcode(upload.name)} emoji',
+        'add the ${api.notForLog(emojiShortcode(upload.name))} emoji',
         e,
       );
     }
@@ -283,7 +283,12 @@ class _EmojiAddDialogState extends ConsumerState<EmojiAddDialog> {
         e,
         stack,
       );
-      _refuse(describeApiFailure('remove the ${added.shortcode} emoji', e));
+      _refuse(
+        describeApiFailure(
+          'remove the ${api.notForLog(added.shortcode)} emoji',
+          e,
+        ),
+      );
     }
     if (mounted) setState(() => _running = false);
   }

@@ -8,6 +8,7 @@ library;
 import 'dart:async' show Zone;
 
 import 'log_redaction.dart';
+import 'log_scrub.dart';
 
 enum LogLevel { debug, info, warning, error }
 
@@ -22,6 +23,9 @@ abstract final class LogTag {
   static const platform = 'platform';
   static const ui = 'ui';
   static const net = 'net';
+
+  /// Something the person did or the app went through, by name only.
+  static const step = 'step';
 }
 
 /// One already-redacted entry.
@@ -121,7 +125,7 @@ abstract final class AppLog {
       level: level,
       tag: tag,
       message: redactText(message),
-      error: error == null ? null : redactText('$error'),
+      error: error == null ? null : redactText(wordError(error)),
       stack: stack == null ? null : redactText('$stack'),
       context: context == null ? const {} : redactContext(context),
       origin: _currentOrigin(),

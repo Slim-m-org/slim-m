@@ -64,7 +64,9 @@ Future<void> sendSlashCommand({
     }
   } on ApiException catch (e, stack) {
     reportFailure(LogTag.ui, 'send the slash command', e, stack);
-    if (isMounted()) fail(describeApiFailure('run /${command.name}', e));
+    if (isMounted()) {
+      fail(describeApiFailure('run /${notForLog(command.name)}', e));
+    }
   }
 }
 

@@ -2,15 +2,22 @@
 /// Sending the debug log to the admins: what is sent, and the call that sends it.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_platform/platform.dart' show reportSystemName;
 
 import '../../../api_failure.dart';
 import '../../../diagnostics/debug_log.dart';
 import '../../../diagnostics/debug_log_submission.dart';
+import '../../../diagnostics/last_run.dart';
+import '../../../diagnostics/report_header.dart';
+import '../../../diagnostics/step_trail.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
+import '../../voice/providers/voice_controller.dart';
 
 /// What a submission carries besides the note.
 @immutable
@@ -36,7 +43,9 @@ final debugLogContentsProvider = FutureProvider.autoDispose<DebugLogContents>((
   final info = await ref.watch(appInfoProvider.future);
   return DebugLogContents(
     entries: entries,
-    appVersion: '${info.version}+${info.buildNumber}',
+    appVersion: info.buildNumber.isEmpty
+        ? info.version
+        : '${info.version}+${info.buildNumber}',
     platform: debugLogPlatform(),
   );
 });
@@ -46,13 +55,31 @@ class DebugLogSender {
 
   final Ref _ref;
 
-  /// Sends the scrubbed log with [note]; null on success, else the sentence to show.
-  Future<String?> send(DebugLogContents contents, String note) async {
-    final report = _ref.read(debugLogProvider.notifier).asReport();
+  /// Sends the scrubbed log, headed by [reportHeader], with [note]; null on
+  /// success, else the sentence to show.
+  Future<String?> send(
+    DebugLogContents contents,
+    String note,
+    ReportWindow window,
+  ) async {
+    // Saved too, so what is sent is also on disk if the upload takes the app down.
+    final report = (_ref.read(debugLogProvider.notifier)..flush()).asReport();
     final mode = _ref.exists(serverInfoProvider)
         ? _ref.read(serverInfoProvider).valueOrNull?.debugLogging
         : null;
-    final header = mode == null ? '' : 'Space server logging: ${mode.wire}\n';
+    final header = reportHeader(
+      sentAt: DateTime.now(),
+      appVersion: contents.appVersion,
+      system: reportSystemName,
+      window: window,
+      call: describeCall(
+        _ref.exists(voiceControllerProvider)
+            ? _ref.read(voiceControllerProvider)
+            : null,
+      ),
+      lastRunEndedOnScreen: LastRun.endedOnScreen,
+      serverLogging: mode?.wire,
+    );
     try {
       await _ref
           .read(apiProvider)
@@ -61,7 +88,8 @@ class DebugLogSender {
                 header +
                 debugLogSubmission(
                   report,
-                  maxBytes: debugLogSubmissionMaxBytes - header.length,
+                  maxBytes:
+                      debugLogSubmissionMaxBytes - utf8.encode(header).length,
                 ),
             note: note.trim(),
             appVersion: contents.appVersion,

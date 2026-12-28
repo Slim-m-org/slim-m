@@ -154,10 +154,9 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
   /// the new manifest no longer declares, so grants for surviving keys survive
   /// with it (`store/modules.rs`). There is deliberately no separate route.
   ///
-  /// [wasInstalled] is why this takes an argument rather than reading the
-  /// catalog again: only a first install should ask who may use the module.
-  /// An update already has its answer, and throwing the admin at a screen full
-  /// of switches they set last month would read as though it had been lost.
+  /// [wasInstalled] is an argument, not read from the catalog again: only a
+  /// first install asks who may use the module. An update has its answer, and
+  /// that screen again would read as though last month's switches were lost.
   Future<void> _install(
     api.DockManifest manifest, {
     bool wasInstalled = false,
@@ -194,8 +193,8 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     setState(() => _busy = true);
     final ok = await guard(
       whatFailed: wasInstalled
-          ? 'update ${manifest.name}'
-          : 'install ${manifest.name}',
+          ? 'update ${api.notForLog(manifest.name)}'
+          : 'install ${api.notForLog(manifest.name)}',
       action: () => ref
           .read(apiProvider)
           .installDockModule(
@@ -238,10 +237,11 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     String? token;
     final client = ref.read(apiProvider);
     var done = false;
+    final phrase = wasInstalled
+        ? 'update ${api.notForLog(manifest.name)}'
+        : 'install ${api.notForLog(manifest.name)}';
     final guarded = await guard(
-      whatFailed: wasInstalled
-          ? 'update ${manifest.name}'
-          : 'install ${manifest.name}',
+      whatFailed: phrase,
       action: () async {
         done = await runWithAdminPassword(
           context,
@@ -250,9 +250,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
           description:
               'A connector with Administrator keeps its power past any password change.',
           submitLabel: wasInstalled ? 'Update' : 'Install',
-          whatFailed: wasInstalled
-              ? 'update ${manifest.name}'
-              : 'install ${manifest.name}',
+          whatFailed: phrase,
           run: (password) async {
             token = (await client.installDockModule(
               moduleId: manifest.id,
@@ -296,7 +294,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         ?.installedFor(widget.moduleId)
         ?.connectorPermissions;
     await guard(
-      whatFailed: 'make a new token for $name',
+      whatFailed: 'make a new token for ${api.notForLog(name)}',
       action: () => runWithAdminPassword(
         context,
         needed: holdsAdministrator(held),
@@ -304,7 +302,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         description:
             'A connector with Administrator keeps its power past any password change.',
         submitLabel: 'New token',
-        whatFailed: 'make a new token for $name',
+        whatFailed: 'make a new token for ${api.notForLog(name)}',
         run: (password) async => token = await client.reissueConnectorToken(
           widget.moduleId,
           password: password,
@@ -384,7 +382,9 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
   Future<void> _setEnabled(String name, bool enabled) async {
     setState(() => _busy = true);
     final ok = await guard(
-      whatFailed: enabled ? 'enable $name' : 'disable $name',
+      whatFailed: enabled
+          ? 'enable ${api.notForLog(name)}'
+          : 'disable ${api.notForLog(name)}',
       action: () => enabled
           ? ref.read(apiProvider).enableDockModule(widget.moduleId)
           : ref.read(apiProvider).disableDockModule(widget.moduleId),
@@ -425,7 +425,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     if (!confirmed || !mounted) return;
     setState(() => _busy = true);
     final ok = await guard(
-      whatFailed: 'clear what $name stored',
+      whatFailed: 'clear what ${api.notForLog(name)} stored',
       action: () =>
           ref.read(apiProvider).clearDockModuleStorage(widget.moduleId),
     );
@@ -453,7 +453,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
 
     setState(() => _busy = true);
     final ok = await guard(
-      whatFailed: 'uninstall $name',
+      whatFailed: 'uninstall ${api.notForLog(name)}',
       action: () => ref.read(apiProvider).uninstallDockModule(widget.moduleId),
     );
     if (!mounted) return;

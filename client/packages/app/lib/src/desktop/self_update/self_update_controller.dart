@@ -4,6 +4,7 @@
 /// the title-bar menu read it. Only the per-user Linux, Windows and macOS layouts apply.
 library;
 
+import '../../diagnostics/last_run.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -48,6 +49,7 @@ typedef FetchUpdate =
     });
 
 Future<void> _relaunchAndExit() async {
+  await LastRun.closed();
   await spawnRelaunch();
   exit(0);
 }

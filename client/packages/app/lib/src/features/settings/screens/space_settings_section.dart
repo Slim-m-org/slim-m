@@ -65,7 +65,8 @@ bool spaceSettingsReachable(int permissions) =>
     permissions.hasPermission(Perm.manageRoles) ||
     permissions.hasPermission(Perm.manageServer) ||
     permissions.hasPermission(Perm.manageChannels) ||
-    permissions.hasPermission(Perm.banMembers);
+    permissions.hasPermission(Perm.banMembers) ||
+    permissions.hasPermission(Perm.readDebugLogs);
 
 /// Each pane is gated on the server bit its surface requires, per `GET /me`'s
 /// base permissions, rather than shown and left to answer 403: a member
@@ -127,6 +128,8 @@ class _SpaceAccess {
   bool get canInvite => permissions.hasPermission(Perm.createInvite);
   bool get canManageRoles => permissions.hasPermission(Perm.manageRoles);
   bool get canManageServer => permissions.hasPermission(Perm.manageServer);
+  bool get canReadDebugLogs =>
+      canManageServer || permissions.hasPermission(Perm.readDebugLogs);
   bool get canBan => permissions.hasPermission(Perm.banMembers);
   bool get canIssueResetCodes => permissions.hasPermission(Perm.administrator);
   bool get canManageRolesAnywhere => canManageRoles || rolesViaOverwrite;
@@ -341,7 +344,7 @@ SettingsPaneGroup _insightGroup(_SpaceAccess access) {
           scrollable: false,
           builder: (_) => const AuditLogPane(),
         ),
-      if (access.canManageServer)
+      if (access.canReadDebugLogs)
         SettingsPane(
           id: 'debug-logs',
           label: 'Debug logs',

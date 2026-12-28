@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'action_name.dart';
+import 'logging/log_scrub.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -146,7 +148,8 @@ class _ApiProbe implements ConnectionProbe {
     } on UploadCancelled {
       rethrow;
     } catch (e) {
-      throw TransportException('GET /diagnostics/download failed: $e',
+      throw TransportException(
+          requestFailure('GET', '/diagnostics/download', e),
           fate: RequestFate.readOnly);
     }
     // A one-chunk body has nothing inside to time, so the whole request is the honest figure.
@@ -256,11 +259,11 @@ extension on SlimmApi {
       return await client.send(request).timeout(_diagnosticsDeadline);
     } on TimeoutException {
       throw TransportException(
-          '${request.method} ${request.url.path} got no answer',
+          '${request.method} ${reducedPath(request.url.path)} got no answer',
           fate: fateOf(request.method));
     } catch (e) {
       throw TransportException(
-          '${request.method} ${request.url.path} failed: $e',
+          requestFailure(request.method, request.url.path, e),
           fate: fateOf(request.method, e));
     }
   }

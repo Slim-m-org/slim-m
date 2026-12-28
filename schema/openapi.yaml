@@ -1466,7 +1466,7 @@ paths:
         `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`,
         `mention_everyone`, `run_code`, `view_moderation_history`,
         `move_members`, `view_transcripts`, `use_soundboard`,
-        `change_nickname`. A timeout is
+        `change_nickname`, `read_debug_logs`. A timeout is
         already subtracted.
 
         With `channel_id`, resolves them in that channel instead, the bits
@@ -14450,7 +14450,7 @@ paths:
       tags: [space]
       summary: List submitted debug logs, newest first.
       description: >
-        Gated on MANAGE_SERVER. Entries carry who sent them, the note, version,
+        Gated on MANAGE_SERVER or READ_DEBUG_LOGS. Entries carry who sent them, the note, version,
         platform and size, never the log text; read one with `getDebugLog`.
         `limit` defaults to 50 and is clamped to 1..200; `before` is the id of
         the oldest entry already seen.
@@ -14496,7 +14496,7 @@ paths:
       operationId: getDebugLog
       tags: [space]
       summary: Read one submitted debug log with its text.
-      description: Gated on MANAGE_SERVER.
+      description: Gated on MANAGE_SERVER or READ_DEBUG_LOGS.
       responses:
         "200":
           description: The entry and its log text.

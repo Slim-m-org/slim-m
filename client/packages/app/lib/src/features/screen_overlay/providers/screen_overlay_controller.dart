@@ -392,7 +392,7 @@ class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
     api.AppLog.info(
       api.LogTag.platform,
       'Drawing overlay over monitor $covered of ${monitors.length} '
-      '(share "${controller.share.lastShareSource?.name}", id ${controller.share.lastShareSourceId}): '
+      '(share id ${controller.share.lastShareSourceId}): '
       '${shown ? 'shown' : 'refused by the desktop'}',
     );
     if (!shown) return false;

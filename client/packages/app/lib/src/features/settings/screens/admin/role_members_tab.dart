@@ -57,7 +57,7 @@ class _RoleMembersTabState extends ConsumerState<RoleMembersTab>
 
   Future<void> _add(api.UserProfile member) async {
     final ok = await guard(
-      whatFailed: 'add ${member.displayName}',
+      whatFailed: 'add ${api.notForLog(member.displayName)}',
       action: () => ref
           .read(apiProvider)
           .assignRole(userId: member.id, roleId: widget.role.id),
@@ -72,7 +72,7 @@ class _RoleMembersTabState extends ConsumerState<RoleMembersTab>
 
   Future<void> _remove(api.UserProfile member) async {
     final ok = await guard(
-      whatFailed: 'remove ${member.displayName}',
+      whatFailed: 'remove ${api.notForLog(member.displayName)}',
       action: () => ref
           .read(apiProvider)
           .unassignRole(userId: member.id, roleId: widget.role.id),

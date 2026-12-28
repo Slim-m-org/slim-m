@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The server's own logging, then the debug logs members sent to the admins,
-/// newest first: `GET /debug-logs`. Requires MANAGE_SERVER, the same bit the
-/// pane is gated on.
+/// newest first: `GET /debug-logs`. MANAGE_SERVER or READ_DEBUG_LOGS reads them;
+/// the server logging switch and deleting need MANAGE_SERVER.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../../permissions.dart';
+import '../../../../providers/admin_providers.dart';
 import '../../../../routing/routes.dart';
 import '../../providers/debug_logs_controller.dart';
 import '../../widgets/settings_empty.dart';
@@ -41,10 +43,13 @@ class DebugLogsPane extends ConsumerWidget {
     final logs = ref.watch(debugLogsControllerProvider);
     final controller = ref.read(debugLogsControllerProvider.notifier);
     final items = logs.items;
+    final canManage = ref
+        .watch(myPermissionsProvider)
+        .hasPermission(Perm.manageServer);
 
     return ListView(
       children: [
-        const ServerLoggingSection(),
+        if (canManage) const ServerLoggingSection(),
         AppAsyncView<List<api.DebugLogEntry>>(
           value: pagedFirstLoad(
             items,
@@ -68,7 +73,11 @@ class DebugLogsPane extends ConsumerWidget {
                     )
                   else
                     for (final entry in list)
-                      DebugLogRow(key: ValueKey(entry.id), entry: entry),
+                      DebugLogRow(
+                        key: ValueKey(entry.id),
+                        entry: entry,
+                        canDelete: canManage,
+                      ),
                 ],
               ),
               if (list.isNotEmpty && (logs.more || logs.error != null))

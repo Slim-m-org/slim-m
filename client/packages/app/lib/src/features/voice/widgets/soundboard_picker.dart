@@ -90,7 +90,7 @@ class _SoundboardPickerState extends ConsumerState<SoundboardPicker>
     if (_resting) return;
     _rest(soundboardPlayCooldown);
     final ok = await guard(
-      whatFailed: 'play ${clip.name}',
+      whatFailed: 'play ${api.notForLog(clip.name)}',
       action: () async {
         try {
           await ref

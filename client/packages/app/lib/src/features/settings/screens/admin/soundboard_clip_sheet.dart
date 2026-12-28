@@ -150,7 +150,7 @@ class _ClipSheetState extends ConsumerState<_ClipSheet>
       setActionError(
         reportFailureSentence(
           api.LogTag.voice,
-          'play ${pick.fileName}',
+          'play ${api.notForLog(pick.fileName)}',
           error,
           stack,
         ),

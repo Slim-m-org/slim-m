@@ -63,7 +63,7 @@ class _BotRowState extends ConsumerState<BotRow>
     setState(() => _busy = true);
     final container = ProviderScope.containerOf(context, listen: false);
     final ok = await guard(
-      whatFailed: 'revoke ${widget.bot.username}',
+      whatFailed: 'revoke ${api.notForLog(widget.bot.username)}',
       action: () => container.read(apiProvider).revokeBot(widget.bot.userId),
     );
     if (ok) container.invalidate(botsProvider);
@@ -98,7 +98,7 @@ class _BotRowState extends ConsumerState<BotRow>
     final client = container.read(apiProvider);
     var done = false;
     final ok = await guard(
-      whatFailed: 'issue ${widget.bot.username} a new token',
+      whatFailed: 'issue ${api.notForLog(widget.bot.username)} a new token',
       action: () async {
         done = await runWithAdminPassword(
           context,
@@ -107,7 +107,7 @@ class _BotRowState extends ConsumerState<BotRow>
           description:
               'An Administrator bot keeps its power past any password change.',
           submitLabel: 'Re-issue',
-          whatFailed: 'issue ${widget.bot.username} a new token',
+          whatFailed: 'issue ${api.notForLog(widget.bot.username)} a new token',
           run: (password) async {
             issued = await client.reissueBotToken(
               widget.bot.userId,

@@ -26,7 +26,7 @@ void main() {
 
     AppLog.scoped(
       () => 'https://b.example',
-      () => AppLog.error(LogTag.net, 'failed uri=https://b.example/channels/1'),
+      () => AppLog.error(LogTag.net, 'failed at b.example'),
     );
     AppLog.info(LogTag.ui, 'shared record');
 

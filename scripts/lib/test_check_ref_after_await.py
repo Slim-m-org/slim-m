@@ -59,6 +59,19 @@ class UsesAfterAwaitTest(unittest.TestCase):
             [4],
         )
 
+    def test_an_interpolation_does_not_end_the_awaited_statement(self):
+        self.assertEqual(
+            self.hits(
+                "Future<void> go() async {\n"
+                "  await guard(\n"
+                "    what: 'enable ${api.name(x)}',\n"
+                "    action: () => ref.read(p).run(),\n"
+                "  );\n"
+                "}"
+            ),
+            [],
+        )
+
     def test_a_mounted_check_clears_it(self):
         self.assertEqual(
             self.hits(

@@ -96,6 +96,8 @@ impl Permissions {
     /// Set or clear your own space nickname. Granted to `@everyone`; see
     /// decision 0144.
     pub const CHANGE_NICKNAME: Self = Self(1 << 22);
+    /// Read the debug logs members send, without changing anything; see decision 0170.
+    pub const READ_DEBUG_LOGS: Self = Self(1 << 23);
 
     /// The union of every defined permission. What administrator resolves to.
     pub const ALL: Self = Self(
@@ -121,7 +123,8 @@ impl Permissions {
             | Self::MOVE_MEMBERS.0
             | Self::VIEW_TRANSCRIPTS.0
             | Self::USE_SOUNDBOARD.0
-            | Self::CHANGE_NICKNAME.0,
+            | Self::CHANGE_NICKNAME.0
+            | Self::READ_DEBUG_LOGS.0,
     );
 
     /// What a trial account may never hold through a role: administration, moderation and inviting.
@@ -137,7 +140,8 @@ impl Permissions {
             | Self::MANAGE_SERVER.0
             | Self::VIEW_MODERATION_HISTORY.0
             | Self::MOVE_MEMBERS.0
-            | Self::VIEW_TRANSCRIPTS.0,
+            | Self::VIEW_TRANSCRIPTS.0
+            | Self::READ_DEBUG_LOGS.0,
     );
 
     /// Wraps a raw bitmask, for example one loaded from the database.
@@ -395,6 +399,7 @@ mod tests {
             Permissions::VIEW_TRANSCRIPTS,
             Permissions::USE_SOUNDBOARD,
             Permissions::CHANGE_NICKNAME,
+            Permissions::READ_DEBUG_LOGS,
         ];
         let union = named
             .into_iter()

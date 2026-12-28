@@ -60,7 +60,8 @@ Future<void> messageMember(
   final router = GoRouter.of(host);
   final where = routerPosition(router);
   final failure = await runGuarded(
-    whatFailed: 'open a conversation with ${profile.displayName}',
+    whatFailed:
+        'open a conversation with ${api.notForLog(profile.displayName)}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
       if (host.mounted && routerPosition(router) == where) {
@@ -83,7 +84,7 @@ Future<void> callMember(
   final router = GoRouter.of(host);
   final where = routerPosition(router);
   final failure = await runGuarded(
-    whatFailed: 'call ${profile.displayName}',
+    whatFailed: 'call ${api.notForLog(profile.displayName)}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
       if (!(host.mounted && routerPosition(router) == where)) return;
@@ -169,7 +170,7 @@ Future<void> banMemberFromSpace(
   await _putOut(
     container,
     profile,
-    whatFailed: 'ban $name',
+    whatFailed: 'ban ${api.notForLog(name)}',
     reason: reason,
     mayReturn: false,
   );
@@ -197,7 +198,7 @@ Future<void> removeMemberMayReturn(
   await _putOut(
     container,
     profile,
-    whatFailed: 'remove $name',
+    whatFailed: 'remove ${api.notForLog(name)}',
     reason: reason,
     mayReturn: true,
   );

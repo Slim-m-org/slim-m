@@ -64,7 +64,9 @@ class _WhoCanSeeState extends ConsumerState<WhoCanSee>
     final target = widget.target;
     final container = ProviderScope.containerOf(context, listen: false);
     await guard(
-      whatFailed: allowed ? 'add ${column.label}' : 'remove ${column.label}',
+      whatFailed: allowed
+          ? 'add ${api.notForLog(column.label)}'
+          : 'remove ${api.notForLog(column.label)}',
       action: () async {
         await container.read(viewAccessWriterProvider).write(target, [
           viewGrantEdit(

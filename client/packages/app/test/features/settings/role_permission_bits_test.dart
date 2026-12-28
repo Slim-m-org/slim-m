@@ -79,6 +79,14 @@ void main() {
     });
   }
 
+  testWidgets('a server that never named the debug log bit offers no switch', (
+    tester,
+  ) async {
+    await _open(tester, _role(0), mine: _all & ~Perm.readDebugLogs);
+    expect(_toggle('Read debug logs'), findsNothing);
+    expect(_toggle('Manage Space settings'), findsOneWidget);
+  });
+
   testWidgets('turning off a held permission clears only its bit', (
     tester,
   ) async {

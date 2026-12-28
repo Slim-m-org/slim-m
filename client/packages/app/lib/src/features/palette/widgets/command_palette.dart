@@ -349,7 +349,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     try {
       final done = await guard(
         whatFailed: item.kind == PaletteKind.person
-            ? 'message ${item.label}'
+            ? 'message ${api.notForLog(item.label)}'
             : 'open that result',
         action: () => item.onSelect(context, ref),
       );

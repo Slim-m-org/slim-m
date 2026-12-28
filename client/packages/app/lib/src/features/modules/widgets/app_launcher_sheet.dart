@@ -71,7 +71,7 @@ Future<bool> launchApp({
     return true;
   } on api.ApiException catch (e, stack) {
     api.reportFailure(api.LogTag.ui, 'open the app', e, stack);
-    onError?.call(describeApiFailure('launch ${app.name}', e));
+    onError?.call(describeApiFailure('launch ${api.notForLog(app.name)}', e));
     return false;
   } catch (error, stack) {
     api.reportFailure(api.LogTag.ui, 'open the app', error, stack);

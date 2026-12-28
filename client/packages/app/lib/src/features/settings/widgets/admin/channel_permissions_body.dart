@@ -56,9 +56,11 @@ class _PermissionGridViewState extends State<PermissionGridView> {
   /// permissions that matched.
   List<PermGroup> _visibleGroups() {
     final needle = widget.filter.trim().toLowerCase();
-    if (needle.isEmpty) return Perm.groups;
+    // Reading debug logs belongs to the Space; no channel can grant it.
+    final offered = offeredPermGroups(0);
+    if (needle.isEmpty) return offered;
     return [
-      for (final group in Perm.groups)
+      for (final group in offered)
         if (group.permissions.where(
               (spec) =>
                   spec.label.toLowerCase().contains(needle) ||

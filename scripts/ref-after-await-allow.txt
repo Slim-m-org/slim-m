@@ -16,18 +16,12 @@ client/packages/app/lib/src/features/composer/widgets/composer_edit_last.dart 3
 client/packages/app/lib/src/features/members/widgets/member_handle_line.dart
 client/packages/app/lib/src/features/messages/widgets/fullscreen_image_actions.dart
 client/packages/app/lib/src/features/modules/widgets/call_scene_stage.dart
-client/packages/app/lib/src/features/settings/screens/admin/bot_prefix_sheet.dart
 client/packages/app/lib/src/features/settings/screens/admin/debug_log_row.dart
-client/packages/app/lib/src/features/settings/screens/admin/dock_manage_sources.dart
-client/packages/app/lib/src/features/settings/screens/admin/dock_module_screen.dart 3
-client/packages/app/lib/src/features/settings/screens/admin/dock_role_access_card.dart
+client/packages/app/lib/src/features/settings/screens/admin/dock_module_screen.dart 2
 client/packages/app/lib/src/features/settings/screens/admin/dock_update_all.dart
-client/packages/app/lib/src/features/settings/screens/admin/removed_members_screen.dart 2
-client/packages/app/lib/src/features/settings/screens/admin/role_members_tab.dart 2
 client/packages/app/lib/src/features/settings/widgets/call_diagnostics_row.dart
 client/packages/app/lib/src/features/settings/widgets/notification_settings_rows.dart
 client/packages/app/lib/src/features/settings/widgets/personal_account_sections.dart
 client/packages/app/lib/src/features/settings/widgets/settings_panes.dart
 client/packages/app/lib/src/features/voice/widgets/call_audio_start.dart
-client/packages/app/lib/src/features/voice/widgets/move_participant_popover.dart
 client/packages/app/lib/src/widgets/whats_new_gate.dart

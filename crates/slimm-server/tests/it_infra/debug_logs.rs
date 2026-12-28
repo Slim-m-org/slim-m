@@ -222,3 +222,29 @@ async fn an_admin_pages_through_logs_newest_first() {
     let (_, one) = get(&w, "/debug-logs?limit=0", &w.admin).await;
     assert_eq!(ids(&one), [sent[2]], "a limit under one reads one");
 }
+
+#[tokio::test]
+async fn read_debug_logs_alone_reads_and_cannot_delete() {
+    use slimm_server::permissions::Permissions;
+
+    let w = world("debug_logs_reader").await;
+    let (_, sent) = post(&w, &w.member, payload("log", "")).await;
+    let one = format!("/debug-logs/{}", sent["id"]);
+    let reader = support::app::register_account(&w.store, "triage").await;
+    let (status, _) = get(&w, "/debug-logs", &reader.token).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let role = w
+        .store
+        .create_role("Triage", Permissions::READ_DEBUG_LOGS, false)
+        .await
+        .unwrap();
+    w.store.assign_role(reader.id, role).await.unwrap();
+    for uri in ["/debug-logs", one.as_str()] {
+        let (status, _) = get(&w, uri, &reader.token).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+    }
+    assert_eq!(delete(&w, &one, &reader.token).await, StatusCode::FORBIDDEN);
+    let (status, _) = get(&w, "/space/server-logs", &reader.token).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
