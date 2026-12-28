@@ -15,6 +15,10 @@ const double kDefaultAudioClockRate = 48000;
 /// The sound one packet of a voice carries.
 const double kVoicePacketSeconds = 0.02;
 
+/// Above this share of lost packets the line was away for a while; below it the
+/// second copy of each packet (RED) repairs nearly all.
+const double kUnrepairedLossShare = 0.25;
+
 /// The counters of one remote audio stream that tell concealment from clean audio.
 class AudioReceiveSample {
   const AudioReceiveSample({
@@ -193,8 +197,8 @@ String? describeMediaSource(List<StatsEntry> entries) {
 /// Samples between two reads that the decoder made up where there may have been sound.
 ///
 /// Silence made up for silence is left out: a call server that does not send
-/// silence, or an app with DTX, causes it on a clean line. Each lost packet
-/// takes one back, and all of it counts when nothing arrived.
+/// silence, or an app with DTX, causes it on a clean line. All of it counts when
+/// nothing arrived, and 20 ms for each lost packet when many were lost.
 double heardConcealedSamples(
   AudioReceiveSample before,
   AudioReceiveSample now,
@@ -202,16 +206,15 @@ double heardConcealedSamples(
   double change(num? from, num? to) => ((to ?? 0) - (from ?? 0)).toDouble();
   final made = change(before.concealedSamples, now.concealedSamples);
   final arrived = now.packetsReceived;
-  if (arrived != null && change(before.packetsReceived, arrived) <= 0) {
-    return made;
-  }
+  final got = change(before.packetsReceived, arrived);
+  if (arrived != null && got <= 0) return made;
   final clock = (now.clockRate ?? kDefaultAudioClockRate).toDouble();
-  final lost = math.max(0, change(before.packetsLost, now.packetsLost)) *
-      kVoicePacketSeconds *
-      clock;
+  final lost = math.max(0, change(before.packetsLost, now.packetsLost));
+  final cutOff = lost > kUnrepairedLossShare * (lost + got);
+  final missed = cutOff ? lost * kVoicePacketSeconds * clock : 0;
   final silent =
       change(before.silentConcealedSamples, now.silentConcealedSamples);
-  return math.max(0, made - math.max(0, silent - lost));
+  return math.max(0, made - math.max(0, silent - missed));
 }
 
 /// Share of the samples played out between two reads that the decoder made up,

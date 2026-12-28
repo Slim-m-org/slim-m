@@ -80,7 +80,11 @@ void main() {
       expect(poorAfter(read(1, 0.5, 0.48, 14, 1)), isFalse);
     });
 
-    test('counts for every packet that was lost for it', () {
+    test('stays none on a line with 5 % loss that RED repairs', () {
+      expect(poorAfter(read(1, 1.01, 0.91, 184, 16)), isFalse);
+    });
+
+    test('counts for every packet when many were lost', () {
       expect(poorAfter(read(1, 2, 1.9, 150, 100)), isTrue);
       expect(poorAfter(read(1, 1, 0, 200, 50)), isTrue);
     });
