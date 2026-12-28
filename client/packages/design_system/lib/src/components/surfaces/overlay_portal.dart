@@ -35,7 +35,7 @@ class AppOverlayPortal extends StatefulWidget {
 }
 
 class _AppOverlayPortalState extends State<AppOverlayPortal> {
-  bool _showing = false;
+  final _showing = ValueNotifier(false);
   bool _checking = false;
 
   /// The controller tells nobody, but its overlay child is built on showing and dropped on hiding, both inside a frame.
@@ -44,16 +44,24 @@ class _AppOverlayPortalState extends State<AppOverlayPortal> {
     _checking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checking = false;
-      if (!mounted || widget.controller.isShowing == _showing) return;
-      setState(() => _showing = !_showing);
+      if (mounted) _showing.value = widget.controller.isShowing;
     });
+  }
+
+  @override
+  void dispose() {
+    _showing.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final layout = widget.layoutBuilder;
-    return Semantics(
-      container: _showing,
+    return ValueListenableBuilder(
+      valueListenable: _showing,
+      // The portal is handed through, so that opening builds the overlay once.
+      builder: (_, showing, portal) =>
+          Semantics(container: showing, child: portal),
       child: layout == null
           ? OverlayPortal(
               controller: widget.controller,
