@@ -19,7 +19,11 @@ Future<void> _open(WidgetTester tester, Alignment place) async {
           alignment: place,
           child: AnchoredMenu(
             controller: controller,
-            menu: const SizedBox(key: _menuKey, width: 160, height: 200),
+            menu: const ColoredBox(
+              key: _menuKey,
+              color: Color(0xFF000000),
+              child: SizedBox(width: 160, height: 200),
+            ),
             child: TextButton(
               key: _triggerKey,
               onPressed: controller.show,
@@ -53,6 +57,21 @@ void main() {
     expect(menu.top, greaterThanOrEqualTo(0));
     expect(menu.bottom, lessThanOrEqualTo(screen.height));
   });
+
+  for (final place in [Alignment.centerLeft, Alignment.centerRight]) {
+    testWidgets('a trigger at $place keeps its menu in the window, pressable', (
+      tester,
+    ) async {
+      await _open(tester, place);
+      final menu = tester.getRect(find.byKey(_menuKey));
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(menu.left, greaterThanOrEqualTo(8));
+      expect(menu.right, lessThanOrEqualTo(screen.width));
+      for (final edge in const [Alignment(-0.98, 0), Alignment(0.98, 0)]) {
+        expect(find.byKey(_menuKey).hitTestable(at: edge), findsOneWidget);
+      }
+    });
+  }
 
   for (final size in [const Size(360, 640), const Size(1280, 500)]) {
     testWidgets('a tall menu stays inside a ${size.width.toInt()}x'

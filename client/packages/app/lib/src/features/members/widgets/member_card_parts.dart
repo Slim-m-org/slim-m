@@ -2,6 +2,8 @@
 /// What your own member card and someone else's are both built from.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -9,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'member_profile_links.dart';
 import 'member_profile_roles.dart';
+import 'profile_card_actions.dart';
 
 /// Runs [action] after closing the card, with a container that outlives it.
 typedef CardRun =
@@ -40,6 +43,39 @@ class MemberCardSection extends StatelessWidget {
       children: children,
     ),
   );
+}
+
+/// Rows a button on the card opened below itself: brought into view, since a
+/// card that fills the screen opens them past its edge.
+class MemberCardOpenedRows extends StatefulWidget {
+  const MemberCardOpenedRows(this.acts, {super.key});
+
+  final List<ProfileAct> acts;
+
+  @override
+  State<MemberCardOpenedRows> createState() => _MemberCardOpenedRowsState();
+}
+
+class _MemberCardOpenedRowsState extends State<MemberCardOpenedRows> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: AppMotion.reduced(context, AppMotion.base),
+          curve: AppMotion.entrance,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      MemberCardSection([ProfileActRows(widget.acts)]);
 }
 
 /// The room around the card's main buttons. On touch their reach takes 2 of it.

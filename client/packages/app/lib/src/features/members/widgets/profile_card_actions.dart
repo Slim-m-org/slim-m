@@ -167,37 +167,40 @@ class ProfileSquareButton extends StatelessWidget {
   }
 }
 
-/// [acts] as menu rows, a dangerous one behind a hairline.
+/// [acts] as rows in the card itself, each with a finger's reach on touch.
 class ProfileActRows extends StatelessWidget {
-  const ProfileActRows(this.acts, {super.key, this.onPicked});
+  const ProfileActRows(this.acts, {super.key});
 
   final List<ProfileAct> acts;
-
-  /// Runs before the act itself, to close what holds the rows.
-  final VoidCallback? onPicked;
 
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final act in acts) ...[
-        if (act.danger) const AppMenuDivider(),
-        ProfileTouchTarget(
-          child: AppMenuItem(
-            label: act.label,
-            leading: act.icon,
-            tone: act.danger ? AppMenuItemTone.danger : AppMenuItemTone.normal,
-            onTap: () {
-              onPicked?.call();
-              act.onTap();
-            },
-          ),
-        ),
-      ],
+      for (final row in _menuRows(acts))
+        row is AppMenuItem ? ProfileTouchTarget(child: row) : row,
     ],
   );
 }
+
+/// A dangerous act sits behind a hairline. [onPicked] runs before the act
+/// itself, to close what holds the rows.
+List<Widget> _menuRows(List<ProfileAct> acts, {VoidCallback? onPicked}) => [
+  for (final act in acts) ...[
+    if (act.danger) const AppMenuDivider(),
+    AppMenuItem(
+      label: act.label,
+      leading: act.icon,
+      wraps: true,
+      tone: act.danger ? AppMenuItemTone.danger : AppMenuItemTone.normal,
+      onTap: () {
+        onPicked?.call();
+        act.onTap();
+      },
+    ),
+  ],
+];
 
 /// Hangs [acts] off the control [builder] draws: an anchored menu, which on a
 /// phone's sheet would float under the thumb, so there [onExpand] opens them
@@ -226,7 +229,8 @@ class _ProfileActMenuState extends State<ProfileActMenu> {
     controller: _controller,
     menu: AppMenu(
       width: 220,
-      children: [ProfileActRows(widget.acts, onPicked: _controller.hide)],
+      // Direct children, which is what the menu measures its width from.
+      children: _menuRows(widget.acts, onPicked: _controller.hide),
     ),
     child: widget.builder(context, widget.onExpand ?? _controller.toggle),
   );
