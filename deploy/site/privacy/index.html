@@ -74,6 +74,7 @@
 <li><a href="#copied">A server copied from Discord or Slack</a></li>
 <li><a href="#move-bot">The official <span class="nb">Move to slim-m</span> bot</a></li>
 <li><a href="#linking">Linking another account</a></li>
+<li><a href="#joining">Checks when you join</a></li>
 <li><a href="#others">Other things the app can talk to</a></li>
 <li><a href="#not">What we don't do</a></li>
 <li><a href="#delete">Deleting your data</a></li>
@@ -291,6 +292,36 @@ If you also switch on sharing what you play, the server asks Steam about it ever
 <span class="nb">slim-m</span> isn't affiliated with Discord, Slack, Steam or Spotify.</p>
 </section>
 
+<section id="joining" aria-labelledby="joining-title">
+<h2 id="joining-title">Checks when you join</h2>
+<p>A Space can ask new people to do something before they're let in: accept the rules, link the account they had in a copied server, confirm an email address, or wait for somebody to approve them.
+These are off until the Space switches them on.
+An account that's still waiting for more than the rules after 30 days is deleted.</p>
+<p>Separately, a Space that anyone can join without an invite limits people who have just joined for their first day, unless it changes that.
+They can't send links, pictures or files, mention everyone or more than 8 people or roles in one message, add webhooks, or start a private conversation with somebody they don't already share one with.</p>
+<p>One check is for people who come back after a ban.
+Only while a Space has it on, the server keeps marks of where each account signs in from: one made from your network address and one from your app's random install id.
+They are scrambled with a secret key, so they aren't stored as an address or an id.
+If somebody is banned, a new account with the same mark waits for approval for the next 30 days.
+It isn't refused, because a family or a school can share an address.
+Admins see only that the account may be somebody who was banned, not who.
+Marks are deleted 30 days after they were last seen, or when the account is deleted.
+After a ban they're kept until 30 days after the day of the ban, even if the account is deleted.
+Switching the check off deletes them all at once.</p>
+<p>If a Space asks you to confirm an email address, you get one mail for each code you ask for, at most six a day, through the mail service whoever runs the server has set up.
+The server keeps a scrambled fingerprint of the address, not the address, so that one address makes one account and a ban covers it.
+It stays as long as the account does, and goes when the account is deleted.
+After a ban it stays until 30 days after the day of the ban, even if the account is deleted.
+Switching the email check off deletes all of these fingerprints at once.
+To limit how many mails can be sent, fingerprints of the address and the network are also kept for a day.</p>
+<p>Once an account is deleted, what's left of its marks and fingerprint is tied to no name or device, only to the emptied account's internal number.</p>
+<p>If you link a Discord or Slack account while you're waiting and then unlink it, the server remembers that id until you're let in, or for 30 days, so that a ban still covers it.
+If you're banned, it's kept for as long as the ban stands.</p>
+<p>A ban also keeps the Discord ids the account had linked, whether or not anything was copied from them, and its Slack id if it matches a copied person, even if the account is deleted.
+If such an id matches a copied person, admins can see that person's name in the list of removed people.
+Once the ban is lifted these ids no longer count, though they aren't always deleted right away.</p>
+</section>
+
 <section id="others" aria-labelledby="others-title">
 <h2 id="others-title">Other things the app can talk to</h2>
 <ul>
@@ -318,7 +349,8 @@ Your old messages in shared channels stay, but without your name on them.
 That goes for voice messages too, so if you want those gone, delete them before you delete the account.
 It can't be undone.
 On somebody else's server the same button does the same thing, but we can't speak for what their backups keep.</p>
-
+<p>If you had linked Discord or Slack, a scrambled fingerprint of that id can stay, with no end date, so that a later copy leaves you out.
+Deleting your account doesn't end a ban: the record of the ban stays, and so does what is listed for bans under <a href="#joining">Checks when you join</a>, for as long as said there.</p>
 <p>You can also download a copy of your data from Settings, then About <span class="nb">slim-m</span>, then Download my data.
 It has your messages, the files you uploaded, your call times, and what you said in call transcripts, among other things.</p>
 </section>
