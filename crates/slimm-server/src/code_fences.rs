@@ -283,22 +283,18 @@ pub(crate) fn prose_outside_code(content: &str) -> String {
 
 fn without_inline_code(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(open) = rest.find('`') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        match after.find('`') {
-            Some(close) if close > 0 => {
-                out.push(' ');
-                rest = &after[close + 1..];
-            }
-            _ => {
-                out.push('`');
-                rest = after;
-            }
-        }
+    let mut from = 0;
+    while let Some(found) = line[from..].find('`') {
+        let at = from + found;
+        out.push_str(&line[from..at]);
+        let span = match is_escaped(line, at) {
+            true => None,
+            false => code_span_len(&line[at..]),
+        };
+        out.push(if span.is_some() { ' ' } else { '`' });
+        from = at + span.unwrap_or(1);
     }
-    out.push_str(rest);
+    out.push_str(&line[from..]);
     out
 }
 

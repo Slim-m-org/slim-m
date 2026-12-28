@@ -43,6 +43,8 @@ pub(crate) async fn covered_by_ban(
     let mut people: Vec<i64> = sqlx::query_scalar(
         "SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
          UNION SELECT CAST(person AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND person IS NOT NULL
+         UNION SELECT CAST(external_id AS INTEGER) FROM join_dropped_links WHERE user_id = ?1 AND provider = 'discord'
+         UNION SELECT CAST(person AS INTEGER) FROM join_dropped_links WHERE user_id = ?1 AND person IS NOT NULL
          UNION SELECT snowflake FROM discord_members WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1",
     )
@@ -100,26 +102,29 @@ async fn unconfirmed_slack_copies(
     conn: &mut SqliteConnection,
     user: UserId,
 ) -> anyhow::Result<Vec<i64>> {
-    let linked: Option<String> = sqlx::query_scalar(
-        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack' AND person IS NULL",
+    let linked: Vec<String> = sqlx::query_scalar(
+        "SELECT external_id FROM linked_accounts WHERE user_id = ?1 AND provider = 'slack' AND person IS NULL
+         UNION SELECT external_id FROM join_dropped_links WHERE user_id = ?1 AND provider = 'slack' AND person IS NULL",
     )
     .bind(user)
-    .fetch_optional(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    let Some(linked) = linked else {
-        return Ok(Vec::new());
-    };
-    let SlackIdentity { workspace, person } = linked.parse()?;
-    Ok(sqlx::query_scalar(
-        "SELECT snowflake FROM imported_people
-          WHERE snowflake = ?1 AND origin = 'slack'
-            AND (workspace IN (0, ?2)
-                 OR workspace IS NULL AND EXISTS (SELECT 1 FROM json_each(guilds) WHERE value = ?2))",
-    )
-    .bind(person as i64)
-    .bind(workspace as i64)
-    .fetch_all(conn)
-    .await?)
+    let mut copies = Vec::new();
+    for linked in linked {
+        let SlackIdentity { workspace, person } = linked.parse()?;
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT snowflake FROM imported_people
+              WHERE snowflake = ?1 AND origin = 'slack'
+                AND (workspace IN (0, ?2)
+                     OR workspace IS NULL AND EXISTS (SELECT 1 FROM json_each(guilds) WHERE value = ?2))",
+        )
+        .bind(person as i64)
+        .bind(workspace as i64)
+        .fetch_optional(&mut *conn)
+        .await?;
+        copies.extend(found);
+    }
+    Ok(copies)
 }
 
 impl Store {

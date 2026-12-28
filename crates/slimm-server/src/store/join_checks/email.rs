@@ -5,7 +5,7 @@ use rand_core::{OsRng, RngCore};
 use sqlx::SqliteConnection;
 
 use super::settling::{end_steps, open_steps};
-use super::{MailAddress, Steps, tag};
+use super::{MailAddress, Steps, WAIT_AT_MOST_MS, tag};
 use crate::ids::UserId;
 use crate::store::{Store, now_ms};
 
@@ -252,8 +252,14 @@ impl Store {
     }
 }
 
-pub(super) async fn forget_codes(conn: &mut SqliteConnection) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM join_codes").execute(conn).await?;
+/// Forgets every open code and every proven address, for a check that is switched off.
+pub(super) async fn forget_all(conn: &mut SqliteConnection) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM join_codes")
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("DELETE FROM join_addresses")
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
@@ -264,9 +270,17 @@ pub(super) async fn forget_old(conn: &mut SqliteConnection, now: i64) -> sqlx::R
         .await?;
     let mails = sqlx::query("DELETE FROM join_mails WHERE sent_at <= ?")
         .bind(now - DAY_MS)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
-    Ok(codes.rows_affected() + mails.rows_affected())
+    let addresses = sqlx::query(
+        "DELETE FROM join_addresses
+          WHERE user_id IN (SELECT u.id FROM users u JOIN space_removals r ON r.user_id = u.id
+                             WHERE u.deleted_at IS NOT NULL AND r.removed_at <= ?)",
+    )
+    .bind(now - WAIT_AT_MOST_MS)
+    .execute(conn)
+    .await?;
+    Ok(codes.rows_affected() + mails.rows_affected() + addresses.rows_affected())
 }
 
 #[cfg(test)]

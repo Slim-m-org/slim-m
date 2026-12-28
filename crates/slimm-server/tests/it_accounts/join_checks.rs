@@ -2,6 +2,7 @@
 //! What a new account does before it is in, through the real routes (docs/join-checks.md).
 
 mod approval;
+mod bans_that_stay;
 mod email;
 mod email_limits;
 mod held;

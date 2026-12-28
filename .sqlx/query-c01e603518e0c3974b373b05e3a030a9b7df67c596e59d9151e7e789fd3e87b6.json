@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.user_id AS \"user_id!: UserId\",\n                      COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username\n                                                ELSE 'deleted' END) AS \"username!: String\",\n                      COALESCE(c.display_name, u.display_name) AS \"display_name!: String\",\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\",\n                      u.deleted_at IS NOT NULL AS \"account_deleted!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =\n                    (SELECT p.user_id FROM discord_members m\n                       JOIN imported_people p ON p.snowflake = m.snowflake\n                      WHERE m.user_id = r.user_id LIMIT 1)\n               WHERE u.deleted_at IS NULL\n                  OR (r.may_return = 0\n                      AND EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id))\n               ORDER BY r.removed_at DESC",
+  "query": "SELECT r.user_id AS \"user_id!: UserId\",\n                      COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username\n                                                ELSE 'deleted' END) AS \"username!: String\",\n                      COALESCE(c.display_name, u.display_name) AS \"display_name!: String\",\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\",\n                      u.deleted_at IS NOT NULL AS \"account_deleted!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =\n                    (SELECT p.user_id FROM discord_members m\n                       JOIN imported_people p ON p.snowflake = m.snowflake\n                      WHERE m.user_id = r.user_id LIMIT 1)\n               WHERE u.deleted_at IS NULL\n                  OR (r.may_return = 0\n                      AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)\n                           OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)\n                           OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))\n               ORDER BY r.removed_at DESC",
   "describe": {
     "columns": [
       {
@@ -91,5 +91,5 @@
       false
     ]
   },
-  "hash": "dbf99d6cab15fa4babf3a5e3c3b2d2651b6c4e7f3176264a6bb0936f9c7c929e"
+  "hash": "c01e603518e0c3974b373b05e3a030a9b7df67c596e59d9151e7e789fd3e87b6"
 }

@@ -4,7 +4,7 @@
 
 use sqlx::SqliteConnection;
 
-use super::{WAIT_AT_MOST_MS, tag};
+use super::{WAIT_AT_MOST_MS, dropped_links, tag};
 use crate::ids::{DeviceId, UserId};
 use crate::store::{Store, now_ms};
 
@@ -117,12 +117,28 @@ pub(in crate::store) async fn ban_marks(
     Ok(())
 }
 
-/// Ends what a ban left behind. Whoever was waiting when they were banned waits again from now.
+/// Ends what a ban left behind, all of it for an account that is deleted. Whoever was waiting when
+/// they were banned waits again from now.
 pub(in crate::store) async fn unban_marks(
     conn: &mut SqliteConnection,
     user: UserId,
     now: i64,
 ) -> sqlx::Result<()> {
+    let is_deleted: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND deleted_at IS NOT NULL)",
+    )
+    .bind(user)
+    .fetch_one(&mut *conn)
+    .await?;
+    if is_deleted {
+        for sql in [
+            "DELETE FROM join_marks WHERE user_id = ?",
+            "DELETE FROM join_addresses WHERE user_id = ?",
+        ] {
+            sqlx::query(sql).bind(user).execute(&mut *conn).await?;
+        }
+        return Ok(());
+    }
     sqlx::query("UPDATE join_marks SET banned_at = NULL, seen_at = ? WHERE user_id = ?")
         .bind(now)
         .bind(user)
@@ -131,9 +147,9 @@ pub(in crate::store) async fn unban_marks(
     sqlx::query("UPDATE pending_members SET since = ? WHERE user_id = ? AND held = 1")
         .bind(now)
         .bind(user)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
-    Ok(())
+    dropped_links::forget_of_member(conn, user).await
 }
 
 pub(super) async fn forget_all(conn: &mut SqliteConnection) -> sqlx::Result<u64> {

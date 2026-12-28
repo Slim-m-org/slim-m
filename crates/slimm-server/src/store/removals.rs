@@ -228,7 +228,7 @@ impl Store {
 
     /// Every removal in force, newest first, with enough identity to show a
     /// row for somebody the member list deliberately no longer carries. A deleted
-    /// account is listed only while its ban still covers a copied person, so it can be lifted.
+    /// account is listed only while its ban still has something to end, so it can be lifted.
     pub async fn list_removals(&self) -> anyhow::Result<Vec<SpaceRemoval>> {
         let rows = sqlx::query!(
             r#"SELECT r.user_id AS "user_id!: UserId",
@@ -246,7 +246,9 @@ impl Store {
                       WHERE m.user_id = r.user_id LIMIT 1)
                WHERE u.deleted_at IS NULL
                   OR (r.may_return = 0
-                      AND EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id))
+                      AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)
+                           OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)
+                           OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))
                ORDER BY r.removed_at DESC"#
         )
         .fetch_all(&self.pool)

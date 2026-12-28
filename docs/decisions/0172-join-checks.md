@@ -60,7 +60,8 @@ It is off by default for now, see "Later" below.
 - The key moves along when the data key is changed or a Space moves. When the data key is lost, the server makes a new one and deletes the marks, the proven addresses and the open codes, which nothing could match any more.
 - The address is the one the limiter found, with its rules about trusted proxies. A private address, or that of a proxy that names nobody behind it, makes no mark.
 - A mark that more than four other members have counts for nothing. That covers a school, a mobile network and a proxy that hides everybody. Accounts that wait or are banned are not among those members, so new accounts cannot wear a mark out.
-- Marks go 30 days after they were last seen, or after the ban, with the account, and all at once when the check is turned off. Lifting a ban ends its part.
+- Marks go 30 days after they were last seen, or with the account, and all at once when the check is turned off.
+- The marks of a ban stay until 30 days after it, also when the account is deleted, by an admin or because a trial ran out. They then no longer name a device. Lifting the ban ends its part, and deletes them when the account is gone.
 - No route, log line or debug report has them.
 
 Moderators read "may be somebody who was banned", and not who.
@@ -80,6 +81,8 @@ Who may take over a copied person is decided by the rule of migration 0426 and n
 Whoever has no such account waits for approval.
 One account of the old place lets in one person: the link is looked at again when the last step ends, and an account that somebody came in with does not count for anybody else.
 A ban on somebody who had linked theirs outlives their account, also when they were never let in, and shows among the removed until it is lifted.
+An account that waits may link somebody and let go of them again.
+The server remembers whom, until the account is let in or 30 days are over, and a ban in that time covers them too.
 
 ### A proven mail address
 
@@ -87,6 +90,9 @@ Off by default, and there only when the operator has set up a mail server.
 The address is used to send one mail and is then forgotten.
 What stays is a keyed hash, so that one address makes one account and a ban covers it.
 Case is ignored, and so is everything after a plus sign; for Gmail the dots are too.
+The hash goes with the account, but the one of somebody banned stays until 30 days after the ban.
+While a deleted account still has a hash or marks from its ban, the ban shows among the removed, so that somebody can lift it.
+Turning the check off deletes every hash at once, those of banned people included.
 
 Nothing answers whether an address is known.
 A known address gets a mail that says so instead of a code, the answer on the screen is the same, and the mail is sent in the background so the time it takes tells nothing either.
@@ -105,7 +111,7 @@ None of this stops somebody who tries hard, and the app must not promise that.
 - A throwaway mailbox, or a domain of one's own, makes any number of addresses.
 - A big shared network counts for nothing, on purpose.
 - Marks exist from the next sign-in after the check is turned on, so somebody banned before that has none.
-- Deleting the account before a ban leaves no mark, because the marks go with the account.
+- Whoever deletes their account before they are banned leaves no mark and no address: only a ban makes them outlive the account.
 - Several networks together can still use up the mails of an address or of the server.
 - Whoever has the database and the data key can try out every IPv4 address against a mark.
 

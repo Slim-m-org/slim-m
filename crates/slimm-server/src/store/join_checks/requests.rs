@@ -284,12 +284,22 @@ impl Store {
         }
     }
 
-    /// When the first mark, code or waiting account is past its time.
+    /// When the first of what [`Store::sweep_join_marks`] deletes is past its time, and the first
+    /// waiting account. Codes and counts go along with the next sweep.
     pub(in crate::store) async fn next_join_expiry(
         &self,
     ) -> anyhow::Result<(Option<i64>, Option<i64>)> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT (SELECT MIN(COALESCE(banned_at, seen_at)) + ?1 FROM join_marks),
+            "SELECT (SELECT MIN(at) + ?1 FROM
+                        (SELECT MIN(COALESCE(banned_at, seen_at)) AS at FROM join_marks
+                         UNION ALL
+                         SELECT MIN(r.removed_at) FROM join_addresses a
+                           JOIN users u ON u.id = a.user_id AND u.deleted_at IS NOT NULL
+                           JOIN space_removals r ON r.user_id = a.user_id
+                         UNION ALL
+                         SELECT MIN(d.dropped_at) FROM join_dropped_links d
+                          WHERE NOT EXISTS (SELECT 1 FROM space_removals r
+                                             WHERE r.user_id = d.user_id))),
                     (SELECT MIN({CLOCK_FROM}) + ?1 {WAITING})"
         )))
         .bind(WAIT_AT_MOST_MS)

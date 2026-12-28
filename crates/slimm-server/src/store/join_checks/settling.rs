@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use sqlx::SqliteConnection;
 
-use super::{CLOCK_FROM, Steps, WAIT_AT_MOST_MS};
+use super::{CLOCK_FROM, Steps, WAIT_AT_MOST_MS, dropped_links};
 use crate::ids::UserId;
 use crate::store::{MAX_IDS_PER_QUERY, Store, now_ms};
 
@@ -101,8 +101,9 @@ pub(in crate::store) async fn end_steps(
         sqlx::query("UPDATE users SET let_in_at = ? WHERE id = ?")
             .bind(now_ms())
             .bind(user)
-            .execute(conn)
+            .execute(&mut *conn)
             .await?;
+        dropped_links::forget_of_member(conn, user).await?;
     }
     Ok(Some(is_let_in))
 }

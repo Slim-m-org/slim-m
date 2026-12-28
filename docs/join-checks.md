@@ -19,6 +19,7 @@ Until the last one is done the account waits: it exists and is signed in, and ha
 - Turning a step on touches nobody who is in. Turning it off lets in whoever waited for nothing else.
 - The first account, bots, and everybody who was a member already never wait. Trial accounts wait like anybody else.
 - One account of the old place lets in one person. Unlinking it while waiting opens `link` again, and the link is looked at once more at the moment the last step ends.
+- Whom a waiting account unlinked is remembered until it is let in or 30 days are over, and a ban covers them.
 - An account that waits for more than the rules for 30 days is deleted. The time starts when somebody first saves the settings above, since before that nobody may have an app that shows who waits.
 
 ## Routes

@@ -164,9 +164,30 @@ pub(super) async fn purge_personal_data(
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);
-    exec!(tx, "DELETE FROM join_marks WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM join_marks WHERE user_id = ? AND banned_at IS NULL",
+        user_id
+    );
+    // The marks and the address of a ban outlive the account; their sweep ends them.
+    exec!(
+        tx,
+        "UPDATE join_marks SET device_id = NULL WHERE user_id = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "DELETE FROM join_dropped_links WHERE user_id = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM join_people WHERE user_id = ?", user_id);
-    exec!(tx, "DELETE FROM join_addresses WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM join_addresses WHERE user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM space_removals r
+                             WHERE r.user_id = join_addresses.user_id AND r.may_return = 0)",
+        user_id
+    );
     exec!(tx, "DELETE FROM join_codes WHERE user_id = ?", user_id);
     exec!(
         tx,

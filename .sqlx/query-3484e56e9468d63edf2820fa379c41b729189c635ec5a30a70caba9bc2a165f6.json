@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE join_marks SET device_id = NULL WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "3484e56e9468d63edf2820fa379c41b729189c635ec5a30a70caba9bc2a165f6"
+}

@@ -73,7 +73,7 @@ async fn arrive(app: &Router, at: &url::Url) -> String {
     text_body(page).await
 }
 
-async fn claimed_by(space: &Space, person: &Person) -> i64 {
+pub(super) async fn claimed_by(space: &Space, person: &Person) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM imported_people_claims WHERE user_id = ?")
         .bind(uuid::Uuid::parse_str(&person.id).unwrap())
         .fetch_one(&space.pool)

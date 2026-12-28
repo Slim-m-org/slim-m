@@ -114,7 +114,7 @@ pub(super) async fn confirm(space: &Space, person: &Person, code: &str) -> (Stat
 }
 
 /// The `n`th mail, once it is there.
-async fn mail(mails: &Mails, n: usize) -> (String, String) {
+pub(super) async fn mail(mails: &Mails, n: usize) -> (String, String) {
     wait_for("a mail", || async { mails.lock().unwrap().get(n).cloned() }).await
 }
 

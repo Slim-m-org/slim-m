@@ -566,7 +566,7 @@ The settings page shows when the mail server takes no mails (a single refused re
 What is kept:
 
 - The address itself is never stored and never logged. It is in memory until the mail is handed over. Your mail server may log it on its own.
-- A keyed hash of the address stays with the account until the account is deleted. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the data key can check a guess. Both lie in the data folder until you keep the key elsewhere (see "The data key").
+- A keyed hash of the address stays with the account until the account is deleted, or until 30 days after a ban when the account was banned and is deleted. Switching the check off deletes every such hash at once. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the data key can check a guess. Both lie in the data folder until you keep the key elsewhere (see "The data key").
 - The hash of the code, and how often somebody asked and from which network (also a keyed hash), are kept for a day at most.
 - When the data key is lost these hashes are worth nothing, and the server deletes them.
 

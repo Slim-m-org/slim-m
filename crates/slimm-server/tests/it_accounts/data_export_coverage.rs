@@ -256,6 +256,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     ),
     ("join_addresses", "user_id", Fate::Excluded(CREDENTIAL)),
     ("join_codes", "user_id", Fate::Excluded(CREDENTIAL)),
+    (
+        "join_dropped_links",
+        "user_id",
+        Fate::Excluded("what a waiting account no longer has linked, kept for 30 days for a ban"),
+    ),
     ("join_mails", "user_id", Fate::Excluded(CREDENTIAL)),
     ("join_marks", "user_id", Fate::Excluded(CREDENTIAL)),
     (

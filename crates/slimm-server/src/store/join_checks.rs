@@ -2,6 +2,7 @@
 //! What a new account does before it is in: the settings, and the steps still open for somebody.
 //! docs/join-checks.md has the rules, decision 0172 the reasons.
 
+mod dropped_links;
 mod email;
 mod mail_address;
 mod marks;
@@ -243,7 +244,7 @@ impl Store {
             marks::forget_all(&mut tx).await?;
         }
         if !checks.email {
-            email::forget_codes(&mut tx).await?;
+            email::forget_all(&mut tx).await?;
         }
         tx.commit().await?;
         Ok(let_in)
@@ -258,8 +259,8 @@ impl Store {
         .await?)
     }
 
-    /// Deletes marks, codes and counts that are past their time, and the marks of a check that
-    /// is off. Answers how many went.
+    /// Deletes marks, codes, counts, dropped links and the addresses of deleted accounts that are
+    /// past their time, and the marks of a check that is off. Answers how many went.
     pub async fn sweep_join_marks(&self, now: i64) -> anyhow::Result<u64> {
         let is_active = self.returning_check_active().await?;
         let mut tx = self.begin_write().await?;
@@ -268,6 +269,7 @@ impl Store {
             false => marks::forget_all(&mut tx).await?,
         };
         gone += email::forget_old(&mut tx, now).await?;
+        gone += dropped_links::forget_old(&mut tx, now).await?;
         tx.commit().await?;
         Ok(gone)
     }

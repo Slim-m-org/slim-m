@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM join_dropped_links WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "1a4b54aae7a443cb9f620b3050a99f3884ed1dcd49e8d0f77376fa9a194e4457"
+}
