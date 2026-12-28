@@ -64,6 +64,10 @@ Future<void> main() async {
     },
   );
 
+  Uint8List listOf(Json key) => callListHash([
+    for (final name in key['people'] as List) unhex(cards[name]!['card_id']),
+  ]);
+
   test('cards have the agreed bytes and ids', () {
     for (final c in cards.values) {
       final card = CallCard(
@@ -103,10 +107,14 @@ Future<void> main() async {
         ),
         number: number,
         secret: unhex(key['secret']),
+        list: listOf(key),
         nonce: unhex(key['nonce']),
       );
       expect(hexOf(sealed), key['message']);
-      final (gotNumber, secret) = crypto.openKey(sealed, both)!;
+      final opened = crypto.openKey(sealed, both);
+      final (number: gotNumber, secret: got, :list) = opened;
+      final secret = got!;
+      expect(hexOf(list), key['list']);
       expect(gotNumber, number);
       expect(hexOf(secret), key['secret']);
       final sender = cardIdOf(both.from);
@@ -129,7 +137,9 @@ Future<void> main() async {
       expect(reason, key['reason'], reason: '${key['name']}');
     }
     for (final key in list('repeated_keys')) {
-      expect(crypto.openKey(unhex(key['message']), ends(key)), isNull);
+      final opened = crypto.openKey(unhex(key['message']), ends(key));
+      expect(opened.secret, isNull, reason: '${key['name']}');
+      expect(hexOf(opened.list), hexOf(listOf(key)));
     }
   });
 

@@ -4,6 +4,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:call_keys_vectors/protocol.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -81,6 +82,11 @@ Future<void> main() async {
     );
   }
 
+  Uint8List listOf(Json k) => listHash([
+    for (final name in k['people'] as List)
+      cardId(unhex(cards[name]!['card'] as String)),
+  ]);
+
   for (final k in (made['keys'] as List).cast<Json>()) {
     final what = '${k['from']} to ${k['to']}';
     final ends = context(k);
@@ -90,6 +96,7 @@ Future<void> main() async {
       cardId(ends.to),
       k['number'] as int,
       secret,
+      listOf(k),
     );
     _same(hex(plain), k['plain'], '$what plain');
     final sealed = calls.sealKey(
@@ -102,7 +109,9 @@ Future<void> main() async {
       ),
     );
     _same(hex(sealed), k['message'], '$what message');
-    final (number, opened) = calls.openKey(sealed, ends)!;
+    final (:number, secret: got, :list) = calls.openKey(sealed, ends);
+    final opened = got!;
+    _same(hex(list), k['list'], '$what list');
     _same(number, k['number'], '$what number');
     _same(hex(opened), k['secret'], '$what secret');
     _same(number % keyRing, k['key_index'], '$what key index');
@@ -142,7 +151,9 @@ Future<void> main() async {
   }
   for (final k in (made['repeated_keys'] as List).cast<Json>()) {
     final message = unhex(k['message'] as String);
-    _same(calls.openKey(message, context(k)), null, k['name'] as String);
+    final (number: _, :secret, :list) = calls.openKey(message, context(k));
+    _same(secret, null, k['name'] as String);
+    _same(hex(list), hex(listOf(k)), '${k['name']} list');
   }
   stdout.writeln(
     'dart: every vector matches with libsodium ${sodium.version}, '

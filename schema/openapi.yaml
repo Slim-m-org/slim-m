@@ -28615,7 +28615,7 @@ components:
                 pattern: "^[0-9a-f]{64}$"
               sealed:
                 type: string
-                description: Standard base64 of the 142 bytes of a key message.
+                description: Standard base64 of the 174 bytes of a key message.
         complete:
           type: boolean
           description: >
@@ -28666,7 +28666,7 @@ components:
                 pattern: "^[0-9a-f]{64}$"
               sealed:
                 type: string
-                description: Standard base64 of the 142 bytes of a key message.
+                description: Standard base64 of the 174 bytes of a key message.
     WantCallKeys:
       type: object
       required: [card_id, from_cards]
@@ -33554,7 +33554,7 @@ components:
           format: int64
         sealed:
           type: string
-          description: Standard base64 of the 142 bytes of a key message.
+          description: Standard base64 of the 174 bytes of a key message.
     CallKeysWanted:
       type: object
       required: [type, channel_id, call_id, from_card]

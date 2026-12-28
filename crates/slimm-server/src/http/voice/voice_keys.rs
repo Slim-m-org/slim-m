@@ -26,7 +26,7 @@ use crate::voice::{
     SEALED_KEY_BYTES, SealedKey, VouchedCard, card_id, check_card,
 };
 
-/// Room for a sealed key to each of [`MAX_PEOPLE`], which is about 15 KB.
+/// Room for a sealed key to each of [`MAX_PEOPLE`], which is about 17 KB.
 const BODY_LIMIT: usize = 32 * 1024;
 
 pub fn routes() -> Router<AppState> {
@@ -226,7 +226,7 @@ struct SendKeysRequest {
 #[derive(Deserialize)]
 struct SealedKeyRequest {
     to_card: String,
-    /// Standard base64 of the 142 bytes.
+    /// Standard base64 of the 174 bytes.
     sealed: String,
 }
 
@@ -389,6 +389,6 @@ fn parse_sealed(raw: &str) -> Result<SealedKey, ApiError> {
         .ok()
         .and_then(|bytes| <[u8; SEALED_KEY_BYTES]>::try_from(bytes).ok())
         .ok_or(ApiError::BadRequest(
-            "a sealed key is 142 bytes of standard base64",
+            "a sealed key is 174 bytes of standard base64",
         ))
 }

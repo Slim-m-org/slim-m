@@ -10,6 +10,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 const labelCardId = 'slim-m call card id v1\u0000';
 const labelVouch = 'slim-m call card vouch v1\u0000';
+const labelList = 'slim-m call list v1\u0000';
 const labelCode = 'slim-m call code v1\u0000';
 const labelCodeSalt = 'slim-m call code salt v1\u0000';
 const infoMedia = 'slim-m call media v1';
@@ -21,7 +22,7 @@ const _version = 1;
 const _kindCard = 1;
 const _kindKey = 2;
 const cardBytes = 86;
-const keyBoxBytes = 24 + 16 + 102;
+const keyBoxBytes = 24 + 16 + 134;
 const keyRing = 16;
 
 class Refused implements Exception {
@@ -46,6 +47,15 @@ Uint8List _join(List<List<int>> parts) {
 
 Uint8List _hash(String label, List<int> body) =>
     Uint8List.fromList(sha256.convert([...ascii.encode(label), ...body]).bytes);
+
+/// Everybody a sender knows of in the call, themselves included, in any order.
+Uint8List listHash(List<Uint8List> ids) => _hash(labelList, _counted(ids));
+
+Uint8List _counted(List<Uint8List> ids) {
+  final sorted = [...ids]..sort((a, b) => hex(a).compareTo(hex(b)));
+  final count = ByteData(2)..setUint16(0, sorted.length);
+  return _join([count.buffer.asUint8List(), ...sorted]);
+}
 
 Uint8List cardId(Uint8List card) => _hash(labelCardId, card);
 
@@ -95,7 +105,13 @@ class Card {
   ]);
 }
 
-Uint8List keyPlain(Uint8List from, Uint8List to, int number, Uint8List secret) {
+Uint8List keyPlain(
+  Uint8List from,
+  Uint8List to,
+  int number,
+  Uint8List secret,
+  Uint8List list,
+) {
   final n = ByteData(4)..setUint32(0, number);
   return _join([
     [_version, _kindKey],
@@ -103,6 +119,7 @@ Uint8List keyPlain(Uint8List from, Uint8List to, int number, Uint8List secret) {
     to,
     n.buffer.asUint8List(),
     secret,
+    list,
   ]);
 }
 
@@ -194,8 +211,11 @@ class CallKeys {
     ),
   ]);
 
-  /// Null when the message repeats the last secret: nothing is installed a second time.
-  (int, Uint8List)? openKey(Uint8List message, KeyContext ends) {
+  /// Without a secret when the message repeats the last one: only its list counts then.
+  ({int number, Uint8List? secret, Uint8List list}) openKey(
+    Uint8List message,
+    KeyContext ends,
+  ) {
     if (message.length != keyBoxBytes) throw const Refused('length');
     final Uint8List plain;
     try {
@@ -217,16 +237,19 @@ class CallKeys {
       throw const Refused('receiver');
     }
     final number = ByteData.sublistView(plain, 66, 70).getUint32(0);
-    final secret = plain.sublist(70);
+    final secret = plain.sublist(70, 102);
+    final list = plain.sublist(102);
     if (number == 0) throw const Refused('number');
     if (ends.last case (final last, final known)) {
       if (number < last) throw const Refused('old key');
       if (number == last) {
-        if (_sodium.memcmp(secret, known)) return null;
+        if (_sodium.memcmp(secret, known)) {
+          return (number: number, secret: null, list: list);
+        }
         throw const Refused('changed key');
       }
     }
-    return (number, secret);
+    return (number: number, secret: secret, list: list);
   }
 
   /// One key per use, sender and key number. The info is plain ASCII.
@@ -245,12 +268,7 @@ class CallKeys {
       .extractBytes();
 
   (Uint8List, List<String>) callCode(List<Uint8List> ids, List<String> words) {
-    final sorted = [...ids]..sort((a, b) => hex(a).compareTo(hex(b)));
-    final count = ByteData(2)..setUint16(0, sorted.length);
-    final digest = _hash(
-      labelCode,
-      _join([count.buffer.asUint8List(), ...sorted]),
-    );
+    final digest = _hash(labelCode, _counted(ids));
     final out = _sodium.crypto.pwhash
         .callRaw(
           outLen: 16,

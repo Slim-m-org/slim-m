@@ -35,6 +35,7 @@ On captions the owner asked to look at Teams and then chose: first a choice per 
 - 0105's "the listener is in the call with consent" and 0113's `always` are true only for normal calls.
 - Voice commands do not work in encrypted calls.
 - A server can claim that its Space forbids encrypted calls. That gives a normal call without a lock, never a false lock.
+- Every key message says, sealed, which people its sender sees. If that goes on differing for more than 10 seconds, everybody concerned is told that not all see the same people.
 - A server that swaps keys is noticed only by people who compare the words. Discord has the same limit.
 - The app gets libsodium as a new native library, and the WebRTC builds must hold four named changes before a lock is shown.
 

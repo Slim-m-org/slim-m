@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 pub const LABEL_CARD_ID: &[u8] = b"slim-m call card id v1\0";
 pub const LABEL_VOUCH: &[u8] = b"slim-m call card vouch v1\0";
+pub const LABEL_LIST: &[u8] = b"slim-m call list v1\0";
 pub const LABEL_CODE: &[u8] = b"slim-m call code v1\0";
 pub const LABEL_CODE_SALT: &[u8] = b"slim-m call code salt v1\0";
 
@@ -22,7 +23,7 @@ pub const VERSION: u8 = 1;
 pub const KIND_CARD: u8 = 1;
 pub const KIND_KEY: u8 = 2;
 pub const CARD_BYTES: usize = 86;
-pub const KEY_PLAIN_BYTES: usize = 102;
+pub const KEY_PLAIN_BYTES: usize = 134;
 pub const KEY_BOX_BYTES: usize = 24 + 16 + KEY_PLAIN_BYTES;
 pub const KEY_RING: u32 = 16;
 pub const CODE_WORDS: usize = 8;
@@ -157,13 +158,20 @@ pub fn check_card(given: &Presented) -> Result<Card, Refusal> {
     Ok(card)
 }
 
-pub fn key_plain(from: &[u8; 32], to: &[u8; 32], number: u32, key: &[u8; 32]) -> Vec<u8> {
+pub fn key_plain(
+    from: &[u8; 32],
+    to: &[u8; 32],
+    number: u32,
+    key: &[u8; 32],
+    list: &[u8; 32],
+) -> Vec<u8> {
     [
         &[VERSION, KIND_KEY][..],
         from,
         to,
         &number.to_be_bytes(),
         key,
+        list,
     ]
     .concat()
 }
@@ -186,9 +194,13 @@ pub struct KeyContext {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Opened {
-    New(u32, [u8; 32]),
-    /// The same number and secret again: nothing is installed a second time.
-    Repeat,
+    New {
+        number: u32,
+        secret: [u8; 32],
+        list: [u8; 32],
+    },
+    /// The same number and secret again: nothing is installed a second time, only the list counts.
+    Repeat { list: [u8; 32] },
 }
 
 pub fn open_key(message: &[u8], context: &KeyContext) -> Result<Opened, Refusal> {
@@ -215,15 +227,20 @@ pub fn open_key(message: &[u8], context: &KeyContext) -> Result<Opened, Refusal>
         return Err("receiver");
     }
     let number = u32::from_be_bytes(part(&plain, 66));
-    let key: [u8; 32] = part(&plain, 70);
+    let secret: [u8; 32] = part(&plain, 70);
+    let list: [u8; 32] = part(&plain, 102);
     if number == 0 {
         return Err("number");
     }
     match context.last {
         Some((last, _)) if number < last => Err("old key"),
-        Some((last, known)) if number == last && key != known => Err("changed key"),
-        Some((last, _)) if number == last => Ok(Opened::Repeat),
-        _ => Ok(Opened::New(number, key)),
+        Some((last, known)) if number == last && secret != known => Err("changed key"),
+        Some((last, _)) if number == last => Ok(Opened::Repeat { list }),
+        _ => Ok(Opened::New {
+            number,
+            secret,
+            list,
+        }),
     }
 }
 
@@ -232,20 +249,29 @@ pub fn derive(secret: &[u8; 32], label: &str, sender: &[u8; 32], number: u32) ->
     let info = format!("{label} {} {number:08x}", hex::encode(sender));
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::from_prk(secret)
-        .and_then(|h| h.expand(info.as_bytes(), &mut out).map_err(|_| hkdf::InvalidPrkLength))
+        .and_then(|h| {
+            h.expand(info.as_bytes(), &mut out)
+                .map_err(|_| hkdf::InvalidPrkLength)
+        })
         .expect("fixed lengths");
     out
 }
 
-/// The words everybody in the call can read to each other, over the cards of the people in it.
-pub fn call_code(card_ids: &[[u8; 32]], words: &[&str]) -> ([u8; 32], Vec<String>) {
+/// Everybody a sender knows of in the call, themselves included, in any order.
+pub fn list_hash(card_ids: &[[u8; 32]]) -> [u8; 32] {
+    hash(LABEL_LIST, &counted_and_sorted(card_ids))
+}
+
+fn counted_and_sorted(card_ids: &[[u8; 32]]) -> Vec<u8> {
     let mut sorted = card_ids.to_vec();
     sorted.sort_unstable();
     let count = u16::try_from(sorted.len()).expect("a call has fewer cards");
-    let digest = hash(
-        LABEL_CODE,
-        &[&count.to_be_bytes()[..], &sorted.concat()].concat(),
-    );
+    [&count.to_be_bytes()[..], &sorted.concat()].concat()
+}
+
+/// The words everybody in the call can read to each other, over the cards of the people in it.
+pub fn call_code(card_ids: &[[u8; 32]], words: &[&str]) -> ([u8; 32], Vec<String>) {
+    let digest = hash(LABEL_CODE, &counted_and_sorted(card_ids));
     let salt = hash(LABEL_CODE_SALT, b"");
     let params = Params::new(64 * 1024, 2, 1, Some(16)).expect("fixed parameters");
     let mut out = [0u8; 16];

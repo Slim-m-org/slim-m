@@ -69,7 +69,7 @@ Read: [the protocol, 1.1.4](https://github.com/discord/dave-protocol) (commit 1b
 Not taken: persistent device keys (section 5.1), and MLS, the group key agreement of [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420).
 MLS is right for very large groups, where a pairwise message to each member costs too much.
 It needs one shared state that all members agree on in order, and Discord added a whole recovery path for when they do not.
-With at most 50 people the pairwise way costs about 7 KB of sealed data up and down per device for each change (49 messages of 142 bytes, before the wrapping of the live connection), and a failure touches one pair of people instead of the call.
+With at most 50 people the pairwise way costs about 9 KB of sealed data up and down per device for each change (49 messages of 174 bytes, before the wrapping of the live connection), and a failure touches one pair of people instead of the call.
 [Element Call](https://github.com/element-hq/element-call) does the same on LiveKit.
 MLS should be looked at again if calls grow past 50 people.
 
@@ -125,7 +125,7 @@ What is won: no field that every app must check and nobody uses, and no question
 
 ### 5.2 The key message
 
-The plain text is 102 bytes.
+The plain text is 134 bytes.
 
 | Offset | Size | Field |
 | --- | --- | --- |
@@ -135,13 +135,15 @@ The plain text is 102 bytes.
 | 34 | 32 | card id of the receiver |
 | 66 | 4 | key number, from 1, one higher for each new secret |
 | 70 | 32 | the sender's secret, random |
+| 102 | 32 | the sender's list: `SHA-256("slim-m call list v1\0" \|\| count as 2 bytes \|\| ids)` over the card ids of everybody the sender knows of in the call, the sender included, sorted |
 
 It is sealed with `crypto_box` ([NaCl](https://nacl.cr.yp.to/box.html): X25519, XSalsa20, Poly1305) from the sender's call key to the receiver's, with a random nonce of 24 bytes.
-On the wire: `nonce || box`, 142 bytes.
+On the wire: `nonce || box`, 174 bytes.
 
 The receiver opens it with the key on the sender's card, then checks version, kind, both card ids and the number.
 A lower number than the last one is dropped.
-The same number with the same secret is a repeat and does nothing, not even install the key again; with another secret it is refused.
+The same number with the same secret is a repeat: the key is not installed again, and only the list in it counts. With another secret it is refused.
+A list that differs from the receiver's own is no reason to refuse the message; section 6 says what it is for.
 For each card the app keeps the newest number and a hash of its secret until the call ends, also when the server says that the member left.
 So a server that says "left" and "joined" of the same card cannot make an old key good again.
 The two card ids matter: the shared secret of a pair is the same in both directions, so without them a server could send somebody's own message back to them.
@@ -227,7 +229,7 @@ When the call's keys end for whatever reason, the app overwrites every slot, its
 Slots are never needed twice in that time: at most one new secret a second and 10 seconds of keeping use 12 of the 16.
 
 **Lost messages.**
-The server keeps in memory, for each running call, the newest sealed message for each pair and each sender's newest number: at most about 350 KB for 50 people.
+The server keeps in memory, for each running call, the newest sealed message for each pair and each sender's newest number: at most about 430 KB for 50 people.
 It hands them out when a card arrives, on reconnecting and when asked, and names the newest numbers in the answer to the heartbeat that every app already sends every 15 seconds.
 An app finds out what it lacks by comparing these numbers with its own, never from LiveKit's events (section 11).
 New secrets go out as one event for each sender that holds all the boxes, and each connection passes on only its own box.
@@ -235,6 +237,20 @@ When somebody asks for a missing secret, the server hands out the one it kept, a
 An app answers all who ask together, at most once in two seconds, and the requests about cards and secrets have an allowance of their own, so nobody can make an app use up what its heartbeats need.
 One event for each pair would be 2,450 for one change among 50 people: more than twice what the ring for lasting events holds (1,024), and more than half of the ring for passing ones (4,096).
 They use the ring for passing events, where a slow connection skips ahead instead of being closed; cards, "left" and "replaced" use the lasting one.
+
+**One list for everybody.**
+Every key message holds its sender's list of people, sealed with the secret, so the server can neither read nor change it between two real members.
+An app compares it with its own list.
+If they go on differing for more than 10 seconds, both sides show it: "Not everybody sees the same people in this call".
+It goes away as soon as they agree.
+
+- When the list changes and no new secret goes out with it, an app sends its newest secret once more with the new list, two seconds later and at most once in 10 seconds.
+- An app that is told a list it never had asks the server for the list again after five seconds, and if that explains nothing it sends its own list once more. For a list that it had until a moment ago it waits 12 seconds, because the next message may be on its way.
+- So a difference is shown after 10 seconds only if the other side has said the same again in the meantime, and the server's own list, asked for once more and marked as complete, does not explain it.
+- Without that it is shown after a minute. A phone that has no network for half a minute, or a server that has just started again, is not a difference; a server that holds the messages back is.
+
+It needs no agreement on an order and no recovery path, unlike a shared group state.
+Section 13 says under row 6 what it does not notice.
 
 **When a secret is missing.**
 The tile of that person says "Can't decrypt", and the app asks again after 1, 2, 4, 8 and 16 seconds, then every 30.
@@ -543,8 +559,8 @@ No platform shows a lock before that, and it gets no encrypted calls either.
 | 3 | Somebody between app and server, such as Cloudflare, swaps keys | The vouch stops one who can only change data. One who reads the sign-in can ask the server for a vouch as that member, and is then as strong as the cheating server in 4 |
 | 4 | The server swaps keys and sits in the middle | Nothing by itself. The words differ, if people compare them |
 | 5 | The server adds a hidden listener to the media room | It gets sealed frames and no key; an app gives keys only to cards of people it shows |
-| 6 | The server adds a made-up member | In direct and group calls the app refuses anybody who is not in the conversation. In a channel the list shows it: every new card is shown as somebody joining. The server can show the made-up member to one person only: it then hears that person and not the others, and the others see nothing. Only that person's list, or comparing the words, gives it away. This is weaker than Discord's current protocol, where all members of a call share one agreed list. See "One list for everybody" below |
-| 7 | The server adds a second device of a real member | Only with an honest server does it replace that member's card, so that their own device stops and says "You joined on another device". A cheating one need not tell that device. The others see the member join again, the words change, and the member's own list and words then differ from theirs |
+| 6 | The server adds a made-up member | In direct and group calls the app refuses anybody who is not in the conversation. In a channel the list shows it: every new card is shown as somebody joining. If the server shows the made-up member to one person only, that person and the others are told after 10 seconds that not everybody sees the same people, or after a minute if the server also holds messages back (section 6, "One list for everybody"). Until then it hears that person. Not noticed: a made-up member who is shown to everybody and whom nobody questions, one who comes and goes in turns shorter than 10 seconds, which the list shows, and a server that sits between two people from the start (row 4), because it writes both lists |
+| 7 | The server adds a second device of a real member | Only with an honest server does it replace that member's card, so that their own device stops and says "You joined on another device". A cheating one need not tell that device. The others see the member join again. The member's own device then has another list than theirs, which is shown as in row 6 unless the server cuts that device off, and then it hears nobody new |
 | 8 | The server says that the call is normal | No lock, and the app asks before joining a place that was encrypted before |
 | 9 | The server says that the other person's app is old | Both sides are asked and see no lock, and it is not offered after an encrypted call with that person. During the transition nothing more |
 | 10 | The server's media answer switches encryption off | The app must ignore it and stop the track; our own layer attaches the cryptors whatever the answer says (section 12) |
@@ -580,20 +596,6 @@ No platform shows a lock before that, and it gets no encrypted calls either.
 | 40 | The server claims that the Space forbids encrypted calls | A normal call without a lock, with that reason shown, and a question first where calls were encrypted before (section 7.6). Whether the claim is true only the Space's managers can tell |
 | 41 | Somebody thinks the chat in the call is encrypted too | The details name what is not covered |
 
-**One list for everybody (proposed, not built).**
-There is a cheap remedy for row 6, and for the silent case of row 7.
-Every key message also carries, inside the seal, a hash of all card ids its sender knows of in the call, in sorted order.
-The server cannot read or change it between two real members.
-An app compares it with its own list.
-A difference that lasts longer than 10 seconds, in which people who are just joining or leaving have reached everybody, is shown: "Not everybody sees the same people in this call".
-
-- The cost is 32 bytes for each message, and one more message round when the list changed without a new secret, which is at most one in 10 seconds.
-- It needs no agreement on an order and no recovery path, unlike a shared group state.
-- It does not help against row 4: a server that sits between two people from the start writes both lists. The words stay the only way to notice that.
-- It changes the bytes of section 5.2. Before the first release that is only a change of the vectors; later it would need version 2.
-
-The recommendation is to build it before the first release.
-
 ## 14. Decided, and still open
 
 The owner decided on 2026-12-27:
@@ -610,7 +612,6 @@ Still open, with a recommendation:
 | Question | Recommendation |
 | --- | --- |
 | Show the words in the first release? | Yes, inside the details; only they show swapped keys |
-| One list for everybody (end of section 13) | Yes, before the first release, while the bytes can still change freely |
 | Encrypted calls hold 50 people. What about the 51st? | They are told that the call is full. Bigger channels stay normal until 50 people have been measured on an older phone |
 
 ## 15. Building it
@@ -643,6 +644,7 @@ Still open, with a recommendation:
 - The state of section 6 with a made-up clock and a network that loses, repeats and reorders messages; one run of 50 people.
 - One server test for each refusal: a card for another member, channel or call, a bot asking for keys, an old app, a listener, the 51st person.
 - A track published in the second between sending and using a new secret, with and without LiveKit #1353.
+- A server that shows one person somebody else than the others, and 50 people who come and go on a bad network, for whom no difference may be shown.
 - A connection that falls behind the event ring, and a server restart in the middle of a call.
 - End to end in two apps: the media server's own recording must not be playable, and no key may appear in any log.
 - A test that fails if any track of a person in an encrypted call has no seal.

@@ -79,6 +79,19 @@ class CallCard {
 Uint8List cardIdOf(Uint8List card) =>
     labelledHash('slim-m call card id v1\u0000', card);
 
+/// Everybody a sender knows of in the call, themselves included, in any order (section 5.2).
+Uint8List callListHash(List<Uint8List> cardIds) =>
+    labelledHash('slim-m call list v1\u0000', countedAndSorted(cardIds));
+
+Uint8List countedAndSorted(List<Uint8List> cardIds) {
+  final byText = {for (final id in cardIds) hexOf(id): id};
+  final sorted = [
+    for (final text in byText.keys.toList()..sort()) byText[text]!,
+  ];
+  final count = ByteData(2)..setUint16(0, sorted.length);
+  return joinBytes([count.buffer.asUint8List(), ...sorted]);
+}
+
 Uint8List labelledHash(String label, List<int> body) =>
     Uint8List.fromList(sha256.convert([...ascii.encode(label), ...body]).bytes);
 

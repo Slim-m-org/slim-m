@@ -50,9 +50,16 @@ class World {
 
   /// People a lying server puts into its lists.
   final lists = <CallPerson>[];
+
+  /// By member, people a lying server shows to them alone, and people it hides from them.
+  final showsOnly = <String, List<CallPerson>>{};
+  final hides = <String, Set<String>>{};
   bool isComplete = true;
   bool losesEvents = false;
   Duration cardDelay = const Duration(milliseconds: 10);
+
+  /// For cards that take their time, each app's in the order they were sent.
+  Duration Function()? cardDelays;
 
   /// What the network does to a request or an event; false loses it.
   bool Function() arrives = () => true;
@@ -136,7 +143,7 @@ class World {
       if (!isLasting && (losesEvents || !arrives())) continue;
       for (final app in apps.where((app) => app.user == user && !app.isGone)) {
         Timer(
-          isLasting ? cardDelay : delay(),
+          isLasting ? app.untilNextCard() : delay(),
           () => app.session.onNews(callId, news),
         );
       }
@@ -147,14 +154,16 @@ class World {
     callId: callId,
     people: [
       for (final h in holders.values)
-        CallPerson(
-          userId: h.person.userId,
-          cardId: h.person.cardId,
-          card: h.person.card,
-          vouch: h.person.vouch,
-          number: h.number,
-        ),
+        if (!(hides[user]?.contains(h.person.userId) ?? false))
+          CallPerson(
+            userId: h.person.userId,
+            cardId: h.person.cardId,
+            card: h.person.card,
+            vouch: h.person.vouch,
+            number: h.number,
+          ),
       ...lists,
+      ...?showsOnly[user],
     ],
     keys: [
       for (final MapEntry(key: (from, to), :value) in sealed.entries)
@@ -193,6 +202,7 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
         keysAtEnd = {...own.values, ...theirs.values};
       },
       onKeptOut: keptOut.add,
+      onChange: () => everDisagreed.addAll(session.disagreeing),
     );
   }
 
@@ -216,6 +226,23 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   final used = <int>[];
   int requests = 0;
 
+  /// Its requests get lost, while news still reaches it.
+  bool isCutOff = false;
+
+  /// How many key messages it had for each receiving card.
+  final sentTo = <String, int>{};
+
+  /// Everybody this app ever showed as seeing other people.
+  final everDisagreed = <String>{};
+  Duration _lastCardAt = Duration.zero;
+
+  Duration untilNextCard() {
+    final now = world.async.elapsed;
+    final at = now + (world.cardDelays?.call() ?? world.cardDelay);
+    if (at > _lastCardAt) _lastCardAt = at;
+    return _lastCardAt - now;
+  }
+
   Uint8List cardOf(FakeApp other) => world.holders[other.user]!.card;
 
   /// Whether this app can play what [other] sends now.
@@ -225,7 +252,7 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   Future<T> _asked<T>(T Function() answer) async {
     requests++;
     await Future<void>.delayed(world.delay());
-    if (!world.arrives()) throw const TransportException('lost');
+    if (isCutOff || !world.arrives()) throw const TransportException('lost');
     final T done;
     try {
       done = answer();
@@ -297,6 +324,7 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
               in world.holders.entries) {
             if (holder.person.cardId != key.cardId) continue;
             world.boxes++;
+            sentTo.update(key.cardId, (n) => n + 1, ifAbsent: () => 1);
             world.sealed[(user, to)] = key.sealed;
             world.tell(
               [to],

@@ -10,7 +10,7 @@ import 'call_card.dart';
 
 const _kindKey = 2;
 const _nonceBytes = 24;
-const _plainBytes = 102;
+const _plainBytes = 134;
 const sealedKeyBytes = _nonceBytes + 16 + _plainBytes;
 
 /// A card or key message that is not taken. [reason] is for logs and tests and holds no secret.
@@ -47,6 +47,10 @@ class KeyEnds {
   final SecureKey toSecret;
   final (int, Uint8List)? last;
 }
+
+/// What a key message holds. [secret] is null when it repeats the last one; [list] is the hash of
+/// everybody its sender knows of in the call, and counts either way.
+typedef OpenedKey = ({int number, Uint8List? secret, Uint8List list});
 
 /// The bytes of docs/call-encryption.md, section 5, with libsodium.
 class CallCrypto {
@@ -123,7 +127,7 @@ class CallCrypto {
     }
   }
 
-  /// [secret] with its [number], sealed from the owner of [fromSecret] for the card [to].
+  /// [secret] with its [number] and the sender's [list], sealed from the owner of [fromSecret] for the card [to].
   /// [nonce] is random; only a test gives its own.
   Uint8List sealKey({
     required Uint8List from,
@@ -131,6 +135,7 @@ class CallCrypto {
     required SecureKey fromSecret,
     required int number,
     required Uint8List secret,
+    required Uint8List list,
     Uint8List? nonce,
   }) {
     final counted = ByteData(4)..setUint32(0, number);
@@ -140,6 +145,7 @@ class CallCrypto {
       cardIdOf(to),
       counted.buffer.asUint8List(),
       secret,
+      list,
     ]);
     final once = nonce ?? random(_nonceBytes);
     final box = _sodium.crypto.box.easy(
@@ -152,8 +158,8 @@ class CallCrypto {
     return joinBytes([once, box]);
   }
 
-  /// The number and secret in [message]; null when it repeats the last one.
-  (int, Uint8List)? openKey(Uint8List message, KeyEnds ends) {
+  /// What is in [message] if every check of section 5.2 holds.
+  OpenedKey openKey(Uint8List message, KeyEnds ends) {
     if (message.length != sealedKeyBytes) throw const RefusedBytes('length');
     final Uint8List plain;
     try {
@@ -173,7 +179,7 @@ class CallCrypto {
     }
   }
 
-  (int, Uint8List)? _readKey(Uint8List plain, KeyEnds ends) {
+  OpenedKey _readKey(Uint8List plain, KeyEnds ends) {
     if (plain[0] != 1) throw const RefusedBytes('version');
     if (plain[1] != _kindKey) throw const RefusedBytes('kind');
     if (!samePublicBytes(plain.sublist(2, 34), cardIdOf(ends.from))) {
@@ -183,16 +189,19 @@ class CallCrypto {
       throw const RefusedBytes('receiver');
     }
     final number = ByteData.sublistView(plain, 66, 70).getUint32(0);
-    final secret = plain.sublist(70);
+    final secret = plain.sublist(70, 102);
+    final list = plain.sublist(102);
     if (number == 0) throw const RefusedBytes('number');
     if (ends.last case (final last, final known)) {
       if (number < last) throw const RefusedBytes('old key');
       if (number == last) {
-        if (_sodium.memcmp(secret, known)) return null;
+        if (_sodium.memcmp(secret, known)) {
+          return (number: number, secret: null, list: list);
+        }
         throw const RefusedBytes('changed key');
       }
     }
-    return (number, secret);
+    return (number: number, secret: secret, list: list);
   }
 
   /// What LiveKit gets for the sender with [cardId] (section 5.3).
@@ -225,11 +234,9 @@ class CallCrypto {
   /// The eight words for the people with [cardIds] (section 5.4). Takes 64 MiB
   /// and a noticeable moment, so an app computes it away from its interface.
   List<String> callWords(List<Uint8List> cardIds, List<String> wordList) {
-    final sorted = [...cardIds]..sort((a, b) => hexOf(a).compareTo(hexOf(b)));
-    final count = ByteData(2)..setUint16(0, sorted.length);
     final digest = labelledHash(
       'slim-m call code v1\u0000',
-      joinBytes([count.buffer.asUint8List(), ...sorted]),
+      countedAndSorted(cardIds),
     );
     final salt = labelledHash('slim-m call code salt v1\u0000', const []);
     final hashed = _sodium.crypto.pwhash.callRaw(

@@ -86,7 +86,7 @@ void main() {
           'call_id': 'k1',
           'people': people,
           'keys': [
-            {'from_card': _cardId, 'sealed': base64.encode(Uint8List(142))},
+            {'from_card': _cardId, 'sealed': base64.encode(Uint8List(174))},
             {'from_card': _cardId, 'sealed': '%'},
           ],
           'complete': true,
@@ -130,9 +130,9 @@ void main() {
       'from_card': _cardId,
       'to_card': 'cd' * 32,
       'number': 2,
-      'sealed': base64.encode(Uint8List(142)),
+      'sealed': base64.encode(Uint8List(174)),
     });
-    expect((sent! as CallKeySent).sealed, hasLength(142));
+    expect((sent! as CallKeySent).sealed, hasLength(174));
     final wanted = _news({'type': 'call.keys_wanted', 'from_card': _cardId});
     expect((wanted! as CallKeyWanted).fromCard, _cardId);
     expect(_news({'type': 'call.keys', 'from_card': _cardId}), isNull);

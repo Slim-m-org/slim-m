@@ -157,6 +157,7 @@ Future<void> main() async {
               fromSecret: pair.secret,
               number: 5,
               secret: Uint8List(32)..fillRange(0, 32, filler),
+              list: Uint8List(32),
             ),
           ),
         );

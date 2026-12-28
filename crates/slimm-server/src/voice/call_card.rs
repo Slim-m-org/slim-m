@@ -11,7 +11,7 @@ use crate::ids::{ChannelId, UserId};
 pub const CARD_BYTES: usize = 86;
 pub const CARD_ID_BYTES: usize = 32;
 /// A sealed key message as it travels: the nonce and the box.
-pub const SEALED_KEY_BYTES: usize = 142;
+pub const SEALED_KEY_BYTES: usize = 174;
 /// The version of the formats this server knows.
 pub const VERSION: u8 = 1;
 

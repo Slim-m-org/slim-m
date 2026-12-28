@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:slimm_api/api.dart';
@@ -9,9 +10,12 @@ import 'package:slimm_api/api.dart';
 import 'call_card.dart';
 import 'call_crypto.dart';
 import 'call_place.dart';
+import 'card_faults.dart';
 import 'key_delivery.dart';
+import 'list_check.dart';
 import 'own_keys.dart';
 import 'peer.dart';
+import 'seen_keys.dart';
 
 /// Who gets this app's keys and whose keys it has, for one call (section 6).
 ///
@@ -82,9 +86,7 @@ class CallKeySession {
   /// Keys that came before their sender's card, which travels by another way.
   final _early = <String, Uint8List>{};
 
-  /// The newest key taken from each card and a trace of it, kept when its owner is said to have
-  /// left: whoever comes back with the same card goes on where they were.
-  final _newest = <String, (int, Uint8List)>{};
+  late final _seen = SeenKeys(_crypto);
   final _goneAt = <String, int>{};
   int _news = 0;
 
@@ -93,9 +95,23 @@ class CallKeySession {
       cards: () => _peers.keys,
       send: _sendOwn,
       onRefused: _handle,
-      waitAfter: _wait,
+      // Shorter than for asking: until it arrives somebody hears nothing or knows an older list.
+      waitAfter: (tries) => _wait(min(tries, 3)),
     ),
   );
+
+  late final ListCheck _list = ListCheck(
+    ListCheckHost(
+      cardIds: () => wordCards,
+      isComplete: () => _isListComplete,
+      read: _read,
+      tell: (card) {
+        if (_peers.containsKey(card)) _delivery.sendTo(card);
+      },
+      onChange: () => _onChange?.call(),
+    ),
+  );
+  bool _isListComplete = false;
 
   Timer? _askTimer;
   int _asks = 0;
@@ -129,6 +145,12 @@ class CallKeySession {
       {for (final (userId, _) in _leaving.values) userId}
         ..removeAll(_peers.values.map((peer) => peer.userId));
 
+  /// People who go on naming others in this call than [members], for over ten seconds: "Not
+  /// everybody sees the same people in this call". Empty again as soon as they agree.
+  Set<String> get disagreeing => {
+    for (final card in _list.disagreeing) ?_peers[card]?.userId,
+  };
+
   /// Whether the session ended, by itself or by [dispose].
   bool get isOver => _isOver;
 
@@ -143,6 +165,7 @@ class CallKeySession {
 
   /// Makes the first key, which is in place when this returns, and brings the card.
   void start() {
+    _list.changed();
     _own.begin();
     unawaited(_bring());
   }
@@ -225,6 +248,7 @@ class CallKeySession {
       timer?.cancel();
     }
     _delivery.dispose();
+    _list.dispose();
     _own.dispose();
     _peers.values.forEach(_overwrite);
     _peers.clear();
@@ -272,15 +296,18 @@ class CallKeySession {
     }
   }
 
-  Future<void> _read() async {
-    if (_isReading || _isOver) return;
+  /// Whether the server's list came.
+  Future<bool> _read() async {
+    if (_isReading || _isOver) return false;
     _isReading = true;
     final asOf = _news;
     try {
       final state = await _server.readKeys(cardId);
       if (!_isOver) _apply(state, asOf);
+      return true;
     } on ApiException catch (error) {
       if (!_isOver) _handle(error);
+      return false;
     } finally {
       _isReading = false;
     }
@@ -298,6 +325,7 @@ class CallKeySession {
       _take(person);
       _peers[person.cardId]?.announce(person.number);
     }
+    _isListComplete = state.isComplete;
     if (state.isComplete) {
       final listed = {for (final person in state.people) person.cardId};
       _peers.values
@@ -312,7 +340,7 @@ class CallKeySession {
 
   void _take(CallPerson person) {
     if (_peers.containsKey(person.cardId)) return;
-    final reason = _faultOf(person);
+    final reason = faultOf(person, _place, _crypto);
     if (reason != null) {
       _early.remove(person.cardId);
       _refused[person.userId] = reason;
@@ -325,6 +353,7 @@ class CallKeySession {
     if (_peers.length >= maxPeople - 1) return;
     final peer = Peer(person, _news, onOverdue: _askSoon);
     _peers[person.cardId] = peer;
+    _list.changed();
     _nobodyTimer ??= Timer(_nobodyAfter, _checkHeard);
     _watch(peer);
     if (!_own.changeForNewcomer()) _delivery.sendTo(peer.cardId);
@@ -334,31 +363,12 @@ class CallKeySession {
     _onChange?.call();
   }
 
-  /// Why a person gets no key, or null when every check holds.
-  String? _faultOf(CallPerson person) {
-    final CallCard card;
-    try {
-      card = _crypto.checkCard(
-        person.card,
-        vouch: person.vouch,
-        pinnedServer: _place.serverKey,
-        call: uuidBytes(_place.callId),
-        channel: uuidBytes(_place.channelId),
-      );
-    } on RefusedBytes catch (refused) {
-      return refused.reason;
-    }
-    // Compared as text: one member written in two ways would be two people in the list.
-    if (person.userId != uuidText(card.subject)) return 'subject';
-    if (card.role != CallRole.person.wire) return 'role';
-    if (hexOf(cardIdOf(person.card)) != person.cardId) return 'card id';
-    if (!(_place.mayBeHere?.call(person.userId) ?? true)) return 'stranger';
-    return null;
-  }
-
   void _drop(Peer peer) {
     _peers.remove(peer.cardId);
     _overwrite(peer);
+    _list
+      ..gone(peer.cardId)
+      ..changed();
     if (peer.given >= _own.inUse) {
       _leaving[peer.cardId] = (peer.userId, peer.given + 1);
     }
@@ -394,7 +404,7 @@ class CallKeySession {
       if (_early.length < maxPeople) _early[fromCard] = sealed;
       return;
     }
-    final (int, Uint8List)? opened;
+    final OpenedKey opened;
     try {
       opened = _crypto.openKey(
         sealed,
@@ -405,15 +415,19 @@ class CallKeySession {
           last: peer.last,
         ),
       );
-      if (opened != null) _checkNewest(fromCard, opened);
+      if (opened.secret case final secret?) {
+        _seen.check(fromCard, opened.number, secret);
+      }
     } on RefusedBytes catch (refused) {
       AppLog.info(LogTag.voice, 'A call key was not taken: ${refused.reason}');
       return;
     }
-    if (opened == null) return;
+    _list.heard(fromCard, opened.list, sealed.sublist(0, 24));
+    final secret = opened.secret;
+    if (secret == null) return;
     peer.take(
-      opened.$1,
-      opened.$2,
+      opened.number,
+      secret,
       _crypto,
       install: (slot, key) => _frames.setKey(peer.userId, slot, key),
       clear: (slot, noise) => _frames.clearSlot(peer.userId, slot, noise),
@@ -425,20 +439,6 @@ class CallKeySession {
     }
     isDeaf = false;
     _onChange?.call();
-  }
-
-  /// Refuses what is older than the newest key this card ever gave, or another key under the same
-  /// number, also when its owner was gone in between.
-  void _checkNewest(String card, (int, Uint8List) opened) {
-    final (number, secret) = opened;
-    final trace = _crypto.traceOf(secret);
-    if (_newest[card] case (final last, final known)) {
-      if (number < last) throw const RefusedBytes('old key');
-      if (number == last && !samePublicBytes(trace, known)) {
-        throw const RefusedBytes('changed key');
-      }
-    }
-    _newest[card] = (number, trace);
   }
 
   void _watch(Peer peer) {
@@ -512,6 +512,7 @@ class CallKeySession {
         fromSecret: _pair.secret,
         number: _own.number,
         secret: _own.secret,
+        list: _list.say(peer.cardId),
       ),
     );
   }
