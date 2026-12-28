@@ -56,6 +56,7 @@ const MEMBERS: &str = "SELECT u.id, u.username, u.display_name, u.is_bot AS is_b
 // ?1 is the channel; a deleted account's author is already null.
 const MESSAGES: &str = "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypted, m.created_at,
         m.edited_at, m.reply_to_id,
+        (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS posted_as,
         (SELECT json_group_array(json_object('sha256', lower(hex(ma.sha256)),
                 'filename', COALESCE(ma.filename, a.filename), 'content_type', a.content_type,
                 'size', a.size,

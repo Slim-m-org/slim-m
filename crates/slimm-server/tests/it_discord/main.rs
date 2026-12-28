@@ -5,6 +5,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod agent_names;
 mod announce;
 mod app_emoji;
 mod as_bots_write;

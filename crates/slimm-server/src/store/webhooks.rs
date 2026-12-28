@@ -277,16 +277,16 @@ impl Store {
     /// Stores a webhook post's per-post `username` label against the message
     /// it landed on. Never written to `users.display_name` or returned as a
     /// message's `author_display_name` - see this module's own doc and the
-    /// decision record's "`username` becomes a label" section. Called at
-    /// most once per message, right after [`Store::send_message`] returns a
-    /// fresh send.
+    /// decision record's "`username` becomes a label" section. The first one
+    /// stays, so a retry can repair a missing name but never change one.
     pub async fn set_webhook_message_username(
         &self,
         message_id: MessageId,
         username: &str,
     ) -> anyhow::Result<()> {
         sqlx::query!(
-            "INSERT INTO webhook_message_usernames (message_id, username) VALUES (?, ?)",
+            "INSERT INTO webhook_message_usernames (message_id, username) VALUES (?, ?)
+             ON CONFLICT (message_id) DO NOTHING",
             message_id,
             username
         )

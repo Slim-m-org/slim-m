@@ -97,6 +97,9 @@ struct DeliverRequest {
     allowed_mentions: Option<serde_json::Value>,
     #[serde(default)]
     flags: Option<serde_json::Value>,
+    /// A bot's field of `sendMessage`, refused here rather than lost: a webhook has `username`.
+    #[serde(default)]
+    agent_name: Option<serde_json::Value>,
 }
 
 /// The only members a mention may reach, or `None` when `parse` still allows every user.
@@ -148,6 +151,11 @@ pub(super) const USERNAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
 
 /// The name one post asks to be shown under, or `None` for the webhook's own.
 pub(super) fn post_name(asked: Option<&str>) -> Result<Option<String>, ApiError> {
+    shown_name("username", asked)
+}
+
+/// [`post_name`] for the request's own `field`, which a refusal names.
+pub(super) fn shown_name(field: &str, asked: Option<&str>) -> Result<Option<String>, ApiError> {
     let Some(name) = asked.map(str::trim) else {
         return Ok(None);
     };
@@ -156,7 +164,7 @@ pub(super) fn post_name(asked: Option<&str>) -> Result<Option<String>, ApiError>
     }
     if name.chars().count() > USERNAME_MAX_CHARS {
         return Err(ApiError::BadRequestDetail(format!(
-            "username is {}",
+            "{field} is {}",
             crate::limits::chars_over_limit(
                 name.chars().count() - USERNAME_MAX_CHARS,
                 USERNAME_MAX_CHARS,
@@ -164,9 +172,9 @@ pub(super) fn post_name(asked: Option<&str>) -> Result<Option<String>, ApiError>
         )));
     }
     if name.chars().any(super::hidden_chars::is_hidden_char) {
-        return Err(ApiError::BadRequest(
-            "username must not contain control or invisible characters",
-        ));
+        return Err(ApiError::BadRequestDetail(format!(
+            "{field} must not contain control or invisible characters"
+        )));
     }
     Ok(Some(name.to_owned()))
 }
@@ -234,6 +242,11 @@ async fn deliver(
     super::finish_writes::belongs_to(&principal_key)?;
     require_may_deliver(&state, &context).await?;
 
+    if body.agent_name.is_some() {
+        return Err(ApiError::BadRequest(
+            "agent_name is for bot accounts only; a webhook names its post with username",
+        ));
+    }
     let flags = body.flags.as_ref().and_then(serde_json::Value::as_u64);
     if flags.unwrap_or(0) & FLAG_COMPONENTS_V2 != 0 {
         // Said, because the pieces would be lost without a word.

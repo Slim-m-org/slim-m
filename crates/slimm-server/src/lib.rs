@@ -49,6 +49,7 @@ mod jobs;
 mod lazy_client;
 pub mod limits;
 pub mod logging;
+pub(crate) mod look_alike;
 pub mod media;
 mod mention_directness_backfill;
 pub mod mentions;

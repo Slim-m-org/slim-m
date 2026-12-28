@@ -443,3 +443,14 @@ Both objections above are answered by rules, not by dropping it:
 
 A webhook has a picture of its own as well, which posts without one show.
 It is set by whoever may rename the webhook and held to the rules of a person's avatar.
+
+## Addendum, 2026-12-27: a bot may name its agents the same way
+
+A webhook is bound to one channel and posts in no thread, so a program that speaks for several agents could not let them report where their task is.
+A bot can post there, so `sendMessage` takes an `agent_name` from bot accounts, stored and shown exactly as a webhook post's `username`: a label with the `Bot` badge beside it, never the author.
+Permissions, limits, blocks, deletion and the profile that opens are the bot's.
+
+One rule differs.
+This name is checked against everybody here and refused with a 400 when it looks like one of them, whatever its case, spacing and look-alike letters.
+A webhook's is not, because a working integration must not break on the day somebody joins with an unlucky name; a bot is written against this API and can choose another name when it is told.
+Somebody who takes an agent's name later is not stopped, and the badge covers that as before.

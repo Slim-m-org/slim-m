@@ -56,6 +56,9 @@ pub(super) struct SendRequest {
     /// does not see the repost. Honoured only from a bot; discarded otherwise.
     #[serde(default)]
     pub(super) repost_of_author_id: Option<String>,
+    /// The name to show in place of the bot's own; see [`super::message_agent_names`].
+    #[serde(default)]
+    pub(super) agent_name: Option<String>,
 }
 
 #[derive(Deserialize)]
