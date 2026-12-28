@@ -320,6 +320,11 @@ void main() {
         sendAway(signal);
         time.flushMicrotasks();
         expect(failed, isA<lk.ConnectException>());
+        expect(
+          engine.fullReconnectOnNext,
+          isTrue,
+          reason: 'a second resume would run beside this one',
+        );
       }
     });
   });

@@ -241,12 +241,14 @@ class CallEngine extends lk_engine.Engine {
     try {
       await Future.any([
         resume(),
-        lost.future.then<void>(
-          (_) => throw lk.ConnectException(
+        lost.future.then<void>((_) {
+          // The lost resume still runs; a restart clears it away, a second resume would run beside it.
+          fullReconnectOnNext = true;
+          throw lk.ConnectException(
             'the server ended the resume',
             reason: lk.ConnectionErrorReason.InternalError,
-          ),
-        ),
+          );
+        }),
       ]);
     } finally {
       for (final cancel in stop) {
