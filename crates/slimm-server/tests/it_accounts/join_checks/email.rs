@@ -106,7 +106,7 @@ pub(super) async fn ask(space: &Space, person: &Person, address: &str) -> (Statu
         .await
 }
 
-async fn confirm(space: &Space, person: &Person, code: &str) -> (StatusCode, Value) {
+pub(super) async fn confirm(space: &Space, person: &Person, code: &str) -> (StatusCode, Value) {
     let body = Some(json!({"code": code}));
     space
         .ask(&person.token, ("POST", "/join/email/confirm"), body)
@@ -125,7 +125,12 @@ fn code_in(mail: &str) -> String {
     words.find(|word| digits(word)).unwrap().to_owned()
 }
 
-async fn code_for(space: &Space, mails: &Mails, person: &Person, address: &str) -> String {
+pub(super) async fn code_for(
+    space: &Space,
+    mails: &Mails,
+    person: &Person,
+    address: &str,
+) -> String {
     let sent = mails.lock().unwrap().len();
     let (status, body) = ask(space, person, address).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");

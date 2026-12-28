@@ -29,6 +29,12 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'joining',
+    'New account limits',
+    keywords: ['spam', 'links'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    'joining',
     'Waiting to join',
     keywords: ['approve', 'let in', 'request', 'pending'],
     conditional: true,

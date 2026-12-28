@@ -20,6 +20,7 @@ use super::auth::validate_label;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, PROFILE_EDIT, Query};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::require_not_timed_out;
 use super::user_avatars::{delete_avatar, get_avatar, upload_avatar};
 use super::user_banners::{delete_banner, get_banner, upload_banner};
@@ -312,6 +313,8 @@ struct MeDto {
     /// Whether the caller is a passwordless trial account; left out for everyone else.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     trial: bool,
+    /// Seconds this account is still held to the new account limits, or null when it is not.
+    new_account_seconds_left: Option<i64>,
 }
 
 /// The editable half of a profile.
@@ -408,6 +411,7 @@ async fn get_me(
         is_owner,
         top_role_position: super::role_ladder::top_position(&state, ctx.user_id).await?,
         trial: state.store.is_trial_account(ctx.user_id).await?,
+        new_account_seconds_left: state.store.new_account_seconds_left(ctx.user_id).await?,
     }))
 }
 
@@ -445,6 +449,12 @@ async fn update_me(
         return Err(ApiError::BadRequest("nothing to update"));
     }
 
+    let shown: Vec<&str> = [req.display_name.as_deref(), req.status_text.as_deref()]
+        .into_iter()
+        .chain([req.pronouns.as_deref(), req.about.as_deref()])
+        .flatten()
+        .collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&shown)).await?;
     let before = state.store.user_profile(ctx.user_id).await?;
     let user = state
         .store

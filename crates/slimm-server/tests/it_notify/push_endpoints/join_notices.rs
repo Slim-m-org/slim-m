@@ -22,6 +22,7 @@ use super::harness::{
 };
 use crate::support::app::call;
 use crate::support::new_store_with_pool;
+use crate::support::overwrite_harness::general_channel_id;
 use crate::support::totp_clock::now_ms;
 
 const A_MINUTE: i64 = 60 * 1000;
@@ -103,6 +104,13 @@ impl Space {
         let role = self.store.create_role(name, rights, false).await.unwrap();
         self.store.assign_role(id, role).await.unwrap();
         id
+    }
+
+    async fn owner_writes(&self) {
+        let general = general_channel_id(&self.store).await;
+        let route = format!("/channels/{general}/messages");
+        let message = json!({"id": uuid::Uuid::now_v7().to_string(), "content": "Tea?"});
+        self.done("POST", &route, message).await;
     }
 
     async fn tell(&self, now: i64) {
@@ -212,6 +220,9 @@ async fn whoever_is_let_in_hears_it_and_nothing_else_before() {
     let reachable = space.store.users_with_push_devices().await.unwrap();
     assert_eq!(reachable, [space.owner_id], "no message wakes who waits");
 
+    space.owner_writes().await;
+    space.told(0).await;
+
     space.accept(&ada).await;
     assert_eq!(space.told(1).await, ["ada"]);
     let words = space.last_words(&key);
@@ -219,10 +230,15 @@ async fn whoever_is_let_in_hears_it_and_nothing_else_before() {
     assert_eq!((words.0.as_str(), words.1.as_str()), expected);
     let reachable = space.store.users_with_push_devices().await.unwrap();
     assert!(reachable.contains(&ada.id));
+    // Held back from posting links and files, but not from hearing the others.
+    let left = space.store.new_account_seconds_left(ada.id).await.unwrap();
+    assert!(left.is_some());
+    space.owner_writes().await;
+    assert_eq!(space.told(2).await, ["ada", "ada"]);
 
     // Accepting twice, which two moderators do, says it once.
     space.accept(&ada).await;
-    space.told(1).await;
+    space.told(2).await;
 }
 
 #[tokio::test]

@@ -155,6 +155,7 @@ mod module_slot_cache;
 mod module_slot_nodes;
 mod module_slots;
 pub(crate) mod module_timers;
+pub(crate) mod new_account;
 pub(crate) mod scene_refresh;
 pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
@@ -408,6 +409,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(server_logs::routes())
         .merge(space_setup::routes())
         .merge(members::routes())
+        .merge(new_account::routes())
         .merge(member_permissions::routes())
         .merge(member_activity::routes())
         .merge(member_last_online::routes())

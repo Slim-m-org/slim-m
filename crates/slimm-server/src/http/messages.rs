@@ -27,6 +27,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, Query, WRITE, enforce};
 use super::in_process::FromInside;
 use super::module_hooks::{Draft, HookPoint, guard_write};
+use super::new_account::Act;
 use super::post_commit::after_commit;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
@@ -306,6 +307,12 @@ async fn edit(
         .unwrap_or_default();
     if let Some(layout) = &mut layout {
         fields.extend(message_layouts::text_fields(layout));
+    }
+    super::new_account::ask(&state, ctx.user_id, Act::Say(&[content])).await?;
+    if let Some(files) = &files
+        && self::message_files::adds_any(&state, message_id, files).await?
+    {
+        super::new_account::ask(&state, ctx.user_id, Act::Attach).await?;
     }
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
     let still_may = super::write_refusal::require(&state, ctx.user_id, channel_id, needed);

@@ -17,6 +17,7 @@ use super::super::channels::{ChannelDto, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -116,6 +117,12 @@ async fn update_room(
     if !may_edit(&state, &room, ctx.user_id).await? {
         return Err(ApiError::Forbidden);
     }
+    new_account::ask(
+        &state,
+        ctx.user_id,
+        Act::Show(req.name.as_deref().as_slice()),
+    )
+    .await?;
     let name = req.name.as_deref().map(validate_channel_name).transpose()?;
     let user_limit = req.user_limit.map(validate_user_limit).transpose()?;
     if name.is_none() && req.locked.is_none() && user_limit.is_none() {

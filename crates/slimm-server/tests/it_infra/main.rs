@@ -67,6 +67,7 @@ mod moderation_audit_backfill;
 mod moderation_audit_rebuilds;
 mod moderation_history_index_plan;
 mod nested_categories_migration;
+mod new_account_gate;
 mod note_font_size_migration;
 mod numbered_tables_gate;
 mod one_task_starts;

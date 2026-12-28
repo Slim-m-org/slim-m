@@ -13,6 +13,8 @@ import '../../members/widgets/invite_landing_card.dart'
     show kInviteBannerAspect;
 import '../../members/widgets/avatar_settings_section.dart';
 import '../../../providers/server_info.dart';
+import '../../composer/providers/new_account.dart';
+import '../../settings/providers/display_preferences.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/first_run_controller.dart';
 import 'first_run_avatar_patterns.dart';
@@ -128,8 +130,7 @@ class FirstRunYouStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AvatarSettingsSection(),
-        const FirstRunAvatarPatterns(),
+        const _PictureChoices(),
         SettingsSectionCard(
           title: 'Pronouns (optional)',
           topGap: kDenseSectionTopGap,
@@ -147,6 +148,31 @@ class FirstRunYouStep extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The picture controls, or why a new account has none yet.
+class _PictureChoices extends ConsumerWidget {
+  const _PictureChoices();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final until = ref.watch(newAccountUntilProvider);
+    if (until != null) {
+      final sentence = newAccountFileSentence(
+        until,
+        use24Hour: watchUse24Hour(ref, context),
+      );
+      return AppCallout(
+        tone: AppCalloutTone.info,
+        icon: AppIcons.image,
+        child: Text('$sentence You can add one later.'),
+      );
+    }
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [AvatarSettingsSection(), FirstRunAvatarPatterns()],
     );
   }
 }

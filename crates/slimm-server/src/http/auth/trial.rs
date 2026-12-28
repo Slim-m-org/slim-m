@@ -53,6 +53,7 @@ pub(super) async fn signup(
         parse_client_info(req.client_kind.as_deref(), req.client_version.as_deref())?;
     let install_id = parse_install_id(req.install_id.as_deref())?;
     let code = invite_code_key(&req.invite_code);
+    crate::http::new_account::ask_at_signup(&state, display_name).await?;
 
     let mut arrival = super::arrival(&state, &parts, install_id.as_deref());
     let account = match state

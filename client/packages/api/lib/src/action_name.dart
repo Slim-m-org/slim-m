@@ -196,6 +196,7 @@ const fixedPathSegments = {
   'mute',
   'muted',
   'names',
+  'new-account',
   'nickname',
   'note',
   'notification-preferences',

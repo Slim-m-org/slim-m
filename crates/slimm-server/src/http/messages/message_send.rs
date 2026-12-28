@@ -17,6 +17,7 @@ use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::in_process::{FromInside, SentAs};
 use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
+use super::super::new_account;
 use super::super::picked::Readers;
 use super::super::post_commit::after_commit;
 use super::super::thread_care::bring_in;
@@ -140,6 +141,10 @@ pub(super) async fn send(
     };
     let forwarded_from = req.forwarded_from_id.as_deref();
     let forward = forwarded(&state, ctx.user_id, forwarded_from, stored_already).await?;
+    if !stored_already {
+        let files = !attachment_ids.is_empty();
+        new_account::ask_to_send(&state, ctx.user_id, content, files, forward.as_ref()).await?;
+    }
     // A command typed as text goes to its bot instead of the channel; again, if a crash kept it from there.
     let plain = !carries_more && reply_to_id.is_none() && named(content).is_some();
     let maybe_command = plain && (!stored_already || state.store.command_is_waiting(id).await?);

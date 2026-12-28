@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM new_account_freed WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f5e9950d5b75a7572b9b40f44d1a10c11d365950cbef4e792a187a0c38d980ab"
+}

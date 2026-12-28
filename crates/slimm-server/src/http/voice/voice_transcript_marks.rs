@@ -14,6 +14,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::super::participant::Participant;
 use super::voice_transcripts::readable;
 use crate::call_audio::marks;
@@ -140,6 +141,12 @@ async fn add(
     Path((id, raw_mark)): Path<(String, String)>,
     Json(body): Json<PutMarkDto>,
 ) -> Result<(StatusCode, Json<MarkDto>), ApiError> {
+    new_account::ask(
+        &state,
+        ctx.user_id,
+        Act::Say(body.text.as_deref().as_slice()),
+    )
+    .await?;
     let (kind, text) = parse_body(&body)?;
     let mark = mark_id(&raw_mark)?;
     let transcript = readable(&state, ctx.user_id, &id, reading()).await?;

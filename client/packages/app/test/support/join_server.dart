@@ -169,6 +169,8 @@ final class JoinServer {
       }(),
       'GET /space/settings' => joinJson({
         'join_policy': 'open',
+        'new_account_limit_seconds': 86400,
+        'new_account_limit_automatic': true,
         'trial_accounts': false,
         'totp_policy': 'optional',
       }),

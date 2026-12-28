@@ -51,6 +51,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(KEPT_FOR_BLOCKERS),
     ),
     (
+        "new_account_freed",
+        "user_id",
+        Fate::Excluded("when the new account limits ended for the member; nothing they wrote"),
+    ),
+    (
         "blocked_author_canvas_objects",
         "author_id",
         Fate::Excluded(KEPT_FOR_BLOCKERS),

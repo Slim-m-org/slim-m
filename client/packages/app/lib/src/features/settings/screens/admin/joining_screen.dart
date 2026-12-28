@@ -14,6 +14,7 @@ import '../../widgets/join_checks_section.dart';
 import '../../widgets/join_gate_section.dart';
 import '../../widgets/join_pause_row.dart';
 import '../../widgets/join_policy_row.dart';
+import '../../widgets/new_account_limit_row.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/totp_policy_row.dart';
 import '../../widgets/trial_accounts_row.dart';
@@ -46,7 +47,12 @@ class JoiningPane extends ConsumerWidget {
         if (canManage) ...const [
           SettingsSectionCard(
             title: 'How to join',
-            children: [JoinPolicyRow(), TrialAccountsRow(), JoinPauseRow()],
+            children: [
+              JoinPolicyRow(),
+              NewAccountLimitRow(),
+              TrialAccountsRow(),
+              JoinPauseRow(),
+            ],
           ),
           JoinChecksSection(),
           JoinGateSection(),

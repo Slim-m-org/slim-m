@@ -88,15 +88,23 @@ pub(in crate::store) async fn end_steps(
         .bind(left.email)
         .bind(left.link || ended.link)
         .bind(user)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
     } else {
         sqlx::query("DELETE FROM pending_members WHERE user_id = ?")
             .bind(user)
+            .execute(&mut *conn)
+            .await?;
+    }
+    let is_let_in = open.held() && !left.held();
+    if is_let_in || !left.any() {
+        sqlx::query("UPDATE users SET let_in_at = ? WHERE id = ?")
+            .bind(now_ms())
+            .bind(user)
             .execute(conn)
             .await?;
     }
-    Ok(Some(open.held() && !left.held()))
+    Ok(Some(is_let_in))
 }
 
 /// [`end_steps`] for everybody who waits, banned people included.

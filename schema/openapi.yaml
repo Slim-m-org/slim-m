@@ -1497,6 +1497,59 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{user_id}/new-account:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The member asked about.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getNewAccountLimits
+      tags: [users]
+      summary: How long a member is still held to the new account limits.
+      description: Requires KICK_MEMBERS.
+      responses:
+        "200":
+          description: The seconds left.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seconds_left]
+                properties:
+                  seconds_left:
+                    type: [integer, "null"]
+                    format: int64
+                    description: Null when the limits do not apply to this member.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: liftNewAccountLimits
+      tags: [users]
+      summary: Lift the new account limits from one member.
+      description: >-
+        Requires KICK_MEMBERS. One way and idempotent: the member is not
+        limited again.
+      responses:
+        "204":
+          description: The member is not limited.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /members/{user_id}/hidden-channels:
     get:
       operationId: getMemberHiddenChannels
@@ -19408,7 +19461,12 @@ components:
             `session_unknown` and `session_cookie_missing`, which that route
             explains. The two token codes also send `WWW-Authenticate: Bearer
             error="invalid_token"`; the `error` text stays `invalid credentials`
-            throughout. Absent on every
+            throughout. On a 400 from any write: `new_account`, when an account
+            in its first hours tries to show a link, send a file or picture,
+            add a webhook, mention everyone or more than 8 names, or message
+            somebody it has not talked with (the Space's `new_account_limit_seconds`); `error` says
+            which and how long, and `retry_after_seconds` is what is left.
+            Absent on every
             other error; read an unknown value as a refusal for another reason.
         timed_out_until:
           type: integer
@@ -20326,6 +20384,12 @@ components:
             or the moderator left no reason. Self-view only: moderation
             information about the caller, never exposed on `UserProfile`
             (which other members read) - only this endpoint may return it.
+        new_account_seconds_left:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Seconds, by the server's clock, the caller is still held to the new
+            account limits, or null when they are not.
         status_text:
           type: [string, "null"]
           maxLength: 80
@@ -20588,6 +20652,18 @@ components:
           description: >
             What "Space default" means for members' noise suppression; see
             the same field on `/version`.
+        new_account_limit_seconds:
+          type: integer
+          format: int32
+          enum: [0, 3600, 86400, 259200, 604800]
+          description: >
+            How long a new account is limited, 0 for off. While automatic,
+            86400 where anybody may join and 0 where an invite is needed.
+        new_account_limit_automatic:
+          type: boolean
+          description: >
+            Whether nothing is chosen, so `new_account_limit_seconds` follows
+            who may join.
         members_can_invite:
           type: boolean
           description: Whether every member may create invites; see `/version`.
@@ -20975,6 +21051,13 @@ components:
           description: At most 280 characters, no control or invisible characters.
         strong_noise_suppression:
           type: boolean
+        new_account_limit_seconds:
+          type: [integer, "null"]
+          format: int32
+          enum: [0, 3600, 86400, 259200, 604800, null]
+          description: >
+            How long a new account is limited, 0 for off, null for automatic.
+            Members who are there when it goes up are not limited.
         members_can_invite:
           type: boolean
         trial_accounts:

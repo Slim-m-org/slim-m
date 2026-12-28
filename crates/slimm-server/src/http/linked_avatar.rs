@@ -15,6 +15,7 @@ use super::asset_response::serve;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::user_avatars::unreadable;
 use crate::ids::UserId;
 use crate::media::{self, Motion};
@@ -75,6 +76,10 @@ pub(super) async fn get_discord_avatar(
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
+    // A borrowed picture is a picture all the same.
+    new_account::ask(&state, user_id, Act::Attach)
+        .await
+        .map_err(|_| ApiError::NotFound("no linked picture"))?;
     if !state
         .store
         .has_linked_avatar(user_id, super::linked_accounts::DISCORD)

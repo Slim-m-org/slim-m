@@ -196,6 +196,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
         "user_id",
         OnDelete::CascadesFrom("notification_schedules"),
     ),
+    ("new_account_freed", "user_id", OnDelete::Purge),
     ("notification_schedules", "user_id", OnDelete::Purge),
     ("password_reset_codes", "issued_by", OnDelete::Anonymize),
     ("password_reset_codes", "user_id", OnDelete::Purge),

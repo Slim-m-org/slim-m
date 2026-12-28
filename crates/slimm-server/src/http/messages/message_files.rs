@@ -53,13 +53,22 @@ pub(super) async fn honored_for_edit(
         names: asked,
         placed: Default::default(),
     };
-    let held = of_message(state, message_id).await?;
-    let is_new = |id: &String| !held.iter().any(|file| file.id == *id);
-    if files.names.iter().any(is_new) {
+    if adds_any(state, message_id, &files).await? {
         let needed = Permissions::ATTACH_FILES;
         super::super::write_refusal::require(state, author, channel_id, needed).await?;
     }
     Ok(Some(files))
+}
+
+/// Whether the edit puts a file on the message that it does not have yet.
+pub(super) async fn adds_any(
+    state: &AppState,
+    message_id: MessageId,
+    files: &NewFiles,
+) -> anyhow::Result<bool> {
+    let held = of_message(state, message_id).await?;
+    let is_new = |id: &String| !held.iter().any(|file| file.id == *id);
+    Ok(files.names.iter().any(is_new))
 }
 
 async fn of_message(state: &AppState, id: MessageId) -> anyhow::Result<Vec<AttachmentSummary>> {

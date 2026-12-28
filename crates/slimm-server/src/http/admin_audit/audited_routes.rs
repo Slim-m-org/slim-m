@@ -177,6 +177,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     ),
     route(
         Method::DELETE,
+        "/members/{user_id}/new-account",
+        "member.new_account_lift",
+        Some("user_id"),
+    ),
+    route(
+        Method::DELETE,
         "/members/{user_id}/roles/{role_id}",
         "role.unassign",
         Some("user_id"),

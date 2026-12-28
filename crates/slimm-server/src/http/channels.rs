@@ -41,6 +41,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::first_overwrites;
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::overwrites::BatchOverwriteEntry;
 use super::private_threads::made_private_thread;
 use crate::hub::Event;
@@ -351,6 +352,11 @@ async fn update(
         require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
     }
 
+    let shown: Vec<&str> = [req.name.as_deref(), req.topic.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&shown)).await?;
     let name = req.name.as_deref().map(validate_channel_name).transpose()?;
     let topic = req
         .topic

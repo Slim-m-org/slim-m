@@ -30,6 +30,7 @@ use super::message_mentions::reply_ping_target;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
+use super::new_account::{self, Act};
 use super::post_commit::after_commit;
 use super::viewable_message::viewable_message;
 use super::webhooks::{USERNAME_MAX_CHARS, post_name};
@@ -290,6 +291,9 @@ async fn create(
     let picture =
         super::webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     refuse_hidden_poll_text(&req.question, &req.options)?;
+    let mut said = vec![content, req.question.as_str()];
+    said.extend(req.options.iter().map(String::as_str));
+    new_account::ask(&state, ctx.user_id, Act::Say(&said)).await?;
     let id = MessageId(parse_uuid(&req.id)?);
     let reply_to_id = req.reply_to_id.as_deref().map(parse_uuid).transpose()?;
     let reply_to_id = reply_to_id.map(MessageId);

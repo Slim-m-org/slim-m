@@ -33,6 +33,7 @@ const auditActions = <String>[
   'role.delete',
   'role.assign',
   'role.unassign',
+  'member.new_account_lift',
   'role.module_grant',
   'role.module_revoke',
   'role.preview',

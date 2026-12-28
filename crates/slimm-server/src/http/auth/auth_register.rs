@@ -96,6 +96,7 @@ pub(super) async fn register(
         return Err(ApiError::BadRequest(INVITE_REQUIRED));
     }
 
+    crate::http::new_account::ask_at_signup(&state, display_name).await?;
     let hash = state.auth.hash_password(req.password).await?;
     let mut arrival = arrival(&state, &parts, install_id.as_deref());
     let account = match state

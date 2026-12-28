@@ -15,7 +15,7 @@ use crate::support::portal::{self, Running, agree, agree_at_slack};
 const BEN: (&str, &str) = ("T0HARBOUR", "U0BEN");
 
 /// A Space with people copied into it, that offers links through the real portal.
-async fn copied(prefix: &str, people: &[&str]) -> (Space, Running) {
+pub(super) async fn copied(prefix: &str, people: &[&str]) -> (Space, Running) {
     let running = portal::run().await;
     let mut space = space(prefix).await;
     let links = PortalLinks::at(&running.at, HERE).unwrap();
@@ -44,7 +44,7 @@ async fn add_person(space: &Space, n: usize, snowflake: i64) {
         .unwrap();
 }
 
-async fn link(space: &Space, token: &str, service: &str) -> StatusCode {
+pub(super) async fn link(space: &Space, token: &str, service: &str) -> StatusCode {
     let route = format!("/me/links/{service}/start");
     let (status, body) = call_as(&space.app, "POST", &route, token, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
