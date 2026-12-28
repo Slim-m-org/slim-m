@@ -4,6 +4,8 @@
 /// with no screen of their own.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -27,10 +29,6 @@ const _choices = [
     label: 'Required of admins',
   ),
 ];
-
-String _labelFor(api.TotpPolicy policy) => _choices
-    .firstWhere((choice) => choice.value == policy, orElse: () => _choices[1])
-    .label;
 
 class TotpPolicyRow extends ConsumerStatefulWidget {
   const TotpPolicyRow({super.key});
@@ -60,7 +58,6 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final settings = ref.watch(spaceSettingsProvider);
 
     return Column(
@@ -80,19 +77,15 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
               onRetry: () => ref.invalidate(spaceSettingsProvider),
             ),
           ),
-          data: (loaded) => AppListRow(
+          // Stacks the value under the title where one line cannot hold both.
+          data: (loaded) => SettingsSelectRow<api.TotpPolicy>(
             label: _rowLabel,
             leading: const Icon(AppIcons.shield),
-            meta: _labelFor(loaded.totpPolicy),
-            semanticLabel:
-                'Two-factor authentication, currently '
-                '${_labelFor(loaded.totpPolicy)}',
-            trailing: Icon(
-              AppIcons.chevronRight,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
-            onTap: _saving ? null : () => _open(context, loaded),
+            value: loaded.totpPolicy,
+            choices: _choices,
+            onChanged: (chosen) {
+              if (!_saving) unawaited(_set(chosen));
+            },
           ),
         ),
         if (actionError != null)
@@ -110,17 +103,5 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
           ),
       ],
     );
-  }
-
-  Future<void> _open(BuildContext context, api.SpaceSettings current) async {
-    final chosen = await SettingsSelectRow.pick<api.TotpPolicy>(
-      context,
-      title: _rowLabel,
-      value: current.totpPolicy,
-      choices: _choices,
-    );
-    if (chosen != null && chosen != current.totpPolicy) {
-      await _set(chosen);
-    }
   }
 }

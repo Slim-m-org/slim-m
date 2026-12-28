@@ -50,9 +50,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
     this.sub = false,
     this.errorText,
     this.trailingAction,
+    this.leading,
   });
 
   final String label;
+
+  /// The row's icon, where its neighbours carry one; not for [sub] rows.
+  final Widget? leading;
 
   /// A small action for the chosen value (a test button), before it.
   final Widget? trailingAction;
@@ -284,7 +288,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
             !_fitsOneLine(context, box.maxWidth);
         if (sub) return _subRow(context, chevron, stacked: stacked);
         return stacked
-            ? _stackedRow(context, chevron)
+            ? _stackedRow(context, chevron, box.maxWidth)
             : _valueRow(context, chevron, box.maxWidth);
       },
     );
@@ -305,7 +309,10 @@ class SettingsSelectRow<T> extends StatelessWidget {
     return width;
   }
 
-  /// Whether the label and the whole value share a line of [rowWidth], so a phone never cuts the value off.
+  double get _leadingWidth =>
+      leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8;
+
+  /// Whether the whole label and value share a line of [rowWidth], so a phone cuts neither off.
   bool _fitsOneLine(BuildContext context, double rowWidth) {
     final value =
         _textWidth(context, _currentLabel, AppText.ui) +
@@ -318,16 +325,34 @@ class SettingsSelectRow<T> extends StatelessWidget {
       return value <= room * SettingsSubRow.trailingShare &&
           label + 10 + value <= room;
     }
-    final room = rowWidth - 2 * AppCardRowScope.inset;
-    return value <= room * _valueShare ||
-        value + AppSpacing.s8 + _textWidth(context, label, AppText.ui) <= room;
+    final room = rowWidth - 2 * AppCardRowScope.inset - _leadingWidth;
+    return value + AppSpacing.s8 + _textWidth(context, label, AppText.ui) <=
+        room;
   }
 
-  /// The label over the whole value, with the chevron at the row's end.
-  Widget _stackedRow(BuildContext context, Widget chevron) {
+  /// The label over the whole value, with the chevron at the row's end; a
+  /// label too long for one line of its own wraps instead of being cut.
+  Widget _stackedRow(BuildContext context, Widget chevron, double rowWidth) {
+    final room =
+        rowWidth -
+        2 * AppCardRowScope.inset -
+        _leadingWidth -
+        AppSizes.icon16 -
+        AppSpacing.s8;
+    if (_textWidth(context, label, AppText.ui) > room) {
+      return SettingsDetailRow(
+        title: label,
+        leading: leading,
+        detail: _currentLabel,
+        trailing: chevron,
+        onTap: () => _open(context),
+        onTapSemanticLabel: _semanticLabel,
+      );
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppListRow(
       label: label,
+      leading: leading,
       semanticLabel: _semanticLabel,
       height: AppListRow.heightFor(context, hasSubtitle: true) + AppSpacing.s8,
       // Quieter than the label it now sits under, as a row's second line always is.
@@ -412,6 +437,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
     }
     return AppListRow(
       label: label,
+      leading: leading,
       semanticLabel: semanticLabel,
       trailing: trailing,
       onTap: () => _open(context),
