@@ -182,11 +182,20 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
   final byMid = <String, FakeReceiver>{};
   final taken = <rtc.RTCSessionDescription>[];
 
+  /// Names an event's section as phones do: the last one whose receiver has that id.
+  bool isPhone = false;
+
   @override
   dynamic Function(rtc.RTCTrackEvent event)? onTrack;
 
   FakeReceiver receiverWithId(String id) =>
       byMid.values.firstWhere((receiver) => receiver.receiverId == id);
+
+  @override
+  Future<List<rtc.RTCRtpTransceiver>> getTransceivers() async => [
+        for (final MapEntry(key: mid, value: receiver) in byMid.entries)
+          FakeTransceiver(log, mid: mid, received: receiver),
+      ];
 
   @override
   Future<rtc.RTCRtpTransceiver> addTransceiver({
@@ -220,10 +229,22 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
     final section = RegExp(
       r'm=audio 9[^]*?a=mid:(\S+)\r\na=(sendonly|inactive)\r\n(?:a=(?:msid|ssrc:1 msid):(\S+) (\S+))?',
     );
-    for (final match in section.allMatches(sd.sdp ?? '')) {
-      final (mid, stream, track) = (match[1]!, match[3], match[4]);
-      if (match[2] != 'sendonly' || stream == null || track == null) continue;
-      final receiver = byMid[mid] ??= FakeReceiver(this, track);
+    final playing = [
+      for (final match in section.allMatches(sd.sdp ?? ''))
+        if ((match[2], match[3], match[4])
+            case ('sendonly', final stream?, final track?))
+          (
+            match[1]!,
+            stream,
+            byMid[match[1]!] ??= FakeReceiver(this, track),
+          ),
+    ];
+    for (final (own, stream, receiver) in playing) {
+      final mid = isPhone
+          ? byMid.entries
+              .lastWhere((e) => e.value.receiverId == receiver.receiverId)
+              .key
+          : own;
       onTrack!(
         rtc.RTCTrackEvent(
           receiver: receiver,

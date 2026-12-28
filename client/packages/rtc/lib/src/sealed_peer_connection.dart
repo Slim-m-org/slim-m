@@ -39,10 +39,23 @@ class SealedPeerConnection extends DelegatingPeerConnection {
       _onTrack = value;
 
   void _received(rtc.RTCTrackEvent event) {
-    final cover = _coverReceived(event);
-    _covering.add(cover);
-    unawaited(cover.then((_) {}, onError: _failed));
+    _holdAnswersFor(_coverReceived(event));
     _onTrack?.call(event);
+  }
+
+  /// No answer goes out before [work] is done, and none at all when it fails.
+  void _holdAnswersFor(Future<void> work) {
+    _covering.add(work);
+    unawaited(work.then((_) {}, onError: _failed));
+  }
+
+  /// Asked of the connection too: phones look up an event's section by the receiver's id, so two
+  /// sections with one id can both be told as the same one.
+  Future<void> _checkReceiverIds() async {
+    final ids = <String>{};
+    for (final place in await inner.getTransceivers()) {
+      if (!ids.add(place.receiver.receiverId)) throw const CallKeyMissing();
+    }
   }
 
   /// A connection on its way out, as in a reconnect, takes its tracks with it.
@@ -153,9 +166,12 @@ class SealedPeerConnection extends DelegatingPeerConnection {
   ) async {
     final sdp = description.sdp;
     if (description.type == 'offer' && sdp != null) {
-      return super.setRemoteDescription(
+      await super.setRemoteDescription(
         rtc.RTCSessionDescription(_names.settle(sdp), description.type),
       );
+      final check = _checkReceiverIds();
+      _holdAnswersFor(check);
+      return check;
     }
     await super.setRemoteDescription(await _checkAnswer(description));
   }

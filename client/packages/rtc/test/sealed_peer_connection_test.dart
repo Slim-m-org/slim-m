@@ -189,15 +189,23 @@ void main() {
             .replaceFirst('a=mid:1', 'a=mid:0\r\na=mid:1'),
       ),
     ]) {
-      test('one track in two sections ends the call, $name', () async {
-        await pc.setRemoteDescription(rtc.RTCSessionDescription(sdp, 'offer'));
-        await expectLater(
-          pc.setLocalDescription(answer),
-          throwsA(isA<CallKeyMissing>()),
-        );
-        expect(cryptors.log, isNot(contains('agreed answer')));
-        expect(broken, [isA<CallKeyMissing>()]);
-      });
+      for (final isPhone in [false, true]) {
+        final where = isPhone ? 'a phone' : 'a computer';
+        test('one track in two sections ends the call on $where, $name',
+            () async {
+          peer.isPhone = isPhone;
+          await expectLater(
+            pc.setRemoteDescription(rtc.RTCSessionDescription(sdp, 'offer')),
+            throwsA(isA<CallKeyMissing>()),
+          );
+          await expectLater(
+            pc.setLocalDescription(answer),
+            throwsA(isA<CallKeyMissing>()),
+          );
+          expect(cryptors.log, isNot(contains('agreed answer')));
+          expect(broken, [isA<CallKeyMissing>()]);
+        });
+      }
     }
 
     test('two offers at once: neither answer goes out before its cover',
