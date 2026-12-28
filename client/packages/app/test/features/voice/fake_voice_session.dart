@@ -214,6 +214,9 @@ class FakeSession extends DeadVoiceSession {
 
   Object? _lastError;
 
+  /// What a failed share records as its cause.
+  String shareFailure = 'source not found!';
+
   @override
   Object? get lastError =>
       _lastError ??
@@ -443,7 +446,7 @@ class FakeSession extends DeadVoiceSession {
     }
     // The real session records the cause first; a fake that skips it hides a dropped cause.
     if (screenShareOutcome == ScreenShareOutcome.failed) {
-      _lastError = 'source not found!';
+      _lastError = shareFailure;
     }
     return screenShareOutcome;
   }

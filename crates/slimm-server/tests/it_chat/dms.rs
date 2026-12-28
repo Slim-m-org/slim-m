@@ -328,6 +328,27 @@ async fn dm_list_reports_the_other_participant_and_the_unread_count() {
     assert_eq!(listed_again.as_array().unwrap()[0]["unread"], 0);
 }
 
+#[tokio::test]
+async fn dm_list_carries_the_other_participants_picture() {
+    let (store, _guard) = support::new_store("slimm-dms-test").await;
+    let app = app(store.clone());
+
+    let (alice_token, _alice_id) = register(&store, "alice").await;
+    let (_bob_token, bob_id) = register(&store, "bob").await;
+    let (status, _) = open_dm(&app, &alice_token, &bob_id).await;
+    assert_eq!(status, StatusCode::OK);
+    let bob = slimm_server::ids::UserId(bob_id.parse().unwrap());
+    let stamped = store.set_avatar_updated(bob).await.unwrap().unwrap();
+
+    let asked = request("GET", "/dms", Some(&alice_token), None);
+    let listed = json_body(app.clone().oneshot(asked).await.unwrap()).await;
+    assert!(stamped.avatar_updated_at.is_some());
+    assert_eq!(
+        listed[0]["user"]["avatar_updated_at"].as_i64(),
+        stamped.avatar_updated_at
+    );
+}
+
 /// Sync and search reuse the ordinary channel machinery unchanged: a
 /// participant gets their DM's messages from both, and a non-participant
 /// gets nothing from either - silently skipped by sync (the same as any

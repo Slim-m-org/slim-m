@@ -169,7 +169,7 @@ class TranscriptScrollTracker {
   void scrollToLatest({required Duration duration}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !controller.hasClients) return;
-      controller.animateTo(
+      controller.glideTo(
         controller.position.minScrollExtent,
         duration: duration,
         curve: AppMotion.entrance,
