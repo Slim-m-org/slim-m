@@ -2,9 +2,10 @@
 """A PipeWire and PulseAudio server of its own, so a harness never plays into the owner's speakers.
 
 The owner's session routes streams by application name into real sinks and remembers volumes, so a test client's playback would be heard on the headset and measured against rules nobody wrote down.
-This starts pipewire, wireplumber and pipewire-pulse under a private runtime directory and session bus, with none of the owner's configuration, and points PULSE_SERVER at it for everything started inside the block.
+This starts pipewire, wireplumber and pipewire-pulse under a private runtime directory and session bus, with none of the owner's configuration or hardware, and points PULSE_SERVER at it for everything started inside the block.
 """
 import contextlib
+import glob
 import os
 import shutil
 import subprocess
@@ -12,6 +13,9 @@ import tempfile
 import time
 
 from desktop_audio import _stop_group
+
+NO_HARDWARE = ("wireplumber.profiles = { main = { hardware.audio = disabled, "
+               "hardware.bluetooth = disabled, hardware.video-capture = disabled } }\n")
 
 START = "pipewire & sleep 1; wireplumber & sleep 2; pipewire-pulse & wait"
 
@@ -24,7 +28,32 @@ def _private_env(root):
                      ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
         env[var] = os.path.join(root, sub)
         os.makedirs(env[var], exist_ok=True)
+    rules = os.path.join(env["XDG_CONFIG_HOME"], "wireplumber", "wireplumber.conf.d")
+    os.makedirs(rules, exist_ok=True)
+    with open(os.path.join(rules, "50-no-hardware.conf"), "w", encoding="utf-8") as out:
+        out.write(NO_HARDWARE)
+    # The shipped files without their conf.d folders, where a distribution adds network speakers.
+    env["PIPEWIRE_CONFIG_DIR"] = plain = os.path.join(root, "pipewire")
+    os.makedirs(plain, exist_ok=True)
+    for shipped in glob.glob("/usr/share/pipewire/*.conf"):
+        shutil.copy(shipped, plain)
     return env
+
+
+def _real_devices(listing):
+    """Names in `pactl list short` output that belong to a real or network device."""
+    names = [line.split("\t")[1] for line in listing.splitlines() if "\t" in line]
+    return [n for n in names if n.startswith(("alsa_", "bluez_", "raop_", "v4l2_"))]
+
+
+def _refuse_hardware(server):
+    env = {**os.environ, "PULSE_SERVER": server}
+    found = []
+    for kind in ("sources", "sinks"):
+        found += _real_devices(subprocess.run(["pactl", "list", "short", kind], env=env, check=True,
+                                              capture_output=True, text=True).stdout)
+    if found:
+        raise AssertionError(f"the private audio server sees real devices: {found}")
 
 
 def _await_server(server, proc, timeout=30):
@@ -52,6 +81,7 @@ def private_server():
                             start_new_session=True)
     try:
         _await_server(server, proc)
+        _refuse_hardware(server)
         os.environ["PULSE_SERVER"] = server
         yield server
     finally:
