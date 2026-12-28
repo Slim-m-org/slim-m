@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+//! The name a bot gives one of its messages, for a program that speaks for several agents.
+//! Kept where a webhook post's own name is; see the addendum of 2026-12-27 to decision 0030.
+
+use super::super::AppState;
+use super::super::error::ApiError;
+use super::super::webhooks::shown_name;
+use crate::ids::{MessageId, UserId};
+use crate::look_alike::look;
+
+/// The name to show on message `id`, by the rules of a webhook post's and never one that passes
+/// for somebody here. Unlike a webhook's it is refused, as nobody has to keep an old sender alive.
+///
+/// A retry keeps the name that was stored and is not refused for somebody who came since.
+pub(super) async fn honored(
+    state: &AppState,
+    bot: UserId,
+    id: MessageId,
+    asked: Option<&str>,
+) -> Result<Option<String>, ApiError> {
+    if asked.is_none() {
+        return Ok(None);
+    }
+    if !state.store.is_bot(bot).await? {
+        return Err(ApiError::BadRequest("agent_name is for bot accounts only"));
+    }
+    if let Some(stored) = state.store.webhook_message_username(id).await? {
+        return Ok(Some(stored));
+    }
+    let Some(name) = shown_name("agent_name", asked)? else {
+        return Ok(None);
+    };
+    if state.store.message_including_deleted(id).await?.is_some() {
+        return Ok(Some(name));
+    }
+    let wanted = look(&name);
+    let taken = state.store.names_of_others(bot).await?;
+    if taken.iter().any(|other| look(other) == wanted) {
+        return Err(ApiError::BadRequest(
+            "agent_name looks like the name of somebody here",
+        ));
+    }
+    Ok(Some(name))
+}

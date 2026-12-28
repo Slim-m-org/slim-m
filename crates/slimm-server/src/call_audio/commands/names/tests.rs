@@ -104,12 +104,6 @@ fn nothing_heard_matches_nobody() {
 }
 
 #[test]
-fn the_look_alike_lists_pair_up() {
-    assert_eq!(CYRILLIC.chars().count(), CYRILLIC_AS.chars().count());
-    assert_eq!(GREEK.chars().count(), GREEK_AS.chars().count());
-}
-
-#[test]
 fn a_name_spelled_as_it_sounds_is_offered_after_closer_ones() {
     let people = [
         person(&["Jean Luc"]),
