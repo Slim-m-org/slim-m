@@ -4,8 +4,9 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::discord::import::sweep;
+use slimm_server::ids::UserId;
 
-use super::claim_rules::{BOTH, World};
+use super::claim_rules::{BOTH, Service, World};
 use crate::support;
 use support::app::call_as;
 use support::overwrite_harness::KNOWN_PASSWORD;
@@ -44,6 +45,21 @@ impl World {
         sweep(&self.space.state).await.unwrap();
     }
 
+    /// The name under which `who` is listed as removed.
+    async fn listed(&self, who: UserId) -> Option<String> {
+        let path = "/members/removed";
+        let none = None::<Value>;
+        let (status, all) = call_as(&self.space.app, "GET", path, &self.admin, none).await;
+        assert_eq!(status, StatusCode::OK, "{all}");
+        let who = who.to_string();
+        let mine = all
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["user_id"] == *who);
+        mine.map(|r| r["display_name"].as_str().unwrap().to_owned())
+    }
+
     async fn count(&self, sql: &'static str) -> i64 {
         sqlx::query_scalar(sql)
             .fetch_one(&self.space.pool)
@@ -53,7 +69,7 @@ impl World {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn whom_a_banned_account_linked_stays_out_of_reach_without_it() {
+async fn a_ban_covers_whom_the_account_linked_until_it_is_lifted() {
     for service in BOTH {
         for how in [Gone::Swept, Gone::Deleted] {
             let mut w = World::new(service).await;
@@ -65,7 +81,81 @@ async fn whom_a_banned_account_linked_stays_out_of_reach_without_it() {
             w.bob_is_refused().await;
             w.links(&w.space.bob.clone()).await;
             w.is_unclaimed().await;
+            assert_eq!(w.listed(w.ada).await.as_deref(), Some("Old Timer"));
+            w.removal("DELETE", w.ada, None).await;
+            w.becomes(w.message, w.bob).await;
+            assert_eq!(w.listed(w.ada).await, None);
         }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kick_goes_with_the_account_it_was_aimed_at() {
+    for service in BOTH {
+        for how in [Gone::Swept, Gone::Deleted] {
+            let mut w = World::new(service).await;
+            w.make_guest(w.ada).await;
+            w.links(&w.space.ada.clone()).await;
+            w.removal("PUT", w.ada, Some(json!({ "may_return": true })))
+                .await;
+            w.goes(how).await;
+            w.links(&w.space.bob.clone()).await;
+            w.becomes(w.message, w.bob).await;
+        }
+        let mut w = World::new(service).await;
+        w.links(&w.space.ada.clone()).await;
+        w.becomes(w.message, w.ada).await;
+        w.removal("PUT", w.ada, Some(json!({ "may_return": true })))
+            .await;
+        w.goes(Gone::Deleted).await;
+        let kept = "SELECT COUNT(*) FROM discord_members";
+        assert_eq!(w.count(kept).await, 0, "{service:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ban_covers_a_slack_link_that_no_copy_confirmed_until_it_is_lifted() {
+    let mut w = World::new(Service::Slack).await;
+    w.make_guest(w.ada).await;
+    w.links(&w.space.ada.clone()).await;
+    sqlx::query("UPDATE linked_accounts SET person = NULL")
+        .execute(&w.space.pool)
+        .await
+        .unwrap();
+    w.removal("PUT", w.ada, None).await;
+    w.goes(Gone::Deleted).await;
+    w.bob_is_refused().await;
+    assert_eq!(w.listed(w.ada).await.as_deref(), Some("Old Timer"));
+    w.removal("DELETE", w.ada, None).await;
+    w.links(&w.space.bob.clone()).await;
+    w.becomes(w.message, w.bob).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ban_on_a_deleted_account_is_listed_without_anything_it_erased() {
+    let w = World::new(Service::Discord).await;
+    sqlx::query("INSERT INTO discord_members (snowflake, user_id) VALUES (7, ?)")
+        .bind(w.ada)
+        .execute(&w.space.pool)
+        .await
+        .unwrap();
+    w.removal("PUT", w.ada, None).await;
+    w.goes(Gone::Deleted).await;
+    assert_eq!(w.listed(w.ada).await.as_deref(), Some("Deleted User"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_whether_a_person_is_barred_reads_no_table_of_links_in_full() {
+    let w = World::new(Service::Discord).await;
+    let steps: Vec<(i64, i64, i64, String)> =
+        sqlx::query_as("EXPLAIN QUERY PLAN SELECT 1 FROM barred_people WHERE snowflake = 1")
+            .fetch_all(&w.space.pool)
+            .await
+            .unwrap();
+    let plan = steps.into_iter().map(|step| step.3).collect::<Vec<_>>();
+    let plan = plan.join("\n");
+    for index in ["by_discord_number", "by_person_number"] {
+        assert!(plan.contains(index), "{plan}");
     }
 }
 

@@ -1,6 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 -- One rule for who may take over a copied account, for every way there is to do it.
 
+CREATE INDEX linked_accounts_by_discord_number
+    ON linked_accounts (CAST(external_id AS INTEGER)) WHERE provider = 'discord';
+CREATE INDEX linked_accounts_by_person_number
+    ON linked_accounts (CAST(person AS INTEGER)) WHERE person IS NOT NULL;
+
 -- Nobody new becomes them: banned at the source, or their account, or who was or linked them, is out here.
 CREATE VIEW barred_people AS
     SELECT snowflake FROM imported_people WHERE is_banned != 0

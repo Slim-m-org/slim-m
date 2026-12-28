@@ -382,14 +382,7 @@ async fn a_member_stays_who_they_are_in_slack_when_they_could_no_longer_become_t
     assert_eq!(desk.count(split).await, 0);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn taking_the_export_out_again_forgets_nobody_who_was_put_out() {
-    let desk = Desk::new("slack-link-removal-ban").await;
-    desk.copy(&desk.small(false)).await;
-    let ben = member(&desk, "benjamin").await;
-    links(&desk, &ben, BEN).await;
-    assert_eq!(author(&desk).await, "benjamin");
-    put_out(&desk, ben.id).await;
+async fn take_out(desk: &Desk) {
     let body = json!({ "guild_name": "Harbour" });
     let (status, answer) = desk.ask(("POST", "/discord-import/removal"), body).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
@@ -399,6 +392,33 @@ async fn taking_the_export_out_again_forgets_nobody_who_was_put_out() {
         assert!(began.elapsed().as_secs() < 60, "still removing");
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_export_out_again_keeps_a_ban_on_the_copied_account() {
+    let desk = Desk::new("slack-link-copied-ban").await;
+    desk.copy(&desk.small(false)).await;
+    let copied: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ben@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
+    put_out(&desk, copied).await;
+    take_out(&desk).await;
+    let other = member(&desk, "other").await;
+    links(&desk, &other, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(held(&desk, &other).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_export_out_again_forgets_nobody_who_was_put_out() {
+    let desk = Desk::new("slack-link-removal-ban").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    put_out(&desk, ben.id).await;
+    take_out(&desk).await;
     let store = &desk.state.store;
     store.unlink_account(ben.id, "slack").await.unwrap();
     let other = member(&desk, "other").await;

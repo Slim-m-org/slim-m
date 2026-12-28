@@ -181,3 +181,23 @@ async fn taking_the_copy_out_again_forgets_nobody_who_was_put_out() {
     copy(&side).await;
     assert_eq!(given(&side, other).await, (0, 0));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_copy_out_again_keeps_a_ban_on_the_copied_account() {
+    let discord = somebody("import-copied-ban-probe").await;
+    let side = Side::new("import-copied-ban", small()).await;
+    side.with_keeper().await;
+    copy(&side).await;
+    let copied = UserId(side.id(Kind::User, discord).await);
+    put_out(&side, copied).await;
+    let guild = side.status().await.guild.unwrap().1;
+    let imports = side.imports();
+    imports
+        .remove(&side.state, side.admin, &guild)
+        .await
+        .unwrap();
+    removed(&side).await;
+    let other = linked(&side, "other", discord).await;
+    copy(&side).await;
+    assert_eq!(given(&side, other).await, (0, 0));
+}
