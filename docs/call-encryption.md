@@ -635,7 +635,13 @@ Still open, with a recommendation:
 ### Client
 
 - A new package `call_keys`, without Flutter: cards, messages, code, and the state of section 6. It checks `vectors.json` in its tests.
-- In `rtc`, a class with a host of closures: the cryptors of sections 11 and 12, and the rule that a person's track is sealed or stopped.
+- In `rtc`, `CallSeal`: the cryptors of sections 11 and 12, and the rule that a person's track is sealed or stopped.
+  `VoiceSession.joinSealed` waits for the first own key before it dials, and no offer or answer goes out before every track in it is covered.
+  A track is covered by its section of the connection, never by the receiver's id, which stays with a section when the server gives it to somebody else.
+- In `app`, `CallEncryptionController` decides before each join from the server's answer, and `SealedCall` ties one `CallKeySession` to one `CallSeal`.
+  Its state is what the screens of section 7.3 draw from.
+  A call that must be encrypted and cannot be is not joined, and one that loses its encryption is left, both with the reason.
+- `callEncryptionVersionProvider` is the one list of platforms that take part; a platform is added when it passes the frame check.
 - In `api`, the routes. In `app`, the lock, the details, the question before an open call, and the channel setting.
 
 ### Tests

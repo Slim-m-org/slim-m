@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/toasts.dart';
+import 'call_encryption.dart';
 import 'voice_controller.dart';
 
 class VoiceMoveFollower {
@@ -38,6 +39,7 @@ class VoiceMoveFollower {
     if (_ref.read(voiceControllerProvider).channelId != event.fromChannelId) {
       return;
     }
+    _ref.read(callEncryptionProvider.notifier).movesTo(event.toChannelId);
     unawaited(controller.joinMoved(event.toChannelId));
     _ref
         .read(toastsProvider.notifier)

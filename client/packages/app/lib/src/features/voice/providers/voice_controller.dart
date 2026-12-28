@@ -121,6 +121,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       _joinMuted,
       input,
       _rejoin,
+      forgetCall: _heartbeat.forgetLast,
       onSpeakLost: () {
         video.noteSpeakLost();
         share.noteSpeakLost();

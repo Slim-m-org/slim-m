@@ -27,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
+import 'call_encryption.dart';
 
 class VoiceCallHeartbeat {
   VoiceCallHeartbeat(
@@ -43,6 +44,9 @@ class VoiceCallHeartbeat {
   final DateTime Function() _now;
   Timer? _timer;
   final Set<Future<void>> _inFlight = {};
+
+  CallEncryptionController get _encryption =>
+      _ref.read(callEncryptionProvider.notifier);
 
   /// Runs after a beat the server recorded, with the call it was for.
   void Function(String channelId)? onBeat;
@@ -103,7 +107,15 @@ class VoiceCallHeartbeat {
 
   Future<void> _post(String channelId) async {
     try {
-      await _ref.read(apiProvider).sendVoiceHeartbeat(channelId);
+      final card = _encryption.cardIn(channelId);
+      if (card == null) {
+        await _ref.read(apiProvider).sendVoiceHeartbeat(channelId);
+      } else {
+        final pulse = await _ref
+            .read(apiProvider)
+            .sendCallHeartbeat(channelId, card);
+        _encryption.onPulse(channelId, pulse);
+      }
       _lastSuccessAt = _now();
       onBeat?.call(channelId);
     } catch (e) {
@@ -137,7 +149,12 @@ class VoiceCallHeartbeat {
 
   Future<void> _sendForget(String channelId) async {
     try {
-      await _ref.read(apiProvider).forgetVoiceHeartbeat(channelId);
+      await _ref
+          .read(apiProvider)
+          .forgetVoiceHeartbeat(
+            channelId,
+            cardId: _encryption.cardIn(channelId),
+          );
     } catch (e) {
       _log('Could not tell the server this call was left', detail: e);
     }
