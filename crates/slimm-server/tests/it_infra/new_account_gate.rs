@@ -70,11 +70,14 @@ fn every_helper_asks() {
         ("src/http/members/member_nicknames.rs", "fn apply_set("),
         ("src/http/new_account.rs", "fn ask_to_send("),
         ("src/http/auth/trial.rs", "fn signup("),
+        ("src/http/gifs.rs", "async fn require_attach_files("),
     ] {
         let source = std::fs::read_to_string(manifest.join(file)).expect("source file");
         let body = support::function_body(&source, helper);
         assert!(
-            body.contains("new_account::") || body.contains("ask(state"),
+            body.contains("new_account::")
+                || body.contains("ask(state")
+                || body.contains("may_attach("),
             "{helper} in {file} no longer asks"
         );
     }

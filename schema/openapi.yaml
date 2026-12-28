@@ -1529,7 +1529,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: liftNewAccountLimits
       tags: [users]
@@ -1547,7 +1547,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          $ref: "#/components/responses/TooManyRequests"
   /members/{user_id}/hidden-channels:
     get:
       operationId: getMemberHiddenChannels

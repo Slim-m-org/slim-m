@@ -86,7 +86,7 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
     ("POST", "/dms/groups/{channel_id}/members", "new_account::"),
     ("POST", "/dms/{user_id}", "new_account::"),
     ("POST", "/favorites/{favorite_id}/select", "may_attach("),
-    ("POST", "/gifs/select", "may_attach("),
+    ("POST", "/gifs/select", "require_attach_files("),
     ("PATCH", "/me", "new_account::"),
     ("POST", "/me/avatar", "new_account::"),
     ("POST", "/me/banner", "new_account::"),

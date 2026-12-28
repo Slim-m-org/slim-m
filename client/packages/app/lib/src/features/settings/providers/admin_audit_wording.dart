@@ -247,6 +247,8 @@ class _Describer {
     'role.assign' => 'gave ${_role(change.param('role_id'))} to ${_user()}',
     'role.unassign' =>
       'removed ${_role(change.param('role_id'))} from ${_user()}',
+    'member.new_account_lift' =>
+      'lifted the new account limits from ${_user()}',
     'role.module_grant' => 'granted a module permission to ${_role()}',
     'role.module_revoke' => 'revoked a module permission from ${_role()}',
     'role.preview' => 'viewed the server as ${_role()}',
