@@ -1,6 +1,6 @@
 # slim-m
 
-A lightweight, cross-platform, open source messaging platform with optional self-hosting.
+A lightweight, cross-platform, source-available messaging platform with optional self-hosting.
 
 `slim-m` is a working name; the final name is undecided.
 

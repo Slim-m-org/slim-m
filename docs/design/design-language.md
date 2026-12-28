@@ -147,7 +147,7 @@ I resolve this by scoping restraint to the app chrome and treating the canvas as
 ## Design Brief Prompt (ready to submit to a design tool)
 
 ```
-Design a desktop-and-mobile UI for "slim-m," an open-source, self-hostable,
+Design a desktop-and-mobile UI for "slim-m," a source-available, self-hostable,
 Discord/Slack-style group chat and voice app. Sidebar-based navigation
 (servers/spaces, channel list, member list), a flat grouped message list
 (avatar, name, timestamp, stacked text - no chat bubbles), and a signature
