@@ -158,7 +158,7 @@ impl Store {
         )
         .bind(mailbox.as_slice())
         .bind(now - DAY_MS)
-        .bind(network.as_ref().map(|tag| tag.as_slice()))
+        .bind(network.as_ref().map(<[u8; 32]>::as_slice))
         .fetch_one(&mut *tx)
         .await?;
         let code = generate_code();
@@ -180,7 +180,7 @@ impl Store {
         )
         .bind(user)
         .bind(mailbox.as_slice())
-        .bind(network.as_ref().map(|tag| tag.as_slice()))
+        .bind(network.as_ref().map(<[u8; 32]>::as_slice))
         .bind(!had_enough)
         .bind(now)
         .execute(&mut *tx)
