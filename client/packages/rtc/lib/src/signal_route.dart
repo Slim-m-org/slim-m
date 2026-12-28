@@ -10,10 +10,13 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 // ignore: implementation_imports
 import 'package:livekit_client/src/core/signal_client.dart' as lk_signal;
 // ignore: implementation_imports
+import 'package:livekit_client/src/proto/livekit_models.pb.dart' as lk_models;
+// ignore: implementation_imports
 import 'package:livekit_client/src/support/websocket.dart' as lk_ws;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'signal_check_limit.dart';
 import 'signal_dial.dart';
 
 /// Opens the call's signalling socket another way than LiveKit would; null leaves it to LiveKit.
@@ -57,7 +60,7 @@ class SignalRoute {
   /// The signal client for one room's engine.
   lk_signal.SignalClient client() {
     _wasUp = false;
-    return RoutedSignalClient._(this);
+    return RoutedSignalClient._(this, Zone.current);
   }
 
   /// The [lk_ws.WebSocketConnector] a signal client dials with.
@@ -148,22 +151,54 @@ class SignalRoute {
   }
 }
 
-/// One room's signal client, which can call its own dial off.
-class RoutedSignalClient extends lk_signal.SignalClient {
-  RoutedSignalClient._(SignalRoute route) : this._on(route, _Dial());
+/// How long a repair lets LiveKit ask the server why a dial failed.
+const kRepairCheckLimit = Duration(milliseconds: 1500);
 
-  RoutedSignalClient._on(SignalRoute route, _Dial dial)
-      : super(
-          (uri, {options, headers, networkOptions}) =>
-              route._run(uri, headers, dial.attempt = _Attempt(options)),
+/// One room's signal client, which can call its own dial off.
+///
+/// LiveKit asks the server why a dial failed, over a connect without any limit:
+/// begun during a loss, it held the repair for seconds after the network was back.
+class RoutedSignalClient extends lk_signal.SignalClient {
+  RoutedSignalClient._(SignalRoute route, Zone outside)
+      : this._on(route, outside, _Dial());
+
+  RoutedSignalClient._on(SignalRoute route, Zone outside, _Dial dial)
+      : _route = route,
+        super(
+          // Outside the limit below, which is for LiveKit's own request only.
+          (uri, {options, headers, networkOptions}) => outside.run(
+            () => route._run(uri, headers, dial.attempt = _Attempt(options)),
+          ),
         ) {
     _dial = dial;
   }
 
+  final SignalRoute _route;
   late final _Dial _dial;
 
   /// Ends the dial still running, so that none lands after the person hung up.
   void endDial() => _dial.attempt?.giveUp();
+
+  @override
+  Future<void> connect(
+    String uriString,
+    String token, {
+    required lk.ConnectOptions connectOptions,
+    required lk.RoomOptions roomOptions,
+    bool reconnect = false,
+    lk_models.ReconnectReason? reconnectReason,
+  }) =>
+      withConnectLimit(
+        _route._wasUp ? kRepairCheckLimit : _route.dialLimit,
+        () => super.connect(
+          uriString,
+          token,
+          connectOptions: connectOptions,
+          roomOptions: roomOptions,
+          reconnect: reconnect,
+          reconnectReason: reconnectReason,
+        ),
+      );
 }
 
 /// The attempt a client started last.
