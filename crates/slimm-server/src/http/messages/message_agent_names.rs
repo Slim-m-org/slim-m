@@ -11,7 +11,8 @@ use crate::look_alike::look;
 /// The name to show on message `id`, by the rules of a webhook post's and never one that passes
 /// for somebody here. Unlike a webhook's it is refused, as nobody has to keep an old sender alive.
 ///
-/// A retry keeps the name that was stored and is not refused for somebody who came since.
+/// A retry keeps the name that was stored. It is never refused for somebody's name, as the message
+/// is there already, but gives it no such name either.
 pub(super) async fn honored(
     state: &AppState,
     bot: UserId,
@@ -30,15 +31,22 @@ pub(super) async fn honored(
     let Some(name) = shown_name("agent_name", asked)? else {
         return Ok(None);
     };
-    if state.store.message_including_deleted(id).await?.is_some() {
+    if !is_somebodys(state, bot, &name).await? {
         return Ok(Some(name));
     }
-    let wanted = look(&name);
-    let taken = state.store.names_of_others(bot).await?;
-    if taken.iter().any(|other| look(other) == wanted) {
-        return Err(ApiError::BadRequest(
+    match state.store.message_including_deleted(id).await? {
+        Some(_) => Ok(None),
+        None => Err(ApiError::BadRequest(
             "agent_name looks like the name of somebody here",
-        ));
+        )),
     }
-    Ok(Some(name))
+}
+
+/// Off the async workers: a large community takes tens of milliseconds to compare.
+async fn is_somebodys(state: &AppState, bot: UserId, name: &str) -> anyhow::Result<bool> {
+    let others = state.store.names_of_others(bot).await?;
+    let wanted = look(name);
+    let compared =
+        tokio::task::spawn_blocking(move || others.iter().any(|other| look(other) == wanted));
+    Ok(compared.await?)
 }

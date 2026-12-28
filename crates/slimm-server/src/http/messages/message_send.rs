@@ -235,6 +235,10 @@ pub(super) async fn send(
     if sent.fresh || agent_name.is_some() {
         keep_webhook_face(&state, id, under.as_deref(), picture.as_deref()).await;
     }
+    if !sent.fresh {
+        let stored = state.store.webhook_message_username(id).await;
+        under = after_commit("reading its name back", stored);
+    }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
     if let Some(author) = repost_author {
         after_commit(

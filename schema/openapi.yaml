@@ -28725,7 +28725,9 @@ components:
             whatever its case, spacing and look-alike letters). A blank one is
             as none. The name mentions nobody. Read back as
             `webhook_username`: null there means that the server is older than
-            this field and ignored it. A retry never changes the first name.
+            this field and ignored it. A retry never changes the first name, and one
+            that asks for a name like somebody's on a message sent without any
+            is answered with null instead of a 400.
         components:
           type: array
           description: >-

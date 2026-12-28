@@ -276,23 +276,41 @@ async fn a_name_pings_nobody() {
 async fn a_retry_keeps_the_first_name_and_repairs_a_lost_one() {
     let w = world("agent-retry").await;
     let id = Uuid::now_v7();
-    let send = async |name: &str| {
-        let body = json!({"id": id, "agent_name": name});
+    let send = async |name: Option<&str>| {
+        let mut body = json!({"id": id});
+        if let Some(name) = name {
+            body["agent_name"] = name.into();
+        }
         w.send(&w.bot, &w.thread, body).await["webhook_username"].clone()
     };
-    assert_eq!(send("reviewer").await, "reviewer");
-    // Somebody of that name joins between the two attempts.
-    support::app::register_account(&w.app.store, "reviewer").await;
-    assert_eq!(send("reviewer").await, "reviewer");
-    assert_eq!(send("writer").await, "reviewer");
+    let first = Some("reviewer");
+    assert_eq!(send(first).await, "reviewer");
+    assert_eq!(send(Some("writer")).await, "reviewer");
+    assert_eq!(send(None).await, "reviewer");
 
     sqlx::query("DELETE FROM webhook_message_usernames")
         .execute(&w.app.pool)
         .await
         .unwrap();
-    assert_eq!(send("reviewer").await, "reviewer");
+    assert_eq!(send(first).await, "reviewer");
     let path = format!("/channels/{}/messages/{id}", w.thread);
     assert_eq!(w.member_gets(&path).await["webhook_username"], "reviewer");
+    // Somebody of that name joins between two attempts.
+    support::app::register_account(&w.app.store, "reviewer").await;
+    assert_eq!(send(first).await, "reviewer");
+}
+
+#[tokio::test]
+async fn a_second_send_is_no_way_to_somebodys_name() {
+    let w = world("agent-second").await;
+    let id = Uuid::now_v7();
+    w.send(&w.bot, &w.thread, json!({"id": id})).await;
+    let path = format!("/channels/{}/messages/{id}", w.thread);
+    let body = json!({"id": id, "agent_name": "admin"});
+    let again = w.send(&w.bot, &w.thread, body).await;
+    for message in [again, w.member_gets(&path).await] {
+        assert_eq!(message["webhook_username"], Value::Null);
+    }
 }
 
 /// The name is no way around what holds for the bot itself.
