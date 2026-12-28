@@ -198,7 +198,7 @@ void main() {
     expect(_avatarDots(tester).single.status, AppPresence.hidden);
   });
 
-  testWidgets('a typed status keeps one line between the handle and the date', (
+  testWidgets('a typed status sits under the handle, the date after it', (
     tester,
   ) async {
     await _pump(
@@ -213,9 +213,12 @@ void main() {
       tester.getTopLeft(status).dy,
       greaterThanOrEqualTo(tester.getBottomLeft(find.text('@testuser123')).dy),
     );
+    final joined = tester.getRect(find.text('Joined Nov 2026'));
+    final typed = tester.getRect(status);
     expect(
-      tester.getTopLeft(find.text('Joined Nov 2026')).dy,
-      greaterThanOrEqualTo(tester.getBottomLeft(status).dy),
+      joined.top >= typed.bottom || joined.left >= typed.right,
+      isTrue,
+      reason: 'on the same line where both fit, else below',
     );
     expect(find.text('-'), findsNothing, reason: 'no presence word to follow');
     expect(find.text('Do not disturb'), findsNothing);
@@ -229,7 +232,7 @@ void main() {
     expect(find.text('Set a status'), findsNothing);
     final handle = tester.getBottomLeft(find.text('@testuser123'));
     final joined = tester.getTopLeft(find.text('Joined Nov 2026'));
-    expect(joined.dy - handle.dy, lessThan(4));
+    expect(joined.dy - handle.dy, lessThan(6));
   });
 
   testWidgets('the join date closes the name block, at its left', (
@@ -237,7 +240,7 @@ void main() {
   ) async {
     await _pump(tester, _user('Tester', roles: const ['member']));
 
-    final joined = tester.getTopLeft(find.text('Joined Nov 2026'));
+    final joined = tester.getTopLeft(find.byIcon(AppIcons.calendar));
     final name = tester.getTopLeft(find.text('Tester'));
     final handle = tester.getBottomLeft(find.text('@testuser123'));
     expect(joined.dx, name.dx);

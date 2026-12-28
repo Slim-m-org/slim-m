@@ -13,6 +13,7 @@ import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/members/providers/blocks_controller.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
+import 'package:slimm_app/src/features/members/widgets/profile_card_actions.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_support.dart';
@@ -59,9 +60,12 @@ void main() {
 
     expect(find.text('Block'), findsOneWidget);
     expect(find.text('Unblock'), findsNothing);
-    expect(find.widgetWithIcon(AppMenuItem, AppIcons.revoke), findsOneWidget);
     expect(
-      find.widgetWithIcon(AppMenuItem, AppIcons.restoreAccess),
+      find.widgetWithIcon(ProfileActTiles, AppIcons.revoke),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithIcon(ProfileActTiles, AppIcons.restoreAccess),
       findsNothing,
     );
     await writeSnapshot(tester, 'member-profile-block-row');
@@ -76,11 +80,11 @@ void main() {
       expect(find.text('Unblock'), findsOneWidget);
       expect(find.text('Block'), findsNothing);
       expect(
-        find.widgetWithIcon(AppMenuItem, AppIcons.restoreAccess),
+        find.widgetWithIcon(ProfileActTiles, AppIcons.restoreAccess),
         findsOneWidget,
       );
       expect(
-        find.widgetWithIcon(AppMenuItem, AppIcons.revoke),
+        find.widgetWithIcon(ProfileActTiles, AppIcons.revoke),
         findsNothing,
         reason:
             'Block and Unblock are opposite actions; sharing a glyph draws '

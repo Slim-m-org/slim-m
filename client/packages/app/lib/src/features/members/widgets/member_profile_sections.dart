@@ -16,6 +16,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
 import '../../move_server/providers/move_server_words.dart';
+import '../providers/profile_card_layout.dart';
 import '../providers/status_text.dart';
 import 'member_handle_line.dart';
 import 'member_moderation_gates.dart' show timeoutActive;
@@ -55,7 +56,9 @@ class MemberProfileHeader extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final timedOut = timeoutActive(profile.timedOutUntil);
     final secondary = AppText.caption.copyWith(color: tokens.textSecondary);
-    final extras = [?profile.pronouns];
+    final beside =
+        ref.watch(profileCardLayoutProvider) == ProfileCardLayout.menu;
+    final pronouns = profile.pronouns;
     final accountName = _nameUnderNickname(profile);
 
     final nameStyle = AppText.body.copyWith(
@@ -66,7 +69,7 @@ class MemberProfileHeader extends ConsumerWidget {
     final handleOnly = _namedByHandle(profile);
     final handleLine = MemberHandleLine(
       username: profile.username,
-      extras: extras,
+      extras: [if (!beside) ?pronouns],
       style: secondary,
       nameStyle: handleOnly ? nameStyle : null,
       name: profile.displayName.trim(),
@@ -75,37 +78,9 @@ class MemberProfileHeader extends ConsumerWidget {
     final statusText = ref.watch(
       statusTextProvider((userId: profile.id, snapshot: profile.statusText)),
     );
-    final statusLine = statusText != null || isSelf
-        ? AppTouchHitArea(
-            // Your own line is a button; a finger reaches it down over the join date.
-            touch: isSelf ? null : false,
-            alignment: Alignment.topLeft,
-            child: _belowHandle(
-              MemberProfileStatusLine(statusText: statusText, editable: isSelf),
-            ),
-          )
-        : null;
-    final callLine = inCallTogether
-        ? _belowHandle(
-            Row(
-              children: [
-                Icon(AppIcons.speaker, size: 12, color: tokens.accent),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    callChannelName == null
-                        ? 'in this call with you'
-                        : 'in $callChannelName with you',
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(color: tokens.accent),
-                  ),
-                ),
-              ],
-            ),
-          )
-        : null;
-
-    final tag = profile.isImported
+    final tag = isSelf
+        ? 'You'
+        : profile.isImported
         ? cameFrom(profile)
         : profile.trial
         ? 'Trial'
@@ -121,19 +96,86 @@ class MemberProfileHeader extends ConsumerWidget {
               style: nameStyle,
             ),
           );
-    final name = tag == null
-        ? plainName
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppSpacing.s8,
-            children: [
-              Flexible(child: plainName),
-              AppBadge(variant: AppBadgeVariant.tag, label: tag),
-            ],
-          );
+    final names = <Widget>[
+      if (tag == null)
+        plainName
+      else
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.s8,
+          children: [
+            Flexible(child: plainName),
+            AppBadge(variant: AppBadgeVariant.tag, label: tag),
+          ],
+        ),
+      if (!handleOnly) handleLine,
+      // Beside the picture the handle needs the whole line.
+      if (beside && pronouns != null) Text(pronouns, style: secondary),
+      // On its own line: beside the handle it had half the row and was cut to a few letters.
+      if (accountName != null)
+        Text(
+          'Account name: $accountName',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: secondary,
+        ),
+    ];
 
+    final avatar = SizedBox(
+      key: const Key('member-profile-avatar-slot'),
+      height: beside ? _avatarSlotBeside : _avatarSlot,
+      width: _avatarSide,
+      child: OverflowBox(
+        alignment: Alignment.bottomLeft,
+        minWidth: 0,
+        minHeight: 0,
+        maxHeight: _avatarSide,
+        child: _avatar(tokens, timedOut: timedOut),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          // The avatar rises over the banner's lower edge; the name stays below it.
+          if (beside)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.s8,
+              children: [
+                avatar,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.s4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: names,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            avatar,
+            const SizedBox(height: AppSpacing.s4),
+            ...names,
+          ],
+          if (inCallTogether) _callLine(tokens),
+          if (beside) const SizedBox(height: 2),
+          _statusAndJoined(context, statusText),
+        ],
+      ),
+    );
+  }
+
+  Widget _avatar(AppTokens tokens, {required bool timedOut}) {
     // Its own node: on the settings preview the card's texts would otherwise run into the name and repeat it.
-    final avatar = Semantics(
+    return Semantics(
       container: true,
       child: Opacity(
         // The avatar only, never the text, which would cost its contrast.
@@ -166,69 +208,66 @@ class MemberProfileHeader extends ConsumerWidget {
         ),
       ),
     );
+  }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: 2,
+  Widget _callLine(AppTokens tokens) => _belowHandle(
+    Row(
+      children: [
+        Icon(AppIcons.speaker, size: 12, color: tokens.accent),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            callChannelName == null
+                ? 'in this call with you'
+                : 'in $callChannelName with you',
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(color: tokens.accent),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// One line while both fit; a longer status takes its own, over the date.
+  Widget _statusAndJoined(BuildContext context, String? statusText) {
+    final statusLine = statusText != null || isSelf
+        ? MemberProfileStatusLine(statusText: statusText, editable: isSelf)
+        : null;
+    // Your own status is a button, so on touch the gap below belongs to its reach.
+    final target = isSelf && AppTouchTargets.of(context);
+    return Container(
+      constraints: BoxConstraints(
+        minHeight: target ? AppSizes.rowTouch + 2 : 0,
+      ),
+      padding: EdgeInsets.only(top: 2, bottom: target ? 0 : AppSpacing.s12),
+      child: Wrap(
+        // Your own line ends in the room its hidden pencil keeps.
+        spacing: isSelf && !target ? AppSpacing.s4 : AppSpacing.s12,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          // The avatar rises over the banner's lower edge; the name stays below it.
-          SizedBox(
-            key: const Key('member-profile-avatar-slot'),
-            height: _avatarSlot,
-            width: double.infinity,
-            child: OverflowBox(
-              alignment: Alignment.bottomLeft,
-              minWidth: 0,
-              minHeight: 0,
-              maxHeight: _avatarSlot * 2,
-              child: avatar,
+          if (statusLine != null)
+            AppTouchHitArea(
+              touch: isSelf ? null : false,
+              alignment: Alignment.topLeft,
+              child: statusLine,
             ),
-          ),
-          const SizedBox(height: AppSpacing.s8),
-          if (isSelf)
-            Row(
-              spacing: AppSpacing.s8,
-              children: [
-                Flexible(child: name),
-                const AppBadge(variant: AppBadgeVariant.tag, label: 'You'),
-              ],
-            )
-          else
-            name,
-          if (!handleOnly) handleLine,
-          // On its own line: beside the handle it had half the row and was cut to a few letters.
-          if (accountName != null)
-            Text(
-              'Account name: $accountName',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: secondary,
+          if (!profile.isImported)
+            // Lets a press through to your own status line.
+            IgnorePointer(
+              ignoring: target,
+              child: MemberProfileJoined(
+                createdAt: profile.createdAt,
+                inviteCode: inviteCode,
+              ),
             ),
-          ?statusLine,
-          ?callLine,
-          // Lets a press through to your own status line; the bottom gap gives its reach room.
-          IgnorePointer(
-            ignoring: isSelf,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
-              child: profile.isImported
-                  ? null
-                  : MemberProfileJoined(
-                      createdAt: profile.createdAt,
-                      inviteCode: inviteCode,
-                    ),
-            ),
-          ),
         ],
       ),
     );
   }
 }
 
-/// The status and call lines sit a little further from the handle than the name block's own spacing.
+/// The call line sits a little further from the handle than the name block's own spacing.
 Widget _belowHandle(Widget line) =>
     Padding(padding: const EdgeInsets.only(top: 2), child: line);
 
@@ -248,8 +287,14 @@ bool _namedByHandle(api.UserProfile profile) =>
 /// The sheet-coloured border that separates the avatar from the banner behind it.
 const double _avatarGap = 3;
 
+/// The avatar with its border on both sides.
+const double _avatarSide = AppAvatarSize.s56 + 4 * _avatarGap;
+
 /// The avatar's height below the banner's lower edge: half of it plus its border.
 const double _avatarSlot = AppAvatarSize.s56 / 2 + _avatarGap;
+
+/// The same with the name beside it, which hides less of a lower banner.
+const double _avatarSlotBeside = 46;
 
 /// The timed-out banner: amber rather than red, because it expires on its own
 /// and the error grammar reserves red for something that needs acting on.

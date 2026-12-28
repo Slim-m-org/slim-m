@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The About pencil on your own card opens profile settings with the About
+/// The About text on your own card opens profile settings with the About
 /// field focused; the field is where the bio is edited.
 library;
 
@@ -38,7 +38,7 @@ const _profile = api.UserProfile(
 );
 
 void main() {
-  testWidgets('the pencil on your card opens profile settings at About', (
+  testWidgets('About on your card opens profile settings at About', (
     tester,
   ) async {
     String? opened;
@@ -76,7 +76,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.bySemanticsLabel('Edit about'));
+    await tester.tap(find.byTooltip('Edit about'));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(opened, Routes.personalSettingsAbout());

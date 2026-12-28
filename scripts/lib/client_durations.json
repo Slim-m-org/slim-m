@@ -2613,6 +2613,7 @@
 "test/snapshots/ui_overlay_snapshot_onboarding_test.dart": 2.1,
 "test/snapshots/ui_overlay_snapshot_phone_inset_test.dart": 1.3,
 "test/snapshots/ui_overlay_snapshot_popups_test.dart": 1.6,
+"test/snapshots/ui_overlay_snapshot_profile_card_layouts_test.dart": 40.0,
 "test/snapshots/ui_overlay_snapshot_remove_from_channel_test.dart": 1.2,
 "test/snapshots/ui_overlay_snapshot_reports_test.dart": 1.7,
 "test/snapshots/ui_overlay_snapshot_signin_test.dart": 4.6,

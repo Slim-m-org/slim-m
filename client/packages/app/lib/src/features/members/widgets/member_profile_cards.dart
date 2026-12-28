@@ -21,6 +21,7 @@ import '../providers/blocks_controller.dart';
 import '../../app_commands/widgets/app_command_menu.dart';
 import '../../move_server/widgets/imported_member_section.dart';
 import '../providers/member_presence.dart';
+import '../providers/profile_card_layout.dart';
 import '../providers/user_notes.dart';
 import '../../../routing/routes.dart';
 import 'member_actions.dart';
@@ -34,6 +35,7 @@ import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'module_profile_slots.dart';
 import 'profile_banner.dart';
+import 'profile_card_actions.dart';
 import 'member_channel_access_section.dart';
 import 'member_eject.dart';
 import 'member_rename_sheet.dart';
@@ -95,8 +97,35 @@ class SelfMemberCard extends ConsumerWidget {
   final bool canManageRoles;
   final ScaffoldState? memberPaneScaffold;
 
+  void _openSettings(String route) {
+    onDone();
+    memberPaneScaffold?.closeEndDrawer();
+    unawaited(host.push(route));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final menu = ref.watch(profileCardLayoutProvider) == ProfileCardLayout.menu;
+    void editAbout() => _openSettings(Routes.personalSettingsAbout());
+    final acts = [
+      if (menu)
+        ProfileAct(label: 'Edit about', icon: AppIcons.note, onTap: editAbout),
+      if (ref.watch(myPermissionsProvider).hasPermission(Perm.changeNickname))
+        ProfileAct(
+          label: 'Change nickname',
+          icon: AppIcons.edit,
+          onTap: () {
+            onDone();
+            unawaited(showChangeNicknameSheet(host, profile: profile));
+          },
+        ),
+      ProfileAct(
+        label: 'Profile settings',
+        icon: AppIcons.settings,
+        onTap: () => _openSettings(Routes.personalSettings),
+      ),
+    ];
+    final about = profile.about ?? '';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,17 +136,10 @@ class SelfMemberCard extends ConsumerWidget {
           isSelf: true,
           inCallTogether: false,
         ),
-        MemberProfileAbout(
-          about: profile.about ?? '',
-          onEdit: () {
-            onDone();
-            memberPaneScaffold?.closeEndDrawer();
-            unawaited(host.push(Routes.personalSettingsAbout()));
-          },
-        ),
+        if (!menu || about.isNotEmpty)
+          MemberProfileAbout(about: about, onEdit: menu ? null : editAbout),
         MemberProfileActivity(userId: profile.id),
-        MemberProfileLinks(userId: profile.id),
-        MemberProfileRoles(profile: profile, canManageRoles: canManageRoles),
+        _LinksAndRoles(profile: profile, canManageRoles: canManageRoles),
         if (profile.voiceMuted || profile.voiceDeafened)
           MemberVoiceSilenceBadge(
             muted: profile.voiceMuted,
@@ -125,36 +147,99 @@ class SelfMemberCard extends ConsumerWidget {
           ),
         ModuleProfileSlots(profile.id),
         const _Rule(),
-        _Section([
-          if (ref
-              .watch(myPermissionsProvider)
-              .hasPermission(Perm.changeNickname))
-            AppMenuItem(
-              label: 'Change nickname',
-              leading: AppIcons.edit,
-              onTap: () {
-                onDone();
-                unawaited(showChangeNicknameSheet(host, profile: profile));
-              },
-            ),
-          AppMenuItem(
-            label: 'Profile settings',
-            leading: AppIcons.settings,
-            onTap: () {
-              onDone();
-              memberPaneScaffold?.closeEndDrawer();
-              unawaited(host.push(Routes.personalSettings));
-            },
-          ),
-        ]),
+        if (menu)
+          _EditProfile(acts)
+        else
+          Padding(padding: _actionInset, child: ProfileActTiles(acts)),
         MemberAppCommands(userId: profile.id, host: host, onDone: onDone),
       ],
     );
   }
 }
 
-/// Someone else's card: Message and Add note first, then the channel they
-/// were opened from, then moderation and the rest.
+const _actionInset = EdgeInsets.symmetric(
+  horizontal: AppSpacing.s16,
+  vertical: AppSpacing.s12,
+);
+
+/// Everything you edit about yourself, behind one button.
+class _EditProfile extends StatefulWidget {
+  const _EditProfile(this.acts);
+
+  final List<ProfileAct> acts;
+
+  @override
+  State<_EditProfile> createState() => _EditProfileState();
+}
+
+class _EditProfileState extends State<_EditProfile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: _actionInset,
+        child: ProfileActMenu(
+          acts: widget.acts,
+          onExpand: _inSheet(context)
+              ? () => setState(() => _expanded = !_expanded)
+              : null,
+          builder: (context, open) => AppButton(
+            label: 'Edit profile',
+            icon: AppIcons.edit,
+            trailingIcon: _expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
+            full: true,
+            onPressed: open,
+          ),
+        ),
+      ),
+      if (_expanded) _Section([ProfileActRows(widget.acts)]),
+    ],
+  );
+}
+
+/// Whether the card is a sheet, where a menu may not float over it.
+bool _inSheet(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < kCompactWidth;
+
+/// The linked account and the roles, close together. The menu card puts them
+/// in one run of pills; touch keeps them apart, since both need a full target.
+class _LinksAndRoles extends ConsumerWidget {
+  const _LinksAndRoles({required this.profile, required this.canManageRoles});
+
+  final api.UserProfile profile;
+  final bool canManageRoles;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final oneRun =
+        ref.watch(profileCardLayoutProvider) == ProfileCardLayout.menu;
+    if (!oneRun || AppTouchTargets.of(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MemberProfileLinks(userId: profile.id),
+          MemberProfileRoles(
+            profile: profile,
+            canManageRoles: canManageRoles,
+            headed: !oneRun,
+          ),
+        ],
+      );
+    }
+    final discord = watchDiscordLink(ref, profile.id);
+    return MemberProfileRoles(
+      profile: profile,
+      canManageRoles: canManageRoles,
+      headed: false,
+      leading: discord == null ? null : DiscordPill(discord),
+    );
+  }
+}
+
+/// Someone else's card: who they are, then Message, then the rest.
 class OtherMemberCard extends ConsumerStatefulWidget {
   const OtherMemberCard({
     super.key,
@@ -177,7 +262,7 @@ class OtherMemberCard extends ConsumerStatefulWidget {
 
   final api.UserProfile profile;
 
-  /// Drops the volume, notify, moderate, report and block rows.
+  /// Drops the volume, notify, moderate, report and block actions.
   final bool profileOnly;
   final MemberModerationGates gates;
   final List<ParticipantAction> actions;
@@ -203,21 +288,23 @@ class OtherMemberCard extends ConsumerStatefulWidget {
 
 class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
   bool _noteRevealed = false;
+  bool _moreExpanded = false;
 
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
     final gates = widget.gates;
-    final hasNote =
-        ref.watch(userNoteProvider(profile.id)).valueOrNull?.body?.isNotEmpty ??
-        false;
-    final channelId = widget.channelId;
-    final canModerate =
-        widget.actions.contains(ParticipantAction.moderate) ||
-        offersChannelAccess(ref, channelId, profile);
-    final canMessage = widget.actions.contains(ParticipantAction.message);
-    final canCall = widget.actions.contains(ParticipantAction.call);
+    final note = ref.watch(userNoteProvider(profile.id)).valueOrNull?.body;
+    final hasNote = note?.isNotEmpty ?? false;
     final blocked = ref.watch(blocksProvider).contains(profile.id);
+    final menu = ref.watch(profileCardLayoutProvider) == ProfileCardLayout.menu;
+    final acts = widget.profileOnly && !profile.isImported
+        ? const <ProfileAct>[]
+        : _acts(blocked: blocked);
+    final tiles = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+      child: ProfileActTiles(acts),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -239,8 +326,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           onOpened: widget.onDone,
           isBot: profile.isBot,
         ),
-        MemberProfileLinks(userId: profile.id),
-        MemberProfileRoles(
+        _LinksAndRoles(
           profile: profile,
           canManageRoles: gates.canManageRoles && !profile.isImported,
         ),
@@ -254,16 +340,25 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
             onDone: widget.onDone,
           ),
           const _Rule(),
-          _importedSafety(blocked: blocked),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.s12),
+            child: tiles,
+          ),
         ] else ...[
-          if (canMessage || !hasNote) _messageRow(canMessage, canCall, hasNote),
+          _messageRow(hasNote: hasNote, more: menu ? acts : const []),
           if (hasNote || _noteRevealed)
             MemberProfileNoteField(
               subjectId: profile.id,
               autofocus: _noteRevealed && !hasNote,
             ),
-          if (!widget.profileOnly)
-            ..._acts(blocked: blocked, canModerate: canModerate),
+          if (_moreExpanded && menu)
+            _Section([ProfileActRows(acts)])
+          else if (!menu && acts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+              child: tiles,
+            ),
+          if (!widget.profileOnly) ..._callAndCommands(),
         ],
       ],
     );
@@ -288,128 +383,146 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
     ];
   }
 
-  List<Widget> _acts({required bool blocked, required bool canModerate}) => [
-    const _Rule(),
+  List<Widget> _callAndCommands() => [
     if (widget.localAudio case final audio?) ...[
-      _Section([audio]),
       const _Rule(),
+      _Section([audio]),
     ],
     EjectFromCallRow(
       profile: widget.profile,
       host: widget.host,
       onDone: widget.onDone,
       inset: const EdgeInsets.symmetric(horizontal: 6, vertical: AppSpacing.s4),
-      below: const _Rule(),
+      above: const _Rule(),
     ),
-    _menuSection(blocked: blocked, canModerate: canModerate),
     MemberAppCommands(
       userId: widget.profile.id,
       host: widget.host,
       channelId: widget.channelId,
       onDone: widget.onDone,
     ),
-    if (!blocked) ...[const _Rule(), _dangerSection()],
   ];
 
-  Widget _messageRow(bool canMessage, bool canCall, bool hasNote) {
+  Widget _messageRow({required bool hasNote, required List<ProfileAct> more}) {
     final profile = widget.profile;
+    final canMessage = widget.actions.contains(ParticipantAction.message);
+    final canCall = widget.actions.contains(ParticipantAction.call);
+    if (!canMessage && hasNote && more.isEmpty) return const SizedBox.shrink();
+    final message = canMessage
+        ? AppButton(
+            label: 'Message',
+            icon: AppIcons.chat,
+            variant: AppButtonVariant.primary,
+            full: true,
+            onPressed: () {
+              widget.memberPaneScaffold?.closeEndDrawer();
+              widget.run(
+                (container) => messageMember(widget.host, container, profile),
+              );
+            },
+          )
+        : null;
+    final icons = [
+      if (canCall)
+        ProfileSquareButton(
+          icon: AppIcons.startCall,
+          semanticLabel: 'Call ${profile.displayName}',
+          tooltip: 'Call',
+          onTap: () {
+            widget.memberPaneScaffold?.closeEndDrawer();
+            widget.run(
+              (container) => callMember(widget.host, container, profile),
+            );
+          },
+        ),
+      if (!hasNote)
+        ProfileSquareButton(
+          icon: AppIcons.note,
+          semanticLabel: 'Add note',
+          tooltip: 'Add note',
+          onTap: () => setState(() => _noteRevealed = true),
+        ),
+      if (more.isNotEmpty) _moreButton(more),
+    ];
+    final large = profileTextIsLarge(context);
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s12),
-      child: Row(
+      padding: _actionInset,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.s8,
         children: [
-          if (canMessage)
-            Expanded(
-              child: AppButton(
-                label: 'Message',
-                icon: AppIcons.chat,
-                variant: AppButtonVariant.primary,
-                full: true,
-                onPressed: () {
-                  widget.memberPaneScaffold?.closeEndDrawer();
-                  widget.run(
-                    (container) =>
-                        messageMember(widget.host, container, profile),
-                  );
-                },
-              ),
-            ),
-          if (canCall)
-            AppIconButton(
-              icon: AppIcons.startCall,
-              semanticLabel: 'Call ${profile.displayName}',
-              tooltip: 'Call',
-              onPressed: () {
-                widget.memberPaneScaffold?.closeEndDrawer();
-                widget.run(
-                  (container) => callMember(widget.host, container, profile),
-                );
-              },
-            ),
-          if (!hasNote)
-            AppIconButton(
-              icon: AppIcons.note,
-              semanticLabel: 'Add note',
-              tooltip: 'Add note',
-              onPressed: () => setState(() => _noteRevealed = true),
+          if (large) ?message,
+          if (!large || icons.isNotEmpty)
+            Row(
+              spacing: AppSpacing.s8,
+              children: [
+                if (!large && message != null) Expanded(child: message),
+                ...icons,
+              ],
             ),
         ],
       ),
     );
   }
 
-  /// Reporting and hiding what somebody wrote works without anybody behind the account.
-  Widget _importedSafety({required bool blocked}) =>
-      _Section([..._reportItems(blocked: blocked), if (!blocked) _blockItem()]);
-
-  Widget _menuSection({required bool blocked, required bool canModerate}) {
-    final host = widget.host;
-    final profile = widget.profile;
-    final run = widget.run;
-    return _Section([
-      MemberNotifyOffHoursItem(host: host, profile: profile, run: run),
-      if (canModerate)
-        AppMenuItem(
-          label: 'Moderate...',
-          leading: AppIcons.shield,
-          submenu: true,
-          onTap: widget.onModerate,
-        ),
-      ..._reportItems(blocked: blocked),
-    ]);
+  Widget _moreButton(List<ProfileAct> acts) {
+    final inSheet = _inSheet(context);
+    return ProfileActMenu(
+      acts: acts,
+      onExpand: inSheet
+          ? () => setState(() => _moreExpanded = !_moreExpanded)
+          : null,
+      builder: (context, open) => ProfileSquareButton(
+        icon: AppIcons.moreHorizontal,
+        semanticLabel: 'More for ${widget.profile.displayName}',
+        tooltip: 'More',
+        expanded: inSheet ? _moreExpanded : null,
+        onTap: open,
+      ),
+    );
   }
 
-  List<Widget> _reportItems({required bool blocked}) {
+  /// Reporting and hiding what somebody wrote works without anybody behind the account.
+  List<ProfileAct> _acts({required bool blocked}) {
     final host = widget.host;
     final profile = widget.profile;
     final run = widget.run;
+    final canModerate =
+        widget.actions.contains(ParticipantAction.moderate) ||
+        offersChannelAccess(ref, widget.channelId, profile);
     return [
-      AppMenuItem(
+      if (!profile.isImported) ...[
+        notifyOffHoursAct(ref, host: host, profile: profile, run: run),
+        if (canModerate)
+          ProfileAct(
+            label: 'Moderate...',
+            icon: AppIcons.shield,
+            onTap: widget.onModerate,
+          ),
+      ],
+      ProfileAct(
         label: 'Report user',
-        leading: AppIcons.report,
+        icon: AppIcons.report,
         onTap: () => run((container) => reportMember(host, container, profile)),
       ),
       // Offering Block again to a blocked member reads as the block failing.
       if (blocked)
-        AppMenuItem(
+        ProfileAct(
           label: 'Unblock',
-          leading: AppIcons.restoreAccess,
+          icon: AppIcons.restoreAccess,
           onTap: () =>
               run((container) => unblockMember(host, container, profile)),
+        )
+      else
+        ProfileAct(
+          label: 'Block',
+          icon: AppIcons.revoke,
+          danger: true,
+          onTap: () =>
+              run((container) => blockMember(host, container, profile)),
         ),
     ];
   }
-
-  Widget _blockItem() => AppMenuItem(
-    label: 'Block',
-    leading: AppIcons.revoke,
-    tone: AppMenuItemTone.danger,
-    onTap: () => widget.run(
-      (container) => blockMember(widget.host, container, widget.profile),
-    ),
-  );
-
-  Widget _dangerSection() => _Section([_blockItem()]);
 }
 
 /// A profile resolved from a message author carries no invite code, so a

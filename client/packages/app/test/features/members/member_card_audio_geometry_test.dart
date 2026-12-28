@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The card's call audio block shares one left edge and one slider column with the rows below it.
+/// The card's call audio block shares one left edge and one slider column.
 library;
 
 import 'package:flutter/material.dart';
@@ -48,7 +48,6 @@ void main() {
           find.text('Volume for you'),
           find.text('Stream volume'),
           _rowIcon('Mute stream sound'),
-          _rowIcon('Notify me off hours'),
         ]) {
           expect(tester.getRect(finder).left, moreOrLessEquals(edge));
         }

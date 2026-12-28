@@ -219,12 +219,13 @@ void main() {
       expect(find.text('Add a private note'), findsNothing);
     });
 
-    testWidgets('Block closes the menu, after the other rows', (tester) async {
+    testWidgets('Block comes last, after the other actions', (tester) async {
       await _pump(tester, _harness((_) => _card()));
 
-      double top(String label) => tester.getTopLeft(find.text(label)).dy;
-      expect(top('Block'), greaterThan(top('Report user')));
-      expect(top('Report user'), greaterThan(top('Message')));
+      Rect at(String label) => tester.getRect(find.text(label));
+      expect(at('Block').left, greaterThan(at('Report user').right));
+      expect(at('Block').top, greaterThan(at('Notify me off hours').bottom));
+      expect(at('Report user').top, greaterThan(at('Message').bottom));
     });
 
     testWidgets('Add note reveals the private note field and focuses it', (

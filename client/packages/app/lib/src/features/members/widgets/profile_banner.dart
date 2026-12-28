@@ -13,6 +13,7 @@ import '../../../widgets/animation_gate.dart';
 import '../../../widgets/image_decode.dart';
 import '../providers/banner_bytes.dart';
 import '../providers/member_presence.dart' show memberProfileOverridesProvider;
+import '../providers/profile_card_layout.dart';
 import 'profile_colour.dart';
 
 /// Height of the band on the 300 wide desktop popover, the card the shape is drawn from.
@@ -93,7 +94,10 @@ class ProfileBanner extends ConsumerWidget {
     if (fixed != null) {
       return SizedBox(height: fixed, width: double.infinity, child: band);
     }
-    return AspectRatio(aspectRatio: kProfileBannerAspect, child: band);
+    return AspectRatio(
+      aspectRatio: ref.watch(profileCardLayoutProvider).bannerAspect,
+      child: band,
+    );
   }
 }
 

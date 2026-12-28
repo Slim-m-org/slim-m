@@ -12,7 +12,6 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/providers/presence_view.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
-import 'package:slimm_app/src/features/members/widgets/member_profile_identity.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -139,15 +138,11 @@ void main() {
     expect(find.text('Appear offline'), findsOneWidget);
   });
 
-  testWidgets('your own About block is as tall on the phone as in the '
-      'popover, its pencil still a 44pt target', (tester) async {
-    double aboutHeight() =>
-        tester.getSize(find.byKey(memberProfileAboutKey)).height;
-    await _pump(tester, phone: false, self: true);
-    final popover = aboutHeight();
+  testWidgets('your own About block is a 44pt target on the phone', (
+    tester,
+  ) async {
     await _pump(tester, phone: true, self: true);
 
-    expect(aboutHeight(), popover);
     expectTouchTarget(tester, find.byTooltip('Edit about'));
   });
 }

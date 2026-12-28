@@ -26,72 +26,79 @@ String formatJoinDate(int createdAtMs) {
 const memberProfileAboutKey = Key('member-profile-about');
 
 /// The member's own "About" text, labelled so it is not read as their typed
-/// status, which has its own line under their name. [onEdit] adds a pencil
-/// on your own card; with no text it becomes a prompt to write one.
+/// status, which has its own line under their name. [onEdit] makes the block
+/// open the field it is edited in; with no text it is a prompt to write one.
 class MemberProfileAbout extends StatelessWidget {
   const MemberProfileAbout({super.key, required this.about, this.onEdit});
 
   final String about;
 
-  /// Opens the field this text is edited in; null on someone else's card.
+  /// Opens the field this text is edited in; null where that is done elsewhere.
   final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final body = Text(
-      about.isEmpty ? 'Write a short bio' : about,
-      style: AppText.caption.copyWith(
-        color: tokens.textSecondary,
-        fontStyle: about.isEmpty ? FontStyle.italic : null,
-      ),
-    );
-    // The pencil's box, kept clear of the text; it sits over the block's bottom gap rather than growing it.
-    final pencilBox = onEdit == null
-        ? 0.0
-        : AppTouchTargets.of(context)
-        ? AppSizes.rowTouch
-        : AppSizes.rowPointer;
-    return Padding(
-      key: memberProfileAboutKey,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-      child: Stack(
+    final onEdit = this.onEdit;
+    final block = SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
         children: [
-          Padding(
-            padding: EdgeInsets.only(right: pencilBox, bottom: AppSpacing.s12),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    'ABOUT',
-                    style: AppText.label.copyWith(color: tokens.textSecondary),
-                  ),
-                  body,
-                ],
-              ),
+          if (about.isNotEmpty)
+            Text(
+              'ABOUT',
+              style: AppText.label.copyWith(color: tokens.textSecondary),
+            ),
+          Text(
+            about.isEmpty ? 'Write a short bio' : about,
+            style: AppText.caption.copyWith(
+              color: tokens.textSecondary,
+              fontStyle: about.isEmpty ? FontStyle.italic : null,
             ),
           ),
-          if (onEdit != null)
-            Positioned(
-              top: 0,
-              right: 0,
-              child: AppIconButton(
-                icon: AppIcons.edit,
-                iconSize: AppSizes.icon16,
-                semanticLabel: 'Edit about',
-                tooltip: 'Edit about',
-                size: AppIconButtonSize.sm,
-                onPressed: onEdit,
-              ),
-            ),
         ],
       ),
     );
+    return Padding(
+      key: memberProfileAboutKey,
+      padding: const EdgeInsets.fromLTRB(_aboutInset, 0, _aboutInset, 6),
+      child: onEdit == null
+          ? Padding(padding: _aboutPadding, child: block)
+          : Tooltip(
+              message: 'Edit about',
+              excludeFromSemantics: true,
+              child: Semantics(
+                container: true,
+                button: true,
+                hint: 'Edit about',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  onTap: onEdit,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: AppTouchTargets.of(context)
+                          ? AppSizes.rowTouch
+                          : 0,
+                    ),
+                    child: Padding(padding: _aboutPadding, child: block),
+                  ),
+                ),
+              ),
+            ),
+    );
   }
 }
+
+/// The hover tint reaches past the text by [_aboutPadding], as a menu row's does.
+const double _aboutInset = 6;
+const _aboutPadding = EdgeInsets.fromLTRB(
+  AppSpacing.s16 - _aboutInset,
+  0,
+  AppSpacing.s16 - _aboutInset,
+  6,
+);
 
 /// The join date, muted, closing the name block; the invite code a moderator
 /// can see rides in its tooltip rather than a line of its own.
@@ -116,12 +123,21 @@ class MemberProfileJoined extends StatelessWidget {
       softWrap: false,
       style: AppText.caption.copyWith(color: tokens.textSecondary),
     );
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s4,
+      children: [
+        Icon(
+          AppIcons.calendar,
+          size: AppSizes.icon12,
+          color: tokens.textSecondary,
+        ),
+        Flexible(child: joined),
+      ],
+    );
     return switch (inviteCode) {
-      final code? => Tooltip(
-        message: 'Joined with invite $code',
-        child: joined,
-      ),
-      null => joined,
+      final code? => Tooltip(message: 'Joined with invite $code', child: line),
+      null => line,
     };
   }
 }
