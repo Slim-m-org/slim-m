@@ -239,6 +239,12 @@ void main() {
     await settleJoin(tester);
     expect(find.text('Sign out'), findsOneWidget);
     expect(find.text('Delete account...'), findsOneWidget);
+    // The button names it, so no heading leaves a hole above it.
+    expect(find.text('Delete account'), findsNothing);
+    final gap =
+        tester.getTopLeft(find.textContaining('Permanently')).dy -
+        tester.getBottomLeft(find.text('Sign out')).dy;
+    expect(gap, lessThan(60));
   });
 
   testWidgets('an account that is gone is told it was not let in', (

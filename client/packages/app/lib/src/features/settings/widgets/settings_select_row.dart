@@ -10,6 +10,7 @@ import 'settings_choice_picker.dart';
 import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 import 'settings_search.dart';
+import 'settings_value_fit.dart';
 
 /// One choice offered by a [SettingsSelectRow].
 class SettingsChoice<T> {
@@ -251,16 +252,22 @@ class SettingsSelectRow<T> extends StatelessWidget {
     );
   }
 
-  Widget _currentText(AppTokens tokens) => ExcludeSemantics(
-    child: AppDefaultMarked(
-      isDefault: _currentIsDefault,
-      name: Text(
-        _currentLabel,
-        overflow: TextOverflow.ellipsis,
-        style: AppText.ui.copyWith(color: tokens.textPrimary),
-      ),
-    ),
-  );
+  Widget _currentText(AppTokens tokens, {bool wraps = false}) =>
+      ExcludeSemantics(
+        child: AppDefaultMarked(
+          isDefault: _currentIsDefault,
+          name: Text(
+            _currentLabel,
+            overflow: wraps ? null : TextOverflow.ellipsis,
+            style: AppText.ui.copyWith(
+              // Two lines in one colour would read as one sentence.
+              color: wraps && description == null
+                  ? tokens.textSecondary
+                  : tokens.textPrimary,
+            ),
+          ),
+        ),
+      );
 
   /// The most of the row a long value may take, so the label keeps its place.
   static const _valueShare = 0.55;
@@ -298,45 +305,76 @@ class SettingsSelectRow<T> extends StatelessWidget {
 
   Widget _valueRow(BuildContext context, Widget chevron, double rowWidth) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final value = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: rowWidth * _valueShare),
+    final leading = _currentChoice?.leading;
+    final widest = _widestValue(context, rowWidth);
+    final fits =
+        (leading == null ? 0 : AppSizes.icon16 + _valueGap) +
+            choiceWidthOf(
+              context,
+              _currentLabel,
+              isDefault: _currentIsDefault,
+            ) +
+            _valueGap +
+            AppSizes.icon16 <=
+        widest;
+    // The row's label already says it, after "currently".
+    final value = _currentText(tokens, wraps: !fits);
+    final end = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: widest),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 6,
+        spacing: _valueGap,
         children: [
-          if (_currentChoice?.leading != null) _currentChoice!.leading!,
-          // The row's label already says it, after "currently".
-          Flexible(child: _currentText(tokens)),
+          if (fits) ...[?leading, Flexible(child: value)],
           // Down on desktop for a dropdown, right on a phone for a sheet.
           chevron,
         ],
       ),
     );
-    final semanticLabel = _semanticLabel;
     final action = trailingAction;
     final trailing = action == null
-        ? value
+        ? end
         : Row(
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpacing.s4,
-            children: [action, value],
+            children: [action, end],
           );
     // A description wraps; AppListRow keeps one fixed-height line and cut it off.
-    if (description != null) {
+    if (description != null || !fits) {
       return SettingsDetailRow(
         title: label,
         detail: description,
+        below: fits
+            ? null
+            : Row(
+                spacing: _valueGap,
+                children: [
+                  ?leading,
+                  Flexible(child: value),
+                ],
+              ),
         trailing: trailing,
         onTap: () => _open(context),
-        onTapSemanticLabel: semanticLabel,
+        onTapSemanticLabel: _semanticLabel,
       );
     }
     return AppListRow(
       label: label,
-      semanticLabel: semanticLabel,
+      semanticLabel: _semanticLabel,
       trailing: trailing,
       onTap: () => _open(context),
     );
+  }
+
+  static const double _valueGap = 6;
+
+  /// What the label leaves over. A described row's words wrap, so there it is a share.
+  double _widestValue(BuildContext context, double rowWidth) {
+    if (description != null || trailingAction != null) {
+      return rowWidth * _valueShare;
+    }
+    const around = 2 * AppCardRowScope.inset + AppSpacing.s16;
+    return rowWidth - around - lineWidthOf(context, label, AppText.ui);
   }
 }
 

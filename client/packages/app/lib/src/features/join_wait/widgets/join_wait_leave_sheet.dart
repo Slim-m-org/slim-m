@@ -60,7 +60,7 @@ class _Leave extends ConsumerWidget {
               const SignOutRow(),
             ],
           ),
-          if (!isTrial) const AccountSection(),
+          if (!isTrial) const AccountSection(hasTitle: false),
         ],
       ),
     );

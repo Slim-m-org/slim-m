@@ -153,7 +153,7 @@ class _RequestRowState extends ConsumerState<_RequestRow>
   }
 
   Future<void> _letIn() => _run(
-    'let $_name in',
+    'let ${api.notForLog(_name)} in',
     () => ref.read(joinRequestsProvider.notifier).letIn(widget.request.userId),
   );
 
@@ -168,7 +168,7 @@ class _RequestRowState extends ConsumerState<_RequestRow>
     );
     if (!confirmed || !mounted) return;
     await _run(
-      'turn down $_name',
+      'turn down ${api.notForLog(_name)}',
       () => ref
           .read(joinRequestsProvider.notifier)
           .turnDown(widget.request.userId, bans: bans),

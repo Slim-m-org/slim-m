@@ -141,7 +141,9 @@ class _BlockedRowState extends ConsumerState<_BlockedRow>
 }
 
 class AccountSection extends ConsumerStatefulWidget {
-  const AccountSection({super.key});
+  const AccountSection({super.key, this.hasTitle = true});
+
+  final bool hasTitle;
 
   @override
   ConsumerState<AccountSection> createState() => _AccountSectionState();
@@ -158,7 +160,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s12),
       child: SettingsDangerCard(
-        title: 'Delete account',
+        title: widget.hasTitle ? 'Delete account' : null,
         message: accountDeletionDescription,
         // The ellipsis says a confirmation follows, as every other
         // destructive action in this app does.
