@@ -9,14 +9,19 @@ import 'package:slimm_app/src/routing/routes.dart';
 
 import '../../ui_snapshot_support.dart';
 
-const _titles = ['Who can join', 'Two-factor authentication'];
+const _titles = [
+  'Who can join',
+  'New account limits',
+  'Check for banned people',
+  'Two-factor authentication',
+];
 
 void main() {
   setUpAll(loadRealFonts);
 
   for (final viewport in ['phone-320', 'phone-portrait']) {
     for (final scale in [1.0, 1.3]) {
-      testWidgets('both titles are whole at $viewport, text x$scale', (
+      testWidgets('every title is whole at $viewport, text x$scale', (
         tester,
       ) async {
         await renderSurface(
