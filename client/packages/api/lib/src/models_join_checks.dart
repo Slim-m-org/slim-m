@@ -5,6 +5,9 @@ library;
 /// The `code` of the 403 an account gets from every route that is not for somebody who still waits.
 const joinPendingCode = 'join_pending';
 
+/// The `code` of the 403 for letting in somebody whose role the caller could not give by hand.
+const joinRoleNeededCode = 'join_role_needed';
+
 /// One step of a new account. [unknown] is one a newer server has: wait for it like [approval].
 enum JoinStep {
   rules,
@@ -96,7 +99,7 @@ class JoinStatus {
   final List<JoinStep> steps;
   final int? since;
 
-  /// When the account goes if nobody lets them in; null when only the rules are left.
+  /// When the account goes if nobody lets them in; null when only the rules are left, or no time runs.
   final int? expiresAt;
   final JoinLinkStep? link;
   final JoinEmailStep? email;
@@ -128,7 +131,7 @@ class JoinLinkStep {
 
   final List<String> providers;
 
-  /// An account is linked and was not in the copied place.
+  /// An account is linked and does not count: not in the copied place, or somebody came in with it.
   final bool notFound;
 
   factory JoinLinkStep.fromJson(Map<String, dynamic> json) => JoinLinkStep(
@@ -185,29 +188,41 @@ class JoinRequest {
     required this.reasons,
     required this.isTrial,
     required this.invitedBy,
+    this.powerfulRole,
+    this.canAccept = true,
   });
 
   final String userId;
   final String username;
   final String displayName;
   final int since;
-  final int expiresAt;
+
+  /// Null until somebody has saved the join settings for the first time.
+  final int? expiresAt;
   final List<JoinReason> reasons;
   final bool isTrial;
   final String? invitedBy;
+
+  /// The highest role they come in with that lets them manage or moderate; show it.
+  final String? powerfulRole;
+
+  /// Whether the caller could give that role by hand, without which letting them in is refused.
+  final bool canAccept;
 
   factory JoinRequest.fromJson(Map<String, dynamic> json) => JoinRequest(
         userId: json['user_id'] as String,
         username: json['username'] as String,
         displayName: json['display_name'] as String,
         since: json['since'] as int,
-        expiresAt: json['expires_at'] as int,
+        expiresAt: json['expires_at'] as int?,
         reasons: [
           for (final reason in json['reasons'] as List<dynamic>)
             JoinReason.parse(reason),
         ],
         isTrial: json['is_trial'] as bool? ?? false,
         invitedBy: json['invited_by'] as String?,
+        powerfulRole: json['powerful_role'] as String?,
+        canAccept: json['can_accept'] as bool? ?? true,
       );
 }
 
@@ -238,7 +253,7 @@ enum ReturningCheck {
 
   static ReturningCheck parse(Object? wire) => values.firstWhere(
         (check) => check.name == wire,
-        orElse: () => auto,
+        orElse: () => off,
       );
 }
 
@@ -265,7 +280,7 @@ class JoinChecks {
   final bool email;
   final bool emailAvailable;
 
-  /// Whether the last mail could not be handed to the mail server.
+  /// Whether the mail server takes no mails; one refused recipient is not enough for that.
   final bool emailFailing;
 
   factory JoinChecks.fromJson(Map<String, dynamic> json) => JoinChecks(
