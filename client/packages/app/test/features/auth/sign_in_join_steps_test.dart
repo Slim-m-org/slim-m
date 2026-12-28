@@ -227,6 +227,29 @@ void main() {
     expect(server.probed, contains('other.example'));
   });
 
+  testWidgets('an invite link typed letter by letter keeps its whole code', (
+    tester,
+  ) async {
+    final server = await _pump(tester);
+    const link = 'https://other.example/invite/GOOD';
+    for (var end = 1; end <= link.length; end++) {
+      await tester.enterText(_input('Invite code'), link.substring(0, end));
+      await tester.pump();
+    }
+    TextEditingController code() =>
+        tester.widget<AppInput>(_input('Invite code')).controller!;
+    expect(code().text, link);
+    expect(server.probed, isNot(contains('other.example')));
+
+    await tester.tap(_button('Continue'));
+    await tester.pump(const Duration(seconds: 1));
+    await pumpFrames(tester);
+
+    expect(code().text, 'GOOD');
+    expect(find.text('Invite accepted.'), findsOneWidget);
+    expect(server.probed, contains('other.example'));
+  });
+
   testWidgets('a pasted link for an open Space keeps its code and sends it '
       'there', (tester) async {
     final server = await _pump(tester, openHosts: {'other.example'});

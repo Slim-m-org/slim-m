@@ -337,7 +337,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
+    return AppOverlayPortal(
       overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _controller,
       overlayChildBuilder: (context) => Positioned.fill(

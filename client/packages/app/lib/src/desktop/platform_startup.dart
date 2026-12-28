@@ -19,6 +19,7 @@ import 'desktop_quit_shortcut.dart';
 import 'self_update/self_update_controller.dart' show countLaunch;
 import 'desktop_window_port.dart' show WindowManagerDesktopWindowPort;
 import 'desktop_window_shell.dart';
+import 'key_order_channel.dart';
 import 'previous_crash.dart';
 import 'popout/popout_windowing.dart' show claimNativeMainWindow;
 
@@ -27,6 +28,7 @@ Future<DesktopWindowShell> startPlatform(WidgetsBinding binding) async {
   // First: on Windows no plugin is registered until the main window exists.
   final mainWindow = await claimNativeMainWindow();
   SemanticsTapOncePerFrame.install(binding.platformDispatcher, binding);
+  if (isLinuxHost) answerKeyOrder(binding.defaultBinaryMessenger);
   if (isAndroidHost) unawaited(drawUnderSystemBars());
   // Before the first SharedPreferences read, which countLaunch makes.
   registerPreferencesStore();

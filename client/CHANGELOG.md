@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.171.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.170.0...client-v0.171.0) (2026-12-28)
+
+
+### Features
+
+* debug reports with recent steps, and a permission to read them ([#2748](https://github.com/Slim-m-org/slim-m/issues/2748)) ([0f4be78](https://github.com/Slim-m-org/slim-m/commit/0f4be789d4583e46151fdcecc476396ee383b0bb))
+* **server:** encrypted databases, sleeping when idle and a second copy ([#2695](https://github.com/Slim-m-org/slim-m/issues/2695)) ([2102f8b](https://github.com/Slim-m-org/slim-m/commit/2102f8b5970ab8926802db366b0bbcab7e73d3be))
+
+
+### Bug Fixes
+
+* **client:** calls recover once after a dropout, and android keeps running ([#2746](https://github.com/Slim-m-org/slim-m/issues/2746)) ([7f1b210](https://github.com/Slim-m-org/slim-m/commit/7f1b210a6b314a968aa273653bfe40da04a18370))
+
 ## [0.170.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.169.0...client-v0.170.0) (2026-12-27)
 
 
