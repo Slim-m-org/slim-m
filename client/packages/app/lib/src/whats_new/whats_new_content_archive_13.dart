@@ -90,6 +90,14 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'In a Space copied from Discord or Slack, new people are shown how to '
         'get their old messages back.',
       ),
+      WhatsNewPoint('You are told when a reaction could not be changed.'),
+      WhatsNewPoint(
+        'A thread stays open, and a settings search keeps its words, when you '
+        'make the window narrower.',
+      ),
+      WhatsNewPoint(
+        'Settings show their names and values in full on a small phone.',
+      ),
     ],
   ),
 ];

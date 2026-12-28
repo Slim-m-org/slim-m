@@ -2848,5 +2848,10 @@
 "test/widgets/name_entry_sheet_test.dart": 1.2,
 "test/widgets/name_sheet_test.dart": 1.6,
 "test/widgets/system_bars_test.dart": 0.5,
-"test/widgets/voice_waveform_test.dart": 0.6
+"test/widgets/voice_waveform_test.dart": 0.6,
+"test/features/join_wait/joining_page_dividers_test.dart": 5.3,
+"test/features/members/totp_row_title_test.dart": 4.4,
+"test/features/messages/failed_send_announced_test.dart": 4.0,
+"test/features/settings/settings_search_resize_test.dart": 3.1,
+"test/features/settings/settings_select_row_widths_test.dart": 6.7
 }
