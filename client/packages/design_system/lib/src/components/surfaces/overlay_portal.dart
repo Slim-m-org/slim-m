@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// An [OverlayPortal] that a screen reader still finds when portals share a row.
 ///
 /// Flutter hangs the overlay under its anchor's semantics node, and a node keeps one anchor (flutter/flutter#197102).
 /// So the anchor has a node of its own, but only while the overlay shows: a row with a closed menu stays one node with its actions.
-class AppOverlayPortal extends StatefulWidget {
+/// A closed portal still claims the anchor of what it wraps, so a tooltip inside one needs a node of its own too: docs/design/screen-reader-tree.md.
+class AppOverlayPortal extends StatelessWidget {
   const AppOverlayPortal({
     super.key,
     required this.controller,
@@ -31,57 +33,56 @@ class AppOverlayPortal extends StatefulWidget {
   final Widget? child;
 
   @override
-  State<AppOverlayPortal> createState() => _AppOverlayPortalState();
+  Widget build(BuildContext context) => _AnchorNode(
+        child: Builder(builder: (context) {
+          final node =
+              context.findAncestorRenderObjectOfType<_RenderAnchorNode>()!;
+          Widget shown(Widget child) =>
+              _Presence(onChanged: node.setShowing, child: child);
+          final layout = layoutBuilder;
+          return layout == null
+              ? OverlayPortal(
+                  controller: controller,
+                  overlayLocation: overlayLocation,
+                  overlayChildBuilder: (context) =>
+                      shown(overlayChildBuilder!(context)),
+                  child: child,
+                )
+              : OverlayPortal.overlayChildLayoutBuilder(
+                  controller: controller,
+                  overlayLocation: overlayLocation,
+                  overlayChildBuilder: (context, info) =>
+                      shown(layout(context, info)),
+                  child: child,
+                );
+        }),
+      );
 }
 
-class _AppOverlayPortalState extends State<AppOverlayPortal> {
-  final _showing = ValueNotifier(false);
-  bool _checking = false;
+/// Gives its child a semantics node of its own while [_RenderAnchorNode.setShowing] says so.
+class _AnchorNode extends SingleChildRenderObjectWidget {
+  const _AnchorNode({required super.child});
 
-  /// The controller tells nobody, but its overlay child is built on showing and dropped on hiding, both inside a frame.
-  void _check() {
-    if (_checking) return;
-    _checking = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checking = false;
-      if (mounted) _showing.value = widget.controller.isShowing;
-    });
+  @override
+  _RenderAnchorNode createRenderObject(BuildContext context) =>
+      _RenderAnchorNode();
+}
+
+/// A render object and not a [Semantics], so the node exists in the frame that shows the overlay:
+/// one frame without it and a desktop engine refuses that frame's whole tree.
+class _RenderAnchorNode extends RenderProxyBox {
+  bool _showing = false;
+
+  void setShowing(bool showing) {
+    if (showing == _showing) return;
+    _showing = showing;
+    if (attached) markNeedsSemanticsUpdate();
   }
 
   @override
-  void dispose() {
-    _showing.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final layout = widget.layoutBuilder;
-    return ValueListenableBuilder(
-      valueListenable: _showing,
-      // The portal is handed through, so that opening builds the overlay once.
-      builder: (_, showing, portal) =>
-          Semantics(container: showing, child: portal),
-      child: layout == null
-          ? OverlayPortal(
-              controller: widget.controller,
-              overlayLocation: widget.overlayLocation,
-              overlayChildBuilder: (context) => _Presence(
-                onChanged: _check,
-                child: widget.overlayChildBuilder!(context),
-              ),
-              child: widget.child,
-            )
-          : OverlayPortal.overlayChildLayoutBuilder(
-              controller: widget.controller,
-              overlayLocation: widget.overlayLocation,
-              overlayChildBuilder: (context, info) => _Presence(
-                onChanged: _check,
-                child: layout(context, info),
-              ),
-              child: widget.child,
-            ),
-    );
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config.isSemanticBoundary = _showing;
   }
 }
 
@@ -89,7 +90,7 @@ class _AppOverlayPortalState extends State<AppOverlayPortal> {
 class _Presence extends StatefulWidget {
   const _Presence({required this.onChanged, required this.child});
 
-  final VoidCallback onChanged;
+  final ValueChanged<bool> onChanged;
   final Widget child;
 
   @override
@@ -100,12 +101,12 @@ class _PresenceState extends State<_Presence> {
   @override
   void initState() {
     super.initState();
-    widget.onChanged();
+    widget.onChanged(true);
   }
 
   @override
   void dispose() {
-    widget.onChanged();
+    widget.onChanged(false);
     super.dispose();
   }
 
