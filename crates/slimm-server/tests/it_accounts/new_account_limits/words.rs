@@ -146,6 +146,18 @@ async fn a_link_inside_code_is_only_text() {
     passed(t.say(token, "`http://a.io`").await);
     passed(t.say(token, "```\nhttp://a.io\n```").await);
     refused(t.say(token, "`code` http://a.io").await);
+    passed(t.say(token, "@[Crew] `http://a.io`").await);
+}
+
+/// The app reads each of these as a link beside or inside struck or slanted text.
+#[tokio::test]
+async fn a_link_beside_a_styled_role_or_message_link_still_counts() {
+    let t = Limited::start().await;
+    let token = &t.app.member.token;
+    refused(t.say(token, "@[a ` b] http://a.io `").await);
+    refused(t.say(token, "~~slimm://message?x` `http://a.io~~ `").await);
+    refused(t.say(token, "~~@[a`] `http://a.io~~ `").await);
+    refused(t.say(token, "_x slimm://message?a_` `http://a.io`").await);
 }
 
 #[tokio::test]
