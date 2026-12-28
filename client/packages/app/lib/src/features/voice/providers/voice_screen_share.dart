@@ -159,21 +159,39 @@ class VoiceScreenShare {
           retryable: false,
         );
       case ScreenShareOutcome.failed:
-        final cause = _session.lastError;
-        _log(
-          'Could not ${enabled ? 'start' : 'stop'} the screen share',
-          detail: cause,
-        );
-        _access.state = _current.copyWith(
-          screenSharing: false,
-          awaitingBroadcast: false,
-          // Cause included, not dropped: the bare sentence once hid a real Linux failure.
-          error: enabled
-              ? 'Could not start sharing. ${cause ?? 'The system refused the capture.'}'
-              : 'Could not stop sharing. ${cause ?? ''}'.trim(),
-        );
+        _reportFailed(enabled);
     }
   }
+
+  void _reportFailed(bool enabled) {
+    final cause = _session.lastError;
+    _log(
+      'Could not ${enabled ? 'start' : 'stop'} the screen share',
+      detail: cause,
+    );
+    final why = enabled ? _startFailure(cause) : 'Could not stop sharing.';
+    _access.state = _current.copyWith(
+      screenSharing: false,
+      awaitingBroadcast: false,
+      // Closing the browser's own chooser is a change of mind, not an error.
+      clearError: why == null,
+      error: why,
+    );
+  }
+
+  /// The plain sentence for a share that did not start; the cause is in the log.
+  String? _startFailure(Object? cause) =>
+      switch (classifyScreenShareFailure(cause)) {
+        ScreenShareFailureReason.cancelled => null,
+        ScreenShareFailureReason.blockedBySystem =>
+          'Could not start sharing. Your computer does not allow screen '
+              'capture here. Check its privacy settings.',
+        ScreenShareFailureReason.unreadable =>
+          'Could not start sharing. That screen or window could not be '
+              'captured. Try another one.',
+        ScreenShareFailureReason.unknown =>
+          'Could not start sharing. The capture was refused.',
+      };
 
   /// The capture failed and the session ended the share. With no picture ever
   /// [shown], a cancelled chooser and a failed start cannot be told apart, and
