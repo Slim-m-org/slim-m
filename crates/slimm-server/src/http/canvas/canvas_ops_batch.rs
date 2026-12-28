@@ -15,6 +15,7 @@ use super::super::AppState;
 use super::super::error::{ApiError, RefusedItem};
 use super::super::extract::{AuthedLimited, CANVAS_BATCH, Json, enforce_weighted};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::canvas_batch::MAX_BATCH_OBJECTS;
 use super::canvas_ops_write::{
     CanvasOpResultDto, SubmitOpParams, parse_request, publish_to, submit_error_api,
@@ -60,6 +61,14 @@ pub(in crate::http) async fn submit_op_batch(
     let may_moderate = permissions.contains(Permissions::MANAGE_CANVAS);
 
     let ops = parse_ops(params.ops)?;
+    let edited: Vec<&str> = ops
+        .iter()
+        .filter_map(|(_, request)| match request {
+            CanvasOpRequest::Edit { props, .. } => Some(props.as_str()),
+            _ => None,
+        })
+        .collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&edited)).await?;
     // Only `remove` stays open under a timeout; see `canvas_ops_write`'s module doc.
     let pen_ops = ops
         .iter()

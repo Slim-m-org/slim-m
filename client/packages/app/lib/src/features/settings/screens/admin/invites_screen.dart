@@ -18,6 +18,7 @@ import '../../../../permissions.dart';
 import '../../../../providers/providers.dart';
 import '../../../../providers/toasts.dart';
 import '../../../../routing/routes.dart';
+import '../../widgets/new_account_limit_row.dart';
 import '../../widgets/join_policy_row.dart';
 import '../../widgets/totp_policy_row.dart';
 import '../../widgets/trial_accounts_row.dart';
@@ -75,7 +76,12 @@ class InvitesPane extends ConsumerWidget {
         if (canManageServer) ...const [
           SettingsSectionCard(
             title: 'Joining',
-            children: [JoinPolicyRow(), TrialAccountsRow(), TotpPolicyRow()],
+            children: [
+              JoinPolicyRow(),
+              NewAccountLimitRow(),
+              TrialAccountsRow(),
+              TotpPolicyRow(),
+            ],
           ),
           MemberInvitesSection(),
         ],

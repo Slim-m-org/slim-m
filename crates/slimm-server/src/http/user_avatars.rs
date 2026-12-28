@@ -17,6 +17,7 @@ use super::asset_response::{PictureAddress, serve_picture};
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::Participant;
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
 use crate::hub::Event;
@@ -44,6 +45,7 @@ pub(super) async fn upload_avatar(
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
     let target = ctx.user_id;
+    new_account::ask(&state, target, Act::Attach).await?;
     let picture = fitted_avatar(&body).await?;
     let _guard = state.media.profile_guard().await;
     let written = state.media.write_avatar(&target.to_string(), picture).await;

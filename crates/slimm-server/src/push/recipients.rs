@@ -243,6 +243,14 @@ pub(super) fn says_here(content: &str) -> bool {
         && mentioned_usernames(&prose_outside_code(content)).contains(HERE_MENTION)
 }
 
+/// Whether `content` says `@everyone` or `@here`, and the role names it mentions.
+pub(crate) fn role_names_said(content: &str) -> (bool, Vec<String>) {
+    let prose = prose_outside_code(content);
+    let mut names = mentioned_usernames(&prose);
+    let mass = names.remove(EVERYONE_MENTION) | names.remove(HERE_MENTION);
+    (mass, mentioned_role_names(&prose).into_iter().collect())
+}
+
 pub(crate) fn mention_kinds(content: &str) -> MentionKinds {
     let prose = prose_outside_code(content);
     let mut names = mentioned_usernames(&prose);

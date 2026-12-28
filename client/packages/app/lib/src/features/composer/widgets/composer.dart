@@ -36,6 +36,7 @@ import 'composer_code_blocks.dart';
 import '../../settings/providers/ui_sound_settings.dart'
     show messageSentSignalProvider;
 import 'composer_send_focus.dart';
+import '../providers/new_account.dart';
 import 'composer_send_gate.dart';
 import 'composer_drop_registration.dart';
 import 'composer_extras.dart';
@@ -157,6 +158,8 @@ class _ComposerState extends ConsumerState<Composer> {
   /// Seconds left before slow mode allows another send, refreshed in
   /// [build] from [slowModeRemainingSecondsProvider]; see [ComposerSendGate.canSend].
   int _slowModeRemaining = 0;
+  bool _newAccount = false;
+  bool _held = false;
 
   final _focusRegistration = ComposerFocusRegistration();
 
@@ -177,6 +180,8 @@ class _ComposerState extends ConsumerState<Composer> {
     stats: _stats,
     attachments: _attachments,
     slowModeRemaining: _slowModeRemaining,
+    newAccount: _newAccount,
+    text: widget.controller.text,
   );
 
   /// Takes the text and reply at Send, so the clip goes to the channel it was recorded in even after a switch.
@@ -315,7 +320,11 @@ class _ComposerState extends ConsumerState<Composer> {
       caret,
       _offers.botCommands,
     );
-    final changed = stats.changedFrom(_stats) || query != _autocomplete.query;
+    final held = _newAccount && newAccountHoldsText(widget.controller.text);
+    final changed =
+        held != _held ||
+        stats.changedFrom(_stats) ||
+        query != _autocomplete.query;
     final newlyMentioned = _mentionHelp.unseen(
       mentionedBotUsernames(
         widget.controller.text,
@@ -325,6 +334,7 @@ class _ComposerState extends ConsumerState<Composer> {
     if (!changed && newlyMentioned.isEmpty) return;
     _autocomplete.setQuery(query);
     setState(() {
+      _held = held;
       _stats = stats;
       if (newlyMentioned.isNotEmpty) _mentionHelp.show(newlyMentioned);
     });
@@ -394,23 +404,8 @@ class _ComposerState extends ConsumerState<Composer> {
     if (mounted) setState(() => _commandError = message);
   }
 
-  void _openGifSearch(String query) {
-    if (MediaQuery.sizeOf(context).width < kCompactWidth) {
-      openComposerPanel(
-        ref,
-        widget.channelId,
-        ComposerPanelRequest(ComposerPanel.gif, gifQuery: query),
-      );
-    } else {
-      _pickerController.openGif(query);
-    }
-  }
-
-  /// The keyboard returns for the staged GIF, so the panel leaves as it fills the space.
-  void _pickedGifFromPanel(Attachment gif) {
-    handComposerPanelToKeyboard(ref, widget.channelId);
-    unawaited(_actions.stageGif(gif));
-  }
+  void _openGifSearch(String query) =>
+      _actions.openGifSearch(widget.channelId, query, _pickerController);
 
   bool get _queuesSend =>
       widget.onQueueSend != null &&
@@ -479,6 +474,7 @@ class _ComposerState extends ConsumerState<Composer> {
         (info) => info.valueOrNull?.gifSearchEnabled ?? false,
       ),
     );
+    _newAccount = ref.watch(newAccountUntilProvider) != null;
     _slowModeRemaining = ref.watch(
       slowModeRemainingSecondsProvider(widget.channelId),
     );
@@ -492,7 +488,7 @@ class _ComposerState extends ConsumerState<Composer> {
           unawaited(_actions.pickAttachment(AttachmentSource.mediaLibrary)),
       showGifTab: _gifSearchEnabled,
       onSelectEmoji: _insert,
-      onPickedGif: _pickedGifFromPanel,
+      onPickedGif: (gif) => _actions.pickedGif(widget.channelId, gif),
     );
   }
 
@@ -513,6 +509,7 @@ class _ComposerState extends ConsumerState<Composer> {
         overLimitBy: _stats.overBy,
         slowModeRemainingSeconds: _slowModeRemaining,
         attachments: _attachments,
+        controller: widget.controller,
       ),
       ComposerCodePasteOffer(paste: _codePaste),
       // Above the field, never below: that is the send row and keyboard.
@@ -537,7 +534,8 @@ class _ComposerState extends ConsumerState<Composer> {
         hasText: _stats.hasText,
         canSend: _gate.canSend || _queuesSend,
         sendBlockedReason: attachmentSendBlockReason(_attachments),
-        canRecord: _gate.canRecord,
+        // A recording is a file, so a new account has no mic either.
+        canRecord: _gate.canRecord && ref.read(newAccountUntilProvider) == null,
         onVoiceSent: _sendVoice,
         onVoiceTake: _takeVoiceSend,
         onSend: _send,

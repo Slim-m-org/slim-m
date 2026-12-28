@@ -314,6 +314,7 @@ class Me {
     this.presenceVisibility,
     this.isOwner = false,
     this.trial = false,
+    this.newAccountSecondsLeft,
     this.topRolePosition,
     this.reportsRoleLadder = false,
     this.roles = const [],
@@ -381,6 +382,10 @@ class Me {
   /// Whether the caller is a passwordless trial account; see [keepTrialAccount].
   final bool trial;
 
+  /// Seconds the caller is still held to the new account limits, counted from
+  /// when the server answered, or null when they are not.
+  final int? newAccountSecondsLeft;
+
   /// The position of the caller's highest role, or null for none: where the
   /// server's role ladder stands them. Null too on a server older than it.
   final int? topRolePosition;
@@ -407,6 +412,7 @@ class Me {
         presenceVisibility: json['presence_visibility'] as String?,
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,
+        newAccountSecondsLeft: json['new_account_seconds_left'] as int?,
         topRolePosition: json['top_role_position'] as int?,
         reportsRoleLadder: json.containsKey('is_owner'),
         roles: _strings(json['roles']),

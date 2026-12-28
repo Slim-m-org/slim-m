@@ -44,7 +44,8 @@ class _Server {
 
   Future<http.Response> handle(http.Request request) async {
     final path = request.url.path;
-    calls.add('${request.method} $path');
+    // The composer asks who it is for; these tests are about what an upload sends.
+    if (path != '/me') calls.add('${request.method} $path');
     Map<String, dynamic> session() => {
       'id': 'up1',
       'size': size,

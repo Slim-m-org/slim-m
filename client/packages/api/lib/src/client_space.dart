@@ -40,6 +40,7 @@ extension SlimmApiSpace on SlimmApi {
       :debugLogging,
       :voiceCommands,
       :voiceCommandPhrase,
+      :newAccountLimitSeconds,
     ) = update;
     assert(
       name != null ||
@@ -60,7 +61,8 @@ extension SlimmApiSpace on SlimmApi {
           transcribeVoiceMessages != null ||
           debugLogging != null ||
           voiceCommands != null ||
-          voiceCommandPhrase != null,
+          voiceCommandPhrase != null ||
+          newAccountLimitSeconds != null,
       'a settings PATCH must carry at least one field',
     );
     final json = await send(
@@ -88,6 +90,8 @@ extension SlimmApiSpace on SlimmApi {
           'call_transcription': callTranscription.wire,
         if (transcribeVoiceMessages != null)
           'transcribe_voice_messages': transcribeVoiceMessages,
+        if (newAccountLimitSeconds != null)
+          'new_account_limit_seconds': newAccountLimitSeconds,
         if (debugLogging != null) 'debug_logging': debugLogging.wire,
         if (voiceCommands != null) 'voice_commands': voiceCommands,
         if (voiceCommandPhrase != null)

@@ -19,6 +19,7 @@ use super::canvas::canvas_write::ensure_may_mark_screen;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, SCREEN_STAMP};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use crate::hub::{
     CanvasEvent, Event, ScreenAnnotationEvent, ScreenAnnotationKind, Stamp, StampContent,
 };
@@ -87,6 +88,9 @@ async fn place(
     }
     let permissions = ensure_may_mark_screen(&state, ctx.user_id, channel_id).await?;
     let picture = matches!(stamp.content, Content::Picture(_));
+    if picture {
+        new_account::ask(&state, ctx.user_id, Act::Attach).await?;
+    }
     if picture && !permissions.contains(Permissions::ATTACH_FILES) {
         return Err(ApiError::Forbidden);
     }

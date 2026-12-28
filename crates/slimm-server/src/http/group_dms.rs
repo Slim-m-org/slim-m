@@ -16,6 +16,7 @@ use super::dms::{DmConversationDto, with_nicknames};
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::require_participant;
 use super::voice::voice_ring::finish_call;
 use crate::hub::Event;
@@ -129,6 +130,8 @@ async fn create(
         .iter()
         .map(|id| parse_uuid(id).map(UserId))
         .collect::<Result<Vec<_>, _>>()?;
+    new_account::ask(&state, ctx.user_id, Act::Reach(&others)).await?;
+    new_account::ask(&state, ctx.user_id, Act::Show(name.as_slice())).await?;
 
     let (channel, created) = state
         .store
@@ -158,6 +161,7 @@ async fn add_member(
     super::trial_accounts::forbid_trial(&state, ctx.user_id, TRIAL_GROUP_REFUSED).await?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let new_member = UserId(parse_uuid(&req.user_id)?);
+    new_account::ask(&state, ctx.user_id, Act::Reach(&[new_member])).await?;
     state
         .store
         .add_group_dm_member(ctx.user_id, channel_id, new_member)
@@ -175,6 +179,7 @@ async fn rename(
 ) -> Result<Json<DmConversationDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let name = optional_name(req.name.as_deref())?;
+    new_account::ask(&state, ctx.user_id, Act::Show(name.as_slice())).await?;
     // Roster, timeout and join gate in one answer; anyone short of it gets the not-found a stranger gets.
     if !state
         .store

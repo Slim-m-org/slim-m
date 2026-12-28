@@ -27,6 +27,7 @@ pub struct SpaceSettingsPatch<'a> {
     pub voice_command_phrase: Option<&'a str>,
     pub log_mode: Option<&'a str>,
     pub welcome: Option<&'a super::SpaceWelcome>,
+    pub new_account_limit_seconds: Option<i64>,
 }
 
 impl Store {
@@ -63,6 +64,7 @@ impl Store {
                  welcome_channel_id = CASE WHEN ?16 IS NULL THEN welcome_channel_id ELSE ?17 END,
                  welcome_message = COALESCE(?18, welcome_message),
                  trial_accounts = COALESCE(?20, trial_accounts),
+                 new_account_limit_seconds = COALESCE(?21, new_account_limit_seconds),
                  updated_at = ?19
              WHERE id = 1",
         )
@@ -86,6 +88,7 @@ impl Store {
         .bind(welcome.map(|w| w.message.as_str()))
         .bind(now)
         .bind(patch.trial_accounts)
+        .bind(patch.new_account_limit_seconds)
         .execute(&mut *tx)
         .await
         .context("apply space settings")?;

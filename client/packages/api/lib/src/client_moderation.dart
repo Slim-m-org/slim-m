@@ -11,6 +11,18 @@ import 'client_transport.dart';
 /// that filing a report, checking an invite, and redeeming one (all in
 /// client.dart) do not cover.
 extension SlimmApiModeration on SlimmApi {
+  /// Seconds `userId` is still held to the new account limits, or null when
+  /// they are not. Requires KICK_MEMBERS.
+  Future<int?> newAccountSecondsLeft(String userId) async {
+    final json = await send('GET', '/members/$userId/new-account');
+    return (json as Map<String, dynamic>)['seconds_left'] as int?;
+  }
+
+  /// Lifts the new account limits from one member. Requires KICK_MEMBERS.
+  Future<void> liftNewAccountLimits(String userId) async {
+    await send('DELETE', '/members/$userId/new-account');
+  }
+
   /// One page of the open moderation queue, oldest first. Requires
   /// MANAGE_MESSAGES.
   ///

@@ -255,6 +255,7 @@ async fn register(
         return Err(ApiError::BadRequest(INVITE_REQUIRED));
     }
 
+    super::new_account::ask_at_signup(&state, display_name).await?;
     let hash = state.auth.hash_password(req.password).await?;
     let account = match state
         .store

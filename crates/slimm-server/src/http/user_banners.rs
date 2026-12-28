@@ -13,6 +13,7 @@ use super::asset_response::{PictureAddress, serve_picture};
 use super::error::ApiError;
 use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::Participant;
 use super::user_avatars::{not_kept, unreadable};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
@@ -27,6 +28,7 @@ pub(super) async fn upload_banner(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<Json<UserDto>, ApiError> {
+    new_account::ask(&state, ctx.user_id, Act::Attach).await?;
     let target = ctx.user_id;
     let user_id = target.to_string();
     let picture = fitted_banner(&body).await?;

@@ -30,6 +30,7 @@ use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_commands::{ModuleInfoDto, reachable_extension_points};
 use super::module_hooks::{Draft, HookPoint, guard_write};
+use super::new_account::{self, Act};
 use super::post_commit::after_commit;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
@@ -146,6 +147,7 @@ async fn create(
         return Err(ApiError::Forbidden);
     }
 
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&req.content])).await?;
     let content = &*validate_content(&req.content, true)?;
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a launch that already landed must not be refused for arriving too soon.

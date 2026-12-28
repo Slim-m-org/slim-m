@@ -16,6 +16,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS_BATCH, Json, enforce_weighted};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::CanvasObjectDto;
 use super::canvas_write::{PlaceParams, ensure_may_draw, place_error_api, validate_place};
 use crate::hub::{CanvasEvent, Event};
@@ -72,6 +73,10 @@ pub(in crate::http) async fn place_batch(
             )));
         }
         let place = validate_place(object).map_err(|error| indexed(error, index))?;
+        new_account::ask(&state, ctx.user_id, Act::Show(&[&place.props])).await?;
+        if place.attachment.is_some() {
+            new_account::ask(&state, ctx.user_id, Act::Attach).await?;
+        }
         if place.module_tile.is_some() {
             return Err(indexed(
                 ApiError::BadRequest("a module tile is placed on its own, not in a batch"),

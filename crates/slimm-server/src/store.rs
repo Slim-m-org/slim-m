@@ -100,6 +100,7 @@ mod moderation_history;
 mod module_data_dir;
 mod modules;
 mod moved_counts;
+mod new_accounts;
 mod scene_refresh;
 use modules::{module_health, module_kv, module_permissions, module_stats};
 mod attachment_text;
@@ -343,6 +344,7 @@ pub use modules::{
     ScheduleMove, SettingChoice, SettingKind, SharedEntry, SharedRange, TimerSpec, TurnedOff,
     WebAppMeta, WebAppSlot, WebAppValue, WebAppWrite, WebPage, hook_stats_key,
 };
+pub use new_accounts::NEW_ACCOUNT_LIMIT_CHOICES;
 pub use next_due::AgeingOut;
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;

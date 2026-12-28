@@ -18,6 +18,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
 use super::super::messages::{parse_uuid, validate_content};
+use super::super::new_account::{self, Act};
 use super::canvas_write::{canvas_read_access, ensure_may_draw};
 use crate::hub::{CanvasEvent, CommentChange, Event};
 use crate::ids::{CanvasCommentId, CanvasObjectId, ChannelId, UserId};
@@ -181,6 +182,7 @@ async fn create(
     let (channel_id, object_id) = ids(&channel_id, &object_id)?;
     let id = CanvasCommentId(parse_uuid(&params.id)?);
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&params.body])).await?;
     let body = validate_content(&params.body, false)?;
     let mentions = mentions_of(&state, channel_id, ctx.user_id, &body).await?;
     let write = state
@@ -210,6 +212,7 @@ async fn edit(
     let (channel_id, object_id) = ids(&channel_id, &object_id)?;
     let id = CanvasCommentId(parse_uuid(&comment_id)?);
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&params.body])).await?;
     let body = validate_content(&params.body, false)?;
     let mentions = mentions_of(&state, channel_id, ctx.user_id, &body).await?;
     let write = state

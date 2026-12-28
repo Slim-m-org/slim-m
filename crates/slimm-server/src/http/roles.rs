@@ -387,7 +387,12 @@ async fn assign(
         return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
     }
 
-    if state.store.assign_role_in(turn, user_id, role_id).await? {
+    let added = state.store.assign_role_in(turn, user_id, role_id).await?;
+    let trusted = state
+        .store
+        .mark_role_given_by_hand(user_id, role_id, ctx.user_id)
+        .await?;
+    if added || trusted {
         state.hub.publish(Event::MemberRoleChanged {
             user_id,
             role_id,

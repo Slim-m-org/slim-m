@@ -48,6 +48,7 @@ class AttachmentStagingController extends ChangeNotifier {
     this.limit = kMaxStagedAttachments,
     this.holder = 'one message holds',
     this.swapsFor,
+    this.held,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -58,6 +59,16 @@ class AttachmentStagingController extends ChangeNotifier {
   /// How many files are taken, and by what, as a refusal names it.
   final int limit;
   final String holder;
+
+  /// Why nothing may be added at all just now, or null.
+  final String? Function()? held;
+
+  /// Shows [held]'s sentence, and answers whether there was one.
+  bool refuseIfHeld() {
+    final message = held?.call();
+    if (message != null) refuse(message);
+    return message != null;
+  }
 
   /// Set where a new file takes the place of the one before, which stays until
   /// the new one is stored and this says it will do.
@@ -279,6 +290,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// once. Answers the refusal sentence, or null when it was staged.
   Future<String?> stageFile(FileSource file) async {
     if (_closed) return null;
+    if (refuseIfHeld()) return refusal;
     if (isFull && swapsFor == null) {
       _syncReading();
       return _fullRefusal(file.name);
@@ -319,6 +331,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// [stage] for any [AttachmentBody], including a streamed one.
   Future<String?> stageBody(AttachmentBody body, String filename) async {
     if (_closed) return null;
+    if (refuseIfHeld()) return refusal;
     _makeRoom();
     if (isFull && swapsFor == null) return _fullRefusal(filename);
     final item = _uploading('staged-${_nextLocalId++}', filename, body);

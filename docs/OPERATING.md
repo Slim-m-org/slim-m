@@ -552,6 +552,23 @@ Every other account in the group was renamed to its own name plus `_` and the la
 `username_collision_renames` records the old and new name of each, so you can tell those members what to sign in with.
 Display names were not touched.
 
+## New account limits
+
+For a while a new account cannot send links, pictures or files, add webhooks, mention everyone, or start a private conversation or group with somebody it shares no conversation with.
+Plain text, reactions, calls, answering whoever wrote first and writing to moderators all work.
+The point is to make coming back with a fresh account after a ban dull, and to stop spam.
+
+A Space sets it under Invites, in Joining: off, 1 hour, 1 day, 3 days or 7 days.
+Until somebody picks one it is 1 day where anybody may join without an invite, and off where an invite is needed.
+Accounts that existed when the server was updated are never limited.
+
+Not limited: anybody with a moderating permission, bots and webhooks, anybody a person gave a role by hand, and anybody a moderator freed from the member's menu (Moderate, Lift limits, needs Kick members).
+A role that came with an invite, an import or a bot does not count.
+
+The server refuses with status 400 and `code: new_account`, so an older app shows the sentence as it is.
+A link means `http://` or `https://`, the same rule as the `has:link` search.
+What is typed into a bot's form or a module's own inputs is not checked.
+
 ## Push previews
 
 Whether a notification shows the message text is one choice per account, not per device.

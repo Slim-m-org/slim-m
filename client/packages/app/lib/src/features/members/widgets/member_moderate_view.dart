@@ -27,6 +27,7 @@ import '../../../providers/admin_providers.dart';
 import '../providers/member_presence.dart' show membersProvider;
 import 'member_channel_access_section.dart';
 import 'member_moderate_roles.dart';
+import 'member_new_account_section.dart';
 import 'member_profile_sections.dart';
 import 'moderation_unavailable_caption.dart';
 import 'clear_totp_sheet.dart';
@@ -127,6 +128,7 @@ class _MemberModerateViewState extends ConsumerState<MemberModerateView>
           guard: guard,
           onDone: widget.onDone,
         ),
+        MemberNewAccountSection(userId: widget.profile.id),
         if (actionError != null) _actionError(),
         if (widget.compact && (widget.canRemove || widget.canKick))
           const AppMenuDivider(),

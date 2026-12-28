@@ -36,6 +36,7 @@ DELETE /me/links/slack
 DELETE /me/links/steam
 DELETE /me/nickname
 DELETE /members/$userId/account
+DELETE /members/$userId/new-account
 DELETE /members/$userId/nickname
 DELETE /members/$userId/removal
 DELETE /members/$userId/roles/$roleId

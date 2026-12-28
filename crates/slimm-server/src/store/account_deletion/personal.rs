@@ -106,6 +106,11 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     exec!(tx, "DELETE FROM member_roles WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM new_account_freed WHERE user_id = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM trial_accounts WHERE user_id = ?", user_id);
     // A note is the author's own data, so it leaves with them; the subject's own deletion never touches it.
     exec!(tx, "DELETE FROM user_notes WHERE author_id = ?", user_id);
