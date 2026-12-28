@@ -90,6 +90,10 @@ tikv-jemallocator = "0.7.0"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 
+# Deflates the embedded texts (build.rs); the same crate as above, so nothing new is fetched.
+[build-dependencies]
+flate2 = "1"
+
 [dev-dependencies]
 # A made-up Discord server the importer's tests copy from.
 slimm-fake-discord = { path = "../slimm-fake-discord" }

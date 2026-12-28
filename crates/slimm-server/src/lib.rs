@@ -62,6 +62,7 @@ pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
 pub mod form_files;
+mod packed;
 pub mod permissions;
 mod portal_links_cli;
 pub mod presence;
