@@ -71,7 +71,10 @@ void main() {
     final ping = ValueNotifier<int?>(null);
     addTearDown(ping.dispose);
     await tester.pumpWidget(
-      _app(const VoicePingReadout(style: TextStyle()), ping: ping),
+      _app(
+        const VoicePingReadout(channelId: 'channel-1', style: TextStyle()),
+        ping: ping,
+      ),
     );
     expect(find.textContaining('ms'), findsNothing);
 
@@ -100,7 +103,10 @@ void main() {
     final ping = ValueNotifier<int?>(42);
     addTearDown(ping.dispose);
     await tester.pumpWidget(
-      _app(const VoicePingReadout(style: TextStyle()), ping: ping),
+      _app(
+        const VoicePingReadout(channelId: 'channel-1', style: TextStyle()),
+        ping: ping,
+      ),
     );
     expect(
       find.bySemanticsLabel('Connection details, voice ping good'),
@@ -132,7 +138,7 @@ void main() {
     final status = _FixedStatus();
     await tester.pumpWidget(
       _app(
-        const VoicePingReadout(style: TextStyle()),
+        const VoicePingReadout(channelId: 'channel-1', style: TextStyle()),
         ping: ping,
         status: () => status,
       ),
@@ -154,7 +160,11 @@ void main() {
     addTearDown(ping.dispose);
     await tester.pumpWidget(
       _app(
-        const VoicePingReadout(style: TextStyle(), routeConcern: true),
+        const VoicePingReadout(
+          channelId: 'channel-1',
+          style: TextStyle(),
+          routeConcern: true,
+        ),
         ping: ping,
       ),
     );

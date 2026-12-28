@@ -39,6 +39,8 @@ import '../../../providers/store_stream.dart';
 import '../../../routing/routes.dart';
 import '../../../ids.dart';
 import '../../../widgets/name_entry_sheet.dart';
+import 'channel_settings_call_encryption_section.dart'
+    show encryptedCallsGiveUp, encryptedCallsLabel, encryptedCallsSemanticLabel;
 import 'channel_settings_rooms_section.dart'
     show lobbyDescription, lobbyLabel, lobbySemanticLabel;
 import 'category_choice_row.dart';
@@ -46,6 +48,7 @@ import 'private_audience_picker.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/canvas_channels_supported.dart';
 import '../providers/channel_actions.dart';
+import '../providers/channel_call_encryption.dart';
 
 /// Opens the sheet, defaulting the kind picker to [initialKind]: still
 /// changeable inside the sheet, since it is only a starting guess, not a
@@ -100,6 +103,9 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
   bool _lobby = false;
   bool _canvas = false;
   bool _call = false;
+
+  /// Null while left as the Space starts new channels.
+  bool? _encrypted;
   final Set<String> _audience = {};
   final _createId = newChannelId();
 
@@ -108,11 +114,14 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
 
   bool get _canvasKinds => ref.read(canvasChannelsSupportedProvider);
 
+  bool get _hostsCall => _kind == 'voice' || _kind == 'canvas' && _call;
+
   void _pickKind(String kind) => setState(() {
     _picked = kind;
     _lobby = false;
     _canvas = false;
     _call = false;
+    _encrypted = null;
   });
 
   Future<VoidCallback?> _create(String name) async {
@@ -131,6 +140,7 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
           createsRooms: _kind == 'voice' && _lobby,
           canvasEnabled: _kind == 'voice' && _canvasKinds ? _canvas : null,
           voiceEnabled: _kind == 'canvas' ? _call : null,
+          callEncrypted: _hostsCall ? _encrypted : null,
           id: _createId,
         );
     if (_restricted) await _grantAudience(created.id);
@@ -250,6 +260,17 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
             semanticLabel: 'Let people call in this channel',
             inset: 0,
           ),
+        if (_hostsCall)
+          if (ref.watch(newChannelCallEncryptionProvider).valueOrNull
+              case final startsOn?)
+            SettingsToggleRow(
+              label: encryptedCallsLabel,
+              description: encryptedCallsGiveUp,
+              value: _encrypted ?? startsOn,
+              onChanged: (v) => setState(() => _encrypted = v),
+              semanticLabel: encryptedCallsSemanticLabel,
+              inset: 0,
+            ),
         if (canRestrict)
           SettingsToggleRow(
             label: 'Private',

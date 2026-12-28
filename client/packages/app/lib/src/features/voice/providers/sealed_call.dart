@@ -2,6 +2,7 @@
 /// One encrypted call: its keys ([CallKeySession]) and what they are used on ([CallSeal]).
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:slimm_api/api.dart' show CallKeyNews, CallPulse;
@@ -105,6 +106,8 @@ class SealedCall {
       listsDiffer: keys.disagreeing,
       keptOut: {..._keptOut},
       isDeaf: keys.isDeaf,
+      people: {for (final member in members) member.userId},
+      cards: {for (final card in keys.wordCards) base64.encode(card)},
     );
   }
 

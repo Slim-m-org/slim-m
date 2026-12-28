@@ -17,8 +17,7 @@ abstract final class AppIcons {
   /// A voice lobby that makes everyone a room of their own (decision 0065).
   static const IconData voiceLobby = LucideIcons.circlePlus300;
 
-  /// A temporary room its owner locked; not [restrictedChannel], which means
-  /// a channel some people cannot see at all.
+  /// A temporary room its owner locked; [restrictedChannel] is one some cannot see.
   static const IconData roomLocked = LucideIcons.userLock300;
   static const IconData settings = LucideIcons.settings300;
   static const IconData members = LucideIcons.users300;
@@ -524,6 +523,8 @@ abstract final class AppIcons {
   static const IconData callShuffle = LucideIcons.shuffle300;
   static const IconData callList = LucideIcons.listMusic300;
   static const IconData callCaptions = LucideIcons.captions300;
+  static const IconData callEncrypted = LucideIcons.lock300;
+  static const IconData callNotEncrypted = LucideIcons.lockOpen300;
 
   /// The player's own 10 second jumps, drawn by the app and not named by a bot.
   static const IconData callBack10 = LucideIcons.rotateCcw300;

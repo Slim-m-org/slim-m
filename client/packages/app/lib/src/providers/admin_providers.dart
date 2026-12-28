@@ -327,6 +327,21 @@ final spaceVideoLimitsProvider =
       (ref) => ref.watch(apiProvider).spaceVideoLimits(),
     );
 
+/// Whether the Space allows encrypted calls and where the server has them; null where it has none.
+final spaceEncryptedCallsProvider =
+    FutureProvider.autoDispose<api.SpaceEncryptedCalls?>((ref) async {
+      try {
+        final calls = await ref.watch(apiProvider).spaceEncryptedCalls();
+        return calls.available == api.EncryptedCallsAvailable.off
+            ? null
+            : calls;
+      } on api.NotConfiguredException {
+        return null;
+      } on api.NotFoundException {
+        return null;
+      }
+    });
+
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
 final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(apiProvider).spaceLinkPreviews(),

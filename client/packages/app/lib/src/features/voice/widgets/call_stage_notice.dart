@@ -20,6 +20,7 @@ import '../providers/voice_health.dart';
 import 'call_audio_banner.dart';
 import 'call_gap_banner.dart';
 import 'call_notice.dart';
+import 'call_privacy_notices.dart';
 import 'call_stage_header.dart';
 import 'local_screen_share_banner.dart';
 import 'mic_failure_banner.dart';
@@ -53,7 +54,7 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
     () => _closed.removeWhere((id) => id.startsWith(micFailureNoticeId)),
   );
 
-  /// Every notice that applies, most urgent first: no sound either way, then
+  /// Every notice that applies, most urgent first: no sound either way or a wrong list of people, then
   /// what failed, then a step the person still has to take, then the lines that
   /// clear themselves in seconds, and last a connection that is only degraded.
   /// Each one ahead of another ends by itself, has a close or is the person's own to cancel.
@@ -65,6 +66,10 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       if (voice.rejoining || voice.reconnecting)
         (id: 'reconnect', child: _reconnect(voice, gap)),
       if (gap.selfMissing) lostByServerNotice,
+      if (channelId != null) ...[
+        ?callListWarningNotice(ref, channelId, _close),
+        ?callNobodyHeardNotice(ref, channelId, _close),
+      ],
       if (voice.error case final message?)
         (
           id: 'error:$message',
@@ -82,6 +87,7 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       ?micSwitchedNotice(ref),
       if (channelId != null && !widget.isDm)
         ?callAudioEndedNotice(ref, channelId),
+      if (channelId != null) ?callLeftOutNotice(ref, channelId, _close),
       ?pendingPeersNotice(gap.connecting, _close),
       ?poorConnectionNotice(ref, _close),
     ];

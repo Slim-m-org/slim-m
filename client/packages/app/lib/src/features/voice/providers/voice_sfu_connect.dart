@@ -16,6 +16,7 @@ import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import 'bluetooth_permission_provider.dart';
 import 'call_encryption.dart';
+import 'call_refusal.dart';
 import 'call_owner.dart';
 import 'dm_call.dart';
 import 'join_timings_provider.dart';
@@ -160,6 +161,15 @@ class VoiceSfuConnect {
     } on api.ApiException catch (e, stack) {
       if (e is api.ConflictException && e.isOnCallElsewhere) {
         return _yieldComeback(channelId, superseded);
+      }
+      if (e is api.ConflictException) {
+        final canEncrypt = _encryption.version != null;
+        final refusal = callRefusalMessage(e, canEncrypt: canEncrypt);
+        // Somebody may leave a full call, but no second try makes this app encrypt.
+        final retryable = e.code == api.CallRefusal.isFull;
+        if (refusal != null) {
+          return failJoin(superseded, refusal, retryable: retryable);
+        }
       }
       api.reportFailure(api.LogTag.voice, _joinCallTask, e, stack);
       failJoin(

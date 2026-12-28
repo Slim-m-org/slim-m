@@ -18,6 +18,7 @@ import '../../auth/providers/server_identity_proof.dart' show identityHandleFor;
 import 'call_conversation.dart';
 import 'call_encryption_state.dart';
 import 'call_readmission.dart';
+import 'call_refusal.dart';
 import 'encrypted_before.dart';
 import 'sealed_call.dart';
 
@@ -64,7 +65,9 @@ class CallEncryptionHost {
 }
 
 class CallEncryptionController extends Notifier<CallEncryptionState> {
-  static const _notEncrypted = "This call isn't end-to-end encrypted.";
+  static const _notEncrypted = 'This call is not encrypted.';
+  static const _refused =
+      'The Space did not let this app take part in the call.';
   static const _broken =
       'This call ended because the app could not encrypt it.';
 
@@ -194,7 +197,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     if (version == null) {
       _refuse(
         channelId,
-        'This app cannot join end-to-end encrypted calls yet.',
+        'This call is encrypted. This app cannot join it yet.',
       );
     }
     if (!isKnown) {
@@ -239,7 +242,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
       serverKey = await _pinnedServerKey();
     } on Object catch (error, stack) {
       reportFailure(LogTag.voice, 'start call encryption', error, stack);
-      _refuse(channelId, 'This app could not start end-to-end encryption.');
+      _refuse(channelId, 'This app could not encrypt the call.');
     }
     if (serverKey == null) {
       _refuse(
@@ -389,9 +392,9 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
         host?.movedAway(channelId);
         _end(call, 'You joined on another device.');
       case CallKeyEnd.full:
-        _end(call, 'This call is full. Encrypted calls hold 50 people.');
+        _end(call, callFullMessage ?? _refused);
       case CallKeyEnd.refused:
-        _end(call, 'The Space did not let this app take part in the call.');
+        _end(call, _refused);
       case CallKeyEnd.nobodyHeard:
         _secondTryIn = channelId;
         unawaited(host?.joinAgain(channelId));

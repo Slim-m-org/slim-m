@@ -102,7 +102,7 @@ void main() {
 
     lab.run('by an app that cannot encrypt', (async) {
       lab.start(async, version: null);
-      refused('cannot join end-to-end encrypted calls', async);
+      refused('This app cannot join it yet', async);
     });
   });
 

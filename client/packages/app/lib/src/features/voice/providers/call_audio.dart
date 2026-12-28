@@ -89,6 +89,7 @@ class CallAudioController
         session: session,
         startable: state.status.startable,
         transcribable: state.status.transcribable,
+        isTranscribingSpace: state.status.isTranscribingSpace,
       ),
       ended: event.ended,
       clearEnded: session != null,
@@ -109,6 +110,7 @@ class CallAudioController
                 session: state.status.session,
                 startable: status.startable,
                 transcribable: status.transcribable,
+                isTranscribingSpace: status.isTranscribingSpace,
               ),
       );
     } on api.ApiException catch (error, stack) {
@@ -160,6 +162,7 @@ class CallAudioController
                 session: status.session,
                 startable: state.status.startable,
                 transcribable: state.status.transcribable,
+                isTranscribingSpace: state.status.isTranscribingSpace,
               ),
       );
       if (status == null || status.session == null) unawaited(refresh());

@@ -24,7 +24,7 @@ void main() {
 
   void expectAsked(FakeAsync async) {
     expect(lab.shown().phase, CallEncryptionPhase.askFirst);
-    expect(lab.controller.state.error, contains("isn't end-to-end encrypted"));
+    expect(lab.controller.state.error, contains('is not encrypted'));
   }
 
   lab.run('between two people waits for a yes, then joins without a seal', (
