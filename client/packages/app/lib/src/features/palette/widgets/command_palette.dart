@@ -272,7 +272,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       }
     } else {
       final text = parsePaletteQuery(_query);
-      if (text.text.isEmpty || text.scope != PaletteScope.all) {
+      if (text.text.trim().isEmpty || text.scope != PaletteScope.all) {
         _messages.clear();
       } else {
         unawaited(
