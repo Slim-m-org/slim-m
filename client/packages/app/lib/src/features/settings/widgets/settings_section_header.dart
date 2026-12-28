@@ -200,7 +200,11 @@ class SettingsSubRow extends StatelessWidget {
   final VoidCallback? onTap;
   final String? semanticLabel;
 
-  static const _trailingShare = 0.62;
+  /// The most of the row [trailing] may take beside the label.
+  static const trailingShare = 0.62;
+
+  /// How far an [indented] row's label sits from the card's edge.
+  static const double indent = 32;
 
   /// False for a note under a control that has no label of its own, so it shares the card's 16dp edge.
   final bool indented;
@@ -214,7 +218,7 @@ class SettingsSubRow extends StatelessWidget {
     final row = Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: EdgeInsets.fromLTRB(
-        indented ? 32 : AppSpacing.s16,
+        indented ? indent : AppSpacing.s16,
         6,
         AppSpacing.s16,
         6,
@@ -248,7 +252,7 @@ class SettingsSubRow extends StatelessWidget {
                   if (trailing != null)
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: box.maxWidth * _trailingShare,
+                        maxWidth: box.maxWidth * trailingShare,
                       ),
                       child: trailing,
                     ),
