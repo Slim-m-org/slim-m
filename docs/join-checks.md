@@ -12,13 +12,14 @@ Until the last one is done the account waits: it exists and is signed in, and ha
 | `rules` | the person accepts the rules | `putJoinGate` | off |
 | `link` | they link a Discord or Slack account that was in the copied place | `known_account` | off, and only where a copy exists |
 | `email` | they enter the code sent to their address | `email` | off, and only where the operator set up a mail server |
-| `approval` | somebody lets them in | `approval`, `returning` | `approval` off, `returning` on where anybody may join without an invite |
+| `approval` | somebody lets them in | `approval`, `returning` | off, both of them |
 
 - The steps can be done in any order. All of them are needed, with one exception: being let in ends `link` and `email` too. The rules stay, since only the person can accept them.
-- An invite counts as the approval when whoever made it may let people in (KICK_MEMBERS). That is on by default (`invite_counts`). It stands in for `approval` alone, never for `returning`, `link` or `email`.
+- "Invited people skip the approval" (`invite_counts`) is off by default, so approval means everybody. When it is on, an invite counts if whoever made it may let people in (KICK_MEMBERS) and is not timed out. It stands in for `approval` alone, never for `returning`, `link` or `email`.
 - Turning a step on touches nobody who is in. Turning it off lets in whoever waited for nothing else.
 - The first account, bots, and everybody who was a member already never wait. Trial accounts wait like anybody else.
-- An account that waits for more than the rules for 30 days is deleted.
+- One account of the old place lets in one person. Unlinking it while waiting opens `link` again, and the link is looked at once more at the moment the last step ends.
+- An account that waits for more than the rules for 30 days is deleted. The time starts when somebody first saves the settings above, since before that nobody may have an app that shows who waits.
 
 ## Routes
 
@@ -50,6 +51,7 @@ A 401 there means the account is gone: turned down, or 30 days are over. The two
 
 Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
 Whoever may let people in gets `join_requests.changed` and reads the list again.
+Nobody else is told anything about an account that waits: no `profile.changed`, no `member.removed`, and `/users/{user_id}` answers as if it did not exist.
 
 ## Words
 
@@ -68,7 +70,7 @@ For the person who waits:
 | --- | --- |
 | `approval` | Somebody has to let you in. You can close the app and come back later. |
 | `link` | Link the account you had in the old place. |
-| `link.not_found` | That account was not in the old place. Link another one, or wait until somebody lets you in. |
+| `link.not_found` | That account was not in the old place, or somebody came in with it already. Link another one, or wait until somebody lets you in. |
 | `email` | Enter your mail address and we send you a code. |
 | after sending | If this address can be used here, a code is on its way. |
 | `email.available: false` | Mails cannot be sent right now. Somebody can still let you in. |
@@ -86,6 +88,9 @@ For whoever lets people in, from `reasons`:
 | `not_found` | Linked an account that was not in the old place |
 | `email` | Has not confirmed a mail address yet |
 
+Where `powerful_role` is set, show it next to the name: "Comes in as" and the name of the role.
+Where `can_accept` is false, whoever looks could not give that role by hand, and the button is off with the words "Somebody who may give this role has to let them in".
+
 `returning` gives no name and does not say what matched, because a family or a school shares devices and addresses.
 
 ## Errors with a code
@@ -93,6 +98,7 @@ For whoever lets people in, from `reasons`:
 | Status | `code` | When |
 | --- | --- | --- |
 | 403 | `join_pending` | the route is not for somebody who still waits |
+| 403 | `join_role_needed` | letting in somebody with a role that the caller could not give |
 | 409 | `join_step_unavailable` | turning on a step this server cannot offer |
 | 409 | `join_step_closed` | asking for a mail code without the step `email` |
 | 400 | `email_code_wrong` | wrong, expired, used or tried too often |
@@ -102,6 +108,9 @@ For whoever lets people in, from `reasons`:
 ## Mail codes
 
 Six digits, good for 15 minutes and for five tries.
-An account may ask once a minute, three times an hour and six times a day; one address gets three mails a day whoever asks, and the whole server sends 100 an hour at most.
+An account may ask once a minute, three times an hour and six times a day.
+One network may ask 20 times an hour and 60 times a day, all its accounts together; for IPv6 that is a /48.
+One address gets six mails a day, and three of them at most for one network, so nobody can use up a stranger's.
+The whole server sends 100 an hour at most.
 Reaching the limit of an address is not told, because it would say that the address was used here.
 An address that belongs to an account already gets a mail that says so, and no code.
