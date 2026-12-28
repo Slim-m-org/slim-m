@@ -76,7 +76,7 @@ sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0
 On Fedora:
 
 ```bash
-sudo dnf install mpv-libs libayatana-appindicator-gtk3
+sudo dnf install mpv-libs libayatana-appindicator-gtk3 libglvnd-gles
 ```
 
 Then extract it and run `./slim-m` inside, or run `./install.sh` for a per-user install that updates itself (see [Updates](#updates-and-uninstalling)).

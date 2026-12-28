@@ -134,7 +134,7 @@ class _ComposerPickerButtonState extends State<ComposerPickerButton> {
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
+    return AppOverlayPortal(
       controller: _controller.portal,
       overlayChildBuilder: (context) => Positioned.fill(
         child: CustomSingleChildLayout(

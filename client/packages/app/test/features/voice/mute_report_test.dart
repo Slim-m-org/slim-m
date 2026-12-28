@@ -4,11 +4,20 @@
 /// everyone watching the channel refetch it.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+
+class _RestartingSession extends FakeSession {
+  final restarts = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get transportRestarts => restarts.stream;
+}
 
 void main() {
   final harness = VoiceHarness();
@@ -30,7 +39,7 @@ void main() {
 
     await controller.toggleMicrophone();
     await controller.toggleMicrophone();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, [
       'PUT /channels/lounge/voice/muted {"muted":$openAtJoin}',
@@ -47,7 +56,47 @@ void main() {
     await controller.join('lounge');
 
     await controller.toggleMicrophone();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
+
+    expect(puts, isEmpty);
+  });
+
+  test('an open microphone is reported once the server knows of the call, and '
+      'again after a restart', () async {
+    final asked = <String>[];
+    final session = _RestartingSession();
+    addTearDown(session.restarts.close);
+    final controller = harness.controllerWith(
+      session,
+      voiceApi(
+        onRequest: (r) {
+          final path = r.url.path;
+          if (path.endsWith('/voice/muted')) asked.add('muted ${r.body}');
+          if (path.endsWith('/voice/heartbeat')) asked.add('heartbeat');
+        },
+      ),
+    );
+    await controller.join('lounge');
+    session.emitState(VoiceSessionState.connected);
+    await pumpEventQueue();
+    expect(asked, ['heartbeat', 'muted {"muted":false}']);
+
+    session.restarts.add(null);
+    await pumpEventQueue();
+    expect(asked, [
+      'heartbeat',
+      'muted {"muted":false}',
+      'muted {"muted":false}',
+    ]);
+  });
+
+  test('joining muted tells nobody', () async {
+    final puts = <String>[];
+    final session = FakeSession();
+    final controller = harness.controllerWith(session, api(puts));
+    await controller.joinMuted('lounge');
+    session.emitState(VoiceSessionState.connected);
+    await pumpEventQueue();
 
     expect(puts, isEmpty);
   });
@@ -56,6 +105,7 @@ void main() {
     final puts = <String>[];
     final session = FakeSession();
     final controller = harness.controllerWith(session, api(puts));
+    controller.input.setPushToTalkPreference(true);
     await controller.join('lounge');
     session.emitState(VoiceSessionState.connected);
     await pumpEventQueue();
@@ -64,7 +114,7 @@ void main() {
     expect(controller.state.microphoneEnabled, isTrue);
     await controller.input.setPushToTalkHeld(false);
     expect(controller.state.microphoneEnabled, isFalse);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, isEmpty);
   });

@@ -32,7 +32,7 @@ The linked sonames come from rpm's ELF scan for free, so the spec declares only 
 
 | Declared | Opened by | Evidence |
 |---|---|---|
-| `libEGL.so.1`, `libGL.so.1` | `libepoxy`, which GTK links | both sonames appear in `libepoxy.so.0`, which imports `dlopen` and links neither |
+| `libEGL.so.1`, `libGL.so.1`, `libGLESv2.so.2` | `libepoxy`, which GTK links | the sonames appear in `libepoxy.so.0`, which imports `dlopen` and links none of them; without `libGLESv2.so.2` the engine ends the app before its first window, seen in a `fedora:44` container installed without weak dependencies (with them `libcamera` brings it in) |
 | `libpulse.so.0`, `libasound.so.2` | `libwebrtc`'s audio device module | the two sonames sit adjacent in `libwebrtc.so`, next to `AudioDeviceBufferTimer` |
 | `libpipewire-0.3.so.0` | `libwebrtc`'s screencast path | same file, immediately beside `org.freedesktop.portal.Desktop` |
 

@@ -40,6 +40,8 @@ class VoiceSessionSync {
     required this.input,
     required this.blocking,
     required this.republishDeafened,
+    required this.reportOpenMicrophone,
+    required this.repeatQuiet,
     required this.log,
   }) {
     rejoin.onHeldElsewhere = () => heartbeat.stop(disown: true);
@@ -62,9 +64,32 @@ class VoiceSessionSync {
 
   /// Tells a call this client just connected or reconnected to that it is still deafened.
   final void Function() republishDeafened;
+
+  /// Tells people outside the call that this client's microphone is open.
+  final void Function() reportOpenMicrophone;
+
+  /// Repeats the quiet speaking report for a call.
+  final void Function(String channelId) repeatQuiet;
   final void Function(String message, {Object? detail}) log;
 
   VoiceState get _current => access.state;
+
+  bool _microphoneUnreported = false;
+
+  /// Runs after each beat the server recorded; the server only passes a microphone report on for a call it has a beat of.
+  /// The roster that outsiders read on this join came before the microphone's first packet, so it says "microphone off".
+  void onBeat(String channelId) {
+    repeatQuiet(channelId);
+    if (!_microphoneUnreported) return;
+    _microphoneUnreported = false;
+    _reportIfOpen();
+  }
+
+  void _reportIfOpen() {
+    if (_current.microphoneEnabled && !input.pushToTalkEnabled) {
+      reportOpenMicrophone();
+    }
+  }
 
   Timer? _removalHold;
   bool _removalGraceSpent = false;
@@ -154,9 +179,10 @@ class VoiceSessionSync {
       _current.error != null &&
       !_current.joining;
 
-  /// livekit rebuilt the connection, which rejoined this client as a participant with no deafened mark.
+  /// livekit rebuilt the connection, which rejoined this client as a participant with no deafened mark and a microphone still to come.
   void onTransportRestarted() {
     if (_current.deafened) republishDeafened();
+    _reportIfOpen();
   }
 
   /// A drop the SFU decided on: the reason, or the server's own word that the call moved, is the only thing that can tell
@@ -175,6 +201,7 @@ class VoiceSessionSync {
   void _syncHeartbeat(VoiceSessionState s) {
     switch (s) {
       case VoiceSessionState.connected:
+        _microphoneUnreported = true;
         // Not gated on lifecycle: only termination may let this lapse.
         heartbeat.start(_current.channelId);
         input.watchSpaceNoiseSuppression();

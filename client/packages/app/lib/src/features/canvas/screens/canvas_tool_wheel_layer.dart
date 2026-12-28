@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:slimm_design_system/design_system.dart' show AppOverlayPortal;
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'canvas_tool_wheel.dart';
@@ -201,7 +202,7 @@ class _CanvasToolWheelLayerState extends State<CanvasToolWheelLayer> {
   }
 
   @override
-  Widget build(BuildContext context) => OverlayPortal(
+  Widget build(BuildContext context) => AppOverlayPortal(
     overlayLocation: OverlayChildLocation.rootOverlay,
     controller: _portal,
     overlayChildBuilder: (context) => Positioned.fill(
