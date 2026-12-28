@@ -3,9 +3,12 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_api/api.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
+import '../../../providers/toasts.dart';
+import '../../../widgets/run_guarded.dart';
 import 'message_extras.dart';
 import 'reaction_toggle_queue.dart';
 
@@ -21,19 +24,23 @@ Future<void> setReaction(
 }) async {
   final extras = ref.read(messageExtrasProvider.notifier);
   final client = ref.read(apiProvider);
+  // Read now: the row can be gone by the time the server answers.
+  final toasts = ref.read(toastsProvider.notifier);
   extras.applyLocalReactionToggle(messageId, emoji, !wasActive);
   Future<bool> send(bool active) async {
-    try {
-      if (active) {
-        await client.addReaction(messageId: messageId, emoji: emoji);
-      } else {
-        await client.removeReaction(messageId: messageId, emoji: emoji);
-      }
-      return true;
-    } on api.ApiException catch (error, stack) {
-      api.reportFailure(api.LogTag.ui, 'change a reaction', error, stack);
-      return false;
-    }
+    final failure = await runGuarded(
+      whatFailed: 'change the reaction',
+      action: () => active
+          ? client.addReaction(messageId: messageId, emoji: emoji)
+          : client.removeReaction(messageId: messageId, emoji: emoji),
+    );
+    if (failure == null) return true;
+    toasts.show(
+      failure,
+      severity: AppToastSeverity.error,
+      duration: Duration.zero,
+    );
+    return false;
   }
 
   final inFlight = ref.read(reactionTogglesInFlightProvider);
