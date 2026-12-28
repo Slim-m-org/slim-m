@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
-import '../../../widgets/run_guarded.dart';
 import 'message_extras.dart';
 import 'reaction_toggle_queue.dart';
 
@@ -28,19 +28,19 @@ Future<void> setReaction(
   final toasts = ref.read(toastsProvider.notifier);
   extras.applyLocalReactionToggle(messageId, emoji, !wasActive);
   Future<bool> send(bool active) async {
-    final failure = await runGuarded(
-      whatFailed: 'change the reaction',
-      action: () => active
+    try {
+      await (active
           ? client.addReaction(messageId: messageId, emoji: emoji)
-          : client.removeReaction(messageId: messageId, emoji: emoji),
-    );
-    if (failure == null) return true;
-    toasts.show(
-      failure,
-      severity: AppToastSeverity.error,
-      duration: Duration.zero,
-    );
-    return false;
+          : client.removeReaction(messageId: messageId, emoji: emoji));
+      return true;
+    } on Object catch (error, stack) {
+      toasts.show(
+        reportFailureSentence(LogTag.ui, 'change the reaction', error, stack),
+        severity: AppToastSeverity.error,
+        duration: Duration.zero,
+      );
+      return false;
+    }
   }
 
   final inFlight = ref.read(reactionTogglesInFlightProvider);
