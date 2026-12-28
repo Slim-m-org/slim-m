@@ -27,7 +27,7 @@ String? joinReasonSentence(api.JoinReason reason) => switch (reason) {
   api.JoinReason.approval || api.JoinReason.unknown => null,
   api.JoinReason.returning => 'May be somebody who was banned',
   api.JoinReason.link => 'Has not linked an old account yet',
-  api.JoinReason.notFound => 'Linked an account that was not in the old place',
+  api.JoinReason.notFound => 'Linked an account that cannot be used here',
   api.JoinReason.email => 'Has not confirmed a mail address yet',
 };
 
@@ -196,22 +196,23 @@ class _RequestRowState extends ConsumerState<_RequestRow>
           if (joinReasonSentence(reason) case final sentence?)
             SettingsEntityDetail(sentence, wrap: true),
         if (request.powerfulRole case final role?)
-          SettingsEntityDetail(
-            request.canAccept
-                ? 'Their invite makes them $role'
-                : 'Their invite makes them $role, which you cannot give',
+          SettingsEntityDetail('Comes in as $role', wrap: true),
+        if (!request.canAccept)
+          const SettingsEntityDetail(
+            'Somebody who may give this role has to let them in',
             wrap: true,
           ),
       ],
       actions: [
-        if (request.canAccept)
-          AppButton(
-            label: 'Let in',
-            semanticLabel: 'Let $_name in',
-            variant: AppButtonVariant.primary,
-            size: AppButtonSize.sm,
-            onPressed: _isBusy ? null : () => unawaited(_letIn()),
-          ),
+        AppButton(
+          label: 'Let in',
+          semanticLabel: 'Let $_name in',
+          variant: AppButtonVariant.primary,
+          size: AppButtonSize.sm,
+          onPressed: _isBusy || !request.canAccept
+              ? null
+              : () => unawaited(_letIn()),
+        ),
         AppButton(
           label: 'Turn down',
           semanticLabel: 'Turn down $_name',

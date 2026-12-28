@@ -90,6 +90,7 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'joining',
     'Two-factor authentication',
+    description: 'A code on top of the password.',
     keywords: ['2fa', 'totp', 'security'],
   ),
   SettingsEntry(

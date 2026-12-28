@@ -152,7 +152,7 @@ void main() {
       await settleJoin(tester);
       expect(
         find.text(
-          'That account was not in the old place. Link another one, or wait '
+          'That account cannot be used here. Link another one, or wait '
           'until somebody lets you in.',
         ),
         findsOneWidget,

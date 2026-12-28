@@ -72,7 +72,7 @@ class JoinWaitLinkPage extends ConsumerWidget {
                     liveRegion: notFound,
                     child: JoinWaitNote(
                       notFound
-                          ? 'That account was not in the old place. Link '
+                          ? 'That account cannot be used here. Link '
                                 'another one, or wait until somebody lets '
                                 'you in.'
                           : 'No account there? Somebody can still let you in.',

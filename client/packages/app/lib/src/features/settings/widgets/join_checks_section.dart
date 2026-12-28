@@ -94,7 +94,7 @@ class _JoinChecksSectionState extends ConsumerState<JoinChecksSection>
     ),
     if (checks.approval)
       _toggle(
-        label: 'Invited people skip approval',
+        label: 'Invited people skip the approval',
         description: 'When whoever invited them may let people in.',
         value: checks.inviteCounts,
         onChanged: (on) => _save(inviteCounts: on),

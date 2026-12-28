@@ -76,7 +76,7 @@ For the person who waits:
 | --- | --- |
 | `approval` | An admin checks new people here. You can close the app and come back later. |
 | `link` | Link the account you had in the old place. |
-| `link.not_found` | That account was not in the old place. Link another one, or wait until somebody lets you in. |
+| `link.not_found` | That account cannot be used here. Link another one, or wait until somebody lets you in. |
 | `email` | Enter your mail address and we send you a code. |
 | after sending | If this address can be used here, a code is on its way. |
 | `email.available: false` | Mails cannot be sent right now. Somebody can still let you in. |
@@ -91,7 +91,7 @@ For whoever lets people in, from `reasons`:
 | `approval` | (nothing: the list already says it) |
 | `returning` | May be somebody who was banned |
 | `link` | Has not linked an old account yet |
-| `not_found` | Linked an account that was not in the old place |
+| `not_found` | Linked an account that cannot be used here |
 | `email` | Has not confirmed a mail address yet |
 
 `returning` gives no name and does not say what matched, because a family or a school shares devices and addresses.

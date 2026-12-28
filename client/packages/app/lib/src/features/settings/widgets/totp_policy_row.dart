@@ -21,7 +21,7 @@ const _rowLabel = 'Two-factor authentication';
 /// operator acts on.
 const _choices = [
   SettingsChoice(value: api.TotpPolicy.off, label: 'Nobody new can turn it on'),
-  SettingsChoice(value: api.TotpPolicy.optional, label: 'Anyone who wants to'),
+  SettingsChoice(value: api.TotpPolicy.optional, label: 'Optional'),
   SettingsChoice(
     value: api.TotpPolicy.requiredForElevated,
     label: 'Required of admins',
@@ -77,6 +77,7 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
           ),
           data: (loaded) => SettingsSelectRow<api.TotpPolicy>(
             label: _rowLabel,
+            description: 'A code on top of the password.',
             value: loaded.totpPolicy,
             choices: _choices,
             onChanged: _set,

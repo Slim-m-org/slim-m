@@ -250,7 +250,7 @@ enum ReturningCheck {
 
   static ReturningCheck parse(Object? wire) => values.firstWhere(
         (check) => check.name == wire,
-        orElse: () => auto,
+        orElse: () => off,
       );
 }
 

@@ -55,13 +55,17 @@ void main() {
       ..addWaiting('Ada', role: 'Moderator')
       ..addWaiting('Bo', role: 'Admin', canAccept: false);
     await pumpJoin(tester, server, _page);
-    expect(find.text('Their invite makes them Moderator'), findsOneWidget);
+    expect(find.text('Comes in as Moderator'), findsOneWidget);
     expect(
-      find.text('Their invite makes them Admin, which you cannot give'),
+      find.text('Somebody who may give this role has to let them in'),
       findsOneWidget,
     );
-    expect(find.text('Let in'), findsOneWidget);
-    expect(find.text('Turn down'), findsNWidgets(2));
+    await tester.tap(find.text('Let in').last);
+    await settleJoin(tester);
+    expect(server.sent, isEmpty);
+    await tester.tap(find.text('Let in').first);
+    await settleJoin(tester);
+    expect(server.count('POST /join/requests/u-Ada/accept'), 1);
   });
 
   testWidgets('turning down asks first, with a ban only for who may ban', (
@@ -133,14 +137,14 @@ void main() {
 
     expect(find.text('Require an old account'), findsNothing);
     expect(find.text('Require a mail address'), findsOneWidget);
-    expect(find.text('Invited people skip approval'), findsNothing);
+    expect(find.text('Invited people skip the approval'), findsNothing);
 
     await tester.tap(_toggle('Approve new people'));
     await settleJoin(tester);
     final (what, body) = server.sent.single;
     expect(what, 'PATCH /space/join-checks');
     expect(body, {'approval': true});
-    expect(find.text('Invited people skip approval'), findsOneWidget);
+    expect(find.text('Invited people skip the approval'), findsOneWidget);
   });
 
   testWidgets('pausing keeps the rules as they are saved', (tester) async {
