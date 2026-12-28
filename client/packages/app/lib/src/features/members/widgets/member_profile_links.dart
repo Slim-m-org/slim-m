@@ -70,7 +70,7 @@ class DiscordPill extends ConsumerWidget {
             // Layout height rather than a hit area: the card's own bounds would clip a reach beyond the row.
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: AppTouchTargets.of(context) ? AppSizes.rowTouch : 0,
+                minHeight: AppTouchTargets.of(context) ? AppSpacing.s48 : 0,
               ),
               child: Align(
                 alignment: Alignment.centerLeft,

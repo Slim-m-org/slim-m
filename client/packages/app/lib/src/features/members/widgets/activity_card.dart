@@ -79,8 +79,13 @@ class _ActivityRow extends StatelessWidget {
     final onSpotify = activity.source == BrandService.spotify.label;
     final line = _line(tokens, onSpotify: onSpotify);
     final progress = activity.progress;
+    // A finger's reach around the action already holds 2 of the gap.
+    final reach = action != null && AppTouchTargets.of(context);
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s8),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.s8,
+        vertical: reach ? 6 : AppSpacing.s8,
+      ),
       child: Row(
         spacing: AppSpacing.s8,
         children: [

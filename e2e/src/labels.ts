@@ -153,6 +153,7 @@ export const L = {
   ],
   "MEMBER_LIST": "Toggle member list",
   "MODERATE": "Moderate...",
+  "MORE_FOR_PREFIX": "More for ",
   "RENAME_MEMBER": "Rename...",
   "NICKNAME_FIELD": "Nickname",
   "SAVE_NAME": "Save name",

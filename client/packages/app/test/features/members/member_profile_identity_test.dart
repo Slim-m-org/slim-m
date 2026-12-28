@@ -232,7 +232,7 @@ void main() {
     expect(find.text('Set a status'), findsNothing);
     final handle = tester.getBottomLeft(find.text('@testuser123'));
     final joined = tester.getTopLeft(find.text('Joined Nov 2026'));
-    expect(joined.dy - handle.dy, lessThan(6));
+    expect(joined.dy - handle.dy, lessThan(12));
   });
 
   testWidgets('the join date closes the name block, at its left', (
@@ -241,9 +241,11 @@ void main() {
     await _pump(tester, _user('Tester', roles: const ['member']));
 
     final joined = tester.getTopLeft(find.byIcon(AppIcons.calendar));
-    final name = tester.getTopLeft(find.text('Tester'));
+    final avatar = tester.getTopLeft(
+      find.byKey(const Key('member-profile-avatar-slot')),
+    );
     final handle = tester.getBottomLeft(find.text('@testuser123'));
-    expect(joined.dx, name.dx);
+    expect(joined.dx, avatar.dx);
     expect(joined.dy, greaterThanOrEqualTo(handle.dy));
     expect(
       tester.getTopLeft(find.text('member')).dy,

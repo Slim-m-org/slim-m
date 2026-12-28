@@ -68,12 +68,14 @@ class MemberProfileActivity extends ConsumerWidget {
         onTap: play,
       );
     }
-    return AppButton(
-      label: 'Play',
-      icon: AppIcons.play,
-      size: AppButtonSize.sm,
-      semanticLabel: name,
-      onPressed: play,
+    return ProfileTouchTarget(
+      child: AppButton(
+        label: 'Play',
+        icon: AppIcons.play,
+        size: AppButtonSize.sm,
+        semanticLabel: name,
+        onPressed: play,
+      ),
     );
   }
 }

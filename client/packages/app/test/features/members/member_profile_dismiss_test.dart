@@ -53,6 +53,7 @@ import '../../support/reduced_motion_harness.dart';
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/member_card_menu.dart';
 
 const _tokens = api.TokenPair(
   userId: 'me',
@@ -198,6 +199,7 @@ void main() {
     final wired = _wire(permissions: Perm.banMembers);
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
     expect(find.text('Remove, may come back...'), findsNothing);
@@ -217,6 +219,7 @@ void main() {
     final wired = _wire(permissions: Perm.kickMembers);
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await _settleDismiss(tester);
     expect(find.text('Ban from Space...'), findsNothing);
@@ -244,6 +247,7 @@ void main() {
     );
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await _settleDismiss(tester);
     expect(find.text('Remove, may come back...'), findsNothing);
@@ -263,6 +267,7 @@ void main() {
     final wired = _wire();
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Report user'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'spam');
@@ -281,6 +286,7 @@ void main() {
     final wired = _wire();
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Block'));
     await _settleDismiss(tester);
 
@@ -295,6 +301,7 @@ void main() {
     final wired = _wire(blocked: ['user-maya']);
     await _open(tester, wired.container);
 
+    await openCardMore(tester);
     await tester.tap(find.text('Unblock'));
     await _settleDismiss(tester);
 

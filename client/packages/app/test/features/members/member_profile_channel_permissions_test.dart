@@ -29,6 +29,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../support/reduced_motion_harness.dart';
 import '../voice/voice_controller_harness.dart' show FakeSession, tokens;
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _channelId = 'channel-shared';
 
@@ -142,6 +143,7 @@ void main() {
 
       expect(find.text('Eject from call...'), findsOneWidget);
       // Base grants nothing, so the deployment-wide siblings stay absent.
+      await openCardMore(tester);
       expect(find.text('Moderate...'), findsNothing);
       await wired.container.read(voiceControllerProvider.notifier).leave();
     },
@@ -158,6 +160,7 @@ void main() {
       );
       await tester.pumpWidget(_harness(wired.container));
       await _joinShared(tester, wired.container, wired.session);
+      await openCardMore(tester);
       await tester.tap(find.text('Moderate...'));
       await tester.pumpAndSettle();
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The About text on your own card opens profile settings with the About
+/// Edit about on your own card opens profile settings with the About
 /// field focused; the field is where the bio is edited.
 library;
 
@@ -19,6 +19,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _me = api.Me(
   id: 'me',
@@ -38,7 +39,7 @@ const _profile = api.UserProfile(
 );
 
 void main() {
-  testWidgets('About on your card opens profile settings at About', (
+  testWidgets('Edit about on your card opens profile settings at About', (
     tester,
   ) async {
     String? opened;
@@ -76,7 +77,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.byTooltip('Edit about'));
+    await openEditProfile(tester);
+    await tester.tap(find.text('Edit about'));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(opened, Routes.personalSettingsAbout());

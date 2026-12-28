@@ -16,7 +16,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart';
 import '../../move_server/providers/move_server_words.dart';
-import '../providers/profile_card_layout.dart';
 import '../providers/status_text.dart';
 import 'member_handle_line.dart';
 import 'member_moderation_gates.dart' show timeoutActive;
@@ -56,8 +55,6 @@ class MemberProfileHeader extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final timedOut = timeoutActive(profile.timedOutUntil);
     final secondary = AppText.caption.copyWith(color: tokens.textSecondary);
-    final beside =
-        ref.watch(profileCardLayoutProvider) == ProfileCardLayout.menu;
     final pronouns = profile.pronouns;
     final accountName = _nameUnderNickname(profile);
 
@@ -69,7 +66,6 @@ class MemberProfileHeader extends ConsumerWidget {
     final handleOnly = _namedByHandle(profile);
     final handleLine = MemberHandleLine(
       username: profile.username,
-      extras: [if (!beside) ?pronouns],
       style: secondary,
       nameStyle: handleOnly ? nameStyle : null,
       name: profile.displayName.trim(),
@@ -110,12 +106,12 @@ class MemberProfileHeader extends ConsumerWidget {
         ),
       if (!handleOnly) handleLine,
       // Beside the picture the handle needs the whole line.
-      if (beside && pronouns != null) Text(pronouns, style: secondary),
+      if (pronouns != null) Text(pronouns, style: secondary),
       // On its own line: beside the handle it had half the row and was cut to a few letters.
       if (accountName != null)
         Text(
           'Account name: $accountName',
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: secondary,
         ),
@@ -123,7 +119,7 @@ class MemberProfileHeader extends ConsumerWidget {
 
     final avatar = SizedBox(
       key: const Key('member-profile-avatar-slot'),
-      height: beside ? _avatarSlotBeside : _avatarSlot,
+      height: _avatarSlot,
       width: _avatarSide,
       child: OverflowBox(
         alignment: Alignment.bottomLeft,
@@ -142,31 +138,30 @@ class MemberProfileHeader extends ConsumerWidget {
         spacing: 2,
         children: [
           // The avatar rises over the banner's lower edge; the name stays below it.
-          if (beside)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.s8,
-              children: [
-                avatar,
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: names,
-                    ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.s8,
+            children: [
+              avatar,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.s4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      // Room for the handle's reach, which rises over the name.
+                      if (AppTouchTargets.of(context))
+                        const SizedBox(height: AppSpacing.s4),
+                      ...names,
+                    ],
                   ),
                 ),
-              ],
-            )
-          else ...[
-            avatar,
-            const SizedBox(height: AppSpacing.s4),
-            ...names,
-          ],
+              ),
+            ],
+          ),
           if (inCallTogether) _callLine(tokens),
-          if (beside) const SizedBox(height: 2),
+          const SizedBox(height: 2),
           _statusAndJoined(context, statusText),
         ],
       ),
@@ -236,9 +231,7 @@ class MemberProfileHeader extends ConsumerWidget {
     // Your own status is a button, so on touch the gap below belongs to its reach.
     final target = isSelf && AppTouchTargets.of(context);
     return Container(
-      constraints: BoxConstraints(
-        minHeight: target ? AppSizes.rowTouch + 2 : 0,
-      ),
+      constraints: BoxConstraints(minHeight: target ? AppSpacing.s48 + 2 : 0),
       padding: EdgeInsets.only(top: 2, bottom: target ? 0 : AppSpacing.s12),
       child: Wrap(
         // Your own line ends in the room its hidden pencil keeps.
@@ -249,6 +242,7 @@ class MemberProfileHeader extends ConsumerWidget {
           if (statusLine != null)
             AppTouchHitArea(
               touch: isSelf ? null : false,
+              reach: AppSpacing.s48,
               alignment: Alignment.topLeft,
               child: statusLine,
             ),
@@ -271,7 +265,6 @@ class MemberProfileHeader extends ConsumerWidget {
 Widget _belowHandle(Widget line) =>
     Padding(padding: const EdgeInsets.only(top: 2), child: line);
 
-/// No display name of their own: the server fills it with the username.
 /// The account's own name when a nickname hides it everywhere else, or null
 /// when there is no nickname or it only repeats that name.
 String? _nameUnderNickname(api.UserProfile profile) {
@@ -281,6 +274,7 @@ String? _nameUnderNickname(api.UserProfile profile) {
   return nickname.toLowerCase() == own.toLowerCase() ? null : own;
 }
 
+/// No display name of their own: the server fills it with the username.
 bool _namedByHandle(api.UserProfile profile) =>
     profile.displayName.trim().toLowerCase() == profile.username.toLowerCase();
 
@@ -290,11 +284,8 @@ const double _avatarGap = 3;
 /// The avatar with its border on both sides.
 const double _avatarSide = AppAvatarSize.s56 + 4 * _avatarGap;
 
-/// The avatar's height below the banner's lower edge: half of it plus its border.
-const double _avatarSlot = AppAvatarSize.s56 / 2 + _avatarGap;
-
-/// The same with the name beside it, which hides less of a lower banner.
-const double _avatarSlotBeside = 46;
+/// How much of the avatar sits below the banner's lower edge.
+const double _avatarSlot = 46;
 
 /// The timed-out banner: amber rather than red, because it expires on its own
 /// and the error grammar reserves red for something that needs acting on.

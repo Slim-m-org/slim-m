@@ -21,6 +21,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../support/async_wait.dart';
 import '../support/mid_flight_capture.dart';
 import '../ui_snapshot_support.dart';
+import '../support/member_card_menu.dart';
 
 const _channelId = 'channel-secret';
 
@@ -85,6 +86,7 @@ Future<void> _capture(WidgetTester tester, double width, String name) async {
   );
   await tester.pump();
   await tester.pump();
+  await openCardMore(tester);
   await tester.tap(find.text('Moderate...'));
   await pumpFrames(tester, frames: 20);
   expect(find.text('Remove access to #secret...'), findsOneWidget);

@@ -31,6 +31,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/reduced_motion_harness.dart';
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _tokens = api.TokenPair(
   userId: 'me',
@@ -208,6 +209,7 @@ void main() {
 
       await tester.tap(find.text('Me'));
       await tester.pumpAndSettle();
+      await openEditProfile(tester);
       expect(find.text('Profile settings'), findsOneWidget);
 
       await tester.tap(find.text('Profile settings'));

@@ -93,7 +93,7 @@ void main() {
           ),
         )
         .top;
-    final bottom = tester.getRect(find.text('Block')).bottom;
+    final bottom = tester.getRect(_rowIcon('Mute stream sound')).bottom;
     expect(bottom - top, lessThanOrEqualTo(720));
     await rig.leave(tester);
   });

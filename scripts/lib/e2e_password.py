@@ -92,6 +92,7 @@ def _issue_via_menu(client, display, password):
         client.click(L.MEMBER_LIST, settle=1.5)
     row = _wait_for_member_row(client, display)
     client.click(row["t"], settle=2)
+    client.click(f"{L.MORE_FOR_PREFIX}{display}", settle=2)
     client.click(L.MODERATE, settle=2)
     client.click(L.RESET_CODE_ROW, settle=2)
     client.wait_for(L.YOUR_PASSWORD, field=True)

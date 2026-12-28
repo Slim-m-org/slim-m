@@ -162,7 +162,6 @@ void main() {
       ],
     );
 
-    expect(find.text('ROLES'), findsOneWidget);
     expect(find.text('admin'), findsOneWidget);
     expect(find.text('Moderators'), findsOneWidget);
     expect(find.text('ADMIN'), findsNothing);

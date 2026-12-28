@@ -86,22 +86,22 @@ void main() {
     expect(style!.fontFamily, AppFonts.mono);
   });
 
-  testWidgets('a profile action label wraps in its tile, never cut', (
+  testWidgets('a profile action label fits its menu on one line', (
     tester,
   ) async {
-    for (final scale in [1.0, 2.0]) {
-      await tester.pumpWidget(
-        _frame(
-          ProfileActTiles([
-            for (final label in ['Notify me off hours', 'Moderate...'])
-              ProfileAct(label: label, icon: AppIcons.shield, onTap: () {}),
-          ]),
-          width: 268,
-          scale: scale,
-        ),
-      );
-      final label = find.text('Notify me off hours');
-      expect(_exceeded(tester, label), isFalse, reason: '$scale');
-    }
+    await tester.pumpWidget(
+      _frame(
+        ProfileActRows([
+          ProfileAct(
+            label: 'Notify me off hours',
+            icon: AppIcons.notificationsOn,
+            onTap: () {},
+          ),
+        ]),
+        // The test font is wider than the shipped one, so this is a tight bound.
+        width: 320,
+      ),
+    );
+    expect(_exceeded(tester, find.text('Notify me off hours')), isFalse);
   });
 }

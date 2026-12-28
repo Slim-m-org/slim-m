@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// One banner shape on every surface, so the crop a person frames is the crop everyone sees.
+/// One banner shape on every surface.
 library;
 
 import 'package:flutter/material.dart';
@@ -38,9 +38,9 @@ void main() {
     });
   }
 
-  testWidgets('the popover width gets a 100 high band', (tester) async {
+  testWidgets('the popover width gets a 67 high band', (tester) async {
     final size = await _bannerAt(tester, 300);
 
-    expect(size.height, closeTo(100, 0.5));
+    expect(size.height, closeTo(66.7, 0.5));
   });
 }

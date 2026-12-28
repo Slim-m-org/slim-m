@@ -33,6 +33,7 @@ import '../../support/reduced_motion_harness.dart';
 import '../voice/voice_controller_harness.dart' show FakeSession, tokens;
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/member_card_menu.dart';
 
 const _channelId = 'channel-shared';
 
@@ -194,6 +195,7 @@ void main() {
     );
     await tester.pump();
     // KICK_MEMBERS alone still offers Moderate, for the timeout chips.
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
 

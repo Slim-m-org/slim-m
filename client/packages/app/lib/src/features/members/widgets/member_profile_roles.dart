@@ -39,16 +39,12 @@ class MemberProfileRoles extends ConsumerStatefulWidget {
     required this.profile,
     this.canManageRoles = false,
     this.leading,
-    this.headed = true,
   });
 
   final api.UserProfile profile;
 
   /// A pill ahead of the roles, such as a linked account's.
   final Widget? leading;
-
-  /// Draws the heading; on touch it stays wherever it is the control that opens the toggles.
-  final bool headed;
 
   /// The viewer holds MANAGE_ROLES; [RoleLadder] says which roles that reaches.
   final bool canManageRoles;
@@ -127,7 +123,6 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpacing.s4,
       children: [
-        if (widget.headed && !(manage && touch)) heading,
         Wrap(
           spacing: AppSpacing.s4,
           runSpacing: AppSpacing.s4,
@@ -319,7 +314,7 @@ class _RolesToggle extends StatelessWidget {
         child: heading == null
             ? mark
             : ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
+                constraints: const BoxConstraints(minHeight: AppSpacing.s48),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.s16 - _rowInset,
