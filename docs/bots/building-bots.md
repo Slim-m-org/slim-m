@@ -149,7 +149,7 @@ Authorized exactly like any other channel event: you only see one for a channel 
 
 **These only fire if the deployment's LiveKit is configured with a webhook pointed at the server** - see `docs/decisions/0032-voice-participant-webhooks.md`. A deployment that has not set that up sends none of the three; poll the roster instead if you need to work on both. `voice.activity` (a bare "something changed, go re-fetch" nudge with no `user_id`) keeps firing either way, so it is still the one signal every deployment gives you.
 
-A "who is on this call right now" snapshot at any time - not just at connect - is still `GET /channels/{channelId}/voice/roster`, whose entries also carry `is_sharing_screen` and `has_video`.
+A "who is on this call right now" snapshot at any time - not just at connect - is still `GET /channels/{channelId}/voice/roster`, whose entries also carry `is_sharing_screen` and `has_video` (the camera, not the share).
 
 If you are using a bot framework, this is the natural place for it to expose `on_voice_join` / `on_voice_leave` / `on_screen_share` callbacks built on top of these three frames; slim-m itself only guarantees the wire shape above.
 

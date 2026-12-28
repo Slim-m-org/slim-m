@@ -28858,8 +28858,8 @@ components:
         has_video:
           type: boolean
           description: >-
-            Whether any of this participant's published tracks is video,
-            camera or screen share alike.
+            Whether this participant's camera is on. A screen share does not
+            count; `is_sharing_screen` tells of that.
         is_muted:
           type: boolean
           description: >-
