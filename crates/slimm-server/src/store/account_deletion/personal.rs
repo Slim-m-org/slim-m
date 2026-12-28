@@ -145,7 +145,8 @@ pub(super) async fn purge_personal_data(
     exec!(
         tx,
         "DELETE FROM discord_members WHERE user_id = ?
-            AND user_id NOT IN (SELECT user_id FROM space_removals WHERE may_return = 0)",
+            AND NOT EXISTS (SELECT 1 FROM space_removals r
+                             WHERE r.user_id = discord_members.user_id AND r.may_return = 0)",
         user_id
     );
     exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
