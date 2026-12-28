@@ -299,6 +299,57 @@ async fn the_token_of_somebody_removed_gets_them_no_new_card() {
 }
 
 #[tokio::test]
+async fn a_heartbeat_does_not_bring_back_somebody_who_was_removed() {
+    let world = world().await;
+    let (call, _, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    world.joins_with_card(&world.ben, &world.dm, 10).await;
+    let channel = slimm_server::ids::ChannelId(world.dm.parse().unwrap());
+    let voice = &world.state.voice;
+    voice
+        .remove_participant(channel, world.ann.id)
+        .await
+        .unwrap();
+    let beat = format!("/channels/{}/voice/heartbeat", world.dm);
+    let (new, _) = card(&call, &world.dm, &world.ann.id.to_string(), 11);
+
+    for is_in_the_room in [false, true] {
+        if is_in_the_room {
+            voice
+                .live_state()
+                .mark_joined(channel, world.ann.id, "PA_back", None);
+        }
+        let (status, body) = world.asks(&world.ann, "POST", &beat, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{is_in_the_room}");
+        assert_eq!(body["code"], "not_in_call");
+        assert!(!voice.has_heartbeat(world.ann.id, channel));
+        let (status, _) = world.brings(&world.ann, &world.dm, &new).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{is_in_the_room}");
+    }
+
+    world.token(&world.ann, &world.dm, NEW_APP).await;
+    let (status, _) = world.asks(&world.ann, "POST", &beat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = world.brings(&world.ann, &world.dm, &new).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn a_phone_that_fell_silent_comes_back_with_its_next_heartbeat() {
+    let world = world().await;
+    let (call, _, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    let voice = &world.state.voice;
+    let later = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    assert_eq!(voice.sweep_stale_calls_at(later).await.len(), 1);
+
+    let beat = format!("/channels/{}/voice/heartbeat", world.dm);
+    let (status, _) = world.asks(&world.ann, "POST", &beat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (mine, _) = card(&call, &world.dm, &world.ann.id.to_string(), 9);
+    let (status, body) = world.brings(&world.ann, &world.dm, &mine).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
 async fn a_replaced_device_neither_comes_back_nor_takes_the_new_one_along() {
     let world = world().await;
     let (call, first, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;

@@ -11799,6 +11799,8 @@ paths:
 
         An app in an encrypted call names its card, and is then answered with
         the number of everybody's newest key instead of a 204.
+        Whoever left such a call or was removed from it gets a 403 with the code
+        `not_in_call` until they ask for a new token.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - name: card_id

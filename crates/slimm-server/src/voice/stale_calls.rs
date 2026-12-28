@@ -32,7 +32,7 @@ impl VoiceService {
             .into_iter()
             .filter(|call| !kept_for_active_media(call, &active, now))
             .filter(|call| self.heartbeats.forget_if_unrefreshed(call))
-            .inspect(|call| self.take_back_card(call.channel_id, call.user_id))
+            .inspect(|call| self.give_up_card(call.channel_id, call.user_id))
             .collect()
     }
 
