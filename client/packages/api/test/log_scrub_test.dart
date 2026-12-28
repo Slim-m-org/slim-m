@@ -4,6 +4,7 @@ library;
 
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_api/src/logging/log_scrub.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -85,5 +86,35 @@ void main() {
       isNot(contains('typed words')),
     );
     expect(wordError(RangeError.range(9, 0, 3)), contains('9'));
+  });
+
+  group('a second scrub, now with the stack below the error', () {
+    const stack = '#0 send (package:slimm_app/send.dart:12:3)\n#1 main';
+    for (final (name, error) in [
+      ('a database error', 'SqliteException(19): no, parameters: zz, words'),
+      ('platform details', 'PlatformException(c, m, zz words, null)'),
+      (
+        'a comma in the message',
+        'PlatformException(c, m, zz words, null, null)'
+      ),
+      ('a message of two lines', 'PlatformException(c, m\nn, zz words, null)'),
+    ]) {
+      test('$name keeps the stack and hides the value', () {
+        final twice = scrubAddresses('${scrubAddresses(error)}\n$stack');
+        expect(twice, endsWith(stack));
+        expect(twice, isNot(contains('zz')));
+      });
+    }
+  });
+
+  test('a call that does not exist keeps its name, not its values', () {
+    final text = scrubAddresses("NoSuchMethodError: 'foo'\n"
+        'Receiver: "zz words\nmore zz"\nTried calling: foo("zz arg")');
+    expect(text, contains('Tried calling: foo('));
+    expect(text, isNot(contains('zz')));
+  });
+
+  test('a file in a home folder under /var is hidden', () {
+    expect(scrubAddresses('open /var/home/zz/a.pdf'), isNot(contains('zz')));
   });
 }

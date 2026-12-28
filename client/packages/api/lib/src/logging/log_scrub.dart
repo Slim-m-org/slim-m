@@ -38,11 +38,20 @@ String requestFailure(String method, String path, [Object? cause]) {
 }
 
 /// A database error lists the values it was writing, to the end of its text.
-final _statementParameters = RegExp(r', parameters: [\s\S]*');
+///
+/// The text is scrubbed again with its stack below it, so a finished cut is left alone.
+final _statementParameters =
+    RegExp(r', parameters: (?!\[redacted\](?:\n|$))[\s\S]*');
 
 /// A platform error's details can hold what was being handled; code and message stay.
-final _platformDetails =
-    RegExp(r'(PlatformException\([^,()]*, [^,\n]*, )(?!null, )[\s\S]*');
+final _platformDetails = RegExp(
+    r'(PlatformException\([^,()]*, [^,]*, )(?!null, |\[redacted\]\))[\s\S]*');
+
+/// A call that does not exist is reported with the value and what was passed.
+final _callReceiver = RegExp(
+    r"(\nReceiver: )(?!null\n|Instance of |\[redacted\])[\s\S]*?(?=\nTried calling: )");
+final _callArguments =
+    RegExp(r'(\nTried calling: [^\s(]+\()(?!\)|\[redacted\]\))[\s\S]*');
 final _rejectedValue = RegExp(r'(Invalid argument[^\n]*?): "(?:\\.|[^"\\])*"');
 final _uriField = RegExp(r'\buri=[^\n]*?(?=$|\s|,\s)', multiLine: true);
 final _url = RegExp(
@@ -72,7 +81,7 @@ final _quotedPath =
 
 /// Where a person's files live; all of a path under one of these goes.
 final _unixFile = RegExp(
-    r'''(?<![\w\]}.])(/(?:home|Users|root|run/media|run/user|media|mnt|tmp|Volumes|storage|sdcard|data/user|var/folders|var/mobile|private/var)/)'''
+    r'''(?<![\w\]}.])(/(?:home|var/home|Users|root|run/media|run/user|media|mnt|tmp|Volumes|storage|sdcard|data/user|var/folders|var/mobile|private/var)/)'''
     r'''[^\n'"]*?(?=$|['"]| \(OS Error|, errno)''',
     multiLine: true);
 final _windowsFile = RegExp(r'''\b([A-Za-z]:\\|[A-Z]:/)[^\n'"]+''');
@@ -84,6 +93,8 @@ String scrubAddresses(String text) {
   var out = text
       .replaceAll(_statementParameters, ', parameters: $_mark')
       .replaceAllMapped(_platformDetails, (m) => '${m[1]}$_mark)')
+      .replaceAllMapped(_callReceiver, (m) => '${m[1]}$_mark')
+      .replaceAllMapped(_callArguments, (m) => '${m[1]}$_mark)')
       .replaceAllMapped(_rejectedValue, (m) => '${m[1]}: $_mark')
       .replaceAll(_uriField, 'uri=$_mark')
       .replaceAllMapped(_url, _reduceUrl)
