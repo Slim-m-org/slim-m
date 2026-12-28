@@ -5,6 +5,7 @@
 mod email;
 mod mail_address;
 mod marks;
+mod marks_key;
 mod requests;
 mod settling;
 
@@ -21,20 +22,26 @@ pub use email::{Asked, Confirmed, JoinCode, RESEND_AFTER_MS};
 pub use mail_address::MailAddress;
 pub use marks::Arrival;
 pub(super) use marks::{ban_marks, unban_marks};
-pub use requests::{Declined, JoinReason, JoinRequest};
+pub(super) use marks_key::reseal_marks_key;
+pub use requests::{Declined, JoinReason, JoinRequest, PowerRole};
 pub use settling::{LetIn, OwnStanding};
 pub(super) use settling::{drop_links_of_waiting, end_for_everybody, end_steps};
 
 /// Who waits longer than this for more than the rules is deleted, and every mark is after as long.
 pub const WAIT_AT_MOST_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
+/// When the time of `pending_members p` began to run: at their registration, but not before
+/// somebody saved the settings with an app that shows who waits. Null until then.
+const CLOCK_FROM: &str =
+    "MAX(p.since, (SELECT s.join_checks_since FROM space_settings s WHERE s.id = 1))";
+
 /// Whether somebody who may be coming back after a ban waits for approval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Returning {
     /// While anybody may join without an invite.
-    #[default]
     Auto,
     On,
+    #[default]
     Off,
 }
 
@@ -61,7 +68,7 @@ impl Returning {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JoinChecks {
     pub approval: bool,
-    /// Whether an invite of somebody who may let people in counts as the approval.
+    /// Whether people invited by somebody who may let people in skip the approval.
     pub invite_counts: bool,
     pub returning: Returning,
     pub known_account: bool,
@@ -143,7 +150,7 @@ pub(super) async fn begin(
     let checks = read_checks(conn).await?;
     let is_let_in = match new.invite {
         Some(code) if checks.approval && checks.invite_counts => {
-            super::invites::maker_lets_people_in(conn, code).await?
+            super::invites::maker_lets_people_in(conn, code, new.now).await?
         }
         _ => false,
     };
@@ -207,7 +214,8 @@ impl Store {
         let mut tx = self.begin_write().await?;
         sqlx::query(
             "UPDATE space_settings SET join_approval = ?, join_invite_counts = ?,
-                    join_returning = ?, join_known_account = ?, join_email = ?, updated_at = ?
+                    join_returning = ?, join_known_account = ?, join_email = ?, updated_at = ?,
+                    join_checks_since = COALESCE(join_checks_since, ?)
               WHERE id = 1",
         )
         .bind(checks.approval)
@@ -215,6 +223,7 @@ impl Store {
         .bind(checks.returning.as_str())
         .bind(checks.known_account)
         .bind(checks.email)
+        .bind(now)
         .bind(now)
         .execute(&mut *tx)
         .await

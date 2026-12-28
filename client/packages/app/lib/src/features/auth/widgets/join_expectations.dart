@@ -17,7 +17,7 @@ List<String> joinExpectations(JoinChecksAhead ahead) {
   return [
     if (ahead.link && services.isNotEmpty)
       'You will be asked to link your old ${services.join(' or ')} account.',
-    if (ahead.email) 'You will be asked to confirm a mail address.',
+    if (ahead.email) 'You will be asked to confirm an email address.',
     ...switch (ahead.approval) {
       ApprovalAhead.always => const [
         'An admin checks new people here. That can take a while.',

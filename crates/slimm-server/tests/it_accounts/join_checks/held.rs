@@ -3,8 +3,10 @@
 
 use axum::http::StatusCode;
 use serde_json::json;
+use slimm_server::hub::Hub;
 
 use super::{From, Person, Space, space};
+use crate::support::app;
 use crate::support::overwrite_harness::general_channel_id;
 
 async fn held(prefix: &str) -> (Space, Person) {
@@ -75,6 +77,53 @@ async fn members_do_not_see_or_reach_somebody_who_waits() {
 }
 
 #[tokio::test]
+async fn nobody_else_learns_of_somebody_who_waits() {
+    let (mut space, robin) = held("held-quiet").await;
+    let member = space.join("member", From::default()).await;
+    space.accept(&member).await;
+    let hub = Hub::new();
+    space.app = app::builder(space.store.clone()).hub(hub.clone()).router();
+    let mut events = hub.subscribe();
+
+    let profile = format!("/users/{}", robin.id);
+    let listed = format!("/users?ids={}", robin.id);
+    let avatar = format!("/users/{}/avatar", robin.id);
+    for (token, status) in [
+        (&member.token, StatusCode::NOT_FOUND),
+        (&space.owner, StatusCode::OK),
+    ] {
+        assert_eq!(space.ask(token, ("GET", &profile), None).await.0, status);
+    }
+    let (_, people) = space.ask(&member.token, ("GET", &listed), None).await;
+    assert_eq!(people, json!([]));
+    let (_, people) = space.ask(&space.owner, ("GET", &listed), None).await;
+    assert_eq!(people.as_array().unwrap().len(), 1);
+    let (_, body) = space.ask(&member.token, ("GET", &avatar), None).await;
+    assert_eq!(body["error"], "user not found", "{body}");
+
+    let nickname = format!("/members/{}/nickname", robin.id);
+    let name = Some(json!({"nickname": "Robin"}));
+    let (status, why) = space.ask(&space.owner, ("PUT", &nickname), name).await;
+    assert!(status.is_success(), "{why}");
+    let answer = json!({"ban": false});
+    space
+        .answer(&space.owner, &robin.id, "decline", Some(answer))
+        .await;
+    let sam = space.join("sam", From::default()).await;
+    let answer = Some(json!({"ban": true}));
+    space.answer(&space.owner, &sam.id, "decline", answer).await;
+    let mut told = 0;
+    while let Ok(event) = events.try_recv() {
+        let words = format!("{event:?}");
+        let names_one = [&robin.id, &sam.id].iter().any(|id| words.contains(*id));
+        let is_theirs = words.contains("Session") || words.contains("AuditLog");
+        assert!(!names_one || is_theirs, "{words}");
+        told += usize::from(words.contains("JoinRequestsChanged"));
+    }
+    assert!(told >= 4, "{told}");
+}
+
+#[tokio::test]
 async fn signing_in_again_or_joining_twice_changes_nothing() {
     let (space, robin) = held("held-again").await;
     let login = json!({"username": "robin", "password": "hunter2hunter2", "device_name": "cli"});
@@ -134,21 +183,28 @@ async fn the_welcome_message_comes_when_somebody_is_let_in() {
     assert_eq!(space.count(greetings).await - after, after - before);
 }
 
+async fn turn_gate(space: &Space, channel: &str, is_on: bool) {
+    let gate = json!({"enabled": is_on, "rules": "be kind", "rules_channel_id": channel,
+        "joins_paused": false});
+    let route = ("PUT", "/space/join-gate");
+    let (status, why) = space.ask(&space.owner, route, Some(gate)).await;
+    assert_eq!(status, StatusCode::OK, "{why}");
+}
+
 #[tokio::test]
 async fn the_rules_channel_is_the_one_that_can_be_read() {
     let (space, robin) = held("held-rules").await;
     let general = general_channel_id(&space.store).await;
-    let gate = json!({"enabled": true, "rules": "be kind", "rules_channel_id": general,
-        "joins_paused": false});
-    let route = ("PUT", "/space/join-gate");
-    assert_eq!(
-        space.ask(&space.owner, route, Some(gate)).await.0,
-        StatusCode::OK
-    );
+    turn_gate(&space, &general, true).await;
     let sam = space.join("sam", From::default()).await;
     let messages = format!("/channels/{general}/messages");
     let (status, _) = space.ask(&sam.token, ("GET", &messages), None).await;
     assert_eq!(status, StatusCode::OK);
+    let read = ("GET", messages.as_str());
+    turn_gate(&space, &general, false).await;
+    let (status, _) = space.ask(&sam.token, read, None).await;
+    assert_ne!(status, StatusCode::OK, "a channel left over opens nothing");
+    turn_gate(&space, &general, true).await;
     let write = json!({"id": uuid::Uuid::now_v7().to_string(), "content": "hello"});
     let (status, body) = space
         .ask(&sam.token, ("POST", &messages), Some(write))

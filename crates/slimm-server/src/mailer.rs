@@ -4,7 +4,7 @@
 //! server answered, which may quote one.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -24,6 +24,8 @@ const AT_ONCE: usize = 4;
 /// Mails that wait for a place; past it one is dropped, and its person asks again.
 const WAITING: usize = 100;
 const LINE: usize = 76;
+/// So many refusals in a row are no longer about the people the mails were for.
+const REFUSED_IN_A_ROW: u32 = 5;
 
 /// Layered on the router when a mail server is set.
 #[derive(Clone)]
@@ -32,7 +34,8 @@ pub struct Mailer {
     from: Address,
     places: Arc<Semaphore>,
     queue: Arc<Semaphore>,
-    is_failing: Arc<AtomicBool>,
+    /// Refusals since the last mail that went out; `REFUSED_IN_A_ROW` at once for a failure.
+    failures: Arc<AtomicU32>,
 }
 
 /// One mail in plain text.
@@ -87,13 +90,13 @@ impl Mailer {
             from,
             places: Arc::new(Semaphore::new(AT_ONCE)),
             queue: Arc::new(Semaphore::new(WAITING)),
-            is_failing: Arc::default(),
+            failures: Arc::default(),
         }))
     }
 
-    /// Whether the last mail could not be handed over.
+    /// Whether the mail server takes no mails. One that turned down one recipient still does.
     pub fn is_failing(&self) -> bool {
-        self.is_failing.load(Ordering::Relaxed)
+        self.failures.load(Ordering::Relaxed) >= REFUSED_IN_A_ROW
     }
 
     /// Sends in the background, so that no answer is slower or faster for a mail that goes out.
@@ -108,25 +111,29 @@ impl Mailer {
             let _waiting = waiting;
             let _place = mailer.places.acquire().await;
             let sent = mailer.hand_over(&to, &letter).await;
-            mailer.is_failing.store(sent.is_err(), Ordering::Relaxed);
-            if let Err(why) = sent {
+            if let Err(Unsent { why, .. }) = &sent {
                 tracing::warn!(why, "a mail could not be handed to the mail server");
             }
+            let count = |failures: u32| match &sent {
+                Ok(()) => 0,
+                Err(unsent) if unsent.is_about_recipient => failures.saturating_add(1),
+                Err(_) => REFUSED_IN_A_ROW,
+            };
+            let _ = mailer
+                .failures
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(count(n)));
         });
     }
 
-    async fn hand_over(&self, to: &str, letter: &Letter) -> Result<(), &'static str> {
-        let address: Address = to.parse().map_err(|_| "the address was refused")?;
-        let envelope = Envelope::new(Some(self.from.clone()), vec![address])
-            .map_err(|_| "the address was refused")?;
+    async fn hand_over(&self, to: &str, letter: &Letter) -> Result<(), Unsent> {
+        let refused = |_| Unsent::recipient("the address was refused");
+        let address: Address = to.parse().map_err(refused)?;
+        let refused = |_| Unsent::recipient("the address was refused");
+        let envelope = Envelope::new(Some(self.from.clone()), vec![address]).map_err(refused)?;
         let mail = self.written(to, letter);
         match self.transport.send_raw(&envelope, mail.as_bytes()).await {
             Ok(_) => Ok(()),
-            Err(err) if err.is_permanent() => Err("the mail server refused it"),
-            Err(err) if err.is_transient() => Err("the mail server put it off"),
-            Err(err) if err.is_tls() => Err("no secure connection to the mail server"),
-            Err(err) if err.is_timeout() => Err("the mail server did not answer in time"),
-            Err(_) => Err("the mail server could not be reached or understood"),
+            Err(err) => Err(Unsent::of(&err)),
         }
     }
 
@@ -150,5 +157,39 @@ impl Mailer {
             subject = letter.subject,
             domain = self.from.domain(),
         )
+    }
+}
+
+/// Why a mail did not go out, in words that name nobody.
+struct Unsent {
+    why: &'static str,
+    /// Whether it may be the recipient alone, and another mail would go out.
+    is_about_recipient: bool,
+}
+
+impl Unsent {
+    fn recipient(why: &'static str) -> Self {
+        Self {
+            why,
+            is_about_recipient: true,
+        }
+    }
+
+    fn of(err: &lettre::transport::smtp::Error) -> Self {
+        // 450 to 452 and 550 to 559 are about a mailbox or a mail; the login and the rest are not.
+        let is_about_recipient = err
+            .status()
+            .is_some_and(|code| matches!(u16::from(code), 450..=452 | 550..=559));
+        let why = match () {
+            () if err.is_permanent() => "the mail server refused it",
+            () if err.is_transient() => "the mail server put it off",
+            () if err.is_tls() => "no secure connection to the mail server",
+            () if err.is_timeout() => "the mail server did not answer in time",
+            () => "the mail server could not be reached or understood",
+        };
+        Self {
+            why,
+            is_about_recipient,
+        }
     }
 }

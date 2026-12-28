@@ -29,8 +29,8 @@ It gets no socket, is on no member list, cannot be mentioned or written to, and 
 Letting in and turning down take KICK_MEMBERS, because whoever may put a member out may decide who comes in.
 Turning somebody down with a ban also takes BAN_MEMBERS.
 
-An invite counts as the approval by default, but only when whoever made it may let people in right now.
-Handing somebody an invite is a decision about that person, so asking again would be asking the same people twice.
+Approval means every new person, so invites do not count unless a Space turns on "Invited people skip the approval".
+Then an invite counts when whoever made it may let people in right now and is not timed out.
 An invite of any other member does not count, or one friend inside would undo the setting.
 It never stands in for the other steps.
 
@@ -39,14 +39,25 @@ That frees the name, and drops a linked Discord or Slack account without holding
 Being let in by hand also ends `link` and `email`, since somebody with the right to do so has looked.
 It does not end the rules.
 
+An invite may bring a role, and the account holds it from the start.
+Letting such a person in puts the role to use, so when it lets somebody manage or moderate, it takes the right to give that role by hand.
+The list names the role, so nobody lets in an administrator without knowing it.
+Turning the approval off lets in everybody who waited for it, whatever their role; that takes MANAGE_SERVER.
+
+Somebody who waits for 30 days is deleted.
+That clock starts no earlier than the first time somebody saves these settings.
+Before that nobody may have an app that shows the list, and an account that nobody could see must not be deleted for waiting.
+
 ### People who return after a ban
 
 While the check is on, the server keeps marks of where each account signs in from: its network address and the random id its install of the app sends.
 When an account is banned, a new one with the same mark waits for approval for the next 30 days.
 It is never refused outright, because a family or a school shares an address.
-The check is on by default where anybody may join without an invite.
+It is off by default for now, see "Later" below.
 
-- A mark is an HMAC under a key derived from the identity seed. The key is not stored beside the marks. IPv6 counts by /64.
+- A mark is an HMAC under a random key, and that key lies in the database sealed under the data key. The database alone is therefore not enough to try an address against a mark. IPv6 counts by /64.
+- Where the file of the data key lies beside the database, which is how a server starts out, a copy of the whole folder has both. Only a data key kept elsewhere changes that.
+- The key moves along when the data key is changed or a Space moves. When the data key is lost, the server makes a new one and deletes the marks, the proven addresses and the open codes, which nothing could match any more.
 - The address is the one the limiter found, with its rules about trusted proxies. A private address, or that of a proxy that names nobody behind it, makes no mark.
 - A mark that more than four other members have counts for nothing. That covers a school, a mobile network and a proxy that hides everybody. Accounts that wait or are banned are not among those members, so new accounts cannot wear a mark out.
 - Marks go 30 days after they were last seen, or after the ban, with the account, and all at once when the check is turned off. Lifting a ban ends its part.
@@ -67,6 +78,7 @@ The sign-up screen says "somebody may have to let you in" to everybody there.
 A Space copied from Discord or Slack can ask new people to link the account they had there.
 Who may take over a copied person is decided by the rule of migration 0426 and nowhere else, and a held account takes over nobody until it is in.
 Whoever has no such account waits for approval.
+One account of the old place lets in one person: the link is looked at again when the last step ends, and an account that somebody came in with does not count for anybody else.
 
 ### A proven mail address
 
@@ -77,7 +89,9 @@ Case is ignored, and so is everything after a plus sign; for Gmail the dots are 
 
 Nothing answers whether an address is known.
 A known address gets a mail that says so instead of a code, the answer on the screen is the same, and the mail is sent in the background so the time it takes tells nothing either.
-The limits are counted per account, per address and for the whole server, so nobody can be flooded with our mails.
+The limits are counted per account, per network, per address and for the whole server.
+So nobody can be flooded with our mails, and nobody can use up the mails of a stranger's address or the hour of the server from one place.
+The network is kept as a keyed hash for a day.
 
 Mail goes out through lettre with only its SMTP part, over the TLS we already ship.
 
@@ -90,7 +104,23 @@ None of this stops somebody who tries hard, and the app must not promise that.
 - A throwaway mailbox, or a domain of one's own, makes any number of addresses.
 - A big shared network counts for nothing, on purpose.
 - Marks exist from the next sign-in after the check is turned on, so somebody banned before that has none.
-- Whoever has the database and the identity seed can try out every IPv4 address against a mark.
+- Deleting the account before a ban leaves no mark, because the marks go with the account.
+- Several networks together can still use up the mails of an address or of the server.
+- Whoever has the database and the data key can try out every IPv4 address against a mark.
+
+## Later
+
+`returning` starts as `off`, because no released app can let anybody in yet.
+Once an app with the waiting list has been out for a while, a migration of its own makes it `auto` where nobody has chosen:
+
+```sql
+UPDATE space_settings
+   SET join_returning = 'auto', join_checks_since = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+ WHERE join_checks_since IS NULL;
+```
+
+It covers new Spaces too, since their settings row comes from the migrations.
+It starts the clock of those Spaces as well, since by then their moderators can see who waits.
 
 ## Not done
 

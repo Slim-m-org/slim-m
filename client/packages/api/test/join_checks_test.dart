@@ -61,6 +61,20 @@ void main() {
           'reasons': ['returning', 'not_found', 'riddle'],
           'is_trial': false,
           'invited_by': null,
+          'powerful_role': null,
+          'can_accept': true,
+        },
+        {
+          'user_id': 'v',
+          'username': 'eve',
+          'display_name': 'Eve',
+          'since': 1,
+          'expires_at': null,
+          'reasons': ['approval'],
+          'is_trial': false,
+          'invited_by': 'Bob',
+          'powerful_role': 'Moderator',
+          'can_accept': false,
         },
       ],
       'total': 3,
@@ -68,7 +82,11 @@ void main() {
     });
     expect(page.total, 3);
     expect(page.next, 'x');
-    expect(page.requests.single.reasons, [
+    final [bob, eve] = page.requests;
+    expect((bob.expiresAt, bob.powerfulRole, bob.canAccept), (2, null, true));
+    expect((eve.expiresAt, eve.powerfulRole, eve.canAccept),
+        (null, 'Moderator', false));
+    expect(bob.reasons, [
       JoinReason.returning,
       JoinReason.notFound,
       JoinReason.unknown,

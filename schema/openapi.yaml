@@ -12372,8 +12372,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           description: >
-            Too many codes were asked for by this account, or by everybody
-            together; `retry_after_seconds` says when to try again.
+            Too many codes were asked for by this account, from this network, or by
+            everybody together; `retry_after_seconds` says when to try again.
           content:
             application/json:
               schema:
@@ -12424,7 +12424,8 @@ paths:
       description: >
         Requires KICK_MEMBERS. Everybody who waits for more than the rules, also
         those who only have to finish a step themselves. An account that waits for
-        30 days is deleted.
+        30 days is deleted, counted from the first `patchJoinChecks` here at the
+        earliest.
       parameters:
         - name: after
           in: query
@@ -12462,7 +12463,8 @@ paths:
         Requires KICK_MEMBERS. Ends every step but the rules, which are the
         person's own to accept. Written to the moderation audit log as
         `join_accept`. Letting in somebody who is in already changes nothing; 404
-        for an account that is gone.
+        for an account that is gone. 403 with `code` `join_role_needed` when they
+        hold a role over others that the caller could not give by hand.
       parameters:
         - name: user_id
           in: path
@@ -20699,16 +20701,16 @@ components:
         invite_counts:
           type: boolean
           description: >
-            Whether an invite counts as the approval when whoever made it may let
-            people in. On by default. It stands in for `approval` alone, never for
-            another step.
+            Invited people skip the approval, when whoever made the invite may let
+            people in and is not timed out. Off by default, so that `approval` means
+            everybody. It stands in for `approval` alone, never for another step.
         returning:
           type: string
           enum: [auto, "on", "off"]
           description: >
             Whether a new account from the same device or address as somebody banned
-            in the last 30 days waits for approval. `auto`, the default, is on while
-            anybody may join without an invite.
+            in the last 30 days waits for approval. `auto` is on while anybody may
+            join without an invite. `off` by default.
         returning_active:
           type: boolean
           readOnly: true
@@ -20732,7 +20734,9 @@ components:
         email_failing:
           type: boolean
           readOnly: true
-          description: Whether the last mail could not be handed to the mail server.
+          description: >
+            Whether the mail server takes no mails. One refused recipient is not
+            enough for that.
     UpdateJoinChecks:
       type: object
       minProperties: 1
@@ -20780,7 +20784,8 @@ components:
           format: int64
           description: >
             When the account is deleted if nobody lets them in, in Unix milliseconds.
-            Absent when only the rules are left.
+            Absent when only the rules are left, and until somebody has saved the
+            settings of `patchJoinChecks` for the first time.
         link:
           $ref: "#/components/schemas/JoinLinkStep"
         email:
@@ -20798,7 +20803,9 @@ components:
           description: What can be linked, for `startDiscordLink` and `startSlackLink`.
         not_found:
           type: boolean
-          description: An account is linked and was not in the copied place.
+          description: >
+            An account is linked and does not count: it was not in the copied place,
+            or somebody else came in with it.
     JoinEmailStep:
       type: object
       required: [available, code_sent]
@@ -20857,7 +20864,7 @@ components:
           description: For `after`, or null on the last page.
     JoinRequest:
       type: object
-      required: [user_id, username, display_name, since, expires_at, reasons, is_trial, invited_by]
+      required: [user_id, username, display_name, since, expires_at, reasons, is_trial, invited_by, powerful_role, can_accept]
       properties:
         user_id:
           type: string
@@ -20870,9 +20877,11 @@ components:
           type: integer
           format: int64
         expires_at:
-          type: integer
+          type: [integer, "null"]
           format: int64
-          description: When the account is deleted if nobody answers, in Unix milliseconds.
+          description: >
+            When the account is deleted if nobody answers, in Unix milliseconds. Null
+            until somebody has saved the settings of `patchJoinChecks`.
         reasons:
           type: array
           items:
@@ -20883,6 +20892,17 @@ components:
         invited_by:
           type: [string, "null"]
           description: The display name of whoever made the invite they came with.
+        powerful_role:
+          type: [string, "null"]
+          description: >
+            The name of the highest role they come in with that lets them manage or
+            moderate, or null. Show it before somebody lets them in.
+        can_accept:
+          type: boolean
+          description: >
+            Whether the caller may let them in. False when they hold a role that the
+            caller could not give by hand, which takes MANAGE_ROLES, a higher role
+            and the rights of that role.
     JoinReason:
       type: string
       enum: [approval, returning, link, not_found, email]

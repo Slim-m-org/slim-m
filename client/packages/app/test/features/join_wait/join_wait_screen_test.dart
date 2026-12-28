@@ -85,11 +85,11 @@ void main() {
       await tester.tap(find.text('I accept the rules'));
       await settleJoin(tester);
 
-      expect(find.text('Confirm your mail address'), findsOneWidget);
+      expect(find.text('Confirm your email address'), findsOneWidget);
       expect(find.text('Read the rules'), findsNothing);
       await tester.tap(find.text('Send code'));
       await settleJoin(tester);
-      expect(find.text('Enter a mail address.'), findsOneWidget);
+      expect(find.text('Enter an email address.'), findsOneWidget);
       expect(server.count('POST /join/email'), 0);
 
       await tester.enterText(
@@ -124,41 +124,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'the old account says why, what else works, and has no way past',
-    (tester) async {
-      final server = JoinServer(steps: ['link']);
-      await pumpJoin(tester, server, const JoinWaitScreen(), size: _phone);
+  testWidgets('the old account says why, what else works, and has no way past', (
+    tester,
+  ) async {
+    final server = JoinServer(steps: ['link']);
+    await pumpJoin(tester, server, const JoinWaitScreen(), size: _phone);
 
-      expect(
-        find.text(
-          'This Space was copied from Discord. Link the account you had there.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text('No account there? Somebody can still let you in.'),
-        findsOneWidget,
-      );
-      expect(find.text('Link Discord'), findsOneWidget);
-      expect(find.text('Not now'), findsNothing);
-      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    expect(
+      find.text(
+        'This Space was copied from Discord. Link the account you had there.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('No account there? Somebody can still let you in.'),
+      findsOneWidget,
+    );
+    expect(find.text('Link Discord'), findsOneWidget);
+    expect(find.text('Not now'), findsNothing);
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
 
-      server
-        ..isLinked = true
-        ..isNotFound = true
-        ..steps = ['link', 'approval'];
-      await tester.pump(const Duration(seconds: 10));
-      await settleJoin(tester);
-      expect(
-        find.text(
-          'That account cannot be used here. Link another one, or wait '
-          'until somebody lets you in.',
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+    server
+      ..isLinked = true
+      ..isNotFound = true
+      ..steps = ['link', 'approval'];
+    await tester.pump(const Duration(seconds: 10));
+    await settleJoin(tester);
+    expect(
+      find.text(
+        'That account was not in the old place, or somebody came in with it already. Link another one, or wait '
+        'until somebody lets you in.',
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('a link that was just made is looked at right away', (
     tester,
@@ -173,7 +172,7 @@ void main() {
     expect(rig.container.read(joinWaitProvider).holds, isFalse);
   });
 
-  testWidgets('mails that cannot be sent leave no field to fill in', (
+  testWidgets('emails that cannot be sent leave no field to fill in', (
     tester,
   ) async {
     await pumpJoin(
@@ -183,7 +182,7 @@ void main() {
     );
     expect(
       find.text(
-        'Mails cannot be sent right now. Somebody can still let you in.',
+        'Emails cannot be sent right now. Somebody can still let you in.',
       ),
       findsOneWidget,
     );

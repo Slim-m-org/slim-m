@@ -64,6 +64,7 @@ const OPEN: &[(&str, &str)] = &[
         "is_banned",
         "a bare yes or no; the event was allowed by the native filter",
     ),
+    ("is_held", "is the check whether somebody still waits"),
     ("is_member", "every member sees the member list"),
     (
         "last_audit_rows",

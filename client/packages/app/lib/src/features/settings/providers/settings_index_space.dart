@@ -74,7 +74,7 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'joining',
-    'Require a mail address',
+    'Require an email address',
     description: 'New people confirm it with a code.',
     keywords: ['email', 'verification'],
     conditional: true,

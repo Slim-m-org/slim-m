@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Proving a mail address: the address, then the code sent to it.
+/// Proving an email address: the address, then the code sent to it.
 library;
 
 import 'dart:async';
@@ -73,7 +73,7 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
   void _continue() {
     final problem = _asksCode
         ? (_code.text.length == _codeLength ? null : 'Enter all six digits.')
-        : (_address.text.contains('@') ? null : 'Enter a mail address.');
+        : (_address.text.contains('@') ? null : 'Enter an email address.');
     if (problem != null) return setState(() => _problem = problem);
     unawaited(_asksCode ? _confirm() : _send());
   }
@@ -92,13 +92,13 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
 
   @override
   Widget build(BuildContext context) {
-    const title = 'Confirm your mail address';
+    const title = 'Confirm your email address';
     if (!(widget.email?.available ?? false)) {
       return JoinWaitFrame(
         place: widget.place,
         title: title,
         subtitle:
-            'Mails cannot be sent right now. Somebody can still let you in.',
+            'Emails cannot be sent right now. Somebody can still let you in.',
       );
     }
     return JoinWaitFrame(
@@ -106,7 +106,7 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
       title: title,
       subtitle: _asksCode
           ? 'If this address can be used here, a code is on its way.'
-          : 'Enter your mail address and we send you a code.',
+          : 'Enter your email address and we send you a code.',
       continueLabel: _asksCode ? 'Confirm' : 'Send code',
       isBusy: _isBusy,
       error: actionError,
@@ -115,7 +115,7 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
       body: _asksCode
           ? LabeledField(
               key: const ValueKey('code'),
-              label: 'Code from the mail',
+              label: 'Code from the email',
               child: AppInput(
                 controller: _code,
                 autofocus: true,
@@ -127,14 +127,14 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
                   LengthLimitingTextInputFormatter(_codeLength),
                 ],
                 errorText: _problem,
-                semanticLabel: 'Code from the mail',
+                semanticLabel: 'Code from the email',
                 onChanged: (_) => _clearProblem(),
                 onSubmitted: (_) => _continue(),
               ),
             )
           : LabeledField(
               key: const ValueKey('address'),
-              label: 'Mail address',
+              label: 'Email address',
               child: AppInput(
                 controller: _address,
                 placeholder: 'you@example.com',
@@ -143,7 +143,7 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 errorText: _problem,
-                semanticLabel: 'Mail address',
+                semanticLabel: 'Email address',
                 onChanged: (_) => _clearProblem(),
                 onSubmitted: (_) => _continue(),
               ),

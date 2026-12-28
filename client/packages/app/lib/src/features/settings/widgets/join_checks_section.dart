@@ -116,7 +116,7 @@ class _JoinChecksSectionState extends ConsumerState<JoinChecksSection>
       ),
     if (checks.emailAvailable || checks.email)
       _toggle(
-        label: 'Require a mail address',
+        label: 'Require an email address',
         description: 'New people confirm it with a code.',
         value: checks.email,
         onChanged: (on) => _save(email: on),
@@ -125,7 +125,7 @@ class _JoinChecksSectionState extends ConsumerState<JoinChecksSection>
       const Padding(
         padding: EdgeInsets.all(AppSpacing.s12),
         child: AppErrorState(
-          message: 'The last mail could not be sent. Check the mail server.',
+          message: 'The last email could not be sent. Check the mail server.',
         ),
       ),
   ];

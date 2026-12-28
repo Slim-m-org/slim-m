@@ -103,6 +103,8 @@ pub struct ClosedAccount {
     pub handoff: Option<Handoff>,
     /// Messages rewritten without this account's name.
     pub rewritten: Vec<DetachedForward>,
+    /// It still waited to be let in, so nobody ever heard of it.
+    pub was_held: bool,
 }
 
 /// Why deleting an account was refused.
@@ -362,6 +364,12 @@ impl Store {
         if live.is_none() {
             return Err(DeleteAccountError::UserNotFound);
         }
+        let was_held: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pending_members WHERE user_id = ? AND held = 1)",
+        )
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
 
         // Already-revoked sessions are returned too: a quiet revoke leaves its socket open.
         let revoked: Vec<SessionId> = sqlx::query!(
@@ -380,9 +388,14 @@ impl Store {
         // Nobody let them in, so what they linked says nothing about what was copied from there.
         super::join_checks::drop_links_of_waiting(&mut tx, user_id).await?;
         // Whoever goes must not come back as a stranger with the next copy of their Discord server.
-        let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
+        let own_request = audit.is_none() && matches!(only, OnlyIf::Anyway);
+        let discord_ids =
+            super::discord_import::discord_ids_of(&mut tx, user_id, own_request).await?;
         super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
-        super::discord_import::block_slack_link(&mut tx, &discord_key, user_id).await?;
+        super::discord_import::block_slack_link(&mut tx, &discord_key, user_id, own_request)
+            .await?;
+        // After the blocks, which must not read this as the account having been anybody.
+        super::discord_import::remember_bans(&mut tx, user_id).await?;
 
         // Before the tombstone takes the username.
         let rewritten = if rewrite_welcome {
@@ -463,6 +476,7 @@ impl Store {
             revoked,
             handoff,
             rewritten,
+            was_held,
         }))
     }
 }

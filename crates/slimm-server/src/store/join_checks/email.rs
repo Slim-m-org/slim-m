@@ -17,7 +17,11 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 /// How long one account waits between two codes.
 pub const RESEND_AFTER_MS: i64 = MINUTE_MS;
 const PER_ACCOUNT: [(i64, i64); 3] = [(1, RESEND_AFTER_MS), (3, HOUR_MS), (6, DAY_MS)];
-const PER_ADDRESS_A_DAY: i64 = 3;
+/// From one network, whatever the accounts: enough for a class, and far from the server's hour.
+const PER_NETWORK: [(i64, i64); 2] = [(20, HOUR_MS), (60, DAY_MS)];
+/// One network cannot use up the mails of an address that is not its own.
+const PER_ADDRESS_AND_NETWORK_A_DAY: i64 = 3;
+const PER_ADDRESS_A_DAY: i64 = 6;
 const PER_SERVER_AN_HOUR: i64 = 100;
 
 /// A code on its way to one person. Printing one shows nothing of it.
@@ -83,19 +87,36 @@ fn code_tag(key: &[u8; 32], user: UserId, code: &str) -> [u8; 32] {
     tag(key, "code", &format!("{user}:{code}"))
 }
 
-/// How long until fewer than `most` of what `filter` counts are left within `window`.
+/// Whose requests a limit counts. The server's counts mails alone, or asking for nothing would
+/// use up its hour.
+#[derive(Clone, Copy)]
+enum Whose {
+    Account(UserId),
+    Network([u8; 32]),
+    Everybody,
+}
+
+/// How long until fewer than `most` of what `whose` counts are left within `window`.
 async fn wait_for(
     conn: &mut SqliteConnection,
-    user: Option<UserId>,
+    whose: Whose,
     (most, window): (i64, i64),
     now: i64,
 ) -> sqlx::Result<Option<i64>> {
+    let (user, network) = match whose {
+        Whose::Account(user) => (Some(user), None),
+        Whose::Network(tag) => (None, Some(tag.to_vec())),
+        Whose::Everybody => (None, None),
+    };
     let oldest: Option<i64> = sqlx::query_scalar(
-        "SELECT sent_at FROM join_mails WHERE sent_at > ?1 AND (?2 IS NULL OR user_id = ?2)
-          ORDER BY sent_at DESC LIMIT 1 OFFSET ?3",
+        "SELECT sent_at FROM join_mails
+          WHERE sent_at > ?1 AND (user_id = ?2 OR network = ?3 OR ?4 AND is_sent = 1)
+          ORDER BY sent_at DESC LIMIT 1 OFFSET ?5",
     )
     .bind(now - window)
     .bind(user)
+    .bind(network)
+    .bind(matches!(whose, Whose::Everybody))
     .bind(most - 1)
     .fetch_optional(conn)
     .await?;
@@ -103,38 +124,47 @@ async fn wait_for(
 }
 
 impl Store {
-    /// Makes a code for `address`, within the limits, and ends the one before.
+    /// Makes a code for `address`, within the limits, and ends the one before. `network` is where
+    /// it is asked from, when that says something about a person.
     pub async fn ask_join_code(
         &self,
         user: UserId,
         address: &MailAddress,
+        network: Option<&str>,
     ) -> anyhow::Result<Asked> {
         let now = now_ms();
         let key = self.join_marks_key().await?;
         let mailbox = tag(&key, "mail", address.mailbox());
+        let network = network.map(|network| tag(&key, "network", network));
         let mut tx = self.begin_write().await?;
         let is_open = open_steps(&mut tx, user).await?.is_some_and(|s| s.email);
         if !is_open {
             return Ok(Asked::NotOpen);
         }
-        let limits = PER_ACCOUNT.map(|limit| (Some(user), limit));
-        let everybody = (None, (PER_SERVER_AN_HOUR, HOUR_MS));
-        for (whose, limit) in limits.into_iter().chain([everybody]) {
+        let own = PER_ACCOUNT.map(|limit| (Whose::Account(user), limit));
+        let near = network
+            .into_iter()
+            .flat_map(|network| PER_NETWORK.map(|limit| (Whose::Network(network), limit)));
+        let everybody = (Whose::Everybody, (PER_SERVER_AN_HOUR, HOUR_MS));
+        for (whose, limit) in own.into_iter().chain(near).chain([everybody]) {
             if let Some(retry_after_ms) = wait_for(&mut tx, whose, limit, now).await? {
                 return Ok(Asked::TooSoon { retry_after_ms });
             }
         }
-        let (had, is_taken): (i64, bool) = sqlx::query_as(
-            "SELECT (SELECT COUNT(*) FROM join_mails WHERE tag = ?1 AND sent_at > ?2),
-                    EXISTS (SELECT 1 FROM join_addresses WHERE tag = ?1)",
+        let (had, had_from_here, is_taken): (i64, i64, bool) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(network IS ?3), 0),
+                    EXISTS (SELECT 1 FROM join_addresses WHERE tag = ?1)
+               FROM join_mails WHERE tag = ?1 AND sent_at > ?2 AND is_sent = 1",
         )
         .bind(mailbox.as_slice())
         .bind(now - DAY_MS)
+        .bind(network.as_ref().map(<[u8; 32]>::as_slice))
         .fetch_one(&mut *tx)
         .await?;
         let code = generate_code();
         let expires_at = now + CODE_LASTS_MS;
-        let asked = match (had >= PER_ADDRESS_A_DAY, is_taken) {
+        let had_enough = had >= PER_ADDRESS_A_DAY || had_from_here >= PER_ADDRESS_AND_NETWORK_A_DAY;
+        let asked = match (had_enough, is_taken) {
             (true, _) => Asked::Quiet { expires_at },
             (false, true) => Asked::Taken { expires_at },
             (false, false) => Asked::Send { code, expires_at },
@@ -145,12 +175,16 @@ impl Store {
             Asked::Send { code, .. } => stored = code_tag(&key, user, code.as_str()),
             _ => OsRng.fill_bytes(&mut stored),
         }
-        sqlx::query("INSERT INTO join_mails (user_id, tag, sent_at) VALUES (?, ?, ?)")
-            .bind(user)
-            .bind(mailbox.as_slice())
-            .bind(now)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO join_mails (user_id, tag, network, is_sent, sent_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(user)
+        .bind(mailbox.as_slice())
+        .bind(network.as_ref().map(<[u8; 32]>::as_slice))
+        .bind(!had_enough)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "INSERT INTO join_codes (user_id, tag, code_tag, tries_left, expires_at)
              VALUES (?, ?, ?, ?, ?)

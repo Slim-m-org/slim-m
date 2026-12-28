@@ -27,8 +27,8 @@ String? joinReasonSentence(api.JoinReason reason) => switch (reason) {
   api.JoinReason.approval || api.JoinReason.unknown => null,
   api.JoinReason.returning => 'May be somebody who was banned',
   api.JoinReason.link => 'Has not linked an old account yet',
-  api.JoinReason.notFound => 'Linked an account that cannot be used here',
-  api.JoinReason.email => 'Has not confirmed a mail address yet',
+  api.JoinReason.notFound => 'Linked an account that was not in the old place',
+  api.JoinReason.email => 'Has not confirmed an email address yet',
 };
 
 /// Nothing for a member who may not let people in.

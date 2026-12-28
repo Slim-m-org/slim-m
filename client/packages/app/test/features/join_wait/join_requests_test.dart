@@ -136,7 +136,7 @@ void main() {
     await pumpJoin(tester, server, _page, size: _tall);
 
     expect(find.text('Require an old account'), findsNothing);
-    expect(find.text('Require a mail address'), findsOneWidget);
+    expect(find.text('Require an email address'), findsOneWidget);
     expect(find.text('Invited people skip the approval'), findsNothing);
 
     await tester.tap(_toggle('Approve new people'));

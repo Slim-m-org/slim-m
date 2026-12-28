@@ -87,6 +87,14 @@ where
     ))
 }
 
+impl JoinGate {
+    /// The channel whoever still has the rules ahead may read. One left over from a gate that
+    /// is off opens nothing.
+    pub(super) fn open_channel(&self) -> Option<ChannelId> {
+        self.rules_channel_id.filter(|_| self.enabled)
+    }
+}
+
 impl Store {
     pub async fn join_gate(&self) -> anyhow::Result<JoinGate> {
         read_join_gate(&self.pool).await
@@ -121,7 +129,7 @@ impl Store {
     pub async fn member_gate(&self, user_id: UserId) -> anyhow::Result<MemberGate> {
         let row = sqlx::query!(
             r#"SELECT s.rules_channel_id AS "rules_channel_id: ChannelId"
-               FROM pending_members p LEFT JOIN space_settings s ON s.id = 1
+               FROM pending_members p LEFT JOIN space_settings s ON s.id = 1 AND s.join_gate = 1
                WHERE p.user_id = ?"#,
             user_id
         )

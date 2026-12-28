@@ -4,6 +4,8 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_server::data_key::DataKey;
+use slimm_server::store::Store;
 
 use super::{From, Person, Space, space};
 use crate::support::app;
@@ -19,6 +21,13 @@ fn at<'a>(address: &'a str, install: &'a str) -> From<'a> {
     }
 }
 
+/// A Space that looks out for returning people.
+async fn watching(prefix: &str) -> Space {
+    let space = space(prefix).await;
+    space.checks(json!({"returning": "auto"})).await;
+    space
+}
+
 async fn banned(space: &Space, from: From<'_>) -> Person {
     let robin = space.join("robin", from).await;
     space.ban(&robin).await;
@@ -32,7 +41,7 @@ fn fresh(space: &mut Space) {
 
 #[tokio::test]
 async fn the_same_address_or_device_waits_and_nobody_else_does() {
-    let space = space("return-basic").await;
+    let space = watching("return-basic").await;
     banned(&space, at("8.8.4.4", "install-robin")).await;
     let by_address = space.join("one", at("8.8.4.4", "install-one")).await;
     let by_device = space.join("two", at("8.8.4.5", "install-robin")).await;
@@ -46,7 +55,7 @@ async fn the_same_address_or_device_waits_and_nobody_else_does() {
 
 #[tokio::test]
 async fn the_person_reads_the_same_as_anybody_who_waits_for_approval() {
-    let space = space("return-words").await;
+    let space = watching("return-words").await;
     space.checks(json!({"approval": true})).await;
     let plain = space.join("plain", at("8.8.4.7", "install-plain")).await;
     space
@@ -92,7 +101,7 @@ async fn the_person_reads_the_same_as_anybody_who_waits_for_approval() {
 
 #[tokio::test]
 async fn an_ipv6_home_counts_as_one_and_its_neighbour_does_not() {
-    let space = space("return-v6").await;
+    let space = watching("return-v6").await;
     banned(&space, at("2606:4700:1:2::10", "install-robin")).await;
     let same = space
         .join("same", at("2606:4700:1:2:9:9:9:9", "install-a"))
@@ -106,7 +115,7 @@ async fn an_ipv6_home_counts_as_one_and_its_neighbour_does_not() {
 
 #[tokio::test]
 async fn a_mark_that_fits_many_members_counts_for_nothing() {
-    let mut space = space("return-school").await;
+    let mut space = watching("return-school").await;
     let installs: Vec<String> = (0..5).map(|n| format!("install-{n}")).collect();
     for install in &installs {
         space.join(install, at("8.8.4.4", install)).await;
@@ -121,7 +130,7 @@ async fn a_mark_that_fits_many_members_counts_for_nothing() {
 
 #[tokio::test]
 async fn waiting_accounts_never_wear_a_mark_out() {
-    let mut space = space("return-worn").await;
+    let mut space = watching("return-worn").await;
     banned(&space, at("8.8.4.4", "install-robin")).await;
     for n in 0..7 {
         let name = format!("try{n}");
@@ -136,7 +145,7 @@ async fn waiting_accounts_never_wear_a_mark_out() {
 
 #[tokio::test]
 async fn an_address_that_names_nobody_makes_no_mark() {
-    let space = space("return-private").await;
+    let space = watching("return-private").await;
     for (n, address) in ["127.0.0.1", "10.1.2.3", "100.64.0.9", "fd00::1"]
         .into_iter()
         .enumerate()
@@ -152,7 +161,7 @@ async fn an_address_that_names_nobody_makes_no_mark() {
 
 #[tokio::test]
 async fn a_forged_header_neither_marks_nor_hides_anybody() {
-    let space = space("return-header").await;
+    let space = watching("return-header").await;
     banned(&space, at("8.8.4.4", "install-robin")).await;
     let body = json!({ "username": "sly", "password": "hunter2hunter2", "device_name": "cli" });
     let mut request = app::request("POST", "/auth/register", None, Some(body));
@@ -172,7 +181,7 @@ async fn a_forged_header_neither_marks_nor_hides_anybody() {
 
 #[tokio::test]
 async fn it_ends_after_thirty_days_with_an_unban_and_when_turned_off() {
-    let space = space("return-ends").await;
+    let space = watching("return-ends").await;
     let robin = banned(&space, at("8.8.4.4", "install-robin")).await;
     sqlx::query("UPDATE join_marks SET banned_at = ? WHERE banned_at IS NOT NULL")
         .bind(now_ms() - 30 * DAY - 1)
@@ -204,7 +213,7 @@ async fn it_ends_after_thirty_days_with_an_unban_and_when_turned_off() {
 }
 
 #[tokio::test]
-async fn it_is_on_where_anybody_may_join_and_an_invite_never_waives_it() {
+async fn it_is_off_until_chosen_and_an_invite_never_waives_it() {
     let space = space("return-policy").await;
     let read = async || {
         let (_, body) = space
@@ -212,6 +221,8 @@ async fn it_is_on_where_anybody_may_join_and_an_invite_never_waives_it() {
             .await;
         (body["returning"].clone(), body["returning_active"].clone())
     };
+    assert_eq!(read().await, (json!("off"), json!(false)));
+    space.checks(json!({"returning": "auto"})).await;
     assert_eq!(read().await, (json!("auto"), json!(true)));
     space.policy("invite").await;
     assert_eq!(read().await, (json!("auto"), json!(false)));
@@ -236,7 +247,7 @@ async fn it_is_on_where_anybody_may_join_and_an_invite_never_waives_it() {
 
 #[tokio::test]
 async fn a_trial_account_is_recognised_like_any_other() {
-    let space = space("return-trial").await;
+    let space = watching("return-trial").await;
     let change = Some(json!({"trial_accounts": true}));
     let (status, why) = space
         .ask(&space.owner, ("PATCH", "/space/settings"), change)
@@ -258,7 +269,7 @@ async fn a_trial_account_is_recognised_like_any_other() {
 
 #[tokio::test]
 async fn a_sign_in_before_the_ban_is_remembered_and_a_deleted_account_is_forgotten() {
-    let space = space("return-sign-in").await;
+    let space = watching("return-sign-in").await;
     let robin = space.join("robin", at("8.8.4.4", "install-robin")).await;
     let body = json!({"username": "robin", "password": "hunter2hunter2", "device_name": "cli",
         "install_id": "install-second"});
@@ -282,7 +293,7 @@ async fn a_sign_in_before_the_ban_is_remembered_and_a_deleted_account_is_forgott
 
 #[tokio::test]
 async fn no_route_gives_a_mark_away() {
-    let space = space("return-secret").await;
+    let space = watching("return-secret").await;
     banned(&space, at("8.8.4.4", "install-robin")).await;
     let back = space.join("back", at("8.8.4.4", "install-back")).await;
     let tags: Vec<Vec<u8>> = sqlx::query_scalar("SELECT tag FROM join_marks")
@@ -308,6 +319,40 @@ async fn no_route_gives_a_mark_away() {
     }
     let plain: Value = json!(tags);
     assert!(!plain.to_string().contains("8.8.4.4"));
+}
+
+/// The key lies sealed in the database, which alone cannot be used to try an address.
+#[tokio::test]
+async fn a_mark_takes_the_data_key_and_a_new_one_starts_over() {
+    let key = DataKey::ephemeral();
+    let mut space = space("return-key").await;
+    space.store = Store::new(space.pool.clone()).with_data_key(key.clone());
+    fresh(&mut space);
+    space.checks(json!({"returning": "on"})).await;
+    banned(&space, at("8.8.4.4", "install-robin")).await;
+    let kept: String =
+        sqlx::query_scalar("SELECT value FROM server_meta WHERE key = 'join_marks_key'")
+            .fetch_one(&space.pool)
+            .await
+            .unwrap();
+    assert!(DataKey::is_sealed(&kept));
+    assert_eq!(space.count("SELECT COUNT(*) FROM join_marks").await, 2);
+
+    let restarted = async |space: &mut Space, key: &DataKey, name: &str| {
+        space.store = Store::new(space.pool.clone()).with_data_key(key.clone());
+        fresh(space);
+        let install = format!("install-{name}");
+        let back = space.join(name, at("8.8.4.4", &install)).await;
+        space.is_in(&back).await
+    };
+    assert!(
+        !restarted(&mut space, &key, "same").await,
+        "marks outlive a restart"
+    );
+    let lost = DataKey::ephemeral();
+    assert!(restarted(&mut space, &lost, "other").await);
+    let old = "SELECT COUNT(*) FROM join_marks WHERE banned_at IS NOT NULL";
+    assert_eq!(space.count(old).await, 0, "hashes of a lost key are gone");
 }
 
 fn hex(bytes: &[u8]) -> String {

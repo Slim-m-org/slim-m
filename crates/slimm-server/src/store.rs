@@ -305,7 +305,8 @@ pub use invites::{
 };
 pub use join_checks::{
     Arrival, Asked, Confirmed, Declined, JoinChecks, JoinCode, JoinReason, JoinRequest, LetIn,
-    MailAddress, OwnStanding, RESEND_AFTER_MS, Returning, Steps as JoinSteps, WAIT_AT_MOST_MS,
+    MailAddress, OwnStanding, PowerRole, RESEND_AFTER_MS, Returning, Steps as JoinSteps,
+    WAIT_AT_MOST_MS,
 };
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{

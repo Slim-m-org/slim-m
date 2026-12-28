@@ -17,7 +17,7 @@ use crate::support::app;
 use crate::support::totp_clock::now_ms;
 use crate::support::wait::wait_for;
 
-type Mails = Arc<Mutex<Vec<(String, String)>>>;
+pub(super) type Mails = Arc<Mutex<Vec<(String, String)>>>;
 
 /// Keeps every mail as (recipient, headers and decoded body).
 async fn serve(stream: TcpStream, mails: Mails) -> std::io::Result<()> {
@@ -30,6 +30,14 @@ async fn serve(stream: TcpStream, mails: Mails) -> std::io::Result<()> {
             return Ok(());
         }
         match line.get(..4).unwrap_or_default() {
+            "RCPT" if line.contains("nobody") => {
+                stream.write_all(b"550 no such mailbox\r\n").await?;
+                continue;
+            }
+            "MAIL" if line.contains("broken") => {
+                stream.write_all(b"530 sign in first\r\n").await?;
+                continue;
+            }
             "RCPT" => line.trim().clone_into(&mut to),
             "QUIT" => return stream.write_all(b"221 bye\r\n").await,
             "DATA" => {
@@ -66,7 +74,11 @@ fn settings(port: u16) -> SmtpSettings {
 }
 
 /// An open Space that asks for a proven address, and what its mail server got.
-async fn mailing(prefix: &str) -> (Space, Mails) {
+pub(super) async fn mailing(prefix: &str) -> (Space, Mails) {
+    mailing_as(prefix, "space@example.org").await
+}
+
+pub(super) async fn mailing_as(prefix: &str, sender: &str) -> (Space, Mails) {
     let mails = Mails::default();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -77,13 +89,17 @@ async fn mailing(prefix: &str) -> (Space, Mails) {
         }
     });
     let mut space = space(prefix).await;
-    let mailer = Mailer::new(&settings(port)).unwrap().unwrap();
+    let settings = SmtpSettings {
+        smtp_from: Some(sender.into()),
+        ..settings(port)
+    };
+    let mailer = Mailer::new(&settings).unwrap().unwrap();
     space.app = app::app(space.store.clone()).layer(Extension(mailer));
     space.checks(json!({"email": true})).await;
     (space, mails)
 }
 
-async fn ask(space: &Space, person: &Person, address: &str) -> (StatusCode, Value) {
+pub(super) async fn ask(space: &Space, person: &Person, address: &str) -> (StatusCode, Value) {
     let body = Some(json!({"address": address}));
     space
         .ask(&person.token, ("POST", "/join/email"), body)
@@ -117,7 +133,7 @@ async fn code_for(space: &Space, mails: &Mails, person: &Person, address: &str) 
 }
 
 /// Moves everything that was sent into the past.
-async fn later(space: &Space, ms: i64) {
+pub(super) async fn later(space: &Space, ms: i64) {
     sqlx::query("UPDATE join_mails SET sent_at = sent_at - ?")
         .bind(ms)
         .execute(&space.pool)
@@ -321,77 +337,6 @@ async fn the_same_code_sent_twice_at_once_is_harmless() {
     assert_eq!((one.0, two.0), (StatusCode::OK, StatusCode::OK));
     let greetings = "SELECT COUNT(*) FROM messages WHERE author_id IS NOT NULL";
     assert!(space.count(greetings).await <= 2, "greeted once at most");
-}
-
-#[tokio::test]
-async fn nobody_can_flood_a_stranger_with_mails() {
-    let (space, mails) = mailing("mail-flood").await;
-    let robin = space.join("robin", From::default()).await;
-    assert_eq!(
-        ask(&space, &robin, "victim@example.org").await.0,
-        StatusCode::ACCEPTED
-    );
-    let (status, body) = ask(&space, &robin, "victim@example.org").await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-    assert!(
-        body["retry_after_seconds"].as_i64().unwrap() <= 60,
-        "{body}"
-    );
-
-    for name in ["a", "b", "c", "d"] {
-        let other = space.join(name, From::default()).await;
-        let address = format!("victim+{name}@EXAMPLE.org");
-        let (status, body) = ask(&space, &other, &address).await;
-        assert_eq!(
-            status,
-            StatusCode::ACCEPTED,
-            "the limit is not told: {body}"
-        );
-        assert_eq!(space.status(&other).await["email"]["code_sent"], true);
-    }
-    let stop = space.join("stop", From::default()).await;
-    ask(&space, &stop, "somebody.else@example.org").await;
-    wait_for("the last mail", || async {
-        let mails = mails.lock().unwrap();
-        mails
-            .iter()
-            .any(|(to, _)| to.contains("somebody.else"))
-            .then_some(())
-    })
-    .await;
-    let sent = mails
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(to, _)| to.contains("victim"))
-        .count();
-    assert_eq!(sent, 3);
-}
-
-#[tokio::test]
-async fn one_account_gets_three_codes_an_hour_and_six_a_day() {
-    let (space, _mails) = mailing("mail-account").await;
-    let robin = space.join("robin", From::default()).await;
-    let hour = 60 * 60 * 1000;
-    let mut sent = 0;
-    for wait in [0, 61_000, 61_000, hour, 61_000, 61_000] {
-        later(&space, wait).await;
-        let address = format!("robin{sent}@example.org");
-        assert_eq!(
-            ask(&space, &robin, &address).await.0,
-            StatusCode::ACCEPTED,
-            "{sent}"
-        );
-        sent += 1;
-        if sent == 3 {
-            later(&space, 61_000).await;
-            let (status, _) = ask(&space, &robin, "more@example.org").await;
-            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "three an hour");
-        }
-    }
-    later(&space, hour).await;
-    let (status, _) = ask(&space, &robin, "more@example.org").await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "six a day");
 }
 
 #[tokio::test]

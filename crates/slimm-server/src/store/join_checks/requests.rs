@@ -2,9 +2,11 @@
 //! Who waits, for the people who let them in, and the two answers they can give.
 
 use super::settling::{StepRow, end_steps, is_live, steps_of};
-use super::{Steps, WAIT_AT_MOST_MS};
+use super::{CLOCK_FROM, Steps, WAIT_AT_MOST_MS};
 use crate::ids::UserId;
+use crate::permissions::Permissions;
 use crate::store::account_deletion::{CloseAudit, OnlyIf};
+use crate::store::discord_import::POWERS;
 use crate::store::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use crate::store::{ClosedAccount, DeleteAccountError, Store, Turn, now_ms};
 
@@ -53,10 +55,20 @@ pub struct JoinRequest {
     pub username: String,
     pub display_name: String,
     pub since: i64,
-    pub expires_at: i64,
+    /// `None` until somebody has saved the join settings.
+    pub expires_at: Option<i64>,
     pub reasons: Vec<JoinReason>,
     pub is_trial: bool,
     pub invited_by: Option<String>,
+}
+
+/// A role over others or over the Space, held by somebody who waits.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct PowerRole {
+    pub user_id: UserId,
+    pub name: String,
+    pub position: i64,
+    pub permissions: Permissions,
 }
 
 /// What turning somebody down came to.
@@ -80,6 +92,7 @@ struct Row {
     username: String,
     display_name: String,
     since: i64,
+    expires_at: Option<i64>,
     #[sqlx(flatten)]
     steps: Due,
     has_link: bool,
@@ -111,7 +124,7 @@ impl From<Row> for JoinRequest {
             username: row.username,
             display_name: row.display_name,
             since: row.since,
-            expires_at: row.since + WAIT_AT_MOST_MS,
+            expires_at: row.expires_at,
             reasons: JoinReason::all_of(steps_of(open), row.has_link),
             is_trial: row.is_trial,
             invited_by: row.invited_by,
@@ -128,7 +141,7 @@ impl Store {
     ) -> anyhow::Result<Vec<JoinRequest>> {
         let (since, last) = after.unwrap_or((i64::MIN, UserId(uuid::Uuid::nil())));
         let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT p.user_id, u.username, u.display_name, p.since,
+            "SELECT p.user_id, u.username, u.display_name, p.since, {CLOCK_FROM} + ? AS expires_at,
                     p.rules_due, p.approval_due, p.returning_due, p.link_due, p.email_due,
                     EXISTS (SELECT 1 FROM linked_accounts l WHERE l.user_id = p.user_id
                                AND l.provider IN ('discord', 'slack')) AS has_link,
@@ -140,12 +153,32 @@ impl Store {
              {WAITING} AND (p.since, p.user_id) > (?, ?)
              ORDER BY p.since, p.user_id LIMIT ?"
         )))
+        .bind(WAIT_AT_MOST_MS)
         .bind(since)
         .bind(last)
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(JoinRequest::from).collect())
+    }
+
+    /// The roles of `people` that let somebody manage or moderate, highest first. An invite
+    /// gives its role at once, so somebody who waits holds it already.
+    pub async fn power_roles_of(&self, people: &[UserId]) -> anyhow::Result<Vec<PowerRole>> {
+        let mut query = sqlx::QueryBuilder::new(
+            "SELECT m.user_id, r.name, r.position, r.permissions
+               FROM member_roles m JOIN roles r ON r.id = m.role_id
+              WHERE r.permissions & ",
+        );
+        query
+            .push_bind(POWERS.bits())
+            .push(" != 0 AND m.user_id IN (");
+        let mut list = query.separated(", ");
+        for user in people {
+            list.push_bind(*user);
+        }
+        query.push(") ORDER BY r.position DESC");
+        Ok(query.build_query_as().fetch_all(&self.pool).await?)
     }
 
     pub async fn join_request_count(&self) -> anyhow::Result<i64> {
@@ -227,14 +260,15 @@ impl Store {
     /// Who waited for longer than [`WAIT_AT_MOST_MS`] at `now`.
     pub async fn overdue_join_requests(&self, now: i64) -> anyhow::Result<Vec<UserId>> {
         Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT p.user_id {WAITING} AND p.since <= ?"
+            "SELECT p.user_id {WAITING} AND {CLOCK_FROM} <= ?"
         )))
         .bind(now - WAIT_AT_MOST_MS)
         .fetch_all(&self.pool)
         .await?)
     }
 
-    /// Closes `user` only if they still wait and have for too long at `now`.
+    /// Closes `user` only if they still wait and have for too long at `now`. Ask only for those
+    /// [`Store::overdue_join_requests`] names: it knows when the time began to run.
     pub async fn close_overdue_join_request(
         &self,
         user: UserId,
@@ -256,7 +290,7 @@ impl Store {
     ) -> anyhow::Result<(Option<i64>, Option<i64>)> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT (SELECT MIN(COALESCE(banned_at, seen_at)) + ?1 FROM join_marks),
-                    (SELECT MIN(p.since) + ?1 {WAITING})"
+                    (SELECT MIN({CLOCK_FROM}) + ?1 {WAITING})"
         )))
         .bind(WAIT_AT_MOST_MS)
         .fetch_one(&self.pool)

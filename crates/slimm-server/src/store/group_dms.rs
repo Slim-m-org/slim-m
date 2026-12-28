@@ -147,7 +147,7 @@ impl Store {
             return Err(GroupDmError::BadSize);
         }
         if self.user_profiles(&people).await?.len() != people.len()
-            || self.is_any_held(others).await?
+            || !self.held_among(others).await?.is_empty()
         {
             return Err(GroupDmError::UserNotFound);
         }

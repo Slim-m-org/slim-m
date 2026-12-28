@@ -347,6 +347,7 @@ async fn unlink(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     state.store.unlink_account(ctx.user_id, DISCORD).await?;
+    super::joining::links_changed(&state, &ctx).await?;
     purge_avatar_files(&state, ctx.user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }

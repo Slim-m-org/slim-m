@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::AppState;
 use super::error::ApiError;
-use super::extract::{AUTHED_READ, AuthedLimited, Json, TOTP, WRITE};
+use super::extract::{AUTHED_READ, AuthedLimited, Json, TOTP, WRITE, public_network};
 use super::joining;
 use super::version::LinkSources;
 use crate::hub::Event;
@@ -136,7 +136,7 @@ impl StatusDto {
                 .filter_map(|(is_open, name)| is_open.then_some(name))
                 .collect(),
             since: steps.any().then_some(standing.since),
-            expires_at: standing.expires_at(),
+            expires_at: standing.expires_at,
             link: steps.link.then_some(LinkDto {
                 providers,
                 not_found: standing.not_found,
@@ -185,6 +185,7 @@ struct SentDto {
 async fn send_code(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
     State(state): State<AppState>,
+    parts: Parts,
     mailer: Option<Extension<Mailer>>,
     Json(body): Json<SendRequest>,
 ) -> Result<(StatusCode, Json<SentDto>), ApiError> {
@@ -195,7 +196,11 @@ async fn send_code(
         "that is not a mail address we can use",
     ))?;
     let space = state.store.deployment_name().await?;
-    let expires_at = match state.store.ask_join_code(ctx.user_id, &address).await? {
+    let network = public_network(&parts, &state.limiter);
+    let asked = state
+        .store
+        .ask_join_code(ctx.user_id, &address, network.as_deref());
+    let expires_at = match asked.await? {
         Asked::Send { code, expires_at } => {
             mailer.send(&address, code_letter(&space, code.as_str()));
             expires_at

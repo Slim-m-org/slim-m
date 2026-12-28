@@ -136,7 +136,13 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     hide_numbers(tx, &copied).await?;
-    exec!(tx, "DELETE FROM discord_members WHERE user_id = ?", user_id);
+    // A ban outlives the account, so what says who was banned stays with it.
+    exec!(
+        tx,
+        "DELETE FROM discord_members WHERE user_id = ?
+            AND user_id NOT IN (SELECT user_id FROM space_removals)",
+        user_id
+    );
     exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
     exec!(
         tx,
@@ -153,6 +159,7 @@ pub(super) async fn purge_personal_data(
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_marks WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM join_people WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_addresses WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_codes WHERE user_id = ?", user_id);
     exec!(

@@ -19,7 +19,6 @@ use super::extract::{ASSET, Authed, AuthedLimited, Bytes, Json, UPLOAD, enforce}
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::media::{self, WaitingPicture};
 use crate::ratelimit::Class;
@@ -57,7 +56,7 @@ pub(super) async fn upload_avatar(
         return Err(ApiError::Unauthorized);
     };
     // Announced like a rename: a client's avatar cache is keyed by `avatar_updated_at`, so with no event every other client draws the old picture until it restarts.
-    state.hub.publish(Event::ProfileChanged(target));
+    super::joining::profile_changed(&state, target).await;
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -138,7 +137,7 @@ pub(super) async fn avatar_was_cleared(state: &AppState, target: UserId, had_ava
     }
     // Only when a picture was there: clearing nothing changes nothing for anyone to refetch.
     if had_avatar {
-        state.hub.publish(Event::ProfileChanged(target));
+        super::joining::profile_changed(state, target).await;
     }
 }
 
@@ -147,12 +146,14 @@ pub(super) async fn avatar_was_cleared(state: &AppState, target: UserId, had_ava
 /// the rest of a `UserProfile` is (authentication only, no channel
 /// permission), not a message attachment.
 pub(super) async fn get_avatar(
-    AuthedLimited(_ctx): AuthedLimited<ASSET>,
+    AuthedLimited(ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
     Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    avatar_of(&state, UserId(parse_uuid(&user_id)?), &asked).await
+    let user_id = UserId(parse_uuid(&user_id)?);
+    super::joining::require_shown(&state, ctx.user_id, user_id).await?;
+    avatar_of(&state, user_id, &asked).await
 }
 
 /// The avatar itself, for a caller some route already let in.

@@ -552,16 +552,18 @@ Keep the recovery codes somewhere other than the phone, and give a second person
 
 A Space can ask new members to prove a mail address (space settings, off by default).
 That needs a mail server of yours: set `SLIMM_SMTP_HOST` and `SLIMM_SMTP_FROM`, and a login if it asks for one.
-The settings page shows when the last mail could not be handed over, and the log says why, without the address.
+The settings page shows when the mail server takes no mails (a single refused recipient does not count), and the log says why, without the address.
 
 What is kept:
 
 - The address itself is never stored and never logged. It is in memory until the mail is handed over. Your mail server may log it on its own.
-- A keyed hash of the address stays with the account until the account is deleted. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the identity seed can check a guess.
-- The hash of the code and how often somebody asked are kept for a day at most.
+- A keyed hash of the address stays with the account until the account is deleted. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the data key can check a guess. Both lie in the data folder until you keep the key elsewhere (see "The data key").
+- The hash of the code, and how often somebody asked and from which network (also a keyed hash), are kept for a day at most.
+- When the data key is lost these hashes are worth nothing, and the server deletes them.
 
 A mail holds the code and the name of the Space, and nothing a stranger could have written.
-An account gets at most six codes a day, an address three mails a day, and the server sends 100 an hour.
+An account gets at most six codes a day, an address six mails a day, one network 20 codes an hour, and the server sends 100 mails an hour.
+Behind a public proxy that is not in `SLIMM_TRUSTED_PROXIES` everybody seems to come from one address, so this limit and the check for returning people do not work until you add it.
 Somebody who gets no mail can still be let in by hand.
 
 ## Usernames

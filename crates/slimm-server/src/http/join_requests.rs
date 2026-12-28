@@ -13,17 +13,24 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, WRITE};
 use super::members::{authorize, require};
 use super::messages::parse_uuid;
+use super::role_ladder::Ladder;
 use super::safety::validate_reason;
 use super::space_owner::turn_for;
 use super::{joining, session_revocation};
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::store::{Declined, DeleteAccountError, JoinRequest, Removal, RemoveMemberError};
+use crate::store::{
+    Declined, DeleteAccountError, JoinRequest, PowerRole, Removal, RemoveMemberError,
+};
 
 const BODY_LIMIT: usize = 16 * 1024;
 const PAGE: i64 = 50;
 const LARGEST_PAGE: i64 = 100;
+const ROLE_NEEDED: ApiError = ApiError::Coded {
+    status: StatusCode::FORBIDDEN,
+    message: "their invite brings a role that only somebody who may give it can let in",
+    code: "join_role_needed",
+};
 const ALREADY_IN: ApiError = ApiError::Coded {
     status: StatusCode::CONFLICT,
     message: "somebody let them in already",
@@ -57,14 +64,17 @@ struct RequestDto {
     username: String,
     display_name: String,
     since: i64,
-    expires_at: i64,
+    expires_at: Option<i64>,
     reasons: Vec<&'static str>,
     is_trial: bool,
     invited_by: Option<String>,
+    powerful_role: Option<String>,
+    can_accept: bool,
 }
 
-impl From<JoinRequest> for RequestDto {
-    fn from(request: JoinRequest) -> Self {
+impl RequestDto {
+    /// `powers` are the roles over others that `request` would come in with, highest first.
+    fn new(request: JoinRequest, powers: &[&PowerRole], giver: &Giver) -> Self {
         Self {
             user_id: request.user_id.to_string(),
             username: request.username,
@@ -74,7 +84,30 @@ impl From<JoinRequest> for RequestDto {
             reasons: request.reasons.iter().map(|r| r.as_str()).collect(),
             is_trial: request.is_trial,
             invited_by: request.invited_by,
+            powerful_role: powers.first().map(|role| role.name.clone()),
+            can_accept: powers.iter().all(|role| giver.may_give(role)),
         }
+    }
+}
+
+/// Where somebody stands for giving a role by hand, which letting in its holder comes to.
+struct Giver {
+    ladder: Ladder,
+    rights: Permissions,
+}
+
+impl Giver {
+    async fn of(state: &AppState, caller: UserId) -> Result<Self, ApiError> {
+        Ok(Self {
+            ladder: Ladder::of(state, caller).await?,
+            rights: state.store.base_permissions(caller).await?,
+        })
+    }
+
+    fn may_give(&self, role: &PowerRole) -> bool {
+        self.rights
+            .contains(Permissions::MANAGE_ROLES.union(role.permissions))
+            && self.ladder.reach_role(role.position).is_ok()
     }
 }
 
@@ -102,10 +135,19 @@ async fn list(
     let has_more = waiting.len() as i64 > limit;
     waiting.truncate(limit as usize);
     let next = waiting.last().filter(|_| has_more);
+    let next = next.map(|last| format!("{}.{}", last.since, last.user_id));
+    let people: Vec<UserId> = waiting.iter().map(|request| request.user_id).collect();
+    let powers = state.store.power_roles_of(&people).await?;
+    let giver = Giver::of(&state, ctx.user_id).await?;
+    let described = |request: JoinRequest| {
+        let own = powers.iter().filter(|role| role.user_id == request.user_id);
+        let own: Vec<&PowerRole> = own.collect();
+        RequestDto::new(request, &own, &giver)
+    };
     Ok(Json(PageDto {
-        next: next.map(|last| format!("{}.{}", last.since, last.user_id)),
+        next,
         total: state.store.join_request_count().await?,
-        requests: waiting.into_iter().map(RequestDto::from).collect(),
+        requests: waiting.into_iter().map(described).collect(),
     }))
 }
 
@@ -118,6 +160,13 @@ async fn accept(
     require(&state, ctx.user_id, Permissions::KICK_MEMBERS).await?;
     let (judging, turn) = turn_for(&state, &ctx).await?;
     require(&judging, ctx.user_id, Permissions::KICK_MEMBERS).await?;
+    if judging.store.is_held(target).await? {
+        let powers = judging.store.power_roles_of(&[target]).await?;
+        let giver = Giver::of(&judging, ctx.user_id).await?;
+        if !powers.iter().all(|role| giver.may_give(role)) {
+            return Err(ROLE_NEEDED);
+        }
+    }
     let accepted = state.store.accept_join_request(turn, target, ctx.user_id);
     match accepted.await? {
         Some(true) => joining::let_in(&state, &[target]).await,
@@ -173,7 +222,6 @@ async fn decline(
         }
         session_revocation::account_sessions_revoked(&state, target, None);
         super::members::announce_member_gone(&state, target, false).await;
-        state.hub.publish(Event::JoinRequestsChanged);
         return Ok(StatusCode::NO_CONTENT);
     }
     let declined = state
@@ -182,7 +230,6 @@ async fn decline(
     match declined.await {
         Ok(Declined::Closed(closed)) => {
             super::members::deleted_account::finish_closed_account(&state, target, closed).await;
-            state.hub.publish(Event::JoinRequestsChanged);
             Ok(StatusCode::NO_CONTENT)
         }
         Ok(Declined::AlreadyIn) => Err(ALREADY_IN),
@@ -211,9 +258,6 @@ pub async fn close_overdue(state: &AppState, now: i64) -> usize {
             }
             Err(err) => tracing::warn!(?err, "could not delete an account that waited too long"),
         }
-    }
-    if closed_count > 0 {
-        state.hub.publish(Event::JoinRequestsChanged);
     }
     closed_count
 }

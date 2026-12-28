@@ -53,7 +53,7 @@ async fn complete_discord(
     save(&state, ctx.user_id, &account).await?;
     store_avatar(&state, ctx.user_id, avatar).await;
     // First, because nothing is claimed for somebody who still waits.
-    super::joining::linked(&state, &ctx).await?;
+    super::joining::links_changed(&state, &ctx).await?;
     let held_back =
         crate::discord::import::claimed(&state, ctx.user_id, &account.external_id).await?;
     if !held_back.is_empty() {
