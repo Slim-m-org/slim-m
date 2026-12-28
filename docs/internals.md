@@ -488,7 +488,7 @@ Its frames are never sent to an app, so they are not in the schema.
 
 ### What is due
 
-`store/next_due.rs` asks for each promise with a time what its sweep asks for: polls, module timers and schedules, scenes that redraw themselves, archives, the retention of messages, calls, transcripts, logs and screen pictures, idle trial accounts, a copy from Discord that nobody goes on with, and a deletion that was cut short.
+`store/next_due.rs` asks for each promise with a time what its sweep asks for: polls, module timers and schedules, scenes that redraw themselves, archives, the retention of messages, calls, transcripts, logs and screen pictures, idle trial accounts, marks of where accounts sign in from and accounts that waited too long to be let in, a copy from Discord that nobody goes on with, and a deletion that was cut short.
 A push the relay has yet to take is due at its next try, so a sleeping server is started in time to send it.
 A new sweep that keeps such a promise belongs there too.
 While the Space is read only, only what deletes by a promised date and the end of an export are due, because nothing else runs.
