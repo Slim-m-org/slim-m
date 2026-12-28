@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show ApiException;
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../api_failure.dart';
+import '../providers/join_when_back.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import 'transcription_notice.dart';
@@ -48,7 +50,7 @@ class ConfirmedJoinHost {
   final void Function(String elsewhere, VoidCallback proceed) askJoinHere;
 
   /// Shows why the transcription notice could not be checked, or clears it with null; without it, that failure is rethrown.
-  final ValueChanged<String?>? noticeFailed;
+  final ValueChanged<JoinHold?>? noticeFailed;
 }
 
 /// Runs [join] now, after the one-time transcription notice, or after "Join here" when it would move a call open on another device.
@@ -66,11 +68,13 @@ Future<void> runConfirmedJoin(
   host.noticeFailed?.call(null);
   try {
     if (!isDm && !await confirmTranscriptionNotice(context, ref)) return;
-  } on ApiException {
+  } on ApiException catch (error) {
     final noticeFailed = host.noticeFailed;
     if (noticeFailed == null) rethrow;
     if (host.dropped()) return;
-    noticeFailed('Could not check the transcription notice.');
+    noticeFailed(
+      isServerAway(error) ? JoinHold.serverAway : JoinHold.noticeUnread,
+    );
     return;
   }
   if (!context.mounted || host.dropped()) return;

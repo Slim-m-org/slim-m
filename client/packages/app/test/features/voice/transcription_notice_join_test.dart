@@ -11,9 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:slimm_app/src/features/voice/providers/join_when_back.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
+import 'package:slimm_app/src/sync/providers/sync_status.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -41,8 +43,11 @@ class _Notice {
   final bool voiceCommands;
   final calls = <String>[];
 
-  /// While true the notice read answers 500.
-  bool failing = false;
+  /// What the notice read fails with, while it does.
+  int? failing;
+
+  /// While true nobody answers at the server's address.
+  bool away = false;
 
   http.Client client() {
     final base = voiceApi();
@@ -50,7 +55,8 @@ class _Notice {
       final path = request.url.path;
       if (path == '/voice/transcription-notice') {
         calls.add('GET');
-        if (failing) return http.Response('', 500);
+        if (away) throw http.ClientException('Connection refused');
+        if (failing case final status?) return http.Response('', status);
         return http.Response(
           jsonEncode({
             'mode': mode,
@@ -186,7 +192,7 @@ void main() {
   testWidgets('a notice that cannot be read blocks the join and offers retry', (
     tester,
   ) async {
-    final notice = _Notice(mode: 'always', acknowledged: false)..failing = true;
+    final notice = _Notice(mode: 'always', acknowledged: false)..failing = 500;
     final controller = await open(tester, notice);
     await settle(tester);
 
@@ -197,7 +203,7 @@ void main() {
     );
     expect(find.text(_title), findsNothing);
 
-    notice.failing = false;
+    notice.failing = null;
     await tester.tap(find.text('Try again'));
     await settle(tester);
 
@@ -208,6 +214,82 @@ void main() {
     await settle(tester);
     expect(controller.state.channelId, 'channel-1');
     await unmount(tester);
+  });
+
+  const away = "The server can't be reached. You'll join when it's back.";
+
+  testWidgets('a join while the server is away is made once it answers', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'always', acknowledged: true)..away = true;
+    final controller = await open(tester, notice);
+    await settle(tester);
+    expect(find.text(away), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    // A proxy in front of it answers first.
+    notice
+      ..away = false
+      ..failing = 502;
+    await tester.pump(const Duration(seconds: 17));
+    expect(find.text(away), findsOneWidget);
+    expect(controller.state.channelId, isNull);
+
+    notice.failing = null;
+    await tester.pump(const Duration(seconds: 17));
+    await settle(tester);
+    expect(find.text(away), findsNothing);
+    expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  testWidgets('sync back live makes the waiting join at once', (tester) async {
+    final notice = _Notice(mode: 'always', acknowledged: false)..failing = 503;
+    await open(tester, notice);
+    await settle(tester);
+    expect(find.text(away), findsOneWidget);
+
+    notice.failing = null;
+    harness.container.read(syncResyncProvider.notifier).state++;
+    await settle(tester);
+    expect(find.text(_title), findsOneWidget);
+    await tester.tap(find.byKey(transcriptionNoticeCancelKey));
+    await settle(tester);
+    await unmount(tester);
+  });
+
+  testWidgets('a server away for long leaves the join to the person', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'always', acknowledged: true)..away = true;
+    final controller = await open(tester, notice);
+    await settle(tester);
+    await tester.pump(JoinWhenBack.patience);
+    await settle(tester);
+    expect(find.text("The server can't be reached."), findsOneWidget);
+
+    notice.away = false;
+    harness.container.read(syncResyncProvider.notifier).state++;
+    await tester.pump(const Duration(minutes: 1));
+    expect(controller.state.channelId, isNull);
+
+    await tester.tap(find.text('Try again'));
+    await settle(tester);
+    await settle(tester);
+    expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  testWidgets('leaving the channel drops the waiting join', (tester) async {
+    final notice = _Notice(mode: 'always', acknowledged: true)..away = true;
+    final controller = await open(tester, notice);
+    await settle(tester);
+    expect(find.text(away), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    notice.away = false;
+    await tester.pump(const Duration(minutes: 1));
+    expect(controller.state.channelId, isNull);
+    harness.container.dispose();
   });
 
   testWidgets('switching from another call shows the notice before joining', (

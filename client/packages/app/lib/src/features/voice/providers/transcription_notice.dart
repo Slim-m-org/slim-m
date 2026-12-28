@@ -6,6 +6,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 
 class TranscriptionNoticeActions {
@@ -53,6 +54,16 @@ class TranscriptionNoticeActions {
         stack,
       );
     }
+  }
+}
+
+/// Whether the server answers for the notice again, with whatever answer.
+Future<bool> answersForNotice(TranscriptionNoticeActions actions) async {
+  try {
+    await actions.dueNotice();
+    return true;
+  } on api.ApiException catch (error) {
+    return !isServerAway(error);
   }
 }
 

@@ -150,7 +150,7 @@ async fn the_device_attribute_is_read_back() {
 }
 
 #[tokio::test]
-async fn a_screen_share_track_sets_is_sharing_screen_and_has_video() {
+async fn a_screen_share_track_is_no_camera() {
     let alice = UserId::generate();
     let url = spawn_room_service(
         axum::http::StatusCode::OK,
@@ -180,7 +180,7 @@ async fn a_screen_share_track_sets_is_sharing_screen_and_has_video() {
             sid: String::new(),
             display_name: "Alice".to_owned(),
             is_sharing_screen: true,
-            has_video: true,
+            has_video: false,
             joined_at_ms: None,
             device_id: None,
             holder: None,
@@ -212,6 +212,35 @@ async fn the_join_time_reads_from_milliseconds_or_the_older_seconds_field() {
         .expect("the mock room service answered");
     assert_eq!(participants[0].joined_at_ms, Some(1_700_000_000_123));
     assert_eq!(participants[1].joined_at_ms, Some(1_700_000_005_000));
+}
+
+#[tokio::test]
+async fn a_camera_beside_a_share_counts_and_one_switched_off_does_not() {
+    let both = json!([
+        { "type": "VIDEO", "source": "SCREEN_SHARE" },
+        { "type": "VIDEO", "source": "CAMERA" },
+    ]);
+    let off = json!([{ "type": "VIDEO", "source": "CAMERA", "muted": true }]);
+    let url = spawn_room_service(
+        axum::http::StatusCode::OK,
+        json!({
+            "participants": [
+                { "identity": UserId::generate().to_string(), "tracks": both },
+                { "identity": UserId::generate().to_string(), "tracks": off },
+            ]
+        }),
+    )
+    .await;
+
+    let participants = service_at(&url)
+        .list_participants(ChannelId::generate())
+        .await
+        .expect("the mock room service answered");
+    let seen: Vec<_> = participants
+        .iter()
+        .map(|p| (p.is_sharing_screen, p.has_video))
+        .collect();
+    assert_eq!(seen, [(true, true), (false, false)]);
 }
 
 #[tokio::test]
