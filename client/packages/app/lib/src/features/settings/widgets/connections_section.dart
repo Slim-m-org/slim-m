@@ -15,6 +15,7 @@ import '../../move_server/providers/move_server.dart';
 import '../../move_server/widgets/claim_code_sheet.dart';
 import '../../move_server/widgets/claim_request_row.dart';
 import '../../../providers/app_lifecycle.dart';
+import '../../../providers/providers.dart';
 import '../../../discord_link_callback.dart' show LinkService;
 import '../providers/link_finish.dart';
 import '../providers/link_service.dart';
@@ -58,6 +59,8 @@ class ConnectionsSection extends ConsumerWidget {
         if (openings.from?.contains(origin) ?? false) origin.label,
     ];
     final canUseCode = openings.from?.isNotEmpty ?? true;
+    final isTrial =
+        ref.watch(effectiveMeProvider.select((m) => m?.trial)) ?? false;
 
     final page = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,14 +111,21 @@ class ConnectionsSection extends ConsumerWidget {
                 ? 'If this Space was copied from Discord or Slack.'
                 : 'This Space was copied from ${copiedFrom.join(' and ')}.',
             children: [
-              if (unlinked.isNotEmpty)
+              if (isTrial)
+                const SettingsInfoLine(
+                  'A trial account cannot claim an old one. A password makes '
+                  'it a normal account that stays.',
+                ),
+              if (!isTrial && unlinked.isNotEmpty)
                 SettingsInfoLine(
                   'Linking ${unlinked.join(' or ')} above makes your old '
                   'messages yours.',
                 ),
-              if (ref.watch(claimRequestsOfferedProvider))
+              if (!isTrial && ref.watch(claimRequestsOfferedProvider))
                 const ClaimRequestRow(),
-              if (ref.watch(claimCodesOfferedProvider) && canUseCode)
+              if (!isTrial &&
+                  ref.watch(claimCodesOfferedProvider) &&
+                  canUseCode)
                 const _ClaimRow(),
             ],
           ),

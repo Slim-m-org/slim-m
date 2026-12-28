@@ -320,7 +320,7 @@ impl Store {
         let now = now_ms();
         if let Some(cutoff) = idle_before {
             let still_idle: Option<i64> = sqlx::query_scalar(
-                "SELECT 1 FROM trial_accounts WHERE user_id = ? AND last_seen_at < ?",
+                "SELECT 1 FROM sweepable_trials WHERE user_id = ? AND last_seen_at < ?",
             )
             .bind(user_id)
             .bind(cutoff)

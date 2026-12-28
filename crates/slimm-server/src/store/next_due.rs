@@ -75,7 +75,7 @@ impl Store {
             .first("SELECT MIN(started_at) FROM module_data_purges")
             .await?;
         let trials = self
-            .first("SELECT MIN(last_seen_at) FROM trial_accounts")
+            .first("SELECT MIN(last_seen_at) FROM sweepable_trials")
             .await?;
         let stamps = self
             .first(

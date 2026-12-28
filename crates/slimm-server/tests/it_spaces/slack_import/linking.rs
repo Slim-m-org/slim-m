@@ -292,3 +292,25 @@ async fn a_link_to_somebody_else_has_to_go_first() {
     desk.ask_as(&sam.token, unlink, Value::Null).await;
     assert_eq!(yes().await.0, StatusCode::OK);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_who_linked_first_gets_it_with_their_password() {
+    let desk = Desk::new("slack-link-guest").await;
+    let ben = member(&desk, "benjamin").await;
+    sqlx::query("INSERT INTO trial_accounts (user_id, created_at, last_seen_at) VALUES (?, ?, ?)")
+        .bind(ben.id)
+        .bind(1_i64)
+        .bind(1_i64)
+        .execute(&desk.pool)
+        .await
+        .unwrap();
+    links(&desk, &ben, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    let password = json!({ "password": "correct-horse-battery" });
+    let (status, why) = desk
+        .ask_as(&ben.token, ("POST", "/account/keep"), password)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    assert_eq!(author(&desk).await, "benjamin");
+}

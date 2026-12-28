@@ -58,7 +58,7 @@ use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 pub use crate::store::discord_import::{Gone, Removal, Removed};
-pub(crate) use erase::{announce_claim, erase_in};
+pub(crate) use erase::{announce_claim, claim_waiting, erase_in};
 pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
 pub(crate) use expire::{A_FILE_RESTS_MS, RESTS_AT_MOST_MS};

@@ -30,6 +30,7 @@ pub(crate) struct Space {
     pub(crate) state: AppState,
     pub(crate) ada: String,
     pub(crate) bob: String,
+    pub(crate) pool: sqlx::SqlitePool,
     _guard: support::TestDbGuard,
 }
 
@@ -40,7 +41,7 @@ pub(crate) async fn token(store: &Store, name: &str) -> String {
 }
 
 pub(crate) async fn space(at: &str, portal: &str) -> Space {
-    let (store, guard) = support::new_store("slimm-portal-link").await;
+    let (store, pool, guard) = support::new_store_with_pool("slimm-portal-link").await;
     let links = PortalLinks::at(portal, at).unwrap();
     links.look().await;
     let state = support::app::state(store.clone());
@@ -49,6 +50,7 @@ pub(crate) async fn space(at: &str, portal: &str) -> Space {
         bob: token(&store, "bob").await,
         app: http::router(state.clone()).layer(Extension(links)),
         state,
+        pool,
         _guard: guard,
     }
 }

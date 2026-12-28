@@ -76,9 +76,12 @@ pub(super) async fn save_person(
     let workspace = settle_workspace(conn, id, person.workspace).await?;
     // A linked account is that person, whether or not anything of theirs was copied before.
     let linked: Option<UserId> = sqlx::query_scalar(
-        "SELECT user_id FROM discord_people WHERE external_id = CAST(? AS TEXT)",
+        "SELECT user_id FROM discord_people d WHERE external_id = CAST(?1 AS TEXT)
+            AND (NOT ?2 OR EXISTS (SELECT 1 FROM discord_members m
+                                    WHERE m.snowflake = ?1 AND m.user_id = d.user_id))",
     )
     .bind(to_column(id))
+    .bind(person.banned.is_some())
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(member) = linked {

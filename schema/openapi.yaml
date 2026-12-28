@@ -407,6 +407,8 @@ paths:
       operationId: keepTrialAccount
       tags: [auth]
       summary: Set a password on a trial account, making it a normal account.
+      description: >
+        What a Discord or Slack account linked during the trial proves is claimed now.
       requestBody:
         required: true
         content:
@@ -1093,8 +1095,8 @@ paths:
         - name: people_only
           in: query
           description: >
-            Leaves out bots and people banned on Discord, whom no claim code can be
-            made for.
+            Leaves out bots and people banned on Discord or by this Space, whom no
+            claim code can be made for.
           schema:
             type: boolean
             default: false
@@ -1938,7 +1940,11 @@ paths:
         when the caller is the member who started the link: any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
-        minutes; dashes, spaces and letter case in it are ignored.
+        minutes; dashes, spaces and letter case in it are ignored. If that
+        account was copied, what it wrote becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted; the link is saved in both
+        cases.
       requestBody:
         required: true
         content:
@@ -2108,7 +2114,9 @@ paths:
         client) beside the code to paste. This links that account, and only
         when the caller is the member who started the link. If a Slack
         workspace was copied and its export says the same person belongs to the
-        same workspace, what they wrote there becomes the caller's. Any other caller
+        same workspace, what they wrote there becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted. Any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
         minutes; dashes, spaces and letter case in it are ignored.
@@ -18049,6 +18057,8 @@ paths:
         erased and when a copy is taken out. Written to the moderation audit log as
         `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
         person, an account that is claimed already, and while a copy is being taken out.
+        Banned counts a ban or kick of this Space on the copied account or on a member
+        who was that person, until it is lifted.
       parameters:
         - name: user_id
           in: path
