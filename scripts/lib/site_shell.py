@@ -22,15 +22,16 @@ WRITTEN = {
     "host/care/index.html": "/host/care/",
     "support/index.html": "/support",
     "privacy/index.html": "/privacy",
+    "terms/index.html": "/terms",
 }
 ART = {"/move/": site_art.move, "/move/slack/": site_art.slack, "/host/": site_art.host, "/host/care/": site_art.care,
-       "/support": site_art.support, "/privacy": site_art.privacy}
+       "/support": site_art.support, "/privacy": site_art.privacy, "/terms": site_art.terms}
 
 MENU = (("/move/", "Move to slim-m"), ("/host/", "Host your own"), ("/start/app/", "Get the app"), ("/support", "Support"))
 # The last one is a name from deploy/start/links.toml.
 FOOT = (*MENU, ("/privacy", "Privacy"), ("repo.home", "Source"))
 GUIDES = (("/move/", "Move from Discord"), ("/move/slack/", "Move from Slack"), ("/host/", "Host your own"), ("/host/care/", "Look after your server"))
-HELP = (("/support", "Support"), ("/privacy", "Privacy"))
+HELP = (("/support", "Support"), ("/privacy", "Privacy"), ("/terms", "Terms"))
 
 # Lucide icons, ISC licence.
 ICONS = {

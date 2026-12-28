@@ -52,7 +52,7 @@ class SiteShell(unittest.TestCase):
         self.assertEqual(marked["/start/app/"], [("page", "Get the app")])
         self.assertEqual(marked["/start/own/"], [("true", "Get started")])
         for address, marks in marked.items():
-            self.assertEqual(len(marks), 0 if address in ("/", "/privacy") else 1, address)
+            self.assertEqual(len(marks), 0 if address in ("/", "/privacy", "/terms") else 1, address)
 
     def test_the_foot_is_two_rows_of_three(self) -> None:
         self.assertEqual(site_shell.foot("/").count("<li>"), 6)
