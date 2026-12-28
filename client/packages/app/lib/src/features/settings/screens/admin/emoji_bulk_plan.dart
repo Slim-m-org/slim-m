@@ -81,14 +81,12 @@ class ZipEntryData {
 /// zip bomb costs a header read and a pack past [maxPlannedEmojiCount] images
 /// inflates no more than that many.
 ///
-/// `ZipDecoder` is lenient: bytes that are not a zip at all decode to an
-/// empty list rather than throwing, which [planEmojiZip] then reports as
-/// "nothing to upload" - still a refusal, never a crash. A handful of
-/// malformed-but-zip-shaped inputs can still throw (an [ArchiveException] or
-/// a [FormatException]); callers catch those the same way. An entry that only
-/// fails to inflate is refused on its own by [planEmojiZip].
+/// Reading is strict, because a lenient `ZipDecoder` hands a damaged entry over
+/// as an empty file. Bytes that are not a zip throw an [ArchiveException], which
+/// callers catch; an entry that only fails to inflate is refused on its own by
+/// [planEmojiZip].
 List<ZipEntryData> decodeEmojiZipEntries(List<int> zipBytes) {
-  final archive = ZipDecoder().decodeBytes(zipBytes);
+  final archive = ZipDecoder().decodeBytes(zipBytes, throwOnError: true);
   if (archive.length > maxZipEntries) throw const ZipTooLargeException();
   var declared = 0;
   for (final file in archive) {
