@@ -527,10 +527,10 @@ These changes in [webrtc-sdk, branch m150_release](https://github.com/webrtc-sdk
 
 Where they are:
 
-| Platform | State on 2026-12-27 |
+| Platform | State on 2026-12-28 |
 | --- | --- |
 | Linux and Windows | Our build `m150.7871.03-hwh264-10` holds #297 and #324, checked by running it on Linux. Whether it holds #311 and #327 could not be shown |
-| Android, iPhone, Mac | The build in use, `150.7871.01`, holds none. The first with all four is `.09`, which comes with `flutter_webrtc` 1.7.0 |
+| Android, iPhone, Mac | `150.7871.10`, which holds all four; `.01` before it held none. A build that takes the iPhone or Mac library through CocoaPods gets `.09`, the last one published there, which holds them too |
 | Browser | Needs none of them; it uses LiveKit's worker |
 
 livekit_client 2.13.2 closes a security hole of its own (CVE-2026-111943) and is taken in the same step.
