@@ -86,7 +86,7 @@ class _MessageToolbarAnchorState extends State<MessageToolbarAnchor>
   @override
   Widget build(BuildContext context) {
     final scrollable = Scrollable.maybeOf(context);
-    return OverlayPortal.overlayChildLayoutBuilder(
+    return AppOverlayPortal.layoutBuilder(
       controller: _portal,
       overlayChildBuilder: (overlayContext, info) {
         if (!widget.show && _fade.value == 0) return const SizedBox.shrink();

@@ -140,11 +140,13 @@ class VoiceController extends StateNotifier<VoiceState> {
       input: input,
       blocking: blocking,
       republishDeafened: () => unawaited(devices.publishDeafenedState(true)),
+      reportOpenMicrophone: () => unawaited(devices.publishMutedState(false)),
+      repeatQuiet: (channelId) => _speakingReport.repeatQuiet(channelId),
       log: _log,
     );
     addListener((s) => _foreground.rejoining(s.rejoining));
     addListener(_speakingReport.onState);
-    _heartbeat.onBeat = _speakingReport.repeatQuiet;
+    _heartbeat.onBeat = _sync.onBeat;
     _watchCallOwnership();
     _endCallRequests = _callLifecycle.endCallRequests.listen((_) {
       if (state.channelId != null) unawaited(leave());

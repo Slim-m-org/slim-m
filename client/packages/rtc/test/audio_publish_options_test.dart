@@ -6,7 +6,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 void main() {
   test('the microphone asks livekit_client for redundant audio', () {
-    // 2.13.1 sends this field as disableRed, so false is the one that enables RED.
+    // 2.13.2 sends this field as disableRed, so false is the one that enables RED.
     expect(microphonePublishOptions().red, isFalse);
   });
 
@@ -35,6 +35,6 @@ void main() {
             ?.group(1);
 
     // A newer livekit may fix the disableRed inversion; re-check it, then update this.
-    expect(locked, '2.13.1');
+    expect(locked, '2.13.2');
   });
 }

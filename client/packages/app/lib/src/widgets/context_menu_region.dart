@@ -381,7 +381,7 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
+    return AppOverlayPortal(
       controller: _controller.portal,
       overlayLocation: widget.rootOverlay
           ? OverlayChildLocation.rootOverlay

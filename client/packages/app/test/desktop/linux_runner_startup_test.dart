@@ -80,4 +80,14 @@ void main() {
       expect(body.indexOf(guard), greaterThan(started), reason: guard);
     }
   });
+
+  test('the key order guard has both of its halves', () {
+    expect(source, contains('key_order_channel_register(self->messenger)'));
+    expect(
+      codeOnly(
+        File('lib/src/desktop/platform_startup.dart').readAsStringSync(),
+      ),
+      contains('if (isLinuxHost) answerKeyOrder('),
+    );
+  });
 }

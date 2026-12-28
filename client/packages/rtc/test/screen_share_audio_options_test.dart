@@ -37,7 +37,7 @@ void main() {
 
   test('shared audio skips redundant audio, which would double its bitrate',
       () {
-    // 2.13.1 sends this field as disableRed, so true is the one that disables RED.
+    // 2.13.2 sends this field as disableRed, so true is the one that disables RED.
     expect(screenShareAudioPublishOptions().red, isTrue);
     expect(microphonePublishOptions().red, isFalse);
   });
