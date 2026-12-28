@@ -92,6 +92,7 @@ const spaceSettingsIndex = <SettingsEntry>[
     keywords: ['join gate', 'approval', 'verification', 'rules'],
     conditional: true,
   ),
+  SettingsEntry('joining', 'Rules channel', conditional: true),
   SettingsEntry('joining', 'Signing in', keywords: ['login', 'sign-in']),
   SettingsEntry(
     'joining',
