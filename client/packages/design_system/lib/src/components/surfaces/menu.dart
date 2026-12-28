@@ -32,6 +32,7 @@ import '../../touch_targets.dart';
 import 'default_mark.dart';
 import 'list_row_scopes.dart';
 import 'menu_cascade.dart';
+import 'menu_width.dart';
 import 'sheet_dialog_scope.dart';
 
 /// The height the screen leaves a menu, set by whatever places it.
@@ -83,10 +84,18 @@ class AppMenu extends StatelessWidget {
         ? room
         : (room == null ? maxHeight : (room < maxHeight! ? room : maxHeight));
 
-    return AppDensityAtOpen(child: _card(tokens, cap));
+    return AppDensityAtOpen(
+      child: Builder(
+        builder: (context) => _card(
+          tokens,
+          cap,
+          appMenuWidth(context, width, children),
+        ),
+      ),
+    );
   }
 
-  Widget _card(AppTokens tokens, double? cap) {
+  Widget _card(AppTokens tokens, double? cap, double width) {
     return Semantics(
       container: true,
       child: Container(
