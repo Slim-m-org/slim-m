@@ -112,6 +112,13 @@ class HomeShell extends ConsumerWidget {
       MediaQuery.sizeOf(context),
       selected,
     );
+    repageThreadWithoutRoom(
+      context,
+      ref,
+      threadId: facts.openThread,
+      fits: facts.threadFits,
+      besideChannelId: selected,
+    );
     final preview = ref.watch(rolePreviewProvider);
     final scaffold = preview == null
         ? _scaffold(context, ref, layout, facts)

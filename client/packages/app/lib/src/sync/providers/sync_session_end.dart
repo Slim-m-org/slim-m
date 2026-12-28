@@ -84,6 +84,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.invalidate(removedRoomsProvider);
   ref.invalidate(forcedChannelProvider);
   ref.invalidate(dockedThreadsProvider);
+  ref.invalidate(threadsFromPageProvider);
   ref.invalidate(slowModeLastSentProvider);
   ref.invalidate(categoriesNestProvider);
   unawaited(

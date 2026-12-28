@@ -535,6 +535,7 @@ class _ThreadDockRedirect extends ConsumerWidget {
                   container,
                   threadId,
                   besideChannelId: parentChannelId,
+                  fromPage: true,
                 ),
               );
             });

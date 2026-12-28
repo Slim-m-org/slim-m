@@ -7,6 +7,7 @@
 /// presentation itself; this covers the route that gets a cold open there.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -109,14 +110,12 @@ Future<GoRouter> _pumpWide(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MediaQuery(
-        data: const MediaQueryData(
-          size: Size(1400, 900),
-          disableAnimations: true,
-        ),
-        child: MaterialApp.router(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          routerConfig: router,
+      child: MaterialApp.router(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
         ),
       ),
     ),
@@ -126,6 +125,37 @@ Future<GoRouter> _pumpWide(
 }
 
 void main() {
+  testWidgets('a thread page docked by widening is a page again once the pane '
+      'no longer fits', (tester) async {
+    final (:container, :db) = _setup();
+    final router = await _pumpWide(tester, container);
+    Future<void> resize(double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await resize(955);
+    router.go(Routes.channel('c1'));
+    await resize(955);
+    unawaited(router.push(Routes.thread('c-thread')));
+    await resize(955);
+    expect(router.state.uri.path, Routes.thread('c-thread'));
+
+    await resize(1100);
+    expect(container.read(dockedThreadsProvider), {'c1': 'c-thread'});
+
+    await resize(955);
+    expect(router.state.uri.path, Routes.thread('c-thread'));
+    expect(container.read(dockedThreadsProvider), isEmpty);
+
+    await resize(1100);
+    expect(container.read(dockedThreadsProvider), {'c1': 'c-thread'});
+
+    await _teardown(tester, container, db);
+  });
+
   testWidgets(
     'a cold /thread/:id on a wide viewport docks beside its parent, landing '
     'on the parent channel with the thread open',
