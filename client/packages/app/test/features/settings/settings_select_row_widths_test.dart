@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A phone picker row shows its label, its value and the Default mark in full
+/// A phone picker row shows its label and its value in full
 /// at every phone width and text size.
 library;
 
@@ -62,7 +62,9 @@ Future<List<String>> _cut(
     ),
   );
   final cut = <String>[];
-  for (final text in [label, value, if (isDefault) kDefaultMarkWord]) {
+  // The value alone: the mark is for the open list.
+  expect(find.text(kDefaultMarkWord), findsNothing);
+  for (final text in [label, value]) {
     final paragraph = tester.renderObject<RenderParagraph>(
       find.textContaining(text),
     );

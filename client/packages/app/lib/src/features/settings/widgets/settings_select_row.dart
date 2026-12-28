@@ -27,7 +27,7 @@ class SettingsChoice<T> {
   final T value;
   final String label;
 
-  /// Carries the "Default" mark; picking it reports a change even while selected.
+  /// Carries the "Default" mark in the open list; picking it reports a change even while selected.
   final bool isDefault;
 
   /// A small mark shown before the label and beside the current value.
@@ -103,10 +103,10 @@ class SettingsSelectRow<T> extends StatelessWidget {
 
   String get _currentLabel => _currentChoice?.label ?? unknownLabel;
 
-  bool get _currentIsDefault => _currentChoice?.isDefault ?? false;
-
-  String get _semanticLabel =>
-      '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: _currentIsDefault)}';
+  String get _semanticLabel {
+    final isDefault = _currentChoice?.isDefault ?? false;
+    return '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: isDefault)}';
+  }
 
   /// Opens the picker standalone, for a caller that wants this row's picker
   /// without its [AppListRow] presentation. On desktop the choices drop down
@@ -263,13 +263,10 @@ class SettingsSelectRow<T> extends StatelessWidget {
   }
 
   Widget _currentText(Color color, {bool wraps = false}) => ExcludeSemantics(
-    child: AppDefaultMarked(
-      isDefault: _currentIsDefault,
-      name: Text(
-        _currentLabel,
-        overflow: wraps ? null : TextOverflow.ellipsis,
-        style: AppText.ui.copyWith(color: color),
-      ),
+    child: Text(
+      _currentLabel,
+      overflow: wraps ? null : TextOverflow.ellipsis,
+      style: AppText.ui.copyWith(color: color),
     ),
   );
 
@@ -300,7 +297,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         ? 0.0
         : AppSizes.icon20 + AppSpacing.s8;
     final value =
-        choiceWidthOf(context, _currentLabel, isDefault: _currentIsDefault) +
+        lineWidthOf(context, _currentLabel, AppText.ui) +
         AppSizes.icon16 +
         AppSpacing.s8 +
         leading;
@@ -349,11 +346,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
     final widest = _widestValue(context, rowWidth);
     final fits =
         (mark == null ? 0 : AppSizes.icon20 + _valueGap) +
-            choiceWidthOf(
-              context,
-              _currentLabel,
-              isDefault: _currentIsDefault,
-            ) +
+            lineWidthOf(context, _currentLabel, AppText.ui) +
             _valueGap +
             AppSizes.icon16 <=
         widest;

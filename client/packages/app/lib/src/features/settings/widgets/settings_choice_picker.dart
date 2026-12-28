@@ -228,7 +228,11 @@ class SettingsDropdownItem extends StatelessWidget {
               isDefault: isDefault,
               name: Text(
                 label,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
+                // Material's own menu style would make it bold, unlike a phone's list.
+                style: AppText.body.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: AppWeights.regular,
+                ),
               ),
             ),
           ),

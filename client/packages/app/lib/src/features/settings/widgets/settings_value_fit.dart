@@ -24,19 +24,3 @@ double lineWidthOf(BuildContext context, String text, TextStyle style) {
   painter.dispose();
   return width.ceilToDouble();
 }
-
-/// How wide [label] is with its "Default" mark, if it carries one.
-double choiceWidthOf(
-  BuildContext context,
-  String label, {
-  required bool isDefault,
-}) {
-  final name = lineWidthOf(context, label, AppText.ui);
-  if (!isDefault) return name;
-  final mark = lineWidthOf(
-    context,
-    kDefaultMarkWord,
-    AppText.caption.copyWith(fontWeight: AppWeights.regular),
-  );
-  return name + AppDefaultMarked.gap + mark;
-}

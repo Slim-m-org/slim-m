@@ -460,6 +460,7 @@ class _InviteRowState extends ConsumerState<_InviteRow>
     return SettingsEntityRow(
       headline: invite.code,
       headlineStyle: AppText.code,
+      wholeHeadline: true,
       badge: badge == null
           ? null
           : AppBadge(variant: badge.$1, label: badge.$2),

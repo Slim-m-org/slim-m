@@ -2853,5 +2853,6 @@
 "test/features/members/totp_row_title_test.dart": 4.4,
 "test/features/messages/failed_send_announced_test.dart": 4.0,
 "test/features/settings/settings_search_resize_test.dart": 3.1,
-"test/features/settings/settings_select_row_widths_test.dart": 6.7
+"test/features/settings/settings_select_row_widths_test.dart": 6.7,
+"test/features/settings/settings_select_row_mark_test.dart": 3.5
 }
