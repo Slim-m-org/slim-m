@@ -428,7 +428,7 @@ Asking `/healthz` over and over keeps a server awake, since each of those is a c
   A supervisor may ask for another quiet time with `quiet_ms`.
 - Work that would be lost: pushes on their way, exports, copies from Discord, clean-ups after a deletion.
   It is counted from its start by `sleep::work::spawn`, and `bare_spawn_gate.rs` lists every task that is not and why it may be cut.
-- What only memory knows for a while: calls and rings, a token for a call that was just given out, commands a bot was given and may not have, events a module has not had yet, the message of a web app nobody plays any more.
+- What only memory knows for a while: calls and rings, an encrypted call also before its apps have shown up again after a restart, a token for a call that was just given out, commands a bot was given and may not have, events a module has not had yet, the message of a web app nobody plays any more.
   Each says itself for how long, with `sleep::work::keep_for`: a new thing in memory that must not be forgotten needs that, or a place in the file below.
 - A copy from Discord that says it is running, so also between two tries to reach Discord.
 - Something due within 15 seconds.

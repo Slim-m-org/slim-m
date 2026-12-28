@@ -114,6 +114,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "space.canvas_cap",
             "space.emoji_limit",
             "space.afk",
+            "space.encrypted_calls",
             "space.video_limits",
             "space.screen_share",
             "space.attachment_limit",

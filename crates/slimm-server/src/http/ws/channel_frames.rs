@@ -291,11 +291,14 @@ pub(super) fn to_frame(
             channel_id,
             ring_id,
             caller_id,
+            mode,
             ..
         } => ServerFrame::CallRinging {
             channel_id: channel_id.to_string(),
             ring_id: ring_id.to_string(),
             caller_id: caller_id.to_string(),
+            encrypted: mode.map(|mode| mode.is_none()),
+            normal_because: mode.flatten().map(crate::voice::NormalBecause::as_str),
         },
         Event::CallRingEnded {
             channel_id,
@@ -379,6 +382,8 @@ pub(super) fn to_frame(
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
+        | Event::CallCard(_)
+        | Event::CallKeys(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Park(_)
         | Event::Stamped { .. } => return Ok(None),

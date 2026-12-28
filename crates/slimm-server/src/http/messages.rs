@@ -38,6 +38,7 @@ use crate::store::Edited;
 pub(crate) use self::message_dto::{AttachmentDto, CallDto, MessageDto, ReactionDto};
 pub(crate) use self::message_validation::parse_uuid;
 
+mod message_agent_names;
 mod message_commands;
 pub(super) mod message_components;
 pub(super) mod message_dto;
@@ -381,6 +382,7 @@ async fn edit(
         forwarded.map(|summary| message_forwards::ForwardedDto::new(&state.link_previews, summary));
     dto.attachments = attachments.into_iter().map(Into::into).collect();
     dto.link_previews_removed = state.store.link_previews_suppressed(message_id).await?;
+    dto.webhook_username = state.store.webhook_message_username(message_id).await?;
     dto.embeds =
         embeds::after_edit(&state, channel_id, message_id, ctx.user_id, replacement).await?;
     if let Some(new) = relaid {

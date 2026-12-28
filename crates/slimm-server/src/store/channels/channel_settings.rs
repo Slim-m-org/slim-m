@@ -17,6 +17,8 @@ pub struct ChannelPatch<'a> {
     pub slow_mode_seconds: Option<i64>,
     /// A default, not a lock: SPEAK overwrites are what restrict speaking.
     pub join_muted: Option<bool>,
+    /// Voice and canvas only: true for the next call.
+    pub call_encrypted: Option<bool>,
     pub default_notification: Option<NotificationPreference>,
     /// Voice only: a lobby that makes a room per person (decision 0065).
     pub creates_rooms: Option<bool>,
@@ -36,6 +38,7 @@ impl ChannelPatch<'_> {
             && self.topic.is_none()
             && self.slow_mode_seconds.is_none()
             && self.join_muted.is_none()
+            && self.call_encrypted.is_none()
             && self.default_notification.is_none()
             && self.creates_rooms.is_none()
             && self.user_limit.is_none()
@@ -65,6 +68,10 @@ pub(in crate::store) fn settings_update(
     }
     if let Some(join_muted) = patch.join_muted {
         set.push("join_muted = ").push_bind_unseparated(join_muted);
+    }
+    if let Some(call_encrypted) = patch.call_encrypted {
+        set.push("call_encrypted = ")
+            .push_bind_unseparated(call_encrypted);
     }
     if let Some(level) = patch.default_notification {
         set.push("default_notification = ")

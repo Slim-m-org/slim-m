@@ -61,6 +61,8 @@ url = "2"
 # The server's trust-on-first-use identity keypair. The feature cuts are
 # load-bearing; 2.x is only the current line. See docs/dependencies.md.
 ed25519-dalek = { version = "2.2", default-features = false, features = ["zeroize"] }
+# Already there under ed25519-dalek and crypto_box; named to refuse weak call keys (decision 0171).
+curve25519-dalek = { version = "4.1", default-features = false }
 # Pure-Rust WASM interpreter for the module runtime host (decision 0021,
 # Phase 3): no JIT, small binary footprint, and fuel metering for CPU limits.
 # Chosen over wasmtime specifically to protect the release-binary size budget.
@@ -105,6 +107,12 @@ debug = "line-tables-only"
 
 # Every test that builds an `Auth` pays a hash, about 200 ms at opt-level 0 and 9 ms here; see docs/dependencies.md.
 [profile.dev.package.argon2]
+opt-level = 3
+
+# Every test process inflates the migrations and checksums them (db/migrations.rs).
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.sha2]
 opt-level = 3
 
 [profile.release]

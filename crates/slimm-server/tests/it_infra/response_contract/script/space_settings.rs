@@ -112,6 +112,22 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
     )
     .await;
 
+    c.bare(
+        "getSpaceEncryptedCalls",
+        "GET",
+        "/space/encrypted-calls",
+        root,
+    )
+    .await;
+    c.json(
+        "updateSpaceEncryptedCalls",
+        "PATCH",
+        "/space/encrypted-calls",
+        root,
+        json!({"allowed": true}),
+    )
+    .await;
+
     c.bare("getSpaceVideoLimits", "GET", "/space/video-limits", root)
         .await;
     c.json(

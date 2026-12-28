@@ -58,6 +58,8 @@ export 'src/client.dart'
         SlimmApiDebugLogs,
         AttachmentMeta,
         SlimmApiAttachments,
+        SlimmApiCallKeys,
+        CallRefusal,
         SlimmApiUploadSessions,
         kUploadSessionThreshold,
         kUploadPartBytes,
@@ -231,6 +233,7 @@ export 'src/events.dart'
         VoiceActivityChanged,
         VoiceCallAudioChanged,
         ModuleRoomChanged,
+        CallKeysChanged,
         CallTranscriptChanged,
         CallTranscriptLineAdded,
         CallTranscriptMarkChanged,
@@ -258,6 +261,14 @@ export 'src/limits.dart'
         kPasswordMinChars,
         kUserNoteMaxChars,
         usernameCharacters;
+export 'src/events_call_keys.dart'
+    show
+        CallCardAdded,
+        CallCardGone,
+        CallKeptOut,
+        CallKeyNews,
+        CallKeySent,
+        CallKeyWanted;
 export 'src/models.dart';
 export 'src/text_marks.dart'
     show capCombiningMarks, foldMarks, inCodeRanges, kMaxMarksPerBase;

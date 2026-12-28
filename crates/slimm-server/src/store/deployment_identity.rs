@@ -49,6 +49,12 @@ impl Store {
         crate::identity::sign_proof(&self.pool, &self.data_key, challenge).await
     }
 
+    /// Vouches for a member's call card; see [`crate::identity::vouch_for_card`].
+    pub async fn vouch_for_card(&self, card: &crate::voice::CardBytes) -> anyhow::Result<[u8; 64]> {
+        self.server_identity().await?;
+        crate::identity::vouch_for_card(&self.pool, &self.data_key, card).await
+    }
+
     /// The id this deployment names itself with to the connector supervisor, which binds to
     /// the first one it hears; derived, so it survives a restart and names nothing secret.
     pub async fn connector_deployment_id(&self) -> anyhow::Result<String> {

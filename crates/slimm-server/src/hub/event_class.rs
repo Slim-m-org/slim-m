@@ -120,6 +120,8 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
+        | Event::CallCard(_)
+        | Event::CallKeys(_)
         // Internal to the module event consumer and to the sockets; neither moves a permission.
         | Event::VoiceSessionClosed { .. }
         | Event::Park(_) => false,
@@ -183,6 +185,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
+        | Event::CallKeys(_)
         | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
         // Lossy on purpose: reading the message is the catch-up.
@@ -252,6 +255,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::CallTranscriptMarkChanged { .. }
         | Event::CallRinging { .. }
         | Event::CallRingEnded { .. }
+        | Event::CallCard(_)
         | Event::DmChanged { .. }
         | Event::DmLeft { .. }
         | Event::ReportsChanged

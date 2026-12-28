@@ -160,6 +160,25 @@ async fn a_heartbeat_into_a_locked_room_is_refused_like_the_token() {
 }
 
 #[tokio::test]
+async fn a_heartbeat_on_the_token_of_somebody_removed_meets_the_lock() {
+    let room = LockedRoom::start(false).await;
+    assert_eq!(room.mint(&room.guest).await, StatusCode::OK);
+    room.lock().await;
+    let still_coming = room.heartbeat(&room.guest).await;
+    assert_eq!(still_coming, StatusCode::NO_CONTENT, "let in before it");
+
+    let channel = ChannelId(room.room.parse().unwrap());
+    let voice = &room.state.voice;
+    voice
+        .remove_participant(channel, room.guest.id)
+        .await
+        .unwrap();
+
+    assert_eq!(room.heartbeat(&room.guest).await, StatusCode::CONFLICT);
+    assert!(!room.has_heartbeat(room.guest.id));
+}
+
+#[tokio::test]
 async fn a_heartbeat_from_someone_the_sfu_lists_in_a_locked_room_is_kept() {
     let room = LockedRoom::start(true).await;
     room.recorder

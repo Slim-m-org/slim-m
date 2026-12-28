@@ -87,7 +87,11 @@ pub(super) async fn send(
     let sent_as = sent_as
         .map(|Extension(sent_as)| sent_as)
         .unwrap_or_default();
-    let mut under = post_name(sent_as.name.as_deref())?;
+    let agent_name = req.agent_name.as_deref();
+    let mut under = match sent_as.name.as_deref() {
+        None => super::message_agent_names::honored(&state, ctx.user_id, id, agent_name).await?,
+        name => post_name(name)?,
+    };
     let picture = super::super::webhook_pictures::taken(
         sent_as.picture.as_deref(),
         true,
@@ -230,8 +234,15 @@ pub(super) async fn send(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
-        keep_webhook_face(&state, id, under.as_deref(), picture.as_deref()).await;
         bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
+    }
+    // An agent's name also on a retry, which repairs one its first attempt failed to store.
+    if sent.fresh || agent_name.is_some() {
+        keep_webhook_face(&state, id, under.as_deref(), picture.as_deref()).await;
+    }
+    if !sent.fresh {
+        let stored = state.store.webhook_message_username(id).await;
+        under = after_commit("reading its name back", stored);
     }
     // Also on a retry, which repairs a row its first attempt failed to store; before the live frame reads it.
     if let Some(author) = repost_author {

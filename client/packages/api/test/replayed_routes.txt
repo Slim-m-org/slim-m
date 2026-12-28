@@ -79,6 +79,7 @@ PUT /channels/$channelId/thread-lock
 PUT /channels/$channelId/thread-members/$userId
 PUT /channels/$channelId/unread
 PUT /channels/$channelId/voice/call-audio/consent
+PUT /channels/$channelId/voice/card
 PUT /channels/$channelId/voice/deafened
 PUT /channels/$channelId/voice/muted
 PUT /channels/$channelId/watch-session/viewing

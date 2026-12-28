@@ -24,6 +24,7 @@ const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
 const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const PART_OF_A_COPY: &str = "a part of the file whose copy POST /slack-import began";
+const CALL_KEYS: &str = "the caller's own key in a call; nothing is stored";
 const OWN_DATA: &str = "the caller's own data or content";
 
 /// (method, path, note).
@@ -208,6 +209,13 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         OWN_DATA,
     ),
     ("DELETE", "/channels/{channel_id}/voice/heartbeat", OWN_DATA),
+    ("PUT", "/channels/{channel_id}/voice/card", CALL_KEYS),
+    ("POST", "/channels/{channel_id}/voice/keys", CALL_KEYS),
+    (
+        "POST",
+        "/channels/{channel_id}/voice/keys/wanted",
+        CALL_KEYS,
+    ),
     ("DELETE", "/channels/{channelId}/watch-session", OWN_DATA),
     ("DELETE", "/debug-logs/{id}", OWN_DATA),
     ("DELETE", "/dms/groups/{channel_id}", OWN_DATA),

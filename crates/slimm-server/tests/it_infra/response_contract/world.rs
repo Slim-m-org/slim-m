@@ -99,7 +99,8 @@ impl Contract {
                 push: PushSender::disabled(),
                 // Configured rather than disabled so `mintVoiceToken` reaches
                 // its documented 200, and its body gets checked, not a 501.
-                voice: VoiceService::for_test("wss://sfu.invalid", "devkey", "devsecret"),
+                voice: VoiceService::for_test("wss://sfu.invalid", "devkey", "devsecret")
+                    .with_encrypted_calls(slimm_server::config::EncryptedCalls::Direct),
                 media: Media::for_tests(),
                 // Also configured, against a fake local provider, for the same reason.
                 gifs: GifSearch::for_test("tenor", &tenor_base, "test-key"),

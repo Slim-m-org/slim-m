@@ -101,6 +101,7 @@ pub(super) async fn channels_in<'e>(
                       c.created_at AS "created_at!",
                       c.slow_mode_seconds AS "slow_mode_seconds!: i64",
                       c.join_muted AS "join_muted!: bool",
+                      c.call_encrypted AS "call_encrypted!: bool",
                       c.canvas_enabled AS "canvas_enabled!: bool",
                       c.voice_enabled AS "voice_enabled!: bool",
                       c.default_notification AS "default_notification!",

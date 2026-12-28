@@ -10,10 +10,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use crate::packed::packed_text;
+
+static VS16_TEXT: LazyLock<String> = LazyLock::new(|| packed_text!("picker_vs16_forms.txt"));
+
 /// The picker's emoji that carry U+FE0F, keyed by their text without it; every
 /// other picker emoji is sent bare. Generated from `tests/fixtures/picker_emoji.json`.
 static VS16_FORMS: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
-    include_str!("picker_vs16_forms.txt")
+    VS16_TEXT
         .lines()
         .map(|form| (without_vs16(form), form))
         .collect()
@@ -47,7 +51,9 @@ pub(crate) fn reaction_key(text: &str) -> Option<String> {
 
 /// The picker's shortcodes, sorted; generated from `tests/fixtures/picker_emoji.json`.
 static PICKER_SHORTCODES: LazyLock<std::collections::HashSet<&str>> =
-    LazyLock::new(|| include_str!("picker_shortcodes.txt").lines().collect());
+    LazyLock::new(|| SHORTCODE_TEXT.lines().collect());
+
+static SHORTCODE_TEXT: LazyLock<String> = LazyLock::new(|| packed_text!("picker_shortcodes.txt"));
 
 /// Standard shortcodes bots send that the picker spells differently.
 const SHORTCODE_ALIASES: [&str; 3] = ["+1", "-1", "t-rex"];

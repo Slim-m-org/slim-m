@@ -338,6 +338,7 @@ class _Describer {
     'module.incompatible_disable' =>
       'turned off ${_module()} because it no longer fits this server',
     'space.afk' => 'changed the AFK channel settings',
+    'space.encrypted_calls' => 'changed whether encrypted calls are allowed',
     'space.uplink_test' => 'ran the upload speed test',
     'space.export' => 'started an export of the space',
     'space.export_download' => 'downloaded an export of the space',

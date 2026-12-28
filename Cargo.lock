@@ -3173,6 +3173,7 @@ dependencies = [
  "criterion",
  "crypto_box",
  "crypto_secretbox",
+ "curve25519-dalek",
  "ed25519-dalek",
  "envy",
  "fast_image_resize",

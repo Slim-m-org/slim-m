@@ -33,12 +33,13 @@ List<PaletteResultItem> buildMessageItems(
   required String? currentChannelId,
   Map<String, Channel> channelsById = const {},
   Map<String, String> mentionNames = const {},
+  Set<String> bots = const {},
 }) => [
   for (final message in messages)
     messageResultItem(
       message,
       channelLabel: paletteHitChannelLabel(message, channelsById),
-      authorName: _spokenAuthor(message),
+      authorName: _spokenAuthor(message, bots),
       mentionNames: mentionNames,
       onSelect: (context, ref) async => jumpToMessage(
         GoRouter.of(context),
@@ -51,11 +52,16 @@ List<PaletteResultItem> buildMessageItems(
     ),
 ];
 
-/// No badge is read with a hit, so a name a webhook chose says what it is.
-String? _spokenAuthor(api.Message message) => switch (postedAsOf(message)) {
-  (name: final name?, picture: _) => postedNameInWords(name),
-  _ => message.authorDisplayName,
-};
+/// No badge is read with a hit, so a name a webhook or one of [bots] chose
+/// says what it is.
+String? _spokenAuthor(api.Message message, Set<String> bots) =>
+    switch (postedAsOf(message)) {
+      (name: final name?, picture: _) => postedNameInWords(
+        name,
+        isBot: bots.contains(message.authorId),
+      ),
+      _ => message.authorDisplayName,
+    };
 
 /// One message hit as a palette row: its text, or the file's name when only
 /// the file matched, and where it was said. A caller that has resolved

@@ -68,6 +68,7 @@ lettre.workspace = true
 ws-client = { package = "tokio-tungstenite", version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 url.workspace = true
 ed25519-dalek.workspace = true
+curve25519-dalek.workspace = true
 wasmi.workspace = true
 jiff.workspace = true
 image.workspace = true
@@ -90,6 +91,10 @@ tikv-jemallocator = "0.7.0"
 # The own addresses and routers a module may never dial; already in the lockfile through tokio.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+
+# Deflates the embedded texts (build.rs); the same crate as above, so nothing new is fetched.
+[build-dependencies]
+flate2 = "1"
 
 [dev-dependencies]
 # A made-up Discord server the importer's tests copy from.

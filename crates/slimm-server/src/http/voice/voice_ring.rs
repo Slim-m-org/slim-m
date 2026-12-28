@@ -62,6 +62,11 @@ struct IncomingRing {
     ring_id: String,
     caller_id: String,
     remaining_ms: i64,
+    /// Whether the call is end-to-end encrypted; absent where the server has none that are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    encrypted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    normal_because: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -85,11 +90,16 @@ async fn incoming(
         .rings()
         .outstanding_for_at(ctx.user_id, std::time::Instant::now())
         .into_iter()
-        .map(|(channel_id, ring_id, caller_id, left)| IncomingRing {
-            channel_id: channel_id.to_string(),
-            ring_id: ring_id.to_string(),
-            caller_id: caller_id.to_string(),
-            remaining_ms: left.as_millis() as i64,
+        .map(|(channel_id, ring_id, caller_id, left)| {
+            let mode = state.voice.running_call(channel_id).map(|call| call.mode);
+            IncomingRing {
+                channel_id: channel_id.to_string(),
+                ring_id: ring_id.to_string(),
+                caller_id: caller_id.to_string(),
+                remaining_ms: left.as_millis() as i64,
+                encrypted: mode.map(|mode| mode.is_none()),
+                normal_because: mode.flatten().map(crate::voice::NormalBecause::as_str),
+            }
         })
         .collect();
     Ok(Json(IncomingRings { rings }))
@@ -321,6 +331,7 @@ pub(crate) fn announce_if_pending(state: &AppState, channel_id: ChannelId, calle
         ring_id,
         caller_id,
         callees: callees.iter().copied().collect(),
+        mode: state.voice.running_call(channel_id).map(|call| call.mode),
     });
     for callee in callees {
         state

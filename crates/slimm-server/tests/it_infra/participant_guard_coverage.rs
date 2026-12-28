@@ -90,6 +90,13 @@ const EXEMPT: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "Call keys: they need the caller's card in the running call, which ends with their place in it",
+        &[
+            "POST /channels/{channel_id}/voice/keys",
+            "POST /channels/{channel_id}/voice/keys/wanted",
+        ],
+    ),
+    (
         "Withdrawing or stopping what the caller already put out, which a hold must never strand",
         &[
             "DELETE /invites/{code}",
@@ -133,6 +140,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "POST /channels/{channel_id}/voice/screen-stamps",
             "POST /channels/{channel_id}/voice/token",
             "POST /channels/{channel_id}/voice/heartbeat",
+            "PUT /channels/{channel_id}/voice/card",
             "POST /channels/{channel_id}/voice/ring",
             "POST /channels/{channel_id}/voice/room",
             "POST /channels/{channel_id}/voice/soundboard/{clip_id}/play",
@@ -173,6 +181,7 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "PATCH /space/screen-share",
             "PATCH /space/video-limits",
             "PATCH /space/afk",
+            "PATCH /space/encrypted-calls",
             "PATCH /space/attachment-limit",
             "PATCH /space/emoji-limit",
             "PATCH /space/media-compression",

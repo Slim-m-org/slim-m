@@ -24,6 +24,7 @@ class Channel {
     this.permissions,
     this.slowModeSeconds = 0,
     this.joinMuted = false,
+    this.callEncrypted = false,
     this.defaultNotification = NotificationPreference.everything,
     this.restricted,
     this.createsRooms = false,
@@ -112,6 +113,10 @@ class Channel {
   /// member can override, not a lock; false for a server too old to send it.
   final bool joinMuted;
 
+  /// Whether the next call here is to be end-to-end encrypted, where the
+  /// server and the Space allow it. False from an older server.
+  final bool callEncrypted;
+
   /// What a member with no choice of their own for this channel gets;
   /// [NotificationPreference.everything] means no default, and is also what a
   /// server too old to send it reads as.
@@ -185,6 +190,7 @@ class Channel {
         permissions: json['permissions'] as int?,
         slowModeSeconds: json['slow_mode_seconds'] as int? ?? 0,
         joinMuted: json['join_muted'] as bool? ?? false,
+        callEncrypted: json['call_encrypted'] as bool? ?? false,
         defaultNotification: NotificationPreference.parse(
           json['default_notification'] as String? ?? 'everything',
         ),

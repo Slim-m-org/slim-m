@@ -463,6 +463,7 @@ class CallRinging extends ServerEvent {
     required this.channelId,
     required this.ringId,
     required this.callerId,
+    this.mode,
   });
 
   final String channelId;
@@ -471,6 +472,9 @@ class CallRinging extends ServerEvent {
   /// so a receiver can tell which ring reached a terminal state.
   final String ringId;
   final String callerId;
+
+  /// What the call is; null from a server without encrypted calls.
+  final CallMode? mode;
 }
 
 /// A DM call ring reached a terminal state - see [CallOutcome] for what
