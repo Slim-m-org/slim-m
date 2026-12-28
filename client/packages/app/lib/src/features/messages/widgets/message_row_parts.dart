@@ -267,7 +267,7 @@ class FailedRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // The time slot already says "not sent" in red, so this stays one quiet line: why, then the ways forward as borderless verbs.
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s4),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -279,9 +279,11 @@ class FailedRow extends StatelessWidget {
               padding: const EdgeInsets.only(
                 right: AppSpacing.s4 + AppSpacing.s12,
               ),
-              child: Text(
-                reason!,
-                style: AppText.caption.copyWith(color: tokens.dangerText),
+              child: ExcludeSemantics(
+                child: Text(
+                  reason!,
+                  style: AppText.caption.copyWith(color: tokens.dangerText),
+                ),
               ),
             ),
           // Pulled left by the buttons' own padding so the first verb lines up with the text above when it wraps.
@@ -314,6 +316,14 @@ class FailedRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+    // A live region is spoken when it appears, not on each rebuild.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      liveRegion: true,
+      label: reason == null ? 'Message not sent' : 'Message not sent. $reason',
+      child: row,
     );
   }
 }
