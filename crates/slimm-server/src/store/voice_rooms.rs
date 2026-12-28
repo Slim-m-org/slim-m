@@ -79,8 +79,8 @@ impl Store {
         }
         sqlx::query!(
             "INSERT INTO channels
-                (id, name, kind, position, created_at, category_id, room_owner_id, room_lobby_id, canvas_enabled)
-             VALUES (?, ?, 'voice', ?, ?, ?, ?, ?, ?)",
+                (id, name, kind, position, created_at, category_id, room_owner_id, room_lobby_id, canvas_enabled, call_encrypted)
+             VALUES (?, ?, 'voice', ?, ?, ?, ?, ?, ?, ?)",
             id,
             name,
             lobby.position,
@@ -88,7 +88,8 @@ impl Store {
             lobby.category_id,
             owner,
             lobby.id,
-            lobby.canvas_enabled
+            lobby.canvas_enabled,
+            lobby.call_encrypted
         )
         .execute(&mut *tx)
         .await?;

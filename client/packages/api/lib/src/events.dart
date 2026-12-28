@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'client.dart';
 import 'models.dart';
+import 'events_call_keys.dart';
 import 'events_tallies.dart';
 import 'events_resync_throttle.dart';
 import 'logging/app_log.dart';
@@ -112,6 +113,7 @@ sealed class ServerEvent {
       rosterFrame(decoded) ??
       voiceFrame(decoded) ??
       callFrame(decoded) ??
+      callKeysFrame(decoded) ??
       canvasFrame(decoded);
 }
 

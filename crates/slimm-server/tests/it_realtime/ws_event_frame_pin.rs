@@ -208,6 +208,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             ring_id: CallRingId(id(11)),
             caller_id: bob,
             callees: Arc::from([alice]),
+            mode: None,
         },
         Event::CallRingEnded {
             channel_id: channel,

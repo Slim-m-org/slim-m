@@ -114,6 +114,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::PATCH, "/space/afk", "space.afk", None),
     route(
         Method::PATCH,
+        "/space/encrypted-calls",
+        "space.encrypted_calls",
+        None,
+    ),
+    route(
+        Method::PATCH,
         "/space/video-limits",
         "space.video_limits",
         None,

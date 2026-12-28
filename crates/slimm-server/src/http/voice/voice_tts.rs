@@ -55,6 +55,8 @@ async fn speak(
     super::voice_grants::refuse_in_afk(&state, channel_id).await?;
     super::voice_grants::refuse_if_muted(&state, ctx.user_id).await?;
 
+    super::voice_encryption::refuse_server_ears(&state, channel_id)?;
+
     let text = req.text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
         return Err(ApiError::BadRequest("say something to speak"));

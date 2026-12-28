@@ -18,6 +18,7 @@ dependency_overrides:
     path: third_party/flutter_secure_storage_linux
 workspace:
   - packages/api
+  - packages/call_keys
   - packages/slimm_test_support
   - packages/design_system
   - packages/data

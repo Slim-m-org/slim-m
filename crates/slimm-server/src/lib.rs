@@ -63,6 +63,7 @@ pub mod soundboard;
 pub mod watch_player;
 pub use notifications::notification_schedule;
 pub mod form_files;
+mod packed;
 pub mod permissions;
 mod portal_links_cli;
 pub mod presence;
@@ -327,6 +328,7 @@ async fn serve(
     let push = push::PushSender::new(&config)?;
     push.recall_relay_key(&store).await;
     let voice = voice::VoiceService::new(&config)?;
+    sweeps::resume_running_calls(&store, &voice).await?;
     sweeps::spawn_call_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_canvas_viewer_flush(hub.clone());
     store.close_orphaned_call_transcripts().await?;

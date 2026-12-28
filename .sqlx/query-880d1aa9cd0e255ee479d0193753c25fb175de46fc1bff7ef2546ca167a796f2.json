@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO running_calls (channel_id, call_id, encrypted, reason)\n             VALUES (?, ?, ?, ?)\n             ON CONFLICT (channel_id) DO UPDATE SET\n                call_id = excluded.call_id,\n                encrypted = excluded.encrypted,\n                reason = excluded.reason",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "880d1aa9cd0e255ee479d0193753c25fb175de46fc1bff7ef2546ca167a796f2"
+}

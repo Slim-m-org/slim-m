@@ -65,6 +65,8 @@ pub(crate) struct ChannelDto {
     /// Whether joining this voice channel starts with the mic off. A
     /// default members can override, not a lock; always present.
     pub(super) join_muted: bool,
+    /// Whether calls here are to be end-to-end encrypted, from the next one on.
+    pub(super) call_encrypted: bool,
     /// Whether this channel has a board now (decision 0139): a canvas channel or DM, or a voice channel with its canvas on. Computed, so it is the same for every reader.
     pub(super) canvas_enabled: bool,
     /// Whether this channel has a call: a voice channel or DM, or a canvas channel with its call on.
@@ -112,6 +114,7 @@ impl From<Channel> for ChannelDto {
             permissions: None,
             slow_mode_seconds: channel.slow_mode_seconds,
             join_muted: channel.join_muted,
+            call_encrypted: channel.call_encrypted,
             canvas_enabled,
             voice_enabled,
             default_notification: channel.default_notification.as_str(),

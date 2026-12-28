@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT channel_id AS \"channel_id!: ChannelId\", call_id AS \"call_id!: Uuid\",\n                      encrypted AS \"encrypted!: bool\", reason\n               FROM running_calls",
+  "describe": {
+    "columns": [
+      {
+        "name": "channel_id!: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "running_calls",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "name": "call_id!: Uuid",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "running_calls",
+            "name": "call_id"
+          }
+        }
+      },
+      {
+        "name": "encrypted!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "running_calls",
+            "name": "encrypted"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "running_calls",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0ddffd97e254d7948f20a46ffddf8cc3bbee0f17af0d112c6b35c053011f16bd"
+}

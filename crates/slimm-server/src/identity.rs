@@ -33,6 +33,8 @@
 
 pub mod seed;
 
+use std::sync::LazyLock;
+
 use anyhow::Context;
 use ed25519_dalek::SigningKey;
 use rand_core::{OsRng, RngCore};
@@ -40,6 +42,7 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
 use crate::data_key::DataKey;
+use crate::packed::packed_text;
 
 /// Every purpose a key is derived for; `derived_key` is called with nothing else, which a source
 /// gate checks, so the sealing test can compare every derived key before and after.
@@ -81,7 +84,7 @@ const WORD_BITS: usize = 11;
 
 /// The BIP39 English wordlist (public domain), 2048 words one per line. The
 /// client carries the same list; the shared test vector keeps them in step.
-const WORDLIST: &str = include_str!("identity_wordlist.txt");
+static WORDLIST: LazyLock<String> = LazyLock::new(|| packed_text!("identity_wordlist.txt"));
 
 /// How many colours the client's cursor palette has (`AppCanvasColors.cursors`
 /// on the client side). Kept here as the one place the server needs to agree
@@ -251,6 +254,21 @@ pub async fn sign_proof(
     let key = SigningKey::from_bytes(&seed);
     let message = [PROOF_CONTEXT, challenge].concat();
     Ok((identity, key.sign(&message).to_bytes()))
+}
+
+/// Signs a call card ([`crate::voice::VOUCH_CONTEXT`]): the server's word that the member the
+/// card names brought it. The caller has checked that this is so.
+pub async fn vouch_for_card(
+    pool: &SqlitePool,
+    data_key: &DataKey,
+    card: &crate::voice::CardBytes,
+) -> anyhow::Result<[u8; 64]> {
+    use ed25519_dalek::Signer as _;
+
+    load_or_create(pool).await?;
+    let seed = seed::read_seed(pool, data_key).await?;
+    let message = [crate::voice::VOUCH_CONTEXT, card.as_slice()].concat();
+    Ok(SigningKey::from_bytes(&seed).sign(&message).to_bytes())
 }
 
 pub(crate) async fn read(pool: &SqlitePool) -> anyhow::Result<Option<ServerIdentity>> {

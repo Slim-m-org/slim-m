@@ -35,6 +35,7 @@ impl fmt::Debug for Config {
             livekit_api_key,
             livekit_api_secret,
             livekit_service_url,
+            encrypted_calls,
             attachments_dir,
             modules_dir,
             attachment_max_bytes,
@@ -115,6 +116,7 @@ impl fmt::Debug for Config {
             .field("livekit_api_key", &Redacted(livekit_api_key))
             .field("livekit_api_secret", &Redacted(livekit_api_secret))
             .field("livekit_service_url", livekit_service_url)
+            .field("encrypted_calls", encrypted_calls)
             .field("attachments_dir", attachments_dir)
             .field("modules_dir", modules_dir)
             .field("attachment_max_bytes", attachment_max_bytes)

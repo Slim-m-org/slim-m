@@ -5,6 +5,7 @@
 //! Every start here finds the note of an earlier sleep, because a start from that does not wait for
 //! a quiet minute first; `sleep/work/tests.rs` has that minute with a stopped clock.
 
+mod calls;
 mod copies;
 mod kills;
 mod memory;
