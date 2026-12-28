@@ -242,14 +242,19 @@ class AttachmentPlaceholder extends StatelessWidget {
   }
 }
 
-class FailedRow extends StatelessWidget {
+/// The failure line under an unsent message. Mounted while it is still pending
+/// too, so it can tell a send that just failed from an old failure.
+class FailedRow extends StatefulWidget {
   const FailedRow({
     super.key,
     required this.onRetry,
     required this.onDiscard,
     this.onEdit,
     this.reason,
+    this.failed = true,
   });
+
+  final bool failed;
 
   final VoidCallback onRetry;
   final VoidCallback onDiscard;
@@ -264,7 +269,28 @@ class FailedRow extends StatelessWidget {
   final String? reason;
 
   @override
+  State<FailedRow> createState() => _FailedRowState();
+}
+
+class _FailedRowState extends State<FailedRow> {
+  bool _sawPending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sawPending = !widget.failed;
+  }
+
+  @override
+  void didUpdateWidget(FailedRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.failed) _sawPending = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (!widget.failed) return const SizedBox.shrink();
+    final FailedRow(:onRetry, :onEdit, :onDiscard, :reason) = widget;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // The time slot already says "not sent" in red, so this stays one quiet line: why, then the ways forward as borderless verbs.
     final row = Padding(
@@ -281,7 +307,7 @@ class FailedRow extends StatelessWidget {
               ),
               child: ExcludeSemantics(
                 child: Text(
-                  reason!,
+                  reason,
                   style: AppText.caption.copyWith(color: tokens.dangerText),
                 ),
               ),
@@ -321,7 +347,7 @@ class FailedRow extends StatelessWidget {
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      liveRegion: true,
+      liveRegion: _sawPending,
       label: reason == null ? 'Message not sent' : 'Message not sent. $reason',
       child: row,
     );
