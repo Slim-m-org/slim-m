@@ -53,6 +53,11 @@ Future<http.Response> _handle(http.Request request) async {
     return _hold!.future;
   }
   return switch (id) {
+    'hello' => http.Response(
+      jsonEncode({'error': 'Invalid uuid.'}),
+      400,
+      headers: json,
+    ),
     'r-open' => http.Response(
       jsonEncode(_status(id, 'open')),
       200,
@@ -66,6 +71,8 @@ Future<http.Response> _handle(http.Request request) async {
     _ => http.Response(jsonEncode({'error': 'not found'}), 404, headers: json),
   };
 }
+
+final _idField = find.bySemanticsLabel('Report ID');
 
 Future<void> _pump(WidgetTester tester, List<String> filed) async {
   SharedPreferences.setMockInitialValues({filedReportsKey('self'): filed});
@@ -92,6 +99,37 @@ Future<void> _pump(WidgetTester tester, List<String> filed) async {
 }
 
 void main() {
+  testWidgets('Check waits for something to be typed', (tester) async {
+    await _pump(tester, const []);
+    void expectCheck({required bool enabled}) => expect(
+      tester.getSemantics(find.bySemanticsLabel('Check')),
+      isSemantics(hasEnabledState: true, isEnabled: enabled),
+    );
+
+    expectCheck(enabled: false);
+    await tester.enterText(_idField, '   ');
+    await tester.pump();
+    expectCheck(enabled: false);
+    await tester.enterText(_idField, 'r-done');
+    await tester.pump();
+    expectCheck(enabled: true);
+  });
+
+  testWidgets('text that is no report ID gets a plain sentence', (
+    tester,
+  ) async {
+    await _pump(tester, const []);
+
+    await tester.enterText(_idField, 'hello');
+    await tester.pump();
+    await tester.tap(find.text('Check'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('That is not a report ID.'), findsOneWidget);
+    expect(find.textContaining('uuid'), findsNothing);
+  });
+
   testWidgets('each filed report says resolved or still open, or gone', (
     tester,
   ) async {
@@ -116,11 +154,13 @@ void main() {
     await _pump(tester, const []);
 
     await tester.enterText(find.byType(TextField), 'r-done');
+    await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Check'));
     await tester.pumpAndSettle();
     expect(find.text('Resolved. Filed just now.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'nope');
+    await tester.pump();
     await tester.tap(find.widgetWithText(AppButton, 'Check'));
     await tester.pumpAndSettle();
     expect(find.text('No report found with that ID.'), findsOneWidget);
