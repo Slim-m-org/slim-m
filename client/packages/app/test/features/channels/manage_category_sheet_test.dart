@@ -63,7 +63,11 @@ Future<({List<http.Request> requests, MessageStore store})> _pump(
             body: Center(
               child: ElevatedButton(
                 onPressed: () => deleteInstead
-                    ? confirmAndDeleteCategory(context, ref, _category())
+                    ? confirmAndDeleteCategory(
+                        context,
+                        ProviderScope.containerOf(context),
+                        _category(),
+                      )
                     : showRenameCategorySheet(context, _category()),
                 child: Text(deleteInstead ? 'delete' : 'open'),
               ),
