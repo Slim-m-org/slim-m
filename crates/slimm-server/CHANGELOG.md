@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.138.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.137.0...server-v0.138.0) (2026-12-28)
+
+
+### Features
+
+* debug reports with recent steps, and a permission to read them ([#2748](https://github.com/Slim-m-org/slim-m/issues/2748)) ([0f4be78](https://github.com/Slim-m-org/slim-m/commit/0f4be789d4583e46151fdcecc476396ee383b0bb))
+* let bots post without pinging anybody ([#2751](https://github.com/Slim-m-org/slim-m/issues/2751)) ([2db0fed](https://github.com/Slim-m-org/slim-m/commit/2db0fedf157b063de8b54648a49355e7b7604f94))
+* **server:** agent names on bot messages, and keys for encrypted calls (off by default) ([#2745](https://github.com/Slim-m-org/slim-m/issues/2745)) ([03a447f](https://github.com/Slim-m-org/slim-m/commit/03a447f0d06502f8a055ac08b09d648f420bc742))
+* shorter profile card, easier roles, steadier calls ([#2752](https://github.com/Slim-m-org/slim-m/issues/2752)) ([42dee32](https://github.com/Slim-m-org/slim-m/commit/42dee32bef66a932bf30c8a35fcc10ad33f0cf67))
+
 ## [0.137.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.136.0...server-v0.137.0) (2026-12-27)
 
 
