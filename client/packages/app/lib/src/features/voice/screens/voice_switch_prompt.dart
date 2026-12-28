@@ -68,6 +68,72 @@ class VoiceJoinHerePrompt extends ConsumerWidget {
   }
 }
 
+/// Shown before a normal call that its person has to agree to.
+class VoiceAskFirstPrompt extends StatelessWidget {
+  const VoiceAskFirstPrompt({
+    super.key,
+    required this.onJoin,
+    required this.onCancel,
+  });
+
+  final VoidCallback onJoin;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.s24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              AppIcons.callNotEncrypted,
+              size: AppSizes.icon24,
+              color: tokens.textSecondary,
+            ),
+            const SizedBox(height: AppSpacing.s12),
+            Text(
+              askFirstTitle,
+              textAlign: TextAlign.center,
+              style: AppText.heading.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: AppWeights.semi,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            Text(
+              askFirstMessage,
+              textAlign: TextAlign.center,
+              style: AppText.ui.copyWith(color: tokens.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s24),
+            // Neither stands out: both answers are fine.
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s8,
+              children: [
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  onPressed: onCancel,
+                ),
+                AppButton(
+                  label: askFirstConfirm,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: onJoin,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _VoicePrompt extends StatelessWidget {
   const _VoicePrompt({
     required this.title,

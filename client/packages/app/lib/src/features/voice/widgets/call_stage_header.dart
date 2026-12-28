@@ -115,7 +115,7 @@ class _ScaledToRoom extends StatelessWidget {
   const _ScaledToRoom({required this.child});
 
   /// The count, timer, ping and marks laid out without squeezing.
-  static const _factsWidth = 240.0;
+  static const _factsWidth = 264.0;
 
   final Widget child;
 

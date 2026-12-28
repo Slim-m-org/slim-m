@@ -27,6 +27,7 @@ import 'audio_glitch_watch.dart';
 import 'broadcast_bridge.dart';
 import 'call_diagnostics.dart';
 import 'call_stats_sampler.dart';
+import 'call_seal.dart';
 import 'camera_devices.dart';
 import 'camera_join.dart';
 import 'camera_switching.dart';
@@ -58,7 +59,7 @@ import 'voice_processing.dart';
 import 'voice_session_core.dart';
 
 export 'voice_first_audio.dart' show watchFirstAudio;
-export 'voice_session_core.dart' show RoomFactory;
+export 'voice_session_core.dart' show RoomFactory, SealedRoomFactory;
 
 /// A voice call in one channel.
 ///
@@ -69,6 +70,7 @@ export 'voice_session_core.dart' show RoomFactory;
 class VoiceSession {
   VoiceSession({
     RoomFactory? roomFactory,
+    SealedRoomFactory? sealedRoomFactory,
     BroadcastBridge? broadcast,
     DesktopSources? desktopSources,
     CameraDevices? cameraDevices,
@@ -94,6 +96,7 @@ class VoiceSession {
     ReplacedCaptures? replacedCaptures,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
+          sealedRoomFactory: sealedRoomFactory,
           broadcast: broadcast,
           desktopSources: desktopSources,
           cameraDevices: cameraDevices,
@@ -155,6 +158,26 @@ class VoiceSession {
         cameraEnabled: cameraEnabled,
         canPublish: canPublish,
         audio: audio,
+      );
+
+  /// [join] for an encrypted call: everything goes through [seal], or the join fails before it dials.
+  Future<void> joinSealed(
+    CallSeal seal, {
+    required String url,
+    required String token,
+    bool microphoneEnabled = true,
+    bool cameraEnabled = false,
+    bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
+  }) =>
+      _core.flow.join(
+        url: url,
+        token: token,
+        microphoneEnabled: microphoneEnabled,
+        cameraEnabled: cameraEnabled,
+        canPublish: canPublish,
+        audio: audio,
+        seal: seal,
       );
 
   /// Brings the call's audio back after a phone call or alarm let go of the session.

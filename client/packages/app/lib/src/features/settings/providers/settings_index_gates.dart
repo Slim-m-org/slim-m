@@ -37,6 +37,9 @@ enum SettingsGate {
 
   /// Left out where no listener can be had, see [listenerLeftOutProvider].
   callListener,
+
+  /// The server has encrypted calls to allow or forbid.
+  encryptedCalls,
 }
 
 bool _open(Ref ref, SettingsGate gate) => switch (gate) {
@@ -58,6 +61,8 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
   SettingsGate.manageServer =>
     ref.watch(myPermissionsProvider) & Perm.manageServer != 0,
   SettingsGate.callListener => !ref.watch(listenerLeftOutProvider),
+  SettingsGate.encryptedCalls =>
+    ref.watch(spaceEncryptedCallsProvider).valueOrNull != null,
 };
 
 bool _spotifyConfigured(Ref ref) =>

@@ -155,6 +155,31 @@ class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
 
   @override
   Future<bool> selectAudioOutputDevice(AudioDevice? device) async => false;
+
+  /// The seal of the last encrypted join.
+  CallSeal? seal;
+
+  @override
+  Future<void> joinSealed(
+    CallSeal seal, {
+    required String url,
+    required String token,
+    bool microphoneEnabled = true,
+    bool cameraEnabled = false,
+    bool canPublish = true,
+    CallAudioPlan audio = CallAudioPlan.standard,
+  }) {
+    this.seal = seal;
+    return join(
+      url: url,
+      token: token,
+      microphoneEnabled: microphoneEnabled,
+      cameraEnabled: cameraEnabled,
+      canPublish: canPublish,
+      audio: audio,
+    );
+  }
+
   @override
   Future<void> join({
     required String url,

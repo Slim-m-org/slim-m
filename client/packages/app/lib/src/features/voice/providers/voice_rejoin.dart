@@ -200,6 +200,9 @@ class VoiceRejoin {
     });
   }
 
+  /// Joins the call in [channelId] again now, as after a drop, because it cannot go on as it is.
+  Future<void> joinAgain(String channelId) => _attemptAutoRejoin(channelId);
+
   /// One attempt, and the decision about the next one.
   ///
   /// Chained from its own outcome rather than from the session's state

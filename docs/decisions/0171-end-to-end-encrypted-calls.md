@@ -17,7 +17,7 @@ On captions the owner asked to look at Teams and then chose: first a choice per 
 - Voice, video and screen shares are end-to-end encrypted. Messages are not, and no personal keys, device approval or recovery codes are built.
 - Keys are made for each call and thrown away. There is nothing to set up and nothing to recover.
 - Every sender has a secret of their own and seals it for each person in the call with `crypto_box`. No MLS while calls have at most 50 people.
-- The server vouches for each person's call key with its identity key (0112). Eight words, which nobody has to compare, show whether everybody sees the same people with the same keys.
+- The server vouches for each person's call key with its identity key (0112). Five words, which nobody has to compare, show whether everybody sees the same people with the same keys.
 - Direct and group calls are always encrypted. The order is: these between installed apps, then the browser, then voice channels.
 - Whoever manages the Space can forbid encrypted calls for all of it, from the first release; they are allowed by default. While forbidden, new calls are normal ones and say why, before and during the call. The setting never changes a running call, and an app never shows a lock for a call it does not encrypt itself.
 - A voice channel is encrypted or normal, set by whoever manages it. Normal channels keep captions and transcripts (0105, 0113) as they are; encrypted ones have none. New channels begin encrypted from the day the browser can join too, except in a Space that writes transcripts for every call. Existing channels stay as they are.

@@ -104,5 +104,11 @@ String joinHereMessage(String? name) {
       'call to this device.';
 }
 
+const askFirstTitle = 'This call is not encrypted';
+const askFirstConfirm = 'Join anyway';
+
+/// True of every normal call: the question also comes where none was encrypted before.
+const askFirstMessage = 'The server can hear this call.';
+
 const joinHereTitle = 'In a call on another device';
 const joinHereConfirm = 'Join here';

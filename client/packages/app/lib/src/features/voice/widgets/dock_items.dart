@@ -68,6 +68,13 @@ List<DockItem> buildDockItems(
           CaptionsControl.pending => [
             ControlInline((_) => CaptionsPendingRow(channelId: channelId)),
           ],
+          CaptionsControl.notInEncrypted => [
+            ControlSubmenu(
+              label: 'Captions',
+              icon: AppIcons.callCaptions,
+              panel: (_, _) => const CaptionsNotHereRow(),
+            ),
+          ],
           _ => [
             ControlSubmenu(
               label: 'Captions',

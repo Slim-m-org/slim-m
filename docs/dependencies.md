@@ -466,7 +466,7 @@ The audio session's ducking opt-out is what stops Windows turning every other ap
 On Linux it lets the portal's chooser offer windows beside monitors, never reuses an earlier choice, and says which kind was picked; on X11 it lists windows with a picture each and reports a minimized shared window as a pause.
 It is an override rather than a dependency of `slimm_rtc` because `livekit_client` requires `flutter_webrtc` from pub.dev, and pub refuses two sources for one package.
 An override also ignores the version `livekit_client` asks for; 2.13.2 names `1.6.3`, while the fork is based on `1.6.2+hotfix.4` since 0078.
-On Android the newest WebRTC build that any plugin names wins, so 150.7871.04 from `livekit_client` 2.13.2 is the one in the app; iPhone and Mac use the build the fork names.
+On Android the newest WebRTC build that any plugin names wins: 150.7871.10 from the fork, above the 150.7871.04 that `livekit_client` 2.13.2 names. iPhone and Mac use the build the fork names, 150.7871.10 as well.
 `scripts/check-dart-licenses.py` reads the fork's LICENSE (MIT) from the pub cache's checkout, so it is classified like a hosted package.
 Rebase steps are in `docs/research/linux-wayland-share-switch-2026-09-29/README.md`.
 

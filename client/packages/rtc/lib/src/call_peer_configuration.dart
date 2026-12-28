@@ -46,3 +46,10 @@ Future<rtc.RTCPeerConnection> createCallPeerConnection(
   Map<String, dynamic> constraints = const {},
 ]) =>
     rtc.createPeerConnection(callPeerConfiguration(configuration), constraints);
+
+/// Creates a call's peer connection as LiveKit does, where no listening socket asks the user anything.
+Future<rtc.RTCPeerConnection> createDefaultPeerConnection(
+  Map<String, dynamic> configuration, [
+  Map<String, dynamic> constraints = const {},
+]) =>
+    rtc.createPeerConnection(configuration, constraints);

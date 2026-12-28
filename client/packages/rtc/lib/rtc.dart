@@ -34,6 +34,7 @@ export 'src/call_diagnostics.dart'
     show CallDiagnostics, kDiagnosticsSummaryCap, kDiagnosticsTimelineCap;
 export 'src/call_link.dart' show CallLink, MediaRoute, kSignalSilentAfter;
 export 'src/signal_route.dart' show SignalSocketOpen;
+export 'src/call_seal.dart' show CallKeyMissing, CallSeal;
 export 'src/call_stats.dart';
 export 'src/video_codec_path.dart';
 export 'src/strong_noise_suppression.dart';

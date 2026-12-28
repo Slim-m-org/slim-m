@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -123,19 +124,26 @@ Future<CallFixture> joinCall(
   double height = 844,
   bool withCanvasBar = false,
   bool withStrip = false,
+  double textScale = 1,
+  List<Override> overrides = const [],
+  http.Client? client,
+  bool connects = true,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final harness = VoiceHarness();
   final session = FakeSession();
   final controller = harness.controllerWith(
     session,
-    voiceApi(),
+    client ?? voiceApi(),
     extraOverrides: [
       ...callPeople(members, online),
       // A real sync would fail against no server and leave a retry timer behind once a render lets real time pass.
       syncControllerProvider.overrideWith(NoopSyncController.new),
+      ...overrides,
     ],
   );
   addTearDown(harness.dispose);
@@ -163,7 +171,7 @@ Future<CallFixture> joinCall(
     ),
   );
   await controller.join('channel-1');
-  session.emitState(VoiceSessionState.connected);
+  if (connects) session.emitState(VoiceSessionState.connected);
   await tester.pump();
   return CallFixture(tester, harness, session);
 }

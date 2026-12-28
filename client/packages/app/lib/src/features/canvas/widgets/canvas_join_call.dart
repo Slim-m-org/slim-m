@@ -12,6 +12,8 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/confirm_dialog.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../../voice/providers/call_encryption.dart';
+import '../../voice/providers/call_privacy.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/providers/voice_roster.dart';
@@ -57,6 +59,7 @@ class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
     final controller = ref.read(voiceControllerProvider.notifier);
     Future<void> join() async {
       await controller.join(channelId);
+      if (await _agreesToNormal()) await controller.join(channelId);
       _announceJoined();
     }
 
@@ -84,6 +87,26 @@ class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
             unawaited(_askJoinHere(elsewhere, proceed)),
       ),
     );
+  }
+
+  /// Whether the join stopped to ask about a normal call where they were encrypted, and the person agreed.
+  Future<bool> _agreesToNormal() async {
+    if (!mounted) return false;
+    final channelId = widget.channelId;
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (!container.read(callAsksFirstProvider(channelId))) return false;
+    final agrees = await confirmChoice(
+      context,
+      title: askFirstTitle,
+      message: askFirstMessage,
+      confirmLabel: askFirstConfirm,
+    );
+    if (agrees) {
+      container.read(callEncryptionProvider.notifier).agreeTo(channelId);
+    } else {
+      await container.read(voiceControllerProvider.notifier).leave();
+    }
+    return agrees && mounted;
   }
 
   Future<void> _askJoinHere(String elsewhere, VoidCallback proceed) async {
