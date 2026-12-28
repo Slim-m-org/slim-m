@@ -51,6 +51,8 @@ class _Space {
         'capabilities': ['report', 'block', if (checksNames) 'username_check'],
       });
     }
+    // Asked after every sign-in; a server without join checks has no such route.
+    if (path == '/join/status') return _json({'error': 'not found'}, 404);
     calls.add(path);
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final known = (body['username'] as String).toLowerCase() == 'rbsheeh';

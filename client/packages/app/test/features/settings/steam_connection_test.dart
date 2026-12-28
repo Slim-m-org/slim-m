@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/widgets/activity_sharing_section.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart';
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -93,6 +94,8 @@ Future<void> _pump(
 }) async {
   final container = ProviderContainer(
     overrides: [
+      // Without a live connection its next try leaves a timer behind.
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       externalUrlLauncherProvider.overrideWithValue((

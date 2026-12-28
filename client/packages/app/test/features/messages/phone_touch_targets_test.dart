@@ -244,7 +244,7 @@ void main() {
         body: SettingsSelectRow<String>(
           label: 'Microphone',
           value: 'a',
-          choices: const [SettingsChoice(value: 'a', label: 'System default')],
+          choices: const [SettingsChoice(value: 'a', label: 'Built in')],
           onChanged: (_) {},
         ),
       ),

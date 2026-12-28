@@ -13,7 +13,8 @@ double lineWidthOf(BuildContext context, String text, TextStyle style) {
       text: text,
       style: DefaultTextStyle.of(context).style
           .merge(style)
-          .merge(isBold ? const TextStyle(fontWeight: FontWeight.bold) : null),
+          // Measured as it is drawn: the typeface's heaviest face is 600.
+          .merge(isBold ? const TextStyle(fontWeight: AppWeights.semi) : null),
     ),
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),

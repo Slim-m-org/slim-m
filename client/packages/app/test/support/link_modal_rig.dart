@@ -13,6 +13,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/settings/providers/linked_accounts.dart';
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_app/src/features/settings/widgets/link_modal.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -55,6 +56,8 @@ class LinkServer {
   bool onWeb = false;
   late final ProviderContainer container = ProviderContainer(
     overrides: [
+      // Without a live connection its next try leaves a timer behind.
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       linkOnWebProvider.overrideWith((ref) => onWeb),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
