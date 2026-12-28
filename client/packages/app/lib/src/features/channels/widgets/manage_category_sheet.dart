@@ -80,12 +80,12 @@ Future<void> deleteCategoryAndForget(
 /// actually for.
 Future<void> confirmAndDeleteCategory(
   BuildContext context,
-  WidgetRef ref,
+  ProviderContainer container,
   ChannelCategoryRow category, {
   String? parentName,
   bool hasSubCategories = false,
 }) async {
-  final actions = ref.read(channelActionsProvider);
+  final actions = container.read(channelActionsProvider);
   final confirmed = await confirmCategoryDeletion(
     context,
     category,

@@ -11,6 +11,9 @@ The mean jitter buffer is the change in `jitterBufferDelay` over the change in `
 For our own track: packets and bytes sent, the capture level from the media source, and the round trip and loss the far end reports.
 Each reading is turned into an interval, the change since the previous reading, so a long clean stretch cannot hide a recent burst.
 A muted remote is skipped, because a sender that is not sending would read as concealment.
+Silence that was made up for silence is left out of the concealed samples, because a call server that does not send silence causes it on a clean line.
+It counts in full when no packet arrived at all, and with 20 ms for every lost packet when more than a quarter was lost, so that a line that was away still shows.
+Below a quarter the second copy of each packet repairs nearly all of it, and counting it would mark encrypted calls on a line with 5 % loss.
 
 ## Thresholds
 
@@ -57,7 +60,7 @@ It is kept in memory only, so it is empty after a restart; the log line is the d
 
 LiveKit repairs a call with a resume, and with a full restart once that failed.
 Each attempt dials the signalling socket for up to 10 s, with a pause of up to 8 s before the next.
-Four things of ours keep that from costing silence once the network is back:
+Five things of ours keep that from costing silence once the network is back:
 
 - `SignalRoute` ends a dial that LiveKit gave up.
   LiveKit only stops waiting for it, so it used to land up to 14 s later and ask the server to resume a call that had been restarted since, which tore the restarted call down.
@@ -66,8 +69,10 @@ Four things of ours keep that from costing silence once the network is back:
   A refused connect is an answer and ends the dial.
 - `ReachReturn` ends LiveKit's pause as soon as a host that was gone answers again.
 - `CallEngine.resumeConnection` ends once the server sends the resume away, as a restarted LiveKit does; LiveKit's client ignores that for 10 s.
+- `RoutedSignalClient` ends LiveKit's own check early.
+  After a failed restart LiveKit asks the server for the reason, over a connect without any limit, and TCP's pauses held the repair for seconds after a longer loss.
 
-The browser gives a page no way to end a socket it is still opening, so the web app has the first of these only in part, and `TcpRace` and `ReachReturn` not at all.
+The browser gives a page no way to end a socket it is still opening, so the web app has the first of these only in part, and `TcpRace`, `ReachReturn` and the shorter check not at all.
 
 ## Uplink test
 

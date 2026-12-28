@@ -9,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../../../routing/breakpoints.dart';
 
@@ -319,34 +318,12 @@ class FailedRow extends StatelessWidget {
   }
 }
 
-/// A transcript divider's width: it ends where the message column ends, so on
-/// a wide window its word or date stays by the messages.
-class _MessageColumnWidth extends StatelessWidget {
-  const _MessageColumnWidth({required this.density, required this.child});
-
-  /// The row's own density, which sets how wide its avatar column is.
-  final AppDensity density;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topLeft,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: density.avatarSize + AppSpacing.s12 + kMessageColumnMax,
-      ),
-      child: child,
-    ),
-  );
-}
-
 /// The row that marks where a channel's unread messages begin, placed
 /// directly above the first one past the read marker. Its word is centred
-/// between two rules, like the date in a [DayDivider].
+/// between two rules, like the date in a [DayDivider]. The rules span the pane
+/// between its gutters, like the composer below, not the message column.
 class NewMessagesDivider extends StatelessWidget {
-  const NewMessagesDivider({super.key, this.density = AppDensity.normal});
-
-  final AppDensity density;
+  const NewMessagesDivider({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -367,24 +344,21 @@ class NewMessagesDivider extends StatelessWidget {
         gutter,
         AppRhythm.headingBottom,
       ),
-      child: _MessageColumnWidth(
-        density: density,
-        // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
-        child: Row(
-          spacing: AppSpacing.s12,
-          children: [
-            rule(),
-            Text(
-              'NEW',
-              style: AppText.label.copyWith(
-                color: tokens.accent,
-                fontSize: size,
-                letterSpacing: size * AppTracking.label,
-              ),
+      // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
+      child: Row(
+        spacing: AppSpacing.s12,
+        children: [
+          rule(),
+          Text(
+            'NEW',
+            style: AppText.label.copyWith(
+              color: tokens.accent,
+              fontSize: size,
+              letterSpacing: size * AppTracking.label,
             ),
-            rule(),
-          ],
-        ),
+          ),
+          rule(),
+        ],
       ),
     );
   }
@@ -395,14 +369,9 @@ class NewMessagesDivider extends StatelessWidget {
 /// apart still just show the time" gap, where a timestamp alone cannot say
 /// which day it belongs to.
 class DayDivider extends StatelessWidget {
-  const DayDivider({
-    super.key,
-    required this.label,
-    this.density = AppDensity.normal,
-  });
+  const DayDivider({super.key, required this.label});
 
   final String label;
-  final AppDensity density;
 
   @override
   Widget build(BuildContext context) {
@@ -417,27 +386,24 @@ class DayDivider extends StatelessWidget {
         gutter,
         AppRhythm.headingBottom,
       ),
-      child: _MessageColumnWidth(
-        density: density,
-        child: Row(
-          children: [
-            rule(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
-              child: Text(
-                label,
-                // Mono with tabular figures: dates and times are the mono
-                // surfaces in this system, and the brand rides on that.
-                style: AppText.label.copyWith(
-                  color: tokens.textSecondary,
-                  fontFamily: AppFonts.mono,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+      child: Row(
+        children: [
+          rule(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+            child: Text(
+              label,
+              // Mono with tabular figures: dates and times are the mono
+              // surfaces in this system, and the brand rides on that.
+              style: AppText.label.copyWith(
+                color: tokens.textSecondary,
+                fontFamily: AppFonts.mono,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            rule(),
-          ],
-        ),
+          ),
+          rule(),
+        ],
       ),
     );
   }

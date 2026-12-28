@@ -151,47 +151,51 @@ class _OptionsCaret extends StatelessWidget {
     final hit = touch ? AppSizes.rowTouch : AppSizes.rowPointer;
     final outerHeight = visualHeight > hit ? visualHeight : hit;
 
-    return Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: Semantics(
-        container: true,
-        button: true,
-        label: label,
-        child: AppInsetFocus(
-          builder: (context, onFocusChange, focused) => InkWell(
-            onTap: onPressed,
-            focusColor: Colors.transparent,
-            onFocusChange: onFocusChange,
-            borderRadius: _caretRadius,
-            child: SizedBox(
-              width: hit,
-              height: outerHeight,
-              // Flush left so the caret reads as part of the control; the rest of the hit box is slack that spaces it from its neighbour.
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Container(
-                  width: AppSizes.icon28,
-                  height: visualHeight,
-                  // The left border is the hairline seam between the halves.
-                  decoration: BoxDecoration(
-                    color: _fill(tokens),
-                    borderRadius: _caretRadius,
-                    border: Border.all(
-                      color: destructive
-                          ? tokens.dangerBorder
-                          : tokens.borderSubtle,
+    return Semantics(
+      // The tooltip hangs off a node of its own: docs/design/screen-reader-tree.md.
+      container: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Semantics(
+          container: true,
+          button: true,
+          label: label,
+          child: AppInsetFocus(
+            builder: (context, onFocusChange, focused) => InkWell(
+              onTap: onPressed,
+              focusColor: Colors.transparent,
+              onFocusChange: onFocusChange,
+              borderRadius: _caretRadius,
+              child: SizedBox(
+                width: hit,
+                height: outerHeight,
+                // Flush left so the caret reads as part of the control; the rest of the hit box is slack that spaces it from its neighbour.
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: AppSizes.icon28,
+                    height: visualHeight,
+                    // The left border is the hairline seam between the halves.
+                    decoration: BoxDecoration(
+                      color: _fill(tokens),
+                      borderRadius: _caretRadius,
+                      border: Border.all(
+                        color: destructive
+                            ? tokens.dangerBorder
+                            : tokens.borderSubtle,
+                      ),
                     ),
-                  ),
-                  foregroundDecoration: appInsetFocusDecoration(
-                    context,
-                    focused: focused,
-                    borderRadius: _caretRadius,
-                  ),
-                  child: Icon(
-                    AppIcons.chevronDown,
-                    size: AppSizes.icon16,
-                    color: _iconColor(tokens),
+                    foregroundDecoration: appInsetFocusDecoration(
+                      context,
+                      focused: focused,
+                      borderRadius: _caretRadius,
+                    ),
+                    child: Icon(
+                      AppIcons.chevronDown,
+                      size: AppSizes.icon16,
+                      color: _iconColor(tokens),
+                    ),
                   ),
                 ),
               ),

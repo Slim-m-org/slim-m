@@ -54,6 +54,7 @@ class _MemberProfileStatusLineState extends State<MemberProfileStatusLine> {
         onExit: (_) => setState(() => _hovered = false),
         cursor: SystemMouseCursors.click,
         child: Semantics(
+          container: true,
           button: true,
           label: 'Change your status',
           excludeSemantics: true,
@@ -87,6 +88,7 @@ class _MemberProfileStatusLineState extends State<MemberProfileStatusLine> {
     final status = widget.statusText;
     if (status == null && !widget.editable) return const SizedBox.shrink();
     return Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: AppSpacing.s8,
       children: [
         Flexible(

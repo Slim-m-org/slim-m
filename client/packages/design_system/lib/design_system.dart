@@ -30,6 +30,7 @@ export 'src/mention_colours.dart';
 export 'src/on_screen_keyboard.dart';
 export 'src/pointer_input.dart';
 export 'src/row_hover.dart';
+export 'src/scroll_glide.dart';
 export 'src/theme_backdrop.dart';
 export 'src/stable_index.dart';
 export 'src/system_fonts_builder.dart';

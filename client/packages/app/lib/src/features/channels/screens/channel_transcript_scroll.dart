@@ -19,6 +19,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../messages/widgets/transcript_list.dart';
+
 class TranscriptScrollTracker {
   TranscriptScrollTracker({required this.markRead}) {
     controller.addListener(_onScrollChanged);
@@ -47,13 +49,9 @@ class TranscriptScrollTracker {
   /// yet. See [_onScrollChanged] for what this drives.
   double? _lastAwayPixels;
 
-  /// How close to [ScrollPosition.minScrollExtent] still counts as "at the
-  /// latest message" for read-marking, covering overscroll bounce and float
-  /// rounding from [scrollToLatest]'s own animation landing. Deliberately
-  /// tight and unrelated to [_scrolledAwayFraction]: marking read is about
-  /// truly being back at the bottom, not about the arrow's own, coarser,
-  /// "did the reader mean to leave" question below.
-  static const double _atLatestSlop = 4;
+  /// Something arrived below a reader who is reading back, so the arrow shows
+  /// whatever the distance or direction, until the bottom is reached.
+  bool _unseenBelow = false;
 
   /// How much of the viewport must be scrolled past the newest message
   /// before the jump-to-latest control is even a candidate to show. Screen-
@@ -83,12 +81,12 @@ class TranscriptScrollTracker {
   /// True while the viewport shows the newest message: no scrollable has
   /// attached yet (nothing has laid out to have scrolled away from, and the
   /// list starts bottom-anchored so a first paint always begins there), or
-  /// the offset already sits within [_atLatestSlop] of
+  /// the offset already sits within [kTranscriptBottomSlop] of
   /// [ScrollPosition.minScrollExtent].
   bool get atLatest {
     if (!controller.hasClients) return true;
     final position = controller.position;
-    return position.pixels <= position.minScrollExtent + _atLatestSlop;
+    return position.pixels <= position.minScrollExtent + kTranscriptBottomSlop;
   }
 
   bool get _scrolledAwayEnough {
@@ -112,7 +110,10 @@ class TranscriptScrollTracker {
   /// moves back toward [ScrollPosition.minScrollExtent].
   void _onScrollChanged() {
     final wasAtLatest = atLatest;
-    if (!_scrolledAwayEnough) {
+    if (atLatest) _unseenBelow = false;
+    if (_unseenBelow) {
+      scrolledAway.value = true;
+    } else if (!_scrolledAwayEnough) {
       scrolledAway.value = false;
       _lastAwayPixels = null;
     } else {
@@ -141,9 +142,19 @@ class TranscriptScrollTracker {
     required int lastReadSeq,
     required bool manuallyUnread,
   }) {
+    if (_latestSeq > 0 && latestSeq > _latestSeq) _showArrivalIfUnseen();
     _latestSeq = latestSeq;
     _lastReadSeq = lastReadSeq;
     _manuallyUnread = manuallyUnread;
+  }
+
+  /// Waits for layout, which decides whether the reader followed it.
+  void _showArrivalIfUnseen() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || atLatest) return;
+      _unseenBelow = true;
+      scrolledAway.value = true;
+    });
   }
 
   /// A new channel always opens at its own newest message: without this, a
@@ -159,6 +170,8 @@ class TranscriptScrollTracker {
   void resetForChannelSwitch() {
     scrolledAway.value = false;
     _lastAwayPixels = null;
+    _unseenBelow = false;
+    _latestSeq = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !controller.hasClients) return;
       controller.jumpTo(controller.position.minScrollExtent);
@@ -169,7 +182,7 @@ class TranscriptScrollTracker {
   void scrollToLatest({required Duration duration}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !controller.hasClients) return;
-      controller.animateTo(
+      controller.glideTo(
         controller.position.minScrollExtent,
         duration: duration,
         curve: AppMotion.entrance,

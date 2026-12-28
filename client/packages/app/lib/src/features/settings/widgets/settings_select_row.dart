@@ -3,6 +3,8 @@
 /// dropdown down from the row on desktop or lifts a sheet on a phone.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -252,22 +254,16 @@ class SettingsSelectRow<T> extends StatelessWidget {
     );
   }
 
-  Widget _currentText(AppTokens tokens, {bool wraps = false}) =>
-      ExcludeSemantics(
-        child: AppDefaultMarked(
-          isDefault: _currentIsDefault,
-          name: Text(
-            _currentLabel,
-            overflow: wraps ? null : TextOverflow.ellipsis,
-            style: AppText.ui.copyWith(
-              // Two lines in one colour would read as one sentence.
-              color: wraps && description == null
-                  ? tokens.textSecondary
-                  : tokens.textPrimary,
-            ),
-          ),
-        ),
-      );
+  Widget _currentText(Color color, {bool wraps = false}) => ExcludeSemantics(
+    child: AppDefaultMarked(
+      isDefault: _currentIsDefault,
+      name: Text(
+        _currentLabel,
+        overflow: wraps ? null : TextOverflow.ellipsis,
+        style: AppText.ui.copyWith(color: color),
+      ),
+    ),
+  );
 
   /// The most of the row a long value may take, so the label keeps its place.
   static const _valueShare = 0.55;
@@ -280,26 +276,62 @@ class SettingsSelectRow<T> extends StatelessWidget {
       size: AppSizes.icon16,
       color: tokens.textSecondary,
     );
-    if (sub) {
-      return SettingsSubRow(
-        label: label,
-        semanticLabel: _semanticLabel,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s8,
-          children: [
-            if (_currentChoice?.leading != null) _currentChoice!.leading!,
-            // The row's label already says it, after "currently".
-            Flexible(child: _currentText(tokens)),
-            chevron,
-          ],
-        ),
-        onTap: () => _open(context),
-      );
-    }
     // AppListRow gives a trailing no bound, so the value is capped at the row's own width, not the window's.
     return LayoutBuilder(
-      builder: (context, box) => _valueRow(context, chevron, box.maxWidth),
+      builder: (context, box) {
+        if (!sub) return _valueRow(context, chevron, box.maxWidth);
+        final stacked = !desktop && !_fitsOneLine(context, box.maxWidth);
+        return _subRow(context, chevron, stacked: stacked);
+      },
+    );
+  }
+
+  /// Whether a [sub] row's label and its whole value share a line of [rowWidth].
+  bool _fitsOneLine(BuildContext context, double rowWidth) {
+    final leading = _currentChoice?.leading == null
+        ? 0.0
+        : AppSizes.icon20 + AppSpacing.s8;
+    final value =
+        choiceWidthOf(context, _currentLabel, isDefault: _currentIsDefault) +
+        AppSizes.icon16 +
+        AppSpacing.s8 +
+        leading;
+    final room = rowWidth - SettingsSubRow.indent - AppSpacing.s16;
+    final label = lineWidthOf(context, this.label, AppText.caption);
+    return value <= room * SettingsSubRow.trailingShare &&
+        label + 10 + value <= room;
+  }
+
+  Widget _subRow(
+    BuildContext context,
+    Widget chevron, {
+    required bool stacked,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return SettingsSubRow(
+      label: label,
+      semanticLabel: _semanticLabel,
+      stackTrailing: stacked,
+      trailing: Row(
+        mainAxisSize: stacked ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: AppSpacing.s8,
+        children: [
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                ?_currentChoice?.leading,
+                // The row's label already says it, after "currently".
+                Flexible(child: _currentText(tokens.textPrimary)),
+              ],
+            ),
+          ),
+          chevron,
+        ],
+      ),
+      onTap: () => _open(context),
     );
   }
 
@@ -318,7 +350,11 @@ class SettingsSelectRow<T> extends StatelessWidget {
             AppSizes.icon16 <=
         widest;
     // The row's label already says it, after "currently".
-    final value = _currentText(tokens, wraps: !fits);
+    final value = _currentText(
+      // Two lines in one colour would read as one sentence.
+      !fits && description == null ? tokens.textSecondary : tokens.textPrimary,
+      wraps: !fits,
+    );
     final end = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widest),
       child: Row(
@@ -374,7 +410,11 @@ class SettingsSelectRow<T> extends StatelessWidget {
       return rowWidth * _valueShare;
     }
     const around = 2 * AppCardRowScope.inset + AppSpacing.s16;
-    return rowWidth - around - lineWidthOf(context, label, AppText.ui);
+    // A label that needs more than its line still leaves the chevron its place.
+    return max(
+      AppSizes.icon16,
+      rowWidth - around - lineWidthOf(context, label, AppText.ui),
+    );
   }
 }
 

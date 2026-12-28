@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_select_row.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -115,4 +116,45 @@ void main() {
     expect(find.text('Slow'), findsOneWidget);
     expect(find.text('Unknown'), findsNothing);
   });
+
+  for (final sub in [false, true]) {
+    testWidgets('a phone shows the whole value, under the label when the two '
+        'do not fit (${sub ? 'sub row' : 'row'})', (tester) async {
+      tester.view.physicalSize = const Size(500, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _harness(
+          SettingsSelectRow<int>(
+            label: 'Outside these hours',
+            value: 1,
+            sub: sub,
+            choices: const [
+              SettingsChoice(value: 1, label: 'Mentions and direct messages'),
+            ],
+            onChanged: (_) {},
+          ),
+        ),
+      );
+
+      final value = find.text('Mentions and direct messages');
+      expect(
+        tester.renderObject<RenderParagraph>(value).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getSize(value).width,
+        closeTo(
+          tester
+              .renderObject<RenderBox>(value)
+              .getMaxIntrinsicWidth(double.infinity),
+          1,
+        ),
+      );
+      expect(
+        tester.getTopLeft(value).dy,
+        greaterThan(tester.getTopLeft(find.text('Outside these hours')).dy + 8),
+      );
+    });
+  }
 }

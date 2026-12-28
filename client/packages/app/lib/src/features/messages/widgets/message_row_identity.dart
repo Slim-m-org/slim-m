@@ -139,17 +139,21 @@ class MessageTimeMark extends ConsumerWidget {
       final use24Hour = watchUse24Hour(ref, context);
       // Always natural size (see [compact]): never scaled below the floor.
       final full = formatDateTime(message.createdAt, use24Hour: use24Hour);
-      mark = Tooltip(
-        message: full,
-        excludeFromSemantics: true,
-        child: Semantics(
-          label: full,
-          excludeSemantics: true,
-          child: Text(
-            _stamp(use24Hour),
-            style: mono,
-            maxLines: 1,
-            softWrap: false,
+      mark = Semantics(
+        // The tooltip hangs off a node of its own: docs/design/screen-reader-tree.md.
+        container: true,
+        child: Tooltip(
+          message: full,
+          excludeFromSemantics: true,
+          child: Semantics(
+            label: full,
+            excludeSemantics: true,
+            child: Text(
+              _stamp(use24Hour),
+              style: mono,
+              maxLines: 1,
+              softWrap: false,
+            ),
           ),
         ),
       );

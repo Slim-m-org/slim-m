@@ -17,6 +17,7 @@ import '../../../providers/admin_providers.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
+import '../../../widgets/menu_host.dart';
 import 'row_menu_notifications.dart';
 import '../../members/widgets/invite_friend.dart';
 import '../../messages/widgets/inbox_sheet.dart';
@@ -38,7 +39,10 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
   Widget build(BuildContext context) {
     return AnchoredMenu(
       controller: _controller,
-      menu: AppMenu(width: 200, children: _items(ref, _controller.hide)),
+      menu: AppMenu(
+        width: 200,
+        children: _items(menuHostContext(context), ref, _controller.hide),
+      ),
       child: AppIconButton(
         icon: AppIcons.chevronDown,
         semanticLabel: 'Space menu',
@@ -50,17 +54,20 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
   }
 
   /// A phone gets the sheet every other phone menu is, per `desktop-vs-mobile.md`.
-  Future<void> _openSheet() => showAppSheet<void>(
-    context,
-    bare: true,
-    builder: (sheet) => Consumer(
-      builder: (context, ref, _) => AppSheetMenu(
-        children: _items(ref, () => dismissAppSheet<void>(sheet)),
+  Future<void> _openSheet() {
+    final host = menuHostContext(context);
+    return showAppSheet<void>(
+      context,
+      bare: true,
+      builder: (sheet) => Consumer(
+        builder: (_, ref, _) => AppSheetMenu(
+          children: _items(host, ref, () => dismissAppSheet<void>(sheet)),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
-  List<Widget> _items(WidgetRef ref, VoidCallback close) {
+  List<Widget> _items(BuildContext context, WidgetRef ref, VoidCallback close) {
     final permissions = ref.watch(myPermissionsProvider);
     return [
       AppMenuItem(

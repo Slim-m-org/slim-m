@@ -19,6 +19,7 @@ Future<void> _pump(
   required double scale,
   String value = _long,
   String? description,
+  String label = _label,
   bool isDefault = false,
 }) async {
   tester.view.physicalSize = const Size(390, 800);
@@ -36,7 +37,7 @@ Future<void> _pump(
           body: SettingsSectionCard(
             children: [
               SettingsSelectRow<int>(
-                label: _label,
+                label: label,
                 description: description,
                 value: 0,
                 choices: [
@@ -85,6 +86,19 @@ void main() {
       });
     }
   }
+
+  testWidgets('a label longer than the row wraps above its value', (
+    tester,
+  ) async {
+    const label = 'Who may read what was said before they came in';
+    await _pump(tester, scale: 1.6, label: label);
+    _expectWhole(tester, _long);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getTopLeft(find.text(_long)).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text(label)).dy),
+    );
+  });
 
   testWidgets('a value that fits stays beside its label', (tester) async {
     await _pump(tester, scale: 1);

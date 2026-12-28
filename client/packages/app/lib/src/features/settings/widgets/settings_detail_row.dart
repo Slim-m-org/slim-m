@@ -156,6 +156,9 @@ class SettingsDetailRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final metrics = SettingsRowMetrics.of(context);
     final detailLine = _detailLine(tokens);
+    // A row that is one button is named by its label; only its badge is said besides.
+    Widget unsaid(Widget part) =>
+        onTap == null ? part : ExcludeSemantics(child: part);
     final uiSize = AppText.ui.fontSize!;
     final textFactor = MediaQuery.textScalerOf(context).scale(uiSize) / uiSize;
     final text = Column(
@@ -168,19 +171,25 @@ class SettingsDetailRow extends StatelessWidget {
           runSpacing: 2,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.ui.copyWith(color: tokens.textPrimary),
+            unsaid(
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.ui.copyWith(color: tokens.textPrimary),
+              ),
             ),
             ?badge,
           ],
         ),
-        ?detailLine,
+        if (detailLine != null) unsaid(detailLine),
         ?below,
       ],
     );
+    final trailing = switch (this.trailing) {
+      final trailing? => unsaid(trailing),
+      null => null,
+    };
     Widget row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: metrics.minHeight),
       child: Padding(
@@ -193,7 +202,7 @@ class SettingsDetailRow extends StatelessWidget {
             // A labelled button would leave the words a column a few letters wide.
             final from = stackTrailingWhenNarrow
                 ? stackBelowWidth
-                : trailing is AppButton
+                : this.trailing is AppButton
                 ? _labelledTrailingFrom
                 : 0;
             final stacked =
@@ -202,7 +211,7 @@ class SettingsDetailRow extends StatelessWidget {
               spacing: 14,
               children: [
                 if (leading != null)
-                  _dim(leading!)
+                  unsaid(_dim(leading!))
                 else if (icon != null)
                   _dim(SettingsIconTile(icon!)),
                 Expanded(child: text),
@@ -236,10 +245,7 @@ class SettingsDetailRow extends StatelessWidget {
         container: true,
         button: true,
         label: onTapSemanticLabel ?? title,
-        child: InkWell(
-          onTap: onTap,
-          child: ExcludeSemantics(child: row),
-        ),
+        child: InkWell(onTap: onTap, child: row),
       );
     }
     if (error == null) return row;

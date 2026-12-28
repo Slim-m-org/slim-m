@@ -12,6 +12,8 @@ import 'package:slimm_app/src/permissions.dart';
 import '../../support/member_card_rig.dart';
 import '../voice/voice_controller_harness.dart' show tokens;
 
+import '../../support/member_card_menu.dart';
+
 const _here = 'Eject from call...';
 const _there = 'Eject from call in #voice...';
 const _kick = 'POST /channels/$voiceId/voice/participants/user-bot/kick';
@@ -50,6 +52,7 @@ void main() {
         await rig.pumpCard(tester);
         await rig.joinCall(tester);
         expect(find.text(_here), findsOneWidget);
+        await openCardMore(tester);
         await tester.tap(find.text('Moderate...'));
         await settleFrames(tester);
         expect(find.textContaining('Eject'), findsNothing);

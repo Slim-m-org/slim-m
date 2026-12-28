@@ -53,6 +53,47 @@ void _feed(
 }
 
 void main() {
+  group('silence made up for silence', () {
+    AudioReceiveSample read(
+            int five, num made, num silent, int got, int lost) =>
+        AudioReceiveSample(
+          totalSamples: five * 5 * _rate,
+          clockRate: _rate,
+          concealedSamples: made * _rate,
+          silentConcealedSamples: silent * _rate,
+          packetsReceived: got,
+          packetsLost: lost,
+        );
+
+    bool poorAfter(AudioReceiveSample now) {
+      final health = VoiceHealth()
+        ..observeRemote('ann', 'Ann', read(0, 0, 0, 0, 0))
+        ..observeRemote('ann', 'Ann', now);
+      final poor = health.poorConnections.value.contains('ann');
+      final line = concealmentLine('Ann', read(0, 0, 0, 0, 0), now);
+      expect(line != null, poor, reason: 'the log and the hint agree');
+      return poor;
+    }
+
+    test('is no poor connection, also when one packet of it was lost', () {
+      expect(poorAfter(read(1, 4.6, 4.5, 14, 0)), isFalse);
+      expect(poorAfter(read(1, 0.5, 0.48, 14, 1)), isFalse);
+    });
+
+    test('stays none on a line with 5 % loss that RED repairs', () {
+      expect(poorAfter(read(1, 1.01, 0.91, 184, 16)), isFalse);
+    });
+
+    test('counts for every packet when many were lost', () {
+      expect(poorAfter(read(1, 2, 1.9, 150, 100)), isTrue);
+      expect(poorAfter(read(1, 1, 0, 200, 50)), isTrue);
+    });
+
+    test('counts when nothing arrived at all', () {
+      expect(poorAfter(read(1, 5, 4.9, 0, 0)), isTrue);
+    });
+  });
+
   group('window math', () {
     test('a long clean interval outweighs a short bad one', () {
       final w = HealthWindow(const Duration(seconds: 60))

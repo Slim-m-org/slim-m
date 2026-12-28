@@ -142,7 +142,7 @@ class _SharingNow extends ConsumerWidget {
             ),
             if (shared != null) ...[
               const SizedBox(height: AppSpacing.s8),
-              ActivityCard(activity: shared, boxed: true),
+              ActivityCard(activities: [shared]),
             ],
           ],
         ),

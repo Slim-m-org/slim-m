@@ -20,6 +20,8 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
 
+import '../../support/member_card_menu.dart';
+
 const _me = VoiceParticipant(
   identity: 'user-1',
   name: 'Me',
@@ -113,6 +115,7 @@ void main() {
     final harness = await _open(tester, const Size(1400, 900));
     await _leftClick(tester, _tile('Bob'));
     expect(find.text('Message'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^More for ')), findsNothing);
     expect(find.text('Report user'), findsNothing);
     expect(find.text('Notify me off hours'), findsNothing);
     expect(find.text('Block'), findsNothing);
@@ -137,6 +140,7 @@ void main() {
     final harness = await _open(tester, const Size(420, 900));
     await _leftClick(tester, _tile('Bob'));
     expect(find.text('Message'), findsOneWidget);
+    await openCardMore(tester);
     expect(find.text('Report user'), findsOneWidget);
     await harness.container.read(voiceControllerProvider.notifier).leave();
   });

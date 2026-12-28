@@ -255,7 +255,7 @@ void main() {
       expect(await rig.controller.send('noughts', '2'), isNull);
       expect(
         rig.model.notices['noughts'],
-        'only people taking part in this room can send it input',
+        'Only people taking part in this room can send it input.',
       );
       expect(rig.model.room('noughts')!.seq, 4);
     },

@@ -11,6 +11,8 @@ import 'package:slimm_app/src/permissions.dart';
 import '../../support/member_card_rig.dart';
 import '../voice/voice_controller_harness.dart' show tokens;
 
+import '../../support/member_card_menu.dart';
+
 const _manager = modPerms | Perm.manageRoles;
 const _hidden = 'GET /members/user-bot/hidden-channels';
 
@@ -25,6 +27,7 @@ api.Me _me({int? topRolePosition}) => api.Me(
 );
 
 Future<void> _moderate(WidgetTester tester) async {
+  await openCardMore(tester);
   await tester.tap(find.text('Moderate...'));
   await settleFrames(tester);
 }
@@ -49,6 +52,7 @@ void main() {
       final rig = MemberCardRig(hiddenStatus: 500);
       await rig.pumpCard(tester);
       expect(rig.requests, contains(_hidden));
+      await openCardMore(tester);
       expect(find.text('Moderate...'), findsNothing);
     },
   );

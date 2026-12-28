@@ -231,7 +231,7 @@ void main() {
         expect(find.text('Weightless'), findsOne);
         expect(find.text('Marconi Union'), findsOne);
         final cover = tester.getSize(find.byKey(const Key('activity-cover')));
-        expect(cover, const Size(AppSpacing.s64, AppSpacing.s64));
+        expect(cover, const Size.square(AppAvatarSize.s36));
         expect(find.byType(Image), findsOne);
         await _finish(tester, 'activity-card-$suffix');
       });
@@ -247,7 +247,10 @@ void main() {
         );
         await tester.tap(find.text('Kess'));
         await tester.pumpAndSettle();
-        expect(find.text('LISTENING ON MOZILLA FIREFOX'), findsOne);
+        expect(
+          find.text('An artist with an equally long name · Mozilla Firefox'),
+          findsOne,
+        );
         expect(find.byType(Image), findsNothing);
         expect(find.byIcon(AppIcons.listening), findsWidgets);
         await _finish(tester, 'activity-card-browser-$suffix');

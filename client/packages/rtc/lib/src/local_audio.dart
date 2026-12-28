@@ -154,11 +154,14 @@ class LocalAudioState {
 
   /// The last gain failure for one person's channel, or null when its most
   /// recent apply went through (or nothing was subscribed to apply to).
+  /// A track the platform does not know counts only once the retries ran out.
   Object? failureFor(
     String identity, {
     LocalAudioChannel channel = LocalAudioChannel.voice,
-  }) =>
-      _failures[(identity, channel)];
+  }) {
+    final failure = _failures[(identity, channel)];
+    return failure is AudioTrackMissing && !_gaveUp ? null : failure;
+  }
 
   final Map<(String, LocalAudioChannel), Object> _failures = {};
 
@@ -300,7 +303,8 @@ class LocalAudioState {
     for (final ref in refs) {
       present.add((ref.identity, ref.channel));
       try {
-        failure = await _applyOne(ref) ?? failure;
+        final here = await _applyOne(ref);
+        if (here is! AudioTrackMissing) failure = here ?? failure;
       } catch (e, stack) {
         reportFailure(LogTag.voice, 'apply participant volumes', e, stack);
         failure = e;
@@ -396,7 +400,9 @@ class LocalAudioState {
     log?.call(
       'Volume x$volume for ${ref.channel.name} audio of ${ref.identity} '
       '(track ${ref.trackId}): ${here == null ? 'applied' : 'failed: $here'}',
-      level: here == null ? LogLevel.debug : LogLevel.warning,
+      level: here == null || here is AudioTrackMissing
+          ? LogLevel.debug
+          : LogLevel.warning,
     );
 
     // Remembered only if it both went cleanly and can be seen to have landed.

@@ -57,6 +57,7 @@ Future<void> _pump(
   Channel? origin,
   Set<String> blocked = const {},
   ForwardedMessage forwarded = _forwarded,
+  Widget? body = const Text('the original text'),
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -73,7 +74,7 @@ Future<void> _pump(
         home: Scaffold(
           body: ForwardedMessageCard(
             forwarded: forwarded,
-            body: const Text('the original text'),
+            body: body,
             attachments: const [],
             currentChannelId: 'c-here',
           ),
@@ -138,6 +139,16 @@ Future<void> _pumpForwardOf(WidgetTester tester, api.UserProfile author) async {
 }
 
 void main() {
+  testWidgets('a forward with nothing to draw says so', (tester) async {
+    await _pump(tester, origin: _channel(name: 'general'), body: null);
+    expect(find.text('Open the original to see it'), findsOneWidget);
+  });
+
+  testWidgets('and offers no original it cannot open', (tester) async {
+    await _pump(tester, body: null);
+    expect(find.text('This message cannot be shown here'), findsOneWidget);
+  });
+
   testWidgets('an original Discord did not name is no deleted user', (
     tester,
   ) async {

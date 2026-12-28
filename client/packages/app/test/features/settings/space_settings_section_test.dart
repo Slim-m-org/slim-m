@@ -169,7 +169,7 @@ void main() {
   );
 
   testWidgets('wide: choosing another pane swaps it in place, with the create '
-      'role entry in the roles list', (tester) async {
+      'role entry in its title bar', (tester) async {
     await _pump(tester, permissions: -1);
 
     await tester.tap(find.text('Roles'));
@@ -177,7 +177,10 @@ void main() {
 
     expect(find.byType(RolesPane), findsOneWidget);
     expect(find.byType(ReportsPane), findsNothing);
-    expect(find.byTooltip(ActionLabels.createRole), findsOneWidget);
+    expect(
+      find.widgetWithText(AppButton, ActionLabels.createRole),
+      findsOneWidget,
+    );
   });
 
   testWidgets('compact: a pane naming a route pushes the standalone screen '

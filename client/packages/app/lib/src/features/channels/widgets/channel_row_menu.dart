@@ -32,6 +32,7 @@ import '../../canvas/providers/canvas_open.dart';
 import '../screens/channel_settings_screen.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import 'channel_rail.dart' show selectedChannelId;
+import '../../../widgets/menu_host.dart';
 import '../../../widgets/menu_outcome.dart';
 import 'channel_settings_danger_zone.dart';
 import 'leave_thread.dart';
@@ -55,12 +56,13 @@ import 'channel_notifications_menu.dart';
 /// rebuilds on a live mute change, and a menu that is already open does not
 /// need to react to one landing mid-look.
 List<Widget> channelRowMenuItems(
-  BuildContext context,
+  BuildContext rowContext,
   VoidCallback close,
   Channel channel,
   bool canManage, {
-  VoidCallback? moveToCategory,
+  ValueChanged<BuildContext>? moveToCategory,
 }) {
+  final context = menuHostContext(rowContext);
   final container = ProviderScope.containerOf(context, listen: false);
   // Coarse deployment-wide gate like the channel-manage one; the overwrite screen re-checks this channel's own MANAGE_ROLES on open.
   final canManageRoles =
@@ -128,7 +130,7 @@ List<Widget> channelRowMenuItems(
           leading: AppIcons.moveIntoCategory,
           onTap: () {
             close();
-            moveToCategory();
+            moveToCategory(context);
           },
         ),
       if (canManage || canChangeRights || isPrivateThread)

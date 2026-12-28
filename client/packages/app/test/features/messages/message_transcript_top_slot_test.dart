@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' hide Message;
+import 'package:slimm_app/src/features/messages/widgets/transcript_list.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_history.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
@@ -80,7 +81,7 @@ MessageTranscript _transcript({required String? channelName}) =>
 /// or `ListView` reads exactly this, so it is the number that matters.
 int _itemCount(WidgetTester tester) {
   final delegate =
-      tester.widget<ListView>(find.byType(ListView)).childrenDelegate
+      tester.widget<ListView>(find.byType(TranscriptList)).childrenDelegate
           as SliverChildBuilderDelegate;
   return delegate.childCount!;
 }

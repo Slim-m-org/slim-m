@@ -23,6 +23,7 @@ import 'package:slimm_platform/testing.dart';
 import '../support/fake_api.dart';
 import '../support/fake_sync.dart';
 import '../ui_snapshot_support.dart';
+import '../support/member_card_menu.dart';
 
 const _maya = api.UserProfile(
   id: 'user-maya',
@@ -119,6 +120,7 @@ void main() {
           await tester.pumpWidget(build('dark'));
           await tester.tap(find.text('open'));
           await settle();
+          await openCardMore(tester);
           await press('Moderate...');
           await tester.ensureVisible(find.text('Ban from Space...'));
           await settle();

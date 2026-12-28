@@ -14,10 +14,16 @@ final memberActivityProvider = FutureProvider.autoDispose<Map<String, int>>(
   (ref) => ref.watch(apiProvider).listMemberActivity(),
 );
 
-/// The members [role] could be given, newest poster first, then by name.
-///
-/// With an empty [query] bots are left out, since a bot's roles usually come
-/// with the bot; a search finds them like anyone else.
+/// Whether [member]'s display name or username holds [query]; an empty one matches everybody.
+bool matchesMember(api.UserProfile member, String query) {
+  final needle = query.trim().toLowerCase();
+  return needle.isEmpty ||
+      member.displayName.toLowerCase().contains(needle) ||
+      member.username.toLowerCase().contains(needle);
+}
+
+/// The people and bots [role] could be given, newest poster first, then by
+/// name, narrowed by [query].
 List<api.UserProfile> roleCandidates({
   required List<api.UserProfile> members,
   required api.Role role,
@@ -25,15 +31,10 @@ List<api.UserProfile> roleCandidates({
   required Map<String, int> activity,
   String query = '',
 }) {
-  final needle = query.trim().toLowerCase();
-  bool matches(api.UserProfile m) => needle.isEmpty
-      ? !m.isBot
-      : m.displayName.toLowerCase().contains(needle) ||
-            m.username.toLowerCase().contains(needle);
   return [
     for (final m in members)
       if (!m.roleIds.contains(role.id) &&
-          matches(m) &&
+          matchesMember(m, query) &&
           ladder.lockOf(role, member: m, held: false) == null)
         m,
   ]..sort((a, b) {

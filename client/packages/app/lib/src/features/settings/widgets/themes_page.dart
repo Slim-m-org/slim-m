@@ -86,13 +86,9 @@ class _ThemesPageState extends ConsumerState<ThemesPage> {
     if (now.error == null || now.error == before?.error) return;
     if (!_scroll.hasClients || _scroll.offset == 0) return;
     final duration = AppMotion.reduced(context, AppMotion.slow);
-    if (duration == Duration.zero) {
-      _scroll.jumpTo(0);
-    } else {
-      unawaited(
-        _scroll.animateTo(0, duration: duration, curve: AppMotion.entrance),
-      );
-    }
+    unawaited(
+      _scroll.glideTo(0, duration: duration, curve: AppMotion.entrance),
+    );
   }
 
   /// The running trial, which ends with this page.

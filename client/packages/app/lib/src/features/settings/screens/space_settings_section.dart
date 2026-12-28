@@ -50,10 +50,12 @@ import 'admin/space_voice_screen.dart';
 import 'admin/last_online_pane.dart';
 import 'admin/removed_members_screen.dart';
 import 'admin/reports_screen.dart';
+import 'admin/role_create_sheet.dart';
 import 'admin/roles_screen.dart';
 import 'admin/server_metrics_screen.dart';
 import 'admin/storage_screen.dart';
 import 'admin/webhooks_screen.dart';
+import '../widgets/settings_pane_body.dart' show kSettingsWidePaneInset;
 import '../widgets/settings_panes.dart';
 import '../../../action_labels.dart';
 
@@ -249,6 +251,12 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           wide: true,
           // RolesPane lays out its own two panes, which a ListView cannot bound.
           scrollable: false,
+          // Its lists pad their own ends, so rows scroll to the pane's edge.
+          padding: kSettingsWidePaneInset.copyWith(bottom: 0),
+          actions: const [
+            RoleCreateButton(),
+            SizedBox(width: AppSpacing.s8),
+          ],
           builder: (_) => const RolesPane(),
         ),
       if (access.canManageRolesAnywhere)

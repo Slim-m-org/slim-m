@@ -403,3 +403,32 @@ async fn retrying_a_forward_still_works_after_the_original_is_deleted() {
     assert_eq!(retried["forwarded"]["removed"], true);
     assert_eq!(retried["forwarded"]["content"], "");
 }
+
+/// A poll's words live beside its message, so a forward has to carry them
+/// into the snapshot or the card arrives empty. No vote goes with them.
+#[tokio::test]
+async fn a_forwarded_poll_carries_its_question_and_options() {
+    let (store, _guard) = new_store().await;
+    let (channel, token) = open_deployment(&store).await;
+    let app = app(store.clone());
+    let channel = channel.to_string();
+
+    let id = Uuid::now_v7().to_string();
+    let asked = request(
+        "POST",
+        &format!("/channels/{channel}/messages/polls"),
+        &token,
+        Some(json!({"id": id, "question": "where do we meet?", "options": ["lake", "house"]})),
+    );
+    let asked = app.clone().oneshot(asked).await.unwrap();
+    assert_eq!(asked.status(), StatusCode::OK);
+    let poll = json_body(asked).await;
+
+    let forward = json_body(post(&app, &channel, &token, forward_body("", &poll)).await).await;
+    let shown = "Poll: where do we meet?\n\n- lake\n- house";
+    assert_eq!(forward["forwarded"]["content"], shown);
+    assert!(forward["poll"].is_null(), "nothing to vote on");
+
+    let again = json_body(post(&app, &channel, &token, forward_body("", &forward)).await).await;
+    assert_eq!(again["forwarded"]["content"], shown);
+}

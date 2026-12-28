@@ -25,15 +25,14 @@ import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_section_header.dart';
 import 'role_permissions_rows.dart';
+import 'role_tab_insets.dart';
 
 const _administratorDescription =
     'Every permission below, in every channel, ignoring overrides.';
 
-/// What a permission row says while Administrator already grants it.
-const grantedByAdministrator = 'Granted by Administrator.';
-
-/// The pane's horizontal inset, so cards line up with the role header above.
-const _inset = AppSpacing.s24;
+/// Opens the shell as this role sees it (decision 0124).
+const viewAsRoleKey = Key('role-detail-view-as');
+const viewAsRoleLabel = 'View server as this role';
 
 class RolePermissionsTab extends ConsumerStatefulWidget {
   const RolePermissionsTab({
@@ -41,6 +40,7 @@ class RolePermissionsTab extends ConsumerStatefulWidget {
     required this.role,
     this.locked = false,
     this.draft,
+    this.onViewAs,
   });
 
   final api.Role role;
@@ -50,6 +50,9 @@ class RolePermissionsTab extends ConsumerStatefulWidget {
 
   /// Told whether edits are unsaved, so leaving asks first.
   final DraftLeaveGuard? draft;
+
+  /// Previews the Space with this role; null where the role's header offers it, or it may not be previewed.
+  final VoidCallback? onViewAs;
 
   @override
   ConsumerState<RolePermissionsTab> createState() => _RolePermissionsTabState();
@@ -186,29 +189,24 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(_inset, AppSpacing.s16, _inset, 0),
-          child: AppInput(
-            controller: _filter,
-            placeholder: 'Filter permissions',
-            icon: const Icon(AppIcons.search),
-            semanticLabel: 'Filter permissions',
-            onChanged: (_) => setState(() {}),
-          ),
+        RoleTabSearch(
+          controller: _filter,
+          label: 'Filter permissions',
+          onChanged: (_) => setState(() {}),
         ),
         if (actionError case final error?)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _inset,
+            padding: EdgeInsets.fromLTRB(
+              roleTabInset(context),
               AppSpacing.s12,
-              _inset,
+              roleTabInset(context),
               0,
             ),
             child: AppErrorState(message: error, onDismiss: clearActionError),
           ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 40),
+            padding: roleTabListPadding(context),
             children: [
               if (nothingMatches)
                 const SettingsEmptyState(
@@ -245,12 +243,7 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
         ),
         if (_pendingCount > 0)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              _inset,
-              0,
-              _inset,
-              AppSpacing.s16,
-            ),
+            padding: roleTabFooterPadding(context),
             child: SettingsSaveBar(
               changeCount: _pendingCount,
               saving: _saving,
@@ -300,7 +293,9 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
 
   Widget _administratorCard() {
     final held = widget.role.permissions.hasPermission(Perm.administrator);
+    final onViewAs = _filter.text.trim().isEmpty ? widget.onViewAs : null;
     return SettingsSectionCard(
+      topGap: AppSpacing.s16,
       children: [
         PermissionToggleRow(
           title: 'Administrator',
@@ -314,6 +309,17 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
               ? null
               : (v) => _setBit(Perm.administrator, v, held),
         ),
+        if (onViewAs != null)
+          AppListRow(
+            key: viewAsRoleKey,
+            label: viewAsRoleLabel,
+            trailing: Icon(
+              AppIcons.preview,
+              size: AppSizes.icon16,
+              color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+            ),
+            onTap: onViewAs,
+          ),
       ],
     );
   }
@@ -331,9 +337,8 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
         for (final spec in specs)
           PermissionToggleRow(
             title: spec.label,
-            description: byAdministrator
-                ? grantedByAdministrator
-                : spec.description,
+            // The Administrator row above says why these are on and locked, once for all of them.
+            description: byAdministrator ? null : spec.description,
             semanticLabel: spec.label,
             elevated: spec.elevated,
             held: myPermissions.hasPermission(spec.bit),

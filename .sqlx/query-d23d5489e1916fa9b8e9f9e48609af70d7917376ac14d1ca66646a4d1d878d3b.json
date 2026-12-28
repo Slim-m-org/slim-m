@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.question AS \"question!: String\", o.label AS \"label!: String\"\n               FROM polls p JOIN poll_options o ON o.message_id = p.message_id\n               WHERE p.message_id = ?\n               ORDER BY o.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "question!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "polls",
+            "name": "question"
+          }
+        }
+      },
+      {
+        "name": "label!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "poll_options",
+            "name": "label"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "d23d5489e1916fa9b8e9f9e48609af70d7917376ac14d1ca66646a4d1d878d3b"
+}

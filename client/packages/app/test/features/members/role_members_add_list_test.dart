@@ -60,9 +60,6 @@ Future<ConfigHarness> _open(
   return h;
 }
 
-/// The tab's list, not the search field's own scrollable above it.
-Finder get _list => find.byWidgetPredicate((w) => w is Scrollable).last;
-
 double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dy;
 
@@ -94,50 +91,67 @@ void main() {
     expect(find.text('Add someone from the list above.'), findsNothing);
   });
 
-  testWidgets('bots wait for a search, as the add picker always did', (
+  testWidgets('a bot is offered without a search, and says it is one', (
     tester,
   ) async {
-    await _open(tester, [_member('person'), _member('helper_bot', bot: true)]);
-
-    expect(find.text('person'), findsOneWidget);
-    expect(find.text('helper_bot'), findsNothing);
-
-    await tester.enterText(
-      find.byWidgetPredicate((w) => w is TextField),
-      'helper',
-    );
-    await pumpFrames(tester);
+    final h = await _open(tester, [
+      _member('person', holds: true),
+      _member('helper_bot', bot: true),
+    ]);
 
     expect(find.text('helper_bot'), findsOneWidget);
-    expect(find.text('person'), findsNothing);
+    expect(find.text('Bot \u00b7 No posts yet'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Add helper_bot'));
+    await pumpFrames(tester);
+    expect(h.writes.map((w) => '${w.method} ${w.path}'), [
+      'PUT /members/helper_bot/roles/role-mod',
+    ]);
   });
 
   testWidgets('a small Space lists everyone, with no Show more', (
     tester,
   ) async {
-    await _open(tester, [for (var i = 0; i < 20; i++) _member('p$i')]);
+    await _open(tester, [for (var i = 0; i < 6; i++) _member('p$i')]);
 
-    expect(find.widgetWithText(AppButton, 'Add'), findsNWidgets(20));
-    expect(find.textContaining('more'), findsNothing);
+    expect(find.widgetWithText(AppButton, 'Add'), findsNWidgets(6));
+    expect(find.text('Show more'), findsNothing);
   });
 
-  testWidgets('a long list shows twenty, then more on request', (tester) async {
-    await _open(tester, [for (var i = 0; i < 30; i++) _member('p$i')]);
+  testWidgets('a big Space starts with five and reveals twenty at a time', (
+    tester,
+  ) async {
+    await _open(tester, [
+      for (var i = 0; i < 3000; i++) _member('p${'$i'.padLeft(4, '0')}'),
+    ]);
 
-    expect(find.widgetWithText(AppButton, 'Add'), findsNWidgets(20));
-    expect(find.text('p9'), findsNothing);
-    await tester.ensureVisible(find.text('Show 10 more'));
-    await tester.pump();
-    await tester.tap(find.text('Show 10 more'));
+    expect(find.widgetWithText(AppButton, 'Add'), findsNWidgets(5));
+    expect(find.text('2995'), findsOneWidget, reason: 'how many are left');
+
+    await tester.tap(find.text('Show more'));
     await pumpFrames(tester);
 
-    expect(find.textContaining('Show'), findsNothing);
-    await tester.scrollUntilVisible(find.text('p9'), 200, scrollable: _list);
-    expect(
-      find.text('p9'),
-      findsOneWidget,
-      reason: 'last by name, so last shown',
+    expect(find.widgetWithText(AppButton, 'Add'), findsNWidgets(25));
+  });
+
+  testWidgets('a search narrows the people who hold the role too', (
+    tester,
+  ) async {
+    await _open(tester, [
+      _member('nadia'),
+      _member('nadine', holds: true),
+      _member('omar', holds: true),
+    ]);
+
+    await tester.enterText(
+      find.byWidgetPredicate((w) => w is TextField),
+      'nad',
     );
+    await pumpFrames(tester);
+
+    expect(find.text('nadia'), findsOneWidget);
+    expect(find.text('nadine'), findsOneWidget);
+    expect(find.text('omar'), findsNothing);
   });
 
   testWidgets('an unasked row adds only from its Add button', (tester) async {
@@ -243,5 +257,32 @@ void main() {
     await pumpFrames(tester);
 
     expect(find.text('No one matches'), findsOneWidget);
+  });
+
+  testWidgets('everyone lists every member, with nobody to add or remove', (
+    tester,
+  ) async {
+    final h = ConfigHarness();
+    await h.pump(
+      tester,
+      const RoleMembersTab(
+        role: api.Role(
+          id: 'role-everyone',
+          name: 'everyone',
+          permissions: 0,
+          isEveryone: true,
+          createdAt: 0,
+        ),
+      ),
+      overrides: [
+        membersProvider.overrideWith((ref) async => [_member('nadia')]),
+      ],
+    );
+    await pumpFrames(tester);
+
+    expect(find.text('People \u00b7 1'), findsOneWidget);
+    expect(find.text('nadia'), findsOneWidget);
+    expect(find.text('Add to this role'), findsNothing);
+    expect(find.text('Remove'), findsNothing);
   });
 }

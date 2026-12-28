@@ -77,34 +77,38 @@ http.Response _users(Iterable<String> ids) => http.Response(
 );
 
 void main() {
-  test(
-    'a burst of timeouts costs a couple of requests, not one each',
-    () async {
-      final asked = <List<String>>[];
-      final world = _world((request) async {
-        final ids = request.url.queryParameters['ids']!.split(',');
-        asked.add(ids);
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        return _users(ids);
-      });
-      final notifier = world.container.read(
-        memberProfileOverridesProvider.notifier,
-      );
-      for (var i = 0; i < 64; i++) {
-        notifier.applyKnown(_held('u$i'));
-      }
+  test('a burst of timeouts costs a couple of requests, not one each', () async {
+    final asked = <List<String>>[];
+    final world = _world((request) async {
+      final ids = request.url.queryParameters['ids']!.split(',');
+      asked.add(ids);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return _users(ids);
+    });
+    final notifier = world.container.read(
+      memberProfileOverridesProvider.notifier,
+    );
+    for (var i = 0; i < 64; i++) {
+      notifier.applyKnown(_held('u$i'));
+    }
 
-      for (var i = 0; i < 64; i++) {
-        world.events.add(api.MemberTimeoutChanged(userId: 'u$i'));
-      }
+    for (var i = 0; i < 64; i++) {
+      world.events.add(api.MemberTimeoutChanged(userId: 'u$i'));
+    }
+    Map<String, api.UserProfile> read() =>
+        world.container.read(memberProfileOverridesProvider);
+    // A loaded machine needs longer than one settle for both requests to land.
+    final patience = Stopwatch()..start();
+    do {
       await _settle();
+    } while (read().values.any((p) => p.timedOutUntil == null) &&
+        patience.elapsed < const Duration(seconds: 10));
 
-      expect(asked.length, lessThanOrEqualTo(2));
-      final held = world.container.read(memberProfileOverridesProvider);
-      expect(held.values.map((p) => p.timedOutUntil).toSet(), {9});
-      expect(held, hasLength(64));
-    },
-  );
+    expect(asked.length, lessThanOrEqualTo(2));
+    final held = read();
+    expect(held.values.map((p) => p.timedOutUntil).toSet(), {9});
+    expect(held, hasLength(64));
+  });
 
   group('a refetch that fails', () {
     Future<(Iterable<String>, int)> afterFailing(

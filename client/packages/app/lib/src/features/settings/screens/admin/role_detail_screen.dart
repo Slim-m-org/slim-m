@@ -52,6 +52,10 @@ class _RoleDetailScreenState extends ConsumerState<RoleDetailScreen> {
       // Asks the role's PopScope first, so unsaved edits are never dropped unasked.
       onBack: () => unawaited(_back(context)),
       scrollable: false,
+      padding: EdgeInsets.zero,
+      // Ends a long role name at the content's edge rather than the screen's.
+      actions: const [SizedBox(width: AppSpacing.s16)],
+      clearsBottom: true,
       child: AppAsyncView<List<api.Role>>(
         value: AppAsyncState(data: roles.valueOrNull, error: roles.error),
         center: false,
@@ -64,7 +68,7 @@ class _RoleDetailScreenState extends ConsumerState<RoleDetailScreen> {
             _leaveOnce();
             return const SizedBox.shrink();
           }
-          return RoleDetail(role: role);
+          return RoleDetail(role: role, headed: false);
         },
       ),
     );

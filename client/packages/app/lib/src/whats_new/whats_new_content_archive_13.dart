@@ -28,4 +28,68 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.172.0',
+    headline: 'Easier roles and steadier calls',
+    points: [
+      WhatsNewPoint(
+        "A role's Members tab lists the people and bots you can add right "
+        'away, before you search.',
+      ),
+      WhatsNewPoint(
+        'The profile card is shorter. Off hours, moderate, report and block '
+        'are behind the button with three dots.',
+      ),
+      WhatsNewPoint(
+        'A channel keeps your reading place when messages below it change.',
+      ),
+      WhatsNewPoint(
+        'A forwarded poll shows its question and choices instead of an empty '
+        'card.',
+      ),
+      WhatsNewPoint(
+        'Calls also come back quickly after a longer internet dropout. On '
+        'some Windows PCs a call stayed silent for over a minute after a '
+        'short one, and that is fixed too.',
+      ),
+      WhatsNewPoint(
+        'On Windows, screen readers reach every button of a call, and '
+        'Narrator no longer closes the app there.',
+      ),
+      WhatsNewPoint(
+        'On Windows and Linux the app no longer closes by itself when a call '
+        'ends or reconnects.',
+      ),
+      WhatsNewPoint('On Android, sharing your screen works on the first try.'),
+      WhatsNewPoint(
+        'A quiet moment in a call no longer shows as a poor connection.',
+      ),
+      WhatsNewPoint(
+        'When something fails, the app says so in plain words instead of a '
+        'technical message.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.173.0',
+    headline: 'You choose who comes in',
+    points: [
+      WhatsNewPoint(
+        'A Space can let new people wait until somebody lets them in. It can '
+        'also ask for an email address or an old account. You find this in '
+        'Space settings, under Joining.',
+      ),
+      WhatsNewPoint(
+        'Somebody who may have been banned before can be made to wait too.',
+      ),
+      WhatsNewPoint(
+        'Where anyone can join, new accounts cannot send links or files on '
+        'their first day. You can change that under Joining.',
+      ),
+      WhatsNewPoint(
+        'In a Space copied from Discord or Slack, new people are shown how to '
+        'get their old messages back.',
+      ),
+    ],
+  ),
 ];

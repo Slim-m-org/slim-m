@@ -31,10 +31,14 @@ void main() {
   late bool consent;
   Completer<void>? asking;
 
+  /// Holds back the service's answer to a share, as Android does until it runs.
+  Completer<bool>? serviceReady;
+
   setUp(() {
     events = [];
     consent = true;
     asking = null;
+    serviceReady = null;
     session = FakeSession();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -42,7 +46,7 @@ void main() {
           (call) async {
             final a = call.arguments as Map;
             events.add('service call=${a['call']} share=${a['share']}');
-            return null;
+            return a['share'] == true ? await serviceReady?.future : null;
           },
         );
     addTearDown(
@@ -115,6 +119,36 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
 
     expect(events, ['service call=false share=false']);
+  });
+
+  test('a share captures only once the service is in the foreground', () async {
+    final controller = await connected();
+    serviceReady = Completer();
+    final sharing = controller.share.setScreenShare(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(events.last, 'service call=true share=true');
+    expect(session.shareCalls, isEmpty);
+    serviceReady!.complete(true);
+    await sharing;
+    expect(session.shareCalls, hasLength(1));
+  });
+
+  test('a service that never starts ends the share with a reason', () async {
+    final controller = await connected();
+    serviceReady = Completer()..complete(false);
+    await controller.share.setScreenShare(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(session.shareCalls, isEmpty);
+    expect(controller.state.screenSharing, isFalse);
+    expect(
+      controller.state.error,
+      'Android did not start screen sharing. Try again.',
+    );
+    expect(events.last, 'service call=true share=false');
+
+    serviceReady = null;
+    await controller.share.setScreenShare(true);
+    expect(session.shareCalls, hasLength(1));
   });
 
   test(

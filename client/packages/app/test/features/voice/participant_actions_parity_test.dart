@@ -34,6 +34,7 @@ import '../../support/reduced_motion_harness.dart';
 import 'voice_controller_harness.dart' show FakeSession, tokens;
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _channelId = 'channel-shared';
 
@@ -217,6 +218,7 @@ void main() {
       await _joinShared(tester, wired.container, wired.session);
       // The eject row waits for the channel's own permissions.
       await tester.pump(const Duration(milliseconds: 20));
+      await openCardMore(tester);
       _expectSurfaceMatchesList(
         ParticipantSurface.card,
         _listFor(ParticipantSurface.card, permissions),

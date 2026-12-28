@@ -28,6 +28,7 @@ import 'notification_snooze_section.dart';
 import 'notification_status_banner.dart';
 import 'notification_settings_rows.dart';
 import 'settings_section_header.dart';
+import 'settings_space_note.dart' show onThisDeviceOnly;
 import 'settings_toggle_row.dart';
 
 /// Only the platforms with a haptic engine get a haptics switch.
@@ -93,6 +94,7 @@ class NotificationsSection extends ConsumerWidget {
         const NotificationSnoozeSection(),
         SettingsSectionCard(
           title: 'Sounds',
+          description: onThisDeviceOnly,
           children: [
             SettingsToggleRow(
               label: 'Message, mention and error sounds',
@@ -145,6 +147,7 @@ class _DesktopMessageTextRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return SettingsToggleRow(
       label: 'Show message text',
+      description: onThisDeviceOnly,
       value: ref.watch(desktopMessageTextProvider),
       semanticLabel: 'Show message text in notifications',
       onChanged: (value) =>

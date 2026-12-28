@@ -411,7 +411,7 @@ HealthInterval? _receiveInterval(
       y == null ? null : delta(x, y).clamp(0, 1e12).toDouble();
   return HealthInterval(
     seconds: samples / clock,
-    concealedSamples: delta(before.concealedSamples, now.concealedSamples),
+    concealedSamples: heardConcealedSamples(before, now),
     samples: samples,
     concealmentEvents: delta(before.concealmentEvents, now.concealmentEvents),
     lostPackets: delta(before.packetsLost, now.packetsLost).clamp(0, 1e12),

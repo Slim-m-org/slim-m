@@ -293,14 +293,17 @@ void main() {
   );
 
   test(
-    'a failed connection surfaces why, not just that, and stays retryable',
+    'a failed connection says what to do in words, and stays retryable',
     () async {
       final session = FakeSession(joinOutcome: VoiceSessionState.failed);
       final controller = harness.controllerWith(session, voiceApi());
 
       await controller.join('channel-1');
 
-      expect(controller.state.error, contains('the SFU refused'));
+      expect(
+        controller.state.error,
+        'Could not connect to the call. Check your connection and try again.',
+      );
       expect(
         controller.state.retryable,
         isTrue,

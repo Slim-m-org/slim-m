@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/widgets/transcript_list.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_screen.dart';
@@ -157,7 +158,7 @@ Future<_Harness> _mount(
 /// drives internally: mutating it here is exactly what a real user's drag
 /// would do to it, not a parallel channel to the state under test.
 ScrollController _transcriptScroll(WidgetTester tester) =>
-    tester.widget<ListView>(find.byType(ListView)).controller!;
+    tester.widget<ListView>(find.byType(TranscriptList)).controller!;
 
 Future<int> _lastReadSeq(SlimmDatabase db) async {
   final row = await (db.select(

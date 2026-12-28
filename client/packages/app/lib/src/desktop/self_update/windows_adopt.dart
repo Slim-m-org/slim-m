@@ -94,13 +94,13 @@ Future<WindowsInstallLayout> adoptWindowsInstall({
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.installFailed,
       'slim-m could not be installed for automatic updates.',
-      detail: '$error',
+      cause: error,
     );
   } on ProcessException catch (error) {
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.installFailed,
       'slim-m could not be installed for automatic updates.',
-      detail: '$error',
+      cause: error,
     );
   }
 }

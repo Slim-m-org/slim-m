@@ -15,7 +15,7 @@ class PermissionToggleRow extends StatelessWidget {
   const PermissionToggleRow({
     super.key,
     required this.title,
-    required this.description,
+    this.description,
     required this.value,
     required this.onChanged,
     required this.semanticLabel,
@@ -24,7 +24,7 @@ class PermissionToggleRow extends StatelessWidget {
   });
 
   final String title;
-  final String description;
+  final String? description;
   final bool value;
 
   /// Null shows the toggle without letting it change, as on a role out of reach.

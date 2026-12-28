@@ -26,6 +26,7 @@ import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dar
 import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/removed_members_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/role_detail_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/server_metrics_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/audit_log_screen.dart';
@@ -161,6 +162,13 @@ GoRouter fixtureRouter(String location) => GoRouter(
     GoRoute(
       path: '/settings/roles',
       pageBuilder: (context, state) => modalPage(context, const RolesScreen()),
+    ),
+    GoRoute(
+      path: '/settings/roles/:roleId',
+      pageBuilder: (context, state) => modalPage(
+        context,
+        RoleDetailScreen(roleId: state.pathParameters['roleId']!),
+      ),
     ),
     channelSettingsFixtureRoute,
     GoRoute(

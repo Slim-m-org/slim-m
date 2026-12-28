@@ -21,6 +21,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/call_header_fixture.dart' show FakePresence;
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _tokens = api.TokenPair(
   userId: 'user-self',
@@ -96,6 +97,7 @@ void main() {
   ) async {
     await _open(tester, bits: Perm.viewChannel);
 
+    await openEditProfile(tester);
     expect(find.text('Profile settings'), findsOneWidget);
     expect(find.text('Change nickname'), findsNothing);
   });
@@ -105,6 +107,7 @@ void main() {
   ) async {
     final seen = await _open(tester, bits: Perm.changeNickname);
 
+    await openEditProfile(tester);
     await tester.tap(find.text('Change nickname'));
     await _settle(tester);
     await tester.enterText(

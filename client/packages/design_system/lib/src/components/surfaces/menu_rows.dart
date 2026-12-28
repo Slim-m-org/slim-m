@@ -11,6 +11,7 @@ import '../../app_tokens.dart';
 import '../../app_typography.dart';
 import '../forms/segmented_control.dart';
 import '../forms/toggle.dart';
+import 'default_mark.dart';
 import 'menu.dart';
 
 /// The horizontal inset every menu row uses, so a control sits on the icons' left edge.
@@ -155,6 +156,12 @@ class AppMenuSegmentedRow extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
+  /// The default's name while another choice is selected, to find the way back.
+  String? get _otherDefault {
+    final index = options.indexWhere((o) => o.isDefault);
+    return index < 0 || index == selectedIndex ? null : options[index].label;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -167,9 +174,26 @@ class AppMenuSegmentedRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.s4,
         children: [
-          Text(
-            label,
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: AppSpacing.s8,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+              if (_otherDefault case final name?)
+                // Said by the segment itself, see [defaultChoiceSemantics].
+                ExcludeSemantics(
+                  child: Text(
+                    '$kDefaultMarkWord: $name',
+                    style: AppText.micro.copyWith(color: tokens.textSecondary),
+                  ),
+                ),
+            ],
           ),
           AppSegmentedControl.fill(
             options: options,

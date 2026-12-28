@@ -3,6 +3,7 @@
 /// fork's `setVolume`, and on the web through a Web Audio gain graph.
 library;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
@@ -19,6 +20,19 @@ void main() {
     expect(perceptualParticipantGain(1.5), 1.5);
     expect(perceptualParticipantGain(2), 2);
     expect(perceptualParticipantGain(5), kMaxParticipantVolume);
+  });
+
+  test('a track of an ended call is missing, any other refusal is a failure',
+      () {
+    PlatformException refusal(String why) =>
+        PlatformException(code: 'setVolume', message: 'setVolume() $why');
+
+    expect(
+      volumeFailure(refusal('Unable to find provided track')),
+      isA<AudioTrackMissing>(),
+    );
+    final other = refusal('Only audio tracks can have volume set');
+    expect(volumeFailure(other), same(other));
   });
 
   test('every platform offers the control', () {

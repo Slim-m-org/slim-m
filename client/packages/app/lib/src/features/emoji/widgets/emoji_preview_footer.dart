@@ -6,6 +6,8 @@
 /// which of those three wins and hands the result here.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -22,12 +24,18 @@ class EmojiPreviewFooter extends StatelessWidget {
 
   static const double height = 40;
 
+  /// What the two lines of text take at the ordinary letter size.
+  static const double _textHeight = 32;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final entry = emoji;
     return SizedBox(
-      height: height,
+      height: math.max(
+        height,
+        MediaQuery.textScalerOf(context).scale(_textHeight),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
         child: Row(
@@ -41,6 +49,8 @@ class EmojiPreviewFooter extends StatelessWidget {
                   child: Text(
                     emoji.char,
                     style: const TextStyle(fontSize: 20, height: 1),
+                    // A picture in a fixed box, like the custom ones beside it.
+                    textScaler: TextScaler.noScaling,
                   ),
                 ),
                 DeploymentEmoji(:final emoji) => CustomEmojiImage(
