@@ -80,6 +80,47 @@ void main() {
     });
   });
 
+  group('a track the platform does not know', () {
+    setUp(() => track.failure = const AudioTrackMissing('ended'));
+
+    test('is tried again without being reported as a failure', () {
+      fakeAsync((async) {
+        Object? reported;
+        state.applyToRefs([track.ref]).then((failure) => reported = failure);
+        async.flushMicrotasks();
+        expect(reported, isNull);
+        expect(state.failureFor('maya'), isNull);
+
+        track.failure = null;
+        async.elapse(const Duration(milliseconds: 150));
+        expect(state.failureFor('maya'), isNull);
+        expect(warnings, isEmpty);
+        expect(track.volumeCalls, 2);
+      });
+    });
+
+    test('is a failure once every retry missed it in a running call', () {
+      fakeAsync((async) {
+        applyAndFlush(async);
+        async.elapse(const Duration(seconds: 3));
+        expect(state.failureFor('maya'), isA<AudioTrackMissing>());
+        expect(warnings, hasLength(1));
+      });
+    });
+
+    test('is forgotten when the call ended meanwhile', () {
+      fakeAsync((async) {
+        final refs = [track.ref];
+        unawaited(state.applyToRefs(refs));
+        async.flushMicrotasks();
+        refs.clear();
+        async.elapse(const Duration(seconds: 3));
+        expect(state.failureFor('maya'), isNull);
+        expect(warnings, isEmpty);
+      });
+    });
+  });
+
   group('a pass that throws', () {
     Iterable<LocalAudioRef> throwing() sync* {
       throw StateError('participant torn down');
