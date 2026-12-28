@@ -81,14 +81,15 @@ void main() {
   });
 
   test('a silent direct message stays quiet, unless all was chosen', () async {
-    for (final (overrides, told) in [
-      (<String, String>{}, false),
-      ({'dm-1': 'everything'}, true),
+    for (final (overrides, silent, told) in [
+      (<String, String>{}, true, false),
+      (<String, String>{}, false, true),
+      ({'dm-1': 'everything'}, true, true),
     ]) {
+      // A rig per message: its server lists no channels, so a refresh drops the DM.
       await wire(AlertRig(overrides: overrides)..automated = {'alice': 'bot'});
-      final silent = alertMessage('dm-1', 'report', silent: true);
-      expect(await alertsFor(rig, silent), told, reason: '$overrides');
-      expect(await alertsFor(rig, alertMessage('dm-1', 'hello')), isTrue);
+      final message = alertMessage('dm-1', 'report', silent: silent);
+      expect(await alertsFor(rig, message), told, reason: '$overrides $silent');
     }
   });
 
