@@ -35,6 +35,8 @@ struct Guard {
   bool input_method_busy = false;
   // The key the input method is busy with.
   guint16 busy_with = 0;
+  // Set while a held key goes to an input method that takes it without a sign.
+  bool taken_silently = false;
 } g_guard;
 
 void HandOver(GtkWidget* view, GdkEvent* event);
@@ -58,6 +60,7 @@ void Next() {
 
 gboolean OnLimit(gpointer) {
   g_guard.limit = 0;
+  g_guard.taken_silently = g_guard.answered && g_guard.input_method_busy;
   Next();
   return G_SOURCE_REMOVE;
 }
@@ -65,6 +68,7 @@ gboolean OnLimit(gpointer) {
 // One key can bring several of these, so the next key waits for the rest of them.
 void OnText() {
   g_guard.input_method_busy = false;
+  g_guard.taken_silently = false;
   if (g_guard.ticket != 0 && g_guard.answered) SetLimit(kTextSettlesMs, OnLimit);
 }
 
@@ -105,6 +109,9 @@ gboolean OnFilter(GtkIMContext* context, GdkEventKey* event) {
   }
   const guint ticket = g_guard.ticket;
   g_guard.input_method_busy = ticket != 0 && event->type == GDK_KEY_PRESS;
+  if (event->type != GDK_KEY_PRESS || event->hardware_keycode != g_guard.busy_with) {
+    g_guard.taken_silently = false;
+  }
   g_guard.busy_with = event->hardware_keycode;
   const gboolean taken = g_guard.filter(context, event);
   if (!taken) g_guard.input_method_busy = false;
@@ -129,7 +136,8 @@ void key_order_guard_install(GType view_type, void (*ask)(guint ticket)) {
 void key_order_guard_answered(guint ticket) {
   if (ticket != g_guard.ticket) return;
   g_guard.answered = true;
-  if (g_guard.input_method_busy) {
+  // Its repeats would each wait in vain, and the key ran on for seconds after its release.
+  if (g_guard.input_method_busy && !g_guard.taken_silently) {
     SetLimit(kInputMethodLimitMs, OnLimit);
   } else {
     Next();

@@ -18,6 +18,8 @@
 namespace {
 
 const int kTravelMs = 8;
+// A key the input method takes without ever saying so.
+const guint kSwallowed = GDK_KEY_F13;
 
 struct Line {
   std::deque<std::function<void()>> waiting;
@@ -69,6 +71,7 @@ gboolean BringText(gpointer data) {
 gboolean (*g_simple_filter)(GtkIMContext*, GdkEventKey*) = nullptr;
 
 gboolean Filter(GtkIMContext* context, GdkEventKey* event) {
+  if (event->keyval == kSwallowed) return TRUE;
   const bool returned = (event->state & (1u << 25)) != 0;
   if (g_im_delay < 0 || returned) return g_simple_filter(context, event);
   if (event->type == GDK_KEY_PRESS) {
@@ -181,5 +184,12 @@ int main(int argc, char** argv) {
   good = Check("input method that commits later", text, 4, 12000) && good;
   g_im_returns_keys = true;
   good = Check("input method that returns the key", text, 4, 20000) && good;
+  g_im_delay = -1;
+  for (int i = 0; i < 40; ++i) {
+    Key(GDK_KEY_PRESS, kSwallowed);
+    Run(25);
+  }
+  Key(GDK_KEY_RELEASE, kSwallowed);
+  good = Check("after a held key the input method swallows", "ok\n", 4, 1000) && good;
   return good ? 0 : 1;
 }
