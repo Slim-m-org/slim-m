@@ -107,6 +107,12 @@ debug = "line-tables-only"
 [profile.dev.package.argon2]
 opt-level = 3
 
+# Every test process inflates the migrations and checksums them (db/migrations.rs).
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 # Small, fast self-host binary: the brief treats binary size as a budget.
 opt-level = "z"

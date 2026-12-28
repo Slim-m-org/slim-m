@@ -50,6 +50,7 @@ RUN mkdir -p crates/slimm-server/src crates/slimm-server/benches crates/slimm-su
     && echo 'fn main() {}' \
         | tee crates/slimm-server/src/main.rs crates/slimm-supervisor/src/main.rs crates/slimm-fake-discord/src/main.rs \
             crates/slimm-fake-slack/src/main.rs crates/slimm-portal/src/main.rs \
+            crates/slimm-server/build.rs \
         > crates/slimm-server/benches/hot_paths.rs \
     && . /jemalloc.env \
     && cargo build --locked --release --bin slimm-server \
@@ -65,6 +66,7 @@ COPY crates/log-core/src crates/log-core/src
 COPY crates/slimm-slack-reader/src crates/slimm-slack-reader/src
 COPY crates/slimm-slack-signin/src crates/slimm-slack-signin/src
 COPY crates/slimm-server/src crates/slimm-server/src
+COPY crates/slimm-server/build.rs crates/slimm-server/build.rs
 COPY crates/slimm-server/migrations crates/slimm-server/migrations
 COPY .sqlx .sqlx
 # Reported by /version; empty leaves the field off. Declared late so it only busts the build layer.

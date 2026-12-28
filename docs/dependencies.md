@@ -193,6 +193,19 @@ These changes gave back 3.4 MB on that build without making anything slower:
 
 The shipped musl binary was 31,534,424 bytes after them.
 
+### Embedded texts are deflated
+
+`build.rs` deflates the migrations, the bundled font and the emoji and word lists, and `src/packed.rs` inflates each on first use.
+The migrations are read at every start and the rest only when first asked for.
+The migrations keep their text and therefore their checksums, which `db/migrations.rs` holds against `sqlx::migrate!` in a test.
+Measured 2026-12-28 on the static musl build: 37,386,176 to 36,882,624 bytes.
+The soundboard's clips are MP3 already and stay as they are.
+
+### SQLite without FTS3 and dbstat
+
+The bundled build turns FTS3 and the dbstat table on, and no schema uses either: search is FTS5.
+`.cargo/config.toml` turns them off, 107,264 bytes on the same build.
+
 ### Dependencies built for speed
 
 Size-optimised code runs the CPU-bound dependencies slower, so `[profile.release.package]` builds a few of them at `opt-level = 3`: `zune-jpeg`, `zune-core` and `image` (JPEG decode and the preview resize), `sha2` (attachment hashing) and `wasmi`, `wasmi_core` and `wasmi_ir` (the module interpreter).
