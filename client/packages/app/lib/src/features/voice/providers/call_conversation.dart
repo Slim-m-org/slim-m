@@ -25,6 +25,7 @@ class CallConversation {
   CallConversation(this._container, String channelId, {required this.me}) {
     _row = _container.listen(channelByIdProvider(channelId), (_, next) {
       final channel = next.valueOrNull;
+      if (next.hasValue && !_answered.isCompleted) _answered.complete();
       if (channel == null) return;
       final before = members;
       members = conversationMembers(channel, me);
@@ -33,26 +34,35 @@ class CallConversation {
     }, fireImmediately: true);
   }
 
-  /// How long a join waits for the row; the store answers in milliseconds.
+  /// How long an encrypted join waits for the row to be there.
   static const patience = Duration(seconds: 5);
+
+  /// How long any other waits for the store to say whether it is; it does so in milliseconds.
+  static const glance = Duration(seconds: 1);
 
   final ProviderContainer _container;
   final String me;
   final _known = Completer<void>();
+  final _answered = Completer<void>();
   late final ProviderSubscription<AsyncValue<Channel?>> _row;
 
   /// Null in a voice channel, where the server decides who may come.
   Set<String>? members;
   void Function()? onChange;
 
-  /// Whether this app knows the channel.
-  Future<bool> isKnown() async {
-    try {
-      await _known.future.timeout(patience);
-      return true;
-    } on TimeoutException {
-      return false;
-    }
+  /// The one other person of a direct call.
+  String? get direct {
+    final others = members;
+    return others != null && others.length == 1 ? others.single : null;
+  }
+
+  /// Whether this app knows the channel; [mustWait] gives a row that is still on its way time to come.
+  Future<bool> isKnown({required bool mustWait}) async {
+    await (mustWait ? _known : _answered).future.timeout(
+      mustWait ? patience : glance,
+      onTimeout: () {},
+    );
+    return _known.isCompleted;
   }
 
   void close() => _row.close();

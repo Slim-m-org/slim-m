@@ -17,6 +17,7 @@ import '../../../sync/providers/sync_status.dart';
 import '../../auth/providers/server_identity_proof.dart' show identityHandleFor;
 import 'call_conversation.dart';
 import 'call_encryption_state.dart';
+import 'encrypted_before.dart';
 import 'sealed_call.dart';
 
 /// The platforms whose calls passed the frame check (docs/call-encryption.md, section 12).
@@ -72,9 +73,16 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   SealedCall? _call;
   CallConversation? _conversation;
 
-  /// Channels with an encrypted call since the app started: a normal one there is asked about first.
-  final _encryptedIn = <String>{};
+  late final _before = EncryptedBefore(
+    () => ref.read(preferencesProvider.future),
+  );
+
+  /// Channels an encrypted call was moved to: the next one there must be encrypted or agreed to.
+  final _movedTo = <String>{};
   final _agreedTo = <String>{};
+
+  /// The normal call the person last said yes to, which a lost connection brings back unasked.
+  ({String channelId, String? callId})? _agreedCall;
   final _cards = <String, String>{};
   String? _secondTryIn;
 
@@ -94,7 +102,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
 
   /// A moderator moves the call: what is encrypted here must be encrypted there.
   void movesTo(String channelId) {
-    if (_call != null) _encryptedIn.add(channelId);
+    if (_call != null) _movedTo.add(channelId);
   }
 
   /// This app's card in [channelId]'s call, which its heartbeat and goodbye name.
@@ -106,35 +114,51 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     call!.onPulse(pulse);
   }
 
-  /// Whether the call [token] is for has anything to do with encryption.
+  /// Whether the call [token] is for may have anything to do with encryption.
   bool concerns(String channelId, VoiceToken token) =>
-      token.call != null || _call != null || _encryptedIn.contains(channelId);
+      version != null || token.call != null;
 
   /// What to seal the call in [channelId] with, null for a normal one.
   ///
   /// Throws [CallNotJoined] when it must not be joined as it is, or cannot be encrypted.
-  Future<CallSeal?> prepare(String channelId, VoiceToken token) async {
+  /// [isRejoin] says that the app itself brings back a call whose connection was lost.
+  Future<CallSeal?> prepare(
+    String channelId,
+    VoiceToken token, {
+    bool isRejoin = false,
+  }) async {
     _drop();
     _cards.remove(channelId);
-    final agreed = _agreedTo.remove(channelId);
     final mode = token.call?.mode;
-    if (mode == null && !_encryptedIn.contains(channelId)) {
-      state = const CallEncryptionState();
-      return null;
-    }
+    final asked = (channelId: channelId, callId: token.call?.callId);
+    final agreed =
+        _agreedTo.remove(channelId) || isRejoin && _agreedCall == asked;
+    _agreedCall = agreed ? asked : null;
     final conversation = _conversation = CallConversation(
       ref.container,
       channelId,
       me: _me,
     );
-    final isKnown = await conversation.isKnown();
-    if (!identical(conversation, _conversation)) {
-      throw const CallNotJoined('A newer call took over.');
+    final before = await _before.of(_me);
+    _checkNewest(conversation);
+    if (mode == null && before.isEmpty && !_movedTo.contains(channelId)) {
+      _drop();
+      state = const CallEncryptionState();
+      return null;
     }
+    final isKnown = await conversation.isKnown(
+      mustWait: mode?.isEncrypted ?? false,
+    );
+    _checkNewest(conversation);
+    // A channel this app knows nothing of is taken for the place it would have to ask about.
     final choice = chooseJoin(
       mode: mode,
-      isDirectOrGroup: conversation.members != null,
-      mustBeEncrypted: _encryptedIn.contains(channelId),
+      isDirectOrGroup: conversation.members != null || !isKnown,
+      mustBeEncrypted: _movedTo.contains(channelId),
+      wasEncrypted:
+          before.contains(channelId.toLowerCase()) ||
+          before.contains(conversation.direct) ||
+          !isKnown && before.isNotEmpty,
     );
     if (choice != JoinChoice.encrypted) {
       _drop();
@@ -152,6 +176,11 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     return _seal(channelId, token.call!.callId, conversation);
   }
 
+  void _checkNewest(CallConversation conversation) {
+    if (identical(conversation, _conversation)) return;
+    throw const CallNotJoined('A newer call took over.');
+  }
+
   /// A normal call, unless its person has to say yes first.
   CallSeal? _normal(
     String channelId,
@@ -166,7 +195,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
       normalBecause: mode?.normalBecause,
     );
     if (mustAsk) throw const CallNotJoined(_notEncrypted);
-    _encryptedIn.remove(channelId);
+    _movedTo.remove(channelId);
     return null;
   }
 
@@ -190,9 +219,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
         "This app has not checked this Space's identity, so it cannot encrypt calls here.",
       );
     }
-    if (!identical(conversation, _conversation)) {
-      throw const CallNotJoined('A newer call took over.');
-    }
+    _checkNewest(conversation);
     final isSecondTry = _secondTryIn == channelId;
     _secondTryIn = null;
     final members = conversation.members;
@@ -227,7 +254,8 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     );
     _call = call;
     _cards[channelId] = call.keys.cardId;
-    _encryptedIn.add(channelId);
+    _movedTo.remove(channelId);
+    unawaited(_before.note(_me, channelId));
     conversation.onChange = call.keys.membersChanged;
     _listen();
     call.start();
@@ -294,7 +322,12 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   }
 
   void _show(SealedCall call) {
-    if (identical(call, _call)) state = call.state;
+    if (!identical(call, _call)) return;
+    state = call.state;
+    final other = _conversation?.direct;
+    if (other != null && call.hears(other)) {
+      unawaited(_before.note(_me, other));
+    }
   }
 
   void _drop() {

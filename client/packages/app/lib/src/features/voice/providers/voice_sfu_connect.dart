@@ -240,7 +240,11 @@ class VoiceSfuConnect {
     );
     if (superseded()) return;
     final seal = _encryption.concerns(channelId, token)
-        ? await _encryption.prepare(channelId, token)
+        ? await _encryption.prepare(
+            channelId,
+            token,
+            isRejoin: _rejoin.autoAttemptChannel == channelId,
+          )
         : null;
     // A token that cannot publish gets no mic or camera request, which would only fail.
     final cameraAtJoin = _current.cameraEnabled && token.canPublish;

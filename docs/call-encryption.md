@@ -284,6 +284,9 @@ Its goodbye names its card and so does not take the second device out of the cal
 **Encrypted stays encrypted.**
 When an encrypted call begins, the app notes for itself that it must be encrypted, and takes that note along when it reconnects, joins again or is moved to another channel by a moderator.
 If the server then answers with anything else, the app stops before it sends any sound and asks: "This call isn't end-to-end encrypted", with Join and Leave.
+The channel, and in a direct call the other person once their key has arrived, stay noted on the device for that account, also after a restart, and appear in no log or debug report.
+A yes counts for one call: the note stays, and only a lost connection brings that same call back without asking.
+An app that does not know the channel asks too, unless the server says nothing about encryption and this account never had an encrypted call.
 
 **What is encrypted.**
 Microphone, camera, screen share, the sound of a share, and every backup stream of these.
@@ -638,6 +641,9 @@ Still open, with a recommendation:
 - In `rtc`, `CallSeal`: the cryptors of sections 11 and 12, and the rule that a person's track is sealed or stopped.
   `VoiceSession.joinSealed` waits for the first own key before it dials, and no offer or answer goes out before every track in it is covered.
   A track is covered by its section of the connection, never by the receiver's id, which stays with a section when the server gives it to somebody else.
+  Each time a section is offered with a track it is covered anew, and the cover before stays until the connection goes.
+  One receiver id in two sections, or one participant id with two names, ends the call.
+  From the server's answer every video codec is removed that section 12 does not allow, and a track left without one is stopped.
 - In `app`, `CallEncryptionController` decides before each join from the server's answer, and `SealedCall` ties one `CallKeySession` to one `CallSeal`.
   Its state is what the screens of section 7.3 draw from.
   A call that must be encrypted and cannot be is not joined, and one that loses its encryption is left, both with the reason.

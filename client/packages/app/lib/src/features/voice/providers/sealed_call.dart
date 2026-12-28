@@ -81,6 +81,9 @@ class SealedCall {
 
   void onPulse(CallPulse pulse) => keys.onPulse(pulse);
 
+  bool hears(String userId) =>
+      keys.members.any((member) => member.userId == userId && member.isHeard);
+
   CallEncryptionState get state {
     final members = keys.members;
     final isOpen = members.isEmpty || members.any((member) => member.isHeard);
