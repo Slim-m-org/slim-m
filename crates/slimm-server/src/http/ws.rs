@@ -40,6 +40,7 @@ use super::messages::{AttachmentDto, MessageDto};
 use super::read_only;
 use crate::hub::{Event, PendingGuard};
 use crate::ratelimit::Class;
+use crate::serve::MaybeStopping;
 use crate::sleep::{parking, work};
 use authorization::{Authorization, authorize};
 use client_frames::ClientFrame;
@@ -68,6 +69,7 @@ mod deployment_frames;
 mod ephemeral_frames;
 mod frame_budget;
 mod frames;
+mod goodbye;
 mod interaction_click_frame;
 mod interaction_frames;
 mod message_frames;
@@ -92,6 +94,7 @@ const MAX_FRAME_BYTES: usize = 4 * 1024;
 
 type Sink = SplitSink<WebSocket, Message>;
 type Stream = SplitStream<WebSocket>;
+type Held = (OwnedSemaphorePermit, FromDoor, MaybeStopping);
 
 /// The WebSocket route, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
@@ -102,6 +105,7 @@ async fn connect(
     ws: WebSocketUpgrade,
     PendingKey(address): PendingKey,
     door: FromDoor,
+    stopping: MaybeStopping,
     parts: axum::http::request::Parts,
     State(state): State<AppState>,
 ) -> Response {
@@ -139,7 +143,7 @@ async fn connect(
     ws.max_message_size(MAX_FRAME_BYTES)
         .max_frame_size(MAX_FRAME_BYTES)
         .read_buffer_size(MAX_FRAME_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, (permit, door), pending))
+        .on_upgrade(move |socket| serve(socket, state, (permit, door, stopping), pending))
 }
 
 // --- Connection ---
@@ -147,7 +151,7 @@ async fn connect(
 async fn serve(
     socket: WebSocket,
     state: AppState,
-    (_permit, FromDoor { holds: door, any }): (OwnedSemaphorePermit, FromDoor),
+    (_permit, FromDoor { holds: door, any }, mut stopping): Held,
     pending: PendingGuard,
 ) {
     let (mut sink, mut stream) = socket.split();
@@ -157,7 +161,10 @@ async fn serve(
     let mut ephemeral_events = state.hub.subscribe_ephemeral();
 
     let from = (pending.address(), door.is_some());
-    let opened = opening::authenticate(&mut sink, &mut stream, &state, from).await;
+    let opened = tokio::select! {
+        opened = opening::authenticate(&mut sink, &mut stream, &state, from) => opened,
+        () = stopping.begun() => return goodbye::say(&mut sink, goodbye::STOPPING).await,
+    };
     let Some(opening::Opened { ctx, how, _place }) = opened else {
         return;
     };
@@ -436,6 +443,7 @@ async fn serve(
                 }
             }
             () = &mut silence => break "silent too long",
+            () = stopping.begun() => break goodbye::STOPPING,
             event = events.recv() => {
                 match event {
                     // Behind everything published before it, which has gone out by now.
@@ -521,6 +529,11 @@ async fn serve(
             }
         }
     };
+    match reason {
+        goodbye::STOPPING => presence_guard.leave_quietly(),
+        _ => drop(presence_guard),
+    }
+    goodbye::say(&mut sink, reason).await;
     let seconds = opened.elapsed().as_secs();
     tracing::debug!(user_id = %ctx.user_id, device_id = %ctx.device_id, reason, seconds, "ws: closed");
 }
@@ -533,16 +546,4 @@ async fn send_frame(sink: &mut Sink, frame: &impl serde::Serialize) -> Result<()
         Ok(Ok(())) => Ok(()),
         _ => Err(()),
     }
-}
-
-/// Sends a final error frame and resolves to `None`.
-async fn reject<T>(sink: &mut Sink, message: &str) -> Option<T> {
-    let _ = send_frame(
-        sink,
-        &ServerFrame::Error {
-            message: message.to_owned(),
-        },
-    )
-    .await;
-    None
 }

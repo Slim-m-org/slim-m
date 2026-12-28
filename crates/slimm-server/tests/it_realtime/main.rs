@@ -53,6 +53,7 @@ mod ws_created_lookups;
 mod ws_event_frame_pin;
 mod ws_event_frame_samples;
 mod ws_frame_contract;
+mod ws_goodbye;
 mod ws_handshake;
 mod ws_liveness;
 mod ws_member_moderation_frames;

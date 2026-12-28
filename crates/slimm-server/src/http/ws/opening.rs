@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 
 use super::client_frames::ClientFrame;
 use super::parked::{DoorFrame, Parked};
-use super::{Sink, Stream, reject};
+use super::{ServerFrame, Sink, Stream, send_frame};
 use crate::http::{AppState, PROTOCOL_VERSION};
 use crate::hub::UserSocketGuard;
 use crate::ratelimit::Class;
@@ -131,4 +131,16 @@ async fn admit_account(
         }),
         None => reject(sink, "too many open connections for this account").await,
     }
+}
+
+/// Sends a final error frame and resolves to `None`.
+async fn reject<T>(sink: &mut Sink, message: &str) -> Option<T> {
+    let _ = send_frame(
+        sink,
+        &ServerFrame::Error {
+            message: message.to_owned(),
+        },
+    )
+    .await;
+    None
 }
