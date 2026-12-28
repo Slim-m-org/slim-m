@@ -39,6 +39,30 @@ import 'package:slimm_test_support/source_gates.dart';
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
+  'joinStatus':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'sendJoinEmailCode':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'confirmJoinEmailCode':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'joinRequests':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'acceptJoinRequest':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'declineJoinRequest':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'joinChecks':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
+  'updateJoinChecks':
+      'the screens for people who wait to be let in are not built yet '
+          '(2026-12-27)',
   'clearReactions': 'moderation bots take reactions off a message; the app has '
       'no control for it yet (2026-12-22)',
   'getUser': 'one profile for bots and API clients; the app asks for profiles '

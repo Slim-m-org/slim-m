@@ -102,7 +102,10 @@ mod interaction_forms;
 mod interactions;
 mod invite_page;
 mod invites;
+mod join_checks;
 mod join_gate;
+pub mod join_requests;
+mod joining;
 mod link_handoff;
 pub mod link_preview;
 mod link_proof;
@@ -272,6 +275,7 @@ use voice::{
     voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
+mod waiting;
 mod watch_seek;
 mod watch_session;
 pub(crate) mod web_app_messages;
@@ -451,6 +455,9 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(search::routes())
         .merge(space::routes())
         .merge(join_gate::routes())
+        .merge(join_checks::routes())
+        .merge(join_requests::routes())
+        .merge(waiting::routes())
         .merge(space_banner::routes())
         .merge(space_afk::routes())
         .merge(space_video_limits::routes())

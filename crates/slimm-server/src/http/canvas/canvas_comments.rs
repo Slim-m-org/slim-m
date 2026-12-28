@@ -182,8 +182,8 @@ async fn create(
     let (channel_id, object_id) = ids(&channel_id, &object_id)?;
     let id = CanvasCommentId(parse_uuid(&params.id)?);
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
-    new_account::ask(&state, ctx.user_id, Act::Say(&[&params.body])).await?;
     let body = validate_content(&params.body, false)?;
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&body])).await?;
     let mentions = mentions_of(&state, channel_id, ctx.user_id, &body).await?;
     let write = state
         .store
@@ -212,8 +212,8 @@ async fn edit(
     let (channel_id, object_id) = ids(&channel_id, &object_id)?;
     let id = CanvasCommentId(parse_uuid(&comment_id)?);
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
-    new_account::ask(&state, ctx.user_id, Act::Say(&[&params.body])).await?;
     let body = validate_content(&params.body, false)?;
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&body])).await?;
     let mentions = mentions_of(&state, channel_id, ctx.user_id, &body).await?;
     let write = state
         .store

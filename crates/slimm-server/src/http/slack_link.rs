@@ -172,6 +172,7 @@ async fn complete(
     if let Some(claim) = linked.await.map_err(|err| link_error(SLACK, err))? {
         import::announce_claim(&state, ctx.user_id, claim);
     }
+    super::joining::links_changed(&state, &ctx).await?;
     Ok(Json(account.into()))
 }
 
@@ -182,6 +183,7 @@ async fn unlink(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     state.store.unlink_account(ctx.user_id, SLACK).await?;
+    super::joining::links_changed(&state, &ctx).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -118,6 +118,7 @@ impl Default for Config {
             slack_redirect_uri: None,
             slack_url: None,
             discord_api_url: None,
+            smtp: super::SmtpSettings::default(),
             discord_cdn_url: None,
             move_gate_url: None,
             move_gate_key: None,

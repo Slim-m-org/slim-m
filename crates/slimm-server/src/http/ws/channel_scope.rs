@@ -88,6 +88,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }

@@ -158,7 +158,7 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | Server avatar, `premium_since`, `communication_disabled_until`, `flags`, `pending` | aside | |
 | Banner, accent colour, badges, clan, status | not kept | Not sent with members, or about the person and not the server. |
 | Members who never wrote | here | They wait for their owner and are in no list. |
-| Bans | here | With the reason. A banned person cannot claim the old account. They are no bans of the Space, because they name a Discord account and not one here. A ban that was lifted on Discord stays here until the copy is removed. |
+| Bans | here | With the reason. A banned person cannot claim the old account, and neither can anybody while the Space has banned or kicked the copied account or whoever claimed it. They are no bans of the Space, because they name a Discord account and not one here. A ban that was lifted on Discord stays here until the copy is removed. |
 
 ## Messages
 

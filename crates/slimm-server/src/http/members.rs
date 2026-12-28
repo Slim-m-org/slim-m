@@ -185,7 +185,13 @@ async fn lift_timeout(
 
 /// What every way of a member leaving owes the rest of the deployment: a live
 /// `MemberRemoved` (`deleted` for an account deletion), and eviction from voice.
+///
+/// Whoever still waited to be let in was no member to anybody, and leaves as quietly.
 pub(in crate::http) async fn announce_member_gone(state: &AppState, target: UserId, deleted: bool) {
+    if !deleted && state.store.is_held(target).await.unwrap_or_default() {
+        state.hub.publish(Event::JoinRequestsChanged);
+        return;
+    }
     state.hub.publish(Event::MemberRemoved {
         user_id: target,
         deleted,

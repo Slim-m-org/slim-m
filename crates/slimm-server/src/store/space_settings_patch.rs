@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! One PATCH of the Space settings, written in a single transaction.
 
+use super::new_accounts::{keep_members_free, limit_in_force};
 use anyhow::Context;
 
 use super::{Store, now_ms};
@@ -27,7 +28,8 @@ pub struct SpaceSettingsPatch<'a> {
     pub voice_command_phrase: Option<&'a str>,
     pub log_mode: Option<&'a str>,
     pub welcome: Option<&'a super::SpaceWelcome>,
-    pub new_account_limit_seconds: Option<i64>,
+    /// `Some(None)` goes back to following the join policy.
+    pub new_account_limit_seconds: Option<Option<i64>>,
 }
 
 impl Store {
@@ -41,6 +43,7 @@ impl Store {
         let welcome = patch.welcome;
         let welcome_channel: Option<ChannelId> = welcome.and_then(|w| w.channel_id);
         let mut tx = self.begin_write().await?;
+        let limit_before = limit_in_force(&mut tx).await?;
         sqlx::query(
             "UPDATE space_settings SET
                  join_policy = COALESCE(?1, join_policy),
@@ -64,7 +67,8 @@ impl Store {
                  welcome_channel_id = CASE WHEN ?16 IS NULL THEN welcome_channel_id ELSE ?17 END,
                  welcome_message = COALESCE(?18, welcome_message),
                  trial_accounts = COALESCE(?20, trial_accounts),
-                 new_account_limit_seconds = COALESCE(?21, new_account_limit_seconds),
+                 new_account_limit_seconds =
+                     CASE WHEN ?21 THEN ?22 ELSE new_account_limit_seconds END,
                  updated_at = ?19
              WHERE id = 1",
         )
@@ -88,7 +92,8 @@ impl Store {
         .bind(welcome.map(|w| w.message.as_str()))
         .bind(now)
         .bind(patch.trial_accounts)
-        .bind(patch.new_account_limit_seconds)
+        .bind(patch.new_account_limit_seconds.is_some())
+        .bind(patch.new_account_limit_seconds.flatten())
         .execute(&mut *tx)
         .await
         .context("apply space settings")?;
@@ -102,6 +107,7 @@ impl Store {
             .await
             .context("apply space name")?;
         }
+        keep_members_free(&mut tx, limit_before).await?;
         tx.commit().await?;
         Ok(())
     }

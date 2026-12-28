@@ -159,6 +159,9 @@ async fn user(caller: Caller, At(id): At<Snowflake>) -> Answer<Json<User>> {
     caller.charge(Class::AuthedRead)?;
     let found = caller.view.ids().find_user(id).await?;
     let found = found.or_unknown(error::UNKNOWN_USER)?;
+    if caller.view.store().is_held(found).await? {
+        return Err(error::UNKNOWN_USER.into());
+    }
     let user = caller.view.user(found).await?;
     user.map(Json).or_unknown(error::UNKNOWN_USER)
 }

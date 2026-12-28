@@ -20,7 +20,9 @@ mod sweep;
 pub use creation::InviteTerms;
 pub use redemption::Redemption;
 use redemption::maker_still_invites;
-pub(super) use redemption::{apply_role_grant, record_redemption, spend_invite};
+pub(super) use redemption::{
+    apply_role_grant, maker_lets_people_in, record_redemption, spend_invite,
+};
 
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, RoleId, UserId};

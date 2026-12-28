@@ -291,7 +291,7 @@ async fn create(
     let picture =
         super::webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     refuse_hidden_poll_text(&req.question, &req.options)?;
-    let mut said = vec![req.content.as_str(), req.question.as_str()];
+    let mut said = vec![content, req.question.as_str()];
     said.extend(req.options.iter().map(String::as_str));
     new_account::ask(&state, ctx.user_id, Act::Say(&said)).await?;
     let id = MessageId(parse_uuid(&req.id)?);

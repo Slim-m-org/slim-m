@@ -334,6 +334,7 @@ impl Store {
             session_id: row.session_id,
             device_id: row.device_id,
             connector,
+            held: false,
         }))
     }
 

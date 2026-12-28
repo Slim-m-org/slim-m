@@ -92,6 +92,8 @@ struct SpaceSettingsDto {
     voice_command_phrase: String,
     /// How long a new account is limited, in seconds; 0 is off.
     new_account_limit_seconds: i64,
+    /// Whether nothing was chosen, so the limit above follows the join policy.
+    new_account_limit_automatic: bool,
 }
 
 /// The PATCH body: only the fields present are written.
@@ -119,7 +121,9 @@ struct UpdateSpaceSettingsDto {
     debug_logging: Option<String>,
     voice_commands: Option<bool>,
     voice_command_phrase: Option<String>,
-    new_account_limit_seconds: Option<i64>,
+    /// Null goes back to automatic.
+    #[serde(default, deserialize_with = "present")]
+    new_account_limit_seconds: Option<Option<i64>>,
 }
 
 /// Tells a null field from an absent one, which `#[serde(default)]` leaves as `None`.
@@ -192,6 +196,7 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         voice_commands: commands.on,
         voice_command_phrase: commands.phrase,
         new_account_limit_seconds: state.store.new_account_limit_seconds().await?,
+        new_account_limit_automatic: state.store.new_account_limit_is_automatic().await?,
     })
 }
 
@@ -391,6 +396,7 @@ async fn update(
     }
     if body
         .new_account_limit_seconds
+        .flatten()
         .is_some_and(|s| !NEW_ACCOUNT_LIMIT_CHOICES.contains(&s))
     {
         return Err(ApiError::BadRequest(

@@ -14,6 +14,7 @@ use support::app::{TestApp, call, json_body_or_null};
 
 mod exemptions;
 mod paths;
+mod words;
 
 const LINK: &str = "see https://example.com/now";
 
@@ -36,6 +37,11 @@ impl Limited {
             _media: media,
         };
         limited.set_limit(86_400).await;
+        // Turning the limit on frees whoever is here, and these tests need the two to be new.
+        sqlx::query("DELETE FROM new_account_freed")
+            .execute(&limited.app.pool)
+            .await
+            .unwrap();
         limited
     }
 

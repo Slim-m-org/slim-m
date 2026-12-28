@@ -2,7 +2,8 @@
 //! The join gate and raid mode.
 //!
 //! With the gate on, an account that registers waits in `pending_members`
-//! until it accepts the Space's rules. A pending member's permissions are
+//! until it accepts the Space's rules; `store::join_checks` has the other
+//! steps an account can wait on there. A pending member's permissions are
 //! capped wherever the timeout mask is applied, so they can view the rules
 //! channel and nothing else. A route that checks no permission bit gets no
 //! such cap, so it takes `http::participant::Participant` instead.
@@ -13,9 +14,18 @@ use std::collections::HashSet;
 use anyhow::Context;
 use sqlx::SqliteExecutor;
 
+use super::join_checks::{Steps, end_for_everybody, end_steps};
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
+
+const RULES: Steps = Steps {
+    rules: true,
+    approval: false,
+    returning: false,
+    link: false,
+    email: false,
+};
 
 /// Rules text cap, in characters.
 pub const MAX_RULES_CHARS: usize = 4000;
@@ -77,20 +87,12 @@ where
     ))
 }
 
-/// Puts a just-registered account behind the gate, inside its registration.
-pub(super) async fn mark_pending(
-    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-    user_id: UserId,
-    now: i64,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        "INSERT OR IGNORE INTO pending_members (user_id, since) VALUES (?, ?)",
-        user_id,
-        now
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+impl JoinGate {
+    /// The channel whoever still has the rules ahead may read. One left over from a gate that
+    /// is off opens nothing.
+    pub(super) fn open_channel(&self) -> Option<ChannelId> {
+        self.rules_channel_id.filter(|_| self.enabled)
+    }
 }
 
 impl Store {
@@ -98,7 +100,7 @@ impl Store {
         read_join_gate(&self.pool).await
     }
 
-    /// Saves the settings. Turning the gate off lets everyone waiting in, so
+    /// Saves the settings. Turning the gate off ends the step for everyone waiting, so
     /// nobody is left behind a gate that no longer exists.
     pub async fn set_join_gate(&self, gate: &JoinGate) -> anyhow::Result<()> {
         let now = now_ms();
@@ -116,8 +118,7 @@ impl Store {
         .await
         .context("set join gate")?;
         if !gate.enabled {
-            sqlx::query!("DELETE FROM pending_members")
-                .execute(&mut *tx)
+            end_for_everybody(&mut tx, RULES)
                 .await
                 .context("release pending members")?;
         }
@@ -128,7 +129,7 @@ impl Store {
     pub async fn member_gate(&self, user_id: UserId) -> anyhow::Result<MemberGate> {
         let row = sqlx::query!(
             r#"SELECT s.rules_channel_id AS "rules_channel_id: ChannelId"
-               FROM pending_members p LEFT JOIN space_settings s ON s.id = 1
+               FROM pending_members p LEFT JOIN space_settings s ON s.id = 1 AND s.join_gate = 1
                WHERE p.user_id = ?"#,
             user_id
         )
@@ -161,13 +162,14 @@ impl Store {
         Ok(out)
     }
 
-    /// Lets a pending member in. Answers whether they were waiting.
+    /// Ends the step of the rules and no other. Answers whether they still had to.
     pub async fn accept_rules(&self, user_id: UserId) -> anyhow::Result<bool> {
-        let done = sqlx::query!("DELETE FROM pending_members WHERE user_id = ?", user_id)
-            .execute(&self.writer)
+        let mut tx = self.begin_write().await?;
+        let ended = end_steps(&mut tx, user_id, RULES)
             .await
             .context("accept rules")?;
-        Ok(done.rows_affected() > 0)
+        tx.commit().await?;
+        Ok(ended.is_some())
     }
 
     /// Everything withheld from this member: a removal from the space, a timeout, and the gate.

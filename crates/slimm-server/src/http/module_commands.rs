@@ -330,7 +330,9 @@ async fn run_command(
 ) -> Result<Json<RunCommandResponse>, ApiError> {
     // Whatever a module is given it may post, so its input is held like a message.
     if module_id != CODE_RUNNER_MODULE_ID {
-        new_account::ask(&state, ctx.user_id, Act::Show(&[&req.input])).await?;
+        // A slash may be written escaped in the JSON a module reads.
+        let input = req.input.replace("\\/", "/");
+        new_account::ask(&state, ctx.user_id, Act::Show(&[&input])).await?;
     }
     let outcome = if module_id == CODE_RUNNER_MODULE_ID {
         let permissions = state.store.base_permissions(ctx.user_id).await?;

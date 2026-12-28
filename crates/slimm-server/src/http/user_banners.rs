@@ -17,7 +17,6 @@ use super::new_account::{self, Act};
 use super::participant::Participant;
 use super::user_avatars::{not_kept, unreadable};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::media::{self, ImageProblem, Motion};
 use crate::ratelimit::Class;
@@ -42,7 +41,7 @@ pub(super) async fn upload_banner(
         }
         return Err(ApiError::Unauthorized);
     };
-    state.hub.publish(Event::ProfileChanged(target));
+    super::joining::profile_changed(&state, target).await;
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -91,18 +90,20 @@ pub(super) async fn banner_was_cleared(state: &AppState, target: UserId, had_ban
         tracing::warn!(error = %err, "failed to delete a cleared banner file");
     }
     if had_banner {
-        state.hub.publish(Event::ProfileChanged(target));
+        super::joining::profile_changed(state, target).await;
     }
 }
 
 /// Fetches a user's banner bytes; any authenticated caller may, like an avatar.
 pub(super) async fn get_banner(
-    AuthedLimited(_ctx): AuthedLimited<ASSET>,
+    AuthedLimited(ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
     Query(asked): Query<PictureAddress>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    banner_of(&state, UserId(parse_uuid(&user_id)?), &asked).await
+    let user_id = UserId(parse_uuid(&user_id)?);
+    super::joining::require_shown(&state, ctx.user_id, user_id).await?;
+    banner_of(&state, user_id, &asked).await
 }
 
 /// The banner itself, for a caller some route already let in.

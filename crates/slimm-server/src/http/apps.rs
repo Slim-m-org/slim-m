@@ -147,8 +147,8 @@ async fn create(
         return Err(ApiError::Forbidden);
     }
 
-    new_account::ask(&state, ctx.user_id, Act::Say(&[&req.content])).await?;
     let content = &*validate_content(&req.content, true)?;
+    new_account::ask(&state, ctx.user_id, Act::Say(&[content])).await?;
     let id = MessageId(parse_uuid(&req.id)?);
     // Never on a retry: a launch that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE join_mails SET user_id = NULL WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "e15e20d18d3dc8a7d60d53812d17d4902c2b8f734dadcdd0b5e230604e720b1b"
+}

@@ -20,7 +20,6 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, INTERACTION, Json};
 use super::interactions::{InteractionDto, record_and_publish};
 use super::messages::parse_uuid;
-use super::new_account::{self, Act};
 use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
@@ -124,8 +123,6 @@ async fn run(
     Json(req): Json<RunRequest>,
 ) -> Result<Json<InteractionDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let typed = serde_json::to_string(&req.options).map_err(|_| ApiError::Internal)?;
-    new_account::ask(&state, ctx.user_id, Act::Show(&[&typed])).await?;
     let offer = find(&state, ctx.user_id, channel_id, parse_uuid(&command_id)?).await?;
     let id = InteractionId(parse_uuid(&req.id)?);
     let options = values::from_client(&state, (ctx.user_id, channel_id), req.options).await?;

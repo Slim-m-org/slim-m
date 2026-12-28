@@ -60,7 +60,7 @@ Future<List<Object?>> _pump(
         if (request.method == 'PATCH') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           patches.add(body);
-          stored = body['new_account_limit_seconds'] as int;
+          stored = body['new_account_limit_seconds'] as int? ?? 86400;
         }
         return http.Response(
           jsonEncode({
@@ -97,6 +97,27 @@ Future<List<Object?>> _pump(
 
 void main() {
   setUpAll(loadRealFonts);
+
+  testWidgets('automatic is sent as null', (tester) async {
+    final patches = await _pump(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => w is SettingsSelectRow<int> && w.label == 'New account limits',
+        ),
+        matching: find.text('1 day'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Automatic'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(patches, [
+      {'new_account_limit_seconds': null},
+    ]);
+  });
 
   testWidgets('shows the length and saves the one picked', (tester) async {
     final patches = await _pump(tester);

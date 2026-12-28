@@ -16,7 +16,11 @@ const newAccountLimitsLabel = 'New account limits';
 const newAccountLimitsDescription =
     'Hold back links, files and new private messages from new accounts.';
 
+/// The choice that follows who may join, which no length of time stands for.
+const _automatic = -1;
+
 const _choices = [
+  SettingsChoice(value: _automatic, label: 'Automatic'),
   SettingsChoice(value: 0, label: 'Off'),
   SettingsChoice(value: 3600, label: '1 hour'),
   SettingsChoice(value: 86400, label: '1 day'),
@@ -43,7 +47,10 @@ class _NewAccountLimitRowState extends ConsumerState<NewAccountLimitRow>
       action: () => ref
           .read(settingsActionsProvider)
           .setSpaceSettings(
-            api.SpaceSettingsUpdate(newAccountLimitSeconds: seconds),
+            api.SpaceSettingsUpdate(
+              newAccountLimitSeconds: seconds == _automatic ? null : seconds,
+              newAccountLimitAutomatic: seconds == _automatic,
+            ),
           ),
     );
     if (!mounted) return;
@@ -54,10 +61,8 @@ class _NewAccountLimitRowState extends ConsumerState<NewAccountLimitRow>
   @override
   Widget build(BuildContext context) {
     // A server without the limits sends nothing, and gets no row; a failed load is the card's to say.
-    final seconds = ref
-        .watch(spaceSettingsProvider)
-        .valueOrNull
-        ?.newAccountLimitSeconds;
+    final settings = ref.watch(spaceSettingsProvider).valueOrNull;
+    final seconds = settings?.newAccountLimitSeconds;
     if (seconds == null) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,7 +70,7 @@ class _NewAccountLimitRowState extends ConsumerState<NewAccountLimitRow>
         SettingsSelectRow<int>(
           label: newAccountLimitsLabel,
           description: newAccountLimitsDescription,
-          value: seconds,
+          value: settings!.newAccountLimitAutomatic ? _automatic : seconds,
           choices: _choices,
           onChanged: _set,
         ),

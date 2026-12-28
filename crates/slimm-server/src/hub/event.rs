@@ -372,6 +372,8 @@ pub enum Event {
     /// deployment-wide event here (`RoleChanged`, `CategoryChanged`,
     /// `MemberTimeoutChanged`) is already fine to broadcast unfiltered.
     ReportsChanged,
+    /// Who waits to be let in changed. Reaches whoever holds KICK_MEMBERS and carries nothing.
+    JoinRequestsChanged,
     /// An operator alert opened or recovered. Carries nothing: a holder of
     /// `MANAGE_SERVER` who has not muted alerts refetches `GET /space/alerts`.
     /// `http::ws::authorization` withholds it from everyone else.

@@ -11,7 +11,7 @@ This file is meant to be re-derived the same way, not hand-maintained by memory.
 
 ## What it is
 
-From `docs/BRIEF.md`: a lightweight, cross-platform, open source messaging platform with optional self-hosting, recreating the core Discord experience (group chats and direct messages with text, voice, and screen sharing) rather than cloning it feature for feature, with an infinite collaborative Voice Canvas during calls as the signature feature.
+From `docs/BRIEF.md`: a lightweight, cross-platform, source-available messaging platform with optional self-hosting, recreating the core Discord experience (group chats and direct messages with text, voice, and screen sharing) rather than cloning it feature for feature, with an infinite collaborative Voice Canvas during calls as the signature feature.
 It ships as a Flutter client (iOS, Android, Linux, plus a web build served by an optional `slim-m-web` image, see `docs/OPERATING.md`) talking to a single Rust server process with an embedded SQLite database, plus a separate stateless Go push relay that only wakes backgrounded mobile clients.
 One deployment is one community: there is no multi-tenant hosting and no federation between deployments.
 

@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../format.dart';
+import '../../../message_preview.dart';
 import '../../../providers/providers.dart';
 
 /// When the caller's limits end by this device's clock, or null for none.
@@ -47,14 +48,17 @@ String newAccountWhen(
 }
 
 /// Whether [text] cannot be sent yet. A command is left to the server.
-bool newAccountHoldsText(String text) =>
-    !text.trimLeft().startsWith('/') &&
-    (_link.hasMatch(text) || _crowd.hasMatch(text));
+bool newAccountHoldsText(String text) {
+  if (text.trimLeft().startsWith('/')) return false;
+  final prose = proseOutsideCode(text);
+  return _link.hasMatch(prose) || _crowd.hasMatch(prose);
+}
 
 /// The line above the composer: what [text] needs, or what is held back at all.
 String newAccountSentence(String text, String when) {
   if (newAccountHoldsText(text)) {
-    final part = _link.hasMatch(text) ? 'the link' : 'the mention';
+    final linked = _link.hasMatch(proseOutsideCode(text));
+    final part = linked ? 'the link' : 'the mention';
     return 'Take $part out to send. New accounts can use it from $when.';
   }
   return 'New accounts can\'t send links or files until $when.';

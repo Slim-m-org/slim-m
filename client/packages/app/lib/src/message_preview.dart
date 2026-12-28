@@ -70,6 +70,22 @@ String _withoutCode(String text, String mark) {
   return out.toString();
 }
 
+final _inlineCode = RegExp(r'`[^`\n]+`');
+
+/// [text] without its code, blocks and inline, as the server reads it for links and mentions.
+String proseOutsideCode(String text) {
+  final out = StringBuffer();
+  var from = 0;
+  for (final span in fenceSpans(text)) {
+    out
+      ..write(text.substring(from, span.start))
+      ..write(' ');
+    from = span.end;
+  }
+  out.write(text.substring(from));
+  return out.toString().replaceAll(_inlineCode, ' ');
+}
+
 String _flatten(InlineNode node, Map<String, String> channels) =>
     switch (node) {
       InlineText(:final text) => text,

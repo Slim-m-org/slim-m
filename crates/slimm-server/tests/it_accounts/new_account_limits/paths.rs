@@ -137,7 +137,13 @@ async fn a_stranger_cannot_be_messaged_but_a_moderator_and_a_writer_can() {
     let other = register_account(&t.app.store, "other").await;
     let open = |id| format!("/dms/{id}");
 
-    refused(t.member("POST", &open(stranger.id), None).await);
+    let (status, why) = t.member("POST", &open(stranger.id), None).await;
+    assert_eq!(
+        why["error"],
+        "New accounts can't start private messages yet. They can write to you first, \
+         or you can write to a moderator."
+    );
+    refused((status, why));
     passed(t.member("POST", &open(t.app.admin.id), None).await);
     passed(t.member("POST", &open(t.app.member.id), None).await);
 

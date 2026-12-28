@@ -12,11 +12,6 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
     ),
     ("POST", "/auth/register", "new_account::"),
     ("POST", "/auth/trial", "trial::"),
-    (
-        "POST",
-        "/channels/{channelId}/app-commands/{commandId}/run",
-        "new_account::",
-    ),
     ("PATCH", "/channels/{channel_id}", "new_account::"),
     (
         "POST",
@@ -112,6 +107,12 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
 /// Writes a new account may always make: nothing here shows its words or files to
 /// anybody new, or the route already needs a permission that exempts it.
 pub(super) const FREE: &[(&str, &str)] = &[
+    ("POST", "/channels/{channelId}/app-commands/{commandId}/run"),
+    ("POST", "/join/email"),
+    ("POST", "/join/email/confirm"),
+    ("POST", "/join/requests/{user_id}/accept"),
+    ("POST", "/join/requests/{user_id}/decline"),
+    ("PATCH", "/space/join-checks"),
     ("POST", "/account/keep"),
     ("POST", "/admin/users/{user_id}/reset-code"),
     ("PUT", "/attachments/uploads/{upload_id}"),

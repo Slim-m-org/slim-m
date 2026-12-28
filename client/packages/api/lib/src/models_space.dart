@@ -55,6 +55,7 @@ class SpaceSettings {
     this.voiceCommands = false,
     this.voiceCommandPhrase = 'hey space',
     this.newAccountLimitSeconds,
+    this.newAccountLimitAutomatic = false,
   });
 
   /// The Space's name, shown in the channel list header and on invites.
@@ -128,6 +129,9 @@ class SpaceSettings {
   /// without the limits.
   final int? newAccountLimitSeconds;
 
+  /// Nothing was chosen, so the limit follows who may join.
+  final bool newAccountLimitAutomatic;
+
   /// `totp_policy` is absent from a server older than decision 0048, which
   /// reads as [TotpPolicy.optional] rather than failing the whole settings load
   /// over a field the rest of the screen does not need.
@@ -170,6 +174,8 @@ class SpaceSettings {
         voiceCommandPhrase:
             json['voice_command_phrase'] as String? ?? 'hey space',
         newAccountLimitSeconds: json['new_account_limit_seconds'] as int?,
+        newAccountLimitAutomatic:
+            json['new_account_limit_automatic'] as bool? ?? false,
       );
 }
 
@@ -197,6 +203,7 @@ class SpaceSettingsUpdate {
     this.voiceCommands,
     this.voiceCommandPhrase,
     this.newAccountLimitSeconds,
+    this.newAccountLimitAutomatic = false,
   });
 
   final String? name;
@@ -221,4 +228,7 @@ class SpaceSettingsUpdate {
   final bool? voiceCommands;
   final String? voiceCommandPhrase;
   final int? newAccountLimitSeconds;
+
+  /// Sends null for the limit, which goes back to following who may join.
+  final bool newAccountLimitAutomatic;
 }

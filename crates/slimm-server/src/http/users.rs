@@ -28,7 +28,6 @@ use super::user_status::{
     PROFILE_COLOR_COUNT, validate_about, validate_profile_color, validate_profile_color_rgb,
     validate_pronouns, validate_status_text,
 };
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::store::{Imported, Store, User};
 
@@ -474,7 +473,7 @@ async fn update_me(
         .ok_or(ApiError::Unauthorized)?;
     // A no-op edit announces nothing: every connected client would refetch an unchanged profile.
     if before.as_ref() != Some(&user) {
-        state.hub.publish(Event::ProfileChanged(ctx.user_id));
+        super::joining::profile_changed(&state, ctx.user_id).await;
     }
     Ok(Json(to_dto(&state.store, user).await?))
 }
@@ -482,7 +481,7 @@ async fn update_me(
 // --- Handlers: /users ---
 
 async fn get_user(
-    AuthedLimited(_ctx): AuthedLimited<AUTHED_READ>,
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     Path(user_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<UserDto>, ApiError> {
@@ -492,6 +491,7 @@ async fn get_user(
         .user_profile(user_id)
         .await?
         .ok_or(ApiError::NotFound("user not found"))?;
+    super::joining::require_shown(&state, ctx.user_id, user_id).await?;
     Ok(Json(to_dto(&state.store, user).await?))
 }
 
@@ -499,7 +499,7 @@ async fn get_user(
 /// absent from the result rather than reported, so the response may be
 /// shorter than the request; the caller matches by id.
 async fn list_users(
-    AuthedLimited(_ctx): AuthedLimited<AUTHED_READ>,
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     Query(params): Query<ListUsersParams>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<UserDto>>, ApiError> {
@@ -516,6 +516,8 @@ async fn list_users(
         ids.push(UserId(parse_uuid(part)?));
     }
 
-    let users = state.store.user_profiles(&ids).await?;
+    let mut users = state.store.user_profiles(&ids).await?;
+    let hidden = super::joining::hidden_from(&state, ctx.user_id, &ids).await?;
+    users.retain(|user| !hidden.contains(&user.id));
     Ok(Json(to_dtos(&state.store, users).await?))
 }

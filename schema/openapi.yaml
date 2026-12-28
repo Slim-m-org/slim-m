@@ -407,6 +407,8 @@ paths:
       operationId: keepTrialAccount
       tags: [auth]
       summary: Set a password on a trial account, making it a normal account.
+      description: >
+        What a Discord or Slack account linked during the trial proves is claimed now.
       requestBody:
         required: true
         content:
@@ -1093,8 +1095,8 @@ paths:
         - name: people_only
           in: query
           description: >
-            Leaves out bots and people banned on Discord, whom no claim code can be
-            made for.
+            Leaves out bots and people banned on Discord or by this Space, whom no
+            claim code can be made for.
           schema:
             type: boolean
             default: false
@@ -1991,7 +1993,11 @@ paths:
         when the caller is the member who started the link: any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
-        minutes; dashes, spaces and letter case in it are ignored.
+        minutes; dashes, spaces and letter case in it are ignored. If that
+        account was copied, what it wrote becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted; the link is saved in both
+        cases.
       requestBody:
         required: true
         content:
@@ -2161,7 +2167,9 @@ paths:
         client) beside the code to paste. This links that account, and only
         when the caller is the member who started the link. If a Slack
         workspace was copied and its export says the same person belongs to the
-        same workspace, what they wrote there becomes the caller's. Any other caller
+        same workspace, what they wrote there becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted. Any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
         minutes; dashes, spaces and letter case in it are ignored.
@@ -12277,7 +12285,7 @@ paths:
         With `enabled`, an account that registers can view only
         `rules_channel_id` (or nothing, when it is null) until it accepts the
         rules; the owner, bots and earlier members are never gated. Turning
-        the gate off lets everyone waiting in. `joins_paused` refuses every
+        the gate off lets in everyone who waited for nothing else. `joins_paused` refuses every
         new registration, invite or not. `rules` is required to turn the gate
         on, at most 4000 characters, and may hold line breaks but no other
         control or invisible character. A refused request changes nothing.
@@ -12306,6 +12314,269 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/join-checks:
+    get:
+      operationId: getJoinChecks
+      tags: [space]
+      summary: What a new account has to do before it is in.
+      description: >
+        Gated on MANAGE_SERVER. The rules are a step as well, and keep their own
+        settings in `getJoinGate`. See docs/join-checks.md.
+      responses:
+        "200":
+          description: The current settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: patchJoinChecks
+      tags: [space]
+      summary: Change what a new account has to do before it is in.
+      description: >
+        Gated on MANAGE_SERVER. Absent fields stay as they are. Turning a step on
+        never touches anybody who is a member already, and turning one off lets in
+        whoever waited for nothing else. 409 for a step that is not available
+        here. A refused request changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJoinChecks"
+      responses:
+        "200":
+          description: The settings as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinChecks"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/status:
+    get:
+      operationId: getJoinStatus
+      tags: [auth]
+      summary: Whether the caller is in, and what is still to do.
+      description: >
+        For the account itself, waiting or not. While somebody waits for more than
+        the rules, every other route except the few a waiting account needs answers
+        403 with `code` `join_pending`, also `createWsTicket`, so a client asks here
+        again now and then: every 10 seconds for two minutes, then every 30, and
+        only while its screen is seen. It never says that somebody was recognised.
+      responses:
+        "200":
+          description: What is still to do.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/email:
+    post:
+      operationId: sendJoinEmailCode
+      tags: [auth]
+      summary: Send a code to the caller's mail address.
+      description: >
+        Only while the step `email` is open; 409 otherwise. The answer is the same
+        whether or not the address belongs to an account here already and whether or
+        not a mail goes out, so nobody learns anything about an address that is not
+        theirs. A new code ends the one before. The server does not keep the
+        address; see docs/join-checks.md for what it keeps and for the limits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendJoinEmailCode"
+      responses:
+        "202":
+          description: If the address can be used, a code is on its way.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinEmailSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          description: >
+            Too many codes were asked for by this account, from this network, or by
+            everybody together; `retry_after_seconds` says when to try again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: No mail server is set up any more. An administrator can still let the person in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /join/email/confirm:
+    post:
+      operationId: confirmJoinEmailCode
+      tags: [auth]
+      summary: Prove the mail address with the code.
+      description: >
+        400 for a code that is wrong, expired, used or tried too often; the cases
+        are not told apart. 409 with `code` `email_taken` when another account
+        proved the same address in the meantime. Spaces and dashes are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmJoinEmailCode"
+      responses:
+        "200":
+          description: Proven. What is still to do, if anything.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests:
+    get:
+      operationId: listJoinRequests
+      tags: [moderation]
+      summary: The people who wait to be let in, longest first.
+      description: >
+        Requires KICK_MEMBERS. Everybody who waits for more than the rules, also
+        those who only have to finish a step themselves. An account that waits for
+        30 days is deleted, counted from the first `patchJoinChecks` here at the
+        earliest.
+      parameters:
+        - name: after
+          in: query
+          description: The `next` of the page before.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinRequests"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests/{user_id}/accept:
+    post:
+      operationId: acceptJoinRequest
+      tags: [moderation]
+      summary: Let somebody in.
+      description: >
+        Requires KICK_MEMBERS. Ends every step but the rules, which are the
+        person's own to accept. Written to the moderation audit log as
+        `join_accept`. Letting in somebody who is in already changes nothing; 404
+        for an account that is gone. 403 with `code` `join_role_needed` when they
+        hold a role over others that the caller could not give by hand.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are in.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests/{user_id}/decline:
+    post:
+      operationId: declineJoinRequest
+      tags: [moderation]
+      summary: Turn somebody down.
+      description: >
+        Requires KICK_MEMBERS, and BAN_MEMBERS as well with `ban`. Without `ban`
+        the account is deleted, and the person may register again; with it the
+        account stays banned like any other. Written to the moderation audit log as
+        `join_decline`, or as `remove`. 409 when somebody else let them in
+        meanwhile. Turning down somebody who is gone changes nothing.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineJoinRequest"
+      responses:
+        "204":
+          description: They are out.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /space/rules:
     get:
       operationId: getSpaceRules
@@ -12330,7 +12601,8 @@ paths:
       summary: Accept the rules, which lets a pending member in.
       description: >
         Idempotent: accepting again, or with no gate on, changes nothing.
-        A real acceptance broadcasts `join_gate.changed`.
+        A real acceptance broadcasts `join_gate.changed`. It ends the step
+        `rules` alone; whoever has another step open goes on waiting.
       responses:
         "204":
           description: Accepted.
@@ -18102,6 +18374,8 @@ paths:
         erased and when a copy is taken out. Written to the moderation audit log as
         `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
         person, an account that is claimed already, and while a copy is being taken out.
+        Banned counts a ban or kick of this Space on the copied account or on a member
+        who was that person, until it is lifted.
       parameters:
         - name: user_id
           in: path
@@ -19189,8 +19463,8 @@ components:
             error="invalid_token"`; the `error` text stays `invalid credentials`
             throughout. On a 400 from any write: `new_account`, when an account
             in its first hours tries to show a link, send a file or picture,
-            add a webhook, mention everyone or message somebody it has not
-            talked with (the Space's `new_account_limit_seconds`); `error` says
+            add a webhook, mention everyone or more than 8 names, or message
+            somebody it has not talked with (the Space's `new_account_limit_seconds`); `error` says
             which and how long, and `retry_after_seconds` is what is left.
             Absent on every
             other error; read an unknown value as a refusal for another reason.
@@ -19371,6 +19645,8 @@ components:
           description: >
             Whether module sections show on profile cards, for everyone. On
             by default; absent on older servers, read as true.
+        join_checks:
+          $ref: "#/components/schemas/JoinChecksAhead"
         claim_token_required:
           type: boolean
           description: >
@@ -20381,8 +20657,13 @@ components:
           format: int32
           enum: [0, 3600, 86400, 259200, 604800]
           description: >
-            How long a new account is limited, 0 for off. Until somebody sets
-            it, 86400 where anybody may join and 0 where an invite is needed.
+            How long a new account is limited, 0 for off. While automatic,
+            86400 where anybody may join and 0 where an invite is needed.
+        new_account_limit_automatic:
+          type: boolean
+          description: >
+            Whether nothing is chosen, so `new_account_limit_seconds` follows
+            who may join.
         members_can_invite:
           type: boolean
           description: Whether every member may create invites; see `/version`.
@@ -20486,6 +20767,260 @@ components:
         joins_paused:
           type: boolean
           description: Raid mode; registration is refused while this is on.
+    JoinChecks:
+      type: object
+      required: [approval, invite_counts, returning, returning_active, known_account, known_account_available, email, email_available]
+      properties:
+        approval:
+          type: boolean
+          description: Somebody with KICK_MEMBERS lets every new person in. Off by default.
+        invite_counts:
+          type: boolean
+          description: >
+            Invited people skip the approval, when whoever made the invite may let
+            people in and is not timed out. Off by default, so that `approval` means
+            everybody. It stands in for `approval` alone, never for another step.
+        returning:
+          type: string
+          enum: [auto, "on", "off"]
+          description: >
+            Whether a new account from the same device or address as somebody banned
+            in the last 30 days waits for approval. `auto` is on while anybody may
+            join without an invite. `off` by default.
+        returning_active:
+          type: boolean
+          readOnly: true
+          description: What `returning` comes to right now.
+        known_account:
+          type: boolean
+          description: >
+            New people link a Discord or Slack account that was in the copied place,
+            or wait for approval. Off by default.
+        known_account_available:
+          type: boolean
+          readOnly: true
+          description: Whether a copied place exists and accounts can be linked here.
+        email:
+          type: boolean
+          description: New people prove a mail address with a code. Off by default.
+        email_available:
+          type: boolean
+          readOnly: true
+          description: Whether the operator set up a mail server (`SLIMM_SMTP_HOST`).
+        email_failing:
+          type: boolean
+          readOnly: true
+          description: >
+            Whether the mail server takes no mails. One refused recipient is not
+            enough for that.
+    UpdateJoinChecks:
+      type: object
+      minProperties: 1
+      properties:
+        approval:
+          type: boolean
+        invite_counts:
+          type: boolean
+        returning:
+          type: string
+          enum: [auto, "on", "off"]
+        known_account:
+          type: boolean
+        email:
+          type: boolean
+    JoinStep:
+      type: string
+      enum: [rules, link, email, approval]
+      description: >
+        `rules` ends with `acceptSpaceRules`, `email` with `confirmJoinEmailCode`,
+        `link` by linking an account that was in the copied place, and `approval`
+        when somebody lets the person in, which ends `link` and `email` too.
+    JoinStatus:
+      type: object
+      required: [waiting, steps]
+      properties:
+        waiting:
+          type: boolean
+          description: Whether any step is open. False for every member.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinStep"
+          description: >
+            The open steps, in the order to show them; they can be done in any
+            order. With `link`, `approval` is listed too once waiting is all that is
+            left: the linked account was not in the copied place, or nothing can be
+            linked here.
+        since:
+          type: integer
+          format: int64
+          description: When they registered, in Unix milliseconds. Absent when not waiting.
+        expires_at:
+          type: integer
+          format: int64
+          description: >
+            When the account is deleted if nobody lets them in, in Unix milliseconds.
+            Absent when only the rules are left, and until somebody has saved the
+            settings of `patchJoinChecks` for the first time.
+        link:
+          $ref: "#/components/schemas/JoinLinkStep"
+        email:
+          $ref: "#/components/schemas/JoinEmailStep"
+    JoinLinkStep:
+      type: object
+      required: [providers, not_found]
+      description: Present while the step `link` is open.
+      properties:
+        providers:
+          type: array
+          items:
+            type: string
+            enum: [discord, slack]
+          description: What can be linked, for `startDiscordLink` and `startSlackLink`.
+        not_found:
+          type: boolean
+          description: >
+            An account is linked and does not count: it was not in the copied place,
+            or somebody else came in with it.
+    JoinEmailStep:
+      type: object
+      required: [available, code_sent]
+      description: Present while the step `email` is open.
+      properties:
+        available:
+          type: boolean
+          description: Whether mails can be sent at all right now.
+        code_sent:
+          type: boolean
+          description: Whether a code was asked for that has not run out.
+        code_expires_at:
+          type: integer
+          format: int64
+          description: Unix milliseconds. Absent without a code.
+    SendJoinEmailCode:
+      type: object
+      required: [address]
+      properties:
+        address:
+          type: string
+          maxLength: 254
+    JoinEmailSent:
+      type: object
+      required: [expires_at, resend_after_seconds]
+      properties:
+        expires_at:
+          type: integer
+          format: int64
+          description: When the code runs out, in Unix milliseconds.
+        resend_after_seconds:
+          type: integer
+          format: int32
+          description: How long before another code can be asked for.
+    ConfirmJoinEmailCode:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 32
+    JoinRequests:
+      type: object
+      required: [requests, total, next]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinRequest"
+        total:
+          type: integer
+          format: int64
+          description: How many wait altogether.
+        next:
+          type: [string, "null"]
+          description: For `after`, or null on the last page.
+    JoinRequest:
+      type: object
+      required: [user_id, username, display_name, since, expires_at, reasons, is_trial, invited_by, powerful_role, can_accept]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        since:
+          type: integer
+          format: int64
+        expires_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            When the account is deleted if nobody answers, in Unix milliseconds. Null
+            until somebody has saved the settings of `patchJoinChecks`.
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinReason"
+        is_trial:
+          type: boolean
+          description: Whether it is a trial account.
+        invited_by:
+          type: [string, "null"]
+          description: The display name of whoever made the invite they came with.
+        powerful_role:
+          type: [string, "null"]
+          description: >
+            The name of the highest role they come in with that lets them manage or
+            moderate, or null. Show it before somebody lets them in.
+        can_accept:
+          type: boolean
+          description: >
+            Whether the caller may let them in. False when they hold a role that the
+            caller could not give by hand, which takes MANAGE_ROLES, a higher role
+            and the rights of that role.
+    JoinReason:
+      type: string
+      enum: [approval, returning, link, not_found, email]
+      description: >
+        `approval`: everybody is let in by hand. `returning`: may be somebody who
+        was banned, never more than that, since families and schools share devices
+        and addresses. `link`: has not linked an account yet. `not_found`: linked
+        one that was not in the copied place. `email`: has not proven a mail address
+        yet. A client shows a value it does not know as "waits to be let in".
+    DeclineJoinRequest:
+      type: object
+      properties:
+        ban:
+          type: boolean
+          default: false
+        reason:
+          type: [string, "null"]
+          description: For the moderation audit log. The person never sees it.
+    JoinChecksAhead:
+      type: object
+      required: [rules, link, email, approval, link_providers]
+      description: >
+        What a new account has to expect here, for the sign-up screen. Absent on
+        older servers, which have the rules alone.
+      properties:
+        rules:
+          type: boolean
+        link:
+          type: boolean
+        email:
+          type: boolean
+        approval:
+          type: string
+          enum: [never, sometimes, always]
+          description: >
+            `sometimes` covers invites that count as the approval and the check for
+            people who come back after a ban, without saying which.
+        link_providers:
+          type: array
+          items:
+            type: string
+            enum: [discord, slack]
     SpaceRules:
       type: object
       required: [rules, rules_channel_id, pending]
@@ -20517,10 +21052,12 @@ components:
         strong_noise_suppression:
           type: boolean
         new_account_limit_seconds:
-          type: integer
+          type: [integer, "null"]
           format: int32
-          enum: [0, 3600, 86400, 259200, 604800]
-          description: How long a new account is limited, 0 for off.
+          enum: [0, 3600, 86400, 259200, 604800, null]
+          description: >
+            How long a new account is limited, 0 for off, null for automatic.
+            Members who are there when it goes up are not limited.
         members_can_invite:
           type: boolean
         trial_accounts:
@@ -23207,6 +23744,8 @@ components:
             - bot_items_revoked
             - claim_request_accept
             - claim_request_decline
+            - join_accept
+            - join_decline
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -23225,6 +23764,8 @@ components:
             `claim_request_accept` is a yes to a member who asked for the
             subject, a copied account, and `claim_request_decline` a no to the
             subject, who asked.
+            `join_accept` let the subject in, and `join_decline` turned them down
+            and deleted their account.
             `discord_claim_code_issue` is a code for the subject, an account
             copied from Discord, and `discord_claim` that the actor used it.
         reason:
@@ -30168,6 +30709,7 @@ components:
         - $ref: "#/components/schemas/MemberTimeout"
         - $ref: "#/components/schemas/VoiceSilence"
         - $ref: "#/components/schemas/JoinGateChanged"
+        - $ref: "#/components/schemas/JoinRequestsChanged"
         - $ref: "#/components/schemas/MemberRemoved"
         - $ref: "#/components/schemas/MemberRestored"
         - $ref: "#/components/schemas/MemberJoined"
@@ -31662,6 +32204,18 @@ components:
         user_id:
           type: [string, "null"]
           format: uuid
+
+    JoinRequestsChanged:
+      type: object
+      required: [type]
+      description: >
+        Somebody began or ended waiting to be let in, or did one of their steps.
+        Carries no fields, and is delivered only to a connection whose user holds
+        KICK_MEMBERS, who re-fetches `listJoinRequests`.
+      properties:
+        type:
+          type: string
+          enum: [join_requests.changed]
 
     MemberRemoved:
       type: object

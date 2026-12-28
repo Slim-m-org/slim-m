@@ -1,0 +1,116 @@
+<!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
+# What a new account does before it is in
+
+A Space can ask new people for one or several steps.
+Until the last one is done the account waits: it exists and is signed in, and has none of a member's rights.
+[Decision 0172](decisions/0172-join-checks.md) says why it is built this way.
+
+## The steps
+
+| Step | Ends when | Setting | Default |
+| --- | --- | --- | --- |
+| `rules` | the person accepts the rules | `putJoinGate` | off |
+| `link` | they link a Discord or Slack account that was in the copied place | `known_account` | off, and only where a copy exists |
+| `email` | they enter the code sent to their address | `email` | off, and only where the operator set up a mail server |
+| `approval` | somebody lets them in | `approval`, `returning` | off, both of them |
+
+- The steps can be done in any order. All of them are needed, with one exception: being let in ends `link` and `email` too. The rules stay, since only the person can accept them.
+- "Invited people skip the approval" (`invite_counts`) is off by default, so approval means everybody. When it is on, an invite counts if whoever made it may let people in (KICK_MEMBERS) and is not timed out. It stands in for `approval` alone, never for `returning`, `link` or `email`.
+- Turning a step on touches nobody who is in. Turning it off lets in whoever waited for nothing else.
+- The first account, bots, and everybody who was a member already never wait. Trial accounts wait like anybody else.
+- One account of the old place lets in one person. Unlinking it while waiting opens `link` again, and the link is looked at once more at the moment the last step ends.
+- An account that waits for more than the rules for 30 days is deleted. The time starts when somebody first saves the settings above, since before that nobody may have an app that shows who waits.
+
+## Routes
+
+| Route | For | What |
+| --- | --- | --- |
+| `GET /version` | anybody | `join_checks`: what to expect, for the sign-up screen |
+| `GET /join/status` | the account | the open steps |
+| `POST /space/rules/accept` | the account | ends `rules` |
+| `POST /me/links/{discord,slack}/start` and `/complete` | the account | ends `link` when the account was in the copied place |
+| `POST /join/email`, `POST /join/email/confirm` | the account | ends `email` |
+| `GET /join/requests` | KICK_MEMBERS | who waits, and why |
+| `POST /join/requests/{user_id}/accept` | KICK_MEMBERS | lets in |
+| `POST /join/requests/{user_id}/decline` | KICK_MEMBERS, with `ban` also BAN_MEMBERS | turns down |
+| `GET`, `PATCH /space/join-checks` | MANAGE_SERVER | the settings |
+
+## In the app
+
+Ask `GET /join/status` after every registration and every sign-in where `/version` has `join_checks`.
+`waiting: false` means in.
+`steps: ["rules"]` alone is the join gate as it always was: the socket opens and the rules banner shows.
+With any other step the account may only use its own routes.
+Everything else, the socket's ticket included, answers 403 with `code: "join_pending"`, so that code means "show the waiting screen" wherever it comes from.
+What works: `/join/status`, `/join/email`, `/space/rules`, `GET` and `PATCH /me`, linking Discord and Slack, the password and two-factor routes, signing out, deleting the account, `/account/keep`, and reading the rules channel.
+
+There is no live connection while waiting.
+Ask `/join/status` again every 10 seconds for two minutes, then every 30, and only while the screen is seen.
+None of that keeps a sleeping server awake.
+A 401 there means the account is gone: turned down, or 30 days are over. The two are not told apart.
+
+Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
+Whoever may let people in gets `join_requests.changed` and reads the list again.
+Nobody else is told anything about an account that waits: no `profile.changed`, no `member.removed`, and `/users/{user_id}` answers as if it did not exist.
+
+## Words
+
+For the sign-up screen, from `join_checks`:
+
+| Field | Words |
+| --- | --- |
+| `approval: "always"` | Somebody lets new people in here. That can take a while. |
+| `approval: "sometimes"` | Somebody may have to let you in first. |
+| `link` | You will be asked to link the Discord or Slack account you had in the old place. |
+| `email` | You will be asked to confirm a mail address. |
+
+For the person who waits:
+
+| Step | Words |
+| --- | --- |
+| `approval` | Somebody has to let you in. You can close the app and come back later. |
+| `link` | Link the account you had in the old place. |
+| `link.not_found` | That account was not in the old place, or somebody came in with it already. Link another one, or wait until somebody lets you in. |
+| `email` | Enter your mail address and we send you a code. |
+| after sending | If this address can be used here, a code is on its way. |
+| `email.available: false` | Mails cannot be sent right now. Somebody can still let you in. |
+
+They are never told that they may have been recognised.
+The words for `approval` are the same whatever the reason, and the app must not add any.
+
+For whoever lets people in, from `reasons`:
+
+| Reason | Words |
+| --- | --- |
+| `approval` | Waits to be let in |
+| `returning` | May be somebody who was banned |
+| `link` | Has not linked an old account yet |
+| `not_found` | Linked an account that was not in the old place |
+| `email` | Has not confirmed a mail address yet |
+
+Where `powerful_role` is set, show it next to the name: "Comes in as" and the name of the role.
+Where `can_accept` is false, whoever looks could not give that role by hand, and the button is off with the words "Somebody who may give this role has to let them in".
+
+`returning` gives no name and does not say what matched, because a family or a school shares devices and addresses.
+
+## Errors with a code
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 403 | `join_pending` | the route is not for somebody who still waits |
+| 403 | `join_role_needed` | letting in somebody with a role that the caller could not give |
+| 409 | `join_step_unavailable` | turning on a step this server cannot offer |
+| 409 | `join_step_closed` | asking for a mail code without the step `email` |
+| 400 | `email_code_wrong` | wrong, expired, used or tried too often |
+| 409 | `email_taken` | another account proved the address in the meantime |
+| 409 | `join_already_in` | turning down somebody who was let in meanwhile |
+
+## Mail codes
+
+Six digits, good for 15 minutes and for five tries.
+An account may ask once a minute, three times an hour and six times a day.
+One network may ask 20 times an hour and 60 times a day, all its accounts together; for IPv6 that is a /48.
+One address gets six mails a day, and three of them at most for one network, so nobody can use up a stranger's.
+The whole server sends 100 an hour at most.
+Reaching the limit of an address is not told, because it would say that the address was used here.
+An address that belongs to an account already gets a mail that says so, and no code.

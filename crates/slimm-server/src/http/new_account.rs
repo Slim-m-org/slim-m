@@ -3,6 +3,8 @@
 //! words or files to others, or reaches a stranger, asks [`ask`]; `it_infra::new_account_gate`
 //! lists them and fails on a route nobody has classified.
 
+use std::collections::BTreeSet;
+
 use axum::routing::get;
 use axum::{Router, extract::Path, extract::State, http::StatusCode};
 use serde::Serialize;
@@ -12,15 +14,20 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use crate::code_fences::prose_outside_code;
+use crate::hidden_chars::strip_reading_rewrites;
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::push::recipients::{mention_kinds, role_names_said};
+use crate::push::recipients::{directly_named, mention_kinds, role_names_said};
 use crate::store::ForwardSource;
+
+/// How many different people or roles one message may name while limited.
+const MOST_NAMES: usize = 8;
 
 /// What somebody is about to do.
 pub(crate) enum Act<'a> {
-    /// A message or comment: neither links nor mass mentions.
+    /// A message or comment: no links outside code, no mass mentions, only a few names.
     Say(&'a [&'a str]),
     /// A name, title or profile line: no links.
     Show(&'a [&'a str]),
@@ -35,6 +42,7 @@ pub(crate) enum Act<'a> {
 pub(crate) enum Refused {
     Link,
     Mass,
+    Names,
     File,
     Webhook,
     Stranger,
@@ -45,9 +53,13 @@ impl Refused {
         match self {
             Refused::Link => "new accounts can't post links yet",
             Refused::Mass => "new accounts can't mention everyone yet",
+            Refused::Names => "new accounts can't mention more than 8 names at once yet",
             Refused::File => "new accounts can't send files or pictures yet",
             Refused::Webhook => "new accounts can't add webhooks yet",
-            Refused::Stranger => "new accounts can't message people they haven't talked with yet",
+            Refused::Stranger => {
+                "New accounts can't start private messages yet. They can write to you first, \
+                 or you can write to a moderator."
+            }
         }
     }
 }
@@ -66,42 +78,55 @@ fn wait_words(seconds: i64) -> String {
 
 /// Answered as a 400 and not a 403: an older app shows a 400's sentence and hides a 403's.
 fn refusal(refused: Refused, seconds_left: i64) -> ApiError {
-    let wait = wait_words(seconds_left);
-    ApiError::NewAccount(
-        format!("{}, you can in {wait}", refused.sentence()),
-        seconds_left,
-    )
+    let said = refused.sentence();
+    let said = match refused {
+        Refused::Stranger => said.to_owned(),
+        _ => format!("{said}, you can in {}", wait_words(seconds_left)),
+    };
+    ApiError::NewAccount(said, seconds_left)
 }
 
-/// The server's own idea of a link, the same as the `has:link` search filter.
+/// What the `has:link` search filter calls a link.
 pub(crate) fn has_link(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("http://") || lower.contains("https://")
+}
+
+/// What a message's words would be refused for, and into `crowd_roles` the roles a mass mention names.
+fn refused_words(texts: &[&str], crowd_roles: &mut Vec<String>) -> Option<Refused> {
+    let mut names = BTreeSet::new();
+    let (mut mass, mut everyone) = (false, false);
+    for text in texts {
+        let text = strip_reading_rewrites(text);
+        if has_link(&prose_outside_code(&text)) {
+            return Some(Refused::Link);
+        }
+        mass |= mention_kinds(&text).mass_or_role;
+        let (all, roles) = role_names_said(&text);
+        everyone |= all;
+        names.extend(directly_named(&text));
+        names.extend(roles.iter().cloned());
+        crowd_roles.extend(roles);
+    }
+    if names.len() > MOST_NAMES {
+        crowd_roles.clear();
+        return Some(Refused::Names);
+    }
+    if everyone {
+        crowd_roles.clear();
+    }
+    mass.then_some(Refused::Mass)
 }
 
 /// Passes, or refuses with how long is left. Reads nothing when `act` is never limited.
 pub(crate) async fn ask(state: &AppState, user_id: UserId, act: Act<'_>) -> Result<(), ApiError> {
     let mut crowd_roles = Vec::new();
     let refused = match act {
-        Act::Say(texts) | Act::Show(texts) if texts.iter().any(|t| has_link(t)) => {
-            Some(Refused::Link)
-        }
-        Act::Say(texts) => {
-            let mass = texts.iter().any(|t| mention_kinds(t).mass_or_role);
-            if !mass {
-                return Ok(());
-            }
-            for text in texts {
-                let (everyone, roles) = role_names_said(text);
-                if everyone {
-                    crowd_roles.clear();
-                    break;
-                }
-                crowd_roles.extend(roles);
-            }
-            Some(Refused::Mass)
-        }
-        Act::Show(_) => None,
+        Act::Say(texts) => refused_words(texts, &mut crowd_roles),
+        Act::Show(texts) => texts
+            .iter()
+            .any(|t| has_link(&strip_reading_rewrites(t)))
+            .then_some(Refused::Link),
         Act::Attach => Some(Refused::File),
         Act::Webhook => Some(Refused::Webhook),
         Act::Reach(_) => Some(Refused::Stranger),
@@ -158,7 +183,10 @@ pub(crate) async fn ask_to_send(
         ask(state, user_id, Act::Attach).await?;
     }
     match forward {
-        Some(source) => ask(state, user_id, Act::Show(&[&source.origin.content])).await,
+        Some(source) => {
+            let words = prose_outside_code(&strip_reading_rewrites(&source.origin.content));
+            ask(state, user_id, Act::Show(&[&words])).await
+        }
         None => Ok(()),
     }
 }

@@ -178,6 +178,7 @@ impl Store {
             session_id,
             device_id,
             connector: None,
+            held: false,
         }))
     }
 }

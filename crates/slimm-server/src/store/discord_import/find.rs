@@ -23,7 +23,8 @@ pub(crate) struct Findable {
 impl Store {
     pub(crate) async fn findable_imported_people(&self) -> anyhow::Result<Vec<Findable>> {
         let sql = format!(
-            "SELECT u.id, u.display_name, u.username, p.is_bot, p.is_banned
+            "SELECT u.id, u.display_name, u.username, p.is_bot,
+                    EXISTS (SELECT 1 FROM barred_people b WHERE b.snowflake = p.snowflake) AS is_banned
                FROM imported_people p JOIN users u ON u.id = p.user_id WHERE {FINDABLE}"
         );
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))

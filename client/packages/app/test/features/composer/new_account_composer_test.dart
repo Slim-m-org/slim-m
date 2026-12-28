@@ -100,6 +100,13 @@ void main() {
     expect(_canSend(tester), isTrue);
   });
 
+  testWidgets('a link inside code holds nothing', (tester) async {
+    await _pump(tester, secondsLeft: [3600 * 20]);
+    await _type(tester, 'run `curl https://example.com` first');
+    expect(find.textContaining('Take the link out'), findsNothing);
+    expect(_canSend(tester), isTrue);
+  });
+
   testWidgets('mentioning everyone holds the send', (tester) async {
     await _pump(tester, secondsLeft: [3600 * 20]);
     await _type(tester, 'hi @everyone');

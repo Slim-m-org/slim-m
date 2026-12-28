@@ -292,3 +292,99 @@ async fn a_link_to_somebody_else_has_to_go_first() {
     desk.ask_as(&sam.token, unlink, Value::Null).await;
     assert_eq!(yes().await.0, StatusCode::OK);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_who_linked_first_gets_it_with_their_password() {
+    let desk = Desk::new("slack-link-guest").await;
+    let ben = member(&desk, "benjamin").await;
+    sqlx::query("INSERT INTO trial_accounts (user_id, created_at, last_seen_at) VALUES (?, ?, ?)")
+        .bind(ben.id)
+        .bind(1_i64)
+        .bind(1_i64)
+        .execute(&desk.pool)
+        .await
+        .unwrap();
+    links(&desk, &ben, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    let password = json!({ "password": "correct-horse-battery" });
+    let (status, why) = desk
+        .ask_as(&ben.token, ("POST", "/account/keep"), password)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    assert_eq!(author(&desk).await, "benjamin");
+}
+
+async fn put_out(desk: &Desk, who: UserId) {
+    let path = format!("/members/{who}/removal");
+    let (status, why) = desk.ask(("PUT", &path), Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+}
+
+async fn held(desk: &Desk, who: &Member) -> i64 {
+    import::sweep(&desk.state).await.unwrap();
+    sqlx::query_scalar("SELECT COUNT(*) FROM discord_members WHERE user_id = ?")
+        .bind(who.id)
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_export_gives_somebody_put_out_to_nobody() {
+    let desk = Desk::new("slack-link-later-out").await;
+    desk.copy(&desk.small(false)).await;
+    let copied: UserId = sqlx::query_scalar("SELECT id FROM users WHERE username = 'ben@slack'")
+        .fetch_one(&desk.pool)
+        .await
+        .unwrap();
+    put_out(&desk, copied).await;
+    let other = member(&desk, "other").await;
+    links(&desk, &other, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(held(&desk, &other).await, 0);
+    assert_eq!(author(&desk).await, "Ben Okoro");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_stays_who_they_are_in_slack_when_they_could_no_longer_become_them() {
+    let desk = Desk::new("slack-link-already").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    set(
+        &desk,
+        "INSERT INTO trial_accounts (user_id, created_at, last_seen_at)
+         SELECT id, 1, 1 FROM users WHERE username = 'benjamin'",
+    )
+    .await;
+    desk.copy(&desk.small(false)).await;
+    let split = "SELECT COUNT(*) FROM imported_people WHERE display_name = 'Ben Okoro'";
+    assert_eq!(desk.count(split).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_the_export_out_again_forgets_nobody_who_was_put_out() {
+    let desk = Desk::new("slack-link-removal-ban").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    links(&desk, &ben, BEN).await;
+    assert_eq!(author(&desk).await, "benjamin");
+    put_out(&desk, ben.id).await;
+    let body = json!({ "guild_name": "Harbour" });
+    let (status, answer) = desk.ask(("POST", "/discord-import/removal"), body).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
+    let open = "SELECT COUNT(*) FROM discord_removals WHERE finished_at IS NULL";
+    let began = std::time::Instant::now();
+    while desk.count(open).await > 0 {
+        assert!(began.elapsed().as_secs() < 60, "still removing");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let store = &desk.state.store;
+    store.unlink_account(ben.id, "slack").await.unwrap();
+    let other = member(&desk, "other").await;
+    links(&desk, &other, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(held(&desk, &other).await, 0);
+}

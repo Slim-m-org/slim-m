@@ -10,6 +10,9 @@ ALTER TABLE space_settings ADD COLUMN new_account_limit_seconds INTEGER
 -- A role a person handed out counts as trust; one from an invite or an import does not.
 ALTER TABLE member_roles ADD COLUMN given_by_hand INTEGER NOT NULL DEFAULT 0;
 
+-- When the last waiting step ended, for an account that had one; the first hours start there.
+ALTER TABLE users ADD COLUMN let_in_at INTEGER;
+
 CREATE TABLE new_account_freed (
     user_id  BLOB PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     freed_at INTEGER NOT NULL

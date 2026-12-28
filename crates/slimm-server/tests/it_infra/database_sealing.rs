@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use slimm_server::config::Config;
 use slimm_server::data_key::DataKey;
 use slimm_server::db::cipher::{FileState, state_of};
@@ -15,6 +17,7 @@ use sqlx::SqlitePool;
 use crate::support::TestDirGuard;
 
 const SECRET: &str = "marzipan-lighthouse";
+const MARKS_KEY: [u8; 32] = [7; 32];
 
 fn config(dir: &Path, key: &DataKey, sealing: bool) -> Config {
     Config {
@@ -297,6 +300,11 @@ async fn a_changed_key_opens_everything_and_the_old_one_nothing() {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("INSERT INTO server_meta (key, value) VALUES ('join_marks_key', ?)")
+        .bind(old.seal("join marks", &BASE64.encode(MARKS_KEY)).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
     slimm_server::identity::load_or_create(&pool).await.unwrap();
     assert!(
         slimm_server::identity::seed::seal(&pool, &old)
@@ -342,6 +350,15 @@ async fn a_changed_key_opens_everything_and_the_old_one_nothing() {
         .await
         .unwrap();
     assert_eq!(new.open(&context, &sealed).unwrap(), relay_key);
+    let sealed: String =
+        sqlx::query_scalar("SELECT value FROM server_meta WHERE key = 'join_marks_key'")
+            .fetch_one(&start(&after).await.unwrap())
+            .await
+            .unwrap();
+    assert_eq!(
+        new.open("join marks", &sealed).unwrap(),
+        BASE64.encode(MARKS_KEY)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
