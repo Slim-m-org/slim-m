@@ -78,7 +78,7 @@ Future<void> installWindowsUpdate({
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.installFailed,
       'The update could not be installed, so this version is unchanged.',
-      detail: '$error',
+      cause: error,
     );
   }
 }

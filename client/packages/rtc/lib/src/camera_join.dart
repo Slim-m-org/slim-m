@@ -7,12 +7,13 @@ import 'dart:async';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 
 import 'camera_switching.dart';
+import 'readable_failure.dart';
 
 /// How long a join-time camera open may take before the person is told.
 const kJoinCameraTimeout = Duration(seconds: 10);
 
 /// The cause reported when the platform never answered a join-time camera open.
-class CameraOpenTimedOut implements Exception {
+class CameraOpenTimedOut implements Exception, ReadableFailure {
   const CameraOpenTimedOut();
 
   @override

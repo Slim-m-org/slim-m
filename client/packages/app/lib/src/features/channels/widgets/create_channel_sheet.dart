@@ -32,6 +32,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../api_failure.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
@@ -158,8 +159,9 @@ class _CreateChannelSheetState extends ConsumerState<_CreateChannelSheet> {
       await ref.read(channelActionsProvider).setOverwrites(channelId, edits);
     } on api.ApiException catch (e) {
       throw NameEntryPartialFailure(
-        'The channel was created, but choosing who can see it failed '
-        '(${e.message}). Try again, or set it in the channel settings.',
+        'The channel was created. '
+        '${describeApiFailure('choose who can see it', e)} '
+        'You can set it in the channel settings.',
       );
     }
   }

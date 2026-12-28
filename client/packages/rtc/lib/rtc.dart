@@ -81,6 +81,7 @@ export 'src/mic_sample_native.dart'
     show supportsMicSample, systemMicSampleRecorder;
 export 'src/mic_recovery.dart';
 export 'src/mic_release.dart';
+export 'src/readable_failure.dart';
 export 'src/remote_video_publication.dart';
 export 'src/screen_share.dart';
 export 'src/screen_share_high_fps.dart';

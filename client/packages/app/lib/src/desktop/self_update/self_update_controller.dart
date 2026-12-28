@@ -173,6 +173,7 @@ class SelfUpdateController {
         failure.kind,
         failure.message,
         detail: failure.detail,
+        cause: failure.cause,
         releaseUrl: releaseUrl,
       );
     }
@@ -213,7 +214,7 @@ class SelfUpdateController {
       ref.read(selfUpdateFailureProvider.notifier).state = SelfUpdateFailure(
         SelfUpdateFailureKind.installFailed,
         'The update could not be installed, so this version is unchanged.',
-        detail: '$error',
+        cause: error,
       );
       return null;
     } finally {

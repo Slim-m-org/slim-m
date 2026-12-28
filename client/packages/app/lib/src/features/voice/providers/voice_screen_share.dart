@@ -167,10 +167,11 @@ class VoiceScreenShare {
         _access.state = _current.copyWith(
           screenSharing: false,
           awaitingBroadcast: false,
-          // Cause included, not dropped: the bare sentence once hid a real Linux failure.
+          // The raw cause is in the log above; only a sentence written for people is shown.
           error: enabled
-              ? 'Could not start sharing. ${cause ?? 'The system refused the capture.'}'
-              : 'Could not stop sharing. ${cause ?? ''}'.trim(),
+              ? 'Could not start sharing. ${readableFailure(cause) ?? 'The system refused the capture.'}'
+              : 'Could not stop sharing. ${readableFailure(cause) ?? ''}'
+                    .trim(),
         );
     }
   }

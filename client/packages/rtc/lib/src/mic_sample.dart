@@ -142,8 +142,10 @@ class MicSampleRecorder {
   Future<void> _open(String? deviceId) async {
     try {
       await _source.open(deviceId);
-    } on Object catch (error) {
-      throw MicSampleException('The microphone would not open. $error');
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+          LogTag.voice, 'The mic sample could not open', error, stack);
+      throw const MicSampleException('The microphone would not open.');
     }
   }
 
