@@ -75,6 +75,7 @@ mod put_out;
 mod renumbered;
 mod role_edit;
 mod shared;
+mod silent;
 mod socket;
 mod threads;
 mod tokens;

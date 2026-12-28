@@ -22,6 +22,7 @@ pub const FLAG_SUPPRESS_EMBEDS: i64 = 1 << 2;
 pub const FLAG_HAS_THREAD: i64 = 1 << 5;
 pub const FLAG_EPHEMERAL: i64 = 1 << 6;
 pub const FLAG_LOADING: i64 = 1 << 7;
+pub const FLAG_SUPPRESS_NOTIFICATIONS: i64 = 1 << 12;
 pub const FLAG_VOICE_MESSAGE: i64 = 1 << 13;
 pub const FLAG_COMPONENTS_V2: i64 = 1 << 15;
 

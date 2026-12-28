@@ -59,6 +59,9 @@ pub(super) struct SendRequest {
     /// The name to show in place of the bot's own; see [`super::message_agent_names`].
     #[serde(default)]
     pub(super) agent_name: Option<String>,
+    /// Whether the message mentions nobody, not even those in its thread; bots only.
+    #[serde(default)]
+    pub(super) silent: bool,
 }
 
 #[derive(Deserialize)]

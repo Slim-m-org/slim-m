@@ -111,3 +111,19 @@ It is stored once, at send time, as a `message_mentions` row for each such perso
 That one source feeds the server push rules, `mentions_me` on the message, the unread mention badge for the thread and the live frame, so badges and alerts cannot disagree.
 The client alert policy reads `mentions_me`, and also counts a thread whose parent message you wrote or one you already replied in, so an older server still behaves.
 Membership is read when a message is sent or edited, so someone who joins a thread later is not retroactively mentioned by older replies unless one of them is edited.
+
+## Amendment 2026-12-28: a bot's post may mention nobody
+
+A bot that reports in a thread, as one running several agents does, would ping everybody in it with each report.
+`silent` on `sendMessage`, from bot accounts only, stores the message without a mention for anybody, the thread's own audience included.
+From a person it is a 400.
+The Discord-compatible API does the same for the flag `SUPPRESS_NOTIFICATIONS` and for an `allowed_mentions` that allows nobody.
+
+The created frame says `silent`, because the client's own guess for older servers cannot tell "nobody was mentioned" from "this server does not know the rule".
+
+In a direct message a silent post stays unread without waking anybody, unless that person chose every message for the conversation.
+A retry changes nothing about the mentions, because nothing remembers whether the first attempt was silent; the price is that a bot's retry no longer repairs mentions whose storing failed.
+In a private thread the app asks who is in it before it alerts for a silent post, since the mention that usually says so is missing.
+
+An edit now mentions only whom the message mentioned already and whom its new text names while the old one did not.
+This replaces the last sentence of the amendment of 2026-11-26: somebody who joins a thread later is not mentioned by an edit of an older reply either.

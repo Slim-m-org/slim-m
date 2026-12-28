@@ -37,6 +37,7 @@ api.Message alertMessage(
   String? authorId = 'alice',
   String? webhookUsername,
   bool mentionsMe = false,
+  bool silent = false,
 }) => api.Message(
   id: 'm-${content.hashCode}',
   channelId: channelId,
@@ -48,6 +49,7 @@ api.Message alertMessage(
   editedAt: null,
   webhookUsername: webhookUsername,
   mentionsMe: mentionsMe,
+  silent: silent,
 );
 
 /// A wired policy over a fake server. [account] is what `/push/preference`
@@ -108,6 +110,10 @@ class AlertRig {
   bool usersHang = false;
   int permissionRequests = 0;
   final threadParentRequests = <String>[];
+
+  /// Who is in the private thread, or null when the server cannot say.
+  List<String>? threadPeople = const [];
+  int threadPeopleRequests = 0;
 
   late final SlimmDatabase db;
   late final MessageStore store;
@@ -256,6 +262,15 @@ class AlertRig {
         'parent_deleted': false,
         if (parentAuthorId != null) 'parent_author_id': parentAuthorId,
       });
+    }
+    if (path.endsWith('/thread-members')) {
+      threadPeopleRequests++;
+      return switch (threadPeople) {
+        final people? => alertJson([
+          for (final id in people) {'user_id': id, 'joined_at': 0},
+        ]),
+        null => alertJson({'error': 'boom'}, 500),
+      };
     }
     if (path.endsWith('/thread-parent')) {
       threadParentRequests.add(path);

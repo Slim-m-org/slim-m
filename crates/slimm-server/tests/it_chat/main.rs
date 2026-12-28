@@ -58,6 +58,7 @@ mod message_retention;
 mod message_retention_batch;
 mod message_scrub;
 mod message_search;
+mod message_silent;
 mod messages_rowid_alias;
 mod pins;
 mod poll_caption_limit;

@@ -44,7 +44,7 @@ use super::extract::{Json, Query, RateLimited, WEBHOOK};
 use super::messages::{parse_uuid, validate_content};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::after_commit;
-use crate::hub::{Event, MessageEvent};
+use crate::hub::{CreatedLookups, Event, MessageEvent};
 use crate::ids::{MessageId, UserId, WebhookId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -388,7 +388,10 @@ async fn deliver(
             embeds: std::sync::Arc::new(stored_embeds),
             call: None,
             components: std::sync::Arc::new(Vec::new()),
-            lookups: Default::default(),
+            lookups: std::sync::Arc::new(
+                CreatedLookups::default()
+                    .silenced(mention_only.as_ref().is_some_and(Vec::is_empty)),
+            ),
         }));
         state.push.notify_message(
             state.store.clone(),
