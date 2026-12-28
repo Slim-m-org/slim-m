@@ -10,6 +10,7 @@ Tasks and the backlog live on the Planka board, not here; these files hold the r
 3. [BRIEF.md](BRIEF.md): what slim-m is for and what it deliberately is not.
 4. [decisions/](decisions/README.md): why things are the way they are; read the record before changing what it decided.
 5. [design/design-language.md](design/design-language.md) and [design/desktop-vs-mobile.md](design/desktop-vs-mobile.md) before any UI change.
+   [design/screen-reader-tree.md](design/screen-reader-tree.md) before adding an overlay or a tooltip.
 
 ## Using and running slim-m
 

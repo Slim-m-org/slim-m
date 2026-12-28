@@ -62,7 +62,7 @@ Future<void> _pump(
 
 void main() {
   for (final width in [390.0, 320.0]) {
-    testWidgets('sheet at $width: name below banner, presence once', (
+    testWidgets('sheet at $width: name beside the picture, presence once', (
       tester,
     ) async {
       await _pump(
@@ -79,7 +79,7 @@ void main() {
       final name = tester.getRect(find.text('Claude').first);
       expect(avatar.top, lessThan(banner.bottom));
       expect(avatar.bottom, greaterThan(banner.bottom));
-      expect(name.top, greaterThanOrEqualTo(avatar.bottom));
+      expect(name.left, greaterThanOrEqualTo(avatar.right));
       expect(name.top, greaterThanOrEqualTo(banner.bottom));
       expect(find.byType(AppStatusDot), findsOneWidget);
       expect(

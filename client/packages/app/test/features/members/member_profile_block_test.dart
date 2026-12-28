@@ -17,6 +17,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../ui_snapshot_support.dart';
 import '../../support/fake_blocks.dart';
+import '../../support/member_card_menu.dart';
 
 const _other = api.UserProfile(
   id: 'user-maya',
@@ -56,6 +57,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_harness(_body(_other)));
     await tester.pump();
+    await openCardMore(tester);
 
     expect(find.text('Block'), findsOneWidget);
     expect(find.text('Unblock'), findsNothing);
@@ -72,6 +74,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(_harness(_body(_other), blocked: {_other.id}));
       await tester.pump();
+      await openCardMore(tester);
 
       expect(find.text('Unblock'), findsOneWidget);
       expect(find.text('Block'), findsNothing);

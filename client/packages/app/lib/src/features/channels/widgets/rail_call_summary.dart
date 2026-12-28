@@ -130,6 +130,7 @@ class _CallRow extends StatelessWidget {
             connectedAt: voice.connectedAt,
             screenSharing: voice.screenSharing,
             stall: shareStallOf(voice),
+            reconnecting: voice.rejoining || voice.reconnecting,
             community: community,
             onOpen: onOpen,
           ),
@@ -160,6 +161,7 @@ class RailCallSummary extends StatelessWidget {
     required this.screenSharing,
     required this.onOpen,
     this.stall,
+    this.reconnecting = false,
     this.community,
   });
 
@@ -168,6 +170,9 @@ class RailCallSummary extends StatelessWidget {
   final DateTime? connectedAt;
   final bool screenSharing;
   final ShareStall? stall;
+
+  /// The call is broken and being repaired, which goes before all else said of it.
+  final bool reconnecting;
   final String? community;
   final Future<void> Function() onOpen;
 
@@ -176,6 +181,7 @@ class RailCallSummary extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final channelName = this.channelName;
     final community = this.community;
+    final stall = reconnecting ? null : this.stall;
 
     return RailFooterPressTarget(
       tooltip:
@@ -206,8 +212,8 @@ class RailCallSummary extends StatelessWidget {
           _SecondLine(
             community: community,
             connectedAt: connectedAt,
-            screenSharing: screenSharing,
-            stall: stall,
+            screenSharing: screenSharing && !reconnecting,
+            warning: reconnecting ? 'Reconnecting' : stall?.label,
           ),
         ],
       ),
@@ -216,19 +222,19 @@ class RailCallSummary extends StatelessWidget {
 }
 
 /// The community (when it is not the one on screen), the timer and sharing.
-/// A share with no picture takes the timer's place, so it is never the part squeezed out.
+/// A broken call or a share with no picture takes the timer's place, so it is never the part squeezed out.
 class _SecondLine extends StatelessWidget {
   const _SecondLine({
     required this.community,
     required this.connectedAt,
     required this.screenSharing,
-    required this.stall,
+    required this.warning,
   });
 
   final String? community;
   final DateTime? connectedAt;
   final bool screenSharing;
-  final ShareStall? stall;
+  final String? warning;
 
   @override
   Widget build(BuildContext context) {
@@ -253,11 +259,11 @@ class _SecondLine extends StatelessWidget {
             style: AppText.caption.copyWith(color: tokens.textSecondary),
           ),
         ],
-        if (stall case final stall?)
+        if (warning case final warning?)
           Flexible(
             flex: 4,
             child: Text(
-              stall.label,
+              warning,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppText.micro.copyWith(color: tokens.warnText),
@@ -271,7 +277,7 @@ class _SecondLine extends StatelessWidget {
               child: CallDuration(since: since),
             ),
           ),
-        if (screenSharing && stall == null)
+        if (screenSharing && warning == null)
           Flexible(
             child: _WholeOrAbsent(
               text: ' - sharing',

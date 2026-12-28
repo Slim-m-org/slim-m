@@ -2,6 +2,8 @@
 /// The audio counters of a call as plain data, parsed from a raw [StatsEntry] report because the livekit wrapper drops some fields (samples received, jitter buffer emitted count, candidate pair round trip).
 library;
 
+import 'dart:math' as math;
+
 import 'package:slimm_api/api.dart' show LogLevel;
 
 import 'call_stats.dart' show StatsEntry, selectedCandidatePair;
@@ -9,6 +11,13 @@ import 'voice_log.dart';
 
 /// The Opus clock when a report names no codec.
 const double kDefaultAudioClockRate = 48000;
+
+/// The sound one packet of a voice carries.
+const double kVoicePacketSeconds = 0.02;
+
+/// Above this share of lost packets the line was away for a while; below it the
+/// second copy of each packet (RED) repairs nearly all.
+const double kUnrepairedLossShare = 0.25;
 
 /// The counters of one remote audio stream that tell concealment from clean audio.
 class AudioReceiveSample {
@@ -185,17 +194,38 @@ String? describeMediaSource(List<StatsEntry> entries) {
   return keys.map((k) => '$k=${source.values[k]}').join(' ');
 }
 
-/// Share of the samples played out between two reads that were made up by the
-/// decoder, or null when the span is too short to say.
+/// Samples between two reads that the decoder made up where there may have been sound.
+///
+/// Silence made up for silence is left out: a call server that does not send
+/// silence, or an app with DTX, causes it on a clean line. All of it counts when
+/// nothing arrived, and 20 ms for each lost packet when many were lost.
+double heardConcealedSamples(
+  AudioReceiveSample before,
+  AudioReceiveSample now,
+) {
+  double change(num? from, num? to) => ((to ?? 0) - (from ?? 0)).toDouble();
+  final made = change(before.concealedSamples, now.concealedSamples);
+  final arrived = now.packetsReceived;
+  final got = change(before.packetsReceived, arrived);
+  if (arrived != null && got <= 0) return made;
+  final clock = (now.clockRate ?? kDefaultAudioClockRate).toDouble();
+  final lost = math.max(0, change(before.packetsLost, now.packetsLost));
+  final cutOff = lost > kUnrepairedLossShare * (lost + got);
+  final missed = cutOff ? lost * kVoicePacketSeconds * clock : 0;
+  final silent =
+      change(before.silentConcealedSamples, now.silentConcealedSamples);
+  return math.max(0, made - math.max(0, silent - missed));
+}
+
+/// Share of the samples played out between two reads that the decoder made up,
+/// by [heardConcealedSamples], or null when the span is too short to say.
 double? concealedShare(AudioReceiveSample before, AudioReceiveSample now) {
   final a = before.samples;
   final b = now.samples;
   if (a == null || b == null) return null;
   final clock = (now.clockRate ?? kDefaultAudioClockRate).toDouble();
   if ((b - a) / clock < 1) return null;
-  final concealed =
-      (now.concealedSamples ?? 0) - (before.concealedSamples ?? 0);
-  return concealed / (b - a);
+  return heardConcealedSamples(before, now) / (b - a);
 }
 
 /// Logs the media source's fields the first time they are seen, at debug level.

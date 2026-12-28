@@ -190,6 +190,7 @@ abstract final class AppIcons {
   /// role (an expiring device or invite rather than an in-flight send), kept
   /// as its own name so the two are never conflated at a call site.
   static const IconData clock = LucideIcons.clock300;
+  static const IconData calendar = LucideIcons.calendar300;
 
   // Calls and canvas, wired up in later phases.
   static const IconData mic = LucideIcons.mic300;

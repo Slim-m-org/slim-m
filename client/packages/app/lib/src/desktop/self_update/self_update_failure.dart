@@ -24,6 +24,7 @@ class SelfUpdateFailure implements Exception {
     this.kind,
     this.message, {
     this.detail,
+    this.cause,
     this.releaseUrl,
   });
 
@@ -32,12 +33,17 @@ class SelfUpdateFailure implements Exception {
   /// Plain words for `AppErrorState.message`; never a raw exception.
   final String message;
 
-  /// Technical detail for `AppErrorState.detail`.
+  /// Plain technical detail for `AppErrorState.detail`; never an exception's own text.
   final String? detail;
+
+  /// What was caught, for the log only.
+  final Object? cause;
 
   /// The release page to download from by hand, when that is the way forward.
   final String? releaseUrl;
 
   @override
-  String toString() => 'SelfUpdateFailure(${kind.name}): $message';
+  String toString() =>
+      'SelfUpdateFailure(${kind.name}): $message'
+      '${cause == null ? '' : ' ($cause)'}';
 }

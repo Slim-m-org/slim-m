@@ -116,7 +116,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the "+N more" expander is a Tab stop and Enter expands it', (
+  testWidgets('the Show more row is a Tab stop and Enter expands it', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
@@ -137,15 +137,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final more = find.textContaining('+ 3 more');
+    final more = find.text('Show more');
     expect(more, findsOneWidget);
-    expect(_control(tester, more).flagsCollection.isButton, isTrue);
+    expect(tester.getSemantics(more).flagsCollection.isButton, isTrue);
 
     await _tabUntil(tester, more);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('+ 3 more'), findsNothing);
+    expect(find.text('Show more'), findsNothing);
     expect(find.text('person7'), findsOneWidget);
     handle.dispose();
   });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The phone sheet stacks name, handle, status, join date and About at the
-/// popover's gaps; the copy, status and About buttons keep a 44pt finger reach
+/// popover's gaps; the copy and status buttons keep a 48 px finger reach
 /// without growing their lines.
 library;
 
@@ -12,7 +12,6 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/providers/presence_view.dart';
 import 'package:slimm_app/src/features/members/widgets/member_profile.dart';
-import 'package:slimm_app/src/features/members/widgets/member_profile_identity.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -89,6 +88,8 @@ List<double> _pitches(WidgetTester tester, String status) {
   return [for (var i = 1; i < tops.length; i++) tops[i] - tops[i - 1]];
 }
 
+bool _same(double a, double b) => (a - b).abs() < 0.01;
+
 void main() {
   for (final self in [false, true]) {
     final status = self ? 'Set a status' : 'heads down until 3';
@@ -102,12 +103,12 @@ void main() {
       await _pump(tester, phone: true, self: self);
       final phone = _pitches(tester, status);
 
-      expect(phone, popover);
+      expect(phone, pairwiseCompare(popover, _same, 'the same pitch as'));
     });
   }
 
   testWidgets('a finger copies the handle from its line, or from the name '
-      'above it up to 44pt from its foot', (tester) async {
+      'above it up to 48 px from its foot', (tester) async {
     final copied = _recordClipboard(tester);
     await _pump(tester, phone: true);
     final handle = tester.getRect(find.text('@testuser123'));
@@ -115,13 +116,13 @@ void main() {
     await tester.tapAt(handle.center);
     await tester.pump();
     // 2pt inside the reach, which rises from the line's foot over the name.
-    await tester.tapAt(Offset(handle.left + 2, handle.bottom - 41));
+    await tester.tapAt(Offset(handle.left + 2, handle.bottom - 45));
     await tester.pump();
 
     expect(copied, ['@testuser123', '@testuser123']);
   });
 
-  testWidgets('on your own card the status line reaches 44pt down over the '
+  testWidgets('on your own card the status line reaches 48 px down over the '
       'join date, and the handle keeps its own line', (tester) async {
     final copied = _recordClipboard(tester);
     await _pump(tester, phone: true, self: true);
@@ -134,21 +135,21 @@ void main() {
     expect(find.text('Appear offline'), findsNothing);
 
     // 2pt inside the reach, which falls from the line's top gap over the join date.
-    await tester.tapAt(Offset(status.left + 2, status.top + 40));
+    await tester.tapAt(Offset(status.left + 2, status.top + 44));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Appear offline'), findsOneWidget);
   });
 
-  testWidgets('your own About block is as tall on the phone as in the '
-      'popover, its pencil still a 44pt target', (tester) async {
-    double aboutHeight() =>
-        tester.getSize(find.byKey(memberProfileAboutKey)).height;
-    await _pump(tester, phone: false, self: true);
-    final popover = aboutHeight();
+  testWidgets('the main buttons press from 48 px around them on the phone', (
+    tester,
+  ) async {
+    await _pump(tester, phone: true);
+    for (final button in [find.text('Message'), find.byTooltip('Add note')]) {
+      expectTouchTarget(tester, button, min: 48);
+    }
+    await tester.pumpWidget(const SizedBox());
     await _pump(tester, phone: true, self: true);
-
-    expect(aboutHeight(), popover);
-    expectTouchTarget(tester, find.byTooltip('Edit about'));
+    expectTouchTarget(tester, find.bySemanticsLabel('Edit profile'), min: 48);
   });
 }
 

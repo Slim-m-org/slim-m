@@ -37,6 +37,9 @@ Real failures are errors, expected degradations are warnings or info, and only n
 A catch-all is `catch (_)` or `on Object` / `on Exception` with no `catch`; its body must call `AppLog`, `reportFailure`, `reportFailureSentence` or `ignoreError`, or rethrow or throw.
 A deliberate swallow still has a body, and the reason string is the comment.
 
+`client/packages/app/test/gates/raw_error_text_gate_test.dart` fails when an exception's own text ends up in a sentence outside the log.
+A failure from `rtc` that has words for people implements `ReadableFailure`, and `readableFailure(cause)` answers null for any other.
+
 ## The debug log screen
 
 Settings, Troubleshooting, Debug log.

@@ -26,6 +26,7 @@ import '../voice/voice_controller_harness.dart' show tokens;
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/member_card_menu.dart';
 
 const _channelId = 'channel-secret';
 
@@ -180,6 +181,7 @@ Future<void> _open(
   for (var i = 0; i < 4; i++) {
     await tester.pump();
   }
+  await openCardMore(tester);
   // Absent for a viewer with nothing to moderate, which is its own answer.
   if (find.text('Moderate...').evaluate().isEmpty) return;
   await tester.tap(find.text('Moderate...'));

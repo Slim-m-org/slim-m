@@ -67,10 +67,10 @@ typedef TcpStart = Future<ConnectionTask<Socket>> Function(
   int port,
 );
 
-/// ECONNREFUSED on Linux and Android, on macOS and iOS, and on Windows.
+/// ECONNREFUSED on Linux and Android, on macOS and iOS, and Windows' two numbers for it.
 bool _refused(Object error) =>
     error is SocketException &&
-    const {111, 61, 10061}.contains(error.osError?.errorCode);
+    const {111, 61, 10061, 1225}.contains(error.osError?.errorCode);
 
 /// Several TCP connects to one address, a new one every [kRedialEvery]; the first to answer is kept and the rest are dropped.
 class TcpRace {

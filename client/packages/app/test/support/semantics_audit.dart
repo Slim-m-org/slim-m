@@ -18,6 +18,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'platform_tree_faults.dart';
+
 String _problem(String kind, String label, String why) =>
     '$kind "$label": $why';
 
@@ -85,7 +87,10 @@ List<String> semanticsProblems(
   WidgetTester tester, {
   Set<String> ignoreTexts = const {},
 }) {
-  final problems = <String>[];
+  final problems = <String>[
+    for (final fault in platformTreeFaults(tester))
+      'the platform refuses this tree: $fault',
+  ];
   final nodes = _allNodes(tester);
 
   for (final element in find.byType(Text).evaluate()) {

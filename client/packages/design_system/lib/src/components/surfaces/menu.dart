@@ -32,6 +32,8 @@ import '../../touch_targets.dart';
 import 'default_mark.dart';
 import 'list_row_scopes.dart';
 import 'menu_cascade.dart';
+import 'menu_width.dart';
+import 'sheet_dialog_scope.dart';
 
 /// The height the screen leaves a menu, set by whatever places it.
 ///
@@ -82,10 +84,18 @@ class AppMenu extends StatelessWidget {
         ? room
         : (room == null ? maxHeight : (room < maxHeight! ? room : maxHeight));
 
-    return AppDensityAtOpen(child: _card(tokens, cap));
+    return AppDensityAtOpen(
+      child: Builder(
+        builder: (context) => _card(
+          tokens,
+          cap,
+          appMenuWidth(context, width, children),
+        ),
+      ),
+    );
   }
 
-  Widget _card(AppTokens tokens, double? cap) {
+  Widget _card(AppTokens tokens, double? cap, double width) {
     return Semantics(
       container: true,
       child: Container(
@@ -129,11 +139,11 @@ class AppMenu extends StatelessWidget {
 /// surface and drag handle - nesting [AppMenu] there doubles the chrome and
 /// its fixed [width] leaves dead space either side on a phone.
 ///
-/// On a compact layout this drops the card entirely and lets [children] span
+/// Inside a phone's bottom sheet this drops the card entirely and lets [children] span
 /// the sheet's own full width; [AppMenuItem]'s `Row` already fills whatever
-/// width it is given, so nothing here has to force it. On anything wider,
-/// where [showAppSheet] presents a dialog instead, it renders the ordinary
-/// floating [AppMenu] - pass `bare: true` to [showAppSheet] alongside this,
+/// width it is given, so nothing here has to force it. Anywhere else, a
+/// dialog or a popover, it renders the ordinary floating [AppMenu], decided by
+/// the surface it is in and not the window's width of the moment - pass `bare: true` to [showAppSheet] alongside this,
 /// or the dialog's own panel nests around the card a second time.
 class AppSheetMenu extends StatelessWidget {
   const AppSheetMenu({super.key, required this.children, this.width = 250});
@@ -146,7 +156,7 @@ class AppSheetMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width >= kCompactWidth) {
+    if (!SheetBottomScope.of(context)) {
       return AppMenu(width: width, children: children);
     }
     return AppDensityAtOpen(
@@ -254,6 +264,7 @@ class AppMenuItem extends StatefulWidget {
     this.highlighted = false,
     this.tone = AppMenuItemTone.normal,
     this.touch,
+    this.wraps = false,
     this.onTap,
     this.semanticLabel,
     this.onPointerEnter,
@@ -286,6 +297,10 @@ class AppMenuItem extends StatefulWidget {
 
   /// Null means "whatever this subtree is at", read from [AppTouchTargets].
   final bool? touch;
+
+  /// Lets a label too long for the widest menu, as under large text, take a
+  /// second line instead of being cut.
+  final bool wraps;
   final VoidCallback? onTap;
   final String? semanticLabel;
 
@@ -381,12 +396,14 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
         ? tokens.textSecondary
         : ink;
     final trailing = _trailingIcon(tokens);
+    final height = touch ? AppSizes.rowTouchMenu : AppSizes.controlMd;
 
     // The tint rides AppListRow's fast hover clock; density is still layout.
     return AnimatedContainer(
       duration: AppMotion.reduced(context, AppMotion.fast),
       curve: AppMotion.entrance,
-      height: touch ? AppSizes.rowTouchMenu : AppSizes.controlMd,
+      height: widget.wraps ? null : height,
+      constraints: widget.wraps ? BoxConstraints(minHeight: height) : null,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: _fill(tokens),
@@ -413,6 +430,7 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
                 isDefault: widget.isDefault,
                 name: Text(
                   widget.label,
+                  maxLines: widget.wraps ? 2 : null,
                   overflow: TextOverflow.ellipsis,
                   style:
                       (touch ? AppText.body : AppText.ui).copyWith(color: ink),

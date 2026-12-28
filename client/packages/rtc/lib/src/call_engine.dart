@@ -30,6 +30,7 @@ import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
 import 'reach_return.dart';
+import 'readable_failure.dart';
 import 'signal_route.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
@@ -240,12 +241,14 @@ class CallEngine extends lk_engine.Engine {
     try {
       await Future.any([
         resume(),
-        lost.future.then<void>(
-          (_) => throw lk.ConnectException(
+        lost.future.then<void>((_) {
+          // The lost resume still runs; a restart clears it away, a second resume would run beside it.
+          fullReconnectOnNext = true;
+          throw lk.ConnectException(
             'the server ended the resume',
             reason: lk.ConnectionErrorReason.InternalError,
-          ),
-        ),
+          );
+        }),
       ]);
     } finally {
       for (final cancel in stop) {
@@ -273,9 +276,9 @@ class CallEngine extends lk_engine.Engine {
 }
 
 /// The engine closed while it was still connecting: a leave took its room, or the SFU sent this client away.
-class CallClosedWhileConnecting implements Exception {
+class CallClosedWhileConnecting implements Exception, ReadableFailure {
   const CallClosedWhileConnecting();
 
   @override
-  String toString() => 'The call closed before it finished connecting';
+  String toString() => 'The call closed before it finished connecting.';
 }

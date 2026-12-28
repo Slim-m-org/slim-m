@@ -19,6 +19,18 @@ class SheetDialogScope extends InheritedWidget {
   bool updateShouldNotify(SheetDialogScope oldWidget) => false;
 }
 
+/// Marks a subtree shown as a bottom sheet by `showAppSheet`, which draws the
+/// surface itself. A popover has none, however narrow its window has become.
+class SheetBottomScope extends InheritedWidget {
+  const SheetBottomScope({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SheetBottomScope>() != null;
+
+  @override
+  bool updateShouldNotify(SheetBottomScope oldWidget) => false;
+}
+
 /// The close button of a desktop sheet dialog; nothing on a phone sheet, whose
 /// handle, drag and system back already close it.
 class AppSheetCloseButton extends StatelessWidget {

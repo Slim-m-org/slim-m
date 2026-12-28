@@ -252,13 +252,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
     );
   }
 
-  Widget _currentText(AppTokens tokens) => ExcludeSemantics(
+  Widget _currentText(Color color) => ExcludeSemantics(
     child: AppDefaultMarked(
       isDefault: _currentIsDefault,
       name: Text(
         _currentLabel,
         overflow: TextOverflow.ellipsis,
-        style: AppText.ui.copyWith(color: tokens.textPrimary),
+        style: AppText.ui.copyWith(color: color),
       ),
     ),
   );
@@ -274,40 +274,118 @@ class SettingsSelectRow<T> extends StatelessWidget {
       size: AppSizes.icon16,
       color: tokens.textSecondary,
     );
-    if (sub) {
-      return SettingsSubRow(
-        label: label,
-        semanticLabel: _semanticLabel,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.s8,
-          children: [
-            if (_currentChoice?.leading != null) _currentChoice!.leading!,
-            // The row's label already says it, after "currently".
-            Flexible(child: _currentText(tokens)),
-            chevron,
-          ],
-        ),
-        onTap: () => _open(context),
-      );
-    }
     // AppListRow gives a trailing no bound, so the value is capped at the row's own width, not the window's.
     return LayoutBuilder(
-      builder: (context, box) => _valueRow(context, chevron, box.maxWidth),
+      builder: (context, box) {
+        final stacked =
+            !desktop &&
+            description == null &&
+            trailingAction == null &&
+            !_fitsOneLine(context, box.maxWidth);
+        if (sub) return _subRow(context, chevron, stacked: stacked);
+        return stacked
+            ? _stackedRow(context, chevron)
+            : _valueRow(context, chevron, box.maxWidth);
+      },
+    );
+  }
+
+  double _textWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  /// Whether the label and the whole value share a line of [rowWidth], so a phone never cuts the value off.
+  bool _fitsOneLine(BuildContext context, double rowWidth) {
+    final value =
+        _textWidth(context, _currentLabel, AppText.ui) +
+        AppSizes.icon16 +
+        AppSpacing.s8 +
+        (_currentChoice?.leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8);
+    if (sub) {
+      final room = rowWidth - SettingsSubRow.indent - AppSpacing.s16;
+      final label = _textWidth(context, this.label, AppText.caption);
+      return value <= room * SettingsSubRow.trailingShare &&
+          label + 10 + value <= room;
+    }
+    final room = rowWidth - 2 * AppCardRowScope.inset;
+    return value <= room * _valueShare ||
+        value + AppSpacing.s8 + _textWidth(context, label, AppText.ui) <= room;
+  }
+
+  /// The label over the whole value, with the chevron at the row's end.
+  Widget _stackedRow(BuildContext context, Widget chevron) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return AppListRow(
+      label: label,
+      semanticLabel: _semanticLabel,
+      height: AppListRow.heightFor(context, hasSubtitle: true) + AppSpacing.s8,
+      // Quieter than the label it now sits under, as a row's second line always is.
+      detail: _valueWithMark(tokens.textSecondary),
+      trailing: chevron,
+      onTap: () => _open(context),
+    );
+  }
+
+  Widget _valueWithMark(Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: AppSpacing.s8,
+    children: [
+      ?_currentChoice?.leading,
+      // The row's label already says it, after "currently".
+      Flexible(child: _currentText(color)),
+    ],
+  );
+
+  Widget _subRow(
+    BuildContext context,
+    Widget chevron, {
+    required bool stacked,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return SettingsSubRow(
+      label: label,
+      semanticLabel: _semanticLabel,
+      stackTrailing: stacked,
+      trailing: Row(
+        mainAxisSize: stacked ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: AppSpacing.s8,
+        children: [
+          Flexible(child: _valueWithMark(tokens.textPrimary)),
+          chevron,
+        ],
+      ),
+      onTap: () => _open(context),
     );
   }
 
   Widget _valueRow(BuildContext context, Widget chevron, double rowWidth) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    // On a phone a value over the share is known to fit beside its label.
+    final phone = MediaQuery.sizeOf(context).width < kCompactWidth;
+    final share = phone && trailingAction == null && description == null
+        ? 1.0
+        : _valueShare;
     final value = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: rowWidth * _valueShare),
+      constraints: BoxConstraints(maxWidth: rowWidth * share),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
           if (_currentChoice?.leading != null) _currentChoice!.leading!,
           // The row's label already says it, after "currently".
-          Flexible(child: _currentText(tokens)),
+          Flexible(child: _currentText(tokens.textPrimary)),
           // Down on desktop for a dropdown, right on a phone for a sheet.
           chevron,
         ],

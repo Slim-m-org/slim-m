@@ -21,6 +21,7 @@ import 'category_permissions_sheet.dart';
 import 'category_tree.dart';
 import 'create_category_sheet.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../../widgets/menu_host.dart';
 import 'manage_category_sheet.dart';
 import 'move_category_sheet.dart';
 import 'rail_category_slots.dart';
@@ -91,7 +92,8 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
       // A held press lifts the header on a pointer; touch opens this menu from it instead.
       enableLongPress: AppTouchTargets.of(context),
       focusNode: _menuFocus,
-      itemsBuilder: (context, close) {
+      itemsBuilder: (rowContext, close) {
+        final context = menuHostContext(rowContext);
         final container = ProviderScope.containerOf(context, listen: false);
         return [
           markAllReadMenuItem(context, container, channels, close),
@@ -104,7 +106,7 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
           ),
           if (canManage || widget.canRename) ...[
             const AppMenuDivider(),
-            ..._manageItems(context, ref, close),
+            ..._manageItems(context, container, close),
           ],
         ];
       },
@@ -115,7 +117,7 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
   // Both verbs directly: deleting used to be a menu, a sheet, a danger zone and a confirmation.
   List<Widget> _manageItems(
     BuildContext context,
-    WidgetRef ref,
+    ProviderContainer container,
     VoidCallback close,
   ) {
     final tree = CategoryTree(categories);
@@ -177,7 +179,7 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
           leading: AppIcons.moveOutOfCategory,
           onTap: () => then(
             () => unawaited(
-              ref
+              container
                   .read(categoryOrderControllerProvider.notifier)
                   .move(category.id, null),
             ),
@@ -188,7 +190,7 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
         leading: isCollapsed ? AppIcons.unfold : AppIcons.fold,
         onTap: () => then(
           () => unawaited(
-            ref
+            container
                 .read(collapsedCategoriesProvider.notifier)
                 .toggleShown(category.id, parentId: parent?.id),
           ),
@@ -221,7 +223,7 @@ class _CategoryHeaderMenuState extends ConsumerState<CategoryHeaderMenu> {
             () => unawaited(
               confirmAndDeleteCategory(
                 context,
-                ref,
+                container,
                 category,
                 parentName: parent?.name,
                 hasSubCategories: subs.isNotEmpty,

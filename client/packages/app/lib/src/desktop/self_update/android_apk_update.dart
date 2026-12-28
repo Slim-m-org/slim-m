@@ -98,7 +98,7 @@ Future<ApkInstallOutcome?> updateAndroidApk({
       SelfUpdateFailureKind.installFailed,
       'The update downloaded, but Android would not open it. '
       'Get it from the release page instead.',
-      detail: '$error',
+      cause: error,
     );
   }
 }

@@ -24,14 +24,14 @@ import '../../widgets/settings_tab_strip.dart';
 import 'role_display_tab.dart';
 import 'role_members_tab.dart';
 import 'role_permissions_tab.dart';
+import 'role_tab_insets.dart';
+
+export 'role_permissions_tab.dart' show viewAsRoleKey;
 
 enum _RoleDetailTab { permissions, members, display }
 
 /// Says why a role's controls are absent, once, under its name.
 const lockedRoleCaption = 'Only roles below your highest role can be changed.';
-
-/// Opens the shell as this role sees it (decision 0124).
-const viewAsRoleKey = Key('role-detail-view-as');
 
 /// Shown on a hand-made role that no person holds.
 const botOnlyRoleHint =
@@ -49,9 +49,12 @@ void closeToRoles(BuildContext context) {
 }
 
 class RoleDetail extends ConsumerStatefulWidget {
-  const RoleDetail({super.key, required this.role});
+  const RoleDetail({super.key, required this.role, this.headed = true});
 
   final api.Role role;
+
+  /// False under an app bar that already names the role.
+  final bool headed;
 
   @override
   ConsumerState<RoleDetail> createState() => _RoleDetailState();
@@ -128,77 +131,25 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
     final canPreview =
         ladder.permissions.hasPermission(Perm.manageRoles) &&
         (role.isEveryone || !locked);
-    // Beside the name where there is room, under it on a phone so a long name keeps its width.
-    final previewInline = MediaQuery.sizeOf(context).width >= kCompactWidth;
-    final preview = AppButton(
-      key: viewAsRoleKey,
-      label: 'View server as this role',
-      icon: AppIcons.preview,
-      size: AppButtonSize.sm,
-      onPressed: () => unawaited(_viewAs(role)),
-    );
+    final onViewAs = canPreview ? () => unawaited(_viewAs(role)) : null;
+    final side = roleTabInset(context);
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s24,
-            AppSpacing.s20,
-            AppSpacing.s24,
-            AppSpacing.s12,
+        if (widget.headed)
+          _RoleHeader(role: role, inset: side, onViewAs: onViewAs),
+        if (locked)
+          Padding(
+            padding: EdgeInsets.fromLTRB(side, 0, side, AppSpacing.s8),
+            child: Text(
+              lockedRoleCaption,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpacing.s4,
-            children: [
-              Row(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: roleDotColor(role.color, tokens),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const SizedBox(width: 14, height: 14),
-                  ),
-                  const SizedBox(width: AppSpacing.s12),
-                  Expanded(
-                    child: Text(
-                      role.name,
-                      style: AppText.heading.copyWith(
-                        color: tokens.textPrimary,
-                        fontWeight: AppWeights.semi,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (canPreview && previewInline) ...[
-                    const SizedBox(width: AppSpacing.s12),
-                    preview,
-                  ],
-                ],
-              ),
-              if (locked)
-                Text(
-                  lockedRoleCaption,
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
-                ),
-              if (canPreview && !previewInline)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.s8),
-                  child: preview,
-                ),
-            ],
-          ),
-        ),
         if (_heldOnlyByBots(role))
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s24,
-              0,
-              AppSpacing.s24,
-              AppSpacing.s12,
-            ),
+            padding: EdgeInsets.fromLTRB(side, 0, side, AppSpacing.s12),
             child: AppCallout(
               tone: AppCalloutTone.info,
               child: Row(
@@ -215,6 +166,7 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
           ),
         SettingsTabStrip<_RoleDetailTab>(
           selected: _tab,
+          inset: side,
           onSelected: (tab) => unawaited(_selectTab(tab)),
           tabs: [
             (_RoleDetailTab.permissions, 'Permissions'),
@@ -232,6 +184,7 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
                 role: role,
                 locked: locked,
                 draft: _draft,
+                onViewAs: widget.headed ? null : onViewAs,
               ),
               _RoleDetailTab.members => RoleMembersTab(
                 role: role,
@@ -257,6 +210,59 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
         child: child!,
       ),
       child: body,
+    );
+  }
+}
+
+/// The role's mark and name beside the list, with the preview at the far end.
+class _RoleHeader extends StatelessWidget {
+  const _RoleHeader({
+    required this.role,
+    required this.inset,
+    required this.onViewAs,
+  });
+
+  final api.Role role;
+  final double inset;
+
+  /// Null offers no preview.
+  final VoidCallback? onViewAs;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, 0, inset, AppSpacing.s8),
+      child: Row(
+        spacing: AppSpacing.s12,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: roleDotColor(role.color, tokens),
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox(width: 10, height: 10),
+          ),
+          Expanded(
+            child: Text(
+              role.name,
+              style: AppText.body.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: AppWeights.semi,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (onViewAs != null)
+            AppButton(
+              key: viewAsRoleKey,
+              label: viewAsRoleLabel,
+              icon: AppIcons.preview,
+              size: AppButtonSize.sm,
+              onPressed: onViewAs,
+            ),
+        ],
+      ),
     );
   }
 }

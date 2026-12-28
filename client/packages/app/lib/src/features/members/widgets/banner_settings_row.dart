@@ -52,7 +52,8 @@ class _BannerSettingsRowState extends ConsumerState<BannerSettingsRow>
         context,
         bytes,
         circular: false,
-        aspect: kProfileBannerAspect,
+        aspect: kProfileBannerCropAspect,
+        shownAspect: kProfileBannerAspect,
         title: widget.botId == null ? 'Crop your picture' : 'Crop the banner',
       );
       if (result == null || !mounted) return;

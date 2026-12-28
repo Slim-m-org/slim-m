@@ -20,6 +20,8 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart'
+    show rolesProvider;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -297,16 +299,39 @@ void main() {
     _expectPaddedForIndicator(tester, find.byType(ListView), 'the invite list');
   });
 
-  testWidgets('the roles list is inset even when it is empty', (tester) async {
-    await _pump(tester, const RolesScreen());
+  testWidgets(
+    'the roles list scrolls under the indicator and ends clear of it',
+    (tester) async {
+      await _pump(
+        tester,
+        const RolesScreen(),
+        overrides: [
+          rolesProvider.overrideWith(
+            (ref) async => [
+              for (var i = 20; i >= 0; i--)
+                Role(
+                  id: 'r$i',
+                  name: 'role $i',
+                  permissions: 0,
+                  isEveryone: i == 0,
+                  createdAt: 0,
+                  position: i,
+                ),
+            ],
+          ),
+        ],
+      );
+      final list = find.byWidgetPredicate((w) => w is CustomScrollView);
+      expect(tester.getRect(list).bottom, _view.height);
 
-    // An empty list still renders the roles column, so its ListView fills the body.
-    _expectClearOfIndicator(
-      tester,
-      find.byType(ListView),
-      'the empty roles list',
-    );
-  });
+      await tester.drag(list, const Offset(0, -3000));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester.getRect(find.text('role 0')).bottom,
+        lessThan(_view.height - _bottomInset),
+      );
+    },
+  );
 
   testWidgets('the reports body is inset even when the queue is empty', (
     tester,

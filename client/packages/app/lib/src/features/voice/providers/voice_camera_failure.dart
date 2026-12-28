@@ -16,9 +16,10 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// [wantOn] is only ever asking "tried to turn on": a camera failing to turn
 /// *off* was plainly already open, so [CameraFailureReason] has nothing
-/// useful to say there and the raw cause is kept as before.
+/// useful to say there. A raw cause is logged, never shown.
 String cameraFailureMessage(bool wantOn, Object? cause) {
   final reason = wantOn && cause is CameraFailure ? cause.reason : null;
+  final raw = cause is CameraFailure ? cause.cause : cause;
   return switch (reason) {
     CameraFailureReason.noCameraDetected =>
       'No camera detected. Check that one is connected.',
@@ -29,7 +30,7 @@ String cameraFailureMessage(bool wantOn, Object? cause) {
     CameraFailureReason.chosenCameraUnavailable =>
       'Your chosen camera is not available. Choose another one.',
     CameraFailureReason.unknown || null =>
-      'Could not turn the camera ${wantOn ? 'on' : 'off'}. ${cause ?? ''}'
+      'Could not turn the camera ${wantOn ? 'on' : 'off'}. ${readableFailure(raw) ?? ''}'
           .trim(),
   };
 }
@@ -38,7 +39,7 @@ String cameraFailureMessage(bool wantOn, Object? cause) {
 const cameraToggleTimeout = Duration(seconds: 20);
 
 /// The cause reported when the platform never answered a camera toggle.
-class CameraToggleTimedOut implements Exception {
+class CameraToggleTimedOut implements Exception, ReadableFailure {
   const CameraToggleTimedOut();
 
   @override

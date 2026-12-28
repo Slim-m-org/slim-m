@@ -15,6 +15,7 @@ import 'desktop_sources.dart';
 import 'portal_share_choice.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
 
+import 'readable_failure.dart';
 import 'screen_share.dart';
 import 'screen_share_audio_mute.dart';
 import 'screen_share_control.dart';
@@ -69,7 +70,7 @@ class VoiceScreenShareHost {
 }
 
 /// The cause of a camera or share refused because the call is listen-only.
-class PublishNotAllowed implements Exception {
+class PublishNotAllowed implements Exception, ReadableFailure {
   const PublishNotAllowed();
 
   @override

@@ -3,7 +3,6 @@
 /// that nothing is painted behind it on a pane of another colour.
 library;
 
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,9 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_callbacks.dart';
-import 'package:slimm_app/src/features/messages/widgets/message_row_identity.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_row_parts.dart';
-import 'package:slimm_app/src/features/settings/providers/display_density.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'message_row_harness.dart';
@@ -63,12 +60,10 @@ Finder _newRules(AppTokens tokens) {
   return (left, right);
 }
 
-/// The day divider's right-hand rule, the last of its two.
+/// The day divider's two rules, left then right.
 Finder get _dayRules {
   final colour = AppTokens.light.borderSubtle;
-  return find
-      .byWidgetPredicate((w) => w is ColoredBox && w.color == colour)
-      .last;
+  return find.byWidgetPredicate((w) => w is ColoredBox && w.color == colour);
 }
 
 Future<Color> _pixel(WidgetTester tester, Offset at) async {
@@ -110,30 +105,6 @@ void main() {
     }
   }
 
-  for (final density in AppDensity.values) {
-    for (final width in const [1024.0, 2560.0]) {
-      testWidgets('ends with the message column at ${width.toInt()}, '
-          '${density.name}', (tester) async {
-        await _pump(
-          tester,
-          width,
-          1,
-          child: NewMessagesDivider(density: density),
-        );
-        final column =
-            AppSizes.paneGutter +
-            density.avatarSize +
-            AppSpacing.s12 +
-            kMessageColumnMax;
-        final end = math.min(column, width - AppSizes.paneGutter);
-
-        final (left, right) = _rulesAroundWord(tester, AppTokens.dark);
-        expect(left.left, AppSizes.paneGutter);
-        expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
-      });
-    }
-  }
-
   for (final width in const [360.0, 514.0, 2560.0]) {
     testWidgets('the word is caption size at ${width.toInt()}', (tester) async {
       await _pump(tester, width, 1);
@@ -145,39 +116,60 @@ void main() {
     });
   }
 
-  testWidgets('a real row ends both dividers at its column', (tester) async {
-    tester.view.physicalSize = const Size(2560, 400);
+  testWidgets('a real row runs both dividers gutter to gutter as it resizes', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      harness(
-        MessageRow(
-          message: message(),
-          grouped: false,
-          showNewDivider: true,
-          dayLabel: 'Today',
-          knownUsernames: const {},
-          actions: noActions,
-          editing: false,
-          callbacks: MessageRowCallbacks(
-            onRetry: noop,
-            onDiscard: noop,
-            onPickReaction: (_) {},
-            onReactionTap: (_) {},
-            onVote: (_) {},
-            onSubmitEdit: (_) {},
-            onCancelEdit: noop,
-          ),
+    final row = harness(
+      MessageRow(
+        message: message(),
+        grouped: false,
+        showNewDivider: true,
+        dayLabel: 'Today',
+        knownUsernames: const {},
+        actions: noActions,
+        editing: false,
+        callbacks: MessageRowCallbacks(
+          onRetry: noop,
+          onDiscard: noop,
+          onPickReaction: (_) {},
+          onReactionTap: (_) {},
+          onVote: (_) {},
+          onSubmitEdit: (_) {},
+          onCancelEdit: noop,
         ),
       ),
     );
-    final avatar = tester.getRect(find.byKey(MessageRowLeading.leadingKey));
+    for (final (width, gutter) in const [
+      (1900.0, AppSizes.paneGutter),
+      (1100.0, AppSizes.paneGutter),
+      (390.0, AppSizes.paneGutterCompact),
+      (1900.0, AppSizes.paneGutter),
+    ]) {
+      tester.view.physicalSize = Size(width, 400);
+      await tester.pumpWidget(row);
+      await tester.pump();
 
-    final end = avatar.right + AppSpacing.s12 + kMessageColumnMax;
-
-    final (_, right) = _rulesAroundWord(tester, AppTokens.light);
-    expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
-    expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
+      final (left, right) = _rulesAroundWord(tester, AppTokens.light);
+      for (final (first, last, label) in [
+        (left, right, 'NEW'),
+        (
+          tester.getRect(_dayRules.first),
+          tester.getRect(_dayRules.last),
+          'Today',
+        ),
+      ]) {
+        final reason = '$label at ${width.toInt()}';
+        expect(first.left, gutter, reason: reason);
+        expect(last.right, moreOrLessEquals(width - gutter), reason: reason);
+        expect(
+          tester.getRect(find.text(label)).center.dx,
+          moreOrLessEquals(width / 2, epsilon: 0.01),
+          reason: reason,
+        );
+      }
+    }
   });
 
   testWidgets('a narrow pane in a wide window runs both rules to its edge', (
@@ -206,7 +198,7 @@ void main() {
     final (_, right) = _rulesAroundWord(tester, AppTokens.light);
 
     expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
-    expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
+    expect(tester.getRect(_dayRules.last).right, moreOrLessEquals(end));
   });
 
   testWidgets('nothing is painted behind the word', (tester) async {

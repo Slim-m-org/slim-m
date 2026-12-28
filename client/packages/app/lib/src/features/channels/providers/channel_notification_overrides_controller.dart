@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show CategoryStore, Channel, ChannelKinds;
 
+import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../settings/providers/notification_sound_rules.dart';
 
@@ -225,14 +226,13 @@ class ChannelNotificationOverridesController
         clearError: true,
       );
     } catch (error, stack) {
-      api.reportFailure(
+      final message = reportFailureSentence(
         api.LogTag.ui,
         'refresh channel notification settings',
         error,
         stack,
       );
       if (!mounted || generation != _generation) return;
-      final message = error is api.ApiException ? error.message : '$error';
       state = state.copyWith(settled: true, error: message);
     }
   }

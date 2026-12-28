@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The member card's "notify me about this person off hours" row, split out
-/// of `member_profile.dart` purely to stay under this repo's line budget.
+/// The member card's "notify me about this person off hours" action.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,43 +9,33 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/providers/notification_schedule_controller.dart';
 import 'member_actions.dart';
+import 'profile_card_actions.dart';
 
-class MemberNotifyOffHoursItem extends ConsumerWidget {
-  const MemberNotifyOffHoursItem({
-    super.key,
-    required this.host,
-    required this.profile,
-    required this.run,
-  });
-
-  final BuildContext host;
-  final api.UserProfile profile;
-  final void Function(Future<void> Function(ProviderContainer container)) run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final allowedOffHours =
-        ref
-            .watch(notificationScheduleProvider)
-            .valueOrNull
-            ?.allowedUserIds
-            .contains(profile.id) ??
-        false;
-    return AppMenuItem(
-      label: allowedOffHours
-          ? 'Stop off-hours notifications'
-          : 'Notify me off hours',
-      leading: allowedOffHours
-          ? AppIcons.notificationsOff
-          : AppIcons.notificationsOn,
-      onTap: () => run(
-        (container) => toggleNotificationScheduleAllowedUser(
-          host,
-          container,
-          profile,
-          allowedOffHours,
-        ),
+/// Whether their messages come through off hours, as the act that changes it.
+ProfileAct notifyOffHoursAct(
+  WidgetRef ref, {
+  required BuildContext host,
+  required api.UserProfile profile,
+  required void Function(Future<void> Function(ProviderContainer container))
+  run,
+}) {
+  final allowed =
+      ref
+          .watch(notificationScheduleProvider)
+          .valueOrNull
+          ?.allowedUserIds
+          .contains(profile.id) ??
+      false;
+  return ProfileAct(
+    label: allowed ? 'Stop off-hours notifications' : 'Notify me off hours',
+    icon: allowed ? AppIcons.notificationsOff : AppIcons.notificationsOn,
+    onTap: () => run(
+      (container) => toggleNotificationScheduleAllowedUser(
+        host,
+        container,
+        profile,
+        allowed,
       ),
-    );
-  }
+    ),
+  );
 }

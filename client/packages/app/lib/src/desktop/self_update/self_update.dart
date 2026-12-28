@@ -158,7 +158,7 @@ Future<String?> _latestClientTag(http.Client client) async {
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.unreachable,
       'Could not reach the update server.',
-      detail: '$error',
+      cause: error,
     );
   }
   if (releases is! List) return null;
@@ -177,7 +177,7 @@ Future<Uint8List> _getBytes(http.Client client, Uri url) async {
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.unreachable,
       'Could not reach the update server.',
-      detail: '$error',
+      cause: error,
     );
   }
 }

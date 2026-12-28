@@ -171,7 +171,7 @@ void main() {
   ) async {
     await _pump(tester, _maya(held: const ['r-admin', 'r-mods', 'r-regs']));
 
-    expect(find.text('ROLES'), findsOneWidget);
+    expect(find.text('ROLES'), findsNothing, reason: 'the pills say it');
     // Reading order: the pills wrap, so a later one may start a new line.
     final at = [
       for (final name in ['Admins', 'Moderators', 'Regulars'])
@@ -193,11 +193,8 @@ void main() {
     expect(_remove('Moderators'), findsNothing);
   });
 
-  testWidgets('a manager sees the heading and a + even with no roles', (
-    tester,
-  ) async {
+  testWidgets('a manager sees a + even with no roles', (tester) async {
     await _pump(tester, _maya(held: const []), manager: true);
-    expect(find.text('ROLES'), findsOneWidget);
     expect(_add(), findsOneWidget);
   });
 

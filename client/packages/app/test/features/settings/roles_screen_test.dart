@@ -242,45 +242,54 @@ void main() {
     );
   });
 
-  testWidgets('create role is one plus at the end of the ROLES label row, '
-      'inside the list column and on the 8px rhythm', (tester) async {
+  for (final (name, size) in const [
+    ('a phone', Size(390, 844)),
+    ('a wide window', Size(900, 800)),
+  ]) {
+    testWidgets('$name offers Create role once, in the title bar', (
+      tester,
+    ) async {
+      await _pump(tester, [
+        _role('role-everyone', 'everyone', everyone: true),
+        _role('role-mod', 'mod'),
+      ], size: size);
+
+      final create = find.widgetWithText(AppButton, ActionLabels.createRole);
+      expect(create, findsOneWidget);
+      final button = tester.getRect(create);
+      final title = tester.getRect(find.text('Roles'));
+      expect(button.center.dy, closeTo(title.center.dy, 2));
+      expect(button.right, closeTo(size.width - AppSpacing.s16, 1));
+      expect(find.text('ROLES'), findsNothing, reason: 'the title says it');
+
+      await tester.tap(create);
+      await pumpFrames(tester);
+      expect(
+        find.text('Set its permissions, members and display afterward.'),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('a role page on a phone names the role once and lines up with '
+      'the screen edge', (tester) async {
     await _pump(tester, [
+      _role('role-mod', 'mod', memberCount: 3),
       _role('role-everyone', 'everyone', everyone: true),
-      _role('role-mod', 'mod'),
-      _role('role-admin', 'admin'),
-    ]);
+    ], size: const Size(390, 844));
+    await tester.tap(find.text('mod'));
+    await pumpFrames(tester, frames: 40);
 
-    final plus = find.byTooltip(ActionLabels.createRole);
-    expect(plus, findsOneWidget);
-
-    final button = tester.getRect(plus);
-    final label = tester.getRect(find.text('ROLES'));
-    final firstRow = tester.getRect(find.byType(AppListRow).first);
-    final column = tester.getRect(find.byType(ReorderableListView));
-    expect(button.width, greaterThanOrEqualTo(AppSizes.rowPointer));
-    expect(button.center.dy, closeTo(label.center.dy, 1));
-    expect(button.left, greaterThanOrEqualTo(label.right));
-    expect(button.right, closeTo(column.right - AppSpacing.s8, 1));
-    expect(label.left - column.left, AppSpacing.s12);
-    expect(firstRow.top - button.bottom, AppSpacing.s4);
-
-    await tester.tap(plus);
-    await tester.pumpAndSettle();
+    expect(find.text('mod'), findsOneWidget);
+    expect(find.text('View server as this role'), findsOneWidget);
     expect(
-      find.text('Set its permissions, members and display afterward.'),
-      findsOneWidget,
+      tester.getTopLeft(find.text('Permissions')).dx,
+      closeTo(AppSpacing.s16, 1),
     );
-  });
-
-  testWidgets('narrow: the list is the whole screen and still has exactly '
-      'one create entry', (tester) async {
-    await _pump(tester, [
-      _role('role-everyone', 'everyone', everyone: true),
-    ], size: const Size(400, 800));
-
-    expect(find.byTooltip(ActionLabels.createRole), findsOneWidget);
-    final button = tester.getRect(find.byTooltip(ActionLabels.createRole));
-    expect(button.right, closeTo(400 - AppSpacing.s16 - AppSpacing.s8, 1));
+    expect(
+      tester.getTopLeft(find.text('Messages')).dx,
+      closeTo(AppSpacing.s16, 1),
+    );
   });
 
   testWidgets('deleting a role names who holds it and what invites lose', (
@@ -349,7 +358,10 @@ void main() {
         matching: find.byWidgetPredicate((w) => w is AppListRow),
       );
       expect(find.descendant(of: junior, matching: handles), findsOneWidget);
-      expect(find.byTooltip(ActionLabels.createRole), findsOneWidget);
+      expect(
+        find.widgetWithText(AppButton, ActionLabels.createRole),
+        findsOneWidget,
+      );
     });
 
     testWidgets(
@@ -363,7 +375,10 @@ void main() {
             topPosition: 0,
           ),
         );
-        expect(find.byTooltip(ActionLabels.createRole), findsNothing);
+        expect(
+          find.widgetWithText(AppButton, ActionLabels.createRole),
+          findsNothing,
+        );
         expect(find.byIcon(AppIcons.dragHandle), findsNothing);
         expect(find.text('Drag to reorder.'), findsNothing);
       },

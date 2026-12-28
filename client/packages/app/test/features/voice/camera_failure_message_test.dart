@@ -51,14 +51,21 @@ void main() {
     expect(message, isNot(contains('denied')));
   });
 
-  test(
-    'a non-CameraFailure cause falls back to the direction and the cause',
-    () {
-      final message = cameraFailureMessage(true, 'raw error');
-      expect(message, contains('on'));
-      expect(message, contains('raw error'));
-    },
-  );
+  test('a cause without words of its own is left to the log', () {
+    for (final cause in [
+      'raw error',
+      const CameraFailure('boom', CameraFailureReason.unknown),
+    ]) {
+      expect(
+        cameraFailureMessage(true, cause),
+        'Could not turn the camera on.',
+      );
+    }
+    expect(
+      cameraFailureMessage(true, const CameraToggleTimedOut()),
+      endsWith('The camera did not respond in time.'),
+    );
+  });
 
   test('a null cause is trimmed, leaving no dangling space', () {
     expect(cameraFailureMessage(true, null), 'Could not turn the camera on.');

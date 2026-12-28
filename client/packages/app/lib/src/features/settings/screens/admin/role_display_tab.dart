@@ -26,6 +26,7 @@ import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/settings_toggle_row.dart';
+import 'role_tab_insets.dart';
 
 class RoleDisplayTab extends ConsumerStatefulWidget {
   const RoleDisplayTab({
@@ -166,10 +167,11 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
     final color = _color == null ? chosenRoleIndex(role.color) : _color!.index;
 
     final list = ListView(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.s24, 0, AppSpacing.s24, 40),
+      padding: roleTabListPadding(context),
       children: [
         SettingsSectionCard(
           title: 'Name',
+          topGap: AppSpacing.s20,
           children: [
             if (role.isEveryone || locked)
               SettingsDetailRow(title: role.name)
@@ -273,12 +275,7 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
         Expanded(child: list),
         if (_pendingCount > 0)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s24,
-              0,
-              AppSpacing.s24,
-              AppSpacing.s16,
-            ),
+            padding: roleTabFooterPadding(context),
             child: SettingsSaveBar(
               changeCount: _pendingCount,
               saving: _saving,

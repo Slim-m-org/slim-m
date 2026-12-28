@@ -33,6 +33,7 @@ import 'channel_rail_sections.dart';
 import 'dm_rail_section.dart';
 import '../../palette/widgets/command_palette.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../../widgets/menu_host.dart';
 import '../../../widgets/pointer_hold.dart';
 import 'create_category_sheet.dart';
 import 'create_channel_sheet.dart';
@@ -77,8 +78,12 @@ const double _searchHintMinWidth = 200;
 /// pushed on the root navigator must read [channelIdInPath] off
 /// `GoRouter.of(context).state` instead, or [GoRouterState.of] throws a
 /// [GoError], which is an `Error` and so escapes every `on ...Exception` catch.
-String? selectedChannelId(BuildContext context) =>
-    channelIdInPath(GoRouterState.of(context).uri.path);
+String? selectedChannelId(BuildContext context) => channelIdInPath(
+  // A menu's host context sits outside every route, where only the router knows.
+  ModalRoute.of(context) == null
+      ? GoRouter.of(context).state.uri.path
+      : GoRouterState.of(context).uri.path,
+);
 
 class ChannelRail extends ConsumerStatefulWidget {
   const ChannelRail({super.key, this.scrollController, this.markerLayerKey});
@@ -457,26 +462,29 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
 
 /// The "Create channel / Create category" menu of the rail's blank space.
 List<Widget> railBackgroundMenuItems(
-  BuildContext context,
+  BuildContext railContext,
   VoidCallback close,
-) => [
-  AppMenuItem(
-    label: ActionLabels.createChannel,
-    leading: AppIcons.add,
-    onTap: () {
-      close();
-      showCreateChannelSheet(context, initialKind: 'text');
-    },
-  ),
-  AppMenuItem(
-    label: ActionLabels.createCategory,
-    leading: AppIcons.addCategory,
-    onTap: () {
-      close();
-      showCreateCategorySheet(context);
-    },
-  ),
-];
+) {
+  final context = menuHostContext(railContext);
+  return [
+    AppMenuItem(
+      label: ActionLabels.createChannel,
+      leading: AppIcons.add,
+      onTap: () {
+        close();
+        showCreateChannelSheet(context, initialKind: 'text');
+      },
+    ),
+    AppMenuItem(
+      label: ActionLabels.createCategory,
+      leading: AppIcons.addCategory,
+      onTap: () {
+        close();
+        showCreateCategorySheet(context);
+      },
+    ),
+  ];
+}
 
 /// The band under the last row. Its own region, so a held press here opens the
 /// menu without any row's hold-then-move drag in the arena.

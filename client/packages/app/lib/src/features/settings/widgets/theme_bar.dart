@@ -219,8 +219,7 @@ class _ThemeBarState extends ConsumerState<ThemeBar> {
 
   void _glide(double to) {
     final duration = AppMotion.reduced(context, AppMotion.base);
-    if (duration == Duration.zero) return _scroll!.jumpTo(to);
-    _scroll!.animateTo(to, duration: duration, curve: AppMotion.entrance);
+    _scroll!.glideTo(to, duration: duration, curve: AppMotion.entrance);
   }
 
   void _page(int by) {

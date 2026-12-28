@@ -5,6 +5,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../first_run/providers/first_run_controller.dart';
 
@@ -18,8 +19,15 @@ Future<String?> keepTrialAccount(
     container.invalidate(meProvider);
     container.read(firstRunControllerProvider.notifier).start();
     return null;
-  } on api.ApiException catch (e, stack) {
+  } on api.BadRequestException catch (e, stack) {
     api.reportFailure(api.LogTag.auth, 'keep the trial account', e, stack);
-    return e.message;
+    return sentenceCase(e.message);
+  } on api.ApiException catch (e, stack) {
+    return reportFailureSentence(
+      api.LogTag.auth,
+      'keep the trial account',
+      e,
+      stack,
+    );
   }
 }

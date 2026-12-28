@@ -135,7 +135,7 @@ def app() -> str:
 
 
 SERVER_LEAD = {
-    "fresh": "To invite people, you need a computer that stays on and a domain name.",
+    "fresh": "To invite people to your own server, you need a computer that stays on and a domain name.",
     "discord": "First you set up your Space. Then your own bot copies your Discord server into it.",
     "slack": "First you set up your Space. Then you upload your Slack export file into it.",
 }

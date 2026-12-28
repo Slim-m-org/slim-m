@@ -159,6 +159,9 @@ class _MemberProfileNoteFieldState
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    vertical: AppTouchTargets.of(context) ? AppSpacing.s8 : 0,
+                  ),
                   counterText: _nearLimitCount(_controller.text),
                   hintText: 'Add a private note',
                 ),

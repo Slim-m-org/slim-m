@@ -27,6 +27,8 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/call_header_fixture.dart' show FakePresence;
 
+import '../../support/member_card_menu.dart';
+
 const _other = api.UserProfile(
   id: 'user-maya',
   username: 'maya',
@@ -100,6 +102,7 @@ void main() {
       reason: 'presence is the dot on the avatar, not a word line',
     );
     expect(find.text('Message'), findsOneWidget);
+    await openCardMore(tester);
     expect(find.text('Block'), findsOneWidget);
     expect(find.byTooltip('Add note'), findsOneWidget);
 
@@ -189,7 +192,6 @@ void main() {
     await tester.pumpWidget(_harness(_body(_other)));
     await tester.pump();
 
-    expect(find.text('ROLES'), findsOneWidget);
     expect(find.text('mod'), findsOneWidget);
     expect(find.text('MOD'), findsNothing);
     expect(find.textContaining('Joined'), findsOneWidget);
@@ -200,6 +202,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_harness(_body(_other)));
     await tester.pump();
+    await openCardMore(tester);
     expect(find.text('Moderate...'), findsNothing);
 
     for (final perm in [
@@ -208,8 +211,10 @@ void main() {
       Perm.manageRoles,
       Perm.administrator,
     ]) {
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_harness(_body(_other), permissions: perm));
       await tester.pump();
+      await openCardMore(tester);
       expect(find.text('Moderate...'), findsOneWidget, reason: '$perm');
     }
   });
@@ -222,6 +227,7 @@ void main() {
     );
     await tester.pump();
 
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
 
@@ -246,6 +252,7 @@ void main() {
     );
     await tester.pump();
 
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
     expect(find.text('Moderate maya'), findsOneWidget);
@@ -280,6 +287,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Message'), findsOneWidget);
+    await openCardMore(tester);
     expect(find.text('Block'), findsOneWidget);
   });
 
@@ -343,10 +351,12 @@ void main() {
       (at(5), false),
       (at(1, owner: true), false),
     ]) {
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         _harness(_body(member), permissions: Perm.kickMembers, ladder: ladder),
       );
       await tester.pump();
+      await openCardMore(tester);
       expect(
         find.text('Moderate...'),
         shown ? findsOneWidget : findsNothing,
@@ -372,6 +382,7 @@ void main() {
       (at(5), false),
       (at(1, owner: true), false),
     ]) {
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         _harness(
           _body(member),
@@ -380,6 +391,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await openCardMore(tester);
       expect(
         find.text('Moderate...'),
         shown ? findsOneWidget : findsNothing,
@@ -425,7 +437,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('Profile settings'), findsOneWidget, reason: 'own card');
+    expect(find.text('Edit profile'), findsOneWidget, reason: 'own card');
     expect(find.bySemanticsLabel('Roles for self'), findsOneWidget);
     expect(find.bySemanticsLabel('Remove crew from self'), findsOneWidget);
     expect(

@@ -106,44 +106,50 @@ class CallDockButton extends StatelessWidget {
 
     return _TooltipOnFocus(
       tooltipKey: tooltipKey,
-      builder: (key) => Tooltip(
-        key: key,
-        message: tooltip,
-        showDuration: const Duration(seconds: 3),
-        excludeFromSemantics: extended || tooltip == label,
-        // A held press belongs to the options; hover still shows the tooltip.
-        triggerMode: joined || holdOpensOptions
-            ? TooltipTriggerMode.manual
-            : TooltipTriggerMode.longPress,
-        child: _chipFocus(
-          joined: joined,
-          // Around the tap area, not the focus ring's padding, so the node's every corner presses it.
-          builder: (context, onFocusChange, focused) => Semantics(
-            container: true,
-            button: true,
-            enabled: !unavailable,
-            label: label,
-            hint: extended ? tooltip.substring(label.length).trim() : null,
-            child: InkWell(
-              onTap: onTap,
-              // The ring is drawn by the chip itself; see AppInsetFocus and AppFocusRing.
-              focusColor: Colors.transparent,
-              hoverColor: heavyOutline
-                  ? tokens.dangerBorder.withValues(alpha: 0.14)
-                  : null,
-              onFocusChange: onFocusChange,
-              borderRadius: radius,
-              child: SizedBox(
-                width: outerSize,
-                height: outerSize,
-                child: Align(
-                  alignment: joined ? Alignment.centerRight : Alignment.center,
-                  child: _face(
-                    context,
-                    tokens,
-                    joined: joined,
-                    radius: radius,
-                    focused: focused,
+      builder: (key) => Semantics(
+        // The tooltip hangs off a node of its own: docs/design/screen-reader-tree.md.
+        container: true,
+        child: Tooltip(
+          key: key,
+          message: tooltip,
+          showDuration: const Duration(seconds: 3),
+          excludeFromSemantics: extended || tooltip == label,
+          // A held press belongs to the options; hover still shows the tooltip.
+          triggerMode: joined || holdOpensOptions
+              ? TooltipTriggerMode.manual
+              : TooltipTriggerMode.longPress,
+          child: _chipFocus(
+            joined: joined,
+            // Around the tap area, not the focus ring's padding, so the node's every corner presses it.
+            builder: (context, onFocusChange, focused) => Semantics(
+              container: true,
+              button: true,
+              enabled: !unavailable,
+              label: label,
+              hint: extended ? tooltip.substring(label.length).trim() : null,
+              child: InkWell(
+                onTap: onTap,
+                // The ring is drawn by the chip itself; see AppInsetFocus and AppFocusRing.
+                focusColor: Colors.transparent,
+                hoverColor: heavyOutline
+                    ? tokens.dangerBorder.withValues(alpha: 0.14)
+                    : null,
+                onFocusChange: onFocusChange,
+                borderRadius: radius,
+                child: SizedBox(
+                  width: outerSize,
+                  height: outerSize,
+                  child: Align(
+                    alignment: joined
+                        ? Alignment.centerRight
+                        : Alignment.center,
+                    child: _face(
+                      context,
+                      tokens,
+                      joined: joined,
+                      radius: radius,
+                      focused: focused,
+                    ),
                   ),
                 ),
               ),

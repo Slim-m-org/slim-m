@@ -69,6 +69,11 @@ class _HoverRevealState extends State<HoverReveal> {
   bool _menuOpen = false;
   bool _focusWithin = false;
   bool _overlayHovered = false;
+  final _focusNode = FocusNode(
+    debugLabel: 'hover reveal',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
 
   @override
   void didChangeDependencies() {
@@ -86,6 +91,8 @@ class _HoverRevealState extends State<HoverReveal> {
     _enterTimer?.cancel();
     _settleTimer?.cancel();
     _position?.removeListener(_onScrolled);
+    FocusManager.instance.removeListener(_checkFocus);
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -129,11 +136,22 @@ class _HoverRevealState extends State<HoverReveal> {
     });
   }
 
-  void _onFocusChange(bool focused) {
-    final visible =
-        focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    if (_focusWithin != visible) setState(() => _focusWithin = visible);
+  void _onFocusChange(bool focused) => _setFocusWithin(
+    focused &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+  );
+
+  /// A popup that closes with focus inside takes its focus scope along, and the row is never told that focus left.
+  void _checkFocus() {
+    if (!_focusNode.hasFocus) _setFocusWithin(false);
+  }
+
+  void _setFocusWithin(bool within) {
+    if (!mounted || _focusWithin == within) return;
+    within
+        ? FocusManager.instance.addListener(_checkFocus)
+        : FocusManager.instance.removeListener(_checkFocus);
+    setState(() => _focusWithin = within);
   }
 
   void _pin(bool pinned) {
@@ -159,8 +177,7 @@ class _HoverRevealState extends State<HoverReveal> {
         reportMenuOpen: _reportMenuOpen,
         reportOverlayHover: _reportOverlayHover,
         child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
+          focusNode: _focusNode,
           onFocusChange: _onFocusChange,
           child: widget.builder(
             context,

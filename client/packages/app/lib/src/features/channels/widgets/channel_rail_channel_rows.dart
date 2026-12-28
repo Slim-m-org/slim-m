@@ -64,7 +64,7 @@ class ManagedChannelRow extends StatefulWidget {
   final GlobalKey<ContextMenuRegionState>? menuKey;
 
   /// Opens the "Move to category" picker; null where this row cannot be filed elsewhere.
-  final VoidCallback? moveToCategory;
+  final ValueChanged<BuildContext>? moveToCategory;
 
   /// Builds the row given the kebab to place in its trailing slot, or null
   /// when [canManage] is false. Passed through unconditionally so the row

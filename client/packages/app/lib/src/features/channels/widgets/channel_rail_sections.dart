@@ -184,16 +184,17 @@ class _ChannelCategorySectionsState
     );
   }
 
-  VoidCallback? _moveToCategory(RailView view, Channel channel) {
+  ValueChanged<BuildContext>? _moveToCategory(RailView view, Channel channel) {
     final movable =
         widget.canManage &&
         channel.roomLobbyId == null &&
         channel.privateUnder == null &&
         widget.categories.isNotEmpty;
     if (!movable) return null;
-    return () => unawaited(
+    final reorder = widget.onReorder;
+    return (host) => unawaited(
       showMoveChannelSheet(
-        context,
+        host,
         channel: channel,
         categories: [
           for (final c in widget.categories)
@@ -201,7 +202,7 @@ class _ChannelCategorySectionsState
         ],
         onPick: (id) {
           final groups = groupsAfterMoveTo(view.sections, channel.id, id);
-          if (groups != null) widget.onReorder(groups);
+          if (groups != null) reorder(groups);
         },
       ),
     );

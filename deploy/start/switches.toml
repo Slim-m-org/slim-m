@@ -15,3 +15,6 @@ slack = true
 # Only read when hosting is on: the sign-up page, and the address that answers with the plans as JSON.
 signup = ""
 plans = ""
+
+# Only read while hosting is off: where somebody with an invite code starts a Space in the private test. Empty takes the answer away.
+invited = "https://start.slim-m.space/"

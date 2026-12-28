@@ -34,6 +34,31 @@ void main() {
     expect(tester.getSize(find.byType(SettingsIconTile)), const Size(32, 32));
   });
 
+  testWidgets(
+    'a row that is one button says its label and its badge, no more',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await _pump(
+        tester,
+        SettingsDetailRow(
+          icon: AppIcons.dock,
+          title: 'Soundboard',
+          badge: const AppBadge(variant: AppBadgeVariant.warn, label: 'Update'),
+          detail: 'Plays clips.',
+          trailing: const Text('arrow'),
+          onTap: () {},
+          onTapSemanticLabel: 'View Soundboard',
+        ),
+      );
+      expect(find.bySemanticsLabel('View Soundboard'), findsOneWidget);
+      expect(find.bySemanticsLabel('Update'), findsOneWidget);
+      for (final unsaid in ['Soundboard', 'Plays clips.', 'arrow']) {
+        expect(find.bySemanticsLabel(unsaid), findsNothing, reason: unsaid);
+      }
+      handle.dispose();
+    },
+  );
+
   testWidgets('a long title stops at two lines instead of growing the row', (
     tester,
   ) async {
