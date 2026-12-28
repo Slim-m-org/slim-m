@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'logging/log_scrub.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'models.dart';
 import 'request_fate.dart';
+import 'action_name.dart';
 import 'client.dart';
 import 'web_session_flow.dart';
 
@@ -100,12 +102,23 @@ extension SlimmApiTransport on SlimmApi {
 
     // Set when an attempt that got no answer may have been carried out all the same.
     TransportException? applied;
-    final response = once
-        ? await attempt()
-        : await replayingDroppedSocket(method, attempt, onDropped: (dropped) {
-            if (dropped.fate == RequestFate.maybeApplied) applied = dropped;
-          });
+    final http.Response response;
+    try {
+      response = once
+          ? await attempt()
+          : await replayingDroppedSocket(method, attempt, onDropped: (dropped) {
+              if (dropped.fate == RequestFate.maybeApplied) applied = dropped;
+            });
+    } on TransportException {
+      if (actionName(method, path) case final action?) {
+        onAction?.call(action, null);
+      }
+      rethrow;
+    }
     onHeaders?.call(response.headers);
+    if (actionName(method, path) case final action?) {
+      onAction?.call(action, response.statusCode);
+    }
 
     // One automatic rotation, then replay. Only for authenticated calls, and
     // never twice for the same request.
@@ -240,7 +253,8 @@ extension SlimmApiTransport on SlimmApi {
       return jsonDecode(response.body) as Object;
     } catch (e) {
       throw UnreadableReplyException(
-          'could not decode the reply to $method $path: $e',
+          'could not decode the reply to $method ${reducedPath(path)}: '
+          '${wordError(e)}',
           fate: fateOf(method));
     }
   }
@@ -343,6 +357,7 @@ extension SlimmApiTransport on SlimmApi {
     Completer<void>? abort,
     int? maxBytes,
   }) async {
+    final path = label.substring(label.indexOf(' ') + 1);
     try {
       // Chained, never `Future(() async { ... })`; see the note on this method.
       return await (over ?? link.client)
@@ -356,14 +371,14 @@ extension SlimmApiTransport on SlimmApi {
       // Closes the connection too, so the server stops sending a transfer nobody reads.
       if (abort != null && !abort.isCompleted) abort.complete();
       throw TransportException(
-        '$label got no answer within ${deadline.inSeconds} seconds',
+        '${request.method} ${reducedPath(path)} got no answer within ${deadline.inSeconds} seconds',
         fate: fateOf(request.method),
       );
     } on http.ClientException catch (e) {
-      throw ConnectionDroppedException('$label failed: $e',
+      throw ConnectionDroppedException(requestFailure(request.method, path, e),
           fate: fateOf(request.method, e));
     } catch (e) {
-      throw TransportException('$label failed: $e',
+      throw TransportException(requestFailure(request.method, path, e),
           fate: fateOf(request.method, e));
     }
   }

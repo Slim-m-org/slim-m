@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Debug logs members send to the admins: any member submits one, holders of
-//! `MANAGE_SERVER` list, read and delete them.
+//! `MANAGE_SERVER` or `READ_DEBUG_LOGS` list and read them, and only `MANAGE_SERVER` deletes.
 //!
 //! Submitting charges `Class::Upload`: a log is up to [`MAX_LOG_BYTES`] of disk per request.
 
@@ -14,9 +14,14 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::device_client_info::validate_client_info;
 use super::error::ApiError;
-use super::extract::{Authed, AuthedLimited, Json, Query, UPLOAD, enforce, require_manage_server};
+use super::extract::{
+    Authed, AuthedLimited, Json, Query, UPLOAD, enforce, require_base_permission,
+    require_manage_server,
+};
 use super::hidden_chars::is_hidden_in_prose;
 use super::participant::require_admitted;
+use crate::ids::UserId;
+use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{DebugLogFull, DebugLogSummary, NewDebugLog};
 
@@ -145,6 +150,18 @@ fn parse_id(raw: &str) -> Result<i64, ApiError> {
         .map_err(|_| ApiError::BadRequest("the debug log id must be a number"))
 }
 
+/// Either bit reads; `READ_DEBUG_LOGS` alone is what a bug triage account is given.
+async fn require_reader(state: &AppState, user_id: UserId) -> Result<(), ApiError> {
+    let held = state.store.base_permissions(user_id).await?;
+    let bit = if held.contains(Permissions::MANAGE_SERVER) {
+        Permissions::MANAGE_SERVER
+    } else {
+        Permissions::READ_DEBUG_LOGS
+    };
+    require_base_permission(state, user_id, bit).await?;
+    Ok(())
+}
+
 async fn list(
     Authed(ctx): Authed,
     parts: Parts,
@@ -152,7 +169,7 @@ async fn list(
     Query(query): Query<ListQuery>,
 ) -> Result<Json<Vec<DebugLogDto>>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
-    require_manage_server(&state, ctx.user_id).await?;
+    require_reader(&state, ctx.user_id).await?;
     let limit = query.limit.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
     let rows = state.store.list_debug_logs(query.before, limit).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
@@ -165,7 +182,7 @@ async fn read(
     Path(id): Path<String>,
 ) -> Result<Json<DebugLogTextDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
-    require_manage_server(&state, ctx.user_id).await?;
+    require_reader(&state, ctx.user_id).await?;
     let id = parse_id(&id)?;
     let row = state
         .store

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'logging/log_scrub.dart';
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
@@ -21,13 +22,15 @@ Future<http.Response> _traceOnce(
         .then(http.Response.fromStream)
         .timeout(deadline);
   } on TimeoutException {
-    throw TransportException('the trace of ${uri.host} got no answer',
+    throw const TransportException('the trace got no answer',
         fate: RequestFate.readOnly);
   } on http.ClientException catch (e) {
-    throw ConnectionDroppedException('the trace of ${uri.host} failed: $e',
+    throw ConnectionDroppedException(
+        'the trace failed: ${scrubAddresses(wordError(e))}',
         fate: RequestFate.readOnly);
   } catch (e) {
-    throw TransportException('the trace of ${uri.host} failed: $e',
+    throw TransportException(
+        'the trace failed: ${scrubAddresses(wordError(e))}',
         fate: RequestFate.readOnly);
   }
 }

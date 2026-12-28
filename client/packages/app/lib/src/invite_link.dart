@@ -62,6 +62,14 @@ String buildDeepInviteLink({required Uri server, required String code}) => Uri(
   return parseInviteQuery(uri);
 }
 
+/// Whether an edit from [before] to [after] is somebody typing on at a link.
+///
+/// A link is whole from the first letter of its code, so a field that splits
+/// links apart waits with this one until the person is done.
+bool isTypingLink(String before, String after) =>
+    before.contains('://') &&
+    (after.startsWith(before) || (after.length - before.length).abs() <= 1);
+
 /// The invite in `?server=&code=` [uri], the shared shape of the `slimm://`
 /// link and the web client's `/join` route.
 ({Uri server, String code})? parseInviteQuery(Uri uri) {

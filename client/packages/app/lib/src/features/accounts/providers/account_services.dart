@@ -12,6 +12,7 @@ import '../../../desktop/providers/desktop_call_notifier.dart';
 import '../../../desktop/providers/desktop_spoken_confirm_notifier.dart';
 import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../diagnostics/debug_log_detail.dart';
+import '../../../diagnostics/step_trail.dart';
 import '../../../desktop/providers/desktop_message_notifier.dart';
 import '../../../providers/direct_route_controller.dart';
 import '../../../providers/providers.dart';
@@ -78,6 +79,7 @@ void startAccountServices(ProviderContainer container) {
   container.listen(retentionSweepControllerProvider, (_, _) {});
   container.listen(callRestoreWatchProvider, (_, _) {});
   container.listen(debugLogDetailProvider, (_, _) {});
+  container.listen(stepTrailProvider, (_, _) {});
   container.listen(newDeviceAlertProvider, (_, _) {});
   container.listen(sessionEndedProvider, (_, _) {});
   container.listen(rememberUsernameProvider, (_, _) {});

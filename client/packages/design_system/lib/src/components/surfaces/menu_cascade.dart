@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import '../../app_icons.dart';
 import '../../app_motion.dart';
 import 'menu.dart';
+import 'overlay_portal.dart';
 
 /// How long the pointer rests on a submenu row before it opens by itself.
 const Duration kSubmenuHoverDelay = Duration(milliseconds: 250);
@@ -277,7 +278,7 @@ class _AppSubmenuItemState extends State<AppSubmenuItem> {
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
+    return AppOverlayPortal(
       controller: _portal,
       overlayChildBuilder: _panel,
       child: Shortcuts(

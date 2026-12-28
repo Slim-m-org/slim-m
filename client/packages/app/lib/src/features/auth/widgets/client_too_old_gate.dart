@@ -11,6 +11,7 @@
 /// unusable app, which is worse than the problem the floor exists for.
 library;
 
+import '../../../diagnostics/last_run.dart';
 import 'dart:async';
 import 'dart:io' show exit;
 
@@ -105,6 +106,7 @@ class _ClientTooOldScreenState extends ConsumerState<ClientTooOldScreen> {
     final relaunch =
         widget.relaunch ??
         () async {
+          await LastRun.closed();
           await spawnRelaunch();
           exit(0);
         };

@@ -338,7 +338,8 @@ void main() {
 
     final uploadEvents = log.state.where((e) => e.source == 'media');
     expect(uploadEvents.single.source, 'media');
-    expect(uploadEvents.single.message, contains(_iso));
+    expect(uploadEvents.single.message, 'Could not upload a file');
+    expect(log.asReport(), isNot(contains(_iso)));
     expect(uploadEvents.single.detail, contains('connection reset'));
     await writeSnapshot(tester, 'composer-upload-failed-desktop-light');
   });

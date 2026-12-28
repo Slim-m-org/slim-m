@@ -3,8 +3,10 @@
 /// having to notice and tap.
 ///
 /// LiveKit retries a dropped connection itself, on its own schedule
-/// (`defaultRetryDelaysInMs` in livekit_client 2.13.1: ten attempts spanning
-/// 44 seconds). This picks up where that gives up. Until it existed, a
+/// (`defaultRetryDelaysInMs` in livekit_client 2.13.2: ten attempts spanning
+/// 44 seconds when the host refuses, and up to two and a half minutes on a
+/// dead network, where each dial waits 10 s so that it lands the moment the
+/// network is back). This picks up where that gives up. Until it existed, a
 /// client whose transport outlasted that budget landed in
 /// [VoiceSessionState.failed] and stayed there: `VoiceController`'s
 /// heartbeat stopped, and the only way back into the call was the manual
@@ -39,7 +41,7 @@ class VoiceAutoRejoin {
   /// The first three widen quickly for the common case where the network is
   /// already back by the time LiveKit stops trying, or a handover is still
   /// settling. The tail is patient: a tunnel or a lift keeps a phone offline
-  /// well past LiveKit's 44 seconds, and a client that gives up after
+  /// well past LiveKit's own attempts, and a client that gives up after
   /// seventeen more strands somebody who came back a minute later. Measured
   /// against a real SFU, a client offline for 90 seconds exhausted the old
   /// three attempts while still offline and then sat on "Try again" with a

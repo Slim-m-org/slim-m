@@ -160,7 +160,7 @@ class _CanvasPresenceTileContextMenuState
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
+    return AppOverlayPortal(
       overlayLocation: OverlayChildLocation.rootOverlay,
       controller: _overlay,
       overlayChildBuilder: (context) => Positioned.fill(

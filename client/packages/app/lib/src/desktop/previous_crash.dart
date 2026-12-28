@@ -71,10 +71,7 @@ String? takePreviousCrash(Directory root) {
   final reported = File(p.join(root.path, CrashRecordNames.reported));
   if (reported.existsSync()) reported.deleteSync();
   record.renameSync(reported.path);
-  return describeCrashRecord(
-    contents,
-    dumpPath: p.join(root.path, CrashRecordNames.dump),
-  );
+  return describeCrashRecord(contents, dumpPath: CrashRecordNames.dump);
 }
 
 /// Logs the previous run's crash on Windows; a no-op everywhere else.

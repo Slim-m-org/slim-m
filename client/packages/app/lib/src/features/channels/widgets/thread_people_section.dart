@@ -70,7 +70,10 @@ class _ThreadPeopleSectionState extends ConsumerState<ThreadPeopleSection>
       without: {for (final one in people) one.userId},
     );
     if (member == null || !mounted) return;
-    await _change('add ${member.displayName}', (care) => care.add(member.id));
+    await _change(
+      'add ${api.notForLog(member.displayName)}',
+      (care) => care.add(member.id),
+    );
   }
 
   Future<void> _leave() async {
@@ -104,7 +107,10 @@ class _ThreadPeopleSectionState extends ConsumerState<ThreadPeopleSection>
             tooltip: 'Remove from the thread',
             onPressed: _isBusy
                 ? null
-                : () => _change('remove $name', (care) => care.remove(userId)),
+                : () => _change(
+                    'remove ${api.notForLog(name)}',
+                    (care) => care.remove(userId),
+                  ),
           ),
       ],
     );

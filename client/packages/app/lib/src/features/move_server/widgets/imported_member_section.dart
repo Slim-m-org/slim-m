@@ -154,7 +154,7 @@ Future<void> _erase(
   final error = container.read(memberModerationErrorProvider.notifier);
   error.state = null;
   error.state = await runGuarded(
-    whatFailed: 'remove what $name wrote',
+    whatFailed: 'remove what ${api.notForLog(name)} wrote',
     action: () =>
         container.read(moveServerActionsProvider).erasePerson(profile.id),
   );

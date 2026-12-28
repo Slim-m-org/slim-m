@@ -31,7 +31,9 @@ Future<void> setMemberRole(
 }) async {
   final client = ref.read(memberActionsProvider);
   final ok = await guard(
-    whatFailed: grant ? 'grant "${role.name}"' : 'take away "${role.name}"',
+    whatFailed: grant
+        ? 'grant "${api.notForLog(role.name)}"'
+        : 'take away "${api.notForLog(role.name)}"',
     action: () => grant
         ? client.assignRole(userId: memberId, roleId: role.id)
         : client.unassignRole(userId: memberId, roleId: role.id),

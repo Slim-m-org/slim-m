@@ -16,6 +16,7 @@ export 'surfaces/default_mark.dart';
 export 'surfaces/menu.dart';
 export 'surfaces/menu_cascade.dart';
 export 'surfaces/menu_rows.dart';
+export 'surfaces/overlay_portal.dart';
 export 'surfaces/reveal_band.dart';
 export 'surfaces/sheet.dart';
 export 'surfaces/sheet_dialog_scope.dart';

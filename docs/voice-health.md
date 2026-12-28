@@ -53,6 +53,22 @@ There is no "use headphones" hint: echo return loss reads near zero with headpho
 Settings, Troubleshooting, "Last call audio" shows the pooled summary of the last call that ended in this session.
 It is kept in memory only, so it is empty after a restart; the log line is the durable record.
 
+## After a network loss
+
+LiveKit repairs a call with a resume, and with a full restart once that failed.
+Each attempt dials the signalling socket for up to 10 s, with a pause of up to 8 s before the next.
+Four things of ours keep that from costing silence once the network is back:
+
+- `SignalRoute` ends a dial that LiveKit gave up.
+  LiveKit only stops waiting for it, so it used to land up to 14 s later and ask the server to resume a call that had been restarted since, which tore the restarted call down.
+  Hanging up ends the dial too.
+- `TcpRace` starts a new TCP connect every 1.5 s beside the ones still waiting, because TCP itself waits 1, 2, 4, 8 and 16 s between its tries.
+  A refused connect is an answer and ends the dial.
+- `ReachReturn` ends LiveKit's pause as soon as a host that was gone answers again.
+- `CallEngine.resumeConnection` ends once the server sends the resume away, as a restarted LiveKit does; LiveKit's client ignores that for 10 s.
+
+The browser gives a page no way to end a socket it is still opening, so the web app has the first of these only in part, and `TcpRace` and `ReachReturn` not at all.
+
 ## Uplink test
 
 An admin can measure what the server host can send, from Voice and screen share in Space settings.

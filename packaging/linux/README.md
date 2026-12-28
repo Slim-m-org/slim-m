@@ -12,7 +12,7 @@ sudo apt install libmpv2 libayatana-appindicator3-1 libgstreamer-plugins-base1.0
 On Fedora:
 
 ```bash
-sudo dnf install mpv-libs libayatana-appindicator-gtk3
+sudo dnf install mpv-libs libayatana-appindicator-gtk3 libglvnd-gles
 ```
 
 Then start the app from this folder:
@@ -65,12 +65,13 @@ That is Ubuntu 24.04, Debian 13 and Fedora 39 or newer.
 Ubuntu 22.04, Debian 12 and RHEL 9 are older, and on them the launcher stops with a message naming the glibc version instead of the loader's bare error; use the Flatpak there.
 
 GTK 3, and the usual desktop graphics stack, come from your distribution.
-The first four libraries below are opened by name at runtime rather than linked, so a missing one fails only when you reach the feature rather than at startup.
+The first six libraries below are opened by name at runtime rather than linked, so a missing one fails only when you reach the feature rather than at startup.
 The tarball has no dependency mechanism of its own to declare any of the rest, unlike the rpm below, so the app simply refuses to start if one of those is missing:
 
 | Library | Missing means |
 |---|---|
 | `libGL.so.1`, `libEGL.so.1` | the window never renders |
+| `libGLESv2.so.2` | the app ends before its first window |
 | `libpulse.so.0`, `libasound.so.2` | no microphone or speaker in a call |
 | `libpipewire-0.3.so.0` | no screen share |
 | `libmpv.so.2` (video playback) | linked, so the app will not start without it |

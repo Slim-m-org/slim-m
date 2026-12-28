@@ -36,7 +36,7 @@ Future<bool> confirmAnnounceToBot(BuildContext context) => confirmChoice(
 
 /// Null when the bot was told, else the sentence to show at its row.
 Future<String?> announceToBot(ProviderContainer container, api.Bot bot) async {
-  final whatFailed = 'announce the Space to ${bot.displayName}';
+  final whatFailed = 'announce the Space to ${api.notForLog(bot.displayName)}';
   try {
     await container.read(apiProvider).announceToBot(bot.userId);
     container

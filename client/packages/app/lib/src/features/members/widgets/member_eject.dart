@@ -72,7 +72,7 @@ Future<void> ejectFromCall(
   final name = profile.displayName;
   var outranked = false;
   final failure = await runGuarded(
-    whatFailed: 'eject $name from the call',
+    whatFailed: 'eject ${api.notForLog(name)} from the call',
     action: () async {
       try {
         await container

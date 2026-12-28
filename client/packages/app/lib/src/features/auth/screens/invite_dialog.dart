@@ -64,6 +64,9 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
   late final _code = TextEditingController(text: widget.initial?.code ?? '');
   bool _busy = false;
 
+  /// What each field held before the edit being handled.
+  final _before = <_InviteField, String>{};
+
   /// Shown under the field it is about, the way sign-in shows its own.
   ({_InviteField field, String message})? _error;
 
@@ -87,7 +90,9 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     if (shown == field || shown == _InviteField.form) {
       setState(() => _error = null);
     }
-    _absorbPastedLink(text);
+    final before = _before[field] ?? '';
+    _before[field] = text;
+    if (!isTypingLink(before, text)) _absorbLink(text);
   }
 
   @override
@@ -108,7 +113,7 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     super.dispose();
   }
 
-  /// Splits a pasted invite link across both fields, so somebody handed one
+  /// Splits a whole invite link across both fields, so somebody handed one
   /// string does not have to pull it apart by hand.
   ///
   /// Only fills the fields in. The server it names is exactly as untrusted as
@@ -116,12 +121,12 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
   /// probe all still run on it - a link must not become a way past guards
   /// that typing has to clear. Anything that is not a link is left alone,
   /// since a bare code pasted into the code field is already correct.
-  void _absorbPastedLink(String text) {
+  void _absorbLink(String text) {
     final invite = parseInviteLink(text);
     if (invite == null) return;
     setState(() {
-      _server.text = invite.server.toString();
-      _code.text = invite.code;
+      _server.text = _before[_InviteField.server] = invite.server.toString();
+      _code.text = _before[_InviteField.code] = invite.code;
       _serverFromLink = true;
       _error = null;
     });
@@ -133,6 +138,9 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
   }
 
   Future<void> _verify() async {
+    // A link typed by hand is only known to be whole now.
+    _absorbLink(_server.text);
+    _absorbLink(_code.text);
     if (localInviteCodeProblem(_code.text) case final problem?) {
       return _fail(_InviteField.code, problem);
     }

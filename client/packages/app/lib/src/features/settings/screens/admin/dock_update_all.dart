@@ -221,7 +221,7 @@ Future<_Turn?> _updateOne(
           declined: lost,
           failure: reportFailureSentence(
             api.LogTag.ui,
-            'give ${item.entry.name} its access back',
+            'give ${api.notForLog(item.entry.name)} its access back',
             error,
             stack,
           ),
@@ -234,7 +234,7 @@ Future<_Turn?> _updateOne(
       _Outcome.failed,
       failure: reportFailureSentence(
         api.LogTag.ui,
-        'update ${item.entry.name}',
+        'update ${api.notForLog(item.entry.name)}',
         error,
         stack,
       ),
@@ -272,7 +272,7 @@ Future<api.InstalledDockModule?> _installAsAdministrator(
     description:
         'Connectors with Administrator keep their power past any password change.',
     submitLabel: 'Update',
-    whatFailed: 'update ${item.entry.name}',
+    whatFailed: 'update ${api.notForLog(item.entry.name)}',
     run: (typed) async {
       installed = await install(typed);
       password.value = typed;

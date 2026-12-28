@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/debug_logs_screen.dart';
+import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_platform/testing.dart';
 
@@ -43,8 +45,9 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 
 Future<List<String>> _pump(
   WidgetTester tester,
-  http.Response Function(http.Request request) answer,
-) async {
+  http.Response Function(http.Request request) answer, {
+  int permissions = Perm.manageServer,
+}) async {
   final seen = <String>[];
   await pumpInApp(
     tester,
@@ -52,6 +55,7 @@ Future<List<String>> _pump(
     settle: false,
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      myPermissionsProvider.overrideWithValue(permissions),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       mockApiOverride((request) async {
         seen.add('${request.method} ${request.url.path}');
@@ -76,6 +80,19 @@ void main() {
     expect(find.text('linux - 0.1.0+1'), findsNWidgets(2));
     expect(find.textContaining('- 2 KB'), findsNWidgets(2));
     expect(find.byTooltip('Download'), findsNWidgets(2));
+  });
+
+  testWidgets('a reader gets copy and download, not delete or the switch', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      (_) => _json([_entry(1)]),
+      permissions: Perm.readDebugLogs,
+    );
+    expect(find.byTooltip('Download'), findsOneWidget);
+    expect(find.byTooltip('Delete'), findsNothing);
+    expect(find.text('Server logging'), findsNothing);
   });
 
   testWidgets('an empty list says so', (tester) async {
