@@ -155,6 +155,7 @@ Future<void> main() async {
               from: card,
               to: world.holders[ann.user]!.card,
               fromSecret: pair.secret,
+              order: 1,
               number: 5,
               secret: Uint8List(32)..fillRange(0, 32, filler),
               list: Uint8List(32),

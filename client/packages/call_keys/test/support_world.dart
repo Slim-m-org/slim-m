@@ -65,8 +65,8 @@ class World {
   bool Function() arrives = () => true;
   Duration Function() delay = () => const Duration(milliseconds: 20);
 
-  /// Every key message that passed the server, by receiving card.
-  int boxes = 0;
+  /// Every key message that passed the server.
+  final passedOn = <CallKeySent>[];
 
   FakeApp app(
     int n, {
@@ -323,19 +323,16 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
           for (final MapEntry(key: to, value: holder)
               in world.holders.entries) {
             if (holder.person.cardId != key.cardId) continue;
-            world.boxes++;
             sentTo.update(key.cardId, (n) => n + 1, ifAbsent: () => 1);
             world.sealed[(user, to)] = key.sealed;
-            world.tell(
-              [to],
-              CallKeySent(
-                fromCard: cardId,
-                toCard: key.cardId,
-                number: number,
-                sealed: key.sealed,
-              ),
-              isLasting: false,
+            final sent = CallKeySent(
+              fromCard: cardId,
+              toCard: key.cardId,
+              number: number,
+              sealed: key.sealed,
             );
+            world.passedOn.add(sent);
+            world.tell([to], sent, isLasting: false);
           }
         }
       });

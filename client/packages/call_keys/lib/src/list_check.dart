@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'call_card.dart';
+import 'list_doubts.dart';
 
 /// What [ListCheck] needs of its call.
 class ListCheckHost {
@@ -33,22 +34,28 @@ class ListCheckHost {
   final void Function() onChange;
 }
 
-/// The last list somebody told, against this app's own.
+/// What one person last told, against this app's own list.
 class _Told {
-  _Told(this.list, this.nonce, this.at, this.since);
+  final doubts = ListDoubts();
 
-  final String list;
-  Uint8List nonce;
+  /// The place of their newest key message among all of theirs.
+  int order = 0;
+  String list = '';
 
   /// When they first said it.
-  final int at;
+  int at = 0;
 
   /// Since when they and this app have not agreed, if they do not.
-  int since;
+  int since = 0;
+
+  /// Since when they agree, if they do.
+  int agreesSince = 0;
 
   /// When they said the same again although this app has another list.
   int? againAt;
-  bool isAnswered = false;
+
+  /// When they were last told this app's list because of what they said.
+  int? answeredAt;
   bool isShown = false;
 }
 
@@ -59,12 +66,18 @@ class ListCheck {
 
   /// How long others may still tell a list this app had: a round every ten seconds, and the way.
   static const _isLateFor = 12;
-  static const _answerAfter = 5;
+  static const _answerAfter = 8;
+  static const _betweenAnswers = 10;
 
   /// Sooner, somebody may only not have heard yet of whoever came or left.
-  static const _againCountsAfter = 3;
+  static const _againCountsAfter = 7;
   static const shownAfter = 10;
   static const shownAnywayAfter = 60;
+
+  /// They must agree this long before what is shown goes: an instant is easily arranged.
+  static const _agreesFor = 10;
+
+  static const _mostGone = 256;
   static const _betweenReads = 3;
 
   /// From then on the server is asked every ten seconds: a newer list may have been lost.
@@ -76,11 +89,15 @@ class ListCheck {
   final ListCheckHost _host;
   final _told = <String, _Told>{};
 
+  /// Of cards that are gone: whoever comes back with the same card goes on where they were.
+  final _gone = <String, _Told>{};
+
   /// By card, the list this app last told them.
   final _said = <String, String>{};
 
-  /// Lists this app had, and until when.
-  final _past = <String, int>{};
+  /// Lists this app had, until when, and who was in them.
+  final _past = <String, (int, Set<String>)>{};
+  late Set<String> _here = _textOf(_host.cardIds());
   Uint8List _bytes;
   late String _own = hexOf(_bytes);
   Timer? _clock;
@@ -107,24 +124,31 @@ class ListCheck {
     return _bytes;
   }
 
+  static Set<String> _textOf(List<Uint8List> cardIds) => {
+    for (final id in cardIds) hexOf(id),
+  };
+
   /// Somebody came or went.
   void changed() {
-    final bytes = callListHash(_host.cardIds());
+    final cardIds = _host.cardIds();
+    final bytes = callListHash(cardIds);
     final own = hexOf(bytes);
     if (_isOver || own == _own) return;
     final before = _own;
-    _past[before] = _now;
+    _past[before] = (_now, _here);
     _past.remove(own);
     _own = own;
     _bytes = bytes;
+    _here = _textOf(cardIds);
     _ownSince = _now;
     for (final told in _told.values) {
+      told.doubts.explains(own);
+      if (told.list == own) _agrees(told);
       if (told.list != before && told.list != own) continue;
       told
         ..since = _now
         ..againAt = null
-        ..isAnswered = false;
-      _show(told, false);
+        ..answeredAt = null;
     }
     _run();
     _planRound();
@@ -132,29 +156,44 @@ class ListCheck {
 
   void gone(String card) {
     _said.remove(card);
-    if (_told.remove(card)?.isShown ?? false) _host.onChange();
+    final told = _told.remove(card);
+    if (told == null) return;
+    _show(told, false);
+    _gone.remove(card);
+    _gone[card] = told..list = '';
+    if (_gone.length > _mostGone) _gone.remove(_gone.keys.first);
   }
 
-  /// A key message of [card] held [list]. The same message again, by its [nonce], says nothing new.
-  void heard(String card, Uint8List list, Uint8List nonce) {
+  /// A message of [card] held [list]. One that comes late or once more, which its [order] shows,
+  /// says nothing.
+  void heard(String card, Uint8List list, int order) {
+    final known = _told[card];
+    final told = known ?? (_told[card] = _gone.remove(card) ?? _Told());
+    if (order <= told.order) return;
+    told.order = order;
     final hash = hexOf(list);
-    final before = _told[card];
-    if (before != null && before.list == hash) {
-      if (samePublicBytes(before.nonce, nonce)) return;
-      before.nonce = nonce;
-      if (hash != _own) before.againAt = _now;
+    if (hash == told.list) {
+      if (hash != _own) told.againAt = _now;
       return;
     }
     // What agreed last counts, however often they have named other lists since.
-    final since =
-        _past[hash] ?? (before?.list == _own ? null : before?.since) ?? _now;
-    final told = _told[card] = _Told(hash, nonce, _now, since);
-    if (before?.isShown ?? false) {
-      // Still another list than this app's: what is shown stays until they agree.
-      told.isShown = hash != _own;
-      if (!told.isShown) _host.onChange();
-    }
-    if (hash != _own) _run();
+    final hasDiffered = known != null && known.list != _own;
+    final past = _past[hash];
+    told
+      ..since = past?.$1 ?? (hasDiffered ? told.since : _now)
+      ..list = hash
+      ..at = _now
+      ..againAt = null
+      ..answeredAt = null;
+    if (past != null) told.doubts.names(past.$2);
+    if (hash == _own) _agrees(told);
+    _run();
+  }
+
+  void _agrees(_Told told) {
+    told
+      ..agreesSince = _now
+      ..doubts.names(_here);
   }
 
   void _show(_Told told, bool isShown) {
@@ -190,31 +229,44 @@ class ListCheck {
 
   void _tick() {
     _now++;
-    _past.removeWhere((_, until) => _now - until >= shownAnywayAfter);
-    final others = _told.values.where((told) => told.list != _own);
-    if (others.isEmpty && _past.isEmpty) {
+    _past.removeWhere((_, past) => _now - past.$1 >= shownAnywayAfter);
+    if (_past.isEmpty &&
+        _told.values.every((told) => told.list == _own && !told.isShown)) {
       _clock?.cancel();
       _clock = null;
       return;
     }
-    for (final told in others.toList()) {
-      if (_now - told.since >= shownAnywayAfter) _show(told, true);
+    for (final told in _told.values.toList()) {
+      _weigh(told);
     }
-    if (_isReading || _now < _nextRead || !others.any(_isDue)) return;
-    unawaited(_look());
+    if (_isReading || _now < _nextRead) return;
+    if (_told.values.any((told) => told.list != _own && _isDue(told))) {
+      unawaited(_look());
+    }
+  }
+
+  /// What needs no answer of the server.
+  void _weigh(_Told told) {
+    if (told.list == _own) {
+      if (_now - told.agreesSince >= _agreesFor) _show(told, false);
+      return;
+    }
+    final strange = _past.containsKey(told.list) ? null : told.list;
+    final isEnough = told.doubts.differs(_now, _here, strange);
+    if (isEnough || _now - told.since >= shownAnywayAfter) _show(told, true);
   }
 
   bool _isDue(_Told told) =>
       _mayAnswer(told) ||
       _mayShow(told) ||
       !told.isShown &&
-          _now - told.since >= _readsAgainAfter &&
+          (_now - told.since >= _readsAgainAfter || told.doubts.isCounting) &&
           _now - _lastAnswer >= _betweenLaterReads;
 
   bool _mayAnswer(_Told told) =>
-      !told.isAnswered &&
+      _now - (told.answeredAt ?? -_betweenAnswers) >= _betweenAnswers &&
       _now - max(told.at, told.since) >= _answerAfter &&
-      _now - (_past[told.list] ?? -_isLateFor) >= _isLateFor;
+      _now - (_past[told.list]?.$1 ?? -_isLateFor) >= _isLateFor;
 
   /// Counted from when both lists are what they are: while people come and go, what others say is
   /// always a little behind.
@@ -237,7 +289,7 @@ class ListCheck {
       if (told.list == _own) continue;
       if (_mayShow(told)) _show(told, true);
       if (!_mayAnswer(told)) continue;
-      told.isAnswered = true;
+      told.answeredAt = _now;
       _host.tell(card);
     }
   }

@@ -104,11 +104,21 @@ impl AskedCalls {
                 .is_some_and(|minted| !minted.is_used_up)
     }
 
-    /// `user_id` left this call, was removed or was given up: coming back takes a new token.
+    /// `user_id` left this call or was removed: coming back takes a new token.
     pub fn use_up(&self, user_id: UserId, channel_id: ChannelId) {
         if let Some(minted) = self.lock().minted.get_mut(&(user_id, channel_id)) {
             minted.is_used_up = true;
+            minted.touched = Instant::now();
         }
+    }
+
+    /// Whether the last token for this call is one that [`Self::use_up`] ended. After a restart
+    /// nothing is known, so nobody's is.
+    pub fn is_used_up(&self, user_id: UserId, channel_id: ChannelId) -> bool {
+        self.lock()
+            .minted
+            .get(&(user_id, channel_id))
+            .is_some_and(|minted| minted.is_used_up)
     }
 
     /// Whether the SFU is known to hold exactly `grants` for this member: false when they differ

@@ -285,7 +285,7 @@ Future<void> main() async {
     inWorld((world) {
       final (ann, ben) = (world.joins(1), world.joins(2));
       world.pass(_second);
-      final sent = world.boxes;
+      final sent = world.passedOn.length;
       void says(CallPerson person) =>
           ann.session.onNews(callId, CallCardAdded(person: person));
 
@@ -307,7 +307,7 @@ Future<void> main() async {
       expect(ann.session.refused[userNamed(10)], 'subject');
       world.pass(const Duration(seconds: 5));
       expect(ann.session.members, hasLength(1));
-      expect(world.boxes, sent);
+      expect(world.passedOn.length, sent);
     });
   });
 

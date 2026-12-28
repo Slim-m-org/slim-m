@@ -16,7 +16,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, CALL_KEYS, Json, Query, enforce};
 use super::super::messages::parse_uuid;
-use super::voice_held;
+use super::{voice_held, voice_join_gates};
 use crate::ids::{ChannelId, UserId};
 use crate::media::to_hex;
 use crate::permissions::Permissions;
@@ -335,17 +335,14 @@ async fn require_in_call(
 ) -> Result<(), ApiError> {
     require_may_stay(state, user_id, channel_id).await?;
     let voice = &state.voice;
-    let is_in = voice.asked_calls().is_on_the_way(user_id, channel_id)
-        || voice.has_heartbeat(user_id, channel_id)
-        || voice.live_state().is_present(channel_id, user_id);
+    let is_in = !voice.asked_calls().is_used_up(user_id, channel_id)
+        && (voice.asked_calls().is_on_the_way(user_id, channel_id)
+            || voice.has_heartbeat(user_id, channel_id)
+            || voice.live_state().is_present(channel_id, user_id));
     match is_in {
         true => Ok(()),
         // An app that is in the call by the media server's word only waits for its next heartbeat.
-        false => Err(ApiError::Coded {
-            status: StatusCode::FORBIDDEN,
-            message: "join the call first",
-            code: "not_in_call",
-        }),
+        false => Err(voice_join_gates::not_in_call()),
     }
 }
 

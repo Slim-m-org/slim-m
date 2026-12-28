@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/emoji_bulk_plan.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/emoji_intake.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/emoji_name.dart';
 
 import 'emoji_add_harness.dart' show buildEmojiZip;
@@ -138,12 +139,14 @@ void main() {
     expect(plan.skipped.single.fileName, 'readme.txt');
   });
 
-  test('bytes that are not a zip at all decode to no entries, which plans '
-      'to nothing rather than crashing', () {
-    final entries = decodeEmojiZipEntries([1, 2, 3, 4]);
+  test('bytes that are not a zip at all are refused by name', () {
+    final plan = planEmojiPicks([
+      EmojiPick(fileName: 'notes.zip', bytes: Uint8List.fromList([1, 2, 3, 4])),
+    ]);
 
-    expect(entries, isEmpty);
-    expect(planEmojiZip(entries).uploads, isEmpty);
+    expect(plan.uploads, isEmpty);
+    expect(plan.skipped.single.fileName, 'notes.zip');
+    expect(plan.skipped.single.reason, 'could not be read as a zip');
   });
 
   test('a non-image entry is never inflated, however large it declares '
