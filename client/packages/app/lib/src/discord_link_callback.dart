@@ -12,6 +12,8 @@ import 'features/settings/providers/discord_link_finish.dart';
 import 'features/settings/providers/link_finish.dart' show linkCodeQuery;
 import 'features/settings/providers/slack_link_finish.dart';
 import 'features/settings/providers/steam_link_finish.dart';
+import 'features/first_run/providers/first_run_controller.dart'
+    show oldMessagesPageWaits;
 import 'link_query.dart';
 import 'routing/routes.dart';
 
@@ -87,8 +89,15 @@ Future<void> finishLinkHandBack(
   ).completeDelivered(handBack.code),
 };
 
+/// Whether the outcome belongs on the page about old messages, which covers the
+/// channels, and not in Settings.
+bool showsOnOldMessages(
+  T Function<T>(ProviderListenable<T>) read,
+  LinkService service,
+) => service != LinkService.steam && oldMessagesPageWaits(read);
+
 /// The router's hand-back step: finishes a web `/link/<service>?code=` visit or a parked code and
-/// returns the Profile pane to continue to; while signed out it parks the code instead.
+/// returns the page that shows the outcome; while signed out it parks the code instead.
 ///
 /// The finish runs on a microtask because a redirect can run while the router is still being built.
 String? claimLinkHandBack(Ref ref, Uri uri, {required bool signedIn}) {
@@ -101,5 +110,7 @@ String? claimLinkHandBack(Ref ref, Uri uri, {required bool signedIn}) {
   final handBack = arrived ?? pending.take();
   if (handBack == null) return null;
   Future.microtask(() => finishLinkHandBack(ref.read, handBack));
-  return Routes.personalSettingsPane(connectionsPane);
+  return showsOnOldMessages(ref.read, handBack.service)
+      ? Routes.channels
+      : Routes.personalSettingsPane(connectionsPane);
 }

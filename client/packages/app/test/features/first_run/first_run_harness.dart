@@ -106,11 +106,16 @@ Future<FirstRunRig> pumpFirstRun(
   Uint8List? banner,
   bool voice = true,
   bool openSetup = true,
+  bool Function()? isTrial,
+  double textScale = 1,
+  Widget shell = const Scaffold(body: Text('shell')),
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   SharedPreferences.setMockInitialValues(prefs);
   final db = SlimmDatabase(NativeDatabase.memory());
   final store = MessageStore(db);
@@ -169,6 +174,7 @@ Future<FirstRunRig> pumpFirstRun(
           displayName: 'Ada',
           createdAt: harnessNow.subtract(accountAge).millisecondsSinceEpoch,
           permissions: 0,
+          trial: isTrial?.call() ?? false,
         ),
       ),
       storeProvider.overrideWith((ref) => store),
@@ -189,8 +195,7 @@ Future<FirstRunRig> pumpFirstRun(
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) =>
-            const FirstRunGate(child: Scaffold(body: Text('shell'))),
+        builder: (_, _) => FirstRunGate(child: shell),
       ),
       GoRoute(
         path: Routes.channelPattern,

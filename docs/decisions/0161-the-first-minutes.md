@@ -57,6 +57,9 @@ The four steps are unchanged and wait on the home, under "Get started".
 There is one exception.
 Where messages copied from Discord wait for the people who wrote them, the welcome step still opens, because it is what tells a newcomer that their old messages can be theirs.
 
+Changed on 2026-12-27: that is one page of its own now, not a line in the setup ([onboarding.md](../design/onboarding.md#old-messages)).
+It asks one question, links the account on the spot and leads into the conversation, and setup waits on the home as for everybody.
+
 ### A new owner is asked for one thing at most
 
 That is the name of the Space, and only while it still has the name every Space starts with.

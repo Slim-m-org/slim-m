@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/routes.dart';
 import '../../../widgets/banner_host_layout.dart';
+import '../../../widgets/shell_callout.dart';
 import '../providers/move_server_news.dart';
 
 class MoveServerNewsHost extends ConsumerWidget {
@@ -47,57 +48,15 @@ class _NewsBanner extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final message = Text(
-      news.words,
-      style: TextStyle(color: tokens.textPrimary),
-    );
-    final actions = Wrap(
-      spacing: AppSpacing.s8,
-      children: [
-        AppButton(
-          label: news.isGood ? 'Next steps' : 'See why',
-          size: AppButtonSize.sm,
-          onPressed: () {
-            _saw(context);
-            unawaited(context.push(Routes.adminMoveServer));
-          },
-        ),
-        AppButton(
-          label: 'Dismiss',
-          size: AppButtonSize.sm,
-          onPressed: () => _saw(context),
-        ),
-      ],
-    );
-    return Semantics(
-      liveRegion: true,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final inline = box.maxWidth >= _inlineWidth;
-          return AppCallout(
-            tone: news.isGood ? AppCalloutTone.accent : AppCalloutTone.warn,
-            icon: news.isGood ? AppIcons.allPassed : null,
-            centred: inline,
-            child: Flex(
-              direction: inline ? Axis.horizontal : Axis.vertical,
-              mainAxisSize: inline ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: inline
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              spacing: inline ? AppSpacing.s12 : AppSpacing.s8,
-              children: [
-                if (inline) Expanded(child: message) else message,
-                actions,
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ShellCallout(
+    message: news.words,
+    tone: news.isGood ? AppCalloutTone.accent : AppCalloutTone.warn,
+    icon: news.isGood ? AppIcons.allPassed : null,
+    actionLabel: news.isGood ? 'Next steps' : 'See why',
+    onAction: () {
+      _saw(context);
+      unawaited(context.push(Routes.adminMoveServer));
+    },
+    onDismiss: () => _saw(context),
+  );
 }
-
-/// Below this the message and its answers stop fitting on one line.
-const double _inlineWidth = 640;

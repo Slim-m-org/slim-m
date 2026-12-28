@@ -66,7 +66,11 @@ class OwnClaims extends AutoDisposeAsyncNotifier<MyClaims?> {
 
 /// Whether there is an old account to claim here, and from where.
 class ClaimOpenings {
-  const ClaimOpenings({required this.isOffered, this.from});
+  const ClaimOpenings({
+    required this.isOffered,
+    this.from,
+    this.own = const {},
+  });
 
   /// Whether claiming has anything to show.
   final bool isOffered;
@@ -74,7 +78,13 @@ class ClaimOpenings {
   /// Null while the server does not say, so nothing is ruled out.
   final Set<ImportOrigin>? from;
 
-  bool allows(ImportOrigin origin) => from?.contains(origin) ?? true;
+  /// Where the caller is known to be somebody from.
+  final Set<ImportOrigin> own;
+
+  /// Whether an account from there is of any use here: it claims somebody, or
+  /// keeps what a later copy brings of the caller theirs.
+  bool allows(ImportOrigin origin) =>
+      own.contains(origin) || (from?.contains(origin) ?? true);
 }
 
 /// An older server cannot prove that nothing was copied, so it keeps every control.
@@ -93,6 +103,10 @@ final claimOpeningsProvider = Provider.autoDispose<ClaimOpenings>((ref) {
   return ClaimOpenings(
     isOffered: from == null || from.isNotEmpty || asked.value?.request != null,
     from: from,
+    own: {
+      for (final place in asked.value?.copiedFrom ?? const <OldPlace>[])
+        if (place.isClaimed) place.origin,
+    },
   );
 });
 

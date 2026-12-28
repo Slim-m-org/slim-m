@@ -8,7 +8,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/providers.dart';
 import '../../first_run/providers/first_run_controller.dart';
 
-/// Sets [password] on the trial account and opens the setup a trial skipped; returns the server's refusal, or null once it is kept.
+/// Sets [password] on the trial account and opens what a trial skipped; returns the server's refusal, or null once it is kept.
 Future<String?> keepTrialAccount(
   ProviderContainer container,
   String password,
@@ -16,7 +16,7 @@ Future<String?> keepTrialAccount(
   try {
     await container.read(apiProvider).keepTrialAccount(password);
     container.invalidate(meProvider);
-    container.read(firstRunControllerProvider.notifier).start();
+    container.read(firstRunControllerProvider.notifier).kept();
     return null;
   } on api.ApiException catch (e, stack) {
     api.reportFailure(api.LogTag.auth, 'keep the trial account', e, stack);

@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../features/modules/widgets/module_panel_slot.dart';
 import '../features/admin_setup/screens/admin_setup_gate.dart';
 import '../features/first_run/widgets/first_run_gate.dart';
+import '../features/first_run/widgets/old_messages_hint.dart';
 import '../features/members/providers/activity_publisher.dart';
 import '../features/screen_overlay/providers/screen_overlay_controller.dart';
 import '../features/voice/providers/live_quality_restart.dart';
@@ -137,13 +138,15 @@ class HomeShell extends ConsumerWidget {
                           child: VoiceNoticeBannerHost(
                             child: AdminAlertBannerHost(
                               child: MoveServerNewsHost(
-                                child: RulesGateBannerHost(
-                                  child: UpdateBannerHost(
-                                    child: WebUpdateBannerHost(
-                                      child: DownloadFailureHost(
-                                        child: DatabaseResetNotice(
-                                          child: AppBackgroundHost(
-                                            child: scaffold,
+                                child: OldMessagesHintHost(
+                                  child: RulesGateBannerHost(
+                                    child: UpdateBannerHost(
+                                      child: WebUpdateBannerHost(
+                                        child: DownloadFailureHost(
+                                          child: DatabaseResetNotice(
+                                            child: AppBackgroundHost(
+                                              child: scaffold,
+                                            ),
                                           ),
                                         ),
                                       ),

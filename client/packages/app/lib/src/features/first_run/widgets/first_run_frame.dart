@@ -21,6 +21,7 @@ class FirstRunFrame extends StatelessWidget {
     this.subtitle,
     this.onBack,
     this.continueLabel = 'Continue',
+    this.isContinueQuiet = false,
     this.skipLabel = 'Skip setup',
     this.busy = false,
     this.continueFocus,
@@ -38,9 +39,14 @@ class FirstRunFrame extends StatelessWidget {
   final String? subtitle;
   final Widget body;
   final VoidCallback onContinue;
-  final VoidCallback onSkip;
+
+  /// Null on a page whose way past it is its [onContinue].
+  final VoidCallback? onSkip;
   final VoidCallback? onBack;
   final String continueLabel;
+
+  /// For a page whose [body] has the thing to do, and the footer the way past.
+  final bool isContinueQuiet;
   final String skipLabel;
   final bool busy;
   final FocusNode? continueFocus;
@@ -72,7 +78,7 @@ class FirstRunFrame extends StatelessWidget {
             : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _header(tokens, compact),
+          if (stepCount > 1 || onSkip != null) _header(tokens, compact),
           // Tight on a phone so the actions sit on the bottom edge.
           Flexible(
             fit: compact || cardHeight != null ? FlexFit.tight : FlexFit.loose,
@@ -142,12 +148,13 @@ class FirstRunFrame extends StatelessWidget {
                     ),
                   ),
           ),
-          AppButton(
-            label: skipLabel,
-            variant: AppButtonVariant.ghost,
-            size: compact ? AppButtonSize.lg : AppButtonSize.md,
-            onPressed: onSkip,
-          ),
+          if (onSkip != null)
+            AppButton(
+              label: skipLabel,
+              variant: AppButtonVariant.ghost,
+              size: compact ? AppButtonSize.lg : AppButtonSize.md,
+              onPressed: onSkip,
+            ),
         ],
       ),
     );
@@ -222,7 +229,9 @@ class FirstRunFrame extends StatelessWidget {
             const Spacer(),
             AppButton(
               label: continueLabel,
-              variant: AppButtonVariant.primary,
+              variant: isContinueQuiet
+                  ? AppButtonVariant.secondary
+                  : AppButtonVariant.primary,
               size: size,
               busy: busy,
               focusNode: continueFocus,

@@ -36,6 +36,12 @@ http.Response _json(int status, Object body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+Map<String, Object?> linkedAccountJson(String provider) => {
+  'provider': provider,
+  'username': 'nick_d',
+  'linked_at': 1,
+};
+
 class LinkServer {
   final links = <Map<String, Object?>>[];
   final started = <String>[];
@@ -94,11 +100,7 @@ class LinkServer {
     if (path.endsWith('/complete')) {
       completed.add(jsonDecode(request.body)['code'] as String);
       if (completeStatus != 200) return _json(completeStatus, {'error': 'no'});
-      final account = {
-        'provider': parts[3],
-        'username': 'nick_d',
-        'linked_at': 1,
-      };
+      final account = linkedAccountJson(parts[3]);
       links.add(account);
       return _json(200, account);
     }
