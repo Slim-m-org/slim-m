@@ -68,7 +68,7 @@ class VoiceJoinHerePrompt extends ConsumerWidget {
   }
 }
 
-/// Shown before a normal call where the calls were encrypted.
+/// Shown before a normal call that its person has to agree to.
 class VoiceAskFirstPrompt extends StatelessWidget {
   const VoiceAskFirstPrompt({
     super.key,
