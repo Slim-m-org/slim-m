@@ -137,6 +137,24 @@ Future<void> main() async {
     });
   });
 
+  test('others who come and go all the time do not hide it for long', () {
+    inWorld((world) {
+      final apps = four(world);
+      final ann = apps.first;
+      showTo(world, ann, invented(world, 99));
+      for (var n = 10; n < 18; n++) {
+        final guest = world.joins(n);
+        seconds(world, 4);
+        guest
+          ..isGone = true
+          ..session.dispose();
+        world.leaves(guest.user);
+        seconds(world, 4);
+      }
+      expect(ann.session.disagreeing, usersOf(apps.skip(1)));
+    });
+  });
+
   test('a server that answers no question is noticed within a minute', () {
     inWorld((world) {
       final apps = four(world);

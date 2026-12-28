@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'call_card.dart';
@@ -34,12 +35,15 @@ class ListCheckHost {
 
 /// The last list somebody told, against this app's own.
 class _Told {
-  _Told(this.list, this.nonce, this.since);
+  _Told(this.list, this.nonce, this.at, this.since);
 
   final String list;
   Uint8List nonce;
 
-  /// Since when it is another list than this app's, if it is.
+  /// When they first said it.
+  final int at;
+
+  /// Since when they and this app have not agreed, if they do not.
   int since;
 
   /// When they said the same again although this app has another list.
@@ -53,8 +57,8 @@ class _Told {
 class ListCheck {
   ListCheck(this._host) : _bytes = callListHash(_host.cardIds());
 
-  /// Lists of this app's own that others may still tell: a round every ten seconds, and the way.
-  static const _pastCounts = 12;
+  /// How long others may still tell a list this app had: a round every ten seconds, and the way.
+  static const _isLateFor = 12;
   static const _answerAfter = 5;
 
   /// Sooner, somebody may only not have heard yet of whoever came or left.
@@ -64,7 +68,7 @@ class ListCheck {
   static const _betweenReads = 3;
 
   /// From then on the server is asked every ten seconds: a newer list may have been lost.
-  static const _readsAgainAfter = 20;
+  static const _readsAgainAfter = 15;
   static const _betweenLaterReads = 10;
   static const _gather = Duration(seconds: 2);
   static const _betweenRounds = Duration(seconds: 10);
@@ -82,6 +86,10 @@ class ListCheck {
   Timer? _clock;
   int _now = 0;
   int _nextRead = 0;
+  int _lastAnswer = 0;
+
+  /// Since when this app's list is what it is.
+  int _ownSince = 0;
   bool _isReading = false;
   Timer? _round;
   bool _isPausing = false;
@@ -109,6 +117,7 @@ class ListCheck {
     _past.remove(own);
     _own = own;
     _bytes = bytes;
+    _ownSince = _now;
     for (final told in _told.values) {
       if (told.list != before && told.list != own) continue;
       told
@@ -136,7 +145,10 @@ class ListCheck {
       if (hash != _own) before.againAt = _now;
       return;
     }
-    final told = _told[card] = _Told(hash, nonce, _now);
+    // What agreed last counts, however often they have named other lists since.
+    final since =
+        _past[hash] ?? (before?.list == _own ? null : before?.since) ?? _now;
+    final told = _told[card] = _Told(hash, nonce, _now, since);
     if (before?.isShown ?? false) {
       // Still another list than this app's: what is shown stays until they agree.
       told.isShown = hash != _own;
@@ -178,7 +190,7 @@ class ListCheck {
 
   void _tick() {
     _now++;
-    _past.removeWhere((_, until) => _now - until >= _pastCounts);
+    _past.removeWhere((_, until) => _now - until >= shownAnywayAfter);
     final others = _told.values.where((told) => told.list != _own);
     if (others.isEmpty && _past.isEmpty) {
       _clock?.cancel();
@@ -197,17 +209,21 @@ class ListCheck {
       _mayShow(told) ||
       !told.isShown &&
           _now - told.since >= _readsAgainAfter &&
-          _now - _nextRead >= _betweenLaterReads;
+          _now - _lastAnswer >= _betweenLaterReads;
 
   bool _mayAnswer(_Told told) =>
       !told.isAnswered &&
-      _now - told.since >= _answerAfter &&
-      !_past.containsKey(told.list);
+      _now - max(told.at, told.since) >= _answerAfter &&
+      _now - (_past[told.list] ?? -_isLateFor) >= _isLateFor;
 
-  bool _mayShow(_Told told) =>
-      !told.isShown &&
-      _now - told.since >= shownAfter &&
-      (told.againAt ?? told.since) - told.since >= _againCountsAfter;
+  /// Counted from when both lists are what they are: while people come and go, what others say is
+  /// always a little behind.
+  bool _mayShow(_Told told) {
+    final bothSince = max(max(told.at, told.since), _ownSince);
+    return !told.isShown &&
+        _now - max(told.since, _ownSince) >= shownAfter &&
+        (told.againAt ?? bothSince) - bothSince >= _againCountsAfter;
+  }
 
   /// The server may know of somebody this app does not; only what it cannot explain counts.
   Future<void> _look() async {
@@ -215,6 +231,7 @@ class ListCheck {
     final isRead = await _host.read();
     _isReading = false;
     _nextRead = _now + _betweenReads;
+    if (isRead) _lastAnswer = _now;
     if (_isOver || !isRead || !_host.isComplete()) return;
     for (final MapEntry(key: card, value: told) in _told.entries.toList()) {
       if (told.list == _own) continue;
