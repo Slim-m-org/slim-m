@@ -17,6 +17,8 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
 use crate::auth::HashError;
+use crate::db::second_place;
+use crate::full_disk;
 use crate::permissions::Permissions;
 use crate::store::{
     ChannelGone, CreateChannelError, CreateRoleError, NoPlaceToReopen, OpenError, PushError,
@@ -186,6 +188,16 @@ impl ApiError {
             status: StatusCode::UNAUTHORIZED,
             message: INVALID_CREDENTIALS,
             code,
+        }
+    }
+
+    /// The second host cannot be reached, so nothing new could be safe; reading goes on.
+    pub(crate) fn cannot_save() -> Self {
+        ApiError::Later {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            message: "nothing can be saved right now, try again shortly",
+            code: "cannot_save_now",
+            retry_after_seconds: 2,
         }
     }
 
@@ -389,6 +401,14 @@ impl From<anyhow::Error> for ApiError {
         }
         if err.is::<PutOut>() {
             return ApiError::bad_token("token_invalid");
+        }
+        if second_place::is_refusal(&err) {
+            return ApiError::cannot_save();
+        }
+        if full_disk::is_cause_of(&err) {
+            // A used up quota and a disk that fails look the same to SQLite, so it has to be in the log.
+            tracing::warn!(error = %err, "nothing could be written");
+            return ApiError::cannot_save();
         }
         if err.is::<ChannelGone>() {
             return ApiError::NotFound("channel not found");

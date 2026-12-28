@@ -2,6 +2,8 @@
 //! slim-m home server binary. All logic lives in the `slimm_server` library;
 //! this only picks which entry point an invocation asked for.
 
+use std::io::Write;
+
 /// musl's own allocator cost the shipped image about three times glibc's CPU
 /// per delivered message; see docs/dependencies.md for the measurement.
 #[global_allocator]
@@ -17,12 +19,13 @@ pub static MALLOC_CONF: &[u8; 113] =
 
 const USAGE: &str = "usage: slimm-server [--healthcheck | import-emoji <directory> | clear-totp <username> | \
      export-data-key | check-data-key --db <path> --key-file <path> [--media-dir <path>] | \
-     open-damaged <file> [--key-file <path>] | portal-links <YYYY-MM-DD>]";
+     open-damaged <file> [--key-file <path>] | unseal-database | export-database <file> | \
+     change-data-key --new-key-file <path> [--leave-unreadable] | portal-links <YYYY-MM-DD>]";
 
 fn main() -> anyhow::Result<()> {
     // First, so no secret is in memory yet; the PDF worker takes this path too.
     if let Err(error) = slimm_server::crash_dumps::refuse_unless_asked() {
-        eprintln!("could not turn crash dumps off: {error}");
+        let _ = writeln!(std::io::stderr(), "could not turn crash dumps off: {error}");
     }
     // Before any runtime exists: the PDF worker lives under a tight address-space limit.
     if std::env::args().nth(1).as_deref() == Some(slimm_server::PDF_WORKER_ARG) {
@@ -64,6 +67,20 @@ async fn serve() -> anyhow::Result<()> {
             let (file, key_file) = open_damaged_args(args)?;
             slimm_server::open_damaged(&file, key_file.as_deref()).await
         }
+        Some("unseal-database") => slimm_server::unseal_database().await,
+        Some("export-database") => match args.next() {
+            Some(target) => slimm_server::export_database(&target).await,
+            None => anyhow::bail!("export-database needs the file to write\n{USAGE}"),
+        },
+        Some("change-data-key") => match (args.next().as_deref(), args.next(), args.next()) {
+            (Some("--new-key-file"), Some(file), None) => {
+                slimm_server::change_data_key(&file, false).await
+            }
+            (Some("--new-key-file"), Some(file), Some(flag)) if flag == "--leave-unreadable" => {
+                slimm_server::change_data_key(&file, true).await
+            }
+            _ => anyhow::bail!("change-data-key needs --new-key-file\n{USAGE}"),
+        },
         Some("portal-links") => match args.next() {
             Some(day) => slimm_server::portal_links(&day).await,
             None => anyhow::bail!("portal-links needs a day\n{USAGE}"),

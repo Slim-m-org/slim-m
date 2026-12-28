@@ -10,7 +10,7 @@ use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use super::models::Imported;
-use super::{Store, Turn, User};
+use super::{Store, Turn, User, now_ms};
 use crate::ids::{ChannelId, UserId};
 
 /// The fields [`Store::update_profile`] may change, one entry per column. A
@@ -77,6 +77,38 @@ impl From<UserRow> for User {
 }
 
 impl Store {
+    /// Creates a passwordless user. Used by tests and internal fixtures; the
+    /// authenticated registration path is [`Store::create_account`].
+    pub async fn create_user(&self, username: &str, display_name: &str) -> anyhow::Result<User> {
+        let id = UserId::generate();
+        let now = now_ms();
+        sqlx::query!(
+            "INSERT INTO users (id, username, display_name, created_at) VALUES (?, ?, ?, ?)",
+            id,
+            username,
+            display_name,
+            now
+        )
+        .execute(&self.writer)
+        .await?;
+        Ok(User {
+            id,
+            username: username.to_owned(),
+            display_name: display_name.to_owned(),
+            created_at: now,
+            avatar_updated_at: None,
+            banner_updated_at: None,
+            status_text: None,
+            pronouns: None,
+            about: None,
+            profile_color: None,
+            profile_color_rgb: None,
+            is_bot: false,
+            is_webhook: false,
+            imported: None,
+        })
+    }
+
     /// A user's public profile: id, username, display name, and creation
     /// time. Nothing from the auth tables (password hash, sessions, tokens)
     /// is reachable through this path.

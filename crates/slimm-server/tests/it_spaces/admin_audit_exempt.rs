@@ -2,6 +2,7 @@
 //! Every mutating route the admin audit log does not record, one exact entry each with where it is
 //! recorded instead or why it is no admin change. A new route is in neither list until someone decides.
 
+const HOST: &str = "whoever hosts the server, with a key of their own";
 const LIVEKIT: &str = "LiveKit's signed callback";
 const BOT_OWN: &str = "a bot registering its own commands, not an admin change";
 const OWN_REPORT: &str = "a member's own report";
@@ -33,6 +34,10 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         MOD_VOICE_KICK,
     ),
     ("POST", "/voice/webhook", LIVEKIT),
+    ("POST", "/hosted/move", HOST),
+    ("DELETE", "/hosted/move", HOST),
+    ("POST", "/hosted/move/pause", HOST),
+    ("POST", "/hosted/move/invite", HOST),
     ("PUT", "/bots/commands", BOT_OWN),
     ("PUT", "/bots/ui", BOT_OWN),
     ("POST", "/reports", OWN_REPORT),

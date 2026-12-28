@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -16,6 +16,9 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tower_http::timeout::TimeoutLayer;
 
 use super::{AppState, error};
+use crate::db::second_place;
+use crate::full_disk;
+use crate::media::second_files::SecondFiles;
 
 /// How long one HTTP request may take before it is abandoned.
 ///
@@ -74,6 +77,7 @@ pub(super) struct InflightSlot(
 
 /// Caps `router` at `max` requests in flight across all its routes together.
 ///
+/// While nothing can be saved, a request that would change something is answered 503 at once.
 /// A request that finds no slot free within `wait` is answered 503 with
 /// `Retry-After` instead of queueing on. Public so a test can wrap routes of
 /// its own. `tower`'s `ConcurrencyLimitLayer` builds a semaphore per service it
@@ -89,6 +93,9 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
         move |mut request: Request, next: Next| {
             let slots = slots.clone();
             async move {
+                if is_refused(&request, second_place::refuses, full_disk::refuses) {
+                    return error::ApiError::cannot_save().into_response();
+                }
                 let Ok(Ok(slot)) = tokio::time::timeout(wait, slots.acquire_owned()).await else {
                     return shed_response();
                 };
@@ -100,6 +107,59 @@ pub fn cap_inflight<S: Clone + Send + Sync + 'static>(
             }
         },
     ))
+}
+
+/// Answers a request that stored files once the store of the second place has them too.
+pub(crate) async fn files_kept(
+    State(files): State<SecondFiles>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !changes_something(&request) {
+        return next.run(request).await;
+    }
+    let mark = files.mark();
+    let response = next.run(request).await;
+    if response.status().is_success() && !files.kept_since(mark).await {
+        return error::ApiError::cannot_save().into_response();
+    }
+    response
+}
+
+/// What makes room, and coming in to read or to do that, may go on while the disk is nearly full.
+fn is_worth_the_reserve(request: &Request) -> bool {
+    let path = request.uri().path();
+    request.method() == Method::DELETE
+        || SIGN_INS.contains(&path)
+        || path.contains("/messages/bulk-delete")
+}
+
+const SIGN_INS: [&str; 4] = [
+    "/auth/login",
+    "/auth/refresh",
+    "/auth/ws-ticket",
+    "/auth/logout",
+];
+
+fn is_refused(
+    request: &Request,
+    has_no_second_place: impl Fn() -> bool,
+    is_disk_full: impl Fn() -> bool,
+) -> bool {
+    changes_something(request)
+        && (has_no_second_place() || (!is_worth_the_reserve(request) && is_disk_full()))
+}
+
+/// These read, although their questions need a body.
+const READS: [&str; 4] = [
+    "/sync",
+    "/auth/username/check",
+    "/me/discord-claim/preview",
+    "/space/dock/packages/preview",
+];
+
+fn changes_something(request: &Request) -> bool {
+    !request.method().is_safe() && !READS.contains(&request.uri().path())
 }
 
 fn shed_response() -> Response {
@@ -141,5 +201,40 @@ struct StatusError;
 impl axum::response::IntoResponse for StatusError {
     fn into_response(self) -> axum::response::Response {
         (axum::http::StatusCode::SERVICE_UNAVAILABLE, "unavailable").into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+
+    use super::*;
+
+    #[test]
+    fn a_full_disk_still_lets_people_read_and_delete() {
+        let refused = |method: Method, path: &str, place: bool, disk: bool| {
+            let request = Request::builder().method(method).uri(path);
+            is_refused(&request.body(Body::empty()).unwrap(), || place, || disk)
+        };
+        assert!(refused(Method::POST, "/channels/1/messages", false, true));
+        assert!(!refused(Method::POST, "/channels/1/messages", false, false));
+        assert!(!refused(Method::GET, "/channels/1/messages", true, true));
+        assert!(!refused(Method::POST, "/sync", true, true));
+        assert!(!refused(Method::DELETE, "/messages/1", false, true));
+        assert!(refused(Method::DELETE, "/messages/1", true, false));
+        for path in SIGN_INS {
+            assert!(!refused(Method::POST, path, false, true), "{path}");
+            assert!(refused(Method::POST, path, true, false), "{path}");
+        }
+        assert!(refused(Method::POST, "/auth/register", false, true));
+    }
+
+    #[test]
+    fn want_of_room_is_answered_with_what_everybody_may_try_again() {
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let err = anyhow::Error::from(full).context("message send failed");
+        let answer = error::ApiError::from(err).into_response();
+        assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert!(answer.headers().contains_key(RETRY_AFTER));
     }
 }

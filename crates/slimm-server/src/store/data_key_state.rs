@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 
+use super::sealed_secrets::SealedRows;
 use super::{Store, now_ms};
 use crate::data_key::DataKey;
 use crate::data_key::source::{KeySource, Probe};
@@ -19,7 +20,7 @@ const REMINTED_FINGERPRINT_META: &str = "identity_reminted_fingerprint";
 const NEW_KEY_ALERT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// The alert subjects the data key can raise, one condition each.
-pub const DATA_KEY_ALERT_SUBJECTS: [&str; 7] = [
+pub const DATA_KEY_ALERT_SUBJECTS: [&str; 9] = [
     "volume",
     "stale_file",
     "stray_copies",
@@ -27,6 +28,8 @@ pub const DATA_KEY_ALERT_SUBJECTS: [&str; 7] = [
     "blobs_lost",
     "totp_unreadable",
     "module_secrets_unreadable",
+    "module_data_unreadable",
+    "plain_copies",
 ];
 
 /// How many names an alert lists before it only counts the rest.
@@ -194,6 +197,16 @@ impl Store {
         })
     }
 
+    /// Whether `key` opens any one sealed value, whatever it makes of the others.
+    pub(crate) async fn opens_any_sealed_value(&self, key: &DataKey) -> anyhow::Result<bool> {
+        let totp = self.totp_secrets_against(key).await?;
+        let modules = self.module_secrets_against(key).await?;
+        let some = |rows: &SealedRows| rows.sealed > rows.unopened.len();
+        let probes = self.sealed_row_probes(key).await?;
+        let whole = probes.iter().any(|(_, probe)| *probe == Probe::Opens);
+        Ok(some(&totp) || some(&modules) || whole)
+    }
+
     /// What `key` makes of each kind of sealed row, named as an operator knows it.
     pub(super) async fn sealed_row_probes(
         &self,
@@ -202,7 +215,10 @@ impl Store {
         let totp = self.totp_secrets_against(key).await?.probe();
         let modules = self.module_secrets_against(key).await?.probe();
         let identity = seed::probe(&self.pool, key).await?;
-        let blobs = self.probe_sealed_blobs(key).await?;
+        let blobs = match self.probe_key_before(key).await? {
+            Probe::NoRows => self.probe_sealed_blobs(key).await?,
+            proven => proven,
+        };
         let others = [totp, modules, identity, blobs];
         let others_prove = if others.contains(&Probe::Opens) {
             Probe::Opens
@@ -249,7 +265,8 @@ impl Store {
 
     /// The text of each data key alert that is open now, by subject.
     pub async fn data_key_problems(&self) -> anyhow::Result<Vec<(&'static str, String)>> {
-        let mut found = Vec::new();
+        let store = self.clone();
+        let mut found = tokio::task::spawn_blocking(move || store.database_file_problems()).await?;
         let Some(origin) = self.key_origin.clone() else {
             return Ok(found);
         };

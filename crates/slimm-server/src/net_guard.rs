@@ -28,8 +28,21 @@ pub use lan::treat_loopback_as_lan_for_tests;
 pub use lan::{Cidr, LanGuardResolver, all_allowed_with_local_approval, check_settings};
 pub use local_network::is_local_network;
 
+/// Of the addresses a name has: a server that answers does so on one of the first.
+const MOST_ADDRESSES: usize = 3;
+
+tokio::task_local! {
+    static ONLY_ONE: ();
+}
+
+/// Tries one address for each name that `work` asks for, for the later steps of a chain whose names
+/// a page chose.
+pub(crate) async fn only_one_address<F: Future>(work: F) -> F::Output {
+    ONLY_ONE.scope((), work).await
+}
+
 /// The reqwest DNS resolver that fails a whole request closed if any address
-/// the name resolves to is blocked. `allow_private` lets a test reach the
+/// the name resolves to is blocked, and hands on the first few. `allow_private` lets a test reach the
 /// loopback a fake upstream binds to; every production path passes `false`.
 pub struct GuardResolver {
     pub allow_private: bool,
@@ -38,22 +51,40 @@ pub struct GuardResolver {
 impl Resolve for GuardResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let allow_private = self.allow_private;
+        // Asked here, in the task of the request; what follows may be polled elsewhere.
+        let most = match ONLY_ONE.try_with(|()| ()) {
+            Ok(()) => 1,
+            Err(_) => MOST_ADDRESSES,
+        };
         Box::pin(async move {
             let host = name.as_str().to_owned();
             let resolved: Vec<SocketAddr> = lookup_host((host.as_str(), 0))
                 .await
                 .map_err(|err| -> Box<dyn std::error::Error + Send + Sync> { Box::new(err) })?
                 .collect();
-            let ips: Vec<IpAddr> = resolved.iter().map(SocketAddr::ip).collect();
-            let blocked = !allow_private
-                && (ips.iter().any(|ip| is_reserved(*ip))
-                    || tokio::task::spawn_blocking(move || lan::any_next_door(&ips)).await?);
-            if resolved.is_empty() || blocked {
-                return Err("blocked address refused".into());
-            }
-            Ok(Box::new(resolved.into_iter()) as Addrs)
+            // Reading the networks of this machine may take a moment.
+            let to_try = move || addresses_to_try(resolved, allow_private, most);
+            let to_try = tokio::task::spawn_blocking(to_try).await?;
+            let to_try = to_try.ok_or("blocked address refused")?;
+            Ok(Box::new(to_try.into_iter()) as Addrs)
         })
     }
+}
+
+/// `None` when there is none, or any is blocked, also one that would not be tried.
+fn addresses_to_try(
+    mut resolved: Vec<SocketAddr>,
+    allow_private: bool,
+    most: usize,
+) -> Option<Vec<SocketAddr>> {
+    let ips: Vec<IpAddr> = resolved.iter().map(SocketAddr::ip).collect();
+    let blocked =
+        !allow_private && (ips.iter().any(|ip| is_reserved(*ip)) || lan::any_next_door(&ips));
+    if resolved.is_empty() || blocked {
+        return None;
+    }
+    resolved.truncate(most);
+    Some(resolved)
 }
 
 /// Whether this server must never dial `ip`: a reserved range, or a public address in one of its
@@ -270,6 +301,16 @@ mod tests {
     #[tokio::test]
     async fn the_resolver_refuses_a_name_that_resolves_to_loopback() {
         assert!(resolve(false, "localhost").await.is_err());
+    }
+
+    #[test]
+    fn few_addresses_are_tried_and_all_are_checked() {
+        let public = |last: u8| SocketAddr::from(([93, 184, 216, last], 0));
+        let mut many: Vec<_> = (1..=50).map(public).collect();
+        let tried = addresses_to_try(many.clone(), false, MOST_ADDRESSES).unwrap();
+        assert_eq!(tried, [public(1), public(2), public(3)]);
+        many.push(SocketAddr::from(([127, 0, 0, 1], 0)));
+        assert_eq!(addresses_to_try(many, false, MOST_ADDRESSES), None);
     }
 
     #[tokio::test]

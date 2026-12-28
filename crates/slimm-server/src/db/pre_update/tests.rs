@@ -120,7 +120,8 @@ async fn switched_off_there_is_no_copy() {
     let mut rig = rig(total() - 1).await;
     rig.config.pre_update_copy = PreUpdateCopy::Off;
     rig.update(total(), PLENTY).await.unwrap();
-    assert_eq!(rig.names(), BTreeSet::new());
+    assert!(!rig.folder().exists());
+    assert_eq!(skipped_problem(&rig.dir), None);
 }
 
 #[tokio::test]

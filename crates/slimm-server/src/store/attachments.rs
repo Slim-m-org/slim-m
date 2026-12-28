@@ -44,7 +44,7 @@ pub(super) const ORPHAN_GRACE_MS: i64 = 24 * 60 * 60 * 1000;
 const ORPHAN_SWEEP_BATCH: i64 = 500;
 
 /// One uploaded attachment's metadata.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AttachmentSummary {
     /// The sha256 of the stored bytes, hex-encoded: also the id a client
     /// references it by and the path segment it is fetched at.
@@ -63,7 +63,7 @@ pub struct AttachmentSummary {
 }
 
 /// An uploaded original kept beside a compressed attachment.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct OriginalInfo {
     pub size: i64,
     /// The name it was uploaded under, which a download saves it as.

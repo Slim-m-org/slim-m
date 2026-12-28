@@ -455,7 +455,7 @@ pub(crate) fn spawn_voice_transcript_sweep(state: AppState) {
     let engine = Arc::new(engine);
     let transcriber = Arc::new(VoiceTranscriber::new());
     let (store, media) = (state.store.clone(), state.media.clone());
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("start_up", async move {
         match retry_clips_that_read_now(&store, &media).await {
             Ok(0) => {}
             Ok(due) => {

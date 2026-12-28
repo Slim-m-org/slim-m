@@ -258,7 +258,7 @@ impl Store {
         let (channels, channels_done, expected, copied, to_check, checked) = counted;
         let (files_open, files_failed): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NULL),
-                    (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL)",
+                    (SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL AND problem != 'left out')",
         )
         .fetch_one(&self.pool)
         .await?;

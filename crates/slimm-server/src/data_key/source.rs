@@ -16,7 +16,7 @@ const SERVER_UID: u32 = 65532;
 /// Where the loaded key came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeySource {
-    /// `SLIMM_DATA_KEY`.
+    /// `SLIMM_DATA_KEY`, or a descriptor (`SLIMM_DATA_KEY_FD`).
     Environment,
     /// `SLIMM_DATA_KEY_FILE` pointing outside the data directory.
     File(PathBuf),
@@ -32,7 +32,7 @@ impl KeySource {
 
     pub fn describe(&self) -> String {
         match self {
-            Self::Environment => "SLIMM_DATA_KEY".to_owned(),
+            Self::Environment => "SLIMM_DATA_KEY or SLIMM_DATA_KEY_FD".to_owned(),
             Self::File(path) => format!("SLIMM_DATA_KEY_FILE ({})", path.display()),
             Self::VolumeFile(path) => format!("the data volume ({})", path.display()),
         }

@@ -11,7 +11,7 @@ pub async fn portal_links(day: &str) -> anyhow::Result<()> {
     crate::init_tracing_to_stderr();
     let day: Date = day.parse().context("give the day as 2026-12-31")?;
     let since = day.to_zoned(TimeZone::UTC)?.timestamp().as_millisecond();
-    let config = crate::config::Config::from_env()?;
+    let config = crate::config::Config::from_env_with_key()?;
     let store = crate::store::Store::new(crate::db::open(&config).await?);
     for proof in store.portal_proofs_since(since).await? {
         println!("{}", proof.line()?);

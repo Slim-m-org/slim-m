@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, Query, enforce};
+use super::hosted_link::{self, Host};
 use super::link_handoff;
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_avatar;
@@ -63,11 +64,19 @@ struct DiscordApp {
     cdn_base: String,
     http: reqwest::Client,
     avatar_http: reqwest::Client,
+    /// Asks Discord in place of this server.
+    host: Option<Host>,
 }
 
 impl DiscordLinks {
-    /// `None` unless the client id, secret and redirect URI are all set.
+    /// `None` unless the client id, secret and redirect URI are all set, or somebody hosts this server.
     pub fn new(config: &Config) -> anyhow::Result<Option<Self>> {
+        if config.discord_client_id.is_none()
+            && let Some(host) = Host::new(config)?
+        {
+            let places = (DISCORD_API, DISCORD_CDN);
+            return Ok(Some(Self::build(("", "", ""), places, false, Some(host))?));
+        }
         let (Some(id), Some(secret), Some(redirect)) = (
             config.discord_client_id.as_deref(),
             config.discord_client_secret.as_deref(),
@@ -79,6 +88,7 @@ impl DiscordLinks {
             (id, secret, redirect),
             (DISCORD_API, DISCORD_CDN),
             false,
+            None,
         )?))
     }
 
@@ -94,6 +104,7 @@ impl DiscordLinks {
             (client_id, client_secret, redirect_uri),
             (api_base, api_base),
             true,
+            None,
         )
     }
 
@@ -101,6 +112,7 @@ impl DiscordLinks {
         (client_id, client_secret, redirect_uri): (&str, &str, &str),
         (api_base, cdn_base): (&str, &str),
         allow_private: bool,
+        host: Option<Host>,
     ) -> anyhow::Result<Self> {
         let http = reqwest::Client::builder()
             .timeout(DISCORD_TIMEOUT)
@@ -114,12 +126,16 @@ impl DiscordLinks {
                 cdn_base: cdn_base.trim_end_matches('/').to_owned(),
                 http,
                 avatar_http: linked_avatar::build_client(allow_private),
+                host,
             }),
         })
     }
 
     fn authorize_url(&self, state: &str) -> String {
         let app = &self.inner;
+        if let Some(host) = &app.host {
+            return host.way(state);
+        }
         let mut url =
             url::Url::parse("https://discord.com/oauth2/authorize").expect("a constant URL parses");
         url.query_pairs_mut()
@@ -132,7 +148,15 @@ impl DiscordLinks {
         url.into()
     }
 
-    async fn prove(&self, code: &str) -> anyhow::Result<Proven> {
+    /// Who came back from the visit with this `state`.
+    async fn prove(&self, code: &str, state: &str) -> anyhow::Result<Proven> {
+        match &self.inner.host {
+            Some(host) => Ok(host.read(state, code)?.into()),
+            None => self.ask(code).await,
+        }
+    }
+
+    async fn ask(&self, code: &str) -> anyhow::Result<Proven> {
         let app = &self.inner;
         let token: TokenResponse = app
             .http
@@ -180,7 +204,7 @@ struct TokenResponse {
 }
 
 #[derive(Deserialize)]
-struct DiscordUser {
+pub(super) struct DiscordUser {
     id: String,
     username: String,
     global_name: Option<String>,
@@ -272,10 +296,15 @@ async fn callback(
     Query(query): Query<CallbackQuery>,
 ) -> Result<Response, ApiError> {
     enforce(&state, &parts, None, Class::InviteCheck)?;
+    let host = discord.as_ref().and_then(|one| one.inner.host.as_ref());
+    let (service, query) = match host {
+        Some(_) => hosted_link::as_code(SERVICE, query),
+        None => (SERVICE, query),
+    };
     let prove = discord.map(|Extension(discord)| {
-        |code: String, _: String| async move { discord.prove(&code).await }
+        |code: String, state: String| async move { discord.prove(&code, &state).await }
     });
-    link_proof::arrive(&state, &parts, SERVICE, query, prove).await
+    link_proof::arrive(&state, &parts, service, query, prove).await
 }
 
 /// Writes the fetched picture, or removes an earlier link's when this one has

@@ -77,6 +77,9 @@ impl VoiceService {
         )?;
 
         self.recent_joins.record(channel_id, crate::store::now_ms());
+        let grace =
+            std::time::Duration::from_millis(super::recent_joins::JOIN_GRACE_MS.unsigned_abs());
+        crate::sleep::work::keep_for("calls", grace);
         Ok(RoomToken {
             url: enabled.url.clone(),
             room,

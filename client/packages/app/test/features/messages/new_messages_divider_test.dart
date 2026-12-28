@@ -48,9 +48,19 @@ Future<void> _pump(
   );
 }
 
-Finder get _rule {
-  final colour = AppTokens.dark.accentFill.withValues(alpha: 0.5);
+Finder _newRules(AppTokens tokens) {
+  final colour = tokens.accentFill.withValues(alpha: 0.5);
   return find.byWidgetPredicate((w) => w is ColoredBox && w.color == colour);
+}
+
+/// The rules left and right of the word, which must be equally long.
+(Rect, Rect) _rulesAroundWord(WidgetTester tester, AppTokens tokens) {
+  final rules = _newRules(tokens);
+  expect(rules, findsNWidgets(2));
+  final left = tester.getRect(rules.first);
+  final right = tester.getRect(rules.last);
+  expect(left.width, moreOrLessEquals(right.width, epsilon: 0.01));
+  return (left, right);
 }
 
 /// The day divider's right-hand rule, the last of its two.
@@ -88,12 +98,14 @@ void main() {
       ) async {
         await _pump(tester, width, scale);
         final word = tester.getRect(find.text('NEW'));
-        final rule = tester.getRect(_rule);
+        final (left, right) = _rulesAroundWord(tester, AppTokens.dark);
 
-        expect(rule.left, gutter);
-        expect(word.right, moreOrLessEquals(width - gutter, epsilon: 0.01));
-        expect(word.left - rule.right, moreOrLessEquals(AppSpacing.s8));
-        expect(rule.center.dy, moreOrLessEquals(word.center.dy, epsilon: 0.5));
+        expect(left.left, gutter);
+        expect(right.right, moreOrLessEquals(width - gutter, epsilon: 0.01));
+        expect(word.center.dx, moreOrLessEquals(width / 2, epsilon: 0.01));
+        expect(word.left - left.right, moreOrLessEquals(AppSpacing.s12));
+        expect(right.left - word.right, moreOrLessEquals(AppSpacing.s12));
+        expect(left.center.dy, moreOrLessEquals(word.center.dy, epsilon: 0.5));
       });
     }
   }
@@ -115,11 +127,9 @@ void main() {
             kMessageColumnMax;
         final end = math.min(column, width - AppSizes.paneGutter);
 
-        expect(tester.getRect(_rule).left, AppSizes.paneGutter);
-        expect(
-          tester.getRect(find.text('NEW')).right,
-          moreOrLessEquals(end, epsilon: 0.01),
-        );
+        final (left, right) = _rulesAroundWord(tester, AppTokens.dark);
+        expect(left.left, AppSizes.paneGutter);
+        expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
       });
     }
   }
@@ -135,9 +145,7 @@ void main() {
     });
   }
 
-  testWidgets('a real row ends the word and the date rule at its column', (
-    tester,
-  ) async {
+  testWidgets('a real row ends both dividers at its column', (tester) async {
     tester.view.physicalSize = const Size(2560, 400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -167,10 +175,8 @@ void main() {
 
     final end = avatar.right + AppSpacing.s12 + kMessageColumnMax;
 
-    expect(
-      tester.getRect(find.text('NEW')).right,
-      moreOrLessEquals(end, epsilon: 0.01),
-    );
+    final (_, right) = _rulesAroundWord(tester, AppTokens.light);
+    expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
     expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
   });
 
@@ -197,9 +203,9 @@ void main() {
       ),
     );
     const end = 514 - AppSizes.paneGutter;
-    final word = tester.getRect(find.text('NEW'));
+    final (_, right) = _rulesAroundWord(tester, AppTokens.light);
 
-    expect(word.right, moreOrLessEquals(end, epsilon: 0.01));
+    expect(right.right, moreOrLessEquals(end, epsilon: 0.01));
     expect(tester.getRect(_dayRules).right, moreOrLessEquals(end));
   });
 

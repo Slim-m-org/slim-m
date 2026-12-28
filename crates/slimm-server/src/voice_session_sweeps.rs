@@ -8,7 +8,7 @@ use crate::call_history::{RECONNECT_GRACE_MS, began_at};
 use crate::hub::{Event, Hub};
 use crate::ids::{ChannelId, UserId};
 use crate::store::{self, SessionScope, Store, VoiceSession};
-use crate::sweeps::spawn_sweep;
+use crate::sweeps::spawn_recorded_sweep;
 use crate::voice::{RoomParticipant, VoiceError, VoiceService};
 
 /// How often voice sessions past their retention are deleted.
@@ -175,9 +175,9 @@ pub async fn retry_deferred_reopens(store: &Store, voice: &VoiceService) {
     }
 }
 
-/// Runs the retention sweep in the background; see [`spawn_sweep`].
+/// Runs the retention sweep in the background; see [`spawn_recorded_sweep`].
 pub(crate) fn spawn_retention_sweep(store: Store) {
-    spawn_sweep(SWEEP_INTERVAL, move || {
+    spawn_recorded_sweep(store.clone(), "voice_sessions", SWEEP_INTERVAL, move || {
         let store = store.clone();
         async move {
             if let Err(err) = store.sweep_voice_sessions().await {

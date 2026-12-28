@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart'
 
 import 'audio_event_scope.dart';
 import 'audio_gain.dart' as rtc_gain;
+import 'join_failure.dart';
 import 'join_timings.dart';
 import 'video_orphans.dart';
 import 'voice_disconnect_reason.dart';
@@ -277,7 +278,7 @@ class VoiceCallFlow {
         return AppLog.swallowed(LogTag.voice, 'A join taken over', e, stack);
       }
       reportFailure(LogTag.voice, 'join the call', e, stack);
-      _core.lastError = e;
+      _core.lastError = joinFailureCause(e);
       _core.joinTimings.finish();
       await _teardown();
       // Left while the failed room was closing: that hang-up already reported idle.

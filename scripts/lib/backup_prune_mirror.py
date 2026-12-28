@@ -25,6 +25,7 @@ import backup_modules
 import backup_side_files
 import mirror_files
 import restore_drill_lib
+import sealed_database
 import sealed_names
 import snapshot_files
 
@@ -130,7 +131,7 @@ def _remove_modules(mirrored, live, wanted):
     """Module copies (plain, sealed and its digest) whose live file is gone and no snapshot expects."""
     removed = []
     for path in sorted(mirrored.glob("*")):
-        base = path.name.split(backup_age.SUFFIX)[0]
+        base = path.name.split(backup_age.SUFFIX)[0].removesuffix(sealed_database.DIGEST_SUFFIX)
         if not path.is_file() or base in wanted or Path(live, base).exists():
             continue
         if backup_modules.module_files_named(base):

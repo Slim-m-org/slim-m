@@ -8,9 +8,10 @@
 
 use super::Store;
 use super::data_key_state::IDENTITY_ROWS;
+use crate::data_key::DataKey;
 use crate::data_key::source::Probe;
 
-const ALLOWED_META: &str = "data_key_allowed_new";
+pub(super) const ALLOWED_META: &str = "data_key_allowed_new";
 const ALLOWED_CONTEXT: &[u8] = b"slim-m data key allowed new v1";
 
 /// How the loaded key stands against the sealed rows.
@@ -136,6 +137,10 @@ impl Store {
 
     /// A one-way mark of the loaded key, recorded in place of the key when the operator allows it.
     fn key_mark(&self) -> String {
-        crate::media::to_hex(&self.data_key.subkey(ALLOWED_CONTEXT))
+        mark_of(&self.data_key)
     }
+}
+
+pub(super) fn mark_of(key: &DataKey) -> String {
+    crate::media::to_hex(&key.subkey(ALLOWED_CONTEXT))
 }

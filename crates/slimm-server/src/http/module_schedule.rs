@@ -107,7 +107,8 @@ const MODULE_SCHEDULE_INTERVAL: std::time::Duration = std::time::Duration::from_
 
 /// Runs modules' scheduled commands; see [`run_due`].
 pub(crate) fn spawn_sweep(state: AppState) {
-    crate::sweeps::spawn_sweep(MODULE_SCHEDULE_INTERVAL, move || {
+    let first = std::future::ready(crate::sleep::unless_woken(MODULE_SCHEDULE_INTERVAL));
+    crate::sweeps::spawn_sweep_after(first, MODULE_SCHEDULE_INTERVAL, move || {
         let state = state.clone();
         async move {
             match run_due(&state, crate::store::now_ms()).await {
@@ -129,8 +130,28 @@ pub(crate) async fn principal_may_act(state: &AppState, principal: UserId) -> an
 
 /// Whether `schedule` is due at `now`, given when it last ran.
 pub(crate) fn is_due(schedule: &ModuleSchedule, last_run_at: Option<i64>, now: i64) -> bool {
-    let every_ms = i64::from(schedule.every_minutes) * 60_000;
-    last_run_at.is_none_or(|last| last > now || now - last >= every_ms)
+    last_run_at.is_none_or(|last| last > now || now - last >= every_ms(schedule))
+}
+
+/// When the next scheduled command is due, in the past when it is overdue.
+pub(crate) async fn next_run(state: &AppState) -> anyhow::Result<Option<i64>> {
+    let mut next = None;
+    for module in state.store.list_installed_modules().await? {
+        if place(state, &module).await?.is_none() {
+            continue;
+        }
+        let last_runs = state.store.module_schedule_runs(&module.id).await?;
+        for schedule in &module.schedules {
+            let last = last_runs.get(&schedule.command).copied();
+            let at = last.map_or(0, |last| last + every_ms(schedule));
+            next = Some(next.map_or(at, |next: i64| next.min(at)));
+        }
+    }
+    Ok(next)
+}
+
+fn every_ms(schedule: &ModuleSchedule) -> i64 {
+    i64::from(schedule.every_minutes) * 60_000
 }
 
 /// Runs every due scheduled command once, one at a time so a busy tick
@@ -148,21 +169,31 @@ pub async fn run_due(state: &AppState, now: i64) -> anyhow::Result<usize> {
     Ok(ran)
 }
 
+/// As whom and where `module` runs its schedules; `None` while it may not.
+async fn place(
+    state: &AppState,
+    module: &InstalledModule,
+) -> anyhow::Result<Option<(UserId, ChannelId)>> {
+    let (Some(bot), Some(channel)) = (module.bot_user_id, module.schedule_channel_id) else {
+        return Ok(None);
+    };
+    if !module.enabled || !schedule_approved(module) {
+        return Ok(None);
+    }
+    // A deleted or removed principal keeps its overwrite, so this is what stops it.
+    Ok(principal_may_act(state, bot)
+        .await?
+        .then_some((bot, channel)))
+}
+
 async fn run_module_due(
     state: &AppState,
     module: &InstalledModule,
     now: i64,
 ) -> anyhow::Result<usize> {
-    let (Some(bot), Some(channel)) = (module.bot_user_id, module.schedule_channel_id) else {
+    let Some((bot, channel)) = place(state, module).await? else {
         return Ok(0);
     };
-    if !module.enabled || !schedule_approved(module) {
-        return Ok(0);
-    }
-    // A deleted or removed principal keeps its overwrite, so this is what stops it.
-    if !principal_may_act(state, bot).await? {
-        return Ok(0);
-    }
     let last_runs = state.store.module_schedule_runs(&module.id).await?;
     let mut ran = 0;
     for schedule in &module.schedules {

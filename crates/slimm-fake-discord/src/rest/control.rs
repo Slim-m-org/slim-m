@@ -2,11 +2,15 @@
 //! Knobs for the standalone program; tests in Rust use [`Fake`] directly.
 
 use axum::Json;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
 use super::Fake;
+use super::guild::channel_json;
 use crate::faults::Plan;
+use crate::world::Chan;
 
 pub async fn faults(State(fake): State<Fake>, Json(plan): Json<Plan>) -> Json<Value> {
     fake.faults().set(plan);
@@ -48,6 +52,29 @@ pub async fn answer_nothing(State(fake): State<Fake>, Query(q): Query<Nothing>) 
     let largest = largest.map_or(0, |chan| chan.id);
     fake.answer_nothing(largest, q.answers, q.times);
     Json(json!({ "channel": largest }))
+}
+
+/// Which server a channel is of, for a front that has several; `0` asks for the server alone.
+pub async fn whose(State(fake): State<Fake>, Path(channel): Path<u64>) -> Response {
+    let guild = fake.world().guild.to_string();
+    if channel == 0 {
+        return Json(json!({ "guild_id": guild, "owner_id": fake.owner().to_string() }))
+            .into_response();
+    }
+    let Some(chan) = fake.chan(channel) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut value = channel_json(fake.world(), &chan);
+    let parent = chan.parent.and_then(|id| fake.chan(id));
+    let is_shut = |chan: &Chan| {
+        let value = channel_json(fake.world(), chan);
+        let rules = value["permission_overwrites"].as_array().cloned();
+        let shuts = |rule: &Value| rule["id"] == guild.as_str() && rule["deny"] == "1024";
+        rules.unwrap_or_default().iter().any(shuts)
+    };
+    let above = parent.filter(|_| chan.is_thread());
+    value["shut"] = json!(is_shut(&chan) || above.is_some_and(|chan| is_shut(&chan)));
+    Json(value).into_response()
 }
 
 /// Id and name of every channel and thread with messages, for a comparison at the end.

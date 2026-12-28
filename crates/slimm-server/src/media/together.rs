@@ -4,9 +4,89 @@
 
 use std::io;
 
-use super::PreparedAttachment;
-use super::blob_store::blocking;
+use futures_util::{StreamExt, TryStreamExt};
+
+use super::blob_store::{BlobName, blocking, placement_at, remove_file};
+use super::content_place::seal_file;
 use super::durable::{self, Settling};
+use super::originals::ORIGINAL_SUFFIX;
+use super::{Media, PreparedAttachment, to_hex};
+use crate::store::PlacedBlob;
+
+/// Files sealed at once. Small ones wait for the disk most of the time.
+const AT_ONCE: usize = 8;
+
+/// A content blob stored plain, and the size its row records.
+pub(crate) struct PlainBlob {
+    pub(crate) sha256: [u8; 32],
+    pub(crate) is_original: bool,
+    pub(crate) size: u64,
+}
+
+impl PlainBlob {
+    fn suffix(&self) -> &'static str {
+        if self.is_original {
+            ORIGINAL_SUFFIX
+        } else {
+            ""
+        }
+    }
+}
+
+impl Media {
+    /// Seals blobs beside their plain copies while nobody else uses this store, and returns once all
+    /// of them are on disk under their names. One that is gone or is not what its row says is left out.
+    pub(crate) async fn seal_beside(&self, blobs: Vec<PlainBlob>) -> io::Result<Vec<PlacedBlob>> {
+        let sealed = futures_util::stream::iter(blobs).map(|blob| self.seal_one_beside(blob));
+        let sealed: Vec<Option<PlacedBlob>> =
+            sealed.buffer_unordered(AT_ONCE).try_collect().await?;
+        let dir = self.attachments_dir.clone();
+        blocking(move || {
+            durable::sync_dir(&dir);
+            Ok(())
+        })
+        .await?;
+        Ok(sealed.into_iter().flatten().collect())
+    }
+
+    async fn seal_one_beside(&self, blob: PlainBlob) -> io::Result<Option<PlacedBlob>> {
+        let (hex, suffix) = (to_hex(&blob.sha256), blob.suffix());
+        let Some(keys) = self.sealing.upload_keys() else {
+            return Ok(None);
+        };
+        if !self.plain_agrees(&hex, suffix, blob.size).await? {
+            return Ok(None);
+        }
+        let dir = self.attachments_dir.clone();
+        blocking(move || {
+            let sha256_hex = hex.as_str();
+            let name = BlobName::Content { sha256_hex, suffix };
+            let Some(keyed) = name.keyed(&keys) else {
+                return Ok(None);
+            };
+            let Some((temp, _)) = seal_file(&dir.join(name.plain()), &dir, &keys)? else {
+                return Ok(None);
+            };
+            let to = placement_at(&temp, keyed.clone())?;
+            durable::name_only(&temp, &dir.join(keyed))?;
+            let (sha256, suffix) = (blob.sha256, suffix.to_owned());
+            Ok(Some(PlacedBlob { sha256, suffix, to }))
+        })
+        .await
+    }
+
+    /// Removes the plain copies of blobs whose sealed ones are recorded.
+    pub(crate) async fn drop_plain(&self, sealed: Vec<PlacedBlob>) -> io::Result<()> {
+        let dir = self.attachments_dir.clone();
+        blocking(move || {
+            sealed.iter().try_for_each(|blob| {
+                let name = format!("{}{}", to_hex(&blob.sha256), blob.suffix);
+                remove_file(&dir.join(name))
+            })
+        })
+        .await
+    }
+}
 
 /// Places files whose bytes are [synced](PreparedAttachment::sync), and returns once all their
 /// names are on disk. The caller holds the blob guard until their rows are written.

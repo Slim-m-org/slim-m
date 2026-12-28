@@ -34,7 +34,7 @@
 openapi: 3.1.0
 info:
   title: slim-m API
-  version: 0.135.0 # x-release-please-version
+  version: 0.137.0 # x-release-please-version
   description: >
     The server surface: liveness, auth with opaque rotating tokens, channel
     management, text messaging with reactions, polls, deletion, and full-text
@@ -2004,6 +2004,18 @@ paths:
             type: string
         - name: error
           in: query
+          required: false
+          schema:
+            type: string
+        - name: who
+          in: query
+          description: On a hosted server, in place of `code` - what its host says about who came.
+          required: false
+          schema:
+            type: string
+        - name: proof
+          in: query
+          description: Shows that `who` comes from the host and was made for this `state`.
           required: false
           schema:
             type: string
@@ -17449,6 +17461,117 @@ paths:
         "507":
           $ref: "#/components/responses/InsufficientStorage"
 
+  /hosted/move:
+    get:
+      operationId: showHostedMove
+      tags: [imports]
+      security: []
+      summary: Internal - how a copy with the bot of the host is.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+      responses:
+        "200":
+          description: How the copy is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedMove"
+        "401":
+          description: The key is not that of this Space.
+        "404":
+          description: Nobody hosts this server with a bot.
+    post:
+      operationId: startHostedMove
+      tags: [imports]
+      security: []
+      summary: Internal - begin a copy with the bot of the host, or go on with it.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedMoveStart"
+      responses:
+        "200":
+          description: How the copy is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedMove"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The key is not that of this Space.
+        "404":
+          description: Nobody hosts this server with a bot.
+        "409":
+          description: Nobody has an account here yet, or the copy is not in a state for this.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    delete:
+      operationId: cancelHostedMove
+      tags: [imports]
+      security: []
+      summary: Internal - stop it for good; what is copied stays.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+      responses:
+        "200":
+          description: How the copy is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedMove"
+        "401":
+          description: The key is not that of this Space.
+        "404":
+          description: Nobody hosts this server with a bot.
+        "409":
+          description: Nobody has an account here yet, or the copy is not in a state for this.
+  /hosted/move/pause:
+    post:
+      operationId: pauseHostedMove
+      tags: [imports]
+      security: []
+      summary: Internal - let it rest.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+      responses:
+        "200":
+          description: How the copy is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedMove"
+        "401":
+          description: The key is not that of this Space.
+        "404":
+          description: Nobody hosts this server with a bot.
+        "409":
+          description: Nobody has an account here yet, or the copy is not in a state for this.
+  /hosted/move/invite:
+    post:
+      operationId: inviteAfterHostedMove
+      tags: [imports]
+      security: []
+      summary: Internal - an invite in the name of the owner of this Space.
+      description: >
+        Internal - for whoever hosts this server, never called by a client. The caller shows the key of `SLIMM_MOVE_GATE_KEY` as a bearer token. See docs/discord-compat/hosted-move.md.
+      responses:
+        "201":
+          description: The invite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedInvite"
+        "401":
+          description: The key is not that of this Space.
+        "404":
+          description: Nobody hosts this server with a bot.
+        "409":
+          description: Nobody has an account here yet, or the copy is not in a state for this.
   /discord-import:
     get:
       operationId: getDiscordImport
@@ -18699,9 +18822,15 @@ components:
       description: >
         The server shed the request under load; retry shortly. Any route can
         answer this when the server is at its in-flight request ceiling.
+        Code `cannot_save_now`: nothing can be saved for the moment and nothing
+        of the request was, while reading goes on. Any route that changes
+        something can answer it, on a deployment whose commits wait for a
+        second host. Only a sent message may still be stored after it, when
+        its commit waited for eight seconds: sent again with the same `id` it
+        is answered with the stored one, and never stored twice.
       headers:
         Retry-After:
-          description: Seconds to wait before retrying. Sent when the shed was for lack of an in-flight request slot.
+          description: Seconds to wait before retrying. Sent for lack of an in-flight request slot and with `cannot_save_now`.
           schema:
             type: integer
             format: int32
@@ -27155,6 +27284,52 @@ components:
             type: string
             format: uuid
 
+    HostedMoveStart:
+      type: object
+      required: [guild_id, guild_name, owner_id, agreed_at, space, files]
+      properties:
+        guild_id: { type: string }
+        guild_name: { type: string }
+        owner_id:
+          type: string
+          description: Who proved to the host that the Discord server is theirs.
+        agreed_at: { type: integer, format: int64 }
+        space:
+          type: string
+          description: The address of this Space that they were shown.
+        files:
+          type: string
+          enum: [all, newest, none]
+          description: "`newest` fetches the newest first and leaves out what there is no room for."
+    HostedMove:
+      type: object
+      required: [claimed, helpers, bots, file_bytes]
+      properties:
+        claimed:
+          type: boolean
+          description: Whether the owner of this Space has made their account.
+        import:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/DiscordImport" }]
+        helpers:
+          type: array
+          description: After a copy, who had power on Discord and is not here yet.
+          items:
+            type: object
+            required: [name, role]
+            properties:
+              name: { type: string }
+              role: { type: string }
+        bots:
+          type: array
+          items: { type: string }
+        file_bytes: { type: integer, format: int64 }
+        file_bytes_max: { type: integer, format: int64, nullable: true }
+    HostedInvite:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
     DiscordImport:
       type: object
       required:

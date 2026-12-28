@@ -319,8 +319,8 @@ async fn finish_claimed(
 ) -> Result<AttachmentSummary, ApiError> {
     let summary = store_completed(&state, user_id, (id, meta), &completing).await?;
     // Remembered before the claim goes, so a repeat never finds neither the session nor the answer.
-    let uploads = state.media.uploads();
-    uploads.remember_completed(id, user_id.0.to_string(), summary.id.clone());
+    let completed = state.media.uploads().completed();
+    completed.remember(id, user_id.0.to_string(), summary.id.clone());
     drop(completing);
     Ok(summary)
 }
@@ -338,7 +338,8 @@ async fn replay_completed(
             state
                 .media
                 .uploads()
-                .completed_attachment(id, &user_id.0.to_string())
+                .completed()
+                .attachment(id, &user_id.0.to_string())
         })
         .and_then(|hex| media::from_hex(&hex));
     let Some(sha256) = found else {

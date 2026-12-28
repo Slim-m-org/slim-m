@@ -143,6 +143,22 @@ impl ViewingTracker {
         own.insert(connection, (device, now));
     }
 
+    /// The channels `connection` reported as open and when, and when it last reported its user active.
+    pub(crate) fn reported_by(
+        &self,
+        user_id: UserId,
+        connection: u64,
+    ) -> (Option<(Vec<ChannelId>, Instant)>, Option<Instant>) {
+        let open = lock(&self.reports).get(&user_id).and_then(|own| {
+            let report = own.get(&connection)?;
+            Some((report.channels.iter().copied().collect(), report.at))
+        });
+        let active = lock(&self.active)
+            .get(&user_id)
+            .and_then(|own| own.get(&connection).map(|(_, at)| *at));
+        (open, active)
+    }
+
     /// Whether any live connection of `user_id` reported its user active
     /// within [`ACTIVE_WINDOW`].
     pub fn is_recently_active(&self, user_id: UserId) -> bool {

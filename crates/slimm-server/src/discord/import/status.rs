@@ -229,6 +229,7 @@ impl Imports {
         if import.state == ImportState::Running {
             progress.waiting_for = self.0.patience.told();
         }
+        let is_hosted = self.is_hosted(state, import.id).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
         Ok(Status {
             id: import.id,
@@ -252,7 +253,10 @@ impl Imports {
             space: import.space,
             problem: import.problem.map(|words| import.origin.told(&words)),
             problem_code: import.problem_code,
-            invite: import.application.filter(|_| import.has_token).map(invite),
+            invite: import
+                .application
+                .filter(|_| import.has_token && !is_hosted)
+                .map(invite),
             created_at: import.created_at,
             finished_at: import.finished_at,
         })

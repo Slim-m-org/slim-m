@@ -4,7 +4,8 @@
 set -eu
 
 config=/sidecar/litestream.yml
-db=/data/slimm.db
+# Another path only for the test.
+db=${SIDECAR_DB:-/data/slimm.db}
 probe=/data/.litestream-probe.db
 
 die() {
@@ -61,6 +62,8 @@ start)
     : "${LITESTREAM_S3_BUCKET:?LITESTREAM_S3_BUCKET is empty; set it in .env to a bucket that already exists}"
     : "${LITESTREAM_ACCESS_KEY_ID:?LITESTREAM_ACCESS_KEY_ID is empty; set it in .env}"
     : "${LITESTREAM_SECRET_ACCESS_KEY:?LITESTREAM_SECRET_ACCESS_KEY is empty; set it in .env}"
+    # Litestream reads the database with an SQLite of its own, which has no key and would only see noise.
+    [ ! -s "$db" ] || [ "$(head -c 15 "$db" | tr -d '\000')" = "SQLite format 3" ] || die "$db is encrypted (SLIMM_DATABASE_SEALING), and litestream cannot replicate an encrypted database; use the nightly backup profile instead (docs/OPERATING.md, Encrypting the database)"
     [ -z "$age_on" ] || refuse_undecryptable_replica
     exec litestream replicate -config "$config"
     ;;

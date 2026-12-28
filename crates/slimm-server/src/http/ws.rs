@@ -38,13 +38,15 @@ use super::canvas::{CanvasCommentDto, CanvasObjectDto};
 use super::channels::ChannelDto;
 use super::messages::{AttachmentDto, MessageDto};
 use super::read_only;
-use crate::hub::{Event, PendingGuard, UserSocketGuard};
+use crate::hub::{Event, PendingGuard};
 use crate::ratelimit::Class;
-use crate::store::SessionContext;
+use crate::sleep::{parking, work};
 use authorization::{Authorization, authorize};
 use client_frames::ClientFrame;
 use frame_budget::{FrameBudget, Verdict};
 use frames::ServerFrame;
+use opening::How;
+use parked::{DoorFrame, FromDoor};
 use pending_key::PendingKey;
 use permission_cache::PermissionCache;
 
@@ -68,6 +70,8 @@ mod frames;
 mod interaction_click_frame;
 mod interaction_frames;
 mod message_frames;
+mod opening;
+pub(crate) mod parked;
 mod pending_key;
 mod permission_cache;
 mod signals;
@@ -96,10 +100,13 @@ pub fn routes() -> Router<AppState> {
 async fn connect(
     ws: WebSocketUpgrade,
     PendingKey(address): PendingKey,
+    door: FromDoor,
+    parts: axum::http::request::Parts,
     State(state): State<AppState>,
 ) -> Response {
+    let is_door_itself = parked::is_door_itself(&parts);
     // Cheapest refusal first: an address that keeps presenting bad tickets never reaches the store.
-    if state.limiter.exhausted(Class::HelloFailure, &address) {
+    if !is_door_itself && state.limiter.exhausted(Class::HelloFailure, &address) {
         return (StatusCode::TOO_MANY_REQUESTS, "too many failed hellos").into_response();
     }
     // Checked before the connection-count slot: cheaper to refuse here than to claim and release one.
@@ -116,7 +123,11 @@ async fn connect(
         return (StatusCode::SERVICE_UNAVAILABLE, "too many connections").into_response();
     };
     // Held until the hello is accepted, so one address cannot park every slot behind the auth deadline.
-    let Some(pending) = state.hub.try_hold_pending(&address) else {
+    let pending = match is_door_itself {
+        true => state.hub.try_hold_pending_door(),
+        false => state.hub.try_hold_pending(&address),
+    };
+    let Some(pending) = pending else {
         return (
             StatusCode::TOO_MANY_REQUESTS,
             "too many pending connections",
@@ -127,7 +138,7 @@ async fn connect(
     ws.max_message_size(MAX_FRAME_BYTES)
         .max_frame_size(MAX_FRAME_BYTES)
         .read_buffer_size(MAX_FRAME_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, permit, pending))
+        .on_upgrade(move |socket| serve(socket, state, (permit, door), pending))
 }
 
 // --- Connection ---
@@ -135,7 +146,7 @@ async fn connect(
 async fn serve(
     socket: WebSocket,
     state: AppState,
-    _permit: OwnedSemaphorePermit,
+    (_permit, FromDoor { holds: door, any }): (OwnedSemaphorePermit, FromDoor),
     pending: PendingGuard,
 ) {
     let (mut sink, mut stream) = socket.split();
@@ -144,11 +155,11 @@ async fn serve(
     let mut events = state.hub.subscribe();
     let mut ephemeral_events = state.hub.subscribe_ephemeral();
 
-    let (ctx, reported_active, _user_socket) =
-        match authenticate(&mut sink, &mut stream, &state, pending.address()).await {
-            Some(opened) => opened,
-            None => return,
-        };
+    let from = (pending.address(), door.is_some());
+    let opened = opening::authenticate(&mut sink, &mut stream, &state, from).await;
+    let Some(opening::Opened { ctx, how, _place }) = opened else {
+        return;
+    };
     drop(pending);
 
     // Per connection, and dropped with it; see `permission_cache`.
@@ -156,39 +167,71 @@ async fn serve(
 
     // Guarantees the matching disconnect however this function returns; see
     // `signals::PresenceGuard`.
-    let presence_guard = signals::PresenceGuard::connect(
-        state.hub.clone(),
-        state.store.clone(),
-        state.push.clone(),
-        ctx.user_id,
-        ctx.device_id,
-        reported_active.unwrap_or(true),
-    )
-    .await;
-
-    if send_frame(
-        &mut sink,
-        &ServerFrame::Hello {
-            protocol: PROTOCOL_VERSION,
-            moderation_seq: state.hub.moderation_head(),
-        },
-    )
-    .await
-    .is_err()
-    {
+    let presence_guard = match &how {
+        How::Hello { active } => {
+            signals::PresenceGuard::connect(
+                state.hub.clone(),
+                state.store.clone(),
+                state.push.clone(),
+                ctx.user_id,
+                ctx.device_id,
+                active.unwrap_or(true),
+            )
+            .await
+        }
+        How::TakenUp { parked, .. } => {
+            signals::PresenceGuard::take_up(&state, &parked.standing).await
+        }
+    };
+    let mut canvas_watch = canvas_watch::CanvasWatch::default();
+    let watch_env = canvas_watch::WatchEnv::new(&state, &ctx, presence_guard.connection());
+    if let Some(link) = &door {
+        link.park_on_sleep();
+    }
+    let silent_for = match &how {
+        How::Hello { .. } => Duration::ZERO,
+        How::TakenUp { silent_for, .. } => *silent_for,
+    };
+    // A client that sends `active` frames reports real use; its keepalives then prove nothing.
+    let (mut reports_activity, greeted) = match how {
+        How::Hello { active } => {
+            work::used();
+            // One the door cannot hold is a visit until it ends.
+            if let Some(link) = &any {
+                link.used_by_somebody();
+            }
+            let hello = ServerFrame::Hello {
+                protocol: PROTOCOL_VERSION,
+                moderation_seq: state.hub.moderation_head(),
+            };
+            (active.is_some(), send_frame(&mut sink, &hello).await)
+        }
+        How::TakenUp { parked, .. } => {
+            // After the subscription, so that whatever is not counted yet comes on the socket.
+            let published = parked.missed(state.hub.published());
+            presence_guard.go_on_viewing(parked.viewing);
+            if let Some(canvases) = &parked.canvases {
+                canvas_watch.declare(&watch_env, &mut cache, canvases).await;
+            }
+            // The last one back lets the sweeps go on.
+            parked::returned(&parked.standing);
+            let resumed = DoorFrame::Resumed { published };
+            (
+                parked.reports_activity,
+                send_frame(&mut sink, &resumed).await,
+            )
+        }
+    };
+    if greeted.is_err() {
         return;
     }
     let opened = Instant::now();
     tracing::debug!(user_id = %ctx.user_id, device_id = %ctx.device_id, "ws: connected");
 
-    // A client that sends `active` frames reports real use; its keepalives then prove nothing.
-    let mut reports_activity = reported_active.is_some();
-    let mut canvas_watch = canvas_watch::CanvasWatch::default();
-    let watch_env = canvas_watch::WatchEnv::new(&state, &ctx, presence_guard.connection());
     let mut annotation_relay = signals_screen_annotation::AnnotationRelay::default();
     let mut budget = FrameBudget::new(Instant::now());
     let liveness = state.hub.liveness_deadline();
-    let silence = tokio::time::sleep(liveness);
+    let silence = tokio::time::sleep(liveness.saturating_sub(silent_for));
     tokio::pin!(silence);
     let reason = loop {
         tokio::select! {
@@ -203,8 +246,12 @@ async fn serve(
                 }
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
+                        let frame = serde_json::from_str::<ClientFrame>(text.as_str());
+                        if door.is_some() && frame.as_ref().is_ok_and(ClientFrame::is_use) {
+                            work::used();
+                        }
                         // Touch after the parse, never before: it takes the shared presence lock.
-                        match serde_json::from_str::<ClientFrame>(text.as_str()) {
+                        match frame {
                             Ok(_) if state.hub.is_read_only() && !read_only::allows_frame(text.as_str()) => {
                                 if send_frame(&mut sink, &ServerFrame::Error { message: read_only::CODE.to_owned() }).await.is_err() { break "write error" }
                             }
@@ -390,6 +437,22 @@ async fn serve(
             () = &mut silence => break "silent too long",
             event = events.recv() => {
                 match event {
+                    // Behind everything published before it, which has gone out by now.
+                    Ok(Event::Park(order)) => {
+                        if door.is_none() {
+                            continue;
+                        }
+                        let on = (order, ctx.session_id);
+                        let state = parked::seal(&state.store, on, &presence_guard, &canvas_watch, reports_activity);
+                        let Ok(state) = state else { break "could not be parked" };
+                        if send_frame(&mut sink, &DoorFrame::Park { state }).await.is_err() {
+                            break "send failed";
+                        }
+                        parking::left(presence_guard.standing());
+                        presence_guard.leave_quietly();
+                        let _ = tokio::time::timeout(WRITE_TIMEOUT, sink.close()).await;
+                        return;
+                    }
                     // Our own session was revoked: close the socket at once.
                     Ok(Event::SessionRevoked(session_id)) => {
                         if session_id == ctx.session_id {
@@ -461,72 +524,7 @@ async fn serve(
     tracing::debug!(user_id = %ctx.user_id, device_id = %ctx.device_id, reason, seconds, "ws: closed");
 }
 
-/// Reads and validates the opening `hello`, returning the session it authorizes.
-/// On any failure it sends an error frame and returns `None`; the caller closes.
-async fn authenticate(
-    sink: &mut Sink,
-    stream: &mut Stream,
-    state: &AppState,
-    address: &str,
-) -> Option<(SessionContext, Option<bool>, UserSocketGuard)> {
-    let opening = tokio::time::timeout(state.hub.auth_deadline(), stream.next()).await;
-    let text = match opening {
-        Ok(Some(Ok(Message::Text(text)))) => text,
-        // Sitting on a socket without a hello costs the address a failed hello, like a bad ticket.
-        Err(_) => {
-            state.limiter.check(Class::HelloFailure, address);
-            return reject(sink, "expected a hello frame").await;
-        }
-        _ => return reject(sink, "expected a hello frame").await,
-    };
-
-    let (ticket, protocol, active) = match serde_json::from_str::<ClientFrame>(text.as_str()) {
-        Ok(ClientFrame::Hello {
-            ticket,
-            protocol,
-            active,
-        }) => (ticket, protocol, active),
-        _ => return reject(sink, "expected a hello frame").await,
-    };
-    if protocol != PROTOCOL_VERSION {
-        return reject(sink, "unsupported protocol version").await;
-    }
-
-    match state.store.redeem_ws_ticket(&ticket).await {
-        Ok(Some(ctx)) => admit_account(sink, state, ctx, active).await,
-        Ok(None) => {
-            state.limiter.check(Class::HelloFailure, address);
-            reject(sink, "invalid ticket").await
-        }
-        Err(_) => reject(sink, "invalid ticket").await,
-    }
-}
-
-/// Refuses a turned-off connector and an account already holding its share of sockets.
-async fn admit_account(
-    sink: &mut Sink,
-    state: &AppState,
-    ctx: SessionContext,
-    active: Option<bool>,
-) -> Option<(SessionContext, Option<bool>, UserSocketGuard)> {
-    if ctx.connector.is_some_and(|grant| !grant.enabled) {
-        return reject(sink, "an admin has turned this connector off").await;
-    }
-    if let Err(err) = state
-        .store
-        .touch_trial_account(ctx.user_id, crate::store::now_ms())
-        .await
-    {
-        tracing::warn!(error = %err, "could not record a trial account visit");
-    }
-    let bot = ctx.connector.is_some() || state.store.is_bot(ctx.user_id).await.unwrap_or(false);
-    match state.hub.try_hold_user_socket(ctx.user_id, bot) {
-        Some(slot) => Some((ctx, active, slot)),
-        None => reject(sink, "too many open connections for this account").await,
-    }
-}
-
-async fn send_frame(sink: &mut Sink, frame: &ServerFrame) -> Result<(), ()> {
+async fn send_frame(sink: &mut Sink, frame: &impl serde::Serialize) -> Result<(), ()> {
     let text = serde_json::to_string(frame).map_err(|_| ())?;
     // A send that does not complete within the deadline means the peer stopped
     // reading; treat it like any other send failure and close the connection.

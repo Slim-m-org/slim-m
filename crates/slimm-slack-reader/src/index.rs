@@ -3,7 +3,7 @@
 //! unpacking anything again, and none of it has to fit into memory.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use slimm_discord::ids::Snowflake;
@@ -50,10 +50,35 @@ pub fn from_column(id: i64) -> Snowflake {
     Snowflake(id as u64)
 }
 
+/// Where an index lies.
+#[derive(Debug, Clone)]
+pub struct IndexPlace {
+    pub path: PathBuf,
+    /// The file layer of SQLite to open it with, if not the process's default.
+    pub layer: Option<&'static str>,
+}
+
+impl IndexPlace {
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            layer: None,
+        }
+    }
+
+    fn options(&self) -> SqliteConnectOptions {
+        let options = SqliteConnectOptions::new().filename(&self.path);
+        match self.layer {
+            Some(layer) => options.vfs(layer),
+            None => options,
+        }
+    }
+}
+
 /// An empty one, written without care for a power cut: after one it is made again.
-pub async fn create(path: &Path) -> sqlx::Result<SqlitePool> {
-    let options = SqliteConnectOptions::new()
-        .filename(path)
+pub async fn create(place: &IndexPlace) -> sqlx::Result<SqlitePool> {
+    let options = place
+        .options()
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Off)
         .synchronous(SqliteSynchronous::Off)
@@ -66,9 +91,9 @@ pub async fn create(path: &Path) -> sqlx::Result<SqlitePool> {
 }
 
 /// One that was finished; `None` for one that was not.
-pub async fn open(path: &Path) -> sqlx::Result<Option<SqlitePool>> {
-    let options = SqliteConnectOptions::new()
-        .filename(path)
+pub async fn open(place: &IndexPlace) -> sqlx::Result<Option<SqlitePool>> {
+    let options = place
+        .options()
         .read_only(true)
         .immutable(true)
         .pragma("cache_size", "-4000");

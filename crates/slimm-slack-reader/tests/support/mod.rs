@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use slimm_discord::ids::Snowflake;
-use slimm_slack_reader::{Broken, Held, Origins, Reading, SlackSource, Summary, read};
+use slimm_slack_reader::{Broken, Held, IndexPlace, Origins, Reading, SlackSource, Summary, read};
 
 /// A folder of its own for one export and its index, and what is known from earlier ones.
 pub struct Place(PathBuf, pub Vec<Held>);
@@ -28,7 +28,7 @@ impl Place {
         std::fs::write(&path, zip).unwrap();
         let reading = Reading {
             zip: path,
-            index,
+            index: IndexPlace::at(index),
             file_name: name.to_owned(),
             most,
             has_room: Arc::new(|| true),
@@ -44,7 +44,8 @@ impl Place {
 
     pub async fn open(&self, name: &str, zip: &[u8]) -> (Summary, SlackSource) {
         let summary = self.read_as(name, zip, 1 << 40).await.unwrap();
-        let source = SlackSource::open(&self.0.join("index"), &Origins::default()).await;
+        let source =
+            SlackSource::open(&IndexPlace::at(self.0.join("index")), &Origins::default()).await;
         (summary, source.unwrap().unwrap())
     }
 

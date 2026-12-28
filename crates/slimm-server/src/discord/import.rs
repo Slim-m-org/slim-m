@@ -16,7 +16,9 @@ mod erase;
 mod expire;
 mod family;
 mod files;
+mod files_that_fit;
 mod gone;
+mod hosted;
 mod job;
 mod last_time;
 mod layout;
@@ -59,6 +61,8 @@ pub use crate::store::discord_import::{Gone, Removal, Removed};
 pub(crate) use erase::{announce_claim, erase_in};
 pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
+pub(crate) use expire::{A_FILE_RESTS_MS, RESTS_AT_MOST_MS};
+pub use hosted::{HostedFiles, Wish};
 pub use job::{Check, Options};
 pub(crate) use names::Search;
 pub use patience::WaitingFor;
@@ -98,6 +102,8 @@ struct Inner {
     slack: SlackSettings,
     /// This server's own address, where whoever runs it has set one.
     address: Option<String>,
+    /// Where the bot of whoever hosts this server is reached, if somebody does.
+    gate: Option<hosted::Gate>,
     /// Never held while Discord is asked.
     live: Mutex<Option<Live>>,
     /// Held by whoever signs the bot in.
@@ -132,7 +138,11 @@ impl Imports {
             reader.file_origins = vec![reader.cdn.clone()];
         }
         let address = config.discord_redirect_uri.as_deref().and_then(origin_of);
-        Self::made(reader, SlackSettings::of(config), address)
+        Self::made(
+            reader,
+            (SlackSettings::of(config), address),
+            hosted::Gate::new(config),
+        )
     }
 
     /// For tests: a request that should not be made reaches nobody, least of all Discord.
@@ -151,19 +161,34 @@ impl Imports {
     }
 
     pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
-        Self::made(config, SlackSettings::of(&Config::default()), address)
+        Self::made(
+            config,
+            (SlackSettings::of(&Config::default()), address),
+            None,
+        )
+    }
+
+    /// For tests: a server that is hosted, with the address of the gate and its key there.
+    pub fn hosted(config: ReaderConfig, (url, key): (String, String)) -> Self {
+        let gate = Some(hosted::Gate { url, key });
+        Self::made(config, (SlackSettings::of(&Config::default()), None), gate)
     }
 
     /// For tests: the same with other settings for copies from Slack.
     pub fn with_slack(self, slack: SlackSettings) -> Self {
-        Self::made(self.0.config.clone(), slack, self.0.address.clone())
+        Self::made(self.0.config.clone(), (slack, self.0.address.clone()), None)
     }
 
-    fn made(config: ReaderConfig, slack: SlackSettings, address: Option<String>) -> Self {
+    fn made(
+        config: ReaderConfig,
+        (slack, address): (SlackSettings, Option<String>),
+        gate: Option<hosted::Gate>,
+    ) -> Self {
         let inner = Inner {
             config,
             slack,
             address,
+            gate,
             live: Mutex::default(),
             turn: Mutex::default(),
             receiving: Mutex::default(),
@@ -240,7 +265,7 @@ impl Imports {
         });
         live.show_code(code);
         let (imports, state, id) = (self.clone(), state.clone(), live.id);
-        live.answer = Some(tokio::spawn(async move {
+        live.answer = Some(crate::sleep::work::spawn("discord_import", async move {
             let Ok(agreement) = answer.await else { return };
             match imports.agreed(&state, id, &agreement).await {
                 // On its own, because a new code waits for this task.
@@ -418,7 +443,7 @@ impl Imports {
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
         let source = job.source.clone();
-        found.work = Some(tokio::spawn(async move {
+        found.work = Some(crate::sleep::work::spawn("discord_import", async move {
             match run::run(job).await {
                 Ok(()) => {
                     tell::owner(&state, id);

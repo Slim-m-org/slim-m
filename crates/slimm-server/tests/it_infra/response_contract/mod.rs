@@ -56,6 +56,31 @@ use world::Contract;
 /// this list must be called.
 const UNCOVERED: &[(&str, &str)] = &[
     (
+        "showHostedMove",
+        "exists only on a server with a host, and copies a whole Discord server; \
+         tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
+        "startHostedMove",
+        "exists only on a server with a host, and copies a whole Discord server; \
+         tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
+        "cancelHostedMove",
+        "exists only on a server with a host, and copies a whole Discord server; \
+         tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
+        "pauseHostedMove",
+        "exists only on a server with a host, and copies a whole Discord server; \
+         tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
+        "inviteAfterHostedMove",
+        "exists only on a server with a host, and copies a whole Discord server; \
+         tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
         "confirmDataKeyExport",
         "needs the checksum of the running server's own data key, which this script's store does not expose; \
          tests/it_spaces/data_key_confirm.rs covers its 200 and 400.",

@@ -341,7 +341,8 @@ class _MessageColumnWidth extends StatelessWidget {
 }
 
 /// The row that marks where a channel's unread messages begin, placed
-/// directly above the first one past the read marker.
+/// directly above the first one past the read marker. Its word is centred
+/// between two rules, like the date in a [DayDivider].
 class NewMessagesDivider extends StatelessWidget {
   const NewMessagesDivider({super.key, this.density = AppDensity.normal});
 
@@ -353,6 +354,12 @@ class NewMessagesDivider extends StatelessWidget {
     // The rows' own gutter, or the divider sits 10dp right of them on phones.
     final gutter = paneGutterOf(context);
     final size = AppText.caption.fontSize!;
+    Widget rule() => Expanded(
+      child: Container(
+        height: 1,
+        color: tokens.accentFill.withValues(alpha: 0.5),
+      ),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
@@ -364,14 +371,9 @@ class NewMessagesDivider extends StatelessWidget {
         density: density,
         // A Row, so no painted box: a box shows as a patch on any pane that is not surfaceBase.
         child: Row(
-          spacing: AppSpacing.s8,
+          spacing: AppSpacing.s12,
           children: [
-            Expanded(
-              child: Container(
-                height: 1,
-                color: tokens.accentFill.withValues(alpha: 0.5),
-              ),
-            ),
+            rule(),
             Text(
               'NEW',
               style: AppText.label.copyWith(
@@ -380,6 +382,7 @@ class NewMessagesDivider extends StatelessWidget {
                 letterSpacing: size * AppTracking.label,
               ),
             ),
+            rule(),
           ],
         ),
       ),

@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use super::blob_ledger::BlobLedger;
 use super::blob_store::{Sealing, UploadedFile};
+use super::completed_uploads::CompletedUploads;
 use super::content_place::{ContentKind, ContentTarget, Prepared, place_prepared, prepare_temp};
 use super::durable::{Name, Settling};
 use super::sealed_blob::BlobKeys;
@@ -38,6 +39,7 @@ mod sweep;
 pub use complete::Completing;
 pub use open::Opened;
 
+pub(super) use disk::drop_sealed_sessions;
 use disk::{
     RunningHash, activity_file, blocking, discard_dir, last_activity_ms, list_sessions,
     read_status, remove_dir,
@@ -56,9 +58,6 @@ pub const UPLOAD_SESSION_IDLE: Duration = Duration::from_secs(10 * 60);
 /// stops holding the open-session cap and the sweep drops it. A client gives up retrying after
 /// ten minutes, so past this only a manual retry would come back, and that one sends the file again.
 pub const UPLOAD_SESSION_ABANDONED: Duration = Duration::from_secs(60 * 60);
-
-/// How long a finished session's id still answers a repeated completion.
-const COMPLETED_RETENTION: Duration = Duration::from_secs(10 * 60);
 
 /// Open sessions one member may hold at once, since each reserves disk.
 pub const MAX_OPEN_SESSIONS_PER_USER: usize = 8;
@@ -137,19 +136,11 @@ pub struct Uploads {
     attachments_dir: PathBuf,
     in_flight: Arc<Mutex<HashSet<Uuid>>>,
     running: Arc<Mutex<HashMap<Uuid, RunningHash>>>,
-    completed: Arc<Mutex<HashMap<Uuid, CompletedUpload>>>,
+    completed: CompletedUploads,
     /// Write-held by [`Uploads::hold_completions`] in tests; a completion reads it before claiming.
     claim_gate: Arc<tokio::sync::RwLock<()>>,
     sealing: Sealing,
     ledger: BlobLedger,
-}
-
-/// Which attachment a finished session became, kept briefly so a lost response can be replayed.
-#[derive(Debug, Clone)]
-struct CompletedUpload {
-    user_id: String,
-    attachment_id: String,
-    at: std::time::Instant,
 }
 
 /// Marks a session busy until dropped, so two requests never write one file.
@@ -174,7 +165,7 @@ impl Uploads {
             attachments_dir,
             in_flight: Arc::default(),
             running: Arc::default(),
-            completed: Arc::default(),
+            completed: CompletedUploads::default(),
             claim_gate: Arc::default(),
             sealing: Sealing::default(),
             ledger: BlobLedger::default(),
@@ -196,33 +187,9 @@ impl Uploads {
             .ok_or_else(|| io::Error::other("a sealed upload session needs the blob keys"))
     }
 
-    fn lock_completed(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, CompletedUpload>> {
-        self.completed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    /// Remembers the attachment a finished session became, for [`completed_attachment`](Self::completed_attachment).
-    pub fn remember_completed(&self, id: Uuid, user_id: String, attachment_id: String) {
-        let mut completed = self.lock_completed();
-        completed.retain(|_, done| done.at.elapsed() < COMPLETED_RETENTION);
-        let at = std::time::Instant::now();
-        completed.insert(
-            id,
-            CompletedUpload {
-                user_id,
-                attachment_id,
-                at,
-            },
-        );
-    }
-
-    /// The attachment `user_id`'s finished session `id` became, while it is still remembered.
-    pub fn completed_attachment(&self, id: Uuid, user_id: &str) -> Option<String> {
-        let completed = self.lock_completed();
-        let done = completed.get(&id)?;
-        (done.user_id == user_id && done.at.elapsed() < COMPLETED_RETENTION)
-            .then(|| done.attachment_id.clone())
+    /// What finished sessions became.
+    pub fn completed(&self) -> &CompletedUploads {
+        &self.completed
     }
 
     fn lock_running(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, RunningHash>> {

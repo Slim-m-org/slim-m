@@ -36,7 +36,7 @@ pub(in crate::http) async fn finish_closed_account(
     super::super::dock::purge_module_member_data(state, user_id).await;
     announce_closed_account(state, user_id, closed.handoff, &closed.rewritten).await;
     let background = state.clone();
-    let clear = tokio::spawn(async move {
+    let clear = crate::sleep::work::spawn("clean_up", async move {
         let cleared = background.store.clear_account(user_id).await;
         announce_cleared_account(&background, cleared).await;
     });

@@ -14,6 +14,7 @@
 //! hyper, so a slow download holds a few hundred KiB, not megabytes; the
 //! measurements are in docs/internals.md, "Slow downloads".
 
+mod listener;
 mod write_stall;
 
 use std::convert::Infallible;
@@ -29,10 +30,15 @@ use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tower::ServiceExt;
 use write_stall::WriteStall;
+
+pub(crate) use listener::{Listener, Stream};
+
+use crate::sleep::visit;
+use crate::sleep::work::{self, Connection, Link};
+use crate::sleep::{Door, Next};
 
 /// How long a peer has to deliver a request head; it also closes idle keep-alive
 /// sockets, so it stays above proxy upstream idle times (Traefik 90 s) to avoid 502s.
@@ -54,18 +60,26 @@ const UNSENT_BYTES: u32 = 128 * 1024;
 /// Response bytes hyper buffers ahead of the socket; its default is about 400 KiB.
 const BUFFERED_BYTES: usize = 64 * 1024;
 
-/// Serves `app` on `listener` until `shutdown` resolves, then lets open requests finish and after
-/// them `last`, both within one [`DRAIN_TIMEOUT`].
-pub async fn serve(
-    listener: TcpListener,
+/// Why the accept loop came to its end.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Shutdown,
+    /// Nobody was here and the server wants to sleep; see [`crate::sleep`].
+    Asleep,
+}
+
+/// Serves `app` on `listener` until `shutdown` resolves or somebody at `door` may close it, then
+/// lets open requests finish.
+pub(crate) async fn serve(
+    listener: Listener,
     app: Router,
-    (shutdown, last): (impl Future<Output = ()>, impl Future<Output = ()>),
+    ends: (Door, impl Future<Output = ()>, impl Future<Output = ()>),
     max_connections: usize,
-) -> std::io::Result<()> {
+) -> std::io::Result<Ended> {
     serve_with_limits(
         listener,
         app,
-        (shutdown, last),
+        ends,
         Limits {
             header_timeout: HEADER_READ_TIMEOUT,
             write_timeout: WRITE_STALL_TIMEOUT,
@@ -85,13 +99,25 @@ pub struct Limits {
     pub drain_timeout: Duration,
 }
 
-/// [`serve`] with the limits spelled out.
-pub async fn serve_with_limits(
-    listener: TcpListener,
+/// [`serve_with_limits`] for a server that never sleeps, as a test of stopping runs one.
+pub async fn serve_without_sleep(
+    listener: tokio::net::TcpListener,
     app: Router,
     (shutdown, last): (impl Future<Output = ()>, impl Future<Output = ()>),
     limits: Limits,
 ) -> std::io::Result<()> {
+    let ends = (Door::shut(), shutdown, last);
+    serve_with_limits(listener.into(), app, ends, limits)
+        .await
+        .map(|_| ())
+}
+
+pub(crate) async fn serve_with_limits(
+    listener: Listener,
+    app: Router,
+    (mut door, shutdown, last): (Door, impl Future<Output = ()>, impl Future<Output = ()>),
+    limits: Limits,
+) -> std::io::Result<Ended> {
     let Limits {
         header_timeout,
         write_timeout,
@@ -101,10 +127,10 @@ pub async fn serve_with_limits(
     let slots = Arc::new(Semaphore::new(max_connections));
     let (stopping, _) = watch::channel(false);
     tokio::pin!(shutdown);
-    loop {
+    let ended = loop {
         let permit = tokio::select! {
             permit = slots.clone().acquire_owned() => permit.expect("the semaphore is never closed"),
-            () = &mut shutdown => break,
+            () = &mut shutdown => break Ended::Shutdown,
         };
         let (stream, peer) = tokio::select! {
             accepted = listener.accept() => match accepted {
@@ -115,19 +141,31 @@ pub async fn serve_with_limits(
                     continue;
                 }
             },
-            () = &mut shutdown => break,
+            ask = door.asked() => match ask.settle(&listener) {
+                Next::Close => break Ended::Asleep,
+                Next::Serve(stream, peer) => (stream, peer),
+                Next::Go => continue,
+            },
+            () = &mut shutdown => break Ended::Shutdown,
         };
+        let here = work::connection();
+        let link = listener.is_from_door(peer).then(|| here.link());
         let stopping = stopping.subscribe();
         let app = app.clone();
         tokio::spawn(async move {
             let _slot = permit;
-            let served =
-                serve_connection(stream, peer, app, (header_timeout, write_timeout), stopping);
+            let served = serve_connection(
+                (stream, here),
+                (peer, link),
+                app,
+                (header_timeout, write_timeout),
+                stopping,
+            );
             if let Err(error) = served.await {
                 tracing::debug!(%error, %peer, "connection ended with an error");
             }
         });
-    }
+    };
     // Closed first, so a connection that arrives while draining is refused instead of left hanging.
     drop(listener);
     stopping.send_replace(true);
@@ -141,19 +179,26 @@ pub async fn serve_with_limits(
     if tokio::time::timeout(drain_timeout, drained).await.is_err() {
         tracing::warn!("open requests or pushes were still running at the shutdown deadline");
     }
-    Ok(())
+    Ok(ended)
 }
 
 async fn serve_connection(
-    stream: TcpStream,
-    peer: SocketAddr,
+    (stream, here): (Stream, Connection),
+    (peer, link): (SocketAddr, Option<Link>),
     app: Router,
     (header_timeout, write_timeout): (Duration, Duration),
     mut stopping: watch::Receiver<bool>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let service = app.map_request(move |mut request: Request<Incoming>| {
+    let service = tower::service_fn(move |mut request: Request<Incoming>| {
         request.extensions_mut().insert(ConnectInfo(peer));
-        request
+        let (app, link) = (app.clone(), link.clone());
+        async move {
+            let Some(link) = link else {
+                return app.oneshot(request).await;
+            };
+            request.extensions_mut().insert(link.clone());
+            visit::answered(link, request, |request| app.oneshot(request)).await
+        }
     });
     let service = TowerToHyperService::new(service.map_err(|never: Infallible| match never {}));
     cap_unsent(&stream);
@@ -162,7 +207,7 @@ async fn serve_connection(
         .header_read_timeout(header_timeout)
         .max_buf_size(BUFFERED_BYTES)
         .serve_connection(
-            TokioIo::new(WriteStall::new(stream, write_timeout)),
+            TokioIo::new(WriteStall::new(stream, write_timeout).counted(here)),
             service,
         )
         .with_upgrades();
@@ -177,14 +222,17 @@ async fn serve_connection(
 
 /// Caps the bytes the kernel queues unsent on `stream`; past it a write waits for the peer to read.
 #[cfg(target_os = "linux")]
-fn cap_unsent(stream: &TcpStream) {
+fn cap_unsent(stream: &Stream) {
+    let Stream::Tcp(stream) = stream else {
+        return;
+    };
     if let Err(error) = socket2::SockRef::from(stream).set_tcp_notsent_lowat(UNSENT_BYTES) {
         tracing::debug!(%error, "could not cap a connection's unsent bytes");
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn cap_unsent(_stream: &TcpStream) {}
+fn cap_unsent(_stream: &Stream) {}
 
 #[cfg(test)]
 mod tests {
@@ -192,7 +240,7 @@ mod tests {
 
     use axum::routing::{get, post};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpSocket;
+    use tokio::net::{TcpListener, TcpSocket, TcpStream};
 
     use super::*;
 
@@ -226,8 +274,9 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move {
-            let never = (std::future::pending(), std::future::ready(()));
-            let _ = serve_with_limits(listener, app, never, limits).await;
+            let never = std::future::pending::<()>();
+            let ends = (Door::shut(), never, std::future::ready(()));
+            let _ = serve_with_limits(listener.into(), app, ends, limits).await;
         });
         addr
     }
@@ -359,9 +408,10 @@ mod tests {
             drain_timeout: Duration::from_secs(2),
         };
         let server = tokio::spawn(serve_with_limits(
-            listener,
+            listener.into(),
             app,
             (
+                Door::shut(),
                 async move {
                     let _ = stopped.await;
                 },
@@ -410,9 +460,9 @@ mod tests {
             let _ = stopped.await;
         };
         let server = tokio::spawn(serve_with_limits(
-            listener,
+            listener.into(),
             app,
-            (stopped, std::future::ready(())),
+            (Door::shut(), stopped, std::future::ready(())),
             limits,
         ));
         let mut caller = TcpStream::connect(addr).await.unwrap();

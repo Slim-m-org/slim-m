@@ -15,7 +15,9 @@ const FIRST_PASS_AFTER: Duration = Duration::from_secs(60);
 const TOLD_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub(crate) fn spawn_poll_end_sweep(store: Store, hub: Hub) {
-    let ticks = Ticks::after(FIRST_PASS_AFTER, POLL_END_SWEEP_INTERVAL);
+    // Not zero: the look at what is due would come after that tick, and wait for the next.
+    let first = crate::sleep::unless_woken(FIRST_PASS_AFTER).max(Duration::from_millis(100));
+    let ticks = Ticks::after(first, POLL_END_SWEEP_INTERVAL);
     let alarm = store.alarms.poll_end.clone();
     let looking = store.clone();
     let due = move || {

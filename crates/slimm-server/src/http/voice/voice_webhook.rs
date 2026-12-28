@@ -109,7 +109,7 @@ fn settle_join(
     holder: Option<String>,
 ) {
     let state = state.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("calls", async move {
         let holder = holder.as_deref();
         if super::voice_access::evict_join_without_access(&state, user_id, channel_id, holder).await
         {
@@ -122,7 +122,7 @@ fn settle_join(
 /// 3 s; detached, since a failure only costs that wait.
 fn announce_now(state: &AppState, channel_id: ChannelId, user_id: UserId) {
     let voice = state.voice.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("calls", async move {
         if let Err(err) = voice.announce_participant(channel_id, user_id).await {
             tracing::warn!(?err, %channel_id, "could not announce a join to the call");
         }
@@ -271,7 +271,7 @@ fn apply(state: &AppState, event: WebhookEvent) -> Option<Presence> {
                 });
             }
             let (store, voice, hub) = (state.store.clone(), state.voice.clone(), state.hub.clone());
-            tokio::spawn(async move {
+            crate::sleep::work::spawn("calls", async move {
                 crate::voice::finish_answered_call(&store, &hub, &voice, channel_id).await;
                 crate::room_cleanup::remove_if_empty(&store, &voice, &hub, channel_id).await;
             });
@@ -369,7 +369,7 @@ fn next_stamp() -> i64 {
 fn record(state: &AppState, channel_id: ChannelId, user_id: UserId, kind: VoiceEventKind) {
     let at = next_stamp();
     let store = state.store.clone();
-    tokio::spawn(async move {
+    crate::sleep::work::spawn("calls", async move {
         if let Err(err) = store
             .record_voice_event(channel_id, user_id, kind, at)
             .await

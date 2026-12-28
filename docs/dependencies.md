@@ -40,7 +40,11 @@ The SQLite pool, the compile-checked `query!` macros and the embedded migrations
 It is on 0.9 (since 2026-11-18).
 0.9.0 still capped `libsqlite3-sys` below 0.38, which bundles SQLite 3.51; 0.9.1 widened the range to below 0.41, and the lockfile holds 0.40.0, which bundles SQLite 3.54.1.
 That clears RUSTSEC-2026-0459 (uninitialised page-cache memory when a database and a crafted `-wal` with a different page size are opened together, fixed in SQLite 3.54.0), so `deny.toml` no longer ignores it.
-`libsqlite3-sys` is not named in the manifest: sqlx picks it inside its own range, and the scheduled advisory check fails if the lockfile ever falls back below 0.39.
+`libsqlite3-sys` is patched to `vendor/libsqlite3-sys`, which compiles SQLite3 Multiple Ciphers 2.8.0 (`sqlite3mc-src`) in place of stock SQLite, for the encrypted database of [decision 0157](decisions/0157-encrypt-server-database.md).
+That release wraps the same SQLite 3.54.1, with the options the original crate gives it, and adds about 0.4 MB to the binary.
+The server names the crate too, only to hand a key over through `sqlite3_key_v2`.
+The advisory check looks at crates from the registry, so it no longer sees this one: when an advisory for `libsqlite3-sys` or SQLite appears, raise `sqlite3mc-src` to a release that wraps the fixed SQLite.
+When sqlx moves to another `libsqlite3-sys`, copy that version's bindings into the vendored crate; the build fails until then.
 
 0.9 refuses a `query()` whose text is not a `&'static str`.
 Where the server builds SQL at run time, the text comes only from constants or from identifiers already validated (the module data store's schema, `module_runtime/data_schema.rs`), every value is bound, and the call wraps the text in `AssertSqlSafe` so the exception is visible in review.

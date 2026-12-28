@@ -253,6 +253,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(toggle, findsOneWidget);
+
+      // Lets riverpod drop what the settings watched before the test ends.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
     },
   );
 

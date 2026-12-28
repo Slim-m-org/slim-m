@@ -91,6 +91,7 @@ where
                     }
                 }
             }
+            let _pass = crate::sleep::work::pass().await;
             pass().await;
         }
     });

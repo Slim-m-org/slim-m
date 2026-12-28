@@ -203,8 +203,12 @@ async fn send_and_close(app: Router, declared: usize, body: &str) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = app.layer(from_fn(crate::http::upload_drain::drain_unread_body));
-    let never = (std::future::pending(), std::future::ready(()));
-    let server = crate::serve::serve(listener, app, never, 8);
+    let never = (
+        crate::sleep::Door::shut(),
+        std::future::pending(),
+        std::future::ready(()),
+    );
+    let server = crate::serve::serve(listener.into(), app, never, 8);
     tokio::spawn(async move { server.await.unwrap() });
     let mut caller = tokio::net::TcpStream::connect(addr).await.unwrap();
     let request =

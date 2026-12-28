@@ -203,6 +203,23 @@ async fn settle(
     fresh: Fresh,
     target: &ContentTarget<'_>,
     naming: Option<Arc<BlobKeys>>,
+    way: (Name, Settling),
+    ledger: &BlobLedger,
+) -> io::Result<()> {
+    settle_here(fresh, target, naming, way, ledger).await?;
+    // Also when nothing was written: the one who placed it may have been refused.
+    if ledger.second_files().is_some()
+        && let Some(placement) = recorded(ledger, target).await?
+    {
+        ledger.placed(&placement.stored_name);
+    }
+    Ok(())
+}
+
+async fn settle_here(
+    fresh: Fresh,
+    target: &ContentTarget<'_>,
+    naming: Option<Arc<BlobKeys>>,
     (kind, settling): (Name, Settling),
     ledger: &BlobLedger,
 ) -> io::Result<()> {
@@ -411,12 +428,20 @@ pub(super) fn seal_file(
     dir: &Path,
     keys: &BlobKeys,
 ) -> io::Result<Option<(PathBuf, u64)>> {
-    use std::io::{Read, Write};
-    let mut plain = match std::fs::File::open(source) {
-        Ok(file) => file,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err),
-    };
+    match std::fs::File::open(source) {
+        Ok(mut plain) => seal_from(&mut plain, dir, keys).map(Some),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// Streams `plain` into a sealed temp file in `dir`; the file and the plaintext bytes in it.
+pub(super) fn seal_from(
+    plain: &mut dyn io::Read,
+    dir: &Path,
+    keys: &BlobKeys,
+) -> io::Result<(PathBuf, u64)> {
+    use std::io::Write;
     let temp = dir.join(format!(".tmp-{}", uuid::Uuid::now_v7()));
     let written = (|| {
         let mut out = std::io::BufWriter::new(std::fs::File::create(&temp)?);
@@ -439,7 +464,7 @@ pub(super) fn seal_file(
         Ok(total)
     })();
     match written {
-        Ok(total) => Ok(Some((temp, total))),
+        Ok(total) => Ok((temp, total)),
         Err(err) => {
             let _ = std::fs::remove_file(&temp);
             Err(err)

@@ -68,7 +68,7 @@ jobs:
             -e SQLX_OFFLINE=true -e SLIMM_BUILD_ID -e JEMALLOC_SYS_WITH_LG_PAGE \
             -e HOST_IDS="$(id -u):$(id -g)" \
             "$builder" \
-            sh -c 'apk add --no-cache musl-dev make && cargo build --locked --release --bin slimm-server; status=$?; chown -R "$HOST_IDS" target; exit $status'
+            sh -c 'apk add --no-cache musl-dev make linux-headers && cargo build --locked --release --bin slimm-server; status=$?; chown -R "$HOST_IDS" target; exit $status'
 
       - name: stage binary
         id: stage

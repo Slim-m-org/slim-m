@@ -3,15 +3,22 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
+import '../../providers/listener_offered.dart';
 import '../../widgets/space_setting_switch_section.dart';
 
-class VoiceMessageTranscriptsSection extends StatelessWidget {
+class VoiceMessageTranscriptsSection extends ConsumerWidget {
   const VoiceMessageTranscriptsSection({super.key});
 
   @override
-  Widget build(BuildContext context) => SpaceSettingSwitchSection(
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(listenerLeftOutProvider)) return const SizedBox.shrink();
+    return _switch;
+  }
+
+  static final _switch = SpaceSettingSwitchSection(
     title: 'Voice messages',
     label: 'Transcribe voice messages',
     description: 'Members read them without playing them.',

@@ -267,6 +267,7 @@ impl Store {
         .await?;
         tx.commit().await?;
 
+        crate::sleep::visit::known();
         Ok(RefreshOutcome::Rotated(IssuedTokens {
             access_token,
             refresh_token,

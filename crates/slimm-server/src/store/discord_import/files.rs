@@ -19,7 +19,14 @@ pub(crate) struct OpenFile {
     pub address: String,
     pub filename: String,
     pub tries: i64,
+    /// Its place among the files of the message.
+    pub position: i64,
+    /// As Discord says, so no more than a guess until it is here.
+    pub size: i64,
 }
+
+/// The problem of a file that was not wanted because there is no room for all of them.
+const LEFT_OUT: &str = "left out";
 
 #[derive(Debug, Clone)]
 pub(crate) struct StoredFile<'a> {
@@ -37,25 +44,54 @@ impl Store {
         limit: i64,
     ) -> anyhow::Result<Vec<OpenFile>> {
         let rows = sqlx::query(
-            "SELECT id, message_id, channel, address, filename, tries
+            "SELECT id, message_id, channel, address, filename, tries, position, size
                FROM discord_import_files WHERE problem IS NULL AND id > ? ORDER BY id LIMIT ?",
         )
         .bind(after)
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
-        rows.iter()
-            .map(|row| {
-                Ok(OpenFile {
-                    id: row.try_get("id")?,
-                    message_id: row.try_get("message_id")?,
-                    channel: from_column(row.try_get("channel")?),
-                    address: row.try_get("address")?,
-                    filename: row.try_get("filename")?,
-                    tries: row.try_get("tries")?,
-                })
-            })
-            .collect()
+        rows.iter().map(open_file).collect()
+    }
+
+    /// The same, those of the newest message first. A sticker or a forwarded file is older than its message.
+    pub(crate) async fn newest_discord_files(
+        &self,
+        before: Option<(MessageId, i64)>,
+        limit: i64,
+    ) -> anyhow::Result<Vec<OpenFile>> {
+        let (message, position) = before.unzip();
+        let rows = sqlx::query(
+            "SELECT id, message_id, channel, address, filename, tries, position, size
+               FROM discord_import_files
+              WHERE problem IS NULL AND (?1 IS NULL OR (message_id, position) < (?1, ?2))
+              ORDER BY message_id DESC, position DESC LIMIT ?3",
+        )
+        .bind(message)
+        .bind(position)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(open_file).collect()
+    }
+
+    /// Passes over one file, or over all that still wait.
+    pub(crate) async fn leave_out_discord_files(&self, only: Option<i64>) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE discord_import_files SET problem = ?1 WHERE problem IS NULL AND (?2 IS NULL OR id = ?2)",
+        )
+        .bind(LEFT_OUT)
+        .bind(only)
+        .execute(&self.writer)
+        .await?;
+        Ok(())
+    }
+
+    /// How many files were passed over.
+    pub(crate) async fn left_out_discord_files(&self) -> anyhow::Result<i64> {
+        let sql = "SELECT COUNT(*) FROM discord_import_files WHERE problem = ?";
+        let count = sqlx::query_scalar(sql).bind(LEFT_OUT);
+        Ok(count.fetch_one(&self.pool).await?)
     }
 
     /// Hangs stored files on their messages, in one transaction. Returns how many of them a message
@@ -151,16 +187,18 @@ impl Store {
     ) -> anyhow::Result<(i64, Vec<(String, String, i64)>)> {
         let total = sqlx::query_scalar(
             "SELECT COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL
-                AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
+                AND problem != ? AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)",
         )
+        .bind(LEFT_OUT)
         .bind(guild)
         .fetch_one(&self.pool)
         .await?;
         let groups = sqlx::query_as(
             "SELECT filename, problem, COUNT(*) FROM discord_import_files WHERE problem IS NOT NULL
-                AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)
+                AND problem != ? AND channel IN (SELECT snowflake FROM discord_channels WHERE guild_id = ?)
               GROUP BY filename, problem ORDER BY COUNT(*) DESC, filename, problem LIMIT ?",
         )
+        .bind(LEFT_OUT)
         .bind(guild)
         .bind(limit)
         .fetch_all(&self.pool)
@@ -232,6 +270,19 @@ impl Store {
             })
             .collect())
     }
+}
+
+fn open_file(row: &sqlx::sqlite::SqliteRow) -> anyhow::Result<OpenFile> {
+    Ok(OpenFile {
+        id: row.try_get("id")?,
+        message_id: row.try_get("message_id")?,
+        channel: from_column(row.try_get("channel")?),
+        address: row.try_get("address")?,
+        filename: row.try_get("filename")?,
+        tries: row.try_get("tries")?,
+        position: row.try_get("position")?,
+        size: row.try_get("size")?,
+    })
 }
 
 /// Gives failed files another chance when a copy is started again.

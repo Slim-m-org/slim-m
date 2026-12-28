@@ -269,10 +269,10 @@ async fn a_wasm_module_stores_and_reads_back_through_the_run_route() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_dock_hands_every_caller_one_data_store() {
-    let (dir, _g) = TestDirGuard::new("slimm-data-shared");
+    let (store, _g) = support::new_store("slimm-data-shared").await;
     let dock = slimm_server::http::dock::Dock::disabled();
-    let first = dock.module_data(dir.clone());
-    let second = dock.clone().module_data(dir);
+    let first = dock.module_data(&store);
+    let second = dock.clone().module_data(&store);
     assert!(std::sync::Arc::ptr_eq(&first, &second));
 }
 
