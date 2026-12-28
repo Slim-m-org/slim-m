@@ -139,7 +139,11 @@ impl Store {
         .fetch_one(&mut *tx)
         .await?;
         if !others {
-            for sql in ["DELETE FROM discord_members", "DELETE FROM discord_vouched"] {
+            // Who is banned is still banned for the next copy.
+            for sql in [
+                "DELETE FROM discord_members WHERE user_id NOT IN (SELECT user_id FROM space_removals)",
+                "DELETE FROM discord_vouched",
+            ] {
                 sqlx::query(sql).execute(&mut *tx).await?;
             }
         }
