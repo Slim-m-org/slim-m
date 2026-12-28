@@ -39,7 +39,7 @@ void main() {
 
     await controller.toggleMicrophone();
     await controller.toggleMicrophone();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, [
       'PUT /channels/lounge/voice/muted {"muted":$openAtJoin}',
@@ -56,7 +56,7 @@ void main() {
     await controller.join('lounge');
 
     await controller.toggleMicrophone();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, isEmpty);
   });
@@ -78,11 +78,11 @@ void main() {
     );
     await controller.join('lounge');
     session.emitState(VoiceSessionState.connected);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
     expect(asked, ['heartbeat', 'muted {"muted":false}']);
 
     session.restarts.add(null);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
     expect(asked, [
       'heartbeat',
       'muted {"muted":false}',
@@ -96,7 +96,7 @@ void main() {
     final controller = harness.controllerWith(session, api(puts));
     await controller.joinMuted('lounge');
     session.emitState(VoiceSessionState.connected);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, isEmpty);
   });
@@ -114,7 +114,7 @@ void main() {
     expect(controller.state.microphoneEnabled, isTrue);
     await controller.input.setPushToTalkHeld(false);
     expect(controller.state.microphoneEnabled, isFalse);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await pumpEventQueue();
 
     expect(puts, isEmpty);
   });
