@@ -4,6 +4,7 @@
 library;
 
 import 'models_identity.dart';
+import 'models_join_checks.dart';
 import 'models_server_logs.dart';
 import 'models_space_video_limits.dart';
 
@@ -44,6 +45,7 @@ class Version {
     this.voiceEnabled = true,
     this.readOnly = false,
     this.claimTokenRequired = false,
+    this.joinChecks,
     this.screenShareMaxHeight,
     this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
@@ -138,6 +140,9 @@ class Version {
 
   /// Whether registering needs the operator's claim token, because nobody owns the server yet.
   final bool claimTokenRequired;
+
+  /// What a new account has to expect here. Null on an older server, which has the rules alone and no `/join` routes.
+  final JoinChecksAhead? joinChecks;
 
   /// The tallest resolution a screen share may publish at. Null on servers
   /// older than this field, which a client must treat as no ceiling: this
@@ -302,6 +307,10 @@ class Version {
         voiceEnabled: json['voice_enabled'] as bool? ?? true,
         readOnly: json['read_only'] as bool? ?? false,
         claimTokenRequired: json['claim_token_required'] as bool? ?? false,
+        joinChecks: switch (json['join_checks']) {
+          final Map<String, dynamic> ahead => JoinChecksAhead.fromJson(ahead),
+          _ => null,
+        },
         screenShareMaxHeight: json['screen_share_max_height'] as int?,
         videoLimits: SpaceVideoLimits(
           codec: json['video_codec_preference'] as String? ?? 'auto',

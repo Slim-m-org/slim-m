@@ -94,6 +94,7 @@ export 'models_uploads.dart';
 export 'models_users.dart';
 export 'models_via_module.dart';
 export 'models_totp.dart';
+export 'models_join_checks.dart';
 export 'models_version.dart';
 
 // Message needs these in scope here, which only `import` grants; the exports

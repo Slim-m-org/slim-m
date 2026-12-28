@@ -226,6 +226,11 @@ class JoinGateChanged extends ServerEvent {
   final String? userId;
 }
 
+/// Somebody began or ended waiting to be let in. Only whoever holds KICK_MEMBERS gets it, and reads `joinRequests` again.
+class JoinRequestsChanged extends ServerEvent {
+  const JoinRequestsChanged();
+}
+
 /// A member was removed from the Space.
 ///
 /// The removed member's own sockets close on the accompanying session

@@ -190,6 +190,7 @@ export 'src/events.dart'
         MemberRestored,
         MemberRoleChanged,
         JoinGateChanged,
+        JoinRequestsChanged,
         MemberTimeoutChanged,
         VoiceSilenceChanged,
         MessageCreated,
