@@ -28,6 +28,7 @@ mod avatar_failures;
 mod avatars;
 mod banners;
 mod bootstrap;
+mod claim_rules;
 mod claim_token;
 mod credential_lifecycle;
 mod data_export_coverage;

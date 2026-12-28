@@ -451,6 +451,7 @@ async fn login(
     sessions_revoked(&state, tokens.user_id, &tokens.replaced);
     if tokens.returned {
         state.hub.publish(Event::MemberJoined(tokens.user_id));
+        crate::discord::import::claim_waiting(&state, tokens.user_id).await;
     }
     super::sign_in_alert::announce(&state, &tokens, &req.device_name, client_kind.as_deref()).await;
     Ok(LoginOutcome::Tokens(web_session::session_response(

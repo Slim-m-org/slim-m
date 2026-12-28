@@ -106,5 +106,6 @@ pub(super) async fn keep(
         return Err(ApiError::Conflict("this account is not a trial account"));
     }
     state.hub.publish(Event::ProfileChanged(user_id));
+    crate::discord::import::claim_waiting(&state, user_id).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

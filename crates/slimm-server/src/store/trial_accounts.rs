@@ -218,7 +218,7 @@ impl Store {
 
     /// Trial accounts whose last visit is more than [`TRIAL_IDLE_MS`] before `now`.
     pub async fn idle_trial_accounts(&self, now: i64) -> anyhow::Result<Vec<UserId>> {
-        sqlx::query_scalar("SELECT user_id FROM trial_accounts WHERE last_seen_at < ?")
+        sqlx::query_scalar("SELECT user_id FROM sweepable_trials WHERE last_seen_at < ?")
             .bind(now - TRIAL_IDLE_MS)
             .fetch_all(&self.pool)
             .await

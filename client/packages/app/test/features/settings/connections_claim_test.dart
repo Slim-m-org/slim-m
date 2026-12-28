@@ -44,6 +44,7 @@ class _Server {
   List<String>? from;
   Map<String, Object?>? request;
   bool linksDiscord;
+  bool trial = false;
   List<Map<String, Object?>> links = [];
   final events = StreamController<ServerEvent>.broadcast();
   late final ProviderContainer container = ProviderContainer(
@@ -68,6 +69,14 @@ class _Server {
             'claimable_from': ?from,
           }),
           '/me/links' => jsonHttpResponse(links),
+          '/me' => jsonHttpResponse({
+            'id': 'user-1',
+            'username': 'ada',
+            'display_name': 'Ada',
+            'created_at': 1,
+            'permissions': 0,
+            'trial': trial,
+          }),
           _ => jsonHttpResponse(const <Object>[]),
         },
       ),
@@ -165,6 +174,20 @@ void main() {
     await server.show(tester);
     expect(_claimCard, findsOneWidget);
     expect(find.text('Slack'), findsOneWidget);
+  });
+
+  testWidgets('a trial account is told it needs a password first', (
+    tester,
+  ) async {
+    final server = _Server(from: ['slack'])..trial = true;
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(
+      find.textContaining('A password makes it a normal account'),
+      findsOneWidget,
+    );
+    expect(find.text('This was me'), findsNothing);
+    expect(find.text('I have a code'), findsNothing);
   });
 
   testWidgets('a finished copy shows the card without a restart', (

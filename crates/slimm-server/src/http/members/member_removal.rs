@@ -233,6 +233,7 @@ async fn restore_member(
         Some(true) => state.hub.publish(Event::MemberJoined(target)),
         None => {}
     }
+    crate::discord::import::claim_waiting(&state, target).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
