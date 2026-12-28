@@ -154,7 +154,9 @@ Future<T?> showAppSheet<T>(
       clipBehavior: Clip.antiAlias,
       sheetAnimationStyle: animation,
       builder: (context) {
-        final body = _KeyboardInset(scrolls: scrolls, child: content(context));
+        final body = SheetBottomScope(
+          child: _KeyboardInset(scrolls: scrolls, child: content(context)),
+        );
         return SafeArea(
           top: false,
           // A scrolling body reaches the screen edge and pads its own last row past the home indicator.

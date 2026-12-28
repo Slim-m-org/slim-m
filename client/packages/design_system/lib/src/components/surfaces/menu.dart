@@ -32,6 +32,7 @@ import '../../touch_targets.dart';
 import 'default_mark.dart';
 import 'list_row_scopes.dart';
 import 'menu_cascade.dart';
+import 'sheet_dialog_scope.dart';
 
 /// The height the screen leaves a menu, set by whatever places it.
 ///
@@ -129,11 +130,11 @@ class AppMenu extends StatelessWidget {
 /// surface and drag handle - nesting [AppMenu] there doubles the chrome and
 /// its fixed [width] leaves dead space either side on a phone.
 ///
-/// On a compact layout this drops the card entirely and lets [children] span
+/// Inside a phone's bottom sheet this drops the card entirely and lets [children] span
 /// the sheet's own full width; [AppMenuItem]'s `Row` already fills whatever
-/// width it is given, so nothing here has to force it. On anything wider,
-/// where [showAppSheet] presents a dialog instead, it renders the ordinary
-/// floating [AppMenu] - pass `bare: true` to [showAppSheet] alongside this,
+/// width it is given, so nothing here has to force it. Anywhere else, a
+/// dialog or a popover, it renders the ordinary floating [AppMenu], decided by
+/// the surface it is in and not the window's width of the moment - pass `bare: true` to [showAppSheet] alongside this,
 /// or the dialog's own panel nests around the card a second time.
 class AppSheetMenu extends StatelessWidget {
   const AppSheetMenu({super.key, required this.children, this.width = 250});
@@ -146,7 +147,7 @@ class AppSheetMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width >= kCompactWidth) {
+    if (!SheetBottomScope.of(context)) {
       return AppMenu(width: width, children: children);
     }
     return AppDensityAtOpen(
