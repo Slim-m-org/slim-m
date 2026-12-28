@@ -37,6 +37,13 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'away, before you search.',
       ),
       WhatsNewPoint(
+        'A channel keeps your reading place when messages below it change.',
+      ),
+      WhatsNewPoint(
+        'A forwarded poll shows its question and choices instead of an empty '
+        'card.',
+      ),
+      WhatsNewPoint(
         'Calls also come back quickly after a longer internet dropout. On '
         'some Windows PCs a call stayed silent for over a minute after a '
         'short one, and that is fixed too.',
@@ -44,6 +51,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       WhatsNewPoint(
         'On Windows, screen readers reach every button of a call, and '
         'Narrator no longer closes the app there.',
+      ),
+      WhatsNewPoint(
+        'On Windows and Linux the app no longer closes by itself when a call '
+        'ends or reconnects.',
       ),
       WhatsNewPoint(
         'A quiet moment in a call no longer shows as a poor connection.',
