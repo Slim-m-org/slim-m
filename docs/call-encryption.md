@@ -137,12 +137,15 @@ The plain text is 134 bytes.
 | 70 | 32 | the sender's secret, random |
 | 102 | 32 | the sender's list: `SHA-256("slim-m call list v1\0" \|\| count as 2 bytes \|\| ids)` over the card ids of everybody the sender knows of in the call, the sender included, sorted |
 
-It is sealed with `crypto_box` ([NaCl](https://nacl.cr.yp.to/box.html): X25519, XSalsa20, Poly1305) from the sender's call key to the receiver's, with a random nonce of 24 bytes.
+It is sealed with `crypto_box` ([NaCl](https://nacl.cr.yp.to/box.html): X25519, XSalsa20, Poly1305) from the sender's call key to the receiver's, with a nonce of 24 bytes.
+The nonce is a counter of 4 bytes, one higher for each message that its sender seals in this call, and 20 random bytes.
 On the wire: `nonce || box`, 174 bytes.
+The server can read the counter, but changing it makes the message unreadable.
 
 The receiver opens it with the key on the sender's card, then checks version, kind, both card ids and the number.
 A lower number than the last one is dropped.
 The same number with the same secret is a repeat: the key is not installed again, and only the list in it counts. With another secret it is refused.
+The list counts only if the counter is higher than in every message of that card before: one that comes late or is handed out again says nothing new.
 A list that differs from the receiver's own is no reason to refuse the message; section 6 says what it is for.
 For each card the app keeps the newest number and a hash of its secret until the call ends, also when the server says that the member left.
 So a server that says "left" and "joined" of the same card cannot make an old key good again.
@@ -241,13 +244,21 @@ They use the ring for passing events, where a slow connection skips ahead instea
 **One list for everybody.**
 Every key message holds its sender's list of people, sealed with the secret, so the server can neither read nor change it between two real members.
 An app compares it with its own list.
-If they go on differing for more than 10 seconds, both sides show it: "Not everybody sees the same people in this call".
-It goes away as soon as they agree.
+If they go on differing, both sides show it: "Not everybody sees the same people in this call".
+It goes away once they have agreed for 10 seconds without a break.
 
 - When the list changes and no new secret goes out with it, an app sends its newest secret once more with the new list, two seconds later and at most once in 10 seconds.
-- An app that is told a list it never had asks the server for the list again after five seconds, and if that explains nothing it sends its own list once more. For a list that it had until a moment ago it waits 12 seconds, because the next message may be on its way.
-- So a difference is shown after 10 seconds only if this app's own list stayed the same all that time, the other side has said the same again in the meantime, and the server's own list, asked for once more and marked as complete, does not explain it.
-- Without that, also when people come and go the whole time, it is shown once the two have not agreed for a minute. A phone that has no network for half a minute, or a server that has just started again, is not a difference; a server that holds the messages back is.
+- An app that is told a list it never had asks the server for the list again after eight seconds, and if that explains nothing it sends its own list once more, again every 10 seconds as long as they differ. For a list that it had until a moment ago it waits 12 seconds, because the next message may be on its way.
+- A difference is shown after 10 to 20 seconds if this app's own list stayed the same all that time, the other side has said the same again more than seven seconds into it, and the server's own list, asked for once more and marked as complete, does not explain it.
+- Without that it is shown once the two have not agreed for a minute.
+- Agreeing for a moment does not wipe out what came before. For each person an app adds up how long it has shown somebody whom that person never named, and how long it has been told a list that it never had. The first 15 seconds for each such card or list do not count, because the next message may take that long. At 45 seconds that count, within five minutes, it is shown, and with it again as soon as it goes on. Only a list with that card in it, or having that list as well, takes the seconds back.
+- A message that is older than the last one, by its counter, says nothing (section 5.2).
+
+A phone that has no network for half a minute, or a server that has just started again, is not a difference; a server that holds the messages back is.
+A member with a changed app can say any list and so cause a false warning, which names their own card.
+So can a network on which somebody gets no message through for a whole minute.
+In tests, 50 people came and went for more than three minutes on such networks.
+Nobody saw a false warning in 12 runs with 10 % of all messages lost and in 36 runs with 20 %; with 30 % somebody did in 3 of 24 runs.
 
 It needs no agreement on an order and no recovery path, unlike a shared group state.
 Section 13 says under row 6 what it does not notice.
@@ -264,7 +275,7 @@ The app forgets its key pair and every secret.
 Only the server's word that somebody left, was removed or was replaced counts as leaving, or their absence from a list that the server marks as complete.
 A removed person can go on decrypting for about two to three seconds: the news has to arrive, changes are gathered for a second, and the new secret is used a second later.
 The person stays in the list as "leaving" until the first secret they did not get is in use.
-Their media token does not get them a new card; coming back takes a new one, which the others see as somebody joining.
+Neither their media token nor a heartbeat gets them a new card; coming back takes a new token, which the others see as somebody joining.
 An app that dies without a word is given up by the server after 40 seconds, or two minutes while the media server still sees it.
 
 **Reconnecting and restarts.**
@@ -273,6 +284,7 @@ An app that was restarted has a new card; key numbers count from 1 again, becaus
 The server writes down each running call's id and whether it is encrypted, so a restart changes neither. The heartbeat's answer says that it no longer knows the card, and the apps then send their cards and newest secrets again.
 Before that heartbeat the server does not know that they are in the call and refuses the card with `not_in_call`; the app waits for the heartbeat and does not give up.
 The same happens to a phone that the server had given up.
+The server does not write down who was removed: after a restart a heartbeat lets them in again if they may still join the channel.
 For the first minute the server marks its list as not complete, and nobody is taken for gone; whoever is missing from a complete list has left.
 
 **Several devices.**
@@ -559,7 +571,7 @@ No platform shows a lock before that, and it gets no encrypted calls either.
 | 3 | Somebody between app and server, such as Cloudflare, swaps keys | The vouch stops one who can only change data. One who reads the sign-in can ask the server for a vouch as that member, and is then as strong as the cheating server in 4 |
 | 4 | The server swaps keys and sits in the middle | Nothing by itself. The words differ, if people compare them |
 | 5 | The server adds a hidden listener to the media room | It gets sealed frames and no key; an app gives keys only to cards of people it shows |
-| 6 | The server adds a made-up member | In direct and group calls the app refuses anybody who is not in the conversation. In a channel the list shows it: every new card is shown as somebody joining. If the server shows the made-up member to one person only, that person and the others are told after 10 seconds that not everybody sees the same people, or after a minute if others keep coming and going or the server also holds messages back (section 6, "One list for everybody"). Until then it hears that person. Not noticed: a made-up member who is shown to everybody and whom nobody questions, one who comes and goes in turns shorter than 10 seconds, which the list shows, and a server that sits between two people from the start (row 4), because it writes both lists |
+| 6 | The server adds a made-up member | In direct and group calls the app refuses anybody who is not in the conversation. In a channel the list shows it: every new card is shown as somebody joining. If the server shows the made-up member to one person only, that person is told that not everybody sees the same people: after 10 to 20 seconds, or after about a minute if others keep coming and going, if the server holds messages back, or if it takes the made-up member out for a moment again and again (section 6, "One list for everybody"). With a new card each time it takes a few minutes. The others are told as well as long as they get that person's messages. Until then the made-up member hears that person. Not noticed: a made-up member who is shown to everybody and whom nobody questions, one who comes back with a new card at least every 15 seconds, which the list shows as somebody joining each time, and a server that sits between two people from the start (row 4), because it writes both lists |
 | 7 | The server adds a second device of a real member | Only with an honest server does it replace that member's card, so that their own device stops and says "You joined on another device". A cheating one need not tell that device. The others see the member join again. The member's own device then has another list than theirs, which is shown as in row 6 unless the server cuts that device off, and then it hears nobody new |
 | 8 | The server says that the call is normal | No lock, and the app asks before joining a place that was encrypted before |
 | 9 | The server says that the other person's app is old | Both sides are asked and see no lock, and it is not offered after an encrypted call with that person. During the transition nothing more |

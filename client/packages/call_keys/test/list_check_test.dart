@@ -85,7 +85,7 @@ Future<void> main() async {
         showTo(world, ann, madeUp);
         seconds(world, 9);
         nobodyDisagreed(apps);
-        seconds(world, 16);
+        seconds(world, 21);
         expect(ann.session.disagreeing, usersOf(others));
         for (final other in others) {
           expect(other.session.disagreeing, {ann.user});
@@ -96,7 +96,7 @@ Future<void> main() async {
         world.tell([
           ann.user,
         ], CallCardGone(userId: madeUp.userId, cardId: madeUp.cardId));
-        seconds(world, 5);
+        seconds(world, 14);
         for (final app in apps) {
           expect(app.session.disagreeing, isEmpty);
         }
@@ -121,6 +121,81 @@ Future<void> main() async {
       // She sends him nothing any more, so he does not hear her at all.
       final hers = dan.session.members.singleWhere((m) => m.userId == ann.user);
       expect(hers.isStuck, isTrue);
+    });
+  });
+
+  for (final (turn, isComplete) in [(8, true), (20, true), (50, false)]) {
+    for (final hasNewCard in [false, true]) {
+      // With a new card each time, turns under fifteen seconds only show as people joining.
+      if (hasNewCard && turn < 15) continue;
+      test('a made-up member who is out for an instant every $turn seconds is '
+          'noticed${hasNewCard ? ', with a new card each time' : ''}', () {
+        inWorld((world) {
+          final apps = four(world);
+          final ann = apps.first;
+          world.isComplete = isComplete;
+          int? shownAt;
+          var madeUp = invented(world, 99);
+          showTo(world, ann, madeUp);
+          for (var second = 1; second <= 600; second++) {
+            seconds(world, 1);
+            if (second % 15 == 0) world.beat();
+            final isShown = ann.session.disagreeing.length == 3;
+            if (isShown) shownAt ??= second;
+            if (shownAt != null && !hasNewCard) {
+              expect(isShown, isTrue, reason: 'and it stays, at $second');
+            }
+            if (second % turn != 0) continue;
+            world.showsOnly.clear();
+            ann.session.onNews(
+              callId,
+              CallCardGone(userId: madeUp.userId, cardId: madeUp.cardId),
+            );
+            if (hasNewCard) madeUp = invented(world, 99);
+            showTo(world, ann, madeUp);
+          }
+          printOnFailure('shown after $shownAt');
+          expect(shownAt, lessThan(hasNewCard ? 240 : 75));
+          if (!hasNewCard) {
+            for (final other in apps.skip(1)) {
+              expect(other.everDisagreed, {ann.user});
+            }
+          }
+        });
+      });
+    }
+  }
+
+  test('older messages, handed out again or late, change nothing', () {
+    inWorld((world) {
+      final apps = four(world);
+      final [ann, ben, ...] = apps;
+      final before = world.passedOn.lastWhere(
+        (key) =>
+            key.fromCard == ann.session.cardId &&
+            key.toCard == ben.session.cardId,
+      );
+      showTo(world, ann, invented(world, 99));
+      seconds(world, 30);
+      expect(ben.session.disagreeing, {ann.user});
+      ben.session.onNews(callId, before);
+      seconds(world, 12);
+      expect(ben.session.disagreeing, {ann.user});
+    });
+    inWorld((world) {
+      final [ann, ben, ...] = four(world);
+      world.joins(5);
+      seconds(world, 20);
+      final toBen = world.passedOn.where(
+        (key) =>
+            key.fromCard == ann.session.cardId &&
+            key.toCard == ben.session.cardId,
+      );
+      for (final key in toBen.toList()) {
+        ben.session.onNews(callId, key);
+      }
+      seconds(world, 70);
+      expect(ben.everDisagreed, isEmpty);
     });
   });
 

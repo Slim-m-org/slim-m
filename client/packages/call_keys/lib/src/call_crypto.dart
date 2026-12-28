@@ -10,6 +10,7 @@ import 'call_card.dart';
 
 const _kindKey = 2;
 const _nonceBytes = 24;
+const _orderBytes = 4;
 const _plainBytes = 134;
 const sealedKeyBytes = _nonceBytes + 16 + _plainBytes;
 
@@ -48,9 +49,14 @@ class KeyEnds {
   final (int, Uint8List)? last;
 }
 
-/// What a key message holds. [secret] is null when it repeats the last one; [list] is the hash of
+/// What a key message holds. [order] counts its sender's messages. [secret] is null when it repeats the last one; [list] is the hash of
 /// everybody its sender knows of in the call, and counts either way.
-typedef OpenedKey = ({int number, Uint8List? secret, Uint8List list});
+typedef OpenedKey = ({
+  int order,
+  int number,
+  Uint8List? secret,
+  Uint8List list,
+});
 
 /// The bytes of docs/call-encryption.md, section 5, with libsodium.
 class CallCrypto {
@@ -128,26 +134,30 @@ class CallCrypto {
   }
 
   /// [secret] with its [number] and the sender's [list], sealed from the owner of [fromSecret] for the card [to].
-  /// [nonce] is random; only a test gives its own.
+  /// The nonce is [order], higher in each message of this sender, and [noise], which is random;
+  /// only a test gives its own.
   Uint8List sealKey({
     required Uint8List from,
     required Uint8List to,
     required SecureKey fromSecret,
+    required int order,
     required int number,
     required Uint8List secret,
     required Uint8List list,
-    Uint8List? nonce,
+    Uint8List? noise,
   }) {
-    final counted = ByteData(4)..setUint32(0, number);
     final plain = joinBytes([
       [1, _kindKey],
       cardIdOf(from),
       cardIdOf(to),
-      counted.buffer.asUint8List(),
+      _fourBytes(number),
       secret,
       list,
     ]);
-    final once = nonce ?? random(_nonceBytes);
+    final once = joinBytes([
+      _fourBytes(order),
+      noise ?? random(_nonceBytes - _orderBytes),
+    ]);
     final box = _sodium.crypto.box.easy(
       message: plain,
       nonce: once,
@@ -157,6 +167,9 @@ class CallCrypto {
     plain.fillRange(0, plain.length, 0);
     return joinBytes([once, box]);
   }
+
+  static Uint8List _fourBytes(int count) =>
+      (ByteData(4)..setUint32(0, count)).buffer.asUint8List();
 
   /// What is in [message] if every check of section 5.2 holds.
   OpenedKey openKey(Uint8List message, KeyEnds ends) {
@@ -173,13 +186,14 @@ class CallCrypto {
       throw const RefusedBytes('does not open');
     }
     try {
-      return _readKey(plain, ends);
+      final order = ByteData.sublistView(message).getUint32(0);
+      return _readKey(plain, ends, order);
     } finally {
       plain.fillRange(0, plain.length, 0);
     }
   }
 
-  OpenedKey _readKey(Uint8List plain, KeyEnds ends) {
+  OpenedKey _readKey(Uint8List plain, KeyEnds ends, int order) {
     if (plain[0] != 1) throw const RefusedBytes('version');
     if (plain[1] != _kindKey) throw const RefusedBytes('kind');
     if (!samePublicBytes(plain.sublist(2, 34), cardIdOf(ends.from))) {
@@ -196,12 +210,12 @@ class CallCrypto {
       if (number < last) throw const RefusedBytes('old key');
       if (number == last) {
         if (_sodium.memcmp(secret, known)) {
-          return (number: number, secret: null, list: list);
+          return (order: order, number: number, secret: null, list: list);
         }
         throw const RefusedBytes('changed key');
       }
     }
-    return (number: number, secret: secret, list: list);
+    return (order: order, number: number, secret: secret, list: list);
   }
 
   /// What LiveKit gets for the sender with [cardId] (section 5.3).

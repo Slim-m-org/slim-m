@@ -98,6 +98,8 @@ Future<void> main() async {
     for (final key in list('keys')) {
       final both = ends(key);
       final number = key['number'] as int;
+      final nonce = unhex(key['nonce']);
+      final order = ByteData.sublistView(nonce).getUint32(0);
       final sealed = crypto.sealKey(
         from: both.from,
         to: both.to,
@@ -105,14 +107,16 @@ Future<void> main() async {
           sodium,
           unhex(cards[key['from']]!['box_secret']),
         ),
+        order: order,
         number: number,
         secret: unhex(key['secret']),
         list: listOf(key),
-        nonce: unhex(key['nonce']),
+        noise: nonce.sublist(4),
       );
       expect(hexOf(sealed), key['message']);
       final opened = crypto.openKey(sealed, both);
-      final (number: gotNumber, secret: got, :list) = opened;
+      final (order: gotOrder, number: gotNumber, secret: got, :list) = opened;
+      expect(gotOrder, order);
       final secret = got!;
       expect(hexOf(list), key['list']);
       expect(gotNumber, number);

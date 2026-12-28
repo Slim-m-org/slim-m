@@ -88,6 +88,7 @@ class CallKeySession {
 
   late final _seen = SeenKeys(_crypto);
   final _goneAt = <String, int>{};
+  int _sealed = 0;
   int _news = 0;
 
   late final KeyDelivery _delivery = KeyDelivery(
@@ -145,8 +146,8 @@ class CallKeySession {
       {for (final (userId, _) in _leaving.values) userId}
         ..removeAll(_peers.values.map((peer) => peer.userId));
 
-  /// People who go on naming others in this call than [members], for over ten seconds: "Not
-  /// everybody sees the same people in this call". Empty again as soon as they agree.
+  /// People who go on naming others in this call than [members], so "Not everybody
+  /// sees the same people in this call". Empty again once they have agreed for ten seconds.
   Set<String> get disagreeing => {
     for (final card in _list.disagreeing) ?_peers[card]?.userId,
   };
@@ -422,7 +423,7 @@ class CallKeySession {
       AppLog.info(LogTag.voice, 'A call key was not taken: ${refused.reason}');
       return;
     }
-    _list.heard(fromCard, opened.list, sealed.sublist(0, 24));
+    _list.heard(fromCard, opened.list, opened.order);
     final secret = opened.secret;
     if (secret == null) return;
     peer.take(
@@ -510,6 +511,7 @@ class CallKeySession {
         from: _card,
         to: peer.person.card,
         fromSecret: _pair.secret,
+        order: ++_sealed,
         number: _own.number,
         secret: _own.secret,
         list: _list.say(peer.cardId),
