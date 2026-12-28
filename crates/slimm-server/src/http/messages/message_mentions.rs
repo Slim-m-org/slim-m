@@ -6,6 +6,8 @@
 //! content-changing edit and a poll's caption all resolve mentions the same
 //! way instead of three near-identical inline blocks.
 
+use std::collections::HashSet;
+
 use super::super::AppState;
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -100,22 +102,38 @@ pub(crate) async fn reply_ping_target(
     pingable(state, channel_id, sender, candidate).await
 }
 
-/// [`resolve_and_store`] for an edited message, under its stored `author`, keeping the reply ping
-/// its send stored. A failure at either step leaves the previous mention set untouched.
+/// [`resolve_and_store`] for an edited message, keeping the reply ping its send stored. An edit adds
+/// only whom its new words name: whoever the message reached without mentioning them, as a silent
+/// one does, stays unmentioned. A failure at any step leaves the previous mention set untouched.
 pub(crate) async fn refresh_after_edit(
     state: &AppState,
     channel_id: ChannelId,
     author: UserId,
+    before: &str,
     message: &crate::store::Message,
 ) -> anyhow::Result<()> {
     let reply_ping = kept_reply_ping(state, channel_id, author, message.id).await?;
-    resolve_and_store(
+    let mut may: HashSet<UserId> = state.store.mentioned_user_ids(message.id).await?;
+    let named = async |text: &str| {
+        let presence = state.hub.presence();
+        crate::mentions::mentioned_viewers(&state.store, channel_id, author, text, &presence).await
+    };
+    let mut added = named(&message.content).await?;
+    added.retain(|user| !may.contains(user));
+    if !added.is_empty() {
+        let already = named(before).await?;
+        added.retain(|user| !already.contains(user));
+        may.extend(added);
+    }
+    let may: Vec<UserId> = may.into_iter().collect();
+    resolve_and_store_under(
         state,
         channel_id,
-        author,
+        (author, Some(author)),
         message.id,
         &message.content,
-        reply_ping,
+        (reply_ping, &[]),
+        Some(&may),
     )
     .await
 }

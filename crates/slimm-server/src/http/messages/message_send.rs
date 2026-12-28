@@ -91,6 +91,11 @@ pub(super) async fn send(
         None => super::message_agent_names::honored(&state, ctx.user_id, id, agent_name).await?,
         name => post_name(name)?,
     };
+    if req.silent && !state.store.is_bot(ctx.user_id).await? {
+        return Err(ApiError::BadRequest("silent is for bot accounts only"));
+    }
+    let silent = req.silent || sent_as.is_silent;
+    let mention_only = silent.then(Vec::new);
     let picture = super::super::webhook_pictures::taken(
         sent_as.picture.as_deref(),
         true,
@@ -192,6 +197,7 @@ pub(super) async fn send(
     }
     let wake = Wake {
         mention_reply,
+        mention_only: mention_only.clone(),
         ..Wake::by(ctx.user_id)
     };
     let presence = state.hub.presence();
@@ -301,13 +307,14 @@ pub(super) async fn send(
     // Also on a retry, which repairs mentions its first attempt failed to store; resolving is idempotent.
     after_commit(
         "its mentions",
-        super::message_mentions::resolve_and_store(
+        super::message_mentions::resolve_and_store_under(
             &state,
             channel_id,
-            ctx.user_id,
+            (ctx.user_id, Some(ctx.user_id)),
             sent.message.id,
             &sent.message.content,
-            reply_ping,
+            (reply_ping, &[]),
+            mention_only.as_deref(),
         )
         .await,
     );
@@ -325,10 +332,13 @@ pub(super) async fn send(
             embeds: Arc::new(stored_embeds.clone()),
             call: None,
             components: Arc::new(stored_components.clone()),
-            lookups: Arc::new(match is_plain {
-                true => CreatedLookups::of_plain(sent_as.hides_previews),
-                false => CreatedLookups::of_new(sent_as.hides_previews),
-            }),
+            lookups: Arc::new(
+                match is_plain {
+                    true => CreatedLookups::of_plain(sent_as.hides_previews),
+                    false => CreatedLookups::of_new(sent_as.hides_previews),
+                }
+                .silenced(silent),
+            ),
         }));
 
         // Cheap in-memory decision only, real work detached; see this function's note.
@@ -343,7 +353,7 @@ pub(super) async fn send(
                 presence: state.hub.presence(),
                 reply_ping,
                 mass_authority: Some(ctx.user_id),
-                mention_only: None,
+                mention_only,
             },
         );
         // A no-op for an ordinary channel; see `threads::notify_reply`.
@@ -359,6 +369,7 @@ pub(super) async fn send(
     dto.webhook_username = under;
     dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
     dto.link_previews_removed = sent_as.hides_previews;
+    dto.silent = silent;
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
     if let Some(press) = &press {

@@ -37,6 +37,7 @@ api.Message alertMessage(
   String? authorId = 'alice',
   String? webhookUsername,
   bool mentionsMe = false,
+  bool silent = false,
 }) => api.Message(
   id: 'm-${content.hashCode}',
   channelId: channelId,
@@ -48,6 +49,7 @@ api.Message alertMessage(
   editedAt: null,
   webhookUsername: webhookUsername,
   mentionsMe: mentionsMe,
+  silent: silent,
 );
 
 /// A wired policy over a fake server. [account] is what `/push/preference`

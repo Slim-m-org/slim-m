@@ -121,7 +121,8 @@ class MessageAlertPolicy {
     final mentionsSelf =
         !isDm &&
         (message.mentionsMe ||
-            await _inOwnThread(parentId, message.channelId, selfId));
+            !message.silent &&
+                await _inOwnThread(parentId, message.channelId, selfId));
 
     final overrides = _ref.read(channelNotificationOverridesProvider);
     final preference =
@@ -220,7 +221,7 @@ class MessageAlertPolicy {
 
   /// Whether this account started the thread or already replied in it, which
   /// counts as a mention like Discord. Backs up the server's own `mentionsMe`
-  /// for a server that predates the rule.
+  /// for a server that predates the rule; a silent message mentions nobody.
   Future<bool> _inOwnThread(
     String? parentId,
     String channelId,

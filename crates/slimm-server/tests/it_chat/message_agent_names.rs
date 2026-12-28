@@ -12,15 +12,15 @@ use crate::support;
 use support::app::{TestApp, call, state};
 use support::ws::{connect, read_frame_of_type, serve};
 
-struct World {
-    app: TestApp,
-    bot: String,
+pub struct World {
+    pub app: TestApp,
+    pub bot: String,
     bot_id: String,
-    general: String,
-    thread: String,
+    pub general: String,
+    pub thread: String,
 }
 
-async fn world(name: &str) -> World {
+pub async fn world(name: &str) -> World {
     let app = TestApp::start(name).await;
     let new = json!({"username": "claude", "display_name": "Claude"});
     let admin = Some(app.admin.token.as_str());
@@ -43,19 +43,19 @@ async fn world(name: &str) -> World {
     world
 }
 
-fn id_of(value: &Value) -> &str {
+pub fn id_of(value: &Value) -> &str {
     value["id"].as_str().unwrap()
 }
 
 impl World {
-    async fn ok(&self, token: &str, method: &str, path: &str, body: Option<Value>) -> Value {
+    pub async fn ok(&self, token: &str, method: &str, path: &str, body: Option<Value>) -> Value {
         let (status, body) = self.app.call(method, path, token, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {body}");
         body
     }
 
     /// Sends `extra` with an id and a text of its own where it brings none.
-    async fn try_send(&self, token: &str, channel: &str, extra: Value) -> (StatusCode, Value) {
+    pub async fn try_send(&self, token: &str, channel: &str, extra: Value) -> (StatusCode, Value) {
         let mut body = json!({"id": Uuid::now_v7(), "content": "the task"});
         let all = body.as_object_mut().unwrap();
         all.extend(extra.as_object().unwrap().clone());
@@ -63,7 +63,7 @@ impl World {
         self.app.call("POST", &path, token, Some(body)).await
     }
 
-    async fn send(&self, token: &str, channel: &str, extra: Value) -> Value {
+    pub async fn send(&self, token: &str, channel: &str, extra: Value) -> Value {
         let (status, body) = self.try_send(token, channel, extra).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
@@ -81,7 +81,7 @@ impl World {
 }
 
 /// The message with `id`, wherever it is in an answer.
-fn found<'a>(answer: &'a Value, id: &str) -> &'a Value {
+pub fn found<'a>(answer: &'a Value, id: &str) -> &'a Value {
     let nested = answer["messages"]
         .as_array()
         .or(answer["results"].as_array());

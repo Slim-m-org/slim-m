@@ -91,7 +91,7 @@ impl Bot<'_> {
             false => draft.mentioned,
         };
         let native = self.native.hiding_previews(draft.suppress);
-        let native = native.mentioning(mentioned);
+        let native = native.mentioning(mentioned).silenced(draft.silent);
         let sent: Result<Message, _> = native.post(&path, &body).await;
         if sent.is_err() {
             store.set_discord_extras(MessageId(id), None).await?;

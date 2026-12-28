@@ -64,6 +64,22 @@ void main() {
     },
   );
 
+  test('a silent reply is no mention, even in a thread of yours', () async {
+    final silent = alertMessage('thread-2', 'report', silent: true);
+    await wire(AlertRig(account: 'mentions', parentAuthorId: 'me'));
+    await replyInThread('mine');
+
+    expect(await rig.policy.evaluate(silent), isNull);
+    expect(await alertsForReply(), isTrue, reason: 'one that says nothing');
+    await rig.dispose();
+
+    await wire(
+      AlertRig(parentAuthorId: 'me', overrides: {'thread-2': 'everything'}),
+    );
+    final alert = await rig.policy.evaluate(silent);
+    expect(alert?.mentionsSelf, isFalse, reason: 'told, but not as a mention');
+  });
+
   test('muting the thread or its channel still silences it', () async {
     await wire(
       AlertRig(
