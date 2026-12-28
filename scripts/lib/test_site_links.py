@@ -12,6 +12,7 @@ from unittest import mock
 
 import site_link_check
 import site_links
+import start_pages
 
 LINKS = {"repo.home": "https://code.example.org/x", "docs.one": "https://code.example.org/x/one#top"}
 
@@ -24,7 +25,9 @@ def written(folder: str, page: str) -> Path:
 
 class Names(unittest.TestCase):
     def test_the_list_and_the_pages_agree(self) -> None:
-        self.assertEqual(site_links.problems(site_links.sources(), site_links.listed()), [])
+        state = start_pages.read_switches(start_pages.START / "switches.toml")
+        signups = tuple(filter(None, (state.signup, state.plans, state.invited)))
+        self.assertEqual(site_links.problems(site_links.sources(), site_links.listed(), signups), [])
 
     def test_the_repository_stands_in_the_list_once(self) -> None:
         self.assertEqual(site_links.LIST.read_text(encoding="utf-8").count(site_links.listed()["repo.home"]), 1)

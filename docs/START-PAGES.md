@@ -124,6 +124,8 @@ To switch one on:
 2. If hosting is on, add the host of `plans` to `connect-src` in the policy in `deploy/site/nginx.conf`. The test says so if it is missing.
 3. Run `scripts/build-start-pages.py`, then copy the site as [APP-STORE.md](APP-STORE.md#updating-the-page) describes.
 
+While hosting is off, `invited` in `switches.toml` is the address where somebody with an invite code starts a Space in the private test. It stands as the last answer to "Where will it run?". An empty value takes it away.
+
 To switch it off again, do the same backwards, and delete `start/` on the host before copying, since copying alone leaves the old pages there.
 
 `slack` has been on since client 0.167.0, the first with the import.
