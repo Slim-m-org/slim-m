@@ -26,6 +26,7 @@ void _widenThenPress(
   String item, {
   required Finder Function() opener,
   required void Function(_App app) expectDone,
+  bool tapOpens = false,
 }) {
   testWidgets('"$item" still works after the window widens', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -47,7 +48,7 @@ void _widenThenPress(
       ),
     );
     await _frames(tester);
-    await tester.longPress(opener());
+    tapOpens ? await tester.tap(opener()) : await tester.longPress(opener());
     await _frames(tester);
     tester.view.physicalSize = const Size(900, 844);
     await _frames(tester);
@@ -97,6 +98,22 @@ void main() {
     expectDone: (_) => expect(find.text('Text'), findsNWidgets(2)),
   );
 
+  Finder spaceMenu() => find.bySemanticsLabel('Space menu');
+  _widenThenPress(
+    'Saved messages',
+    opener: spaceMenu,
+    tapOpens: true,
+    expectDone: (_) => expect(
+      find.text('The rail rows line up again at every width.'),
+      findsOneWidget,
+    ),
+  );
+  _widenThenPress(
+    'Unreads',
+    opener: spaceMenu,
+    tapOpens: true,
+    expectDone: (app) => expect(_location(app), '/unreads'),
+  );
   _widenThenPress(
     'Collapse category',
     opener: () => find.text('Voice'),
