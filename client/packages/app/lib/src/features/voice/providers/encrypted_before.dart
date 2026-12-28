@@ -3,6 +3,7 @@
 library;
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 /// Belongs in no log and no debug report: it says who called whom.
 String encryptedBeforeKey(String account) =>
@@ -33,8 +34,13 @@ class EncryptedBefore {
         encryptedBeforeKey(account),
         noted.toList(),
       );
-    } on Object {
-      return;
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Could not keep where calls were encrypted',
+        error,
+        stack,
+      );
     }
   }
 
@@ -44,7 +50,13 @@ class EncryptedBefore {
   Future<SharedPreferences?> _preferencesOrNull() async {
     try {
       return await _preferences();
-    } on Object {
+    } on Object catch (error, stack) {
+      AppLog.swallowed(
+        LogTag.voice,
+        'Could not read where calls were encrypted',
+        error,
+        stack,
+      );
       return null;
     }
   }
