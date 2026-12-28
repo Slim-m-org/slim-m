@@ -430,6 +430,9 @@ Two rules hold everywhere: a person's sound is never sent open in a call that sh
 | Somebody agreed to a call without, but an encrypted one is running | They join the encrypted one. Agreeing counts only for beginning a call |
 | The transition is over (all supported apps can decrypt) | "Call without" goes away in the app itself, not by a setting on the server |
 
+No screen has "Call without" yet: the caller is only told that the other person can't join until they update the app.
+A yes to a normal call counts for the one join that begins with it, also when that join fails or is given up.
+
 A server could claim that the other person's app is old in order to get an open call.
 It can do that only with people who never had an encrypted call before, and not unseen, because the one with a newer app is asked.
 

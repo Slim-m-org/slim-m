@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
@@ -118,6 +119,32 @@ void main() {
     expectJoined();
     expect(lab.kept(async), [channelId]);
     hangUp(async);
+    lab.join(async);
+    expectAsked(async);
+  });
+
+  lab.run('is asked about again when the join agreed to failed', (async) {
+    lab.start(async, before: [channelId]);
+    normal('space');
+    agree();
+    lab.instead = (request) => request.url.path.endsWith('/token')
+        ? http.Response('{"error": "busy"}', 503)
+        : null;
+    lab.join(async);
+    lab.instead = null;
+    lab.join(async);
+    expect(
+      lab.to('POST', '/token').last.url.queryParameters,
+      isNot(contains('not_encrypted')),
+    );
+    expectAsked(async);
+  });
+
+  lab.run('is asked about again when a join elsewhere came between', (async) {
+    lab.start(async, before: [channelId]);
+    normal('space');
+    agree();
+    lab.join(async, otherId);
     lab.join(async);
     expectAsked(async);
   });

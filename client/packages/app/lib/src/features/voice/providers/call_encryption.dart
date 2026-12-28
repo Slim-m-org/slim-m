@@ -90,7 +90,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
 
   /// Channels an encrypted call was moved to: the next one there must be encrypted or agreed to.
   final _movedTo = <String>{};
-  final _agreedTo = <String>{};
+  String? _agreedTo;
 
   /// The normal call the person last said yes to, which a lost connection brings back unasked.
   ({String channelId, String? callId})? _agreedCall;
@@ -107,9 +107,14 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   int? get version => ref.read(callEncryptionVersionProvider);
 
   /// The person said yes to a call that is not encrypted, for the next join of [channelId].
-  void agreeTo(String channelId) => _agreedTo.add(channelId);
+  void agreeTo(String channelId) => _agreedTo = channelId;
 
-  bool hasAgreedTo(String channelId) => _agreedTo.contains(channelId);
+  /// Whether the join that begins now was agreed to. A yes is for one join, also when that one fails.
+  bool takeAgreement(String channelId) {
+    final agreed = _agreedTo == channelId;
+    _agreedTo = null;
+    return agreed;
+  }
 
   /// A moderator moves the call: what is encrypted here must be encrypted there.
   void movesTo(String channelId) {
@@ -151,18 +156,19 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   /// What to seal the call in [channelId] with, null for a normal one.
   ///
   /// Throws [CallNotJoined] when it must not be joined as it is, or cannot be encrypted.
+  /// [hasAgreed] is what [takeAgreement] said as this join began.
   /// [isRejoin] says that the app itself brings back a call whose connection was lost.
   Future<CallSeal?> prepare(
     String channelId,
     VoiceToken token, {
+    bool hasAgreed = false,
     bool isRejoin = false,
   }) async {
     _drop();
     _cards.remove(channelId);
     final mode = token.call?.mode;
     final asked = (channelId: channelId, callId: token.call?.callId);
-    final agreed =
-        _agreedTo.remove(channelId) || isRejoin && _agreedCall == asked;
+    final agreed = hasAgreed || isRejoin && _agreedCall == asked;
     _agreedCall = agreed ? asked : null;
     final turn = _turn;
     final before = await _before.of(_me);

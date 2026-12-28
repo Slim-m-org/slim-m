@@ -13,11 +13,11 @@ import 'package:slimm_app/src/features/voice/providers/call_check_words.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_ping.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_privacy_details.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_privacy_mark.dart';
-import 'package:slimm_app/src/features/voice/widgets/confirmed_join.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceParticipant;
@@ -52,6 +52,7 @@ void main() {
     (double, double) size = _desktop,
     http.Client? client,
     bool connects = true,
+    bool isDm = false,
     int? ping,
     List<Override> overrides = const [],
   }) async {
@@ -63,6 +64,7 @@ void main() {
       online: {},
       client: client,
       connects: connects,
+      isDm: isDm,
       overrides: [
         ...fakeEncryption(fake),
         if (ping != null) _ping(ping),
@@ -315,8 +317,10 @@ void main() {
 
   group('a normal call where they were encrypted', () {
     Future<(CallFixture, FakeCallEncryption, List<http.Request>)> ask(
-      WidgetTester tester,
-    ) async {
+      WidgetTester tester, {
+      bool isDm = false,
+      String? Function()? elsewhere,
+    }) async {
       final requests = <http.Request>[];
       final fake = FakeCallEncryption(
         const CallEncryptionState(
@@ -330,6 +334,13 @@ void main() {
         fake,
         client: voiceApi(status: 409, onRequest: requests.add),
         connects: false,
+        isDm: isDm,
+        overrides: [
+          if (elsewhere != null)
+            voiceElsewhereCheckProvider.overrideWithValue(
+              (_) async => elsewhere(),
+            ),
+        ],
       );
       await pumpFrames(tester, frames: 30);
       requests.clear();
@@ -339,7 +350,7 @@ void main() {
     testWidgets('asks before it joins, and joins on yes', (tester) async {
       final (joined, fake, requests) = await ask(tester);
       expect(find.text('This call is not encrypted'), findsOneWidget);
-      expect(find.text(askFirstMessage), findsOneWidget);
+      expect(find.text('The server can hear this call.'), findsOneWidget);
       expect(fake.agreed, isEmpty);
       await tester.tap(find.text('Join anyway'));
       await pumpFrames(tester, frames: 30);
@@ -350,6 +361,32 @@ void main() {
       );
       await joined.leave();
     });
+
+    for (final isDm in [false, true]) {
+      testWidgets(
+        'a yes to a join given up after it does not count later, ${isDm ? 'direct' : 'channel'}',
+        (tester) async {
+          String? elsewhere;
+          final (joined, fake, requests) = await ask(
+            tester,
+            isDm: isDm,
+            elsewhere: () => elsewhere,
+          );
+          elsewhere = 'channel-2';
+          await tester.tap(find.text('Join anyway'));
+          await pumpFrames(tester, frames: 30);
+          expect(find.text('Join here'), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await pumpFrames(tester, frames: 30);
+          expect(fake.agreed, isEmpty);
+          expect(
+            requests.where((r) => r.url.path.endsWith('/voice/token')),
+            isEmpty,
+          );
+          await joined.leave();
+        },
+      );
+    }
 
     testWidgets('Cancel joins nothing', (tester) async {
       final (joined, fake, requests) = await ask(tester);

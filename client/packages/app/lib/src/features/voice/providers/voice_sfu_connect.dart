@@ -207,6 +207,7 @@ class VoiceSfuConnect {
     bool mutedByCaller,
     bool Function() superseded,
   ) async {
+    final hasAgreed = _encryption.takeAgreement(channelId);
     final timings = _ref.read(joinTimingsProvider)
       ..mark(JoinStage.tokenRequested);
     final token = await _ref
@@ -215,7 +216,7 @@ class VoiceSfuConnect {
           channelId,
           automatic: _rejoin.autoAttemptChannel == channelId,
           encryption: _encryption.version,
-          agreesToNormal: _encryption.hasAgreedTo(channelId),
+          agreesToNormal: hasAgreed,
         );
     timings.mark(JoinStage.tokenReceived);
     final mutedByChannel = await _joinMuted.asksFor(_ref, channelId);
@@ -253,6 +254,7 @@ class VoiceSfuConnect {
         ? await _encryption.prepare(
             channelId,
             token,
+            hasAgreed: hasAgreed,
             isRejoin: _rejoin.autoAttemptChannel == channelId,
           )
         : null;

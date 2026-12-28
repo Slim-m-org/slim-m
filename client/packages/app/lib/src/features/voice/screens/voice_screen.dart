@@ -258,11 +258,20 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
 
   /// The idle pane's join: muted unless [withMic], marked as attempted like a
   /// rejoin. In another call it asks first, since joining leaves that call.
-  void _joinMuted(VoiceController controller, {bool withMic = false}) {
+  void _joinMuted(
+    VoiceController controller, {
+    bool withMic = false,
+    VoidCallback? justBefore,
+  }) {
     _autoJoinedFor = widget.channelId;
     final channelId = widget.channelId;
-    Future<void> join() =>
-        withMic ? controller.join(channelId) : controller.joinMuted(channelId);
+    Future<void> join() {
+      justBefore?.call();
+      return withMic
+          ? controller.join(channelId)
+          : controller.joinMuted(channelId);
+    }
+
     if (callBusyElsewhere(ref.read(voiceFlagsProvider), channelId)) {
       setState(() => _switchJoin = join);
       return;
@@ -276,11 +285,21 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     unawaited(_joinConfirmed(() => _rejoinNow(controller)));
   }
 
-  /// Joins a normal call where the calls were encrypted, as its person just agreed to.
+  /// Joins a normal call as its person just agreed to; the yes counts only once the join begins.
   void _joinNormal(VoiceController controller) {
-    ref.read(callEncryptionProvider.notifier).agreeTo(widget.channelId);
-    if (widget.isDm) return _rejoin(controller);
-    _joinMuted(controller, withMic: !controller.lastJoinMuted);
+    final encryption = ref.read(callEncryptionProvider.notifier);
+    final channelId = widget.channelId;
+    void agree() => encryption.agreeTo(channelId);
+    if (!widget.isDm) {
+      final withMic = !controller.lastJoinMuted;
+      return _joinMuted(controller, withMic: withMic, justBefore: agree);
+    }
+    unawaited(
+      _joinConfirmed(() {
+        agree();
+        return _rejoinNow(controller);
+      }),
+    );
   }
 
   Future<void> _rejoinNow(VoiceController controller) async {
