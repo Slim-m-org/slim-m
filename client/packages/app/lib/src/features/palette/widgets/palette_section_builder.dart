@@ -29,6 +29,9 @@ typedef PaletteBuildInputs = ({
   List<api.App> apps,
   Map<String, String> mentionNames,
   Set<String> around,
+
+  /// The authors of the hits that are bots.
+  Set<String> bots,
   VoidCallback showFullResults,
   void Function(String prefix) scopeTo,
 });
@@ -62,6 +65,7 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
       currentChannelId: b.currentChannelId,
       channelsById: channelsById,
       mentionNames: b.mentionNames,
+      bots: b.bots,
     ),
     channels: channelSections(
       inputs.channels,

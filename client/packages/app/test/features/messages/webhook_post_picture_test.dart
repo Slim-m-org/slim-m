@@ -211,12 +211,21 @@ void main() {
     });
   });
 
-  test('a name read aloud says that a webhook chose it', () {
-    final items = buildMessageItems([_post()], currentChannelId: null);
-    expect(
-      items.single.semanticLabel,
-      startsWith('Message from Mia (Webhook)'),
-    );
+  test('a name read aloud says whether a webhook or a bot chose it', () {
+    for (final (bots, badge) in [
+      (<String>{}, 'Webhook'),
+      ({'author-1'}, 'Bot'),
+    ]) {
+      final items = buildMessageItems(
+        [_post()],
+        currentChannelId: null,
+        bots: bots,
+      );
+      expect(
+        items.single.semanticLabel,
+        startsWith('Message from Mia ($badge)'),
+      );
+    }
   });
 
   test('another picture under the same name starts a new group', () {

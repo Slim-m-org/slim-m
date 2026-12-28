@@ -54,6 +54,7 @@ mod account_frames;
 mod authorization;
 mod authorization_bits;
 pub(crate) mod bridge;
+mod call_key_frames;
 mod call_mark_frames;
 mod canvas_frames;
 mod canvas_gate;

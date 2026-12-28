@@ -40,6 +40,9 @@ pub(super) async fn authorize(
     if let Some(decision) = super::account_frames::authorize(ctx, &event) {
         return Ok(decision);
     }
+    if let Some(decision) = super::call_key_frames::authorize(ctx, &event) {
+        return Ok(decision);
+    }
     // Only the call it was drawn in hears a screen annotation; the canvas gates still apply to them.
     if let Event::Canvas(CanvasEvent::ScreenAnnotation(annotation)) = &event
         && !annotation.audience.contains(&ctx.user_id)

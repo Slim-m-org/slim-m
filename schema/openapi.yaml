@@ -10823,6 +10823,13 @@ paths:
         channel, or in this one on another device, so a call picked up
         elsewhere is never taken back without anyone asking. Bots are exempt
         from all of this.
+
+
+        Where encrypted calls are switched on, the answer's `call` says what
+        this call is. That is settled when it begins and never changes while
+        it runs. An encrypted call refuses with a 409 and a `code`:
+        `call_is_encrypted` for an app that cannot take part, `bots_kept_out`
+        for a bot, `encrypted_call_full` for a 51st person, managers included.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/VoiceTab"
@@ -10833,6 +10840,24 @@ paths:
             `true` when the client is rejoining by itself after losing the
             call, and not because its person asked. Such a join gives way to a
             call the account has made since; see the 409 above.
+          schema:
+            type: boolean
+        - name: encryption
+          in: query
+          required: false
+          description: >
+            The highest version of the call key formats the app can do
+            (docs/call-encryption.md). Absent for an app that has none, which
+            is then kept out of encrypted calls.
+          schema:
+            type: integer
+            format: int32
+        - name: not_encrypted
+          in: query
+          required: false
+          description: >
+            `true` once the caller has agreed to a direct or group call that is
+            not encrypted. Counts only for a call that begins with it.
           schema:
             type: boolean
       responses:
@@ -10858,6 +10883,182 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+
+  /channels/{channelId}/voice/encryption:
+    get:
+      operationId: getCallEncryption
+      tags: [voice]
+      summary: Whether the call here is, or would be, end-to-end encrypted.
+      description: >
+        For showing it before joining (decision 0171). Requires `VIEW_CHANNEL`
+        and `CONNECT`. An app draws a lock only from what it does itself, never
+        from this answer.
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: What the running call is, or the next one would be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallEncryption"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: The operator has not switched encrypted calls on.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /channels/{channelId}/voice/card:
+    put:
+      operationId: putCallCard
+      tags: [voice]
+      summary: Bring this app's card for the running encrypted call.
+      description: >
+        The server checks that the card names the caller, this channel and the
+        running call, and signs it with its identity key. A second card of the
+        same member takes the place of the first, which never gets it back.
+        Needs a token made in the last two minutes and not used up by leaving,
+        or a place in the call; without either a 403 carries the code
+        `not_in_call`, and the app tries again after its next heartbeat, as
+        after a restart of the server. A 409 carries a `code`: `call_is_over`
+        when no such call runs, for which the app asks for a new token,
+        `card_replaced` or `encrypted_call_full`.
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutCallCard"
+      responses:
+        "200":
+          description: Everybody's cards, the caller's own included, and the kept keys for it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallKeys"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/voice/keys:
+    post:
+      operationId: sendCallKeys
+      tags: [voice]
+      summary: Pass on one key, sealed for each receiver.
+      description: >
+        The server cannot open them. It keeps the newest for each receiver in
+        memory until the call ends. The same number again is for receivers who
+        came since; a higher one replaces everything kept from this sender.
+        Receivers who have left are skipped. A 409 carries a `code`:
+        `call_is_over`, `card_unknown`, `card_replaced` or `key_is_old`.
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendCallKeys"
+      responses:
+        "204":
+          description: Kept and passed on.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    get:
+      operationId: getCallKeys
+      tags: [voice]
+      summary: Read the call's cards and the keys kept for the caller's card.
+      description: >
+        For an app that missed something. A 409 carries `call_is_over`,
+        `card_replaced`, or `card_unknown`, for which the app brings its card
+        again.
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+        - $ref: "#/components/parameters/CallCardId"
+      responses:
+        "200":
+          description: The cards, and the kept keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallKeys"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /channels/{channelId}/voice/keys/wanted:
+    post:
+      operationId: wantCallKeys
+      tags: [voice]
+      summary: Ask people in the call to send their newest key again.
+      description: >
+        The answer holds what the server kept for the caller's card. Only
+        those whose key it does not have get a `call.keys_wanted` event. A 409
+        carries `call_is_over`, `card_unknown` or `card_replaced`.
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WantCallKeys"
+      responses:
+        "200":
+          description: The cards and the kept keys; the others were asked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallKeys"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /channels/{channelId}/voice/room:
     post:
@@ -11594,9 +11795,28 @@ paths:
 
 
         A 501 means this deployment has no SFU configured.
+
+
+        An app in an encrypted call names its card, and is then answered with
+        the number of everybody's newest key instead of a 204.
+        Whoever was removed from such a call gets a 403 with the code
+        `not_in_call` until they ask for a new token.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
+        - name: card_id
+          in: query
+          required: false
+          description: The caller's card in an encrypted call.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
       responses:
+        "200":
+          description: The heartbeat was recorded, and this is new in the encrypted call.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallPulse"
         "204":
           description: The heartbeat was recorded.
         "400":
@@ -11633,6 +11853,15 @@ paths:
         there is never anything to forget either way.
       parameters:
         - $ref: "#/components/parameters/ChannelId"
+        - name: card_id
+          in: query
+          required: false
+          description: >
+            The caller's card in an encrypted call. When a later app of the
+            same member took its place, the goodbye changes nothing.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
       responses:
         "204":
           description: The heartbeat entry was dropped, or there was none to drop.
@@ -14889,6 +15118,63 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/encrypted-calls:
+    get:
+      operationId: getSpaceEncryptedCalls
+      tags: [space]
+      summary: Read whether the space allows end-to-end encrypted calls.
+      description: Gated on MANAGE_SERVER. Members learn it from each call.
+      responses:
+        "200":
+          description: The current setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceEncryptedCalls"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateSpaceEncryptedCalls
+      tags: [space]
+      summary: Allow or forbid end-to-end encrypted calls in the space.
+      description: >
+        Allowed by default (decision 0171). While forbidden every new call is
+        a normal one, direct and group calls included, and its people are told
+        why. A running call keeps what it is, and a channel keeps its own
+        setting for when they are allowed again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSpaceEncryptedCalls"
+      responses:
+        "200":
+          description: The setting after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceEncryptedCalls"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: The operator has not switched encrypted calls on.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /space/video-limits:
     get:
       operationId: getSpaceVideoLimits
@@ -18644,6 +18930,14 @@ components:
       description: An opaque access token from register, login, or refresh.
 
   parameters:
+    CallCardId:
+      name: card_id
+      in: query
+      required: true
+      description: The caller's own card in the call.
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{64}$"
     AfterClaimRequest:
       name: after
       in: query
@@ -21194,6 +21488,24 @@ components:
           type: [string, "null"]
           format: uuid
           description: The voice channel a move goes to, or null for none.
+    SpaceEncryptedCalls:
+      type: object
+      required: [allowed, available]
+      properties:
+        allowed:
+          type: boolean
+        available:
+          type: string
+          enum: ["off", direct, all]
+          description: >
+            How far the operator has switched encrypted calls on: not at all,
+            for direct and group calls, or for voice channels as well.
+    UpdateSpaceEncryptedCalls:
+      type: object
+      required: [allowed]
+      properties:
+        allowed:
+          type: boolean
     SpaceVideoLimits:
       type: object
       required: [codec, max_bitrate_kbps]
@@ -25026,8 +25338,9 @@ components:
         caller here is somebody else's program and a loud refusal would hide
         their bug rather than ours. Only `content`, `username`, `embeds` and `allowed_mentions`
         are honoured; every other property below is accepted and silently
-        discarded, field by field, rather than refused. The one exception is
-        a message made only of components, which would lose all it says.
+        discarded, field by field, rather than refused. The exceptions are a
+        message made only of components, which would lose all it says, and
+        `agent_name`, which only a bot account may send.
       properties:
         content:
           type: string
@@ -25283,6 +25596,12 @@ components:
             SPEAK overwrites are what restrict who may speak. Set with
             `updateChannel` or at `createChannel`. Absent on servers older
             than this field, which a client must treat as false.
+        call_encrypted:
+          type: boolean
+          description: >
+            Whether calls here are to be end-to-end encrypted, from the next
+            one on. It counts only where the server and the space allow it.
+            Absent on servers older than this field, which means false.
         canvas_enabled:
           type: boolean
           description: >
@@ -25593,6 +25912,13 @@ components:
           description: >
             True creates a voice channel whose joins start with the mic off.
             Absent or false leaves the default off. Refused on a text channel.
+        call_encrypted:
+          type: boolean
+          description: >
+            Whether calls here are end-to-end encrypted. Absent means yes
+            wherever the server has that for channels, except in a space that
+            forbids it or writes a transcript of every call. `true` is refused
+            on a text channel and where it is not allowed.
         creates_rooms:
           type: boolean
           description: >
@@ -25674,6 +26000,11 @@ components:
           description: >
             Sets the join-muted default. Absent leaves it unchanged. `true` is
             refused on a text channel.
+        call_encrypted:
+          type: boolean
+          description: >
+            Whether the next calls here are end-to-end encrypted; a running
+            one keeps what it is. Absent leaves it unchanged.
         default_notification:
           type: string
           enum: [everything, mentions, nothing]
@@ -26809,7 +27140,8 @@ components:
             message. A label only: `author_display_name` stays the webhook's
             name and clients keep the Webhook badge beside it. A bot posting
             through a webhook of its own is the author itself, and clients
-            keep the Bot badge beside the label.
+            keep the Bot badge beside the label; so is a bot that sent the
+            message with `agent_name`.
         webhook_avatar_token:
           type: [string, "null"]
           description: >-
@@ -28220,6 +28552,167 @@ components:
             Whether this token grants publishing audio, mirroring the SPEAK
             grant inside it, so the UI can show a listen-only state up front
             instead of after the SFU refuses a track.
+        call:
+          $ref: "#/components/schemas/CallMode"
+    CallMode:
+      type: object
+      required: [encrypted, call_id]
+      description: What a call is, settled when it began.
+      properties:
+        call_id:
+          type: string
+          format: uuid
+        encrypted:
+          type: boolean
+        normal_because:
+          type: string
+          enum: [channel, space, app, agreed]
+          description: >
+            Why it is a normal call, absent for an encrypted one. `channel`: it
+            is set so. `space`: the space forbids encrypted calls. `app`: it
+            was begun with an app that cannot encrypt. `agreed`: whoever began
+            it agreed to one without.
+    CallEncryption:
+      type: object
+      required: [encrypted, running]
+      properties:
+        running:
+          type: boolean
+          description: Whether this is about a running call rather than the next one.
+        encrypted:
+          type: boolean
+        normal_because:
+          type: string
+          enum: [channel, space, app, agreed]
+          description: >
+            Why it is a normal call, absent for an encrypted one. `channel`: it
+            is set so. `space`: the space forbids encrypted calls. `app`: it
+            was begun with an app that cannot encrypt. `agreed`: whoever began
+            it agreed to one without.
+    PutCallCard:
+      type: object
+      required: [card]
+      properties:
+        card:
+          type: string
+          description: Standard base64 of the 86 bytes of a card.
+    CallKeys:
+      type: object
+      required: [call_id, people, keys, complete]
+      properties:
+        call_id:
+          type: string
+          format: uuid
+        people:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallPerson"
+        keys:
+          type: array
+          description: The newest key each sender sealed for the caller's card.
+          items:
+            type: object
+            required: [from_card, sealed]
+            properties:
+              from_card:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+              sealed:
+                type: string
+                description: Standard base64 of the 174 bytes of a key message.
+        complete:
+          type: boolean
+          description: >
+            Whether `people` is everybody, so that somebody missing has left.
+            False for the first minute after the server started, while the
+            apps bring their cards again.
+    CallPerson:
+      type: object
+      required: [user_id, card_id, card, vouch, number]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        card_id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        card:
+          type: string
+          description: Standard base64 of the 86 bytes of the card.
+        vouch:
+          type: string
+          description: >
+            Standard base64 of the server's Ed25519 signature over the card.
+        number:
+          type: integer
+          format: int64
+          description: The number of the newest key they sent, 0 for none.
+    SendCallKeys:
+      type: object
+      required: [card_id, number, keys]
+      properties:
+        card_id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        number:
+          type: integer
+          format: int64
+          description: The number of the key, from 1.
+        keys:
+          type: array
+          description: One to 50 of them.
+          items:
+            type: object
+            required: [to_card, sealed]
+            properties:
+              to_card:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+              sealed:
+                type: string
+                description: Standard base64 of the 174 bytes of a key message.
+    WantCallKeys:
+      type: object
+      required: [card_id, from_cards]
+      properties:
+        card_id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        from_cards:
+          type: array
+          description: One to 50 cards whose owners are to send again.
+          items:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+    CallPulse:
+      type: object
+      required: [known, replaced, complete, numbers]
+      properties:
+        known:
+          type: boolean
+          description: >
+            Whether the server knows the card. If not, it was started anew or
+            the member was given up, and the app brings the card again.
+        replaced:
+          type: boolean
+          description: >
+            Whether a later app of the member took its place. This one then
+            stops and does not come back by itself.
+        complete:
+          type: boolean
+          description: As in `CallKeys`.
+        numbers:
+          type: array
+          items:
+            type: object
+            required: [card_id, number]
+            properties:
+              card_id:
+                type: string
+                pattern: "^[0-9a-f]{64}$"
+              number:
+                type: integer
+                format: int64
     RingStarted:
       type: object
       required: [ring_id, timeout_ms]
@@ -28273,6 +28766,13 @@ components:
           format: int64
           description: >-
             How long until the server gives up on this ring.
+        encrypted:
+          type: boolean
+          description: Absent where encrypted calls are switched off.
+        normal_because:
+          type: string
+          enum: [channel, space, app, agreed]
+          description: As in `CallMode`.
 
     LiveKitWebhookEvent:
       type: object
@@ -28710,6 +29210,22 @@ components:
             from a bot and ignored from a person; a bot naming anyone who is
             not a live member gets a 400. Optional and additive: a server
             without it ignores the field.
+        agent_name:
+          type: [string, "null"]
+          description: >-
+            The name to show in place of the bot's own, for a bot that speaks
+            for several agents. Bot accounts only; from a person or a webhook
+            it is a 400. The author stays the bot, whose rights, limits and
+            blocks count, and clients show the Bot badge beside the name. At
+            most 64 characters. A 400 also when it holds a control,
+            text-direction or invisible character, or looks like the name of a
+            member or another bot (their username, display name or nickname,
+            whatever its case, spacing and look-alike letters). A blank one is
+            as none. The name mentions nobody. Read back as
+            `webhook_username`: null there means that the server is older than
+            this field and ignored it. A retry never changes the first name, and one
+            that asks for a name like somebody's on a message sent without any
+            is answered with null instead of a 400.
         components:
           type: array
           description: >-
@@ -30122,6 +30638,11 @@ components:
         - $ref: "#/components/schemas/VoiceCallTranscriptMark"
         - $ref: "#/components/schemas/WatchTick"
         - $ref: "#/components/schemas/CallRinging"
+        - $ref: "#/components/schemas/CallCard"
+        - $ref: "#/components/schemas/CallCardGone"
+        - $ref: "#/components/schemas/CallKeptOut"
+        - $ref: "#/components/schemas/CallKeysSent"
+        - $ref: "#/components/schemas/CallKeysWanted"
         - $ref: "#/components/schemas/CallRingEnded"
         - $ref: "#/components/schemas/DmChanged"
         - $ref: "#/components/schemas/WebhooksChanged"
@@ -32945,6 +33466,133 @@ components:
         caller_id:
           type: string
           format: uuid
+        encrypted:
+          type: boolean
+        normal_because:
+          type: string
+          enum: [channel, space, app, agreed]
+          description: >
+            Why it is a normal call, absent for an encrypted one. `channel`: it
+            is set so. `space`: the space forbids encrypted calls. `app`: it
+            was begun with an app that cannot encrypt. `agreed`: whoever began
+            it agreed to one without.
+    CallCard:
+      type: object
+      required: [type, channel_id, call_id, user_id, card_id, card, vouch]
+      description: >
+        Somebody's app has a card in an encrypted call. Only for the people in
+        it. `replaces` is the member's earlier card, whose app is out: the app
+        that holds it stops and does not come back by itself.
+      properties:
+        type:
+          type: string
+          enum: [call.card]
+        channel_id:
+          type: string
+          format: uuid
+        call_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        card_id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        card:
+          type: string
+        vouch:
+          type: string
+        replaces:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    CallCardGone:
+      type: object
+      required: [type, channel_id, call_id, user_id, card_id]
+      description: >
+        The server's word that somebody left an encrypted call, was removed or
+        was given up. Only for the people in it.
+      properties:
+        type:
+          type: string
+          enum: [call.card_gone]
+        channel_id:
+          type: string
+          format: uuid
+        call_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        card_id:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    CallKeptOut:
+      type: object
+      required: [type, channel_id, call_id, user_id]
+      description: >
+        Somebody wanted into an encrypted direct or group call with an app that
+        cannot encrypt and was turned away. Only for the people in it.
+      properties:
+        type:
+          type: string
+          enum: [call.kept_out]
+        channel_id:
+          type: string
+          format: uuid
+        call_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+    CallKeysSent:
+      type: object
+      required: [type, channel_id, call_id, from_card, to_card, number, sealed]
+      description: >
+        Somebody's newest key, sealed for this account's card. Not repeated for
+        a connection that fell behind; the heartbeat's numbers show the gap.
+      properties:
+        type:
+          type: string
+          enum: [call.keys]
+        channel_id:
+          type: string
+          format: uuid
+        call_id:
+          type: string
+          format: uuid
+        from_card:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        to_card:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        number:
+          type: integer
+          format: int64
+        sealed:
+          type: string
+          description: Standard base64 of the 174 bytes of a key message.
+    CallKeysWanted:
+      type: object
+      required: [type, channel_id, call_id, from_card]
+      description: >
+        The owner of `from_card` lacks this account's newest key.
+      properties:
+        type:
+          type: string
+          enum: [call.keys_wanted]
+        channel_id:
+          type: string
+          format: uuid
+        call_id:
+          type: string
+          format: uuid
+        from_card:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
     CallRingEnded:
       type: object
       required: [type, channel_id, ring_id, outcome]

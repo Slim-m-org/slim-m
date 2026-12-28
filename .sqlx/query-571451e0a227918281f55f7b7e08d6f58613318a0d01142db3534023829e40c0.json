@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO webhook_message_usernames (message_id, username) VALUES (?, ?)\n             ON CONFLICT (message_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "571451e0a227918281f55f7b7e08d6f58613318a0d01142db3534023829e40c0"
+}

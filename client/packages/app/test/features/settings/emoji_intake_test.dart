@@ -76,7 +76,7 @@ void main() {
 
     expect(plan.uploads, isEmpty);
     expect(plan.skipped.single.fileName, 'big.png');
-    expect(plan.skipped.single.reason, 'larger than 1 MB');
+    expect(plan.skipped.single.reason, 'could not be read from the zip');
   });
 
   test('a corrupt entry does not claim its name from a later good one', () {

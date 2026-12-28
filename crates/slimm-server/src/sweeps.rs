@@ -24,7 +24,8 @@ pub use canvas_viewers::{
 pub use poll_ends::run_poll_end_sweep_pass;
 pub(crate) use poll_ends::{spawn_poll_end_sweep, tell_poll_end};
 pub(crate) use voice::{
-    spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep, spawn_room_sweep,
+    resume_running_calls, spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep,
+    spawn_room_sweep,
 };
 pub use voice::{
     sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,

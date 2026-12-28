@@ -14,6 +14,7 @@ class ChannelUpdate {
     this.topic,
     this.slowModeSeconds,
     this.joinMuted,
+    this.callEncrypted,
     this.defaultNotification,
     this.createsRooms,
     this.userLimit,
@@ -26,6 +27,9 @@ class ChannelUpdate {
   final String? topic;
   final int? slowModeSeconds;
   final bool? joinMuted;
+
+  /// Whether the next calls are end-to-end encrypted; a running one keeps what it is.
+  final bool? callEncrypted;
   final NotificationPreference? defaultNotification;
   final bool? createsRooms;
   final int? userLimit;
@@ -61,6 +65,7 @@ extension SlimmApiChannelAdmin on SlimmApi {
       :topic,
       :slowModeSeconds,
       :joinMuted,
+      :callEncrypted,
       :defaultNotification,
       :createsRooms,
       :userLimit,
@@ -76,6 +81,7 @@ extension SlimmApiChannelAdmin on SlimmApi {
         if (topic != null) 'topic': topic,
         if (slowModeSeconds != null) 'slow_mode_seconds': slowModeSeconds,
         if (joinMuted != null) 'join_muted': joinMuted,
+        if (callEncrypted != null) 'call_encrypted': callEncrypted,
         if (defaultNotification != null)
           'default_notification': defaultNotification.wire,
         if (createsRooms != null) 'creates_rooms': createsRooms,

@@ -23,6 +23,7 @@ pub struct AppState(Arc<Services>);
 
 impl From<Services> for AppState {
     fn from(services: Services) -> Self {
+        services.voice.encrypted_calls().announce_to(&services.hub);
         Self(Arc::new(services))
     }
 }

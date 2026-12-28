@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::num::NonZeroU32;
 
 use super::deserialize::{on, slack_max_bytes};
-use super::{Config, OFFICIAL_ADDONS_REPO, PreUpdateCopy};
+use super::{Config, EncryptedCalls, OFFICIAL_ADDONS_REPO, PreUpdateCopy};
 
 pub(super) fn default_pre_update_keep_days() -> NonZeroU32 {
     NonZeroU32::new(14).expect("not zero")
@@ -137,6 +137,7 @@ impl Default for Config {
             read_only: false,
             space_name: None,
             pre_update_copy: PreUpdateCopy::default(),
+            encrypted_calls: EncryptedCalls::default(),
             pre_update_keep_days: default_pre_update_keep_days(),
             alert_min_disk_free_mb: default_alert_min_disk_free_mb(),
             log_dir: None,

@@ -183,3 +183,28 @@ async fn a_space_export_holds_its_soundboard_clips_and_their_bytes() {
     assert!(index.iter().any(|a| a["sha256"] == sha.as_str()));
     assert!(archive.entries.contains_key(&format!("attachments/{sha}")));
 }
+
+#[tokio::test]
+async fn a_message_is_exported_with_the_name_it_was_posted_under() {
+    let (store, _guard) = support::new_store("slimm-export-space-posted-as").await;
+    let w = world(store.clone());
+    let (alice, _) = account(&store, "alice").await;
+    let general = general_channel_id(&store).await;
+    w.send(&alice, &general, "a person").await;
+    let new = Some(serde_json::json!({"username": "claude"}));
+    let (_, bot) = w.call("POST", "/bots", &alice, new).await;
+    let body = serde_json::json!({
+        "id": uuid::Uuid::now_v7(), "content": "an agent", "agent_name": "reviewer",
+    });
+    let path = format!("/channels/{general}/messages");
+    let token = bot["token"].as_str().unwrap();
+    let (status, _) = w.call("POST", &path, token, Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let archive = w.archive(&alice, "space").await;
+
+    let messages = archive.lines(&format!("channels/{general}/messages.jsonl"));
+    assert!(messages[0]["posted_as"].is_null());
+    assert_eq!(messages[1]["posted_as"], "reviewer");
+    assert_eq!(messages[1]["author_id"], bot["bot"]["user_id"]);
+}

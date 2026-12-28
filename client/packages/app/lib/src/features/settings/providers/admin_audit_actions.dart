@@ -102,6 +102,7 @@ const auditActions = <String>[
   'module_source.remove',
   'module.incompatible_disable',
   'space.afk',
+  'space.encrypted_calls',
   'space.uplink_test',
   'space.export',
   'space.export_download',

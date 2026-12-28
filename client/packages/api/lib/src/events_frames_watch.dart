@@ -208,6 +208,20 @@ class CallTranscriptMarkChanged extends ServerEvent {
   final TranscriptMark? mark;
 }
 
+/// Somebody's card or key in the encrypted call [callId]. A missed one shows in
+/// the numbers of the next heartbeat ([CallPulse]).
+class CallKeysChanged extends ServerEvent {
+  const CallKeysChanged({
+    required this.channelId,
+    required this.callId,
+    required this.news,
+  });
+
+  final String channelId;
+  final String callId;
+  final CallKeyNews news;
+}
+
 /// The server ended this account's call in [channelId]. Delivered only to the
 /// account's own sockets, so the device that was in it can say why.
 class VoiceRemoved extends ServerEvent {

@@ -7,6 +7,7 @@ use unicode_normalization::UnicodeNormalization;
 use super::{edits, words};
 use crate::hidden_chars::fold_name;
 use crate::ids::UserId;
+use crate::look_alike::look_alike;
 
 /// The most people offered for one name.
 const MAX_FOUND: usize = 5;
@@ -14,10 +15,6 @@ const MIN_PART_LETTERS: usize = 3;
 const LONG_NAME_LETTERS: usize = 8;
 /// Fewer consonants than this fit too many names.
 const MIN_SOUNDS: usize = 3;
-const CYRILLIC: &str = "авекмнорстухіјѕһԁԛԝӏ";
-const CYRILLIC_AS: &str = "abekmhopctyxijshdqwl";
-const GREEK: &str = "αβεικνορτυχ";
-const GREEK_AS: &str = "abeikvoptux";
 
 /// One person and every name they could be called by.
 #[derive(Debug, Clone)]
@@ -161,17 +158,6 @@ fn letters(text: &str) -> Vec<String> {
         .map(look_alike)
         .collect();
     words(&plain)
-}
-
-fn look_alike(c: char) -> char {
-    [(CYRILLIC, CYRILLIC_AS), (GREEK, GREEK_AS)]
-        .iter()
-        .find_map(|(from, to)| {
-            from.chars()
-                .position(|f| f == c)
-                .and_then(|at| to.chars().nth(at))
-        })
-        .unwrap_or(c)
 }
 
 #[cfg(test)]

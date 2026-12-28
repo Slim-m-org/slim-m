@@ -6,6 +6,8 @@
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, UserId};
 
+mod encrypted_calls;
+
 /// How long a closed session is kept.
 pub const VOICE_SESSION_RETENTION_DAYS: i64 = 90;
 

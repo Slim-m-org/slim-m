@@ -79,6 +79,7 @@ pub struct CreatedChannel {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ChannelDefaults {
     pub join_muted: bool,
+    pub call_encrypted: bool,
     pub creates_rooms: bool,
     /// Voice channels: the call has a board.
     pub canvas_enabled: bool,
@@ -241,8 +242,8 @@ pub(in crate::store) async fn insert_channel_in_tx(
 
     let default_notification = defaults.notification.as_str();
     sqlx::query!(
-        "INSERT INTO channels (id, name, kind, position, created_at, category_id, join_muted, default_notification, creates_rooms, canvas_enabled, voice_enabled) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO channels (id, name, kind, position, created_at, category_id, join_muted, call_encrypted, default_notification, creates_rooms, canvas_enabled, voice_enabled) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         id,
         name,
         kind,
@@ -250,6 +251,7 @@ pub(in crate::store) async fn insert_channel_in_tx(
         now,
         category_id,
         defaults.join_muted,
+        defaults.call_encrypted,
         default_notification,
         defaults.creates_rooms,
         defaults.canvas_enabled,
@@ -280,6 +282,7 @@ pub(in crate::store) async fn insert_channel_in_tx(
         // The column default; a fresh channel has no slow mode set yet.
         slow_mode_seconds: 0,
         join_muted: defaults.join_muted,
+        call_encrypted: defaults.call_encrypted,
         canvas_enabled: defaults.canvas_enabled,
         voice_enabled: defaults.voice_enabled,
         default_notification: defaults.notification,
@@ -316,6 +319,7 @@ where
                   created_at AS "created_at!",
                   slow_mode_seconds AS "slow_mode_seconds!: i64",
                   join_muted AS "join_muted!: bool",
+                  call_encrypted AS "call_encrypted!: bool",
                   canvas_enabled AS "canvas_enabled!: bool",
                   voice_enabled AS "voice_enabled!: bool",
                   default_notification AS "default_notification!",

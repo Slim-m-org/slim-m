@@ -480,6 +480,12 @@ classes! {
     /// A render costs tens of milliseconds to a couple of seconds of CPU, so twenty at once and then
     /// twenty a minute is far above an agent checking its layout and well below a loop.
     CanvasRender,
+    /// Bringing a card to an encrypted call, and sending or asking for its keys.
+    ///
+    /// Other people's coming and going makes an app send keys, so these must never use up what its
+    /// own heartbeats and messages need. An app gathers what it sends for a tenth of a second,
+    /// which is what ten a second allows for.
+    CallKeys,
 }
 
 mod budget;

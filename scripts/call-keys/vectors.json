@@ -1,0 +1,424 @@
+{
+  "about": "Made by scripts/call-keys/rust; the rules are in docs/call-encryption.md. Test keys only.",
+  "cards": [
+    {
+      "abilities": 0,
+      "app": 1,
+      "box_secret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "call": "cacacacacacacacacacacacacacacaca",
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "card_id": "2c530dc036bb4700fd29c92315729723fea266603468f6ee60a86aefb90d19cb",
+      "channel": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "highest": 1,
+      "name": "alice",
+      "role": 1,
+      "subject": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "vouch": "12645437b31546367bc5d5c1340cf26ed5316bcd314380f21b164ae8c9abca1bb4a9d110c4c1afc67f5907c478249759085a5dd56fbb1e4c59367d1c1e85ba00"
+    },
+    {
+      "abilities": 0,
+      "app": 1,
+      "box_secret": "2222222222222222222222222222222222222222222222222222222222222222",
+      "call": "cacacacacacacacacacacacacacacaca",
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b20101000faa684ed28867b97f4a6a2dee5df8ce974e76b7018e3f22a1c4cf2678570f20",
+      "card_id": "ddd16272a3795294aca945b5c740325477f49aba4893e1c5f83e3cff93f84201",
+      "channel": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "highest": 1,
+      "name": "ben",
+      "role": 1,
+      "subject": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "vouch": "a0399b893d735223fb72e7cf529b0175b55146090adddd19ea6c5bbad1c6fb2775c11af254ad1fde71ca6c7c7013574840fae3a7bde9d17998cec5ff5a56bf0b"
+    },
+    {
+      "abilities": 0,
+      "app": 3,
+      "box_secret": "3333333333333333333333333333333333333333333333333333333333333333",
+      "call": "cacacacacacacacacacacacacacacaca",
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00203007b0d47d93427f8311160781c7c733fd89f88970aef490d8aa0ee19a4cb8a1b14",
+      "card_id": "5ce63a6bbb6cd15b3931de1675eabae2a62aa0b0d38312e8e134a69991be7941",
+      "channel": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "highest": 1,
+      "name": "music",
+      "role": 2,
+      "subject": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
+      "vouch": "93abed610ded5411084861378b1d16f5d2c03e6bbd60dec2506068df44b1e9a435c526231ecaff37fa5fea7cce31d04563cbf859a51251f38fb72c2f3379aa0c"
+    },
+    {
+      "abilities": 0,
+      "app": 2,
+      "box_secret": "4444444444444444444444444444444444444444444444444444444444444444",
+      "call": "cacacacacacacacacacacacacacacaca",
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3010200ff2ee45601ec1b67310c7790404585ae697331eee1c1f8cf2419731c1fff3e6b",
+      "card_id": "42c76d9884447690ed7e896160197a20175a9346f604c76388560b693ed17879",
+      "channel": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "highest": 1,
+      "name": "cleo",
+      "role": 1,
+      "subject": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "vouch": "7b7db1c8d33c35e77834d4918900de45a3d326e2f620c8a33c1c386b00608c14290094c3f64af3dbd761b31cc81974aea420370390b99c2f931b539da7b3350a"
+    }
+  ],
+  "codes": [
+    {
+      "cards": [
+        "alice",
+        "ben"
+      ],
+      "digest": "47ebde9531b284d5496ab02b68ea8537b5318ab669991418a347d82bf3750c84",
+      "words": [
+        "chapter",
+        "illegal",
+        "ritual",
+        "mass",
+        "resist",
+        "hawk",
+        "wave",
+        "reflect"
+      ]
+    },
+    {
+      "cards": [
+        "alice",
+        "ben",
+        "cleo"
+      ],
+      "digest": "caedf286978d09a7e004883618afab5d84f76d2b29804dba3fa44f31455fe2b6",
+      "words": [
+        "street",
+        "leg",
+        "job",
+        "bunker",
+        "defense",
+        "eager",
+        "muffin",
+        "lab"
+      ]
+    }
+  ],
+  "keys": [
+    {
+      "caption_key": "22c765251744a6a2caa2786c3d61edf5c628981919c0bec7bf79f8b3971a96b2",
+      "from": "alice",
+      "key_index": 1,
+      "list": "564ecaa171053a822752afda902a3d3910dbaa49fafc4ff0bb01e1e71bed64d8",
+      "media_key": "4f5d11ce31adf3526237743fa10d6dedbbe39ee7930423a19b91c6e43e482edb",
+      "message": "0101010101010101010101010101010101010101010101015a698808fc31b7998ebe5ebd2f6c070076354880a1dfe4453af829ba80f41c7e0036b9017fe3804425f7fb1f153af45d8fb89c77d0918326cc60360f531f7468ea95e04dfd95c5b66b481f1b29c7acebf392fe0e2a40fbd97ee7311f439e6db9711e95f8955b0abc970b08d3f4438aba6c30641177b36804ba8b190a33777c1dd1c44b8ec1f9e522aceb6a45e3e4031632003a1d799c",
+      "nonce": "010101010101010101010101010101010101010101010101",
+      "number": 1,
+      "people": [
+        "alice",
+        "ben"
+      ],
+      "plain": "01022c530dc036bb4700fd29c92315729723fea266603468f6ee60a86aefb90d19cbddd16272a3795294aca945b5c740325477f49aba4893e1c5f83e3cff93f84201000000017171717171717171717171717171717171717171717171717171717171717171564ecaa171053a822752afda902a3d3910dbaa49fafc4ff0bb01e1e71bed64d8",
+      "secret": "7171717171717171717171717171717171717171717171717171717171717171",
+      "to": "ben"
+    },
+    {
+      "caption_key": "407a9007ad271f94c7aa62766913fdb4e519bb42858eae8d95e19d41b6c033b8",
+      "from": "ben",
+      "key_index": 1,
+      "list": "57f55899c8354ec393eaef9c3dd19c1cf181bbc424962816eff9ec271a04b425",
+      "media_key": "4bb85cdc676cf70ccb00e3f2a72714c0323e9bda3cc32fc0947ad47d66e0e523",
+      "message": "0202020202020202020202020202020202020202020202022e9390f975f31afe4ba4899ca4de99768f961d49616433b63c1eacb1d034fdaa049bc16f1a2a30390d589b6b13f5528134df3722438c36936ef113d0b611a5864e27f991c87dbfead740f26ae6f2e6cc5069ac6fd97a640ab1e9a1cc5379ba48732a9c798d7eb944d6d54b1372050f1e8c7e65aa669fa2308c813edbb1f9339469dd91af481ce520f6d3498ac49a227c36461f4d4afa",
+      "nonce": "020202020202020202020202020202020202020202020202",
+      "number": 17,
+      "people": [
+        "cleo",
+        "ben",
+        "alice"
+      ],
+      "plain": "0102ddd16272a3795294aca945b5c740325477f49aba4893e1c5f83e3cff93f842012c530dc036bb4700fd29c92315729723fea266603468f6ee60a86aefb90d19cb00000011727272727272727272727272727272727272727272727272727272727272727257f55899c8354ec393eaef9c3dd19c1cf181bbc424962816eff9ec271a04b425",
+      "secret": "7272727272727272727272727272727272727272727272727272727272727272",
+      "to": "alice"
+    },
+    {
+      "caption_key": "1afc57f795d24959378f690e860d98b37c49846295853a62e32750a79c44078e",
+      "from": "music",
+      "key_index": 1,
+      "list": "b0273f8ef4328027547652f94ef0e3e33ae9ec6c168f7970e1cd0e755a4a5b14",
+      "media_key": "43ef8193eddc94635be7bb764bda3cce4986b3719364f3adbfce7fb08bf34586",
+      "message": "030303030303030303030303030303030303030303030303264a00978897aeb0e52cba7fb8d727d4fe1303bf7deb21f7ad8e54d824fda9899e18b6d69ae0e57f82ca312c2a20195d4f7fc84bd5b711967322c48196d49b352781f932dc013468c2fc39d3d7f30f3c38983f71af8c7dcb6252f6bcd803f7452535bd5537c70aba5e689807462d1f2fa963be3d553ca2ff8773dac4343687714b2253cc98aad61031b624176b7d13f0e0baa9a9871f",
+      "nonce": "030303030303030303030303030303030303030303030303",
+      "number": 1,
+      "people": [
+        "alice",
+        "music"
+      ],
+      "plain": "01025ce63a6bbb6cd15b3931de1675eabae2a62aa0b0d38312e8e134a69991be79412c530dc036bb4700fd29c92315729723fea266603468f6ee60a86aefb90d19cb000000017373737373737373737373737373737373737373737373737373737373737373b0273f8ef4328027547652f94ef0e3e33ae9ec6c168f7970e1cd0e755a4a5b14",
+      "secret": "7373737373737373737373737373737373737373737373737373737373737373",
+      "to": "alice"
+    },
+    {
+      "caption_key": "544ab08fbec800208079ce9d96c4e58c1d255383d9ce43b8bdc9fa02f0c0db24",
+      "from": "alice",
+      "key_index": 15,
+      "list": "7d2288b31002f4244a07ca13bac03931fdf93bf900830bdafa9547129884280b",
+      "media_key": "b776c335ab4163c53557d53c34bfdd53c87ceb861330c2308151b18c0896f27c",
+      "message": "0404040404040404040404040404040404040404040404043942a8a42391bd19829118ba74970159b63ab0567d998c89ca08e0620946e167d9ba7e101104fdbd0bd3f58b9987dc87263fa944e365b98a546f6067b86071b62a6ceaa4e07bfdd9aed815cb9fbff4f54da0a04bb4447589a59844ac90e9c6b87aac36a59694bbb59648aeb6b23dc2adad07a51fca8f0501104361cb109583e7802b63df88ea9bbcef1863bd2ee6e61f6aaed7e63474",
+      "nonce": "040404040404040404040404040404040404040404040404",
+      "number": 4294967295,
+      "people": [
+        "alice",
+        "cleo"
+      ],
+      "plain": "01022c530dc036bb4700fd29c92315729723fea266603468f6ee60a86aefb90d19cb42c76d9884447690ed7e896160197a20175a9346f604c76388560b693ed17879ffffffff74747474747474747474747474747474747474747474747474747474747474747d2288b31002f4244a07ca13bac03931fdf93bf900830bdafa9547129884280b",
+      "secret": "7474747474747474747474747474747474747474747474747474747474747474",
+      "to": "cleo"
+    }
+  ],
+  "refused_cards": [
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f",
+      "name": "one byte short",
+      "reason": "length",
+      "vouch": "39030de7f2105898739dbd0da3a7e6016eed22d65544b0cbde31decfde5b2effdf34accbc1c679f2495a2032f606cac074abb70eca754b85f3eecb98e40ecd05"
+    },
+    {
+      "card": "020101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a later version",
+      "reason": "version",
+      "vouch": "20d41039a664d880c7371e455ea932b8c514f7f1b00fa0160afade941d9b3ad94c0867420cb24172cd2bd661c4cdc9cd08fbce2c4c2ea20808ee8b54ae0e2e0b"
+    },
+    {
+      "card": "010201cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a key message as a card",
+      "reason": "kind",
+      "vouch": "0737d9b84af6368e9d6b929935efbba6a9b1fac97f68c21b72f75aad519d25040bf51fcb660167e74e9fe85e64c8cf27b5211b4c5e41a8d55d2381f4a2a07d09"
+    },
+    {
+      "card": "010100cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "highest below its own version",
+      "reason": "highest version",
+      "vouch": "20f8df7aaf37211a100eb87440f27e59e56848c7e87f2ec66423f3bddf3423e94808c72052288887334487fbfcb52f66d2d3045bb237acdd3312045cd37a3202"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10401007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "an unknown role",
+      "reason": "role",
+      "vouch": "bd457ff29555a271aacfa68744490a821e007566e67fadeb8636f4593668e49e6a69f24ba6cf4aae4e1b791cdb8d026b43d7aee349345d431411080a36aa0003"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10103007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a person from a server program",
+      "reason": "app",
+      "vouch": "4fd28ae1361c1cf2dd315444ccfac7966168a5a14a5d5ef82ade8dab7ef35b3b0b1e1f34fc912bbf3233877f678806a7ffac3218bffea6ca7b368c21c0515d05"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10201007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a bot from an app",
+      "reason": "app",
+      "vouch": "f121e4576d824702c38026b096f2f4a830fea2178463dfd7c3667e71d378cc1c649fc7464717b4e3dcf3d6992449348fd0f053c35321ff8593aef11a4b5dfc07"
+    },
+    {
+      "card": "010101cbcacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a card of an earlier call",
+      "reason": "call",
+      "vouch": "40598876b63cdd71b26e47aee3a38d7c549b0fbf2556171b9f3519a78ea5d1e611695a65567c60d479bb392cf1a4d80de063ed2896be313e7682549db6912c07"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac2c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a card of another channel",
+      "reason": "channel",
+      "vouch": "c139e0b66bf0def5b2c3fa85fc4d5156bb4fc897bf2d3ce60ba2df8e6e8fa6d8d9e5c84e5d769148f76b2ef31a4d36a0a3c607d2cb3f994336734d59d8f8f408"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "another server's vouch",
+      "reason": "vouch",
+      "vouch": "e8514e37341ae10abe883b4941e069ad2d1db00f0b92a10df912fc7819fab494fb1fc93e0e2b9d92a0726bf99759d7830e663c8355d254405e563b203765c40f"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a vouch made for another purpose",
+      "reason": "vouch",
+      "vouch": "bbeb3c845f2d4bd74ef25575583bd028de833525211e51e305a5a21ddf1b466fe67f4b8813720c76bb35deedf52c002524019cfb7e05f8c4adfe8bd25740400f"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "a vouch with the group order added",
+      "reason": "vouch",
+      "vouch": "12645437b31546367bc5d5c1340cf26ed5316bcd314380f21b164ae8c9abca1ba17dc76dde24c21e56f6fe66571e766e085a5dd56fbb1e4c59367d1c1e85ba10"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101000000000000000000000000000000000000000000000000000000000000000000",
+      "name": "a box key of zero",
+      "reason": "weak key",
+      "vouch": "c4fb6877e7642376e1744a6cf7db15015ed087ff9bcf59bdebe9dd56caf74ace60d2b62797ddc16f54f81d212dda0af5043819c0211c416692482e454f11940a"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101000100000000000000000000000000000000000000000000000000000000000000",
+      "name": "a box key of one",
+      "reason": "weak key",
+      "vouch": "800e550ce136cc64e7c241c3d5c31981367adbf832077824597fe85d6de662318852e4cd14e6e09c3880cfdb6d71b223123d51d3168f366a951c330a1e571402"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1010100e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+      "name": "a box key of order eight",
+      "reason": "weak key",
+      "vouch": "7f62fd9dd25e0720a8f81ce91659ef9aa82250f8c935b299f90c395565de8ef5b4c351c596de9d9d39f6a93ea265d13ee580e2e95b148368cbef70724b349407"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1010100edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+      "name": "a box key equal to the prime",
+      "reason": "weak key",
+      "vouch": "3d959280c5db5f1cd425d860d727d603b675af401a502bda20b4f927a15f17bac5a8212b17d6ad67936d89f91bc65191009e06df5f4e97d1abc1523aec08a30a"
+    },
+    {
+      "card": "010109cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101007b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "highest version raised after the vouch",
+      "reason": "vouch",
+      "vouch": "12645437b31546367bc5d5c1340cf26ed5316bcd314380f21b164ae8c9abca1bb4a9d110c4c1afc67f5907c478249759085a5dd56fbb1e4c59367d1c1e85ba00"
+    },
+    {
+      "card": "010101cacacacacacacacacacacacacacacacac1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10101097b4e909bbe7ffe44c465a220037d608ee35897d31ef972f07f74892cb0f73f13",
+      "name": "abilities changed after the vouch",
+      "reason": "vouch",
+      "vouch": "12645437b31546367bc5d5c1340cf26ed5316bcd314380f21b164ae8c9abca1bb4a9d110c4c1afc67f5907c478249759085a5dd56fbb1e4c59367d1c1e85ba00"
+    }
+  ],
+  "refused_keys": [
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "0505050505050505050505050505050505050505050505051e2569a6ca37924fba8a6bfc13df5592c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b4941",
+      "name": "one byte short",
+      "reason": "length",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "0505050505050505050505050505050505050505050505051e2569a6ca37924fba8a6bfc13df5592c9d4b6532dfb19a0b019bab21cb61e37c3fedf661d8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "a changed byte",
+      "reason": "does not open",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "05050505050505050505050505050505050505050505050599c820eacf4fe2428cf5df860c3eaa735aeacf7d74d86596ea2602d2799d49e6291f5639ee6adbf8275fc65536057eca433d06e0bd9910d86b2b813cce2717e9f872d5686ceff876f6a310581044962baf8981b6c1d2910393c3ca1d601ec02b6b85b6138644aa2c253802a811c20d32e0474b57f26472dc0e2b1e97f83e22740e5d90797aed99a86020d6aff19bdf636d0e34f464cd",
+      "name": "sealed by the music bot",
+      "reason": "does not open",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "05050505050505050505050505050505050505050505050509abe21ab12e22a45c8120e8e42537a3c9d447d142498c62a58deb329020cc0566895630e057c903e4ae5548f87edf5529ca9d17421c33a40c983b9dbe6a9834577339a93d3d31992383ee83f61dc49f5e857b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "ben's own message sent back to him",
+      "reason": "sender",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "05050505050505050505050505050505050505050505050559745454333093f84657ff0bc974e8f1c9d4c6e61a50947726427eaa0b837eafee3f87eeda5d521317834c426218dd13128a6c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "names another sender",
+      "reason": "sender",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "0505050505050505050505050505050505050505050505057f9c37497c32a0976a6a08d344f2d7b2c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a07200eda275b7be739ac3ff85a95ff8ac7ab26121fbedd672c7856f1f3a6bec2c3e0f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "names another receiver",
+      "reason": "receiver",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "050505050505050505050505050505050505050505050505d00af361bd7dc71fbc0e5f7513a70576cad4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "a later version",
+      "reason": "version",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "05050505050505050505050505050505050505050505050530421a44fd0f64ef2a90f7d67eddada1c9d7b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "another kind",
+      "reason": "kind",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": null,
+      "last_number": null,
+      "message": "0505050505050505050505050505050505050505050505058bdd532352bf2b952a01cfcadaec8e56c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c96599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "number zero",
+      "reason": "number",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": "7676767676767676767676767676767676767676767676767676767676767676",
+      "last_number": 4,
+      "message": "0505050505050505050505050505050505050505050505051e2569a6ca37924fba8a6bfc13df5592c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "an older key again",
+      "reason": "old key",
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": "7676767676767676767676767676767676767676767676767676767676767676",
+      "last_number": 3,
+      "message": "0505050505050505050505050505050505050505050505051e2569a6ca37924fba8a6bfc13df5592c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "a second key under one number",
+      "reason": "changed key",
+      "to": "ben"
+    }
+  ],
+  "repeated_keys": [
+    {
+      "from": "alice",
+      "last_key": "7575757575757575757575757575757575757575757575757575757575757575",
+      "last_number": 3,
+      "list": "564ecaa171053a822752afda902a3d3910dbaa49fafc4ff0bb01e1e71bed64d8",
+      "message": "0505050505050505050505050505050505050505050505051e2569a6ca37924fba8a6bfc13df5592c9d4b6532dfb19a0b019bab21cb61e37c3fedf661c8db5f8f385cddeae6ef5a072006c952daea666190c6a1d32fc4a06f204b0ffc1e74d6234a87615a00dee6a054f7b3b4c95599e99fbcd56c171cf0a455156e1b90881d47a4e28e186d3191c3badb04e1498d320afbd98a4ba846bc63cbb91ae95d34b3c267fe86decb107a347c94b494166",
+      "name": "the same message again",
+      "people": [
+        "alice",
+        "ben"
+      ],
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": "7575757575757575757575757575757575757575757575757575757575757575",
+      "last_number": 3,
+      "list": "564ecaa171053a822752afda902a3d3910dbaa49fafc4ff0bb01e1e71bed64d8",
+      "message": "06060606060606060606060606060606060606060606060681b334592ad97a7e698f369a391cdaefb2080f8d2eda6fb73836e1d9c01e5fbbca5b8426b739029e49e46de13b7ee7dae4bd0eaaa6f1216426093a1789334aedb9c7f8d7353e9e9ff7d45d588059caabbe22975113274be0a3788244a24eb3986835ddbfa359309f3b3371ef427866c861645e7b77b8fd13531649b4fd91e2bbdb7c6c4260005388a19b3b66d175be1af87fe404162b",
+      "name": "the same secret sealed again",
+      "people": [
+        "alice",
+        "ben"
+      ],
+      "to": "ben"
+    },
+    {
+      "from": "alice",
+      "last_key": "7575757575757575757575757575757575757575757575757575757575757575",
+      "last_number": 3,
+      "list": "57f55899c8354ec393eaef9c3dd19c1cf181bbc424962816eff9ec271a04b425",
+      "message": "0707070707070707070707070707070707070707070707077ef3cf6944f70d3f37c28f1c26a735c7c9f1b3036b3aebbfce88278ccb2a6fed810264b768382c96c7e9cfa907361f1b94b2a54930e0be6e1ef25e45cce20c74d702c29b16969459ede49d94ce54ee3fa29f4a90d08bdf8fd7f4afac4a236bdfcefe3e65aeb1fe88328140644a492685e248240a060efed44ea3239b79b7425a203f1e3ac02c2c7aa42c4250d0af99369f406a5efce5",
+      "name": "the same secret after cleo came",
+      "people": [
+        "alice",
+        "ben",
+        "cleo"
+      ],
+      "to": "ben"
+    }
+  ],
+  "server_public": "c050c5637a44fa8629fff3cccce2300cb362a63d99d95fc54145266f4332445a",
+  "server_seed": "5151515151515151515151515151515151515151515151515151515151515151"
+}
