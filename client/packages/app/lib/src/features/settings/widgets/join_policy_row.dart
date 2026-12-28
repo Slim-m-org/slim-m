@@ -73,9 +73,8 @@ class _JoinPolicyRowState extends ConsumerState<JoinPolicyRow>
             leading: const Icon(AppIcons.members),
             value: loaded.joinPolicy,
             choices: _choices,
-            onChanged: (chosen) {
-              if (!_saving) unawaited(_set(chosen));
-            },
+            enabled: !_saving,
+            onChanged: (chosen) => unawaited(_set(chosen)),
           ),
         ),
         if (actionError != null)

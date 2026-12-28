@@ -83,9 +83,8 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
             leading: const Icon(AppIcons.shield),
             value: loaded.totpPolicy,
             choices: _choices,
-            onChanged: (chosen) {
-              if (!_saving) unawaited(_set(chosen));
-            },
+            enabled: !_saving,
+            onChanged: (chosen) => unawaited(_set(chosen)),
           ),
         ),
         if (actionError != null)

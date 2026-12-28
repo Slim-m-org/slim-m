@@ -51,9 +51,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
     this.errorText,
     this.trailingAction,
     this.leading,
+    this.enabled = true,
   });
 
   final String label;
+
+  /// False while a chosen value is still being saved.
+  final bool enabled;
 
   /// The row's icon, where its neighbours carry one; not for [sub] rows.
   final Widget? leading;
@@ -197,7 +201,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         for (final choice in choices)
           PopupMenuItem<T>(
             value: choice.value,
-            child: _DropdownItem(
+            child: SettingsDropdownItem(
               label: choice.label,
               leading: choice.leading,
               isDefault: choice.isDefault,
@@ -303,21 +307,26 @@ class SettingsSelectRow<T> extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final width = painter.width;
+    final width = painter.width.ceilToDouble();
     painter.dispose();
     return width;
   }
 
   double get _leadingWidth =>
-      leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8;
+      leading == null ? 0 : AppSizes.icon24 + AppSpacing.s8;
+
+  /// The current value with the mark and icon drawn beside it.
+  double _valueWidth(BuildContext context) =>
+      _textWidth(context, _currentLabel, AppText.ui) +
+      (_currentIsDefault
+          ? AppDefaultMarked.gap +
+                _textWidth(context, kDefaultMarkWord, AppText.caption)
+          : 0) +
+      (_currentChoice?.leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8);
 
   /// Whether the whole label and value share a line of [rowWidth], so a phone cuts neither off.
   bool _fitsOneLine(BuildContext context, double rowWidth) {
-    final value =
-        _textWidth(context, _currentLabel, AppText.ui) +
-        AppSizes.icon16 +
-        AppSpacing.s8 +
-        (_currentChoice?.leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8);
+    final value = _valueWidth(context) + AppSizes.icon16 + AppSpacing.s8;
     if (sub) {
       final room = rowWidth - SettingsSubRow.indent - AppSpacing.s16;
       final label = _textWidth(context, this.label, AppText.caption);
@@ -329,8 +338,8 @@ class SettingsSelectRow<T> extends StatelessWidget {
         room;
   }
 
-  /// The label over the whole value, with the chevron at the row's end; a
-  /// label too long for one line of its own wraps instead of being cut.
+  /// The label over the whole value, with the chevron at the row's end; either
+  /// one too long for a line of its own wraps instead of being cut.
   Widget _stackedRow(BuildContext context, Widget chevron, double rowWidth) {
     final room =
         rowWidth -
@@ -338,13 +347,16 @@ class SettingsSelectRow<T> extends StatelessWidget {
         _leadingWidth -
         AppSizes.icon16 -
         AppSpacing.s8;
-    if (_textWidth(context, label, AppText.ui) > room) {
+    if (_textWidth(context, label, AppText.ui) > room ||
+        _valueWidth(context) > room) {
       return SettingsDetailRow(
         title: label,
         leading: leading,
-        detail: _currentLabel,
+        detail: _currentIsDefault
+            ? '$_currentLabel  $kDefaultMarkWord'
+            : _currentLabel,
         trailing: chevron,
-        onTap: () => _open(context),
+        onTap: enabled ? () => _open(context) : null,
         onTapSemanticLabel: _semanticLabel,
       );
     }
@@ -357,7 +369,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
       // Quieter than the label it now sits under, as a row's second line always is.
       detail: _valueWithMark(tokens.textSecondary),
       trailing: chevron,
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 
@@ -390,7 +402,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
           chevron,
         ],
       ),
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 
@@ -430,7 +442,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         title: label,
         detail: description,
         trailing: trailing,
-        onTap: () => _open(context),
+        onTap: enabled ? () => _open(context) : null,
         onTapSemanticLabel: semanticLabel,
       );
     }
@@ -439,59 +451,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
       leading: leading,
       semanticLabel: semanticLabel,
       trailing: trailing,
-      onTap: () => _open(context),
-    );
-  }
-}
-
-/// One value in [SettingsSelectRow]'s desktop dropdown: a leading check on the
-/// current choice, aligned so the labels line up whether ticked or not.
-class _DropdownItem extends StatelessWidget {
-  const _DropdownItem({
-    required this.label,
-    required this.selected,
-    required this.isDefault,
-    this.leading,
-  });
-
-  final String label;
-  final Widget? leading;
-  final bool selected;
-  final bool isDefault;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      children: [
-        SizedBox(
-          width: AppSizes.icon16 + AppSpacing.s8,
-          child: selected
-              ? Icon(
-                  AppIcons.check,
-                  size: AppSizes.icon16,
-                  color: tokens.textPrimary,
-                )
-              : null,
-        ),
-        if (leading != null) ...[
-          leading!,
-          const SizedBox(width: AppSpacing.s8),
-        ],
-        Expanded(
-          child: Semantics(
-            label: defaultChoiceSemantics(label, isDefault: isDefault),
-            excludeSemantics: true,
-            child: AppDefaultMarked(
-              isDefault: isDefault,
-              name: Text(
-                label,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-          ),
-        ),
-      ],
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 }
