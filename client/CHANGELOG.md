@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.172.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.171.0...client-v0.172.0) (2026-12-28)
+
+
+### Features
+
+* let bots post without pinging anybody ([#2751](https://github.com/Slim-m-org/slim-m/issues/2751)) ([2db0fed](https://github.com/Slim-m-org/slim-m/commit/2db0fedf157b063de8b54648a49355e7b7604f94))
+* **server:** agent names on bot messages, and keys for encrypted calls (off by default) ([#2745](https://github.com/Slim-m-org/slim-m/issues/2745)) ([03a447f](https://github.com/Slim-m-org/slim-m/commit/03a447f0d06502f8a055ac08b09d648f420bc742))
+* shorter profile card, easier roles, steadier calls ([#2752](https://github.com/Slim-m-org/slim-m/issues/2752)) ([42dee32](https://github.com/Slim-m-org/slim-m/commit/42dee32bef66a932bf30c8a35fcc10ad33f0cf67))
+
 ## [0.171.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.170.0...client-v0.171.0) (2026-12-28)
 
 
