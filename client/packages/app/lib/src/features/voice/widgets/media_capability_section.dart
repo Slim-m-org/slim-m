@@ -37,7 +37,6 @@ class _MediaCapabilitySectionState
     extends ConsumerState<MediaCapabilitySection> {
   _CheckStatus _status = _CheckStatus.idle;
   Map<String, CapabilityResult> _results = const {};
-  Object? _failure;
 
   Future<void> _run() async {
     setState(() => _status = _CheckStatus.running);
@@ -62,7 +61,6 @@ class _MediaCapabilitySectionState
       if (!mounted) return;
       setState(() {
         _status = _CheckStatus.unknown;
-        _failure = e;
       });
     }
   }
@@ -90,11 +88,10 @@ class _MediaCapabilitySectionState
           ),
         ),
         if (_status == _CheckStatus.unknown)
-          SettingsCardBlock(
+          const SettingsCardBlock(
             children: [
               AppErrorState(
                 message: 'Could not tell what this device supports.',
-                detail: '$_failure',
               ),
             ],
           ),
@@ -125,7 +122,7 @@ class _CapabilityRow extends StatelessWidget {
     final color = result.supported ? tokens.status.online : tokens.dangerText;
     final detail = result.supported
         ? 'Works on this device.'
-        : 'Not working: ${result.error}';
+        : 'Not working: ${result.reason}';
 
     return Container(
       constraints: const BoxConstraints(minHeight: 44),

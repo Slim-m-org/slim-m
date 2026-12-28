@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../api_failure.dart';
 import '../../accounts/providers/account_services.dart';
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../members/providers/blocks_controller.dart';
@@ -217,13 +218,13 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
       needsCode =
           (await ref.read(settingsActionsProvider).totpStatus()).enabled;
     } on api.ApiException catch (e, stack) {
-      api.reportFailure(
+      final said = reportFailureSentence(
         api.LogTag.auth,
-        'check whether a two-factor code is needed to delete the account',
+        'check whether a two-factor code is needed',
         e,
         stack,
       );
-      if (mounted) setState(() => _deleteError = e.message);
+      if (mounted) setState(() => _deleteError = said);
       return;
     }
     if (!context.mounted) return;
@@ -282,7 +283,11 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
           askedForCode: code != null,
         );
       }
-      if (mounted) setState(() => _deleteError = e.message);
+      if (mounted) {
+        setState(
+          () => _deleteError = describeApiFailure('delete the account', e),
+        );
+      }
       return null;
     }
   }

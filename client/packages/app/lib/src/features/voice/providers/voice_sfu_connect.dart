@@ -15,6 +15,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import 'bluetooth_permission_provider.dart';
+import 'call_connect_failure.dart';
 import 'call_owner.dart';
 import 'dm_call.dart';
 import 'join_timings_provider.dart';
@@ -222,8 +223,7 @@ class VoiceSfuConnect {
     }
     if (_session.state == VoiceSessionState.failed) {
       _access.state = _current.copyWith(
-        error: 'Could not connect to the call. ${_session.lastError ?? ''}'
-            .trim(),
+        error: callConnectFailure(_session.lastError),
       );
     }
   }

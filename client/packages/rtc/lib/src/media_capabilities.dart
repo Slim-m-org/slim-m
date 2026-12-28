@@ -18,9 +18,11 @@ import 'desktop_sources.dart';
 class CapabilityResult {
   const CapabilityResult.available(this.detail)
       : supported = true,
-        error = null;
+        error = null,
+        reason = '';
 
-  const CapabilityResult.unavailable(this.error)
+  const CapabilityResult.unavailable(this.error,
+      {this.reason = 'the system refused it.'})
       : supported = false,
         detail = '';
 
@@ -34,6 +36,9 @@ class CapabilityResult {
   /// mapped to a friendly string, because the point of asking is to find out
   /// what a given compositor actually says.
   final String? error;
+
+  /// Why it is unavailable, in words for a person.
+  final String reason;
 
   @override
   String toString() =>
@@ -59,6 +64,7 @@ class MediaCapabilities {
       if (tracks == 0) {
         return const CapabilityResult.unavailable(
           'the platform granted a stream with no audio track',
+          reason: 'no microphone was found.',
         );
       }
       return CapabilityResult.available('$tracks audio track(s)');
@@ -78,6 +84,7 @@ class MediaCapabilities {
       if (tracks == 0) {
         return const CapabilityResult.unavailable(
           'the platform granted a stream with no video track',
+          reason: 'no camera was found.',
         );
       }
       return CapabilityResult.available('$tracks video track(s)');
@@ -100,6 +107,7 @@ class MediaCapabilities {
       if (sources == 0) {
         return const CapabilityResult.unavailable(
           'the portal offered no capturable sources',
+          reason: 'nothing was offered to share.',
         );
       }
       return CapabilityResult.available('$sources source(s)');

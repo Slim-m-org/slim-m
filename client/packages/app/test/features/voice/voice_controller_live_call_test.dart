@@ -89,25 +89,20 @@ void main() {
     expect(controller.state.error, isNotNull);
   });
 
-  test(
-    'a refused camera toggle surfaces why, not just that, and logs it',
-    () async {
-      final session = FakeSession(cameraGranted: false);
-      final controller = harness.controllerWith(session, voiceApi());
+  test('a refused camera toggle says so in words and logs why', () async {
+    final session = FakeSession(cameraGranted: false);
+    final controller = harness.controllerWith(session, voiceApi());
 
-      await controller.join('channel-1');
-      await controller.toggleCamera();
+    await controller.join('channel-1');
+    await controller.toggleCamera();
 
-      expect(controller.state.error, contains('no camera device found'));
-      expect(
-        harness
-            .log(controller)
-            .any((e) => e.detail == 'no camera device found'),
-        isTrue,
-        reason: 'the cause must reach the debug log, not only the screen',
-      );
-    },
-  );
+    expect(controller.state.error, 'Could not turn the camera on.');
+    expect(
+      harness.log(controller).any((e) => e.detail == 'no camera device found'),
+      isTrue,
+      reason: 'the cause must reach the debug log',
+    );
+  });
 
   test(
     'no camera detected reads as absence, not as a generic refusal',
@@ -300,19 +295,24 @@ void main() {
     expect(controller.state.error, VoiceDisconnect.removed.message);
   });
 
-  test('a screen share failure carries the cause, not just a shrug', () async {
+  test('a screen share failure says so in words and logs the cause', () async {
     final session = FakeSession(screenShareOutcome: ScreenShareOutcome.failed);
     final controller = harness.controllerWith(session, voiceApi());
     await controller.join('channel-1');
 
     await controller.share.setScreenShare(true);
 
-    // Dropping this is what left the real Linux failure invisible.
-    expect(controller.state.error, contains('source not found!'));
     expect(
-      harness.log(controller).map((e) => e.message),
-      contains(contains('Could not start the screen share')),
+      controller.state.error,
+      'Could not start sharing. The system refused the capture.',
     );
+    final logged = harness
+        .log(controller)
+        .singleWhere(
+          (e) => e.message.contains('Could not start the screen share'),
+        );
+    // Dropping this is what left the real Linux failure invisible.
+    expect(logged.detail, contains('source not found!'));
   });
 
   test('a chosen screen reaches the session', () async {
