@@ -208,7 +208,8 @@ class MemberChannelAccessSection extends ConsumerWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final name = profile.displayName;
     final restored = await guard(
-      whatFailed: 'give $name access to #${channel.name} back',
+      whatFailed:
+          'give ${api.notForLog(name)} access to #${api.notForLog(channel.name)} back',
       action: () => container
           .read(memberActionsProvider)
           .restoreChannelAccess(_key(channel)),
@@ -295,7 +296,8 @@ class MemberChannelAccessSection extends ConsumerWidget {
     final name = profile.displayName;
     var written = false;
     final ran = await guard(
-      whatFailed: 'let $name into #${channel.name}',
+      whatFailed:
+          'let ${api.notForLog(name)} into #${api.notForLog(channel.name)}',
       action: () async {
         written = await container
             .read(memberActionsProvider)
@@ -380,7 +382,8 @@ class MemberChannelAccessSection extends ConsumerWidget {
         break;
     }
     final ok = await guard(
-      whatFailed: "remove $name's access to #${channel.name}",
+      whatFailed:
+          "remove ${api.notForLog(name)}'s access to #${api.notForLog(channel.name)}",
       action: () => container
           .read(memberActionsProvider)
           .removeChannelAccess(_key(channel)),

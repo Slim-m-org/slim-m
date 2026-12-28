@@ -94,7 +94,7 @@ void main() {
     test('an unscoped record reaches only the on-screen account', () {
       final c = twoAccounts();
 
-      AppLog.error(LogTag.sync, 'failed uri=https://a.example/channels/1');
+      AppLog.error(LogTag.sync, 'failed at a.example');
 
       expect(
         c.a.read(debugLogProvider.notifier).asReport(),
@@ -133,7 +133,7 @@ void main() {
     addTearDown(() => AppLog.install(null));
 
     retired.dispose();
-    AppLog.error(LogTag.sync, 'failed uri=https://a.example/channels/1');
+    AppLog.error(LogTag.sync, 'failed at a.example');
 
     expect(kept.read(debugLogProvider), hasLength(1));
   });

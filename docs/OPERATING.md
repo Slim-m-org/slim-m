@@ -121,6 +121,14 @@ How much is logged is a Space setting, under Space settings, Debug logs, and cha
 Turn on Compact before reproducing a bug, and Verbose when Compact does not show enough; Verbose fills the size budget fastest, so the files then reach back less far.
 No mode writes passwords, tokens or message text.
 
+## Debug reports from members
+
+"Send debug log" in Settings puts a member's app log under Space settings, Debug logs, for 30 days (10 per person).
+The text starts with the date, time zone, app version, system, window size, call state and whether the last run ended on screen (a crash out of focus is not told apart from a quit), and the log holds `step` lines naming screens and actions (decision 0170).
+Manage server reads and deletes them.
+The "Read debug logs" permission reads them and nothing else, so a bot that sorts reports needs no other right: give it a role with that permission alone.
+`GET /debug-logs` pages newest first with `before`, so a program that wants only new ones stops at the first one it has seen.
+
 ## Crash dumps
 
 The server's memory holds messages, tokens and keys, and Linux can hand a crashed process's memory to a collector on the host, such as `systemd-coredump`, also from inside a container.

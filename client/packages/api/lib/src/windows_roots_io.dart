@@ -32,7 +32,7 @@ Future<bool> _addWindowsRoots(Uri url) async {
   } on Object catch (error, stack) {
     AppLog.swallowed(
       LogTag.net,
-      'Windows could not fetch the roots ${url.host} needs',
+      'Windows could not fetch the roots the server needs',
       error,
       stack,
     );
@@ -50,7 +50,7 @@ Future<bool> _addWindowsRoots(Uri url) async {
   }
   AppLog.info(
     LogTag.net,
-    'Trusted $added stored roots for ${url.host}; $unreadable unreadable',
+    'Trusted $added stored roots; $unreadable unreadable',
   );
   return added > 0;
 }

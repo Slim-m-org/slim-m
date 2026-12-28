@@ -241,7 +241,9 @@ class _AttachmentVideoPlayerState extends ConsumerState<AttachmentVideoPlayer>
       if (generation != _loadGeneration) return;
       api.reportFailure(api.LogTag.media, 'load the video', e, stack);
       if (mounted) {
-        setActionError(describeApiFailure('load ${attachment.filename}', e));
+        setActionError(
+          describeApiFailure('load ${api.notForLog(attachment.filename)}', e),
+        );
       }
     } catch (error, stack) {
       if (generation != _loadGeneration) return;
@@ -301,7 +303,9 @@ class _AttachmentVideoPlayerState extends ConsumerState<AttachmentVideoPlayer>
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.media, 'copy the video', e, stack);
       if (mounted) {
-        setActionError(describeApiFailure('copy ${attachment.filename}', e));
+        setActionError(
+          describeApiFailure('copy ${api.notForLog(attachment.filename)}', e),
+        );
       }
     } catch (error, stack) {
       api.reportFailure(api.LogTag.media, 'copy the video', error, stack);

@@ -47,8 +47,8 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
   /// Marks [id] busy while [action] runs, and says what is left after a yes.
   Future<void> _run(
     String id,
-    String whatFailed,
     Future<List<String>> Function() action, {
+    required String whatFailed,
     String member = '',
   }) async {
     if (_busy != null) return;
@@ -76,8 +76,8 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
     final container = ProviderScope.containerOf(context, listen: false);
     return _run(
       request.id,
-      'answer @${request.memberUsername}',
       () => _send(container, request, accept: false),
+      whatFailed: 'answer @${api.notForLog(request.memberUsername)}',
     );
   }
 
@@ -100,8 +100,8 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
     if (!sure || !mounted) return;
     await _run(
       request.id,
-      'answer $member',
       () => _send(container, request, accept: true),
+      whatFailed: 'answer @${api.notForLog(request.memberUsername)}',
       member: member,
     );
   }
@@ -143,7 +143,7 @@ class _ClaimRequestsCardState extends ConsumerState<ClaimRequestsCard>
     Future<void> Function(WaitingClaimRequests list) load,
   ) {
     final list = ref.read(waitingClaimRequestsProvider.notifier);
-    return _run(id, 'load more requests', () async {
+    return _run(id, whatFailed: 'load more requests', () async {
       await load(list);
       return const [];
     });

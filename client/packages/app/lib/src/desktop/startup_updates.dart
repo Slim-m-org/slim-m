@@ -8,6 +8,7 @@
 /// already installed.
 library;
 
+import '../diagnostics/last_run.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -37,6 +38,7 @@ import 'update_package_view.dart';
 typedef Relaunch = Future<void> Function();
 
 Future<void> _realRelaunch() async {
+  await LastRun.closed();
   await spawnRelaunch();
   exit(0);
 }

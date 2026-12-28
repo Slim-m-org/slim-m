@@ -101,7 +101,9 @@ class ModulePanelRuns extends Notifier<Map<String, ModulePanelRun>> {
       api.reportFailure(api.LogTag.ui, 'open a panel', e, stack);
       _put(
         panel.key,
-        ModulePanelRun.refused(describeApiFailure('open ${panel.name}', e)),
+        ModulePanelRun.refused(
+          describeApiFailure('open ${api.notForLog(panel.name)}', e),
+        ),
       );
     } catch (error, stack) {
       api.reportFailure(api.LogTag.ui, 'open a panel', error, stack);

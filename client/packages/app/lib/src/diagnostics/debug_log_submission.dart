@@ -24,23 +24,26 @@ final _credentialValue = RegExp(
 
 final _email = RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}');
 
-/// [report] with credentials, written content and email addresses replaced by
-/// [redactedMark], on top of what every log record already had removed.
-String scrubDebugLog(String report) {
-  return redactText(report)
+/// [text] with credentials, written content and email addresses replaced by
+/// [redactedMark].
+String scrubDebugLog(String text) => _scrubForAdmins(redactText(text));
+
+/// What a report needs on top of what every record already had removed.
+String _scrubForAdmins(String report) {
+  return report
       .replaceAllMapped(_contentValue, (m) => '${m[1]}"$redactedMark"')
       .replaceAllMapped(_credentialValue, (m) => '${m[1]}${m[2]}$redactedMark')
       .replaceAll(_email, redactedMark);
 }
 
-/// [report] scrubbed and, when over [maxBytes], reduced to its newest lines.
+/// [report], as `asReport` words it, scrubbed and, when over [maxBytes], reduced to its newest lines.
 ///
 /// A report reads oldest first, so the lines kept are the tail.
 String debugLogSubmission(
   String report, {
   int maxBytes = debugLogSubmissionMaxBytes,
 }) {
-  final scrubbed = scrubDebugLog(report);
+  final scrubbed = _scrubForAdmins(report);
   if (utf8.encode(scrubbed).length <= maxBytes) return scrubbed;
   final lines = scrubbed.split('\n');
   var kept = 0;

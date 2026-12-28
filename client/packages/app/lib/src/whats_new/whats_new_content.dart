@@ -31,6 +31,7 @@ library;
 
 import 'whats_new_content_archive_11.dart';
 import 'whats_new_content_archive_12.dart';
+import 'whats_new_content_archive_13.dart';
 
 /// One line of an entry. [warn] renders it in the same tone a data-affecting
 /// or otherwise surprising change gets elsewhere in this app (`AppCallout`'s
@@ -66,6 +67,7 @@ class WhatsNewEntry {
 const List<WhatsNewEntry> recentWhatsNewEntries = [
   ...whatsNewArchiveEntries11,
   ...whatsNewArchiveEntries12,
+  ...whatsNewArchiveEntries13,
 ];
 
 /// Parses a dot-separated version like `0.17.2` into its numeric segments,

@@ -52,7 +52,7 @@ class _ImageExportActionsState extends ConsumerState<ImageExportActions> {
       failure = await action(ref.read(imageExporterProvider), bytes);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.media, 'finish the image action', e, stack);
-      failure = describeApiFailure('$verb $name', e);
+      failure = describeApiFailure('$verb ${api.notForLog(name)}', e);
     } catch (error, stack) {
       api.reportFailure(
         api.LogTag.media,

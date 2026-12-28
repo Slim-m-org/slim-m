@@ -180,6 +180,9 @@ class SlimmApi {
   /// follows an update instead of the version it signed in with.
   ({String kind, String? version})? clientReport;
 
+  /// Told about each request that changed something, as [actionName] words it, and its status.
+  void Function(String action, int? status)? onAction;
+
   /// The id a browser tab keeps for itself, sent with each voice join and
   /// roster read so another tab's call never reads as this one's.
   Future<String?> voiceTab = Future.value();
