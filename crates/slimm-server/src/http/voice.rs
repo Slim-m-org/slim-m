@@ -285,9 +285,7 @@ async fn forget_heartbeat(
     {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let was_really_on_the_call = state
-        .voice
-        .forget_heartbeat_reporting_removed(ctx.user_id, channel_id);
+    let was_really_on_the_call = state.voice.say_goodbye(ctx.user_id, channel_id);
     if was_really_on_the_call {
         state
             .hub

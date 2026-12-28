@@ -104,6 +104,7 @@ class ListCheck {
   int _now = 0;
   int _nextRead = 0;
   int _lastAnswer = 0;
+  int _lastDiffered = 0;
 
   /// Since when this app's list is what it is.
   int _ownSince = 0;
@@ -168,9 +169,10 @@ class ListCheck {
   /// says nothing.
   void heard(String card, Uint8List list, int order) {
     final known = _told[card];
-    final told = known ?? (_told[card] = _gone.remove(card) ?? _Told());
+    final told = known ?? _gone[card] ?? _Told();
     if (order <= told.order) return;
-    told.order = order;
+    _gone.remove(card);
+    _told[card] = told..order = order;
     final hash = hexOf(list);
     if (hash == told.list) {
       if (hash != _own) told.againAt = _now;
@@ -230,7 +232,9 @@ class ListCheck {
   void _tick() {
     _now++;
     _past.removeWhere((_, past) => _now - past.$1 >= shownAnywayAfter);
+    // It goes on for as long as a difference is remembered, or that would last longer.
     if (_past.isEmpty &&
+        _now - _lastDiffered > ListDoubts.remembered &&
         _told.values.every((told) => told.list == _own && !told.isShown)) {
       _clock?.cancel();
       _clock = null;
@@ -251,6 +255,7 @@ class ListCheck {
       if (_now - told.agreesSince >= _agreesFor) _show(told, false);
       return;
     }
+    _lastDiffered = _now;
     final strange = _past.containsKey(told.list) ? null : told.list;
     final isEnough = told.doubts.differs(_now, _here, strange);
     if (isEnough || _now - told.since >= shownAnywayAfter) _show(told, true);

@@ -434,11 +434,19 @@ impl VoiceService {
         user_id: UserId,
         channel_id: ChannelId,
     ) -> bool {
+        let removed = self.say_goodbye(user_id, channel_id);
+        self.take_back_card(channel_id, user_id);
+        removed
+    }
+
+    /// [`Self::forget_heartbeat_reporting_removed`] for somebody who leaves by themselves. Their
+    /// token stays good: a late goodbye may come after the one they or their other device took since.
+    pub fn say_goodbye(&self, user_id: UserId, channel_id: ChannelId) -> bool {
         self.move_permits.end(user_id, channel_id);
         let removed = self
             .heartbeats
             .forget_reporting_removed(user_id, channel_id);
-        self.take_back_card(channel_id, user_id);
+        self.give_up_card(channel_id, user_id);
         removed
     }
 

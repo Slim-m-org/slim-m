@@ -2,9 +2,9 @@
 library;
 
 class _Doubt {
-  int seconds = 0;
+  /// When it held, second by second.
+  final at = <int>{};
   int counted = 0;
-  int lastAt = 0;
 }
 
 /// What speaks against one person seeing the same people as this app: somebody here whom they
@@ -18,7 +18,11 @@ class ListDoubts {
 
   /// Seconds beyond the grace, together a minute for one person who should not be there.
   static const _enough = 45;
-  static const _remembered = 300;
+
+  /// Together, without any grace, for whoever left before anybody named them, and lists that were
+  /// told and never explained.
+  static const _enoughOver = 90;
+  static const remembered = 300;
 
   final _named = <String>{};
   final _unnamed = <String, _Doubt>{};
@@ -41,10 +45,8 @@ class ListDoubts {
   bool differs(int now, Set<String> here, String? strange) {
     _Doubt? worst;
     void add(Map<String, _Doubt> doubts, String key) {
-      final doubt = doubts.putIfAbsent(key, _Doubt.new)
-        ..seconds += 1
-        ..lastAt = now;
-      if (doubt.seconds > (worst?.seconds ?? _grace)) worst = doubt;
+      final doubt = doubts.putIfAbsent(key, _Doubt.new)..at.add(now);
+      if (doubt.at.length > (worst?.at.length ?? _grace)) worst = doubt;
     }
 
     here.difference(_named).forEach((card) => add(_unnamed, card));
@@ -53,10 +55,17 @@ class ListDoubts {
     // One second counts once, however many people came at the same time.
     worst?.counted += 1;
     var counted = 0;
+    final over = <int>{};
     for (final doubts in [_unnamed, _strange]) {
-      doubts.removeWhere((_, doubt) => now - doubt.lastAt > _remembered);
-      counted += doubts.values.fold(0, (sum, doubt) => sum + doubt.counted);
+      doubts.removeWhere((_, doubt) {
+        doubt.at.removeWhere((second) => now - second > remembered);
+        return doubt.at.isEmpty;
+      });
+      for (final doubt in doubts.values) {
+        counted += doubt.counted;
+        if (doubt.at.last != now) over.addAll(doubt.at);
+      }
     }
-    return isCounting && counted >= _enough;
+    return isCounting && counted >= _enough || over.length >= _enoughOver;
   }
 }

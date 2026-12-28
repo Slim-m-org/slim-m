@@ -154,6 +154,70 @@ void main() {
     expect(isEverShown, isTrue);
   });
 
+  rule('an old message of somebody who was taken out says nothing', (two) {
+    two.says([1, 2]);
+    two.isHere([1, 2]);
+    two.says([1, 2]);
+    two.isTakenOut();
+    two.isHere([1, 2, 3]);
+    two.isRepeated([1, 2]);
+    expect(two.shownWithin(100), isNull);
+  });
+
+  rule('people who stay too shortly to be named add up', (two) {
+    two.says([1, 2, 3]);
+    int? shownAt;
+    for (var turn = 0; turn < 15; turn++) {
+      two.isHere([1, 2, 3, 10 + turn]);
+      final second = two.shownWithin(9);
+      if (second != null) shownAt ??= turn * 10 + second;
+      two.isHere([1, 2, 3]);
+      two.pass(1);
+    }
+    expect(shownAt, inInclusiveRange(95, 105));
+  });
+
+  rule('but not over a longer time', (two) {
+    two.says([1, 2, 3]);
+    for (var turn = 0; turn < 20; turn++) {
+      two.isHere([1, 2, 3, 10 + turn]);
+      expect(two.shownWithin(9), isNull, reason: 'turn $turn');
+      two.isHere([1, 2, 3]);
+      two.pass(40);
+    }
+  });
+
+  rule('nor do lists that somebody is early with now and then', (two) {
+    for (var turn = 0; turn < 15; turn++) {
+      two.says([1, 2, 3, 10 + turn]);
+      expect(two.shownWithin(9), isNull, reason: 'turn $turn');
+      two.says([1, 2, 3]);
+      two.pass(100);
+    }
+  });
+
+  rule('whoever is still there has the free seconds', (two) {
+    two.says([1, 2, 3]);
+    for (var turn = 0; turn < 5; turn++) {
+      two.isHere([1, 2, 3, 10 + turn]);
+      two.pass(8);
+      two.isHere([1, 2, 3]);
+      two.pass(2);
+    }
+    two.isHere([1, 2, 3, 20]);
+    expect(two.shownWithin(54), isNull);
+  });
+
+  rule('and many at the same time count as one', (two) {
+    two.says([1, 2, 3]);
+    for (var turn = 0; turn < 5; turn++) {
+      two.isHere([1, 2, 3, for (var n = 10; n < 30; n++) 20 * turn + n]);
+      expect(two.shownWithin(9), isNull, reason: 'turn $turn');
+      two.isHere([1, 2, 3]);
+      two.pass(1);
+    }
+  });
+
   rule('whoever is slow each time somebody joins makes no difference', (two) {
     final here = [1, 2, 3];
     for (var n = 10; n < 18; n++) {

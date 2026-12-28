@@ -209,7 +209,15 @@ async fn put_card(
         .map_err(refusal)?;
     // The access may have gone while the card was signed, and its eviction found no card to take.
     if let Err(err) = require_in_call(&state, ctx.user_id, channel_id).await {
-        state.voice.take_back_card(channel_id, ctx.user_id);
+        // A check that failed by itself says nothing about whether they may be here.
+        match err {
+            ApiError::Forbidden
+            | ApiError::Coded {
+                status: StatusCode::FORBIDDEN,
+                ..
+            } => state.voice.take_back_card(channel_id, ctx.user_id),
+            _ => state.voice.give_up_card(channel_id, ctx.user_id),
+        }
         return Err(err);
     }
     Ok(Json(keys.into()))
