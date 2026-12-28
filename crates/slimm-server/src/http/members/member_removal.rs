@@ -231,7 +231,8 @@ async fn restore_member(
     authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
 
     let lifted = state.store.lift_removal_in(turn, target, ctx.user_id);
-    match lifted.await? {
+    let lifted = lifted.await?;
+    match lifted.as_ref().map(|lifted| lifted.is_kick) {
         Some(_) if state.store.is_held(target).await? => {
             state.hub.publish(Event::JoinRequestsChanged);
         }
@@ -239,7 +240,8 @@ async fn restore_member(
         Some(true) => state.hub.publish(Event::MemberJoined(target)),
         None => {}
     }
-    crate::discord::import::claim_waiting(&state, target).await;
+    let people = lifted.map_or_else(Vec::new, |lifted| lifted.people);
+    crate::discord::import::claim_waiting(&state, target, &people).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

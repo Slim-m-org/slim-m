@@ -202,6 +202,39 @@ async fn a_ban_covers_whom_a_waiting_account_had_linked_and_let_go_of() {
 }
 
 #[tokio::test]
+async fn lifting_the_ban_of_a_deleted_account_deletes_the_ids_it_covered() {
+    let ids = "SELECT COUNT(*) FROM discord_members";
+    let (space, _running, robin) = linked_and_left("stays-ids").await;
+    space.ban(&robin).await;
+    delete(&space, &robin).await;
+    assert_eq!(space.count(ids).await, 1);
+    let_back_in(&space, &robin).await;
+    assert_eq!(space.count(ids).await + space.count(DROPPED).await, 0);
+}
+
+/// Somebody the ban kept from what they wrote is found by those ids, so they go no sooner.
+#[tokio::test]
+async fn whoever_a_lifted_ban_was_in_the_way_of_gets_what_they_wrote() {
+    let ids = "SELECT COUNT(*) FROM discord_members";
+    let (space, _running, robin) = linked_and_left("stays-ids-waiting").await;
+    space.ban(&robin).await;
+    delete(&space, &robin).await;
+    space
+        .checks(json!({"known_account": false, "approval": false}))
+        .await;
+    let sam = space.join("sam", From::default()).await;
+    link(&space, &sam.token, "discord").await;
+    assert_eq!(claimed_by(&space, &sam).await, 0);
+    let_back_in(&space, &robin).await;
+    assert_eq!(claimed_by(&space, &sam).await, 1);
+    assert_eq!(space.count(ids).await, 1, "sam's own");
+
+    space.ban(&sam).await;
+    let_back_in(&space, &sam).await;
+    assert_eq!(space.count(ids).await, 1, "sam still has an account");
+}
+
+#[tokio::test]
 async fn a_dropped_link_is_forgotten_once_its_account_is_in_or_after_thirty_days() {
     let (space, _running, robin) = linked_and_left("stays-link-ends").await;
     sweep(&space, now_ms()).await;

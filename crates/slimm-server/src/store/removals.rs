@@ -60,6 +60,14 @@ pub struct Removal<'a> {
     pub may_return: bool,
 }
 
+/// A removal that was lifted.
+#[derive(Debug)]
+pub struct Lifted {
+    pub is_kick: bool,
+    /// Whom the ban of a deleted account covered, as copied people. Nothing here names them anymore.
+    pub people: Vec<i64>,
+}
+
 /// Why a removal was refused.
 #[derive(Debug)]
 pub enum RemoveMemberError {
@@ -177,7 +185,8 @@ impl Store {
         restored_by: UserId,
     ) -> anyhow::Result<Option<bool>> {
         let turn = self.turn().await?;
-        self.lift_removal_in(turn, user_id, restored_by).await
+        let lifted = self.lift_removal_in(turn, user_id, restored_by).await?;
+        Ok(lifted.map(|lifted| lifted.is_kick))
     }
 
     /// [`Self::lift_removal`] in a turn the caller judged under.
@@ -186,7 +195,7 @@ impl Store {
         Turn { mut tx, .. }: Turn,
         user_id: UserId,
         restored_by: UserId,
-    ) -> anyhow::Result<Option<bool>> {
+    ) -> anyhow::Result<Option<Lifted>> {
         // Read in its turn, so that it is never older than the removal it lifts.
         let now = now_ms();
 
@@ -196,7 +205,9 @@ impl Store {
         )
         .fetch_optional(&mut *tx)
         .await?;
+        let mut people = Vec::new();
         if lifted.is_some() {
+            people = super::discord_import::forget_ban(&mut tx, user_id).await?;
             unrevoke_live_bot_session(&mut tx, user_id).await?;
             super::join_checks::unban_marks(&mut tx, user_id, now).await?;
             record_moderation_audit(
@@ -217,7 +228,7 @@ impl Store {
         if lifted.is_some() {
             self.alarms.join_notice.ring();
         }
-        Ok(lifted)
+        Ok(lifted.map(|is_kick| Lifted { is_kick, people }))
     }
 
     /// Whether `user_id` is removed from the Space.

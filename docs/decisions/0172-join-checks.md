@@ -81,6 +81,7 @@ Who may take over a copied person is decided by the rule of migration 0426 and n
 Whoever has no such account waits for approval.
 One account of the old place lets in one person: the link is looked at again when the last step ends, and an account that somebody came in with does not count for anybody else.
 A ban on somebody who had linked theirs outlives their account, also when they were never let in, and shows among the removed until it is lifted.
+Lifting it deletes the ids that were kept for it once the account is gone; an account that is still there keeps what it linked.
 An account that waits may link somebody and let go of them again.
 The server remembers whom, until the account is let in or 30 days are over, and a ban in that time covers them too.
 

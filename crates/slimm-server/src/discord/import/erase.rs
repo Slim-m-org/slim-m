@@ -32,10 +32,11 @@ pub async fn claimed(
     Ok(announce_claim(state, member, claim))
 }
 
-/// Claims what a refusal left waiting, now that `user` is no longer in the way. A failure is
+/// Claims what a refusal left waiting, now that `user` and a ban on `people` are no longer in the
+/// way. A failure is
 /// only logged: what was asked for is done, and linking again claims as well.
-pub(crate) async fn claim_waiting(state: &AppState, user: UserId) {
-    match state.store.claim_waiting(user).await {
+pub(crate) async fn claim_waiting(state: &AppState, user: UserId, people: &[i64]) {
+    match state.store.claim_waiting(user, people).await {
         Ok(claims) => {
             for (member, claim) in claims {
                 announce_claim(state, member, claim);

@@ -97,6 +97,22 @@ pub(crate) async fn remember_ban(
     Ok(())
 }
 
+/// Deletes what [`remember_ban`] wrote for a deleted account whose ban is lifted, and answers whom
+/// it covered: somebody may wait for what they wrote. An account that is still there keeps its own.
+pub(crate) async fn forget_ban(
+    conn: &mut SqliteConnection,
+    user: UserId,
+) -> sqlx::Result<Vec<i64>> {
+    sqlx::query_scalar(
+        "DELETE FROM discord_members WHERE user_id = ?1
+            AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deleted_at IS NOT NULL)
+         RETURNING snowflake",
+    )
+    .bind(user)
+    .fetch_all(conn)
+    .await
+}
+
 /// A Slack link that no copy has confirmed names a person only together with their workspace.
 async fn unconfirmed_slack_copies(
     conn: &mut SqliteConnection,
@@ -129,15 +145,22 @@ async fn unconfirmed_slack_copies(
 
 impl Store {
     /// Claims what links already prove and a refusal left waiting, once `user` is no longer in
-    /// the way: a member, a copied account, or somebody who was a copied person.
-    pub(crate) async fn claim_waiting(&self, user: UserId) -> anyhow::Result<Vec<(UserId, Claim)>> {
+    /// the way: a member, a copied account, or somebody who was a copied person. `people` are those
+    /// whom a ban just lifted no longer covers.
+    pub(crate) async fn claim_waiting(
+        &self,
+        user: UserId,
+        people: &[i64],
+    ) -> anyhow::Result<Vec<(UserId, Claim)>> {
         let waiting: Vec<(UserId, i64)> = sqlx::query_as(
             "SELECT DISTINCT d.user_id, p.snowflake FROM discord_people d
                JOIN imported_people p ON p.snowflake = CAST(d.external_id AS INTEGER)
               WHERE d.user_id = ?1 OR p.user_id = ?1
-                 OR p.snowflake IN (SELECT snowflake FROM discord_members WHERE user_id = ?1)",
+                 OR p.snowflake IN (SELECT snowflake FROM discord_members WHERE user_id = ?1
+                                    UNION SELECT value FROM json_each(?2))",
         )
         .bind(user)
+        .bind(serde_json::to_string(people)?)
         .fetch_all(&self.pool)
         .await?;
         let mut claims = Vec::new();

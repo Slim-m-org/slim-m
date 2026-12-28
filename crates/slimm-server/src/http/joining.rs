@@ -17,7 +17,7 @@ pub(super) async fn arrived(state: &AppState, user: UserId) -> anyhow::Result<()
         return Ok(());
     }
     state.hub.publish(Event::MemberJoined(user));
-    crate::discord::import::claim_waiting(state, user).await;
+    crate::discord::import::claim_waiting(state, user, &[]).await;
     Ok(())
 }
 
@@ -109,5 +109,5 @@ async fn announce(state: &AppState, user: UserId) {
         user_id: Some(user),
     });
     state.hub.publish(Event::MemberJoined(user));
-    crate::discord::import::claim_waiting(state, user).await;
+    crate::discord::import::claim_waiting(state, user, &[]).await;
 }

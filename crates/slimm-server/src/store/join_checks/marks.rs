@@ -134,6 +134,7 @@ pub(in crate::store) async fn unban_marks(
         for sql in [
             "DELETE FROM join_marks WHERE user_id = ?",
             "DELETE FROM join_addresses WHERE user_id = ?",
+            "DELETE FROM join_dropped_links WHERE user_id = ?",
         ] {
             sqlx::query(sql).bind(user).execute(&mut *conn).await?;
         }

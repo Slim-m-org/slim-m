@@ -372,7 +372,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{PutOut, Removal, RemoveMemberError, SpaceRemoval};
+pub use removals::{Lifted, PutOut, Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,
