@@ -103,6 +103,9 @@ Future<GoRouter> _pumpWide(
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   container.read(chosenServerProvider.notifier).restore(Uri.parse(_server));
   container.read(sessionProvider).set(_tokens);
 
@@ -113,10 +116,6 @@ Future<GoRouter> _pumpWide(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.light, AppTokens.light),
         routerConfig: router,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: child!,
-        ),
       ),
     ),
   );
