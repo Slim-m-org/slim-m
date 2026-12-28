@@ -27166,6 +27166,15 @@ components:
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.
+        silent:
+          type: boolean
+          description: >-
+            Only on a `message.created` frame and on the answer to
+            `sendMessage`, and left out when false: the message was sent to
+            mention nobody, by `silent` or by an `allowed_mentions` that allows
+            nobody. A client then takes `mentions_me` as it is and does not
+            work out for itself that a reply in the reader's own thread
+            mentions them.
         via_module:
           type: [object, "null"]
           description: >-
@@ -29228,6 +29237,20 @@ components:
             this field and ignored it. A retry never changes the first name, and one
             that asks for a name like somebody's on a message sent without any
             is answered with null instead of a 400.
+        silent:
+          type: boolean
+          default: false
+          description: >-
+            Whether the message mentions nobody: nobody its text names, not
+            the author it replies to, and none of those in its thread, whom a
+            message there otherwise mentions. It still arrives and counts as
+            unread, and whoever chose to be notified of every message in the
+            channel still is; a direct message notifies nobody else either.
+            Bot accounts only; true from a person is a 400. A retry changes
+            nothing about whom the message mentions.
+            A later edit mentions only whom its text names and the text before
+            did not. Read back as `silent` in the answer; left out there means
+            that the server is older than this field and ignored it.
         components:
           type: array
           description: >-

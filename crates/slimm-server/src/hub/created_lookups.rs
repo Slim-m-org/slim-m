@@ -19,6 +19,7 @@ pub struct CreatedLookups {
     previews_removed: OnceCell<bool>,
     /// Whoever sent it knows that nothing of [`CreatedFacts`] but mentions was stored with it.
     is_plain: bool,
+    is_silent: bool,
 }
 
 /// The per-message facts a frame needs: who it mentions, and a webhook post's
@@ -51,6 +52,16 @@ impl CreatedLookups {
             is_plain: true,
             ..Self::of_new(previews_removed)
         }
+    }
+
+    /// The same for a message that was sent to mention nobody, or was not.
+    pub fn silenced(self, is_silent: bool) -> Self {
+        Self { is_silent, ..self }
+    }
+
+    /// Whether the message was sent to mention nobody.
+    pub fn is_silent(&self) -> bool {
+        self.is_silent
     }
 
     /// Whether the message was sent without previews; no lookup, as only a send can say so.

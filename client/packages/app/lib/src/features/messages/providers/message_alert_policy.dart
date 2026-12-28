@@ -112,16 +112,20 @@ class MessageAlertPolicy {
     // A lobby's chat is never on screen, so the server pushes nothing for it either.
     if (channel?.createsRooms == true) return null;
     final isDm = channel?.kind == 'dm';
+    // A silent message addresses nobody, not even in a DM.
+    final addressesMe = isDm && !message.silent;
     final privateUnder = channel?.privateUnder;
-    // The server marks what is said in a private thread as mentioning those in it; others only look in.
-    if (privateUnder != null && !message.mentionsMe) return null;
+    // The server marks what is said in a private thread as mentioning those in it, unless it was silent; others only look in.
+    final looksOn = privateUnder != null && !message.mentionsMe;
+    if (looksOn && !message.silent) return null;
     final parentId =
         privateUnder ?? await _parentChannelId(channel, message.channelId);
     // The server resolves this per viewer, including role and broadcast rights the client cannot see.
     final mentionsSelf =
         !isDm &&
         (message.mentionsMe ||
-            await _inOwnThread(parentId, message.channelId, selfId));
+            !message.silent &&
+                await _inOwnThread(parentId, message.channelId, selfId));
 
     final overrides = _ref.read(channelNotificationOverridesProvider);
     final preference =
@@ -132,11 +136,11 @@ class MessageAlertPolicy {
             : null) ??
         stricterPreference(
           await _channelDefault(channel, parentId),
-          await _accountDefaultIn(message, isDm: isDm),
+          await _accountDefaultIn(message, isDm: addressesMe),
         );
     if (!channelEarnsASound(
       channelOverride: preference,
-      isDm: isDm,
+      isDm: addressesMe,
       mentionsSelf: mentionsSelf,
     )) {
       return null;
@@ -155,11 +159,13 @@ class MessageAlertPolicy {
           false,
       authorAllowed:
           schedule?.allowedUserIds.contains(message.authorId) ?? false,
-      isDm: isDm,
+      isDm: addressesMe,
       mentionsSelf: mentionsSelf,
     )) {
       return null;
     }
+    // Last, as it asks the server: only somebody who chose every message gets this far.
+    if (looksOn && !await _isInThread(message.channelId, selfId)) return null;
     return MessageAlert(
       isDm: isDm,
       mentionsSelf: mentionsSelf,
@@ -220,7 +226,7 @@ class MessageAlertPolicy {
 
   /// Whether this account started the thread or already replied in it, which
   /// counts as a mention like Discord. Backs up the server's own `mentionsMe`
-  /// for a server that predates the rule.
+  /// for a server that predates the rule; a silent message mentions nobody.
   Future<bool> _inOwnThread(
     String? parentId,
     String channelId,
@@ -230,6 +236,27 @@ class MessageAlertPolicy {
     if (_parents[channelId]?.parentAuthorId == selfId) return true;
     final store = await _ref.read(storeProvider.future);
     return hasMessageFromIn(store, channelId, selfId);
+  }
+
+  /// Whether this account is in the private thread [channelId]. False when that
+  /// cannot be read: a silent message is the one to miss, not to be told of
+  /// without being in it.
+  Future<bool> _isInThread(String channelId, String? selfId) async {
+    try {
+      final people = await _ref
+          .read(apiProvider)
+          .listThreadMembers(channelId)
+          .timeout(alertRefreshWait);
+      return people.any((one) => one.userId == selfId);
+    } on Object catch (error, stack) {
+      api.reportFailure(
+        api.LogTag.ui,
+        'check whether you are in a private thread',
+        error,
+        stack,
+      );
+      return false;
+    }
   }
 
   /// The account default as it applies to [message]: "everything" reads as

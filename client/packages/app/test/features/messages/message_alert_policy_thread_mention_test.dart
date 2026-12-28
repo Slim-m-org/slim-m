@@ -64,6 +64,35 @@ void main() {
     },
   );
 
+  test('a silent reply is no mention, even in a thread of yours', () async {
+    final silent = alertMessage('thread-2', 'report', silent: true);
+    await wire(AlertRig(account: 'mentions', parentAuthorId: 'me'));
+    await replyInThread('mine');
+
+    expect(await rig.policy.evaluate(silent), isNull);
+    expect(await alertsForReply(), isTrue, reason: 'one that says nothing');
+    await rig.dispose();
+
+    await wire(
+      AlertRig(parentAuthorId: 'me', overrides: {'thread-2': 'everything'}),
+    );
+    final alert = await rig.policy.evaluate(silent);
+    expect(alert?.mentionsSelf, isFalse, reason: 'told, but not as a mention');
+  });
+
+  test('a silent direct message stays quiet, unless all was chosen', () async {
+    for (final (overrides, silent, told) in [
+      (<String, String>{}, true, false),
+      (<String, String>{}, false, true),
+      ({'dm-1': 'everything'}, true, true),
+    ]) {
+      // A rig per message: its server lists no channels, so a refresh drops the DM.
+      await wire(AlertRig(overrides: overrides)..automated = {'alice': 'bot'});
+      final message = alertMessage('dm-1', 'report', silent: silent);
+      expect(await alertsFor(rig, message), told, reason: '$overrides $silent');
+    }
+  });
+
   test('muting the thread or its channel still silences it', () async {
     await wire(
       AlertRig(

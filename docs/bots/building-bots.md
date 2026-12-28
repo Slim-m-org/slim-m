@@ -397,6 +397,17 @@ The name has at most 64 characters and may not look like the name of a member or
 It mentions nobody.
 The answer carries the name as `webhook_username`; null there means the server is older than this field and shows your bot's own name.
 
+### Posting without a ping
+
+A message in a thread mentions everybody who started it or wrote in it, so a bot that reports there often pings them often.
+With `"silent": true` the message arrives and counts as unread but mentions nobody: not the people in the thread, not a name in its text, not the author it replies to.
+Whoever chose to be notified of every message in the channel still is.
+In a direct message it stays quiet in the same way.
+Sending it again with the same id does not change whom it mentions.
+Editing it later mentions only somebody the new text names and the old one did not.
+It is for bots; a person who sends it gets a 400.
+The answer carries `silent` too; when it is missing there, the server is older than this field and the message mentioned people as usual.
+
 ### Quoting a member
 
 A bot that re-posts or quotes a member's words can say whose they are with `repost_of_author_id` (a member's id) on the send.

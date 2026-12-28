@@ -75,6 +75,8 @@ pub(crate) struct SentAs {
     pub(crate) picture: Option<String>,
     /// Whether its links never get a preview.
     pub(crate) hides_previews: bool,
+    /// Whether it mentions nobody, not even those in its thread.
+    pub(crate) is_silent: bool,
     /// Whom it mentions, who come into the private thread it is posted in.
     pub(crate) mentioned: Vec<UserId>,
 }

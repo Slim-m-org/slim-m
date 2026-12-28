@@ -254,6 +254,7 @@ class Message {
     this.call,
     this.forwarded,
     this.mentionsMe = false,
+    this.silent = false,
     this.linkPreviewsRemoved = false,
     this.matchedAttachmentId,
     this.threadParentChannelId,
@@ -360,6 +361,9 @@ class Message {
   /// `MessageStore.applyMessage`.
   final bool mentionsMe;
 
+  /// Sent to mention nobody, said on the live create frame alone.
+  final bool silent;
+
   /// The author or a moderator removed this message's link-preview cards. Set
   /// on reads; a live create or edit frame says false, so a receiver ORs it
   /// in (`MessageExtras`, the local cache) and the `message.link_previews_removed`
@@ -456,6 +460,7 @@ class Message {
                 json['forwarded'] as Map<String, dynamic>),
         // Not in the schema's `required` list either, the same tolerance `reactions` above already needs.
         mentionsMe: json['mentions_me'] as bool? ?? false,
+        silent: json['silent'] == true,
         linkPreviewsRemoved: json['link_previews_removed'] as bool? ?? false,
         matchedAttachmentId: json['matched_attachment_id'] as String?,
         threadParentChannelId: json['thread_parent_channel_id'] as String?,

@@ -80,6 +80,15 @@ impl AllowedMentions {
         self.parses("users") || self.users.as_ref().is_some_and(|ids| ids.contains(&id))
     }
 
+    /// Whether nobody at all may be mentioned, the author of a replied-to message included.
+    pub fn nobody(&self) -> bool {
+        let none = |ids: &Option<Vec<Snowflake>>| ids.as_ref().is_none_or(Vec::is_empty);
+        self.parse.as_ref().is_none_or(Vec::is_empty)
+            && none(&self.users)
+            && none(&self.roles)
+            && self.replied_user != Some(true)
+    }
+
     /// Whether plain `@name` text may still reach a person.
     pub fn any_user(&self) -> bool {
         self.parses("users")
