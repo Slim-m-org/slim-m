@@ -90,10 +90,17 @@ final _sizedFile = RegExp(
   multiLine: true,
 );
 
+/// Saved by an older app, a decode error goes on to quote what it was reading.
+String _withoutSource(String text) {
+  final at = text.indexOf('FormatException');
+  final end = at < 0 ? -1 : text.indexOf('\n', at);
+  return end < 0 ? text : text.substring(0, end);
+}
+
 String _savedWording(String text, Object? version) {
   if (version == _wordingVersion) return redactText(text);
   return redactText(
-    text
+    _withoutSource(text)
         .replaceFirst(_namingPhrase, 'Could not $redactedMark')
         .replaceAll(_namedShare, 'share $redactedMark')
         .replaceAllMapped(_sizedFile, (m) => '$redactedMark is ${m[1]}'),

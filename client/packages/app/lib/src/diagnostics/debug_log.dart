@@ -365,14 +365,14 @@ void installDiagnostics(ProviderContainer container) {
   FlutterError.onError = (details) {
     AppLog.error(
       details.library ?? 'flutter',
-      details.exceptionAsString(),
+      wordError(details.exception),
       stack: details.stack,
     );
     previousOnError?.call(details);
   };
 
   PlatformDispatcher.instance.onError = (error, stack) {
-    AppLog.error(LogTag.platform, error.toString(), stack: stack);
+    AppLog.error(LogTag.platform, wordError(error), stack: stack);
     return true;
   };
 }

@@ -57,4 +57,33 @@ void main() {
     expect(name, 'Zed Example');
     expect(redactText('Could not ban $name'), 'Could not ban [redacted]');
   });
+
+  test('invite links, hosts, whole paths and bare addresses are removed', () {
+    const cases = {
+      'open slimm://invite/AbC123 failed': 'AbC123',
+      'no route for invite/AbC123': 'AbC123',
+      'HandshakeException, host: home.example, port: 443': 'home.example',
+      'Hostname mismatch home.example': 'home.example',
+      'cannot read /home/nia/Downloads/divorce papers.pdf': 'papers',
+      r'cannot read D:\Private\x.pdf': 'Private',
+      'cannot read /run/media/nia/stick/x.pdf': 'stick',
+      r'cannot read \\server\share\x.pdf': 'share',
+      'see https://[2001:db8::7]:8443/private': '2001',
+      'candidate 2001:db8::7 failed': 'db8',
+      'candidate fe80:0:0:0:1c2d:3e4f:5a6b:7c8d failed': '1c2d',
+    };
+    for (final MapEntry(:key, :value) in cases.entries) {
+      expect(redactText(key), isNot(contains(value)), reason: key);
+    }
+    const kept = '12:34:56 package:slimm_data/data/x.dart:12:3 Foo::bar';
+    expect(redactText(kept), kept);
+  });
+
+  test('a rejected argument is named without its value', () {
+    expect(
+      wordError(ArgumentError.value('typed words', 'text', 'too long')),
+      isNot(contains('typed words')),
+    );
+    expect(wordError(RangeError.range(9, 0, 3)), contains('9'));
+  });
 }

@@ -150,6 +150,7 @@ const fixedPathSegments = {
   'history-copy',
   'hold-music',
   'hooks',
+  'hosted',
   'host-run',
   'icon',
   'identity',
