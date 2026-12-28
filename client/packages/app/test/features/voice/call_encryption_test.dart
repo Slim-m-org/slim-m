@@ -304,7 +304,7 @@ void main() {
 
     run('by an app that cannot encrypt', (async) {
       start(async, version: null);
-      refused('cannot join end-to-end encrypted calls', async);
+      refused('This app cannot join it yet', async);
     });
   });
 
@@ -317,7 +317,7 @@ void main() {
 
     void expectAsked(FakeAsync async) {
       expect(shown().phase, CallEncryptionPhase.askFirst);
-      expect(controller.state.error, contains("isn't end-to-end encrypted"));
+      expect(controller.state.error, contains('is not encrypted'));
     }
 
     run('between two people waits for a yes, then joins without a seal', (

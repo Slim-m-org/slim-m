@@ -29,6 +29,17 @@ export 'call_tile_badges.dart'
         poorConnectionLabel,
         poorConnectionMessage;
 
+/// What an encrypted call does to one person's tile.
+enum TilePrivacy {
+  fine(null),
+  connecting('Connecting'),
+  unheard("Can't be heard");
+
+  const TilePrivacy(this.caption);
+
+  final String? caption;
+}
+
 /// The caption a tile shows while its camera is on but has no frame yet.
 const cameraStartingKey = Key('call_tile_camera_starting');
 
@@ -66,6 +77,7 @@ class CallParticipantTile extends StatelessWidget {
     this.height,
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
+    this.privacy = TilePrivacy.fine,
     this.shareHidden = false,
     this.isBot = false,
     this.cameraHidden = false,
@@ -79,6 +91,9 @@ class CallParticipantTile extends StatelessWidget {
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
+
+  /// Whether an encrypted call leaves them unheard here.
+  final TilePrivacy privacy;
 
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
@@ -134,6 +149,7 @@ class CallParticipantTile extends StatelessWidget {
       if (participant.presence == CallPresence.unconfirmed) 'reconnecting',
       participant.isMuted ? 'muted' : 'microphone on',
       if (participant.isDeafened) 'deafened',
+      if (privacy.caption case final caption?) caption.toLowerCase(),
       if (_botHears) 'can hear this call',
       if (poorConnection) poorConnectionLabel(participant),
       if (participant.isSpeaking) 'speaking',
@@ -151,7 +167,7 @@ class CallParticipantTile extends StatelessWidget {
 
   /// What the corner says while the call does not vouch for them.
   String? get _presenceCaption => switch (participant.presence) {
-    CallPresence.live => null,
+    CallPresence.live => privacy.caption,
     CallPresence.connecting => 'Connecting',
     CallPresence.unconfirmed => 'Reconnecting',
   };

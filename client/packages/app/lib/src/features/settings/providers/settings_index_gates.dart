@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../providers/admin_providers.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../../spotify/spotify_link.dart';
 import '../../../spotify/spotify_link_status.dart';
@@ -32,6 +33,9 @@ enum SettingsGate {
 
   /// Left out where no listener can be had, see [listenerLeftOutProvider].
   callListener,
+
+  /// The server has encrypted calls to allow or forbid.
+  encryptedCalls,
 }
 
 bool _open(Ref ref, SettingsGate gate) => switch (gate) {
@@ -51,6 +55,8 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
   ),
   SettingsGate.callTranscripts => ref.watch(callStatsAvailableProvider),
   SettingsGate.callListener => !ref.watch(listenerLeftOutProvider),
+  SettingsGate.encryptedCalls =>
+    ref.watch(spaceEncryptedCallsProvider).valueOrNull != null,
 };
 
 bool _spotifyConfigured(Ref ref) =>

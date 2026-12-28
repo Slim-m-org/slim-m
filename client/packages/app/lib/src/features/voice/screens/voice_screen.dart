@@ -28,6 +28,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../widgets/bottom_surface.dart';
 import '../widgets/voice_strip_indicator.dart';
+import '../providers/call_encryption.dart';
+import '../providers/call_privacy.dart';
 import '../providers/call_recap.dart';
 import '../../channels/providers/last_text_channel.dart';
 import '../providers/dm_call_ring_controller.dart';
@@ -274,6 +276,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     unawaited(_joinConfirmed(() => _rejoinNow(controller)));
   }
 
+  /// Joins a normal call where the calls were encrypted, as its person just agreed to.
+  void _joinNormal(VoiceController controller) {
+    ref.read(callEncryptionProvider.notifier).agreeTo(widget.channelId);
+    if (widget.isDm) return _rejoin(controller);
+    _joinMuted(controller, withMic: !controller.lastJoinMuted);
+  }
+
   Future<void> _rejoinNow(VoiceController controller) async {
     final channelId = widget.channelId;
     final joined = controller.join(channelId);
@@ -317,9 +326,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     required bool connecting,
     required bool busyElsewhere,
     required bool attempted,
+    required bool asks,
   }) {
     if (_elsewhere != null) return 'elsewhere';
     if (connecting || (_checking && !busyElsewhere)) return 'connecting';
+    if (asks) return 'ask';
     // Arriving to read or look shows the page; only a press on its Join asks to switch.
     final looking = widget.openChat || widget.openDetails;
     if (busyElsewhere && (!looking || _switchJoin != null)) return 'switch';
@@ -350,6 +361,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
           elsewhereChannelId: _elsewhere!,
           onJoin: _joinHere,
           onCancel: _cancelJoinHere,
+        ),
+        'ask' => VoiceAskFirstPrompt(
+          onJoin: () => _joinNormal(controller),
+          onCancel: () => _cancelJoin(controller),
         ),
         'switch' => VoiceSwitchPrompt(
           onSwitch: () => _switchNow(controller),
@@ -447,6 +462,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
             connecting: connectingHere || joiningHere,
             busyElsewhere: busyElsewhere,
             attempted: attemptedThis,
+            asks: ref.watch(callAsksFirstProvider(channelId)),
           );
 
     if (stage == 'joining') _maybeAutoJoin(controller);

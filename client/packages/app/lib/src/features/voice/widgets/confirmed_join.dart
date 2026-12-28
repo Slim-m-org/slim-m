@@ -6,7 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show ApiException;
+import 'package:slimm_api/api.dart' show ApiException, NormalCallReason;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/voice_elsewhere.dart';
@@ -103,6 +103,15 @@ String joinHereMessage(String? name) {
   return "You're in $where on another device. Joining here moves your "
       'call to this device.';
 }
+
+const askFirstTitle = 'This call is not encrypted';
+const askFirstConfirm = 'Join anyway';
+
+/// Why somebody is asked before a normal call where the calls were encrypted.
+String askFirstMessage(NormalCallReason? reason) =>
+    reason == NormalCallReason.space
+    ? 'This Space no longer allows encrypted calls. The server can hear this one.'
+    : 'Earlier calls here were encrypted. The server can hear this one.';
 
 const joinHereTitle = 'In a call on another device';
 const joinHereConfirm = 'Join here';

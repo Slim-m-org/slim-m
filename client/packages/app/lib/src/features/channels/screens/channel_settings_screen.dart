@@ -27,6 +27,7 @@ import '../../settings/screens/admin/channel_permissions_screen.dart';
 import '../widgets/channel_settings_audit_row.dart';
 import '../widgets/channel_settings_danger_zone.dart';
 import '../providers/canvas_channels_supported.dart';
+import '../widgets/channel_settings_call_encryption_section.dart';
 import '../widgets/channel_settings_call_section.dart';
 import '../widgets/channel_settings_canvas_section.dart';
 import '../widgets/channel_settings_default_notification_section.dart';
@@ -145,6 +146,8 @@ class ChannelSettingsPane extends ConsumerWidget {
       if (isVoice && canvasKinds) ChannelCanvasSection(channel: channel),
       if (channel.isCanvasChannel && canvasKinds)
         ChannelCallSection(channel: channel),
+      if (channel.hostsCall && !isDm && !_isRoom)
+        ChannelCallEncryptionSection(channelId: channel.id),
       if (auditLink) ChannelAuditRow(channelId: channel.id),
     ];
   }

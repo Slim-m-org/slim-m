@@ -15,23 +15,28 @@ import '../providers/connection_report.dart';
 
 const double _popoverWidth = 320;
 
-Future<void> showConnectionDetails(BuildContext anchor) =>
+/// [note] stands under the legs, for what the opener has to add about its call.
+Future<void> showConnectionDetails(BuildContext anchor, {Widget? note}) =>
     showAnchoredPopoverOrSheet<void>(
       anchor,
       semanticLabel: 'Connection details',
-      sheetBuilder: (_) => const Padding(
-        padding: EdgeInsets.fromLTRB(
+      sheetBuilder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(
           AppSpacing.s16,
           AppSpacing.s8,
           AppSpacing.s16,
           AppSpacing.s16,
         ),
-        child: ConnectionDetailsBody(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [const ConnectionDetailsBody(), ?note],
+        ),
       ),
-      popoverBuilder: (_) => const AppMenu(
+      popoverBuilder: (_) => AppMenu(
         width: _popoverWidth,
-        padding: EdgeInsets.all(AppSpacing.s12),
-        children: [ConnectionDetailsBody()],
+        padding: const EdgeInsets.all(AppSpacing.s12),
+        children: [const ConnectionDetailsBody(), ?note],
       ),
     );
 

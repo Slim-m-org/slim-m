@@ -253,7 +253,7 @@ It needs no agreement on an order and no recovery path, unlike a shared group st
 Section 13 says under row 6 what it does not notice.
 
 **When a secret is missing.**
-The tile of that person says "Can't decrypt", and the app asks again after 1, 2, 4, 8 and 16 seconds, then every 30.
+The tile of that person says "Can't be heard", and the app asks again after 1, 2, 4, 8 and 16 seconds, then every 30.
 The call goes on for everybody else.
 A secret counts as missing when its number is known, when the media layer meets a frame in a slot without a key, and when nothing new came from somebody for 11 minutes, because every app makes a new secret after 10.
 So a server that holds a new secret back is noticed even if it says nothing.
@@ -314,8 +314,8 @@ Switching transcripts on for a Space therefore does not end encryption anywhere;
 Whoever may manage the channel (MANAGE_CHANNELS), in the channel's settings under Call, and in Create channel.
 The change is kept in the audit log.
 
-- Label: "End-to-end encrypted calls".
-- Description: "Only people in the call can hear; captions and transcripts stop."
+- Label: "Encrypted calls".
+- Description: "Only the people in a call can hear it.", and under it "Not yet for bots, captions, transcripts or people in a browser."
 
 Section 7.6 describes the switch for the whole Space.
 
@@ -324,15 +324,18 @@ Section 7.6 describes the switch for the whole Space.
 | Moment | Encrypted | Normal |
 | --- | --- | --- |
 | Channel list | Nothing | Nothing |
-| Before joining | A lock and "End-to-end encrypted. No captions or transcripts." | As today, with the notice about transcripts where the Space writes them |
-| The Space forbids encrypted calls | - | "Not end-to-end encrypted. This Space doesn't allow it.", while it rings, before joining and in the details during the call |
-| Before joining a channel that was encrypted last time | - | "Calls here are no longer end-to-end encrypted.", once, with Join and Cancel |
-| In the call | A lock beside the call's name | No lock |
-| Tapping the lock or the call's name | The list of people, "3 people.", the 8 words, and "Everybody in this list must see the same words." with a button "Words match"; then what is not covered | "The Space's server can hear this call." |
-| Any card changes after "Words match" | The mark goes away and the details say "The list changed. Compare again." | - |
+| Before joining | As today; a lock there is not built yet | As today, with the notice about transcripts where the Space writes them |
+| The Space forbids encrypted calls | - | "This Space does not allow encrypted calls.", in the details during the call and in the channel's settings; while it rings and before joining are not built yet |
+| Before joining where calls were encrypted before | - | "This call is not encrypted", with Join anyway and Cancel |
+| In the call | A lock before the number of people | No lock |
+| Opening the details, from the lock or in a normal call from the ping | The list of people with its number, the 8 words, and "Read them aloud: everybody should have the same words."; then what is not covered | "Not encrypted. This Space's server can hear this call." |
+| Lists of people differ | A warning in place of the lock and a notice: "Not everybody sees the same people in this call"; its details say who and what to do | - |
 | A person's card is new | "Ben joined", also when they are muted | As today |
 | Captions button | Shown but off: "Not available in encrypted calls" | As today |
-| A person's key has not arrived | On the tile: "Connecting", and after 5 seconds "Can't decrypt" | - |
+| A person's key has not arrived | On the tile: "Connecting" after 2 seconds, and "Can't be heard" once it was tried in vain | - |
+
+These words avoid "end-to-end", keys and decrypting on purpose, because the people who read them are not experts.
+A button that remembers "Words match" is not built.
 
 The lock is drawn by the app from its own state: this app encrypts what it sends, and refuses a person's stream that is not encrypted.
 It is never drawn because the server says so, and not on a platform that has not passed the frame check of section 12.
@@ -359,7 +362,7 @@ Discord asks the same: since March 2026 a bot without DAVE cannot join (reported
 ### 7.5 Changing it while a call runs
 
 The change is stored at once and is true for the next call, which begins when the running one is empty.
-The person who changes it sees "Starts with the next call" beside the switch.
+The person who changes it sees "A change starts with the next call." under the switch.
 The running call keeps what it has, whatever anybody sets.
 So nobody who joined an encrypted call can end up in a normal one, and nobody loses captions in the middle of a sentence.
 This also means that the server can never ask an app to stop encrypting; there is no such message.
@@ -369,8 +372,8 @@ This also means that the server can never ask an app to stop encrypting; there i
 Whoever may manage the Space (MANAGE_SERVER) can forbid encrypted calls for all of it.
 They are allowed by default, and each change is in the audit log.
 
-- Label: "Allow end-to-end encrypted calls".
-- Description: "When off, new calls can be heard by the Space's server."
+- Label: "Allow encrypted calls".
+- Description: "When off, the server can hear every new call."
 
 While they are forbidden:
 
@@ -584,7 +587,7 @@ No platform shows a lock before that, and it gets no encrypted calls either.
 | 28 | Keys end up in a log, crash report or debug log | Change #311, no key in our own log lines, and a test that searches the logs |
 | 29 | The server delivers a changed web page | Nothing in the browser; the details say so |
 | 30 | A changed app is released | Signed releases and public source; nothing stops somebody who holds our release keys |
-| 31 | The server drops messages so that a call never works | It can always refuse service. "Can't decrypt" is shown, and the app never falls back to open |
+| 31 | The server drops messages so that a call never works | It can always refuse service. "Can't be heard" is shown, and the app never falls back to open |
 | 32 | The server hides that somebody left | They stay visible in the list and are still sent new secrets. In direct and group calls whoever leaves the conversation is dropped by the app itself |
 | 33 | Somebody floods the call with cards or messages | 50 cards, one kept message for each pair, size limits and the existing rate limits |
 | 34 | People join and leave quickly, 50 at a time | Changes are taken together: at most one new secret a second for leaving, one in 10 seconds for joining, and one event for each sender |

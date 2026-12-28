@@ -248,6 +248,22 @@ const spaceSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     _voicePage,
+    'Encrypted calls',
+    gate: SettingsGate.encryptedCalls,
+    conditional: true,
+    description: 'Only the people in such a call can hear it.',
+    keywords: ['encryption', 'private', 'lock', 'secure'],
+  ),
+  SettingsEntry(
+    _voicePage,
+    'Allow encrypted calls',
+    gate: SettingsGate.encryptedCalls,
+    conditional: true,
+    description: 'When off, the server can hear every new call.',
+    keywords: ['encryption', 'private', 'lock', 'secure'],
+  ),
+  SettingsEntry(
+    _voicePage,
     'Screen share quality',
     description: 'The tallest resolution a share may use.',
     keywords: ['stream', 'resolution'],

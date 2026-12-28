@@ -11,6 +11,7 @@ import '../../../../routing/routes.dart';
 import '../settings_screen_scaffold.dart';
 import 'afk_section.dart';
 import 'call_transcripts_section.dart';
+import 'encrypted_calls_section.dart';
 import 'noise_suppression_default_section.dart';
 import 'screen_share_cap_section.dart';
 import 'uplink_test_section.dart';
@@ -37,6 +38,7 @@ class SpaceVoicePane extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      EncryptedCallsSection(),
       ScreenShareCapSection(),
       VideoLimitsSection(),
       AfkSection(),

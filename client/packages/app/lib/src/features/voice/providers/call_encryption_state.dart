@@ -35,6 +35,8 @@ class CallEncryptionState {
     this.listsDiffer = const {},
     this.keptOut = const {},
     this.isDeaf = false,
+    this.people = const {},
+    this.cards = const {},
   });
 
   final CallEncryptionPhase phase;
@@ -62,6 +64,12 @@ class CallEncryptionState {
   /// Nobody's key came on the second try either: time for a "Join again" button.
   final bool isDeaf;
 
+  /// The other members the check words cover: everybody who gets this app's keys.
+  final Set<String> people;
+
+  /// What the check words are made of, in base64, this app's own card included.
+  final Set<String> cards;
+
   @override
   bool operator ==(Object other) =>
       other is CallEncryptionState &&
@@ -74,7 +82,9 @@ class CallEncryptionState {
       setEquals(other.cannotDecrypt, cannotDecrypt) &&
       setEquals(other.leaving, leaving) &&
       setEquals(other.listsDiffer, listsDiffer) &&
-      setEquals(other.keptOut, keptOut);
+      setEquals(other.keptOut, keptOut) &&
+      setEquals(other.people, people) &&
+      setEquals(other.cards, cards);
 
   @override
   int get hashCode => Object.hash(
@@ -88,5 +98,7 @@ class CallEncryptionState {
     Object.hashAllUnordered(leaving),
     Object.hashAllUnordered(listsDiffer),
     Object.hashAllUnordered(keptOut),
+    Object.hashAllUnordered(people),
+    Object.hashAllUnordered(cards),
   );
 }

@@ -62,7 +62,7 @@ class CallEncryptionHost {
 }
 
 class CallEncryptionController extends Notifier<CallEncryptionState> {
-  static const _notEncrypted = "This call isn't end-to-end encrypted.";
+  static const _notEncrypted = 'This call is not encrypted.';
   static const _broken =
       'This call ended because the app could not encrypt it.';
 
@@ -143,7 +143,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     if (version == null) {
       _refuse(
         channelId,
-        'This app cannot join end-to-end encrypted calls yet.',
+        'This call is encrypted. This app cannot join it yet.',
       );
     }
     if (!isKnown) {
@@ -182,7 +182,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
       serverKey = await _pinnedServerKey();
     } on Object catch (error, stack) {
       reportFailure(LogTag.voice, 'start call encryption', error, stack);
-      _refuse(channelId, 'This app could not start end-to-end encryption.');
+      _refuse(channelId, 'This app could not encrypt the call.');
     }
     if (serverKey == null) {
       _refuse(

@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'package:cryptography/dart.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import 'server_identity_words.dart';
+import '../providers/server_identity_words.dart';
 
 const _publicKeyBytes = 32;
 const _wordCount = 5;

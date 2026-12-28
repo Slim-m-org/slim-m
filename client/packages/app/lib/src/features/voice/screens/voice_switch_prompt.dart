@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../providers/call_encryption.dart';
 import '../widgets/confirmed_join.dart';
 
 /// Shown instead of an automatic join when the caller is already connected
@@ -68,17 +69,44 @@ class VoiceJoinHerePrompt extends ConsumerWidget {
   }
 }
 
+/// Shown before a normal call where the calls were encrypted.
+class VoiceAskFirstPrompt extends ConsumerWidget {
+  const VoiceAskFirstPrompt({
+    super.key,
+    required this.onJoin,
+    required this.onCancel,
+  });
+
+  final VoidCallback onJoin;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => _VoicePrompt(
+    icon: AppIcons.callNotEncrypted,
+    title: askFirstTitle,
+    message: askFirstMessage(
+      ref.watch(callEncryptionProvider.select((call) => call.normalBecause)),
+    ),
+    confirmLabel: askFirstConfirm,
+    onConfirm: onJoin,
+    cancelLabel: 'Cancel',
+    onCancel: onCancel,
+  );
+}
+
 class _VoicePrompt extends StatelessWidget {
   const _VoicePrompt({
     required this.title,
     required this.message,
     required this.confirmLabel,
     required this.onConfirm,
+    this.icon = AppIcons.voice,
     this.cancelLabel,
     this.onCancel,
     this.errorMessage,
   });
 
+  final IconData icon;
   final String title;
   final String message;
   final String confirmLabel;
@@ -101,7 +129,7 @@ class _VoicePrompt extends StatelessWidget {
             children: [
               AppBreathingHalo(
                 child: Icon(
-                  AppIcons.voice,
+                  icon,
                   size: AppSizes.icon32,
                   color: tokens.textSecondary,
                 ),

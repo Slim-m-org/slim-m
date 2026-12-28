@@ -285,6 +285,7 @@ class CallAudioStatus {
     this.session,
     this.startable = const [],
     this.transcribable = false,
+    this.isTranscribingSpace = false,
   });
 
   final CallAudioState? session;
@@ -292,6 +293,9 @@ class CallAudioStatus {
 
   /// The Space transcribes on request and nothing is hearing this call yet (decision 0113).
   final bool transcribable;
+
+  /// The Space writes transcripts, on request or always, whatever this call allows.
+  final bool isTranscribingSpace;
 
   factory CallAudioStatus.fromJson(Map<String, dynamic> json) =>
       CallAudioStatus(
@@ -303,5 +307,7 @@ class CallAudioStatus {
             CallAudioModule.fromJson(m as Map<String, dynamic>),
         ],
         transcribable: json['transcribable'] as bool? ?? false,
+        isTranscribingSpace:
+            (json['transcription'] as String? ?? 'off') != 'off',
       );
 }
