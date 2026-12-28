@@ -28,6 +28,7 @@ export 'src/audio_publish_options.dart';
 export 'src/voice_processing.dart';
 export 'src/screen_share_audio_options.dart';
 export 'src/screen_share_cursor.dart';
+export 'src/screen_share_failure.dart';
 export 'src/broadcast_bridge.dart';
 export 'src/call_diagnostics.dart'
     show CallDiagnostics, kDiagnosticsSummaryCap, kDiagnosticsTimelineCap;
@@ -82,6 +83,7 @@ export 'src/mic_sample_native.dart'
     show supportsMicSample, systemMicSampleRecorder;
 export 'src/mic_recovery.dart';
 export 'src/mic_release.dart';
+export 'src/readable_failure.dart';
 export 'src/remote_video_publication.dart';
 export 'src/screen_share.dart';
 export 'src/screen_share_high_fps.dart';

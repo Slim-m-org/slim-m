@@ -22,6 +22,7 @@ import 'member_actions.dart';
 import 'member_moderate_view.dart';
 import 'member_moderation_gates.dart';
 import 'member_profile_cards.dart';
+import 'self_member_card.dart';
 import 'member_profile_push_transition.dart';
 import 'member_profile_show.dart' show memberPopoverWidth;
 import '../../voice/widgets/participant_actions.dart';
@@ -199,7 +200,6 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
             profile: profile,
             host: host,
             onDone: widget.onDone,
-            run: run,
             canManageRoles: canManageRoles,
             memberPaneScaffold: widget.memberPaneScaffold,
           )

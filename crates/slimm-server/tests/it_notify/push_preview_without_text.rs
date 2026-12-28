@@ -40,11 +40,8 @@ async fn upload(world: &World, token: &str) -> String {
         .to_owned()
 }
 
-/// What the Jellyfin bot posts for a new library item: no text, a poster
-/// image, and an embed naming the item.
-#[tokio::test]
-async fn a_poster_and_embed_post_with_no_text_previews_the_embed() {
-    let world = world().await;
+/// Somebody who wants a preview of every message in the channel, by their key, and a bot, by its token.
+async fn reader_and_bot(world: &World) -> (crypto_box::SecretKey, String) {
     let reader = account(&world.store, "reader", "Reader").await;
     let secret = register_push(&world.app, &reader, "reader-token", true).await;
     let reader_id = world
@@ -75,7 +72,16 @@ async fn a_poster_and_embed_post_with_no_text_previews_the_embed() {
         )
         .await
         .expect("bot");
-    let poster = upload(&world, &bot.token).await;
+    (secret, bot.token)
+}
+
+/// What the Jellyfin bot posts for a new library item: no text, a poster
+/// image, and an embed naming the item.
+#[tokio::test]
+async fn a_poster_and_embed_post_with_no_text_previews_the_embed() {
+    let world = world().await;
+    let (secret, bot) = reader_and_bot(&world).await;
+    let poster = upload(&world, &bot).await;
 
     let response = world
         .app
@@ -83,7 +89,7 @@ async fn a_poster_and_embed_post_with_no_text_previews_the_embed() {
         .oneshot(request(
             "POST",
             &format!("/channels/{}/messages", world.channel_id),
-            Some(&bot.token),
+            Some(&bot),
             Some(json!({
                 "id": uuid::Uuid::now_v7().to_string(),
                 "content": "",
@@ -99,4 +105,20 @@ async fn a_poster_and_embed_post_with_no_text_previews_the_embed() {
     let envelope = unseal(entry_for(&body, "reader-token"), &secret);
     assert_eq!(envelope["sender"], "Radarr");
     assert_eq!(envelope["body"], "Dune: Part Two downloaded");
+}
+
+/// The lock screen has no badge, so the name says that a bot chose it.
+#[tokio::test]
+async fn an_agents_post_is_from_the_agent_and_says_it_is_a_bot() {
+    let world = world().await;
+    let (secret, bot) = reader_and_bot(&world).await;
+    let path = format!("/channels/{}/messages", world.channel_id);
+    let body = json!({"id": uuid::Uuid::now_v7(), "content": "done", "agent_name": "reviewer"});
+    let sent = request("POST", &path, Some(&bot), Some(body));
+    let answer = world.app.clone().oneshot(sent).await.unwrap();
+    assert_eq!(answer.status(), axum::http::StatusCode::OK);
+
+    let body = wait_for_capture(&world.captured).await;
+    let envelope = unseal(entry_for(&body, "reader-token"), &secret);
+    assert_eq!(envelope["sender"], "reviewer (Bot)");
 }

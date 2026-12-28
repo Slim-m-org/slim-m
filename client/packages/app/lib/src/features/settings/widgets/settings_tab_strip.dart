@@ -11,7 +11,11 @@ class SettingsTabStrip<T> extends StatelessWidget {
     required this.tabs,
     required this.selected,
     required this.onSelected,
+    this.inset = AppSpacing.s24,
   });
+
+  /// The content's own side inset, which the labels line up with.
+  final double inset;
 
   /// Label per tab, in display order.
   final List<(T, String)> tabs;
@@ -26,8 +30,8 @@ class SettingsTabStrip<T> extends StatelessWidget {
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
       ),
       child: Padding(
-        // The pane inset less the focus ring's 4 per side, so the labels line up with the cards below.
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+        // Less the focus ring's 4 per side, so the labels line up with the cards below.
+        padding: EdgeInsets.symmetric(horizontal: inset - AppSpacing.s4),
         // Scrolls rather than wraps: several labels plus a live count may not fit a phone's width.
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,

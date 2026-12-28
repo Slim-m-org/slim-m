@@ -434,6 +434,7 @@ const spaceSettingsIndex = <SettingsEntry>[
     'Server logging',
     description: 'How much the server records, for finding bugs.',
     keywords: ['debug mode', 'verbose', 'compact', 'server logs', 'download'],
+    gate: SettingsGate.manageServer,
     conditional: true,
   ),
   SettingsEntry('debug-logs', 'Received logs', conditional: true),

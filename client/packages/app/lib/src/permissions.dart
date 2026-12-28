@@ -55,6 +55,9 @@ abstract final class Perm {
   /// Set or clear your own space nickname (decision 0144).
   static const int changeNickname = 1 << 22;
 
+  /// Read the debug logs members send, and nothing else (decision 0170).
+  static const int readDebugLogs = 1 << 23;
+
   /// Every bit that has a name, in the fixed order the editor lists them.
   static const List<(int bit, String label)> editable = [
     (administrator, 'Administrator'),
@@ -80,6 +83,7 @@ abstract final class Perm {
     (viewTranscripts, 'View transcripts'),
     (useSoundboard, 'Use the soundboard'),
     (changeNickname, 'Change nickname'),
+    (readDebugLogs, 'Read debug logs'),
   ];
 
   /// Every named bit, which the server's evaluator resolves an administrator and the Space owner to.
@@ -206,6 +210,12 @@ abstract final class Perm {
         'Change nickname',
         'Set their own name in this Space.',
       ),
+      PermSpec(
+        readDebugLogs,
+        'Read debug logs',
+        'Read what members send when something breaks.',
+        elevated: true,
+      ),
     ]),
     PermGroup('Extensions', [
       PermSpec(
@@ -238,6 +248,20 @@ class PermSpec {
 
 /// A named run of [PermSpec]s, the roles pane's group headers
 /// (`MESSAGES`, `MODERATION`, ...).
+/// [Perm.groups] less a permission the server has not heard of. [serverBits] is
+/// what `GET /me` answered, which names every bit for an administrator; a role
+/// already holding one shows it regardless.
+List<PermGroup> offeredPermGroups(int serverBits) {
+  if (serverBits & Perm.readDebugLogs != 0) return Perm.groups;
+  return [
+    for (final group in Perm.groups)
+      PermGroup(group.title, [
+        for (final spec in group.permissions)
+          if (spec.bit != Perm.readDebugLogs) spec,
+      ]),
+  ];
+}
+
 class PermGroup {
   const PermGroup(this.title, this.permissions);
 

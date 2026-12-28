@@ -93,7 +93,7 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
   Future<void> _restore() async {
     setState(() => _busy = true);
     final ok = await guard(
-      whatFailed: 'let ${widget.removal.displayName} back in',
+      whatFailed: 'let ${api.notForLog(widget.removal.displayName)} back in',
       action: () => ref.read(apiProvider).restoreMember(widget.removal.userId),
     );
     if (!mounted) return;
@@ -125,7 +125,7 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
     if (!confirmed || !mounted) return;
     setState(() => _busy = true);
     final ok = await guard(
-      whatFailed: 'delete ${removal.displayName}',
+      whatFailed: 'delete ${api.notForLog(removal.displayName)}',
       action: () => ref.read(apiProvider).deleteMemberAccount(removal.userId),
     );
     if (!mounted) return;

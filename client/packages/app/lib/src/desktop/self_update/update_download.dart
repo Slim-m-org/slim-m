@@ -66,7 +66,7 @@ Future<File> downloadArtifact({
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.downloadFailed,
       'The update could not be saved to disk. Try again in a moment.',
-      detail: '$error',
+      cause: error,
     );
   }
   final free = await freeSpace(stagingDir);
@@ -90,7 +90,7 @@ Future<File> downloadArtifact({
     throw SelfUpdateFailure(
       SelfUpdateFailureKind.downloadFailed,
       'The update could not be saved to disk. Try again in a moment.',
-      detail: '$error',
+      cause: error,
     );
   }
 }
@@ -155,7 +155,7 @@ Future<void> _fillPart(
   throw SelfUpdateFailure(
     SelfUpdateFailureKind.downloadFailed,
     'The update download was interrupted. Try again in a moment.',
-    detail: '$last',
+    cause: last,
   );
 }
 

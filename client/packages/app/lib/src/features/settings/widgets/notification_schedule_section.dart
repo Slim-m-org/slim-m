@@ -328,8 +328,7 @@ class _NotificationScheduleSectionState
             onChanged: (mode) => _setMode(mode, current),
           ),
           const SettingsInfoLine(
-            'Calls still ring even outside your hours; only chat '
-            'notifications follow this schedule.',
+            'Calls still ring outside these hours.',
             tinted: true,
           ),
         ],

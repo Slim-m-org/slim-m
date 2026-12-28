@@ -45,7 +45,7 @@ Future<void> moveByDrag(
 ) async {
   container.read(railMoveFailureProvider.notifier).state = null;
   final failure = await runGuarded(
-    whatFailed: 'move ${data.name}',
+    whatFailed: 'move ${api.notForLog(data.name)}',
     action: () => container
         .read(voiceActionsProvider)
         .moveVoiceParticipant(data.fromChannelId, data.userId, toChannelId),

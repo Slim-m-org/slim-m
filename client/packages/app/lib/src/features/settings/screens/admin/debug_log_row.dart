@@ -27,9 +27,10 @@ String _fileName(api.DebugLogEntry entry) =>
     'debug-log-${entry.username}-${entry.id}.txt';
 
 class DebugLogRow extends ConsumerStatefulWidget {
-  const DebugLogRow({super.key, required this.entry});
+  const DebugLogRow({super.key, required this.entry, required this.canDelete});
 
   final api.DebugLogEntry entry;
+  final bool canDelete;
 
   @override
   ConsumerState<DebugLogRow> createState() => _DebugLogRowState();
@@ -121,12 +122,13 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
           tooltip: 'Download',
           onPressed: _busy ? null : () => unawaited(_download()),
         ),
-        AppIconButton(
-          icon: AppIcons.delete,
-          semanticLabel: 'Delete log from $sender',
-          tooltip: 'Delete',
-          onPressed: _busy ? null : () => unawaited(_delete()),
-        ),
+        if (widget.canDelete)
+          AppIconButton(
+            icon: AppIcons.delete,
+            semanticLabel: 'Delete log from $sender',
+            tooltip: 'Delete',
+            onPressed: _busy ? null : () => unawaited(_delete()),
+          ),
       ],
       error: _error,
       onErrorDismiss: () => setState(() => _error = null),

@@ -55,7 +55,8 @@ class _MoveDestinationsState extends ConsumerState<MoveDestinations> {
   Future<void> _move(api.Channel to) async {
     setState(() => _failure = null);
     final failure = await runGuarded(
-      whatFailed: 'move ${widget.name} to ${to.name}',
+      whatFailed:
+          'move ${api.notForLog(widget.name)} to ${api.notForLog(to.name)}',
       action: () => ref
           .read(voiceActionsProvider)
           .moveVoiceParticipant(widget.fromChannelId, widget.userId, to.id),

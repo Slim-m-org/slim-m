@@ -8,6 +8,7 @@ import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
 import 'host_reach.dart';
+import 'reach_return.dart' show quietReach;
 import 'voice_log.dart';
 
 /// How long an unanswered probe is waited for before the host counts as online.
@@ -15,6 +16,9 @@ const connectivityProbeTimeout = Duration(seconds: 3);
 
 /// How long the call's host gets to answer before an offline answer stands.
 const connectivityReachTimeout = Duration(seconds: 2);
+
+/// How often a host that did not answer is asked again while someone waits for the network.
+const connectivityReturnPoll = Duration(seconds: 1);
 
 /// Whether [url]'s host answers within [timeout]; see [canReachHost].
 typedef HostReach = Future<bool> Function(Uri url, Duration timeout);
@@ -32,20 +36,31 @@ typedef HostReach = Future<bool> Function(Uri url, Duration timeout);
 /// It is installed on every platform. Android and iOS rarely answer offline
 /// wrongly, so there the host check only costs a truly offline join or
 /// reconnect a failed lookup. livekit skips the probe on the web.
+///
+/// A reconnect that got an offline answer waits up to 100 s for a change event,
+/// and a Windows that sees no internet at all (own LAN, filtered DNS, VPN) never
+/// sends one. So the guard sends it itself, once the call's host answers again.
 class GuardedConnectivity extends ConnectivityPlatform {
   GuardedConnectivity(
     this._inner, {
     this.timeout = connectivityProbeTimeout,
     VoiceLog? log,
     HostReach reach = canReachHost,
+    HostReach returnReach = quietReach,
+    this.returnPoll = connectivityReturnPoll,
   })  : _log = log ?? _appLog,
-        _reach = reach;
+        _reach = reach,
+        _returnReach = returnReach;
 
   final ConnectivityPlatform _inner;
   final Duration timeout;
   final VoiceLog _log;
   final HostReach _reach;
+  final HostReach _returnReach;
+  final Duration returnPoll;
+  final _returns = StreamController<List<ConnectivityResult>>.broadcast();
   bool _degraded = false;
+  Timer? _returnTimer;
 
   /// The signalling url of the call being dialled, whose host settles a doubted offline answer.
   Uri? callUrl;
@@ -65,6 +80,14 @@ class GuardedConnectivity extends ConnectivityPlatform {
 
   @override
   Future<List<ConnectivityResult>> checkConnectivity() async {
+    _returnTimer?.cancel();
+    _returnTimer = null;
+    final answer = await _settledAnswer();
+    if (_offline(answer)) _awaitReturn();
+    return answer;
+  }
+
+  Future<List<ConnectivityResult>> _settledAnswer() async {
     final first = await _ask();
     if (first == null || !_offline(first)) return first ?? _online;
     final second = await _ask();
@@ -105,9 +128,36 @@ class GuardedConnectivity extends ConnectivityPlatform {
     }
   }
 
+  /// Asks the call's host again after [returnPoll], until it answers or nobody listens.
+  void _awaitReturn() {
+    _returnTimer?.cancel();
+    late final Timer mine;
+    mine = _returnTimer = Timer(returnPoll, () async {
+      final url = callUrl;
+      if (url == null || !_returns.hasListener) return;
+      final answers = await _returnReach(url, connectivityReachTimeout);
+      if (!identical(mine, _returnTimer)) return;
+      if (!answers) return _awaitReturn();
+      _log('${url.host} answers again; telling the call the network is back');
+      _returns.add(_online);
+    });
+  }
+
   @override
   Stream<List<ConnectivityResult>> get onConnectivityChanged =>
-      _degraded ? const Stream.empty() : _inner.onConnectivityChanged;
+      Stream.multi((listener) {
+        final sources = [
+          _returns.stream,
+          if (!_degraded) _inner.onConnectivityChanged,
+        ].map((source) => source.listen(
+              listener.add,
+              onError: listener.addError,
+            ));
+        final heard = sources.toList();
+        listener.onCancel = () => Future.wait([
+              for (final subscription in heard) subscription.cancel(),
+            ]);
+      }, isBroadcast: true);
 }
 
 const _online = [ConnectivityResult.other];

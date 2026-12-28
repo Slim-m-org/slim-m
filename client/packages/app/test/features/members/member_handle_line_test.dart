@@ -19,7 +19,6 @@ Future<void> _pump(WidgetTester tester, {bool touch = false}) =>
               enabled: touch,
               child: const MemberHandleLine(
                 username: 'maya',
-                extras: ['she/her'],
                 style: TextStyle(fontSize: 12),
               ),
             ),

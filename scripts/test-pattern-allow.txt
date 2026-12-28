@@ -531,7 +531,7 @@ client/packages/app/test/features/members/report_status_section_test.dart 6 4
 client/packages/app/test/features/members/reset_code_sheet_test.dart 6 4
 client/packages/app/test/features/members/role_color_test.dart 0 2
 client/packages/app/test/features/members/role_members_actions_test.dart 3 5
-client/packages/app/test/features/members/role_members_add_list_test.dart 5 0
+client/packages/app/test/features/members/role_members_add_list_test.dart 4 0
 client/packages/app/test/features/members/role_members_tab_test.dart 3 9
 client/packages/app/test/features/members/roles_config_harness.dart 0 1
 client/packages/app/test/features/members/self_change_nickname_test.dart 1 0
@@ -837,7 +837,7 @@ client/packages/app/test/features/settings/role_permissions_partial_save_test.da
 client/packages/app/test/features/settings/role_permissions_tab_test.dart 4 11
 client/packages/app/test/features/settings/roles_bot_rows_test.dart 2 0
 client/packages/app/test/features/settings/roles_list_actions_test.dart 1 3
-client/packages/app/test/features/settings/roles_screen_test.dart 6 8
+client/packages/app/test/features/settings/roles_screen_test.dart 4 7
 client/packages/app/test/features/settings/screen_safe_area_test.dart 10 3
 client/packages/app/test/features/settings/server_metrics_screen_test.dart 1 1
 client/packages/app/test/features/settings/settings_bottom_inset_test.dart 1 0

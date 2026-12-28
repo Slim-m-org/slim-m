@@ -17,6 +17,7 @@ export 'src/web_asset_url.dart';
 export 'src/logging/failure.dart';
 export 'src/logging/log_redaction.dart'
     show redactText, redactContext, redactedMark;
+export 'src/logging/log_scrub.dart' show notForLog, wordError;
 
 // The extensions are named here too because `show` filters by declaration
 // name: an extension's methods need its own name exported to be in scope.

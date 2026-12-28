@@ -85,8 +85,7 @@ void main() {
     await _pump(tester, _game(artUrl: _art));
 
     expect(find.text('Counter-Strike 2'), findsOneWidget);
-    expect(find.text('PLAYING ON STEAM'), findsOneWidget);
-    expect(find.text('Playing for 12 min'), findsOneWidget);
+    expect(find.text('Steam · 12 min'), findsOneWidget);
     expect(find.byIcon(AppIcons.playing), findsNothing, reason: 'art drawn');
   });
 
@@ -118,7 +117,7 @@ void main() {
     expect(find.byIcon(AppIcons.playing), findsOneWidget);
   });
 
-  testWidgets('a game and a track show as two cards, game first', (
+  testWidgets('a game and a track show as two rows, game first', (
     tester,
   ) async {
     await _pump(

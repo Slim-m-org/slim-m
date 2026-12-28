@@ -34,6 +34,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/providers.dart' show sessionProvider;
 import '../../../routing/routes.dart';
 import '../../../widgets/context_menu_region.dart';
+import '../../../widgets/menu_host.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/safety_actions.dart';
 import '../../members/widgets/user_avatar.dart';
@@ -100,14 +101,12 @@ class DmRowFrame extends ConsumerWidget {
   /// Read fresh every time the menu opens rather than watched: the row
   /// itself already rebuilds on a live block change, and a menu that is
   /// already open does not need to react to one landing mid-look.
-  List<Widget> _menuItems(
-    BuildContext context,
-    WidgetRef ref,
-    VoidCallback close,
-  ) {
-    final peerId = channel.dmParticipantId;
-    final blocked = peerId != null && ref.read(blocksProvider).contains(peerId);
+  List<Widget> _menuItems(BuildContext rowContext, VoidCallback close) {
+    final context = menuHostContext(rowContext);
     final container = ProviderScope.containerOf(context, listen: false);
+    final peerId = channel.dmParticipantId;
+    final blocked =
+        peerId != null && container.read(blocksProvider).contains(peerId);
     void run(Future<void> Function() action) {
       close();
       unawaited(action());
@@ -228,8 +227,7 @@ class DmRowFrame extends ConsumerWidget {
     return KeepsLatestMessageLoaded(
       channelId: channel.id,
       child: ContextMenuRegion(
-        itemsBuilder: (menuContext, close) =>
-            _menuItems(menuContext, ref, close),
+        itemsBuilder: _menuItems,
         // AppListRow is already its own tab stop; see ContextMenuFocus.ownsFocusNode.
         ownsFocusNode: false,
         onVisibilityChanged: onMenuVisible,

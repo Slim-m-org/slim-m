@@ -164,7 +164,7 @@ class _ClipRowState extends ConsumerState<_ClipRow>
       setActionError(
         reportFailureSentence(
           api.LogTag.voice,
-          'play ${clip.name}',
+          'play ${api.notForLog(clip.name)}',
           error,
           stack,
         ),

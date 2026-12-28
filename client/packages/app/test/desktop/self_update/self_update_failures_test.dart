@@ -178,7 +178,9 @@ void main() {
         );
 
     expect(result, isNull);
-    expect(c.read(selfUpdateFailureProvider)?.detail, contains('boom'));
+    final failure = c.read(selfUpdateFailureProvider)!;
+    expect(failure.detail, isNull, reason: 'an exception is not for reading');
+    expect('$failure', contains('boom'), reason: 'the log still has it');
     expect(c.read(selfUpdateInstallingProvider), isFalse);
   });
 }

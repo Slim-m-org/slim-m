@@ -89,7 +89,7 @@ class _CanvasPeopleClusterState extends ConsumerState<CanvasPeopleCluster> {
     return CompositedTransformTarget(
       link: _link,
       // The root overlay: the pane's own navigator overlay is clipped to the pane and sits under the side panels.
-      child: OverlayPortal(
+      child: AppOverlayPortal(
         overlayLocation: OverlayChildLocation.rootOverlay,
         controller: _portal,
         overlayChildBuilder: (_) => _popover(),

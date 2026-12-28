@@ -8,6 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_pane.dart';
 import 'settings_panes_chrome.dart';
+import 'settings_space_note.dart';
 import 'settings_sub_pages.dart';
 
 /// The redesign's pane inset beside a nav, for a pane that kept the default.
@@ -136,7 +137,10 @@ class SettingsPaneBody extends StatelessWidget {
       child: Builder(builder: pane.builder),
     );
     if (pane.scrollable && !showHeading) {
-      return ListView(padding: padding, children: [content]);
+      return ListView(
+        padding: padding,
+        children: [if (pane.perSpace) const SettingsSpaceNote(), content],
+      );
     }
     if (!showHeading) return Padding(padding: padding, child: content);
     return Column(
@@ -149,7 +153,13 @@ class SettingsPaneBody extends StatelessWidget {
             padding.right,
             0,
           ),
-          child: _heading(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _heading(context),
+              if (pane.perSpace) const SettingsSpaceNote(),
+            ],
+          ),
         ),
         if (!pane.scrollable) const SizedBox(height: AppSpacing.s16),
         Expanded(

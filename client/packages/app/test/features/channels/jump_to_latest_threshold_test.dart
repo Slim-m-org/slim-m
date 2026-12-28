@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/widgets/transcript_list.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_screen.dart';
@@ -71,7 +72,7 @@ Future<void> _flush(WidgetTester tester) async {
   }
 }
 
-Future<void> _mount(WidgetTester tester) async {
+Future<MessageStore> _mount(WidgetTester tester) async {
   tester.view.physicalSize = const Size(500, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -125,10 +126,11 @@ Future<void> _mount(WidgetTester tester) async {
     ),
   );
   await _flush(tester);
+  return store;
 }
 
 ScrollController _transcriptScroll(WidgetTester tester) =>
-    tester.widget<ListView>(find.byType(ListView)).controller!;
+    tester.widget<ListView>(find.byType(TranscriptList)).controller!;
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -139,6 +141,47 @@ Future<void> _unmount(WidgetTester tester) async {
 
 void main() {
   const jumpButton = Key('jump-to-latest-tap-target');
+
+  testWidgets('an arrival below a held reader shows the arrow at once', (
+    tester,
+  ) async {
+    final store = await _mount(tester);
+    final scroll = _transcriptScroll(tester);
+    scroll.jumpTo(100);
+    await _flush(tester);
+    expect(find.byKey(jumpButton), findsNothing);
+
+    await store.applyMessages([_message('m81', 81)]);
+    await _flush(tester);
+    expect(find.byKey(jumpButton), findsOneWidget);
+
+    // A further step into history must not take it away again.
+    scroll.jumpTo(scroll.offset + 20);
+    await _flush(tester);
+    expect(find.byKey(jumpButton), findsOneWidget);
+
+    scroll.jumpTo(0);
+    await _flush(tester);
+    expect(find.byKey(jumpButton), findsNothing);
+
+    await _unmount(tester);
+  });
+
+  testWidgets('a nudge off the bottom still follows what arrives', (
+    tester,
+  ) async {
+    final store = await _mount(tester);
+    final scroll = _transcriptScroll(tester);
+    scroll.jumpTo(40);
+    await _flush(tester);
+
+    await store.applyMessages([_message('m81', 81)]);
+    await _flush(tester);
+    expect(scroll.offset, 0);
+    expect(find.byKey(jumpButton), findsNothing);
+
+    await _unmount(tester);
+  });
 
   testWidgets('a small nudge well under the viewport-relative threshold does not '
       'show the arrow', (tester) async {

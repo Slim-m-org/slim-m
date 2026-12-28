@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' show LogTag;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../diagnostics/debug_log.dart';
@@ -81,7 +82,10 @@ class _DebugLogRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(debugLogProvider).length;
+    final count = ref
+        .watch(debugLogProvider)
+        .where((e) => e.source != LogTag.step)
+        .length;
     return SettingsDetailRow(
       icon: AppIcons.debugLog,
       title: 'Debug log',

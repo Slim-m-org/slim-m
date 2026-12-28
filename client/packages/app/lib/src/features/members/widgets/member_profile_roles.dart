@@ -21,6 +21,7 @@ import '../../../providers/admin_providers.dart';
 import '../../../role_ladder.dart';
 import '../../../widgets/run_guarded.dart';
 import 'member_moderate_roles.dart';
+import 'profile_pill.dart';
 import 'role_color.dart';
 
 /// Dot, cross and "+" glyph share one box, so a hover swap never moves text.
@@ -37,9 +38,13 @@ class MemberProfileRoles extends ConsumerStatefulWidget {
     super.key,
     required this.profile,
     this.canManageRoles = false,
+    this.leading,
   });
 
   final api.UserProfile profile;
+
+  /// A pill ahead of the roles, such as a linked account's.
+  final Widget? leading;
 
   /// The viewer holds MANAGE_ROLES; [RoleLadder] says which roles that reaches.
   final bool canManageRoles;
@@ -88,7 +93,10 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
     final manage =
         rolesAsync != null &&
         (roles?.any((r) => _lock(ladder, r) == null) ?? true);
-    if (held.isEmpty && !manage) return const SizedBox.shrink();
+    final leading = widget.leading;
+    if (held.isEmpty && !manage && leading == null) {
+      return const SizedBox.shrink();
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final touch = AppTouchTargets.of(context);
     api.Role? removable(String? id) {
@@ -115,12 +123,12 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpacing.s4,
       children: [
-        if (!(manage && touch)) heading,
         Wrap(
           spacing: AppSpacing.s4,
           runSpacing: AppSpacing.s4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            ?leading,
             for (final role in held)
               _RolePill(
                 name: role.name,
@@ -260,23 +268,7 @@ class _RolePillState extends State<_RolePill> {
         ),
       );
     }
-    final pill = _PillFrame(
-      children: [
-        mark,
-        const SizedBox(width: AppSpacing.s4),
-        Flexible(
-          child: Text(
-            widget.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.medium,
-            ),
-          ),
-        ),
-      ],
-    );
+    final pill = ProfilePill(mark: mark, label: widget.name);
     if (onRemove == null) return pill;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -309,6 +301,8 @@ class _RolesToggle extends StatelessWidget {
     final heading = this.heading;
     final mark = _AddMark(open: open);
     final button = Semantics(
+      // Its own node, or the card's texts around it run into its name.
+      container: true,
       button: true,
       expanded: open,
       label: semanticLabel,
@@ -320,7 +314,7 @@ class _RolesToggle extends StatelessWidget {
         child: heading == null
             ? mark
             : ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
+                constraints: const BoxConstraints(minHeight: AppSpacing.s48),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.s16 - _rowInset,
@@ -353,43 +347,19 @@ class _AddMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return _PillFrame(
+    return ProfilePill(
       selected: open,
-      children: [
-        // As tall as a role pill's name line, so a line of pills keeps one height.
-        SizedBox(
-          height: MediaQuery.textScalerOf(
-            context,
-          ).scale(AppText.caption.fontSize! * AppText.caption.height!),
-          child: Icon(
-            open ? AppIcons.chevronUp : AppIcons.add,
-            size: _markSize,
-            color: open ? tokens.textPrimary : tokens.textSecondary,
-          ),
+      // As tall as a role pill's name line, so a line of pills keeps one height.
+      mark: SizedBox(
+        height: MediaQuery.textScalerOf(
+          context,
+        ).scale(AppText.caption.fontSize! * AppText.caption.height!),
+        child: Icon(
+          open ? AppIcons.chevronUp : AppIcons.add,
+          size: _markSize,
+          color: open ? tokens.textPrimary : tokens.textSecondary,
         ),
-      ],
-    );
-  }
-}
-
-/// The shape every pill in the section shares.
-class _PillFrame extends StatelessWidget {
-  const _PillFrame({required this.children, this.selected = false});
-
-  final List<Widget> children;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      decoration: BoxDecoration(
-        color: selected ? tokens.accentSoft : tokens.surfaceBase,
-        border: Border.all(color: tokens.borderSubtle),
-        borderRadius: BorderRadius.circular(AppRadii.control),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
 }

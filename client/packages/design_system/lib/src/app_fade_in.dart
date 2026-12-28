@@ -81,6 +81,8 @@ class _AppFadeInState extends State<AppFadeIn>
           ).transform(_controller.value);
           return Opacity(
             opacity: t,
+            // An overlay opened while its anchor is still at zero has no parent; a page covered by another stays hidden (docs/design/screen-reader-tree.md).
+            alwaysIncludeSemantics: TickerMode.valuesOf(context).enabled,
             child: Transform.translate(
               offset: Offset(0, (1 - t) * widget.offset),
               child: child,

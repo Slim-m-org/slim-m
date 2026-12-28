@@ -383,6 +383,20 @@ The `id` is yours, and it makes the send idempotent within the channel: retrying
 So a retry after a timeout is safe.
 Never vary the content between attempts under one id - the server replays what it first stored, whatever the retry carried.
 
+### Speaking for several agents
+
+A bot that runs several agents can post under the name of one of them, in any channel or thread it may post in:
+
+```
+{ "id": "<a uuid you generate>", "content": "done", "agent_name": "reviewer" }
+```
+
+People see that name with the Bot badge, and your bot's own name in the profile behind it.
+The message is still your bot's: its rights, limits and blocks count, and only it can edit the message.
+The name has at most 64 characters and may not look like the name of a member or another bot, which is a 400; pick another name then.
+It mentions nobody.
+The answer carries the name as `webhook_username`; null there means the server is older than this field and shows your bot's own name.
+
 ### Quoting a member
 
 A bot that re-posts or quotes a member's words can say whose they are with `repost_of_author_id` (a member's id) on the send.

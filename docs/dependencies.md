@@ -193,6 +193,19 @@ These changes gave back 3.4 MB on that build without making anything slower:
 
 The shipped musl binary was 31,534,424 bytes after them.
 
+### Embedded texts are deflated
+
+`build.rs` deflates the migrations, the bundled font and the emoji and word lists, and `src/packed.rs` inflates each on first use.
+The migrations are read at every start and the rest only when first asked for.
+The migrations keep their text and therefore their checksums, which `db/migrations.rs` holds against `sqlx::migrate!` in a test.
+Measured 2026-12-28 on the static musl build: 37,386,176 to 36,882,624 bytes.
+The soundboard's clips are MP3 already and stay as they are.
+
+### SQLite without FTS3 and dbstat
+
+The bundled build turns FTS3 and the dbstat table on, and no schema uses either: search is FTS5.
+`.cargo/config.toml` turns them off, 107,264 bytes on the same build.
+
 ### Dependencies built for speed
 
 Size-optimised code runs the CPU-bound dependencies slower, so `[profile.release.package]` builds a few of them at `opt-level = 3`: `zune-jpeg`, `zune-core` and `image` (JPEG decode and the preview resize), `sha2` (attachment hashing) and `wasmi`, `wasmi_core` and `wasmi_ir` (the module interpreter).
@@ -441,7 +454,9 @@ Two make the video renderer cheaper: it creates its pixel buffer once, and conve
 The latest runs `getStats` off the platform thread too, since a stats poll during a camera open waited behind it for 1.5 to 1.9 s, and guards upstream's map of Unified Plan remote tracks with a lock, since it is written on the signaling thread and read on the platform thread.
 It adds a microphone noise gate and level meter on the capture path, described in `docs/voice-input-gate.md`.
 It also makes `getDisplayMedia` honour the width and height it is asked for: the desktop capturer has no size hook, so the published track reads the capture through a limiter that scales each frame down to fit, as described in `docs/research/screen-share-camera-real-encode-2026-11-02.md`.
-The branch carrying it is `feat/linux-window-share` (Slim-m-org/flutter-webrtc), pinned at b6a074b; the pin before it was cf0773f.
+The pinned commit is the `ref` in `client/pubspec.yaml`; `client/pubspec.lock` names it too, so both move together.
+On Linux and Windows a closing connection waits for a statistics reading under way and answers the queued ones with an error, since reading a closed connection ended the app.
+A track of an ended call is gone there, so `setVolume` answers that it cannot find it; `AudioTrackMissing` in `slimm_rtc` keeps that out of sight.
 The Linux and Windows plugin also builds DeepFilterNet 3 (`third_party/dfn`, Rust through tract, MIT or Apache-2.0) with cargo for the Strongest noise suppression choice, so a desktop build needs a Rust toolchain or falls back to Strong; Cargo.lock pins it and about 28 MB (15 MB gzipped) is added to the plugin.
 On Windows the share's source list is built on a worker thread, so a share can name one of the app's own windows, and the capturer's error is forwarded to Dart, so a closed shared window ends the share.
 It also tells Dart when a shared screen pauses and resumes, such as when its monitor is unplugged, so the sharer can be told that viewers see a still picture.
@@ -450,7 +465,8 @@ On Windows an unpicked microphone opens the communications default device, and p
 The audio session's ducking opt-out is what stops Windows turning every other app down during a call.
 On Linux it lets the portal's chooser offer windows beside monitors, never reuses an earlier choice, and says which kind was picked; on X11 it lists windows with a picture each and reports a minimized shared window as a pause.
 It is an override rather than a dependency of `slimm_rtc` because `livekit_client` requires `flutter_webrtc` from pub.dev, and pub refuses two sources for one package.
-An override also ignores the version `livekit_client` asks for; 2.13.1 names `1.6.2+hotfix.4`, which is the fork's base since 0078.
+An override also ignores the version `livekit_client` asks for; 2.13.2 names `1.6.3`, while the fork is based on `1.6.2+hotfix.4` since 0078.
+On Android the newest WebRTC build that any plugin names wins: 150.7871.10 from the fork, above the 150.7871.04 that `livekit_client` 2.13.2 names. iPhone and Mac use the build the fork names, 150.7871.10 as well.
 `scripts/check-dart-licenses.py` reads the fork's LICENSE (MIT) from the pub cache's checkout, so it is classified like a hosted package.
 Rebase steps are in `docs/research/linux-wayland-share-switch-2026-09-29/README.md`.
 

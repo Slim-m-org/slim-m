@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../api_failure.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
@@ -162,8 +163,16 @@ class ModuleRoomsController
       final result = await _api.sendModuleRoomInput(channelId, moduleId, input);
       if (!_disposed) _settle(moduleId, result);
       return result;
+    } on api.ForbiddenException catch (error) {
+      // The server says here who may take part.
+      if (!_disposed) {
+        _settle(moduleId, null, notice: sentenceCase(error.message));
+      }
+      return null;
     } on api.ApiException catch (error) {
-      if (!_disposed) _settle(moduleId, null, notice: error.message);
+      if (!_disposed) {
+        _settle(moduleId, null, notice: describeApiFailure('send that', error));
+      }
       return null;
     } catch (error, stack) {
       api.AppLog.swallowed(

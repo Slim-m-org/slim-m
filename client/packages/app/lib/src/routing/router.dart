@@ -20,6 +20,7 @@ import '../invite_pending.dart';
 import '../link_query.dart';
 import '../providers/overlay_cover.dart';
 import '../providers/providers.dart';
+import '../diagnostics/debug_log.dart';
 import '../features/channels/screens/all_messages_screen.dart';
 import '../features/channels/providers/threads.dart';
 import '../screens/not_found_screen.dart';
@@ -63,6 +64,7 @@ import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
 import '../features/modules/screens/web_app_screen.dart';
 import 'breakpoints.dart';
+import 'screen_step.dart';
 import 'chat_arrival_tracker.dart';
 import 'cold_modal_launch.dart';
 import 'forced_move_tracker.dart';
@@ -391,6 +393,13 @@ final routerProvider = Provider<GoRouter>((ref) {
   final stopChatArrivals = trackChatArrivals(router, ref.container);
   ref.onDispose(stopChatArrivals);
   ref.onDispose(trackForcedMoves(router, ref.container));
+  // A turn later: the delegate also notifies during a build, where no provider may change.
+  router.routerDelegate.addListener(
+    () => scheduleMicrotask(() {
+      if (disposed) return;
+      ref.read(debugLogProvider.notifier).step(screenStep(router));
+    }),
+  );
   return router;
 });
 

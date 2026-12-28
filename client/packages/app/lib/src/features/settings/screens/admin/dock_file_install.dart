@@ -99,7 +99,7 @@ Future<void> installDockModuleFromFile(
   }
   api.DockManifest? manifest;
   final readable = await guard(
-    whatFailed: 'read ${pick.fileName}',
+    whatFailed: 'read ${api.notForLog(pick.fileName)}',
     action: () async => manifest = await container
         .read(apiProvider)
         .previewDockPackage(package),
@@ -115,7 +115,7 @@ Future<void> installDockModuleFromFile(
   );
   if (!agreed || !context.mounted) return;
   final installed = await guard(
-    whatFailed: 'install ${found.name}',
+    whatFailed: 'install ${api.notForLog(found.name)}',
     action: () async {
       await container
           .read(apiProvider)
@@ -147,7 +147,7 @@ Future<void> exportDockModuleToFile(
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
   await guard(
-    whatFailed: 'export ${manifest.name}',
+    whatFailed: 'export ${api.notForLog(manifest.name)}',
     action: () async {
       final package = await container
           .read(apiProvider)

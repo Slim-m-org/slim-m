@@ -72,6 +72,17 @@ Future<({ProviderContainer container, SlimmDatabase db})> _open(
 }
 
 void main() {
+  testWidgets('blanks alone send no search', (tester) async {
+    final paths = <String>[];
+    final setup = await _open(tester, _server(paths: paths));
+
+    await tester.enterText(find.byKey(_input), '   ');
+    await _frames(tester);
+
+    expect(paths.where((p) => p.startsWith('/search')), isEmpty);
+    await teardown(tester, setup.container, setup.db);
+  });
+
   testWidgets(
     'a search shows a Transcripts group with the line and its place',
     (tester) async {

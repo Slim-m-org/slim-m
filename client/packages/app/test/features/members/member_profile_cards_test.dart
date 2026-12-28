@@ -29,6 +29,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../voice/voice_controller_harness.dart' as voice;
 import '../../support/call_header_fixture.dart' show FakePresence;
 import '../../ui_snapshot_support.dart';
+import '../../support/member_card_menu.dart';
 
 const _channelId = 'channel-voice';
 
@@ -205,26 +206,35 @@ void main() {
         findsNothing,
         reason: 'the bio is not the status',
       );
-      expect(find.text('ROLES'), findsOneWidget);
       expect(find.text('member'), findsOneWidget);
       expect(find.textContaining('Joined'), findsOneWidget);
       expect(find.text('Message'), findsOneWidget);
       expect(find.byTooltip('Add note'), findsOneWidget);
+      expect(find.text('Report user'), findsNothing);
+      await openCardMore(tester);
       expect(find.text('Report user'), findsOneWidget);
       expect(find.text('Block'), findsOneWidget);
       expect(find.text('Profile settings'), findsNothing);
       expect(find.bySemanticsLabel('Change your status'), findsNothing);
-      expect(find.bySemanticsLabel('Edit about'), findsNothing);
+      expect(find.text('Edit profile'), findsNothing);
       expect(find.textContaining('last seen'), findsNothing);
       expect(find.text('Add a private note'), findsNothing);
     });
 
-    testWidgets('Block closes the menu, after the other rows', (tester) async {
-      await _pump(tester, _harness((_) => _card()));
+    testWidgets('Block comes last, after the other actions', (tester) async {
+      for (final phone in [false, true]) {
+        await _pump(
+          tester,
+          _harness((_) => _card(compact: phone)),
+          size: phone ? const Size(390, 1200) : null,
+        );
+        await openCardMore(tester);
 
-      double top(String label) => tester.getTopLeft(find.text(label)).dy;
-      expect(top('Block'), greaterThan(top('Report user')));
-      expect(top('Report user'), greaterThan(top('Message')));
+        double top(String label) => tester.getTopLeft(find.text(label)).dy;
+        expect(top('Block'), greaterThan(top('Report user')));
+        expect(top('Report user'), greaterThan(top('Notify me off hours')));
+        expect(top('Notify me off hours'), greaterThan(top('Message')));
+      }
     });
 
     testWidgets('Add note reveals the private note field and focuses it', (
@@ -267,6 +277,7 @@ void main() {
         await tester.pump();
 
         expect(find.textContaining('IN #'), findsNothing);
+        await openCardMore(tester);
         expect(find.text('Notify me off hours'), findsOneWidget);
         expect(find.text('Moderate...'), findsOneWidget);
         expect(find.textContaining('Remove access'), findsNothing);
@@ -278,6 +289,7 @@ void main() {
     ) async {
       await _pump(tester, _harness((_) => _card()));
 
+      await openCardMore(tester);
       expect(find.textContaining('IN #'), findsNothing);
       expect(find.text('Notify me off hours'), findsOneWidget);
       expect(find.textContaining('Remove access'), findsNothing);
@@ -288,6 +300,7 @@ void main() {
     ) async {
       await _pump(tester, _harness((_) => _card(channelId: _channelId)));
 
+      await openCardMore(tester);
       expect(find.textContaining('IN #'), findsNothing);
       expect(find.text('Notify me off hours'), findsOneWidget);
       expect(find.textContaining('Remove access'), findsNothing);
@@ -314,7 +327,11 @@ void main() {
       expect(find.text('Set status'), findsNothing);
       expect(find.text('Copy username'), findsNothing);
       expect(find.byTooltip('Copy username'), findsOneWidget);
-      expect(find.text('Profile settings'), findsOneWidget);
+      expect(find.text('Profile settings'), findsNothing);
+      await openEditProfile(tester);
+      for (final own in ['Edit about', 'Profile settings']) {
+        expect(find.text(own), findsOneWidget, reason: own);
+      }
       for (final other in ['Message', 'Report user', 'Block']) {
         expect(find.text(other), findsNothing, reason: other);
       }
@@ -428,7 +445,7 @@ void main() {
         }
 
         expect(find.text('Appear offline'), findsOneWidget);
-        expect(find.text('Profile settings'), findsOneWidget);
+        expect(find.text('Edit profile'), findsOneWidget);
       },
     );
 

@@ -158,7 +158,7 @@ class _DockHintAnchorState extends ConsumerState<DockHintAnchor> {
     final hint = shown ? _hint : null;
     _sync(hint?.target == widget.target ? hint : null);
     final left = widget.target == DockHintTarget.mic;
-    return OverlayPortal(
+    return AppOverlayPortal(
       controller: _portal,
       overlayChildBuilder: (context) {
         WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -29,9 +29,16 @@ String formatTrackTime(int ms) {
 }
 
 class ActivityProgressBar extends ConsumerStatefulWidget {
-  const ActivityProgressBar({super.key, required this.progress});
+  const ActivityProgressBar({
+    super.key,
+    required this.progress,
+    required this.leading,
+  });
 
   final api.ActivityProgress progress;
+
+  /// Shares the time's line, over the bar.
+  final Widget leading;
 
   @override
   ConsumerState<ActivityProgressBar> createState() => _State();
@@ -83,27 +90,33 @@ class _State extends ConsumerState<ActivityProgressBar> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final duration = widget.progress.durationMs;
-    return Row(
-      spacing: AppSpacing.s8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppSpacing.s4,
       children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_barHeight),
-            child: LinearProgressIndicator(
-              key: const Key('activity-progress'),
-              value: _position / duration,
-              minHeight: _barHeight,
-              color: tokens.accent,
-              backgroundColor: tokens.borderSubtle,
+        Row(
+          spacing: AppSpacing.s8,
+          children: [
+            Expanded(child: widget.leading),
+            Text(
+              '${formatTrackTime(_position)} / ${formatTrackTime(duration)}',
+              key: const Key('activity-progress-time'),
+              style: AppText.caption.copyWith(
+                color: tokens.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
+          ],
         ),
-        Text(
-          '${formatTrackTime(_position)} / ${formatTrackTime(duration)}',
-          key: const Key('activity-progress-time'),
-          style: AppText.caption.copyWith(
-            color: tokens.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        ClipRRect(
+          borderRadius: BorderRadius.circular(_barHeight),
+          child: LinearProgressIndicator(
+            key: const Key('activity-progress'),
+            value: _position / duration,
+            minHeight: _barHeight,
+            color: tokens.accent,
+            backgroundColor: tokens.borderSubtle,
           ),
         ),
       ],

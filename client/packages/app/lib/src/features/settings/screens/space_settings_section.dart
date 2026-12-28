@@ -48,10 +48,12 @@ import 'admin/space_voice_screen.dart';
 import 'admin/last_online_pane.dart';
 import 'admin/removed_members_screen.dart';
 import 'admin/reports_screen.dart';
+import 'admin/role_create_sheet.dart';
 import 'admin/roles_screen.dart';
 import 'admin/server_metrics_screen.dart';
 import 'admin/storage_screen.dart';
 import 'admin/webhooks_screen.dart';
+import '../widgets/settings_pane_body.dart' show kSettingsWidePaneInset;
 import '../widgets/settings_panes.dart';
 import '../../../action_labels.dart';
 
@@ -65,7 +67,8 @@ bool spaceSettingsReachable(int permissions) =>
     permissions.hasPermission(Perm.manageRoles) ||
     permissions.hasPermission(Perm.manageServer) ||
     permissions.hasPermission(Perm.manageChannels) ||
-    permissions.hasPermission(Perm.banMembers);
+    permissions.hasPermission(Perm.banMembers) ||
+    permissions.hasPermission(Perm.readDebugLogs);
 
 /// Each pane is gated on the server bit its surface requires, per `GET /me`'s
 /// base permissions, rather than shown and left to answer 403: a member
@@ -127,6 +130,8 @@ class _SpaceAccess {
   bool get canInvite => permissions.hasPermission(Perm.createInvite);
   bool get canManageRoles => permissions.hasPermission(Perm.manageRoles);
   bool get canManageServer => permissions.hasPermission(Perm.manageServer);
+  bool get canReadDebugLogs =>
+      canManageServer || permissions.hasPermission(Perm.readDebugLogs);
   bool get canBan => permissions.hasPermission(Perm.banMembers);
   bool get canIssueResetCodes => permissions.hasPermission(Perm.administrator);
   bool get canManageRolesAnywhere => canManageRoles || rolesViaOverwrite;
@@ -226,6 +231,12 @@ SettingsPaneGroup _configurationGroup(_SpaceAccess access) {
           wide: true,
           // RolesPane lays out its own two panes, which a ListView cannot bound.
           scrollable: false,
+          // Its lists pad their own ends, so rows scroll to the pane's edge.
+          padding: kSettingsWidePaneInset.copyWith(bottom: 0),
+          actions: const [
+            RoleCreateButton(),
+            SizedBox(width: AppSpacing.s8),
+          ],
           builder: (_) => const RolesPane(),
         ),
       if (access.canManageRolesAnywhere)
@@ -341,7 +352,7 @@ SettingsPaneGroup _insightGroup(_SpaceAccess access) {
           scrollable: false,
           builder: (_) => const AuditLogPane(),
         ),
-      if (access.canManageServer)
+      if (access.canReadDebugLogs)
         SettingsPane(
           id: 'debug-logs',
           label: 'Debug logs',

@@ -316,8 +316,16 @@ void main() {
       await tester.pump();
       final before = controller.position.maxScrollExtent;
 
+      final rows = messages(150);
       await tester.pumpWidget(
-        app(transcript(controller: controller, count: 150)),
+        app(
+          transcript(
+            controller: controller,
+            count: 150,
+            // The fifty on top are the older page.
+            rows: [...rows.skip(100), ...rows.take(100)],
+          ),
+        ),
       );
       await tester.pump();
 

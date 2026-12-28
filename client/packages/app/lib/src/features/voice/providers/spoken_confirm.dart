@@ -250,7 +250,7 @@ class SpokenConfirmController extends Notifier<SpokenConfirmState> {
       failure = reportFailureSentence(
         api.LogTag.ui,
         eject
-            ? 'eject ${person.first.displayName} from the call'
+            ? 'eject ${api.notForLog(person.first.displayName)} from the call'
             : 'time this member out',
         error,
         stack,

@@ -1466,7 +1466,7 @@ paths:
         `connect`, `speak`, `use_canvas`, `manage_canvas`, `manage_server`,
         `mention_everyone`, `run_code`, `view_moderation_history`,
         `move_members`, `view_transcripts`, `use_soundboard`,
-        `change_nickname`. A timeout is
+        `change_nickname`, `read_debug_logs`. A timeout is
         already subtracted.
 
         With `channel_id`, resolves them in that channel instead, the bits
@@ -14450,7 +14450,7 @@ paths:
       tags: [space]
       summary: List submitted debug logs, newest first.
       description: >
-        Gated on MANAGE_SERVER. Entries carry who sent them, the note, version,
+        Gated on MANAGE_SERVER or READ_DEBUG_LOGS. Entries carry who sent them, the note, version,
         platform and size, never the log text; read one with `getDebugLog`.
         `limit` defaults to 50 and is clamped to 1..200; `before` is the id of
         the oldest entry already seen.
@@ -14496,7 +14496,7 @@ paths:
       operationId: getDebugLog
       tags: [space]
       summary: Read one submitted debug log with its text.
-      description: Gated on MANAGE_SERVER.
+      description: Gated on MANAGE_SERVER or READ_DEBUG_LOGS.
       responses:
         "200":
           description: The entry and its log text.
@@ -25338,8 +25338,9 @@ components:
         caller here is somebody else's program and a loud refusal would hide
         their bug rather than ours. Only `content`, `username`, `embeds` and `allowed_mentions`
         are honoured; every other property below is accepted and silently
-        discarded, field by field, rather than refused. The one exception is
-        a message made only of components, which would lose all it says.
+        discarded, field by field, rather than refused. The exceptions are a
+        message made only of components, which would lose all it says, and
+        `agent_name`, which only a bot account may send.
       properties:
         content:
           type: string
@@ -27139,7 +27140,8 @@ components:
             message. A label only: `author_display_name` stays the webhook's
             name and clients keep the Webhook badge beside it. A bot posting
             through a webhook of its own is the author itself, and clients
-            keep the Bot badge beside the label.
+            keep the Bot badge beside the label; so is a bot that sent the
+            message with `agent_name`.
         webhook_avatar_token:
           type: [string, "null"]
           description: >-
@@ -28295,6 +28297,8 @@ components:
           type: string
           description: >
             What the original said when it was forwarded. Empty once removed.
+            A poll's question and options are written out here as text; its
+            votes never are.
         removed:
           type: boolean
           description: >
@@ -29208,6 +29212,22 @@ components:
             from a bot and ignored from a person; a bot naming anyone who is
             not a live member gets a 400. Optional and additive: a server
             without it ignores the field.
+        agent_name:
+          type: [string, "null"]
+          description: >-
+            The name to show in place of the bot's own, for a bot that speaks
+            for several agents. Bot accounts only; from a person or a webhook
+            it is a 400. The author stays the bot, whose rights, limits and
+            blocks count, and clients show the Bot badge beside the name. At
+            most 64 characters. A 400 also when it holds a control,
+            text-direction or invisible character, or looks like the name of a
+            member or another bot (their username, display name or nickname,
+            whatever its case, spacing and look-alike letters). A blank one is
+            as none. The name mentions nobody. Read back as
+            `webhook_username`: null there means that the server is older than
+            this field and ignored it. A retry never changes the first name, and one
+            that asks for a name like somebody's on a message sent without any
+            is answered with null instead of a 400.
         components:
           type: array
           description: >-

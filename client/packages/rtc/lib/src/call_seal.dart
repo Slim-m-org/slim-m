@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
+import 'readable_failure.dart';
+
 /// [CallSeal.named] takes no participant id with a bar, so nobody else can be given this app's own keys.
 const _me = 'me|';
 const _slots = 16;
@@ -283,17 +285,17 @@ class SealCover {
 }
 
 /// The server gave one participant id to two people.
-class CallPeopleMixedUp implements Exception {
+class CallPeopleMixedUp implements Exception, ReadableFailure {
   const CallPeopleMixedUp();
 
   @override
-  String toString() => 'Two people share one place in this call';
+  String toString() => 'Two people share one place in this call.';
 }
 
 /// An encrypted call has no key for what it was about to send.
-class CallKeyMissing implements Exception {
+class CallKeyMissing implements Exception, ReadableFailure {
   const CallKeyMissing();
 
   @override
-  String toString() => 'This call has no key to encrypt with';
+  String toString() => 'This call has no key to encrypt with.';
 }

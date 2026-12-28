@@ -92,7 +92,7 @@ class VoiceSessionCore {
   })  : replaced = replacedCaptures ?? ReplacedCaptures(),
         audioSession = audioSession ?? VoiceAudioSession(),
         joinTimings = joinTimings ?? JoinTimings(),
-        signal = signalOpen == null ? null : SignalRoute(signalOpen) {
+        signal = SignalRoute(signalOpen ?? (_, __) async => null) {
     createRoom = roomFactory ?? _buildRoom;
     createSealedRoom = sealedRoomFactory ?? _buildSealedRoom;
     listener = VoiceListenerAudio(
@@ -106,7 +106,7 @@ class VoiceSessionCore {
       VoiceHealthWatchHost(
         room: () => flow.room,
         diag: diag,
-        signalDirect: () => signal?.direct ?? false,
+        signalDirect: () => signal.direct,
       ),
     );
     // An injected room has no native capture behind it to gate.
@@ -247,7 +247,7 @@ class VoiceSessionCore {
   final JoinTimings joinTimings;
 
   /// How the call's signalling dials, when the app offered a way of its own; null leaves it to LiveKit.
-  final SignalRoute? signal;
+  final SignalRoute signal;
 
   /// The microphone captures this session's swaps replaced, freed when its call ends.
   final ReplacedCaptures replaced;

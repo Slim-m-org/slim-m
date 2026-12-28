@@ -2,6 +2,7 @@
 /// What an encrypted call takes from the server's answer: no video codec but those encrypted whole.
 library;
 
+import 'readable_failure.dart';
 import 'sealed_codecs.dart';
 
 /// An answer with the codecs taken out that are not encrypted whole, and the sections left with none.
@@ -88,9 +89,10 @@ bool _stays(String line, Set<String> kept) {
 }
 
 /// The server's answer cannot be taken without risking media in the clear.
-class UnsafeAnswer implements Exception {
+class UnsafeAnswer implements Exception, ReadableFailure {
   const UnsafeAnswer();
 
   @override
-  String toString() => 'The answer to an encrypted call cannot be used';
+  String toString() =>
+      'The Space\'s answer would not keep this call encrypted.';
 }

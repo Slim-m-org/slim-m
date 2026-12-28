@@ -28,19 +28,17 @@ bool _hits(WidgetTester tester, Offset point, RenderObject control) {
   });
 }
 
-/// Every edge and corner of the [touchMin] square the control sits in, placed
+/// Every edge and corner of the [min] square the control sits in, placed
 /// by [alignment], reaches it; a box already wider or taller keeps its own.
 void expectTouchTarget(
   WidgetTester tester,
   Finder control, {
   Alignment alignment = Alignment.center,
+  double min = touchMin,
   String? reason,
 }) {
   final box = tester.getRect(control);
-  final size = Size(
-    math.max(box.width, touchMin),
-    math.max(box.height, touchMin),
-  );
+  final size = Size(math.max(box.width, min), math.max(box.height, min));
   final area =
       (box.topLeft -
           alignment.alongOffset(

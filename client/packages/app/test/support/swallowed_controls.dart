@@ -59,9 +59,11 @@ List<String> swallowedControls(WidgetTester tester) {
 }
 
 /// The node [box] ended up in: its own, or the nearest one above.
+///
+/// Null once that node left the tree: a page a modal covers keeps the nodes it had before.
 SemanticsNode? _nodeOf(RenderObject box) {
   for (RenderObject? at = box; at != null; at = at.parent) {
-    if (at.debugSemantics case final node?) return node;
+    if (at.debugSemantics case final node?) return node.attached ? node : null;
   }
   return null;
 }

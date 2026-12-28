@@ -118,9 +118,7 @@ void main() {
     expect(find.text('Camera'), findsOneWidget);
     expect(find.text('Screen capture'), findsOneWidget);
     expect(
-      find.textContaining(
-        'Not working: the portal offered no capturable sources',
-      ),
+      find.textContaining('Not working: nothing was offered to share.'),
       findsOneWidget,
     );
     expect(find.text('Check again'), findsOneWidget);
@@ -151,16 +149,12 @@ void main() {
     await tester.tap(find.text('Check this device'));
     await tester.pumpAndSettle();
 
-    // The message is a fixed sentence; the raw exception is the mono detail below it, never what a user reads.
+    // The raw exception is in the log, never on the screen.
     expect(
       find.text('Could not tell what this device supports.'),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('capability probe exploded'),
-      findsOneWidget,
-      reason: 'the raw failure still reaches the technical detail line',
-    );
+    expect(find.textContaining('capability probe exploded'), findsNothing);
     expect(find.text('Microphone'), findsNothing);
     expect(find.textContaining('Not working'), findsNothing);
 

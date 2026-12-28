@@ -24,6 +24,8 @@ library;
 
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import 'readable_failure.dart';
+
 /// Why a camera could not be turned on, in the detail the platform actually
 /// supports telling apart.
 enum CameraFailureReason {
@@ -46,7 +48,7 @@ enum CameraFailureReason {
 }
 
 /// The cause of [CameraFailureReason.chosenCameraUnavailable].
-class ChosenCameraUnavailable implements Exception {
+class ChosenCameraUnavailable implements Exception, ReadableFailure {
   const ChosenCameraUnavailable();
 
   @override

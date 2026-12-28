@@ -77,9 +77,13 @@ String activityHeading(api.PresenceActivity activity) {
     api.ActivityKind.listening => 'Listening',
     api.ActivityKind.playing => 'Playing',
   };
-  final source = activity.source == 'steam' ? 'Steam' : activity.source;
+  final source = activitySource(activity);
   return source == null ? verb : '$verb on $source';
 }
+
+/// The player or store that reported it, as people know it.
+String? activitySource(api.PresenceActivity activity) =>
+    activity.source == 'steam' ? 'Steam' : activity.source;
 
 /// The Lucide glyph for a kind of activity.
 IconData activityIcon(api.ActivityKind kind) => switch (kind) {
@@ -92,12 +96,12 @@ final activityClockProvider = Provider<DateTime Function()>(
   (ref) => DateTime.now,
 );
 
-/// "Playing for 12 min", "Playing for 2 h 5 min", or "Just started".
+/// "12 min", "2 h 5 min", or "Just started".
 String formatPlayTime(Duration elapsed) {
   final minutes = elapsed.inMinutes;
   if (minutes < 1) return 'Just started';
-  if (minutes < 60) return 'Playing for $minutes min';
+  if (minutes < 60) return '$minutes min';
   final rest = minutes % 60;
   final hours = minutes ~/ 60;
-  return rest == 0 ? 'Playing for $hours h' : 'Playing for $hours h $rest min';
+  return rest == 0 ? '$hours h' : '$hours h $rest min';
 }

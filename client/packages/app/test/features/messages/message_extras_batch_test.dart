@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/widgets/transcript_list.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 
 import '../../channel_history_harness.dart';
@@ -102,14 +103,14 @@ void main() {
       seededSeqs: _range(1, 40),
     );
 
-    final before = tester.widget<ListView>(find.byType(ListView));
+    final before = tester.widget<ListView>(find.byType(TranscriptList));
     harness.container
         .read(messageExtrasProvider.notifier)
         .applyMessage(_withReaction(40, 'x'));
     await flush(tester);
 
     expect(
-      identical(tester.widget<ListView>(find.byType(ListView)), before),
+      identical(tester.widget<ListView>(find.byType(TranscriptList)), before),
       isTrue,
       reason:
           'the list is rebuilt from scratch whenever the transcript rebuilds, '

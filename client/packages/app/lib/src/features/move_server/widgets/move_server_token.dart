@@ -136,10 +136,12 @@ class _MoveServerTokenFormState extends ConsumerState<MoveServerTokenForm> {
         stack,
       );
       // The server's own sentence says what to change at the bot.
-      if (error is api.ConflictException || error is api.BadRequestException) {
-        refused = sentenceCase(error.message);
-      } else {
-        failure = said;
+      switch (error) {
+        case api.ConflictException(:final message) ||
+            api.BadRequestException(:final message):
+          refused = sentenceCase(message);
+        default:
+          failure = said;
       }
     }
     if (!mounted) return;

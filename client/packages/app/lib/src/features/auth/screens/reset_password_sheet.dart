@@ -145,7 +145,7 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
         case api.BadRequestException(:final message):
           _fail(_badRequestField(message), sentenceCase(message));
         default:
-          _fail(_ResetField.form, sentenceCase(e.message));
+          _fail(_ResetField.form, describeApiFailure('reset the password', e));
       }
     } finally {
       client.close();

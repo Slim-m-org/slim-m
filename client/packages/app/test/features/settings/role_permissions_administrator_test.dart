@@ -79,6 +79,9 @@ AppToggle _toggle(WidgetTester tester, String label) => tester.widget(
   find.byWidgetPredicate((w) => w is AppToggle && w.semanticLabel == label),
 );
 
+/// What Administrator grants, wherever the tab says it.
+Finder get _said => find.textContaining('Administrator', skipOffstage: false);
+
 Future<void> _tapAdministrator(WidgetTester tester) async {
   await tester.tap(
     find.byWidgetPredicate(
@@ -103,14 +106,18 @@ void main() {
       expect(_toggle(tester, label).value, isTrue, reason: label);
       expect(_toggle(tester, label).onChanged, isNull, reason: label);
     }
-    expect(find.text(grantedByAdministrator), findsWidgets);
+    expect(_said, findsOneWidget, reason: 'said once, not on every row');
+    expect(find.text('Post in text channels this role can see.'), findsNothing);
 
     await _tapAdministrator(tester);
 
     expect(_toggle(tester, 'Send messages').value, isTrue);
     expect(_toggle(tester, 'Ban members').value, isFalse);
     expect(_toggle(tester, 'Ban members').onChanged, isNotNull);
-    expect(find.text(grantedByAdministrator), findsNothing);
+    expect(
+      find.text('Post in text channels this role can see.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

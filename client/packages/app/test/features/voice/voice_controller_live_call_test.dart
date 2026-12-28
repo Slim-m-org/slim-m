@@ -89,25 +89,20 @@ void main() {
     expect(controller.state.error, isNotNull);
   });
 
-  test(
-    'a refused camera toggle surfaces why, not just that, and logs it',
-    () async {
-      final session = FakeSession(cameraGranted: false);
-      final controller = harness.controllerWith(session, voiceApi());
+  test('a refused camera toggle says so in words and logs why', () async {
+    final session = FakeSession(cameraGranted: false);
+    final controller = harness.controllerWith(session, voiceApi());
 
-      await controller.join('channel-1');
-      await controller.toggleCamera();
+    await controller.join('channel-1');
+    await controller.toggleCamera();
 
-      expect(controller.state.error, contains('no camera device found'));
-      expect(
-        harness
-            .log(controller)
-            .any((e) => e.detail == 'no camera device found'),
-        isTrue,
-        reason: 'the cause must reach the debug log, not only the screen',
-      );
-    },
-  );
+    expect(controller.state.error, 'Could not turn the camera on.');
+    expect(
+      harness.log(controller).any((e) => e.detail == 'no camera device found'),
+      isTrue,
+      reason: 'the cause must reach the debug log',
+    );
+  });
 
   test(
     'no camera detected reads as absence, not as a generic refusal',
@@ -199,6 +194,37 @@ void main() {
       expect(controller.state.error, contains('Could not start sharing'));
     },
   );
+
+  for (final (cause, shown) in [
+    ('NotAllowedError: Permission denied', null),
+    (
+      'NotAllowedError: Permission denied by system',
+      'Could not start sharing. Your computer does not allow screen capture '
+          'here. Check its privacy settings.',
+    ),
+    (
+      'NotReadableError: Could not start video source',
+      'Could not start sharing. That screen or window could not be captured. '
+          'Try another one.',
+    ),
+    ('source not found!', 'Could not start sharing. The capture was refused.'),
+  ]) {
+    test(
+      'a share that fails with "$cause" says ${shown ?? 'nothing'}',
+      () async {
+        final session = FakeSession(
+          screenShareOutcome: ScreenShareOutcome.failed,
+        )..shareFailure = 'Unable to getDisplayMedia: $cause';
+        final controller = harness.controllerWith(session, voiceApi());
+
+        await controller.join('channel-1');
+        await controller.share.setScreenShare(true);
+
+        expect(controller.state.screenSharing, isFalse);
+        expect(controller.state.error, shown);
+      },
+    );
+  }
 
   test('the session decides who is sharing, not the local toggle', () async {
     final session = FakeSession();
@@ -300,18 +326,26 @@ void main() {
     expect(controller.state.error, VoiceDisconnect.removed.message);
   });
 
-  test('a screen share failure carries the cause, not just a shrug', () async {
+  test('a screen share failure says so in words and logs the cause', () async {
     final session = FakeSession(screenShareOutcome: ScreenShareOutcome.failed);
     final controller = harness.controllerWith(session, voiceApi());
     await controller.join('channel-1');
 
     await controller.share.setScreenShare(true);
 
-    // Dropping this is what left the real Linux failure invisible.
-    expect(controller.state.error, contains('source not found!'));
     expect(
-      harness.log(controller).map((e) => e.message),
-      contains(contains('Could not start the screen share')),
+      controller.state.error,
+      'Could not start sharing. The capture was refused.',
+    );
+    // Dropping this is what left the real Linux failure invisible.
+    expect(
+      harness.log(controller).map((e) => '${e.message} ${e.detail}'),
+      contains(
+        allOf(
+          contains('Could not start the screen share'),
+          contains('source not found!'),
+        ),
+      ),
     );
   });
 

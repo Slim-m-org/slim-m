@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The engine every call runs on, covering what livekit_client 2.13.1 leaves
+/// The engine every call runs on, covering what livekit_client 2.13.2 leaves
 /// undone when the signal socket drops around a publish (see decision 0075)
 /// or a leave closes the engine mid-connect.
 library;
@@ -30,7 +30,10 @@ import 'call_seal.dart';
 import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
+import 'reach_return.dart';
+import 'readable_failure.dart';
 import 'sealed_codecs.dart';
+import 'signal_route.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
 
@@ -43,6 +46,7 @@ class CallEngine extends lk_engine.Engine {
     this.seal,
     Duration stuckOfferGrace = kStuckOfferGrace,
     @visibleForTesting bool Function()? signalLive,
+    HostReach reach = quietReach,
   }) {
     final live = signalLive ?? _signalLive;
     _stuckOffer = StuckOfferWatch(
@@ -57,14 +61,33 @@ class CallEngine extends lk_engine.Engine {
       send: _sendOwedOffer,
     );
     events.on<lk_events.EngineResumedEvent>((_) => _stuckOffer.watch());
+    _reachReturn = ReachReturn(
+      () => attemptReconnect(lk_internal.ClientDisconnectReason.reconnectRetry),
+      reach: reach,
+    );
+    events
+      ..on<lk_events.EngineAttemptReconnectEvent>(_watchReach)
+      ..on<lk_events.EngineResumingEvent>((_) => _reachReturn.cancel())
+      ..on<lk_events.EngineFullRestartingEvent>((_) => _reachReturn.cancel())
+      ..on<lk_events.EngineClosingEvent>((_) {
+        _reachReturn.cancel();
+        _endDial();
+      });
     onDispose(() async {
+      _endDial();
       _stuckOffer.cancel();
       _owedOffer.cancel();
+      _reachReturn.cancel();
     });
   }
 
   /// What encrypts this call's media; null in a call that is not encrypted.
   final CallSeal? seal;
+
+  /// LiveKit lets a dial run on after a leave, and it landed as somebody who had hung up.
+  void _endDial() {
+    if (signalClient case final RoutedSignalClient client) client.endDial();
+  }
 
   bool _signalLive() =>
       !isClosed && signalClient.connectionState == lk.ConnectionState.connected;
@@ -78,6 +101,14 @@ class CallEngine extends lk_engine.Engine {
 
   late final StuckOfferWatch _stuckOffer;
   late final OwedOfferWatch _owedOffer;
+  late final ReachReturn _reachReturn;
+
+  /// livekit pauses up to 8 s between two attempts, which is silence once the network is back.
+  void _watchReach(lk_events.EngineAttemptReconnectEvent event) {
+    final to = Uri.tryParse(url ?? '');
+    if (to == null || event.nextRetryDelaysInMs < 1000) return;
+    unawaited(_reachReturn.watch(to));
+  }
 
   @override
   Future<void> negotiate({bool? iceRestart}) async {
@@ -199,7 +230,45 @@ class CallEngine extends lk_engine.Engine {
         'an offer was unanswered when the signal connection dropped',
       );
     }
-    return super.resumeConnection(reason, reconnectReason: reconnectReason);
+    await _untilSignalLost(
+      () => super.resumeConnection(reason, reconnectReason: reconnectReason),
+    );
+  }
+
+  /// Ends [resume] once the server sends it away or the new socket closes.
+  ///
+  /// A restarted server knows no call to resume and says so, which LiveKit
+  /// ignores while an attempt runs: it sat out its full 10 s first.
+  Future<void> _untilSignalLost(Future<void> Function() resume) async {
+    final lost = Completer<void>();
+    var dialled = false;
+    void lose(Object _) {
+      if (dialled && !lost.isCompleted) lost.complete();
+    }
+
+    final stop = [
+      signalClient.events
+          .on<lk_events.SignalConnectedEvent>((_) => dialled = true),
+      signalClient.events.on<lk_events.SignalLeaveEvent>(lose),
+      signalClient.events.on<lk_events.SignalDisconnectedEvent>(lose),
+    ];
+    try {
+      await Future.any([
+        resume(),
+        lost.future.then<void>((_) {
+          // The lost resume still runs; a restart clears it away, a second resume would run beside it.
+          fullReconnectOnNext = true;
+          throw lk.ConnectException(
+            'the server ended the resume',
+            reason: lk.ConnectionErrorReason.InternalError,
+          );
+        }),
+      ]);
+    } finally {
+      for (final cancel in stop) {
+        unawaited(cancel());
+      }
+    }
   }
 
   /// The offer out when a resume finished is still out: it went to the dead
@@ -221,9 +290,9 @@ class CallEngine extends lk_engine.Engine {
 }
 
 /// The engine closed while it was still connecting: a leave took its room, or the SFU sent this client away.
-class CallClosedWhileConnecting implements Exception {
+class CallClosedWhileConnecting implements Exception, ReadableFailure {
   const CallClosedWhileConnecting();
 
   @override
-  String toString() => 'The call closed before it finished connecting';
+  String toString() => 'The call closed before it finished connecting.';
 }

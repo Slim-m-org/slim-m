@@ -77,11 +77,8 @@ abstract final class AppIcons {
   /// The trigger for an overflow menu sitting in a horizontal run of controls.
   static const IconData moreHorizontal = LucideIcons.moreHorizontal300;
 
-  /// A dedicated grab zone for a row whose primary control is an editable
-  /// text field: unlike a channel row's held-press drag, wrapping the whole
-  /// row here would contest the field's own long-press text selection for
-  /// the same gesture, so this needs its own glyph rather than reusing that
-  /// pattern.
+  /// The grab zone of a row that holds a text field, where a drag on the whole
+  /// row would contest the field's own long press.
   static const IconData dragHandle = LucideIcons.gripVertical300;
 
   /// A menu's own reorder pair, for a list too short-lived a drag to be
@@ -189,6 +186,7 @@ abstract final class AppIcons {
   /// role (an expiring device or invite rather than an in-flight send), kept
   /// as its own name so the two are never conflated at a call site.
   static const IconData clock = LucideIcons.clock300;
+  static const IconData calendar = LucideIcons.calendar300;
 
   // Calls and canvas, wired up in later phases.
   static const IconData mic = LucideIcons.mic300;

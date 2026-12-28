@@ -57,7 +57,7 @@ class _ManageSourcesSheetState extends ConsumerState<_ManageSourcesSheet>
     );
     if (!confirmed || !mounted) return;
     final ok = await guard(
-      whatFailed: 'remove ${source.repo}',
+      whatFailed: 'remove ${api.notForLog(source.repo)}',
       action: () => ref.read(apiProvider).removeDockSource(source.id),
     );
     if (ok && mounted) ref.invalidate(dockCatalogProvider);

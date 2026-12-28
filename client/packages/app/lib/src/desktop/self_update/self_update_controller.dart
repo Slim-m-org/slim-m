@@ -4,6 +4,7 @@
 /// the title-bar menu read it. Only the per-user Linux, Windows and macOS layouts apply.
 library;
 
+import '../../diagnostics/last_run.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -48,6 +49,7 @@ typedef FetchUpdate =
     });
 
 Future<void> _relaunchAndExit() async {
+  await LastRun.closed();
   await spawnRelaunch();
   exit(0);
 }
@@ -171,6 +173,7 @@ class SelfUpdateController {
         failure.kind,
         failure.message,
         detail: failure.detail,
+        cause: failure.cause,
         releaseUrl: releaseUrl,
       );
     }
@@ -211,7 +214,7 @@ class SelfUpdateController {
       ref.read(selfUpdateFailureProvider.notifier).state = SelfUpdateFailure(
         SelfUpdateFailureKind.installFailed,
         'The update could not be installed, so this version is unchanged.',
-        detail: '$error',
+        cause: error,
       );
       return null;
     } finally {

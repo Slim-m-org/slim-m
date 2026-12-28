@@ -6,9 +6,12 @@ library;
 
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
+// ignore: implementation_imports
+import 'package:livekit_client/src/core/signal_client.dart' as lk_signal;
 // ignore: implementation_imports
 import 'package:livekit_client/src/core/transport.dart' as lk_transport;
 // ignore: implementation_imports
@@ -20,6 +23,7 @@ import 'package:livekit_client/src/proto/livekit_rtc.pb.dart' as lk_rtc;
 // ignore: implementation_imports
 import 'package:livekit_client/src/types/internal.dart' as lk_internal;
 import 'package:slimm_rtc/src/call_engine.dart';
+import 'package:slimm_rtc/src/guarded_connectivity.dart' show HostReach;
 import 'package:slimm_rtc/src/start_bitrate_room.dart';
 
 class _Track implements rtc.MediaStreamTrack {
@@ -97,6 +101,38 @@ class _RestartThatHangs extends CallEngine {
       reason: lk.ConnectionErrorReason.Timeout,
     );
   }
+}
+
+/// A signal client whose socket opens at once, to a server that says nothing more.
+class _SignalThatConnects extends lk_signal.SignalClient {
+  _SignalThatConnects()
+      : super((_, {options, headers, networkOptions}) async =>
+            throw UnimplementedError());
+
+  @override
+  Future<void> connect(
+    String uriString,
+    String token, {
+    required lk.ConnectOptions connectOptions,
+    required lk.RoomOptions roomOptions,
+    bool reconnect = false,
+    lk_models.ReconnectReason? reconnectReason,
+  }) async =>
+      events.emit(const lk_events.SignalConnectedEvent());
+}
+
+class _EngineThatCounts extends CallEngine {
+  _EngineThatCounts(HostReach reach)
+      : super(roomOptions: const lk.RoomOptions(), reach: reach);
+
+  int attempts = 0;
+
+  @override
+  Future<void> attemptReconnect(
+    lk_internal.ClientDisconnectReason reason, {
+    lk_models.ReconnectReason? reconnectReason,
+  }) async =>
+      attempts++;
 }
 
 Future<CallEngine> _engineOn(_Publisher pc) async {
@@ -253,5 +289,73 @@ void main() {
 
     expect(attempts, isEmpty);
     expect(engine.fullReconnectOnNext, isFalse);
+  });
+
+  test('a resume the restarted server sends away is over at once', () {
+    fakeAsync((time) {
+      for (final sendAway in <void Function(lk_signal.SignalClient)>[
+        (signal) => signal.events.emit(lk_events.SignalLeaveEvent(
+              request: lk_rtc.LeaveRequest(
+                action: lk_rtc.LeaveRequest_Action.RECONNECT,
+              ),
+            )),
+        (signal) => signal.events.emit(lk_events.SignalDisconnectedEvent(
+              reason: lk.DisconnectReason.disconnected,
+            )),
+      ]) {
+        final signal = _SignalThatConnects();
+        final engine = CallEngine(
+          roomOptions: const lk.RoomOptions(),
+          signalClient: signal,
+        )
+          ..url = 'wss://calls.example.com'
+          ..token = 'token';
+        Object? failed;
+        engine
+            .resumeConnection(lk_internal.ClientDisconnectReason.signal)
+            .then<void>((_) {}, onError: (Object e) => failed = e);
+        time.elapse(const Duration(seconds: 1));
+        expect(failed, isNull, reason: 'the server has not answered yet');
+
+        sendAway(signal);
+        time.flushMicrotasks();
+        expect(failed, isA<lk.ConnectException>());
+        expect(
+          engine.fullReconnectOnNext,
+          isTrue,
+          reason: 'a second resume would run beside this one',
+        );
+      }
+    });
+  });
+
+  test('a host that answers again ends the pause before the next attempt', () {
+    fakeAsync((time) {
+      var answers = false;
+      final asked = <Uri>[];
+      final engine = _EngineThatCounts((url, _) async {
+        asked.add(url);
+        return answers;
+      })
+        ..url = 'wss://calls.example.com';
+      void pause(int ms) => engine.events.emit(
+            lk_events.EngineAttemptReconnectEvent(
+              attempt: 5,
+              maxAttempts: 10,
+              nextRetryDelaysInMs: ms,
+            ),
+          );
+      pause(300);
+      time.elapse(const Duration(milliseconds: 300));
+      expect(asked, isEmpty, reason: 'too short to be worth asking');
+
+      pause(7000);
+      time.elapse(const Duration(seconds: 3));
+      expect(asked.first.host, 'calls.example.com');
+      expect(engine.attempts, 0);
+      answers = true;
+      time.elapse(const Duration(seconds: 1));
+      expect(engine.attempts, 1);
+    });
   });
 }

@@ -6,9 +6,11 @@
 //! a future Postgres implementation is a swap, not a rewrite.
 
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use anyhow::Context;
+use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, Executor, SqlitePool};
 
@@ -19,6 +21,7 @@ pub mod cipher;
 pub(crate) mod index_file;
 pub mod key_change;
 pub(crate) mod leftovers;
+mod migrations;
 pub(crate) mod moving;
 pub mod pre_update;
 pub mod restored;
@@ -43,7 +46,7 @@ pub(crate) const ANALYSIS_LIMIT: u32 = 400;
 pub(crate) const WAL_SIZE_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The schema this version needs.
-pub(crate) static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+pub(crate) static MIGRATIONS: LazyLock<Migrator> = LazyLock::new(migrations::migrator);
 
 /// [`connect`] for a process that has this database to itself: what SQLite sorts on disk goes
 /// beside it first, see [`scratch`]. Here a commit is on the disk before it returns, so a power cut

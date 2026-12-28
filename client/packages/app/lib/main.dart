@@ -60,6 +60,7 @@ import 'src/widgets/launch_cover.dart';
 import 'src/widgets/mobile_boot_gate.dart';
 import 'src/providers/startup_restores.dart';
 import 'src/routing/router.dart';
+import 'src/diagnostics/last_run.dart';
 import 'src/web_update/web_page.dart'
     show reloadOnAddress, reloadPage, rewriteAddress;
 import 'src/features/voice/widgets/second_clock.dart';
@@ -113,6 +114,7 @@ Future<void> main([List<String> args = const []]) async {
   reloadOnAddress(isClaimLink);
   // Before anything that can throw, so startup failures land in the log too.
   installDiagnostics(container);
+  unawaited(LastRun.watch());
   // Before anything reaches the plugin: libwebrtc says why it turned a GPU encoder down only while starting.
   forwardNativeWebrtcLogs();
   // A report means little without the version, system and GPU it came from.

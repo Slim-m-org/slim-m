@@ -2,6 +2,9 @@
 /// The ordered, failure-isolated steps of a deliberate quit and of a relaunch.
 library;
 
+import 'dart:async';
+
+import '../diagnostics/last_run.dart';
 import '../features/accounts/providers/account_host.dart';
 import '../features/voice/providers/call_restore.dart';
 import 'desktop_window_port.dart';
@@ -37,6 +40,7 @@ class DesktopQuitFlow {
   /// Starts a fresh copy through [port] once a share's audio mix has ended.
   Future<void> relaunch(DesktopWindowPort port) async {
     await beforeExit();
+    await LastRun.closed();
     await port.relaunch();
   }
 
@@ -45,6 +49,8 @@ class DesktopQuitFlow {
     Future<void> Function() flushGeometry,
     AccountHost? Function() accounts,
   ) async {
+    // Not awaited: the write is issued at once, and the steps below give it time to land.
+    unawaited(LastRun.closed());
     await runQuitStep(
       'forget the call',
       stepTimeout,

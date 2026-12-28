@@ -39,6 +39,7 @@ import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../channels/widgets/category_tree.dart' show categoryPaths;
 import '../../modules/providers/app_launch.dart' show appLaunchProvider;
 import '../providers/conversation_search_memory.dart';
+import '../../messages/providers/author_is_bot.dart';
 import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
 import '../providers/palette_transcript_search.dart';
@@ -272,7 +273,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       }
     } else {
       final text = parsePaletteQuery(_query);
-      if (text.text.isEmpty || text.scope != PaletteScope.all) {
+      if (text.text.trim().isEmpty || text.scope != PaletteScope.all) {
         _messages.clear();
       } else {
         unawaited(
@@ -349,7 +350,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     try {
       final done = await guard(
         whatFailed: item.kind == PaletteKind.person
-            ? 'message ${item.label}'
+            ? 'message ${api.notForLog(item.label)}'
             : 'open that result',
         action: () => item.onSelect(context, ref),
       );
@@ -502,6 +503,12 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         apps: ref.watch(appLaunchProvider).valueOrNull ?? const [],
         mentionNames: ref.watch(mentionNamesProvider),
         around: ref.watch(aroundUserIdsProvider),
+        bots: {
+          for (final hit in _messages.results)
+            if (hit.authorId case final id?
+                when ref.watch(authorIsBotProvider(id)))
+              id,
+        },
         showFullResults: _showFullResults,
         scopeTo: _scopeTo,
       ));

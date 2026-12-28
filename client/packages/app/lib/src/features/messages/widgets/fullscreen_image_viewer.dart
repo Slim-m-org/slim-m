@@ -131,16 +131,7 @@ class _FullscreenImageViewerState extends ConsumerState<FullscreenImageViewer> {
       context,
       const Duration(milliseconds: 180),
     );
-    // A zero-length animateToPage never moves the page; reduced motion jumps.
-    if (duration == Duration.zero) {
-      _pages.jumpToPage(target);
-      return;
-    }
-    _pages.animateToPage(
-      target,
-      duration: duration,
-      curve: Curves.easeOutCubic,
-    );
+    _pages.glideToPage(target, duration: duration, curve: Curves.easeOutCubic);
   }
 
   /// Arrows page and Escape closes, for a desktop window with no swipe.

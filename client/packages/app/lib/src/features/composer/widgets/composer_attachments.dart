@@ -300,7 +300,11 @@ class AttachmentStagingController extends ChangeNotifier {
       final message =
           '${file.name} is ${formatByteSize(length)}, over this server\'s '
           'limit of ${formatByteSize(limit)} per file.';
-      onFailure?.call(file.name, message);
+      onFailure?.call(
+        file.name,
+        'a file of ${formatByteSize(length)} is over the limit of '
+        '${formatByteSize(limit)}',
+      );
       return refuse(message);
     }
     if (length <= kInMemoryAttachmentBytes) {

@@ -101,7 +101,7 @@ class AppCommandRunsController extends PendingInteractions<AppCommandRun> {
     // The server's own sentence names the option or the bot.
     api.BadRequestException(:final message) => message,
     api.ConflictException(:final message) => message,
-    _ => describeApiFailure('run ${call.shownName}', e),
+    _ => describeApiFailure('run ${api.notForLog(call.shownName)}', e),
   };
 
   void dismiss(AppCommandRun run) => dismissKey(run.call.key);

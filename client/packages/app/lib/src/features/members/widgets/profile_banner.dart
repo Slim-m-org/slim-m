@@ -15,11 +15,12 @@ import '../providers/banner_bytes.dart';
 import '../providers/member_presence.dart' show memberProfileOverridesProvider;
 import 'profile_colour.dart';
 
-/// Height of the band on the 300 wide desktop popover, the card the shape is drawn from.
-const double kProfileBannerHeight = 100;
+/// Width over height of the band on every surface.
+const double kProfileBannerAspect = 4.5;
 
-/// Width over height of the band on every surface, and of the crop a person frames for it.
-const double kProfileBannerAspect = 300 / kProfileBannerHeight;
+/// Width over height of the picture a person crops and uploads. Taller than
+/// the band, because apps up to 0.171 draw all of it.
+const double kProfileBannerCropAspect = 3;
 
 /// The widest a banner is decoded for, in logical pixels: a card is never wider.
 const double _decodeWidth = 520;

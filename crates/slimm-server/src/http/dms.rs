@@ -76,6 +76,7 @@ struct ParticipantDto {
     username: String,
     display_name: String,
     created_at: i64,
+    avatar_updated_at: Option<i64>,
 }
 
 impl From<User> for ParticipantDto {
@@ -85,6 +86,7 @@ impl From<User> for ParticipantDto {
             username: user.username,
             display_name: user.display_name,
             created_at: user.created_at,
+            avatar_updated_at: user.avatar_updated_at,
         }
     }
 }

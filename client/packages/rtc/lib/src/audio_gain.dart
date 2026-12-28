@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Per-participant playback gain, and the honest answer about where it works.
 ///
-/// livekit_client 2.13.1 has no per-participant volume API at all - only
+/// livekit_client 2.13.2 has no per-participant volume API at all - only
 /// whether a track plays. flutter_webrtc, already a direct dependency here,
 /// does: `Helper.setVolume` sets receive-side gain on a track, on every
 /// platform slim-m ships except the web, which this file exists to say.
@@ -23,6 +23,7 @@
 /// Hence [supportsParticipantVolume], true everywhere the client ships.
 library;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
@@ -54,6 +55,22 @@ double perceptualParticipantGain(double volume) {
   return v <= 1.0 ? v * v * v : v;
 }
 
+/// The platform has no such track: its call just ended, or it is only arriving.
+class AudioTrackMissing implements Exception {
+  const AudioTrackMissing(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'track not there: $cause';
+}
+
+/// Tells a track that is not there from a refusal; Windows and Linux say it only in words.
+Object volumeFailure(Object error) => error is PlatformException &&
+        (error.message ?? '').contains('Unable to find provided track')
+    ? AudioTrackMissing(error)
+    : error;
+
 /// Applies [volume] to one already-subscribed remote audio track.
 ///
 /// Errors are returned rather than thrown: this runs inside the per-track
@@ -71,7 +88,7 @@ Future<Object?> applyParticipantVolume(lk.Track track, double volume) async {
   } catch (e, stack) {
     AppLog.swallowed(
         LogTag.voice, "Could not set a participant's volume", e, stack);
-    return e;
+    return volumeFailure(e);
   }
 }
 

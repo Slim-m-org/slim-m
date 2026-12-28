@@ -13,6 +13,7 @@ import '../providers/call_share_memory.dart';
 import '../providers/popout_window.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
+import '../../../widgets/menu_host.dart';
 import '../providers/voice_flags.dart' show voiceParticipantsProvider;
 import 'fullscreen_video_overlay.dart';
 import 'share_stage_controls.dart';
@@ -28,6 +29,8 @@ List<Widget> participantStreamMenuItems(
   bool withFullscreen = true,
   bool autofocusStreamVolume = true,
 }) {
+  final host = menuHostContext(context);
+  BuildContext alive() => context.mounted ? context : host;
   final live = ref
       .read(voiceParticipantsProvider)
       .where((p) => p.identity == identity)
@@ -36,28 +39,26 @@ List<Widget> participantStreamMenuItems(
   return [
     if (live.isScreenSharing)
       ..._screenRows(
-        context,
+        alive,
         ref,
         live,
         close,
         withFullscreen,
         autofocusStreamVolume,
       ),
-    ..._cameraRows(context, ref, live, close, withFullscreen),
+    ..._cameraRows(alive, ref, live, close, withFullscreen),
   ];
 }
 
 VoidCallback? _popOut(WidgetRef ref, VoiceParticipant p, FeedKind kind) {
   if (!ref.read(popOutSupportedProvider)) return null;
-  return () => ref.read(popOutFeedsProvider.notifier).open((
-    identity: p.identity,
-    name: p.name,
-    kind: kind,
-  ));
+  // Read now: the row that owns this ref can be gone by the press.
+  final feeds = ref.read(popOutFeedsProvider.notifier);
+  return () => feeds.open((identity: p.identity, name: p.name, kind: kind));
 }
 
 List<Widget> _screenRows(
-  BuildContext context,
+  BuildContext Function() at,
   WidgetRef ref,
   VoiceParticipant p,
   VoidCallback close,
@@ -78,6 +79,7 @@ List<Widget> _screenRows(
     ];
   }
   final controller = ref.read(voiceControllerProvider.notifier);
+  final localSource = ref.read(localShareSourceProvider);
   return shareStageMenuItems(
     close,
     ShareStageMenu(
@@ -100,10 +102,10 @@ List<Widget> _screenRows(
       onStopWatching: () => watch.stop(p.identity),
       onFullscreen: withFullscreen
           ? () => showFullscreenVideo(
-              context,
+              at(),
               identity: p.identity,
               label: p.isLocal
-                  ? localShareNoun(ref.read(localShareSourceProvider))
+                  ? localShareNoun(localSource)
                   : participantShareLabel(p),
               kind: FullscreenVideoKind.screenShare,
             )
@@ -113,7 +115,7 @@ List<Widget> _screenRows(
 }
 
 List<Widget> _cameraRows(
-  BuildContext context,
+  BuildContext Function() at,
   WidgetRef ref,
   VoiceParticipant p,
   VoidCallback close,
@@ -167,7 +169,7 @@ List<Widget> _cameraRows(
         onTap: () {
           close();
           showFullscreenVideo(
-            context,
+            at(),
             identity: p.identity,
             label: p.isLocal ? 'Your camera' : p.name,
             kind: FullscreenVideoKind.camera,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// One activity as a small card: cover art (or a placeholder), who is
-/// reporting it, the title and the artist (decisions 0044 and 0056).
+/// What somebody is listening to or playing, one compact row each in one box
+/// (decisions 0044 and 0056).
 ///
 /// The profile card and the Settings preview draw the same thing, so what a
 /// person previews is what others read. The cover is fetched by this client
@@ -15,7 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/presence_activity.dart';
 import 'activity_elapsed.dart';
-import 'activity_progress.dart';
+import 'activity_progress.dart' show ActivityProgressBar;
 
 /// How a cover address becomes pixels. Overridden in tests so no network is
 /// touched.
@@ -28,75 +28,20 @@ final activityArtImageProvider = Provider<ImageProvider Function(String url)>(
       ),
 );
 
-const _artSide = AppSpacing.s48;
-const _boxedArtSide = AppSpacing.s64;
-const _artDecodeWidth = 192;
+const _artSide = AppAvatarSize.s36;
+const _artDecodeWidth = 144;
 
-class ActivityCard extends ConsumerWidget {
-  const ActivityCard({super.key, required this.activity, this.boxed = false});
+class ActivityCard extends StatelessWidget {
+  const ActivityCard({super.key, required this.activities, this.actionFor});
 
-  final api.PresenceActivity activity;
+  final List<api.PresenceActivity> activities;
 
-  /// The profile card's version: a sunken box with a flush cover and the Spotify mark.
-  final bool boxed;
+  /// What ends an activity's row, such as Play; null for none.
+  final Widget? Function(api.PresenceActivity activity)? actionFor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final subtitle = activity.subtitle;
-    final showsSpotifyMark =
-        boxed && activity.source == BrandService.spotify.label;
-    final texts = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!showsSpotifyMark)
-          Text(
-            boxed
-                ? activityHeading(activity).toUpperCase()
-                : activityHeading(activity),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: (boxed ? AppText.label : AppText.caption).copyWith(
-              color: tokens.textSecondary,
-            ),
-          ),
-        Text(
-          activity.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.ui.copyWith(
-            color: tokens.textPrimary,
-            fontWeight: boxed ? AppWeights.medium : null,
-          ),
-        ),
-        if (subtitle != null)
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
-          ),
-        if (activity.startedAt != null &&
-            activity.kind == api.ActivityKind.playing &&
-            subtitle == null)
-          ActivityElapsed(startedAt: activity.startedAt!),
-        if (boxed && activity.progress != null)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.s4),
-            child: ActivityProgressBar(progress: activity.progress!),
-          ),
-      ],
-    );
-    if (!boxed) {
-      return Row(
-        children: [
-          _Cover(activity: activity, side: _artSide),
-          const SizedBox(width: AppSpacing.s12),
-          Expanded(child: texts),
-        ],
-      );
-    }
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -104,51 +49,135 @@ class ActivityCard extends ConsumerWidget {
         border: Border.all(color: tokens.borderSubtle),
         borderRadius: BorderRadius.circular(AppRadii.control),
       ),
-      child: Stack(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              _Cover(activity: activity, side: _boxedArtSide, flush: true),
-              const SizedBox(width: AppSpacing.s12),
-              Expanded(child: texts),
-              if (showsSpotifyMark) const SizedBox(width: AppSpacing.s32),
-            ],
-          ),
-          if (showsSpotifyMark)
-            const Positioned(
-              top: AppSpacing.s8,
-              right: AppSpacing.s8,
-              child: BrandLogo(
-                BrandService.spotify,
-                key: Key('activity-spotify-mark'),
-                size: AppSizes.icon20,
+          for (final (index, activity) in activities.indexed) ...[
+            if (index > 0)
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
+                color: tokens.borderSubtle,
               ),
-            ),
+            _ActivityRow(activity: activity, action: actionFor?.call(activity)),
+          ],
         ],
       ),
     );
   }
 }
 
-class _Cover extends ConsumerWidget {
-  const _Cover({
-    required this.activity,
-    required this.side,
-    this.flush = false,
-  });
+class _ActivityRow extends StatelessWidget {
+  const _ActivityRow({required this.activity, this.action});
 
   final api.PresenceActivity activity;
-  final double side;
+  final Widget? action;
 
-  /// Fills the card's left edge, so the card clips it and it draws no border.
-  final bool flush;
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final onSpotify = activity.source == BrandService.spotify.label;
+    final line = _line(tokens, onSpotify: onSpotify);
+    final progress = activity.progress;
+    // A finger's reach around the action already holds 2 of the gap.
+    final reach = action != null && AppTouchTargets.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.s8,
+        vertical: reach ? 6 : AppSpacing.s8,
+      ),
+      child: Row(
+        spacing: AppSpacing.s8,
+        children: [
+          Expanded(
+            child: Tooltip(
+              message: [
+                describeActivity(activity),
+                if (activitySource(activity) case final source?) 'on $source',
+              ].join(' '),
+              excludeFromSemantics: true,
+              child: MergeSemantics(
+                child: Row(
+                  spacing: AppSpacing.s12,
+                  children: [
+                    Semantics(
+                      label: activityHeading(activity),
+                      child: _Cover(activity: activity),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            activity.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.ui.copyWith(
+                              color: tokens.textPrimary,
+                              fontWeight: AppWeights.medium,
+                            ),
+                          ),
+                          progress == null
+                              ? line
+                              : ActivityProgressBar(
+                                  progress: progress,
+                                  leading: line,
+                                ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ?action,
+          if (onSpotify)
+            const BrandLogo(
+              BrandService.spotify,
+              key: Key('activity-spotify-mark'),
+              size: AppSizes.icon20,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// "Steam · 24 min", or "Peach Fuzz · Listening".
+  Widget _line(AppTokens tokens, {required bool onSpotify}) {
+    final playing = activity.kind == api.ActivityKind.playing;
+    final source = activitySource(activity);
+    final parts = [
+      if (playing) source ?? 'Playing',
+      ?activity.subtitle,
+      // The Spotify mark at the row's end already says where, and the bar that it is playing.
+      if (!playing && !(onSpotify && activity.subtitle != null))
+        source ?? 'Listening',
+    ].join(' · ');
+    if (activity.startedAt case final startedAt? when playing) {
+      return ActivityElapsed(startedAt: startedAt, leading: parts);
+    }
+    return Text(
+      parts,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    );
+  }
+}
+
+class _Cover extends ConsumerWidget {
+  const _Cover({required this.activity});
+
+  final api.PresenceActivity activity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final url = activity.artUrl;
     final placeholder = ColoredBox(
-      color: flush ? tokens.surfaceRaised : tokens.surfaceSunken,
+      color: tokens.surfaceRaised,
       child: Center(
         child: Icon(
           activityIcon(activity.kind),
@@ -160,15 +189,12 @@ class _Cover extends ConsumerWidget {
     return ExcludeSemantics(
       child: Container(
         key: const Key('activity-cover'),
-        width: side,
-        height: side,
-        clipBehavior: flush ? Clip.none : Clip.antiAlias,
-        decoration: flush
-            ? null
-            : BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(color: tokens.borderSubtle),
-              ),
+        width: _artSide,
+        height: _artSide,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
         child: url == null
             ? placeholder
             : Image(

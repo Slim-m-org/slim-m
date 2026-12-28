@@ -11,6 +11,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "flutter_view_focus.h"
 #include "gl_context_guard.h"
+#include "key_order_channel.h"
 #include "linux_screen_overlay_channel.h"
 #include "linux_second_instance_channel.h"
 #include "linux_tray_probe_channel.h"
@@ -18,6 +19,7 @@
 #include "linux_window_mapped_channel.h"
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
+#include "plug_extents_guard.h"
 #include "view_present_guard.h"
 #include "web_app_channel.h"
 #include "youtube_player_channel.h"
@@ -114,6 +116,7 @@ static void my_application_activate(GApplication* application) {
   }
 
   FlView* view = fl_view_new(project);
+  plug_extents_guard_install(fl_view_get_type(), g_type_from_name("FlViewAccessible"));
   GdkRGBA background_color;
   gdk_rgba_parse(&background_color, transparent ? "#00000000" : "#000000");
   fl_view_set_background_color(view, &background_color);
@@ -138,6 +141,8 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
   self->messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
+
+  key_order_channel_register(self->messenger);
 
   // The desktop half of composer_clipboard_image_stub.dart's channel; see
   // clipboard_image_channel.h.

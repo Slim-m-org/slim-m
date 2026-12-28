@@ -27,6 +27,7 @@ class SettingsScreenScaffold extends StatelessWidget {
     this.actions,
     this.onBack,
     this.scrollable = true,
+    this.clearsBottom = false,
     this.padding = const EdgeInsets.all(AppSpacing.s16),
   });
 
@@ -46,12 +47,17 @@ class SettingsScreenScaffold extends StatelessWidget {
   /// are lists of rows; false for a body that scrolls itself (or must not).
   final Widget child;
   final bool scrollable;
+
+  /// True for a body whose own list pads itself clear of the home indicator, so its rows pass under it.
+  final bool clearsBottom;
   final EdgeInsets padding;
 
   // The home-indicator inset is scroll padding, so content passes under it instead of stopping at an empty band.
   Widget _body(BuildContext context) {
-    final inset =
-        padding + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+    final inset = clearsBottom
+        ? padding.copyWith(bottom: 0)
+        : padding +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
     return scrollable
         ? ListView(
             key: const Key('settings-scaffold-list'),

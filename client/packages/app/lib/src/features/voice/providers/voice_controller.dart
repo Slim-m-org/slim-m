@@ -141,11 +141,13 @@ class VoiceController extends StateNotifier<VoiceState> {
       input: input,
       blocking: blocking,
       republishDeafened: () => unawaited(devices.publishDeafenedState(true)),
+      reportOpenMicrophone: () => unawaited(devices.publishMutedState(false)),
+      repeatQuiet: (channelId) => _speakingReport.repeatQuiet(channelId),
       log: _log,
     );
     addListener((s) => _foreground.rejoining(s.rejoining));
     addListener(_speakingReport.onState);
-    _heartbeat.onBeat = _speakingReport.repeatQuiet;
+    _heartbeat.onBeat = _sync.onBeat;
     _watchCallOwnership();
     _endCallRequests = _callLifecycle.endCallRequests.listen((_) {
       if (state.channelId != null) unawaited(leave());
@@ -439,11 +441,9 @@ class VoiceController extends StateNotifier<VoiceState> {
   /// the session's own truth regardless, so a refusal here still repaints
   /// as off rather than lying that the toggle worked.
   ///
-  /// The cause is included and logged rather than dropped, [setScreenShare]'s
-  /// own reasoning: a bare "could not turn the camera on" gives whoever hits
-  /// this nothing to act on. [cameraFailureMessage] says the specific thing
-  /// where the platform actually distinguished it, and the raw cause
-  /// otherwise, rather than inventing a distinction it did not give us.
+  /// The cause is shown and logged, not dropped: without it whoever hits this
+  /// has nothing to act on. [cameraFailureMessage] names it where the platform
+  /// told causes apart, and gives the raw one otherwise.
   Future<void> toggleCamera() async {
     if (state.cameraPending) return;
     final generation = _callGeneration;

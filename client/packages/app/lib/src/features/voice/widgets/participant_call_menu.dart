@@ -40,6 +40,7 @@ import 'move_participant_popover.dart';
 import '../../channels/providers/channel_permissions.dart'
     show myChannelPermissionsProvider;
 import '../../../permissions.dart';
+import '../../../widgets/menu_host.dart';
 import '../../../providers/admin_providers.dart'
     show myPermissionsProvider, roleLadderProvider;
 
@@ -57,6 +58,9 @@ List<Widget> participantCallMenuItems(
   bool withFullscreen = true,
   bool withStreams = true,
 }) {
+  final host = menuHostContext(context);
+  // The card hangs off the opener while it lives; a widened phone list takes it away.
+  BuildContext live() => context.mounted ? context : host;
   List<Widget> streamRows({required bool autofocusVolume}) =>
       participantStreamMenuItems(
         context,
@@ -137,18 +141,18 @@ List<Widget> participantCallMenuItems(
           label: 'Message',
           leading: AppIcons.send,
           onTap: () {
-            final container = ProviderScope.containerOf(context, listen: false);
+            final container = ProviderScope.containerOf(host, listen: false);
             close();
-            unawaited(messageMember(context, container, profile!));
+            unawaited(messageMember(host, container, profile!));
           },
         ),
         ParticipantAction.call => AppMenuItem(
           label: 'Call',
           leading: AppIcons.startCall,
           onTap: () {
-            final container = ProviderScope.containerOf(context, listen: false);
+            final container = ProviderScope.containerOf(host, listen: false);
             close();
-            unawaited(callMember(context, container, profile!));
+            unawaited(callMember(host, container, profile!));
           },
         ),
         ParticipantAction.viewProfile => AppMenuItem(
@@ -157,7 +161,7 @@ List<Widget> participantCallMenuItems(
           onTap: () {
             close();
             showMemberProfile(
-              context,
+              live(),
               profile: profile!,
               channelId: sourceChannel,
             );
@@ -183,7 +187,7 @@ List<Widget> participantCallMenuItems(
           onTap: () {
             close();
             showMemberProfile(
-              context,
+              live(),
               profile: profile!,
               channelId: sourceChannel,
               initiallyModerating: true,

@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'app_metrics.dart';
 import 'touch_targets.dart';
 
-/// Lets a finger press [child] from anywhere in a [AppSizes.rowTouch] square
-/// around it, while [child] keeps the size it is drawn at.
+/// Lets a finger press [child] from anywhere in a square of [reach] around it,
+/// while [child] keeps the size it is drawn at.
 ///
 /// For a control whose drawn size is the design (an avatar, a name, a colour
 /// swatch, a quote line) and so cannot grow into a 44pt row. The extra area
@@ -32,6 +32,7 @@ class AppTouchHitArea extends SingleChildRenderObjectWidget {
     super.key,
     this.touch,
     this.alignment = Alignment.center,
+    this.reach = AppSizes.rowTouch,
     super.child,
   });
 
@@ -40,6 +41,9 @@ class AppTouchHitArea extends SingleChildRenderObjectWidget {
 
   /// Where [child] sits inside the padded area.
   final Alignment alignment;
+
+  /// The side of the padded area.
+  final double reach;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -56,7 +60,7 @@ class AppTouchHitArea extends SingleChildRenderObjectWidget {
   }
 
   double _minFor(BuildContext context) =>
-      (touch ?? AppTouchTargets.of(context)) ? AppSizes.rowTouch : 0;
+      (touch ?? AppTouchTargets.of(context)) ? reach : 0;
 }
 
 class _RenderTouchHitArea extends RenderProxyBox {
