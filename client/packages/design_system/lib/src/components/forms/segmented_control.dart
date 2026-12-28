@@ -26,7 +26,7 @@ class AppSegmentedOption {
 
   final String label;
 
-  /// Carries the "Default" mark beside [label].
+  /// Said to a screen reader; the row around the control shows it, since a second word in one segment reads as part of its name.
   final bool isDefault;
 
   /// Shown but not choosable, in [AppTokens.textDisabled] and wiring no tap
@@ -118,16 +118,7 @@ class AppSegmentedControl extends StatelessWidget {
           textScaler: scaler,
         )..layout())
             .width;
-    final mark = style.merge(
-      AppText.micro.copyWith(fontWeight: AppWeights.regular),
-    );
-    return [
-      for (final option in options)
-        measure(option.label, style) +
-            (option.isDefault
-                ? AppDefaultMarked.gap + measure(kDefaultMarkWord, mark)
-                : 0),
-    ];
+    return [for (final option in options) measure(option.label, style)];
   }
 
   final List<AppSegmentedOption> options;
@@ -324,27 +315,22 @@ class AppSegmentedControl extends StatelessWidget {
           // A filled segment's tap target already names it.
           child: ExcludeSemantics(
             excluding: fill || option.isDefault,
-            child: AppDefaultMarked(
-              isDefault: option.isDefault,
-              style: AppText.micro,
-              name: Text(
-                option.label,
-                textAlign: TextAlign.center,
-                maxLines: ellipsis ? 1 : null,
-                overflow: ellipsis ? TextOverflow.ellipsis : null,
-                style: AppText.caption.copyWith(
-                  color: switch ((option.disabled, selected)) {
-                    (true, _) => tokens.textDisabled,
-                    (false, true) => tokens.textPrimary,
-                    (false, false) => tokens.textSecondary,
-                  },
-                  fontWeight: selected ? AppWeights.medium : AppWeights.regular,
-                  fontFamily: AppFonts.sans,
-                  // Grey alone read as merely unselected beside a selected neighbour.
-                  decoration:
-                      option.disabled ? TextDecoration.lineThrough : null,
-                  decorationColor: tokens.textDisabled,
-                ),
+            child: Text(
+              option.label,
+              textAlign: TextAlign.center,
+              maxLines: ellipsis ? 1 : null,
+              overflow: ellipsis ? TextOverflow.ellipsis : null,
+              style: AppText.caption.copyWith(
+                color: switch ((option.disabled, selected)) {
+                  (true, _) => tokens.textDisabled,
+                  (false, true) => tokens.textPrimary,
+                  (false, false) => tokens.textSecondary,
+                },
+                fontWeight: selected ? AppWeights.medium : AppWeights.regular,
+                fontFamily: AppFonts.sans,
+                // Grey alone read as merely unselected beside a selected neighbour.
+                decoration: option.disabled ? TextDecoration.lineThrough : null,
+                decorationColor: tokens.textDisabled,
               ),
             ),
           ),
