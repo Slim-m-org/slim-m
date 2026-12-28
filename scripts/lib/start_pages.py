@@ -30,6 +30,7 @@ class Switches:
     slack: bool = False
     signup: str = ""
     plans: str = ""
+    invited: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ def read_switches(path: Path) -> Switches:
             address = getattr(given, name)
             if not re.fullmatch(r"(https://[\w.-]+)?/[\w./-]*", address):
                 raise ValueError(f"hosting is on, so {name} has to be an https address or a path")
+    if given.invited and not re.fullmatch(r"https://[\w.-]+/", given.invited):
+        raise ValueError("invited has to be the https address of a site")
     return given
 
 
@@ -171,10 +174,12 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         def guide(on: str, hints: dict[str, str] = way.hints) -> str:
             return f"/host/?{urlencode({**hints, 'on': on})}"
 
+        invited = [(switches.invited, "join", "Hosted by us", "A private test for now. You need an invite code.")]
         add(f"/start/{way.name}/server/", "Run your own slim-m Space", "Where will it run?", answers([
             (guide("rented"), "cloud", "A rented server", "A few euros or dollars a month, plus a domain name. The easiest way to start."),
             (guide("home"), "home", "A computer at home", "You'll need to open ports on your router."),
             (guide("try"), "try", "Just trying it out", "On this computer, just for you, without calls."),
+            *(invited if switches.invited and not switches.hosting else []),
         ]) + words.SERVER_ASIDE[way.origin], art=site_art.places, lead=words.SERVER_LEAD[way.origin], back=before)
     # The count needs the whole tree, so the pages are written last.
     found.update({f"{path[1:]}index.html": shell.finished(write()) for path, write in waiting.items()})
