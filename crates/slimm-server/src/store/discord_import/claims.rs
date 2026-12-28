@@ -178,13 +178,19 @@ pub(crate) async fn claim_person(
         .bind(imported)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)
-                 ON CONFLICT DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at")
-        .bind(imported)
-        .bind(member)
-        .bind(now_ms())
-        .execute(&mut *conn)
-        .await?;
+    // Counted now, because the messages move a few at a time and are the member's own afterwards.
+    sqlx::query(
+        "INSERT INTO imported_people_claims (imported_id, user_id, created_at, messages)
+         VALUES (?1, ?2, ?3, (SELECT COUNT(*) FROM messages WHERE author_id = ?1 AND deleted_at IS NULL))
+         ON CONFLICT DO UPDATE SET created_at = excluded.created_at,
+             messages = excluded.messages + CASE WHEN user_id = excluded.user_id THEN COALESCE(messages, 0) ELSE 0 END,
+             user_id = excluded.user_id",
+    )
+    .bind(imported)
+    .bind(member)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
     Ok(Some(claim))
 }
 

@@ -292,3 +292,21 @@ async fn a_link_to_somebody_else_has_to_go_first() {
     desk.ask_as(&sam.token, unlink, Value::Null).await;
     assert_eq!(yes().await.0, StatusCode::OK);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_is_told_of_the_workspace_and_of_what_became_theirs() {
+    let desk = Desk::new("slack-link-told").await;
+    desk.copy(&desk.small(false)).await;
+    let ben = member(&desk, "benjamin").await;
+    let place = async || {
+        let asked = ("GET", "/me/claim-request");
+        let (_, mine) = desk.ask_as(&ben.token, asked, Value::Null).await;
+        mine["copied_from"][0].clone()
+    };
+    let before = place().await;
+    assert_eq!(before["service"], "slack", "{before}");
+    assert_eq!(before["claimed"], Value::Null, "{before}");
+    links(&desk, &ben, BEN).await;
+    let after = place().await;
+    assert!(after["claimed"]["messages"].as_i64() > Some(0), "{after}");
+}

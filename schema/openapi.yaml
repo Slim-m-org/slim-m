@@ -27675,6 +27675,31 @@ components:
           description: >
             Where people who can still be claimed were copied from, empty when there are none.
             Absent from a server older than this.
+        copied_from:
+          type: array
+          description: >
+            The places this Space was copied from and still has the copy of, one for each
+            service at most. Empty without a copy and while one is taken out. Only members
+            are told; `/version` says nothing about copies. Absent from a server older than this.
+          items:
+            type: object
+            required: [service, name, claimed]
+            properties:
+              service:
+                type: string
+                enum: [discord, slack]
+              name:
+                type: string
+                description: What the Discord server or Slack workspace was called; may be empty.
+              claimed:
+                type: [object, "null"]
+                description: Null until the caller is somebody from there.
+                required: [messages]
+                properties:
+                  messages:
+                    type: [integer, "null"]
+                    format: int64
+                    description: How many old messages became theirs, null when nobody counted.
         request:
           type: [object, "null"]
           required: [person_id, display_name, state, created_at]

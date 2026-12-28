@@ -46,20 +46,62 @@ class MyClaimRequest {
       };
 }
 
+/// A Discord server or Slack workspace this Space was copied from.
+class OldPlace {
+  const OldPlace({
+    required this.origin,
+    this.name,
+    this.isClaimed = false,
+    this.messages,
+  });
+
+  final ImportOrigin origin;
+
+  /// What it was called there; null when that is not known.
+  final String? name;
+
+  /// Whether the caller is somebody from there.
+  final bool isClaimed;
+
+  /// What became the caller's when they claimed it; null when nobody counted.
+  final int? messages;
+
+  static OldPlace fromJson(Map<String, dynamic> json) {
+    final claimed = json['claimed'] as Map<String, dynamic>?;
+    final name = (json['name'] as String? ?? '').trim();
+    return OldPlace(
+      origin: ImportOrigin.parse(json['service']),
+      name: name.isEmpty ? null : name,
+      isClaimed: claimed != null,
+      messages: claimed?['messages'] as int?,
+    );
+  }
+}
+
 /// What the caller is told about old accounts here: their own request, and
 /// where people who can still be claimed were copied from.
 class MyClaims {
-  const MyClaims({this.request, this.claimableFrom});
+  const MyClaims({this.request, this.claimableFrom, this.copiedFrom});
 
   final MyClaimRequest? request;
 
   /// Empty when nobody is left to claim; null from a server that does not say.
   final Set<ImportOrigin>? claimableFrom;
 
+  /// Null from a server that does not say.
+  final List<OldPlace>? copiedFrom;
+
   static MyClaims fromJson(Map<String, dynamic> json) => MyClaims(
         request: MyClaimRequest.fromJson(json),
         claimableFrom: switch (json['claimable_from']) {
           final List<dynamic> from => from.map(ImportOrigin.parse).toSet(),
+          _ => null,
+        },
+        copiedFrom: switch (json['copied_from']) {
+          final List<dynamic> places => [
+              for (final place in places)
+                OldPlace.fromJson(place as Map<String, dynamic>),
+            ],
           _ => null,
         },
       );
