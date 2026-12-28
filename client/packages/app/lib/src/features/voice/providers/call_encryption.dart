@@ -17,6 +17,7 @@ import '../../../sync/providers/sync_status.dart';
 import '../../auth/providers/server_identity_proof.dart' show identityHandleFor;
 import 'call_conversation.dart';
 import 'call_encryption_state.dart';
+import 'call_readmission.dart';
 import 'encrypted_before.dart';
 import 'sealed_call.dart';
 
@@ -70,8 +71,15 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   /// Set by the call's own controller before its first join.
   CallEncryptionHost? host;
 
+  /// Set by the running heartbeat: sends one now instead of at the next tick.
+  void Function()? beatNow;
+
   SealedCall? _call;
+  CallReadmission? _readmission;
   CallConversation? _conversation;
+
+  /// Which join or call is the newest: one that waited checks that it still is.
+  int _turn = 0;
 
   late final _before = EncryptedBefore(
     () => ref.read(preferencesProvider.future),
@@ -111,7 +119,26 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   void onPulse(String channelId, CallPulse? pulse) {
     final call = _call;
     if (pulse == null || call?.place.channelId != channelId) return;
+    if (pulse.isKnown) _readmission?.onKnown();
     call!.onPulse(pulse);
+  }
+
+  /// Who to tell when the server says that [card] is not in the call; null unless that call runs.
+  CallReadmission? readmissionOf(String card) =>
+      _call?.keys.cardId == card ? _readmission : null;
+
+  /// Asks for the token that puts [call] back in; a call that is another by now is joined anew.
+  Future<void> _askToBeIn(SealedCall call) async {
+    final token = await ref
+        .read(apiProvider)
+        .voiceToken(call.place.channelId, automatic: true, encryption: version);
+    if (!identical(call, _call)) return;
+    final now = token.call;
+    if (now == null ||
+        !now.mode.isEncrypted ||
+        now.callId != call.place.callId) {
+      _ended(call, CallKeyEnd.callOver);
+    }
   }
 
   /// Whether the call [token] is for may have anything to do with encryption.
@@ -134,22 +161,22 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     final agreed =
         _agreedTo.remove(channelId) || isRejoin && _agreedCall == asked;
     _agreedCall = agreed ? asked : null;
+    final turn = _turn;
+    final before = await _before.of(_me);
+    _checkNewest(turn);
+    if (mode == null && before.isEmpty && !_movedTo.contains(channelId)) {
+      state = const CallEncryptionState();
+      return null;
+    }
     final conversation = _conversation = CallConversation(
       ref.container,
       channelId,
       me: _me,
     );
-    final before = await _before.of(_me);
-    _checkNewest(conversation);
-    if (mode == null && before.isEmpty && !_movedTo.contains(channelId)) {
-      _drop();
-      state = const CallEncryptionState();
-      return null;
-    }
     final isKnown = await conversation.isKnown(
       mustWait: mode?.isEncrypted ?? false,
     );
-    _checkNewest(conversation);
+    _checkNewest(turn);
     // A channel this app knows nothing of is taken for the place it would have to ask about.
     final choice = chooseJoin(
       mode: mode,
@@ -173,11 +200,11 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     if (!isKnown) {
       _refuse(channelId, 'This app does not know the conversation yet.');
     }
-    return _seal(channelId, token.call!.callId, conversation);
+    return _seal(channelId, token.call!.callId, conversation, turn);
   }
 
-  void _checkNewest(CallConversation conversation) {
-    if (identical(conversation, _conversation)) return;
+  void _checkNewest(int turn) {
+    if (turn == _turn) return;
     throw const CallNotJoined('A newer call took over.');
   }
 
@@ -203,6 +230,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
     String channelId,
     String callId,
     CallConversation conversation,
+    int turn,
   ) async {
     final CallCrypto crypto;
     final Uint8List? serverKey;
@@ -219,7 +247,7 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
         "This app has not checked this Space's identity, so it cannot encrypt calls here.",
       );
     }
-    _checkNewest(conversation);
+    _checkNewest(turn);
     final isSecondTry = _secondTryIn == channelId;
     _secondTryIn = null;
     final members = conversation.members;
@@ -240,9 +268,19 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
             isSecondTry: isSecondTry,
           );
     late final SealedCall call;
+    final readmission = _readmission = CallReadmission(
+      ask: () => _askToBeIn(call),
+      onBack: () {
+        if (identical(call, _call)) beatNow?.call();
+      },
+      onRefused: () => _ended(call, CallKeyEnd.refused),
+    );
     call = SealedCall(
       crypto: crypto,
-      server: ApiCallKeyServer(ref.read(apiProvider), channelId),
+      server: ReadmittedKeyServer(
+        ApiCallKeyServer(ref.read(apiProvider), channelId),
+        readmission,
+      ),
       place: place,
       seal: ref.read(callSealProvider)(),
       host: SealedCallHost(
@@ -331,8 +369,10 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
   }
 
   void _drop() {
+    _turn++;
     _call?.dispose();
     _call = null;
+    _readmission = null;
     _conversation?.close();
     _conversation = null;
     unawaited(_events?.cancel());

@@ -658,6 +658,7 @@ Still open, with a recommendation:
   From the server's answer every video codec is removed that section 12 does not allow, and a track left without one is stopped.
 - In `app`, `CallEncryptionController` decides before each join from the server's answer, and `SealedCall` ties one `CallKeySession` to one `CallSeal`.
   Its state is what the screens of section 7.3 draw from.
+  When the server no longer counts the app as in its call, it asks for a new token once and brings its card again; refused after that, it leaves.
   A call that must be encrypted and cannot be is not joined, and one that loses its encryption is left, both with the reason.
 - `callEncryptionVersionProvider` is the one list of platforms that take part; a platform is added when it passes the frame check.
 - In `api`, the routes. In `app`, the lock, the details, the question before an open call, and the channel setting.

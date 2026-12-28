@@ -112,6 +112,9 @@ class EncryptedCallLab {
   late Map<String, Object?>? call;
   late List<Map<String, Object?>> people;
 
+  /// Answers in the server's place where it gives something, after [requests] has the request.
+  FutureOr<http.Response?> Function(http.Request request)? instead;
+
   data.Channel channelRow(String id, String kind, [String? members]) =>
       data.Channel(
         id: id,
@@ -139,6 +142,7 @@ class EncryptedCallLab {
 
   Future<http.Response> _answer(http.Request request) async {
     requests.add(request);
+    if (await instead?.call(request) case final other?) return other;
     final path = request.url.path;
     if (path.endsWith('/voice/token')) {
       return _json({
@@ -182,6 +186,7 @@ class EncryptedCallLab {
     SharedPreferences.setMockInitialValues({encryptedBeforeKey(annId): before});
     requests = [];
     people = [];
+    instead = null;
     call = {'call_id': callId, 'encrypted': true};
     session = FakeSession();
     seal = WrittenSeal();

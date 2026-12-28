@@ -138,6 +138,7 @@ void main() {
               fromSecret: lab.bobsPair.secret,
               number: 1,
               secret: lab.crypto.random(32),
+              order: 1,
               list: lab.crypto.random(32),
             ),
           ),
