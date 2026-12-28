@@ -350,6 +350,24 @@ async fn a_phone_that_fell_silent_comes_back_with_its_next_heartbeat() {
 }
 
 #[tokio::test]
+async fn a_late_goodbye_does_not_spoil_a_newer_token() {
+    let world = world().await;
+    let (call, first, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;
+    let (status, _) = world.token(&world.ann, &world.dm, NEW_APP).await;
+    assert_eq!(status, StatusCode::OK);
+    let beat = format!("/channels/{}/voice/heartbeat", world.dm);
+    let bye = format!("{beat}?card_id={first}");
+    let (status, _) = world.asks(&world.ann, "DELETE", &bye, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = world.asks(&world.ann, "POST", &beat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (second, _) = card(&call, &world.dm, &world.ann.id.to_string(), 10);
+    let (status, body) = world.brings(&world.ann, &world.dm, &second).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
 async fn a_replaced_device_neither_comes_back_nor_takes_the_new_one_along() {
     let world = world().await;
     let (call, first, _) = world.joins_with_card(&world.ann, &world.dm, 9).await;

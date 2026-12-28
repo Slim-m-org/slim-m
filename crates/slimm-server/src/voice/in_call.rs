@@ -48,9 +48,9 @@ impl VoiceService {
         self.give_up_card(channel_id, user_id);
     }
 
-    /// [`Self::take_back_card`] for somebody who only fell silent: nobody put them out, so their
-    /// next heartbeat brings them back.
-    pub(super) fn give_up_card(&self, channel_id: ChannelId, user_id: UserId) {
+    /// [`Self::take_back_card`] for somebody who left or fell silent: nobody put them out, so a
+    /// heartbeat brings them back.
+    pub fn give_up_card(&self, channel_id: ChannelId, user_id: UserId) {
         let somebody_else = self.anyone_on_call(channel_id)
             || self
                 .live_state
