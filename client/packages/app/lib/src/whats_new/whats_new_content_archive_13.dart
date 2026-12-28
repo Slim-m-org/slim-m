@@ -37,6 +37,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'away, before you search.',
       ),
       WhatsNewPoint(
+        'The profile card is shorter. Off hours, moderate, report and block '
+        'are behind the button with three dots.',
+      ),
+      WhatsNewPoint(
         'A channel keeps your reading place when messages below it change.',
       ),
       WhatsNewPoint(
