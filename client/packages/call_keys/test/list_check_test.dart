@@ -61,6 +61,14 @@ Future<void> main() async {
     world.tell([app.user], CallCardAdded(person: person));
   }
 
+  void takeFrom(World world, FakeApp app, CallPerson person) {
+    world.showsOnly.remove(app.user);
+    app.session.onNews(
+      callId,
+      CallCardGone(userId: person.userId, cardId: person.cardId),
+    );
+  }
+
   Set<String> usersOf(Iterable<FakeApp> apps) => {
     for (final app in apps) app.user,
   };
@@ -125,44 +133,65 @@ Future<void> main() async {
   });
 
   for (final (turn, isComplete) in [(8, true), (20, true), (50, false)]) {
-    for (final hasNewCard in [false, true]) {
-      // With a new card each time, turns under fifteen seconds only show as people joining.
-      if (hasNewCard && turn < 15) continue;
-      test('a made-up member who is out for an instant every $turn seconds is '
-          'noticed${hasNewCard ? ', with a new card each time' : ''}', () {
-        inWorld((world) {
-          final apps = four(world);
-          final ann = apps.first;
-          world.isComplete = isComplete;
-          int? shownAt;
-          var madeUp = invented(world, 99);
+    test('a made-up member who is out for an instant every $turn seconds is '
+        'noticed', () {
+      inWorld((world) {
+        final apps = four(world);
+        final ann = apps.first;
+        world.isComplete = isComplete;
+        final madeUp = invented(world, 99);
+        int? shownAt;
+        showTo(world, ann, madeUp);
+        for (var second = 1; second <= 600; second++) {
+          seconds(world, 1);
+          if (second % 15 == 0) world.beat();
+          final isShown = ann.session.disagreeing.length == 3;
+          if (isShown) shownAt ??= second;
+          if (shownAt != null) {
+            expect(isShown, isTrue, reason: 'and it stays, at $second');
+          }
+          if (second % turn != 0) continue;
+          takeFrom(world, ann, madeUp);
           showTo(world, ann, madeUp);
-          for (var second = 1; second <= 600; second++) {
-            seconds(world, 1);
-            if (second % 15 == 0) world.beat();
-            final isShown = ann.session.disagreeing.length == 3;
-            if (isShown) shownAt ??= second;
-            if (shownAt != null && !hasNewCard) {
-              expect(isShown, isTrue, reason: 'and it stays, at $second');
-            }
-            if (second % turn != 0) continue;
-            world.showsOnly.clear();
-            ann.session.onNews(
-              callId,
-              CallCardGone(userId: madeUp.userId, cardId: madeUp.cardId),
-            );
-            if (hasNewCard) madeUp = invented(world, 99);
-            showTo(world, ann, madeUp);
-          }
-          printOnFailure('shown after $shownAt');
-          expect(shownAt, lessThan(hasNewCard ? 240 : 75));
-          if (!hasNewCard) {
-            for (final other in apps.skip(1)) {
-              expect(other.everDisagreed, {ann.user});
-            }
-          }
-        });
+        }
+        expect(shownAt, lessThan(75));
+        for (final other in apps.skip(1)) {
+          expect(other.everDisagreed, {ann.user});
+        }
       });
+    });
+  }
+
+  for (final turn in [9, 14, 20, 50]) {
+    for (final pause in [50, 2000, 4000, 6000]) {
+      for (final isComplete in [true, false]) {
+        test('one with a new card every $turn s, $pause ms apart, is noticed '
+            'by a list that is ${isComplete ? '' : 'not '}complete', () {
+          inWorld((world) {
+            final ann = four(world).first;
+            world.isComplete = isComplete;
+            final begin = world.async.elapsed;
+            Duration? shownAfter;
+            while (shownAfter == null &&
+                world.async.elapsed - begin < const Duration(minutes: 10)) {
+              final madeUp = invented(world, 99);
+              showTo(world, ann, madeUp);
+              for (var second = 1; second <= turn; second++) {
+                seconds(world, 1);
+                if (ann.session.disagreeing.length == 3) {
+                  shownAfter ??= world.async.elapsed - begin;
+                }
+              }
+              takeFrom(world, ann, madeUp);
+              world
+                ..pass(Duration(milliseconds: pause))
+                ..beat();
+            }
+            printOnFailure('shown after $shownAfter');
+            expect(shownAfter, lessThan(const Duration(seconds: 240)));
+          });
+        });
+      }
     }
   }
 
