@@ -25,6 +25,7 @@ class SettingsPane {
     this.actions,
     this.wide = false,
     this.listed = true,
+    this.perSpace = false,
     this.keptWhileOpen = false,
     this.headingBuilder,
     this.subPages = const {},
@@ -65,6 +66,9 @@ class SettingsPane {
 
   /// False leaves the nav without a row; search and links still open the pane.
   final bool listed;
+
+  /// Kept separately for each Space, which the pane then says by naming this one; see [SettingsSpaceNote].
+  final bool perSpace;
 
   /// Stays on screen when it leaves the groups while selected, so what it just
   /// did can still be read.

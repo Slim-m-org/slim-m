@@ -9,6 +9,7 @@ import '../../../audio/hold_music_player.dart' show holdMusicAvailableProvider;
 import '../../../audio/lounge_tracks.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_select_row.dart';
+import '../../settings/widgets/settings_space_note.dart' show onThisDeviceOnly;
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/voice_settings_controller.dart';
 
@@ -21,6 +22,7 @@ class CallSoundsCard extends ConsumerWidget {
 
     return SettingsSectionCard(
       title: 'Call sounds',
+      description: onThisDeviceOnly,
       children: [
         SettingsToggleRow(
           label: 'Join and leave sounds',

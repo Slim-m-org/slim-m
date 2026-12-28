@@ -145,13 +145,7 @@ void main() {
     expect(days, {0, 1, 2, 3, 4});
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Outside these hours'), findsOneWidget);
-    expect(
-      find.text(
-        'Calls still ring even outside your hours; only chat '
-        'notifications follow this schedule.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Calls still ring outside these hours.'), findsOneWidget);
   });
 
   testWidgets('tapping a day toggles it out of the schedule', (tester) async {

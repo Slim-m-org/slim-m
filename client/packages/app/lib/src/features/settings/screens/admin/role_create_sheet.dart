@@ -7,6 +7,8 @@
 /// submit).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -23,6 +25,26 @@ Future<void> showCreateRoleSheet(BuildContext context) {
     context,
     builder: (context) => const _CreateRoleSheet(),
   );
+}
+
+/// The pane's one create button, in its title bar on both layouts.
+///
+/// A new role starts at the bottom, which only someone above it may manage, so
+/// anyone else is offered nothing.
+class RoleCreateButton extends ConsumerWidget {
+  const RoleCreateButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(roleLadderProvider).reachesPosition(0)) {
+      return const SizedBox.shrink();
+    }
+    return AppButton(
+      label: ActionLabels.createRole,
+      icon: AppIcons.add,
+      onPressed: () => unawaited(showCreateRoleSheet(context)),
+    );
+  }
 }
 
 class _CreateRoleSheet extends ConsumerStatefulWidget {

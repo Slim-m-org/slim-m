@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The roles pane's Members tab: bots and people grouped separately, a long
-/// group collapses to a "+N more" summary, the empty state, and search to
+/// group starts with five rows, the empty state, and search to
 /// add.
 library;
 
@@ -114,10 +114,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No people hold this role'), findsOneWidget);
-    expect(find.text('Add someone from the list above.'), findsOneWidget);
   });
 
-  testWidgets('a group past five collapses to a "+more" summary', (
+  testWidgets('a group past six starts with five and shows more on request', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -129,9 +128,8 @@ void main() {
     expect(find.text('person0'), findsOneWidget);
     expect(find.text('person4'), findsOneWidget);
     expect(find.text('person5'), findsNothing);
-    expect(find.textContaining('+ 3 more'), findsOneWidget);
 
-    await tester.tap(find.textContaining('+ 3 more'));
+    await tester.tap(find.text('Show more'));
     await tester.pumpAndSettle();
 
     expect(find.text('person5'), findsOneWidget);

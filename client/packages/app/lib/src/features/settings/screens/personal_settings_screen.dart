@@ -93,6 +93,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
           panes: [
             SettingsPane(
               id: 'profile',
+              perSpace: true,
               label: 'Profile',
               icon: AppIcons.account,
               // No presence rows: the rail footer's own status menu already sets both the state and the status text.
@@ -114,6 +115,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
               ),
             SettingsPane(
               id: accountDevicesPane,
+              perSpace: true,
               label: 'Account and security',
               icon: AppIcons.shield,
               builder: (context) => const Column(
@@ -128,6 +130,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
             if (ref.watch(callStatsAvailableProvider))
               SettingsPane(
                 id: callStatsPane,
+                perSpace: true,
                 label: 'Call stats',
                 icon: AppIcons.analytics,
                 builder: (context) => const CallStatsPane(),
@@ -157,6 +160,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
               ),
             SettingsPane(
               id: 'notifications',
+              perSpace: true,
               label: 'Notifications',
               icon: AppIcons.notificationsOn,
               builder: (context) => const NotificationsSection(),
@@ -180,12 +184,14 @@ class PersonalSettingsScreen extends ConsumerWidget {
           panes: [
             SettingsPane(
               id: 'blocked',
+              perSpace: true,
               label: 'Blocked',
               icon: AppIcons.revoke,
               builder: (context) => const BlockedSection(),
             ),
             SettingsPane(
               id: 'report-status',
+              perSpace: true,
               label: 'Report status',
               icon: AppIcons.report,
               builder: (context) => const ReportStatusSection(),
