@@ -108,7 +108,14 @@ impl Store {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.map(|r| {
+        let Some(r) = row else {
+            return Ok(None);
+        };
+        let own_text = match r.origin_message_id {
+            Some(_) => None,
+            None => Some(self.with_poll_text(message_id, r.content.clone()).await?),
+        };
+        Ok(Some({
             let origin = match (r.origin_message_id, r.origin_channel_id) {
                 (Some(origin_id), Some(origin_channel)) => ForwardOrigin {
                     message_id: origin_id,
@@ -122,7 +129,7 @@ impl Store {
                     channel_id: r.channel_id,
                     author_id: r.author_id,
                     created_at: r.created_at,
-                    content: r.content,
+                    content: own_text.unwrap_or_default(),
                 },
             };
             ForwardSource {
@@ -131,6 +138,36 @@ impl Store {
                 origin,
             }
         }))
+    }
+
+    /// `content` followed by the question and options of the poll on
+    /// `message_id`, if it has one. Text only: votes stay where they were cast.
+    async fn with_poll_text(
+        &self,
+        message_id: MessageId,
+        content: String,
+    ) -> anyhow::Result<String> {
+        let rows = sqlx::query!(
+            r#"SELECT p.question AS "question!: String", o.label AS "label!: String"
+               FROM polls p JOIN poll_options o ON o.message_id = p.message_id
+               WHERE p.message_id = ?
+               ORDER BY o.position"#,
+            message_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        let Some(first) = rows.first() else {
+            return Ok(content);
+        };
+        let mut text = content;
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&format!("Poll: {}\n", first.question));
+        for row in &rows {
+            text.push_str(&format!("\n- {}", row.label));
+        }
+        Ok(text)
     }
 
     /// Batch-loads the forward carried by each of `message_ids`, for the

@@ -162,6 +162,20 @@ class ForwardedMessageCard extends ConsumerWidget {
             ),
           if (attachments.isNotEmpty)
             MessageAttachments(attachments: attachments),
+          // A poll forwarded before its words were copied arrives like this.
+          if (body == null && attachments.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.s4),
+              child: Text(
+                onJump == null
+                    ? 'This message cannot be shown here'
+                    : 'Open the original to see it',
+                style: AppText.caption.copyWith(
+                  color: tokens.textSecondary,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
         ],
       ),
     );
