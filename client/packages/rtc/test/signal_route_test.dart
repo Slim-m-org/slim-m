@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 // ignore: implementation_imports
@@ -52,6 +53,29 @@ class _Sfu {
     });
     addTearDown(() => _server.close(force: true));
   }
+}
+
+/// A socket that only knows whether it was closed.
+class _Channel implements WebSocketChannel {
+  var closed = false;
+
+  @override
+  WebSocketSink get sink => _Sink(() => closed = true);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Sink implements WebSocketSink {
+  _Sink(this._onClose);
+
+  final void Function() _onClose;
+
+  @override
+  Future<void> close([int? closeCode, String? closeReason]) async => _onClose();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -158,35 +182,78 @@ void main() {
 
   test(
       'a dial LiveKit gave up is called off, and one that lands anyway is '
-      'closed unheard', () async {
-    final landing = Completer<WebSocketChannel?>();
-    var calledOff = false;
-    final route = SignalRoute(
-      (_, __) async => null,
-      dial: (_, __, {required abandoned, required persistent}) {
-        unawaited(abandoned.then((_) => calledOff = true));
-        return landing.future;
-      },
-      dialLimit: const Duration(milliseconds: 50),
-    );
-    final heard = <dynamic>[];
-    await expectLater(
-      route.connect(
-        Uri.parse('wss://livekit.example.com/rtc'),
-        options: lk_ws.WebSocketEventHandlers(
-          onData: heard.add,
-          onDispose: () => heard.add('closed'),
-        ),
-      ),
-      throwsA(isA<TimeoutException>()),
-    );
-    await pollUntil(() => calledOff);
+      'closed unheard', () {
+    fakeAsync((time) {
+      final landing = Completer<WebSocketChannel?>();
+      var calledOff = false;
+      final route = SignalRoute(
+        (_, __) async => null,
+        dial: (_, __, {required abandoned, required persistent}) {
+          unawaited(abandoned.then((_) => calledOff = true));
+          return landing.future;
+        },
+      );
+      final heard = <dynamic>[];
+      Object? failed;
+      route
+          .connect(
+            Uri.parse('wss://livekit.example.com/rtc'),
+            options: lk_ws.WebSocketEventHandlers(
+              onData: heard.add,
+              onDispose: () => heard.add('closed'),
+            ),
+          )
+          .then<void>((_) {}, onError: (Object e) => failed = e);
+      time.elapse(route.dialLimit - const Duration(milliseconds: 1));
+      expect((failed, calledOff), (null, false));
+      time.elapse(const Duration(milliseconds: 1));
+      expect(failed, isA<TimeoutException>());
+      expect(calledOff, isTrue);
 
-    landing.complete(
-      IOWebSocketChannel(await WebSocket.connect(sfu.url.toString())),
-    );
-    await sfu.closed.future;
-    expect(heard, isEmpty);
+      final late = _Channel();
+      landing.complete(late);
+      time.flushMicrotasks();
+      expect(late.closed, isTrue);
+      expect(heard, isEmpty);
+    });
+  });
+
+  test('hanging up ends the dial of that call, and of no other', () {
+    fakeAsync((time) {
+      final ended = <String>[];
+      final route = SignalRoute(
+        (_, __) async => null,
+        dial: (url, __, {required abandoned, required persistent}) {
+          unawaited(abandoned.then((_) => ended.add(url.host)));
+          return Completer<WebSocketChannel?>().future;
+        },
+      );
+      lk.Room call(String host) {
+        final room =
+            buildRoomWithStartBitrate(const lk.RoomOptions(), signal: route);
+        room.engine.signalClient
+            .connect(
+              'wss://$host',
+              'token',
+              reconnect: true,
+              connectOptions: const lk.ConnectOptions(),
+              roomOptions: const lk.RoomOptions(),
+            )
+            .ignore();
+        time.flushMicrotasks();
+        return room;
+      }
+
+      final old = call('old');
+      final next = call('next');
+      expect(ended, ['old'], reason: 'a new dial takes over');
+      old.engine.events.emit(const lk_events.EngineClosingEvent());
+      time.flushMicrotasks();
+      expect(ended, ['old'], reason: 'the old room closing late');
+      next.engine.events.emit(const lk_events.EngineClosingEvent());
+      time.flushMicrotasks();
+      expect(ended, ['old', 'next']);
+    });
   });
 
   test('only a call that was up keeps dialling a host that turns it away',

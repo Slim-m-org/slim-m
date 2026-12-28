@@ -18,7 +18,8 @@ const kRedialEvery = Duration(milliseconds: 1500);
 
 /// Opens [url], or ends with nothing left running once [abandoned] completes.
 ///
-/// A [persistent] dial tries again after a refused or unreachable connect too, for a call that was up.
+/// A [persistent] dial tries again while the network is unreachable, for a call that was up.
+/// A refusal is an answer and ends it, so that LiveKit goes on at its own pace.
 Future<WebSocketChannel?> dialSignalSocket(
   Uri url,
   Map<String, String>? headers, {
@@ -66,6 +67,11 @@ typedef TcpStart = Future<ConnectionTask<Socket>> Function(
   int port,
 );
 
+/// ECONNREFUSED on Linux and Android, on macOS and iOS, and on Windows.
+bool _refused(Object error) =>
+    error is SocketException &&
+    const {111, 61, 10061}.contains(error.osError?.errorCode);
+
 /// Several TCP connects to one address, a new one every [kRedialEvery]; the first to answer is kept and the rest are dropped.
 class TcpRace {
   TcpRace(
@@ -105,7 +111,8 @@ class TcpRace {
       _stop();
     } on Object catch (error, stack) {
       _running.remove(task);
-      if (_won.isCompleted || persistent || _starting > 1) return;
+      if (_won.isCompleted) return;
+      if (!_refused(error) && (persistent || _starting > 1)) return;
       _won.completeError(error, stack);
       _stop();
     } finally {

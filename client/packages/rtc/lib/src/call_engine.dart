@@ -30,6 +30,7 @@ import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
 import 'reach_return.dart';
+import 'signal_route.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
 
@@ -64,12 +65,21 @@ class CallEngine extends lk_engine.Engine {
       ..on<lk_events.EngineAttemptReconnectEvent>(_watchReach)
       ..on<lk_events.EngineResumingEvent>((_) => _reachReturn.cancel())
       ..on<lk_events.EngineFullRestartingEvent>((_) => _reachReturn.cancel())
-      ..on<lk_events.EngineClosingEvent>((_) => _reachReturn.cancel());
+      ..on<lk_events.EngineClosingEvent>((_) {
+        _reachReturn.cancel();
+        _endDial();
+      });
     onDispose(() async {
+      _endDial();
       _stuckOffer.cancel();
       _owedOffer.cancel();
       _reachReturn.cancel();
     });
+  }
+
+  /// LiveKit lets a dial run on after a leave, and it landed as somebody who had hung up.
+  void _endDial() {
+    if (signalClient case final RoutedSignalClient client) client.endDial();
   }
 
   bool _signalLive() =>
@@ -205,7 +215,43 @@ class CallEngine extends lk_engine.Engine {
         'an offer was unanswered when the signal connection dropped',
       );
     }
-    return super.resumeConnection(reason, reconnectReason: reconnectReason);
+    await _untilSignalLost(
+      () => super.resumeConnection(reason, reconnectReason: reconnectReason),
+    );
+  }
+
+  /// Ends [resume] once the server sends it away or the new socket closes.
+  ///
+  /// A restarted server knows no call to resume and says so, which LiveKit
+  /// ignores while an attempt runs: it sat out its full 10 s first.
+  Future<void> _untilSignalLost(Future<void> Function() resume) async {
+    final lost = Completer<void>();
+    var dialled = false;
+    void lose(Object _) {
+      if (dialled && !lost.isCompleted) lost.complete();
+    }
+
+    final stop = [
+      signalClient.events
+          .on<lk_events.SignalConnectedEvent>((_) => dialled = true),
+      signalClient.events.on<lk_events.SignalLeaveEvent>(lose),
+      signalClient.events.on<lk_events.SignalDisconnectedEvent>(lose),
+    ];
+    try {
+      await Future.any([
+        resume(),
+        lost.future.then<void>(
+          (_) => throw lk.ConnectException(
+            'the server ended the resume',
+            reason: lk.ConnectionErrorReason.InternalError,
+          ),
+        ),
+      ]);
+    } finally {
+      for (final cancel in stop) {
+        unawaited(cancel());
+      }
+    }
   }
 
   /// The offer out when a resume finished is still out: it went to the dead

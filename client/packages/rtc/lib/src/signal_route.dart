@@ -57,7 +57,7 @@ class SignalRoute {
   /// The signal client for one room's engine.
   lk_signal.SignalClient client() {
     _wasUp = false;
-    return lk_signal.SignalClient(connect);
+    return RoutedSignalClient._(this);
   }
 
   /// The [lk_ws.WebSocketConnector] a signal client dials with.
@@ -66,11 +66,19 @@ class SignalRoute {
     lk_ws.WebSocketEventHandlers? options,
     Map<String, String>? headers,
     lk.NetworkOptions? networkOptions,
-  }) async {
+  }) =>
+      _run(uri, headers, _Attempt(options));
+
+  Future<lk_ws.LiveKitWebSocket> _run(
+    Uri uri,
+    Map<String, String>? headers,
+    _Attempt attempt,
+  ) async {
     _attempt?.giveUp();
-    final attempt = _attempt = _Attempt(options);
+    _attempt = attempt;
     try {
       final socket = await _connect(uri, headers, attempt).timeout(dialLimit);
+      attempt.landed = true;
       _wasUp = true;
       return socket;
     } on Object {
@@ -140,6 +148,29 @@ class SignalRoute {
   }
 }
 
+/// One room's signal client, which can call its own dial off.
+class RoutedSignalClient extends lk_signal.SignalClient {
+  RoutedSignalClient._(SignalRoute route) : this._on(route, _Dial());
+
+  RoutedSignalClient._on(SignalRoute route, _Dial dial)
+      : super(
+          (uri, {options, headers, networkOptions}) =>
+              route._run(uri, headers, dial.attempt = _Attempt(options)),
+        ) {
+    _dial = dial;
+  }
+
+  late final _Dial _dial;
+
+  /// Ends the dial still running, so that none lands after the person hung up.
+  void endDial() => _dial.attempt?.giveUp();
+}
+
+/// The attempt a client started last.
+class _Dial {
+  _Attempt? attempt;
+}
+
 /// One dial, whose socket stays unheard once LiveKit has gone on without it.
 class _Attempt {
   _Attempt(this._handlers);
@@ -147,11 +178,14 @@ class _Attempt {
   final lk_ws.WebSocketEventHandlers? _handlers;
   final _givenUp = Completer<void>();
 
+  /// Set once its socket is LiveKit's, which closes it itself.
+  bool landed = false;
+
   bool get givenUp => _givenUp.isCompleted;
   Future<void> get whenGivenUp => _givenUp.future;
 
   void giveUp() {
-    if (!givenUp) _givenUp.complete();
+    if (!givenUp && !landed) _givenUp.complete();
   }
 
   late final handlers = lk_ws.WebSocketEventHandlers(

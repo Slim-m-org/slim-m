@@ -54,16 +54,39 @@ void main() {
     });
   });
 
-  test('a refusal ends a first join at once, and a lost call tries again', () {
+  test('a refusal ends any dial at once', () {
     fakeAsync((time) {
-      Future<ConnectionTask<Socket>> refuse(String host, int port) =>
-          Future.error(const SocketException('refused'));
+      for (final code in const [111, 61, 10061]) {
+        Object? ended;
+        TcpRace(
+          'h',
+          443,
+          persistent: true,
+          start: (_, __) => Future.error(
+            SocketException('refused', osError: OSError('', code)),
+          ),
+        ).first.then<void>((_) {}, onError: (Object e) => ended = e);
+        time.flushMicrotasks();
+        expect(ended, isA<SocketException>());
+      }
+      expect(time.pendingTimers, isEmpty);
+    });
+  });
+
+  test(
+      'no way to the host ends a first join at once, and a lost call tries '
+      'again', () {
+    fakeAsync((time) {
+      Future<ConnectionTask<Socket>> unreachable(String host, int port) =>
+          Future.error(
+            const SocketException('', osError: OSError('unreachable', 101)),
+          );
       Object? first;
-      TcpRace('h', 443, persistent: false, start: refuse)
+      TcpRace('h', 443, persistent: false, start: unreachable)
           .first
           .then<void>((_) {}, onError: (Object e) => first = e);
       Object? again;
-      final lost = TcpRace('h', 443, persistent: true, start: refuse);
+      final lost = TcpRace('h', 443, persistent: true, start: unreachable);
       lost.first.then<void>((_) {}, onError: (Object e) => again = e);
 
       time.elapse(const Duration(seconds: 9));
