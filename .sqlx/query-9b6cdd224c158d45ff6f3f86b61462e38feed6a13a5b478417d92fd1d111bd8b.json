@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.user_id AS \"user_id!: UserId\", u.username, u.display_name,\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               WHERE u.deleted_at IS NULL\n               ORDER BY r.removed_at DESC",
+  "query": "SELECT r.user_id AS \"user_id!: UserId\",\n                      COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username\n                                                ELSE 'deleted' END) AS \"username!: String\",\n                      COALESCE(c.display_name, u.display_name) AS \"display_name!: String\",\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =\n                    (SELECT p.user_id FROM discord_members m\n                       JOIN imported_people p ON p.snowflake = m.snowflake\n                      WHERE m.user_id = r.user_id LIMIT 1)\n               WHERE u.deleted_at IS NULL\n                  OR (r.may_return = 0\n                      AND EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id))\n               ORDER BY r.removed_at DESC",
   "describe": {
     "columns": [
       {
@@ -15,26 +15,16 @@
         }
       },
       {
-        "name": "username",
+        "name": "username!: String",
         "ordinal": 1,
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "username"
-          }
-        }
+        "origin": "Expression"
       },
       {
-        "name": "display_name",
+        "name": "display_name!: String",
         "ordinal": 2,
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "display_name"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "name": "reason",
@@ -94,5 +84,5 @@
       false
     ]
   },
-  "hash": "731134f3ba7bd0e2a0c4ce6e346571516b6dfc88927e873ab14aa91bcdad0ebd"
+  "hash": "9b6cdd224c158d45ff6f3f86b61462e38feed6a13a5b478417d92fd1d111bd8b"
 }

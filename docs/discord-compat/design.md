@@ -105,7 +105,8 @@ Decided by the owner on 2026-12-26: the import is offered only while a Space is 
   Somebody who already is that person stays that person, and a trial account that holds copied history is not swept.
   Removing a trial or removed account that never became the person leaves their copied history alone: its link does not erase them.
   Whoever deletes their own account erases whom they linked, as any member does.
-  A ban stands when the banned account is deleted or swept, and when the copy is taken out again.
+  A ban stands when the banned account is deleted or swept, and when the copy is taken out again, until it is lifted.
+  A kick does not outlive the account it was aimed at once that account is deleted or swept.
 - What moves to a member needs the link or the code to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)

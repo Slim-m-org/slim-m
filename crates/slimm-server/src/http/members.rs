@@ -212,9 +212,8 @@ pub(in crate::http) async fn announce_member_gone(state: &AppState, target: User
 /// would mean an administrator could not leave without another administrator
 /// to do it for them.
 ///
-/// The tombstone is what makes a removed account stop being listed:
-/// [`Store::list_removals`] already skips deleted users, so nothing has to
-/// clear the removal row, and the moderation record of it survives.
+/// The tombstone is what makes a removed account stop being listed, unless its ban still
+/// covers a copied person ([`Store::list_removals`]); the removal row and its record stay.
 async fn delete_member_account(
     Authed(ctx): Authed,
     parts: Parts,

@@ -5322,7 +5322,9 @@ paths:
       summary: Every member removed from the Space. Requires BAN_MEMBERS.
       description: >
         The only place a removed member is still nameable: `GET /members`
-        drops them, which is the point of a removal.
+        drops them, which is the point of a removal. A deleted account is
+        listed only while its ban still covers a copied person, named as
+        that copied person or else as a deleted user, so it can be lifted.
       responses:
         "200":
           description: The removals in force, newest first.
