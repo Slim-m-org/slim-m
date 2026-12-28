@@ -56,6 +56,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'On Windows and Linux the app no longer closes by itself when a call '
         'ends or reconnects.',
       ),
+      WhatsNewPoint('On Android, sharing your screen works on the first try.'),
       WhatsNewPoint(
         'A quiet moment in a call no longer shows as a poor connection.',
       ),
