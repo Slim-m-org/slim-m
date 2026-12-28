@@ -2,7 +2,7 @@
 //! Deflates the larger texts the server embeds, which `src/packed.rs` inflates on first use.
 //!
 //! The migrations are packed as one stream with a table beside it, read the way
-//! `sqlx::migrate!` reads the folder; `db/migrations/tests.rs` holds the two equal.
+//! `sqlx::migrate!` reads the folder; `db/migrations.rs` holds the two equal.
 
 use std::env;
 use std::fmt::Write as _;
@@ -52,7 +52,9 @@ fn pack_migrations(out: &Path) {
             !name.ends_with(".up.sql") && !name.ends_with(".down.sql"),
             "{name}: reversible migrations are not packed yet"
         );
-        let (version, rest) = name.split_once('_').expect("<version>_<description>.sql");
+        let (version, rest) = name
+            .split_once('_')
+            .unwrap_or_else(|| panic!("{name}: expected <version>_<description>.sql"));
         let version: i64 = version.parse().expect("a numeric migration version");
         let description = rest.trim_end_matches(".sql").replace('_', " ");
         let sql = fs::read_to_string(&path).expect("read a migration");
