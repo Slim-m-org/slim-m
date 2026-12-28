@@ -102,11 +102,18 @@ class VoiceScreenShare {
     if (enabled) dismissNothingShared();
     if (enabled && sourceId != null) lastShareSourceId = sourceId;
     lastShareSource = enabled ? source : null;
-    if (enabled && !await _foreground.beforeShare()) {
+    final clearance = enabled
+        ? await _foreground.beforeShare()
+        : ShareClearance.ready;
+    if (clearance != ShareClearance.ready) {
+      // An ask that came meanwhile settles the share itself.
+      if (ask != _latestCall) return;
       _foreground.shareSettled(started: false);
       _access.state = _current.copyWith(
         screenSharing: false,
-        error: 'Screen sharing needs permission to capture the screen.',
+        error: clearance == ShareClearance.refused
+            ? 'Screen sharing needs permission to capture the screen.'
+            : 'Android did not start screen sharing. Try again.',
         retryable: true,
       );
       return;

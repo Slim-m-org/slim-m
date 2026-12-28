@@ -101,9 +101,10 @@ class CallNotificationPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
                     call = inCall,
                     camera = call.argument<Boolean>("camera") ?: false,
                     share = sharing,
+                    onShareReady = result::success,
                 )
                 ownsCallService = started && (inCall || sharing)
-                result.success(started)
+                if (!sharing) result.success(started)
             }
             else -> result.notImplemented()
         }
