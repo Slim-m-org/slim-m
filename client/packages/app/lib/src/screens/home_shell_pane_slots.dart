@@ -173,8 +173,17 @@ Widget videoStripAbove(Widget conversation, {required bool show}) => show
       )
     : conversation;
 
-/// Opens a thread that came from its page as a page again once the pane it was
-/// docked into no longer fits.
+/// Which channel the last build drew, and whether the thread pane fitted in it.
+final _lastPaneFitProvider = Provider((ref) => _PaneFit());
+
+class _PaneFit {
+  String? channelId;
+  bool fitted = false;
+}
+
+/// Opens a thread that came from its page as a page again when the window
+/// narrows under the pane showing it. In any other case (another channel since,
+/// or something on top of the shell) it only stops being owed a page.
 void repageThreadWithoutRoom(
   BuildContext context,
   WidgetRef ref, {
@@ -182,14 +191,21 @@ void repageThreadWithoutRoom(
   required bool fits,
   required String? besideChannelId,
 }) {
+  final last = ref.read(_lastPaneFitProvider);
+  final narrowedHere = last.fitted && last.channelId == besideChannelId;
+  last
+    ..channelId = besideChannelId
+    ..fitted = fits;
   if (fits || threadId == null) return;
   if (!ref.watch(threadsFromPageProvider).contains(threadId)) return;
+  final repage = narrowedHere && (ModalRoute.of(context)?.isCurrent ?? true);
   final container = ProviderScope.containerOf(context, listen: false);
   final router = GoRouter.of(context);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     final pages = container.read(threadsFromPageProvider.notifier);
     if (!pages.state.contains(threadId)) return;
     pages.state = {...pages.state}..remove(threadId);
+    if (!repage) return;
     closeDockedThread(
       container.read(dockedThreadsProvider.notifier),
       besideChannelId,
