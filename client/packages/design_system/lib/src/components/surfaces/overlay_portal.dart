@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// An [OverlayPortal] that a screen reader still finds when portals share a row.
 ///
 /// Flutter hangs the overlay under its anchor's semantics node, and a node keeps one anchor (flutter/flutter#197102).
 /// So the anchor has a node of its own, but only while the overlay shows: a row with a closed menu stays one node with its actions.
+/// A browser finds the overlay without it, and there a node that comes and goes takes the focus from a text field or slider in it.
 class AppOverlayPortal extends StatefulWidget {
   const AppOverlayPortal({
     super.key,
@@ -40,7 +42,7 @@ class _AppOverlayPortalState extends State<AppOverlayPortal> {
 
   /// The controller tells nobody, but its overlay child is built on showing and dropped on hiding, both inside a frame.
   void _check() {
-    if (_checking) return;
+    if (kIsWeb || _checking) return;
     _checking = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checking = false;
