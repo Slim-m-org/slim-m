@@ -154,4 +154,61 @@ void main() {
     expect(controller.offset, 0);
     expect(find.text(_tall, findRichText: true), findsOneWidget);
   });
+
+  for (final (what, shrunk) in [('deleted', null), ('cut short', 'short')]) {
+    testWidgets('a tall newest row $what below leaves no gap', (tester) async {
+      sizeViewport(tester);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final rows = _channel();
+      final tall = _message(201, content: List.filled(30, 'tall').join('\n'));
+      await _show(tester, controller, [...rows, tall]);
+      controller.jumpTo(300);
+      await tester.pump();
+
+      await tester.pumpWidget(
+        app(
+          transcript(
+            controller: controller,
+            count: 0,
+            atLatest: false,
+            rows: [
+              ...rows,
+              if (shrunk != null) _message(201, content: shrunk),
+            ],
+          ),
+        ),
+      );
+
+      expect(controller.offset, greaterThanOrEqualTo(0));
+    });
+  }
+
+  for (final jump in [300.0, 320.0]) {
+    testWidgets('a $jump px frame as rows arrive does not pass them', (
+      tester,
+    ) async {
+      sizeViewport(tester);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final rows = _channel();
+      await _show(tester, controller, rows);
+      controller.jumpTo(320);
+      await tester.pump();
+      final before = _onScreen(tester, rows);
+      final arrived = [...rows, for (var i = 201; i <= 240; i++) _message(i)];
+
+      controller.jumpTo(320 - jump);
+      await _show(tester, controller, arrived);
+
+      expect(find.text('line 240', findRichText: true), findsNothing);
+      expect(controller.offset, greaterThan(320));
+      final after = _onScreen(tester, arrived);
+      final both = before.keys.where(after.containsKey).toList();
+      expect(both, isNotEmpty);
+      for (final id in both) {
+        expect(after[id], moreOrLessEquals(before[id]! - jump, epsilon: 0.01));
+      }
+    });
+  }
 }
