@@ -10,7 +10,6 @@ use super::{parse_client_info, parse_install_id, validate_label, validate_userna
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::invites::invite_code_key;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::store::TrialSignupError;
 
@@ -108,7 +107,7 @@ pub(super) async fn keep(
     if !state.store.keep_trial_account(user_id, &hash).await? {
         return Err(ApiError::Conflict("this account is not a trial account"));
     }
-    state.hub.publish(Event::ProfileChanged(user_id));
+    crate::http::joining::profile_changed(&state, user_id).await;
     crate::discord::import::claim_waiting(&state, user_id).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

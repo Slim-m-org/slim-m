@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
 
-use super::{From, space};
+use super::{From, Space, space};
 
 #[tokio::test]
 async fn nobody_waits_until_a_step_is_turned_on_and_members_never_do() {
@@ -59,7 +59,7 @@ async fn being_let_in_leaves_the_rules_to_the_person() {
 }
 
 #[tokio::test]
-async fn an_invite_counts_only_from_somebody_who_may_let_people_in() {
+async fn everybody_waits_unless_invited_people_may_skip_the_approval() {
     let space = space("join-invite").await;
     let friend = space.join("friend", From::default()).await;
     let change = Some(json!({"members_can_invite": true}));
@@ -75,17 +75,91 @@ async fn an_invite_counts_only_from_somebody_who_may_let_people_in() {
         invite: Some(invite),
         ..From::default()
     };
+    let every = space.join("every", with(&by_owner)).await;
+    assert_eq!(space.steps(&every).await, json!(["approval"]));
+    space.accept(&every).await;
 
+    space.checks(json!({"invite_counts": true})).await;
+    let by_owner = space.invite_by(&space.owner).await;
     let first = space.join("first", with(&by_friend)).await;
     assert_eq!(space.steps(&first).await, json!(["approval"]));
     assert_eq!(space.requests().await[0]["invited_by"], "friend");
     let second = space.join("second", with(&by_owner)).await;
     assert_eq!(space.steps(&second).await, json!([]));
 
-    space.checks(json!({"invite_counts": false})).await;
-    let by_owner = space.invite_by(&space.owner).await;
-    let third = space.join("third", with(&by_owner)).await;
-    assert_eq!(space.steps(&third).await, json!(["approval"]));
+    space
+        .trusts(
+            &friend,
+            Permissions::KICK_MEMBERS.union(Permissions::CREATE_INVITE),
+        )
+        .await;
+    let by_friend = space.invite_by(&friend.token).await;
+    let third = space.join("third", with(&by_friend)).await;
+    assert_eq!(space.steps(&third).await, json!([]));
+    let by_friend = space.invite_by(&friend.token).await;
+    let until = json!({"duration_seconds": 3600});
+    let timeout = format!("/members/{}/timeout", friend.id);
+    let (status, why) = space
+        .ask(&space.owner, ("PUT", &timeout), Some(until))
+        .await;
+    assert!(status.is_success(), "{why}");
+    let fourth = space.join("fourth", with(&by_friend)).await;
+    assert_eq!(
+        space.steps(&fourth).await,
+        json!(["approval"]),
+        "somebody who is timed out vouches for nobody"
+    );
+}
+
+/// An invite of the owner's that brings a role with `rights`.
+async fn invite_with_role(space: &Space, name: &str, rights: Permissions) -> String {
+    let role = json!({"name": name, "permissions": rights.bits()});
+    let (status, role) = space
+        .ask(&space.owner, ("POST", "/roles"), Some(role))
+        .await;
+    assert!(status.is_success(), "{role}");
+    let new = Some(json!({"role_grant": role["id"]}));
+    let (status, invite) = space.ask(&space.owner, ("POST", "/invites"), new).await;
+    assert_eq!(status, StatusCode::OK, "{invite}");
+    invite["code"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn only_somebody_who_may_give_a_role_lets_its_holder_in() {
+    let space = space("join-power").await;
+    let helper = space.join("helper", From::default()).await;
+    space.trusts(&helper, Permissions::KICK_MEMBERS).await;
+    let harmless = invite_with_role(&space, "guests", Permissions::VIEW_CHANNEL).await;
+    let powerful = invite_with_role(&space, "staff", Permissions::BAN_MEMBERS).await;
+    space.checks(json!({"approval": true})).await;
+    let with = |invite| From {
+        invite: Some(invite),
+        ..From::default()
+    };
+    let guest = space.join("guest", with(harmless.as_str())).await;
+    let staff = space.join("staff", with(powerful.as_str())).await;
+
+    let list = ("GET", "/join/requests");
+    let (_, seen) = space.ask(&helper.token, list, None).await;
+    assert_eq!(seen["requests"][0]["powerful_role"], Value::Null);
+    assert_eq!(seen["requests"][0]["can_accept"], true);
+    assert_eq!(seen["requests"][1]["powerful_role"], "staff");
+    assert_eq!(seen["requests"][1]["can_accept"], false);
+    assert_eq!(space.requests().await[1]["can_accept"], true);
+
+    let status = space.answer(&helper.token, &guest.id, "accept", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let accept = format!("/join/requests/{}/accept", staff.id);
+    let (status, body) = space.ask(&helper.token, ("POST", &accept), None).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::FORBIDDEN, &json!("join_role_needed"))
+    );
+    assert!(!space.is_in(&staff).await);
+    space.accept(&staff).await;
+    assert!(space.is_in(&staff).await);
+    let status = space.answer(&helper.token, &staff.id, "accept", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "a replay is harmless");
 }
 
 #[tokio::test]
@@ -265,15 +339,15 @@ async fn the_sign_up_screen_knows_what_is_ahead() {
     };
     assert_eq!(
         ahead().await["approval"],
-        "sometimes",
-        "the check on returning people is on"
+        "never",
+        "nothing is on by itself"
     );
-    space.checks(json!({"returning": "off"})).await;
-    assert_eq!(ahead().await["approval"], "never");
-    space.checks(json!({"approval": true})).await;
+    space.checks(json!({"returning": "on"})).await;
     assert_eq!(ahead().await["approval"], "sometimes");
-    space.checks(json!({"invite_counts": false})).await;
+    space.checks(json!({"approval": true})).await;
     assert_eq!(ahead().await["approval"], "always");
+    space.checks(json!({"invite_counts": true})).await;
+    assert_eq!(ahead().await["approval"], "sometimes");
 }
 
 #[tokio::test]

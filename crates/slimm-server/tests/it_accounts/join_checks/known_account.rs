@@ -170,6 +170,53 @@ async fn nobody_becomes_a_copied_person_before_they_are_in() {
 }
 
 #[tokio::test]
+async fn one_account_of_the_old_place_lets_in_one_person() {
+    let (space, _running) = copied("known-once", &[ANN.0]).await;
+    space
+        .checks(json!({"known_account": true, "approval": true}))
+        .await;
+    let first = space.join("first", From::default()).await;
+    let second = space.join("second", From::default()).await;
+    let unlink = ("DELETE", "/me/links/discord");
+    link(&space, &first.token, "discord").await;
+    assert_eq!(space.steps(&first).await, json!(["approval"]));
+    space.ask(&first.token, unlink, None).await;
+    assert_eq!(
+        space.steps(&first).await,
+        json!(["link", "approval"]),
+        "without the link its step is open again"
+    );
+    link(&space, &second.token, "discord").await;
+    assert_eq!(space.steps(&second).await, json!(["approval"]));
+
+    space.checks(json!({"approval": false})).await;
+    assert!(space.is_in(&second).await);
+    assert!(!space.is_in(&first).await);
+    space.ask(&second.token, unlink, None).await;
+    link(&space, &first.token, "discord").await;
+    assert_eq!(space.status(&first).await["link"]["not_found"], true);
+    assert!(!space.is_in(&first).await, "it has let somebody in already");
+}
+
+/// The link is looked at again when the last other step ends, whatever took it away.
+#[tokio::test]
+async fn a_link_that_is_gone_by_the_time_somebody_is_let_in_counts_for_nothing() {
+    let (space, _running) = copied("known-gone", &[ANN.0]).await;
+    space
+        .checks(json!({"known_account": true, "approval": true}))
+        .await;
+    let robin = space.join("robin", From::default()).await;
+    link(&space, &robin.token, "discord").await;
+    sqlx::query("DELETE FROM linked_accounts")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    space.checks(json!({"approval": false})).await;
+    assert_eq!(space.steps(&robin).await, json!(["link"]));
+    assert!(!space.is_in(&robin).await);
+}
+
+#[tokio::test]
 async fn turning_somebody_down_leaves_the_copied_person_to_the_real_one() {
     let (space, _running) = copied("known-decline", &[ANN.0]).await;
     space

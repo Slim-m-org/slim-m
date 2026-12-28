@@ -153,6 +153,7 @@ pub(super) async fn purge_personal_data(
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_marks WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM join_people WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_addresses WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM join_codes WHERE user_id = ?", user_id);
     exec!(

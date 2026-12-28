@@ -34,7 +34,12 @@ pub(in crate::http) async fn finish_closed_account(
     }
     super::super::linked_accounts::purge_avatar_files(state, user_id).await;
     super::super::dock::purge_module_member_data(state, user_id).await;
-    announce_closed_account(state, user_id, closed.handoff, &closed.rewritten).await;
+    match closed.was_held {
+        true => state.hub.publish(Event::JoinRequestsChanged),
+        false => {
+            announce_closed_account(state, user_id, closed.handoff, &closed.rewritten).await;
+        }
+    }
     let background = state.clone();
     let clear = crate::sleep::work::spawn("clean_up", async move {
         let cleared = background.store.clear_account(user_id).await;

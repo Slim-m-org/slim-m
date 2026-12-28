@@ -140,6 +140,18 @@ pub(super) fn public_address(parts: &Parts, limiter: &RateLimiter) -> Option<Str
     (!says_nothing).then(|| address.to_owned())
 }
 
+/// [`public_address`] as wide as somebody can come by for nothing: an IPv6 tunnel gives away a
+/// whole /48, and with it more /64s than any limit counts.
+pub(super) fn public_network(parts: &Parts, limiter: &RateLimiter) -> Option<String> {
+    let address = public_address(parts, limiter)?;
+    let Some(prefix) = address.strip_suffix("/64") else {
+        return Some(address);
+    };
+    let prefix: std::net::Ipv6Addr = prefix.parse().ok()?;
+    let wide = u128::from(prefix) & !((1u128 << 80) - 1);
+    Some(format!("{}/48", std::net::Ipv6Addr::from(wide)))
+}
+
 /// One key per IPv4 address, but one per IPv6 /64: a single subscriber
 /// usually holds a whole /64, so keying each address would let one network
 /// mint fresh buckets without end (issue 2068).

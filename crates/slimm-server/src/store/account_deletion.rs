@@ -103,6 +103,8 @@ pub struct ClosedAccount {
     pub handoff: Option<Handoff>,
     /// Messages rewritten without this account's name.
     pub rewritten: Vec<DetachedForward>,
+    /// It still waited to be let in, so nobody ever heard of it.
+    pub was_held: bool,
 }
 
 /// Why deleting an account was refused.
@@ -362,6 +364,12 @@ impl Store {
         if live.is_none() {
             return Err(DeleteAccountError::UserNotFound);
         }
+        let was_held: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pending_members WHERE user_id = ? AND held = 1)",
+        )
+        .bind(user_id)
+        .fetch_one(&mut *tx)
+        .await?;
 
         // Already-revoked sessions are returned too: a quiet revoke leaves its socket open.
         let revoked: Vec<SessionId> = sqlx::query!(
@@ -463,6 +471,7 @@ impl Store {
             revoked,
             handoff,
             rewritten,
+            was_held,
         }))
     }
 }

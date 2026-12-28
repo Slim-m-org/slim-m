@@ -6,9 +6,17 @@ use serde_json::json;
 use slimm_server::http::join_requests::close_overdue;
 use slimm_server::store::WAIT_AT_MOST_MS;
 
-use super::{From, space};
+use super::{From, Space, space};
 use crate::support::app;
 use crate::support::totp_clock::now_ms;
+
+/// The settings were saved long ago.
+async fn long_ago(space: &Space) {
+    sqlx::query("UPDATE space_settings SET join_checks_since = 1")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+}
 
 #[tokio::test]
 async fn only_those_who_waited_too_long_are_deleted() {
@@ -24,6 +32,7 @@ async fn only_those_who_waited_too_long_are_deleted() {
         .execute(&space.pool)
         .await
         .unwrap();
+    long_ago(&space).await;
     let state = app::state(space.store.clone());
     assert_eq!(close_overdue(&state, now_ms()).await, 1);
     let (status, _) = space.ask(&old.token, ("GET", "/join/status"), None).await;
@@ -38,6 +47,38 @@ async fn only_those_who_waited_too_long_are_deleted() {
 }
 
 #[tokio::test]
+async fn the_time_runs_only_once_somebody_has_saved_the_settings() {
+    let space = space("join-overdue-clock").await;
+    sqlx::query("UPDATE space_settings SET join_approval = 1")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    let robin = space.join("robin", From::default()).await;
+    sqlx::query("UPDATE pending_members SET since = 1")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    let state = app::state(space.store.clone());
+    assert_eq!(close_overdue(&state, now_ms()).await, 0);
+    assert!(space.status(&robin).await.get("expires_at").is_none());
+    assert_eq!(space.requests().await[0]["expires_at"], json!(null));
+
+    let before = now_ms();
+    space.checks(json!({"approval": true})).await;
+    let expires_at = space.status(&robin).await["expires_at"].as_i64().unwrap();
+    assert!(expires_at >= before + WAIT_AT_MOST_MS);
+    assert_eq!(space.requests().await[0]["expires_at"], expires_at);
+    assert_eq!(close_overdue(&state, now_ms()).await, 0);
+    space.checks(json!({"approval": true})).await;
+    assert_eq!(
+        space.status(&robin).await["expires_at"],
+        expires_at,
+        "saving again does not start it over"
+    );
+    assert_eq!(close_overdue(&state, expires_at).await, 1);
+}
+
+#[tokio::test]
 async fn a_banned_account_is_not_cleaned_up_and_waits_anew_after_the_ban() {
     let space = space("join-overdue-ban").await;
     space.checks(json!({"approval": true})).await;
@@ -49,6 +90,7 @@ async fn a_banned_account_is_not_cleaned_up_and_waits_anew_after_the_ban() {
         .await
         .unwrap();
     let state = app::state(space.store.clone());
+    long_ago(&space).await;
     assert_eq!(
         close_overdue(&state, now_ms()).await,
         0,

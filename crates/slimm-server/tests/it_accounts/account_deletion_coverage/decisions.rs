@@ -160,6 +160,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("join_codes", "user_id", OnDelete::Purge),
     ("join_mails", "user_id", OnDelete::Anonymize),
     ("join_marks", "user_id", OnDelete::Purge),
+    ("join_people", "user_id", OnDelete::Purge),
     ("pending_members", "user_id", OnDelete::Purge),
     ("link_handoffs", "user_id", OnDelete::Purge),
     ("link_states", "user_id", OnDelete::Purge),

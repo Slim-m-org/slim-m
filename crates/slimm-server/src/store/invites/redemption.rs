@@ -195,14 +195,17 @@ pub(in crate::store) async fn maker_still_invites(
 pub(in crate::store) async fn maker_lets_people_in(
     conn: &mut SqliteConnection,
     code: &str,
+    now: i64,
 ) -> Result<bool, sqlx::Error> {
     let maker: Option<UserId> = sqlx::query_scalar(
         "SELECT u.id FROM invites i JOIN users u ON u.id = i.created_by
           WHERE i.code = ? AND u.deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)
+            AND NOT EXISTS (SELECT 1 FROM member_timeouts t WHERE t.user_id = u.id AND t.until > ?)
             AND NOT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = u.id)",
     )
     .bind(code)
+    .bind(now)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(maker) = maker else {
