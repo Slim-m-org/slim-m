@@ -40,6 +40,10 @@ on:
         description: "Version the tester build reports (VERSION file, setup name and, unless 0.0.0, the app itself)"
         type: string
         default: "0.0.0"
+      target:
+        description: "Entry point below client/packages/app; the lab's probe is lab/app_probe.dart"
+        type: string
+        default: "lib/main.dart"
 
 permissions:
   contents: read
@@ -158,6 +162,7 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
         run: |
           $name = @()
           if ($env:VERSION -ne '0.0.0') {
@@ -167,7 +172,7 @@ jobs:
             }
             $name = @("--build-name=$env:VERSION")
           }
-          flutter build windows --release @name
+          flutter build windows --release -t "$env:TARGET" @name
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: build the launcher
