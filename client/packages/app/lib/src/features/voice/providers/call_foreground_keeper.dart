@@ -9,6 +9,17 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+/// Whether the system lets a share go ahead.
+enum ShareClearance {
+  ready,
+
+  /// The person said no to the capture.
+  refused,
+
+  /// The service that Android wants for a capture did not start.
+  noService,
+}
+
 class CallForegroundKeeper {
   CallForegroundKeeper({
     CallService? service,
@@ -67,15 +78,14 @@ class CallForegroundKeeper {
     _push();
   }
 
-  /// Gets the capture consent and starts the share service ahead of
-  /// `getDisplayMedia`; false means the share must not go ahead.
-  Future<bool> beforeShare() async {
-    if (!_service.isSupported) return true;
-    if (!await _requestCapture()) return false;
+  /// Gets the capture consent and waits until the share service runs, both
+  /// before `getDisplayMedia`, which Android refuses without them.
+  Future<ShareClearance> beforeShare() async {
+    if (!_service.isSupported) return ShareClearance.ready;
+    if (!await _requestCapture()) return ShareClearance.refused;
     _shareStarting = true;
     _sharing = true;
-    await _update();
-    return true;
+    return await _update() ? ShareClearance.ready : ShareClearance.noService;
   }
 
   /// The share request finished, started or not.
@@ -94,9 +104,8 @@ class CallForegroundKeeper {
   void _push() => unawaited(_update());
 
   /// The service is one per process: a keeper whose account is not in the call must not stop it.
-  Future<void> _update() async {
-    if (_mayUpdate()) await _service.update(_state);
-  }
+  Future<bool> _update() async =>
+      !_mayUpdate() || await _service.update(_state);
 
   Future<void> _askNotificationsOnce() async {
     final ask = _requestNotifications;

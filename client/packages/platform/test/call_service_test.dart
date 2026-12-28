@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_platform/platform.dart';
@@ -70,6 +72,34 @@ void main() {
     await service.update(const CallServiceState(call: true));
     await service.update(const CallServiceState(call: true));
     expect(sent, 3);
+  });
+
+  test('a repeat waits for the same answer as the first', () async {
+    final answer = Completer<bool>();
+    _mock((call) => answer.future);
+    final service = CallService(isAndroid: true);
+    const sharing = CallServiceState(call: true, share: true);
+    final heard = <bool>[];
+    unawaited(service.update(sharing).then(heard.add));
+    unawaited(service.update(sharing).then(heard.add));
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, isEmpty);
+    answer.complete(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [false, false]);
+  });
+
+  test('after a refused share the call alone is sent again', () async {
+    final sent = <Object?>[];
+    _mock((call) async {
+      sent.add((call.arguments as Map)['share']);
+      return (call.arguments as Map)['share'] != true;
+    });
+    final service = CallService(isAndroid: true);
+    await service.update(const CallServiceState(call: true));
+    await service.update(const CallServiceState(call: true, share: true));
+    await service.update(const CallServiceState(call: true));
+    expect(sent, [false, true, false]);
   });
 
   test('a thrown native start is retried by the same state', () async {

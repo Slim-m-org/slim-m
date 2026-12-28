@@ -50,7 +50,8 @@ class CallService {
 
   final MethodChannel _channel;
   final bool _isAndroid;
-  CallServiceState _last = const CallServiceState();
+  CallServiceState? _last = const CallServiceState();
+  Future<bool> _answer = Future.value(true);
 
   bool get isSupported => _isAndroid;
 
@@ -59,12 +60,19 @@ class CallService {
 
   /// Moves the service to [state], starting or stopping it as needed; a
   /// repeat of the last state sends nothing, and a start that failed is retried.
-  Future<void> update(CallServiceState state) async {
-    if (!_isAndroid || state == _last) return;
-    final previous = _last;
+  ///
+  /// False when it could not. With [CallServiceState.share] the answer comes
+  /// once the service may capture the screen, or never will.
+  Future<bool> update(CallServiceState state) {
+    if (!_isAndroid || state == _last) return _answer;
     _last = state;
+    return _answer = _send(state);
+  }
+
+  Future<bool> _send(CallServiceState state) async {
+    // What the service holds after a failure is unknown, so any state is sent next.
     void retryNext() {
-      if (_last == state) _last = previous;
+      if (_last == state) _last = null;
     }
 
     try {
@@ -73,7 +81,8 @@ class CallService {
         'camera': state.camera,
         'share': state.share,
       });
-      if (started == false) retryNext();
+      if (started != false) return true;
+      retryNext();
     } on PlatformException catch (error, stack) {
       retryNext();
       AppLog.swallowed(LogTag.voice,
@@ -81,6 +90,8 @@ class CallService {
     } on MissingPluginException catch (error, stack) {
       AppLog.swallowed(LogTag.voice,
           'This build has no call foreground service', error, stack);
+      return true;
     }
+    return false;
   }
 }

@@ -76,7 +76,7 @@ void main() {
 
   test('a share starts the service before capture, after consent', () async {
     keeper.sessionState(VoiceSessionState.connected);
-    expect(await keeper.beforeShare(), isTrue);
+    expect(await keeper.beforeShare(), ShareClearance.ready);
     expect(sent.last, state(call: true, share: true));
     keeper.media(camera: false, sharing: false);
     expect(sent.last['share'], isTrue, reason: 'roster lag must not stop it');
@@ -90,7 +90,7 @@ void main() {
     keeper.sessionState(VoiceSessionState.connected);
     consent = false;
     final before = sent.length;
-    expect(await keeper.beforeShare(), isFalse);
+    expect(await keeper.beforeShare(), ShareClearance.refused);
     expect(sent.length, before);
   });
 
@@ -108,7 +108,7 @@ void main() {
       requestCapturePermission: () async => false,
     );
     plain.sessionState(VoiceSessionState.connected);
-    expect(await plain.beforeShare(), isTrue);
+    expect(await plain.beforeShare(), ShareClearance.ready);
     expect(sent, isEmpty);
   });
 }

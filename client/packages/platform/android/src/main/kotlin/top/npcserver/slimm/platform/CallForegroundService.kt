@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
@@ -35,13 +37,14 @@ class CallForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val entered = fallbackChain(call, camera, share).any { (withCamera, withShare) ->
+        val entered = fallbackChain(call, camera, share).firstOrNull { (withCamera, withShare) ->
             enterForeground(call, withCamera, withShare)
         }
-        if (!entered) {
+        if (entered == null) {
             satisfyStartContract(call)
             stopSelf()
         }
+        shareStarts.settle(intent?.getIntExtra(EXTRA_START, 0) ?: 0, entered?.second == true)
         return START_NOT_STICKY
     }
 
@@ -100,9 +103,15 @@ class CallForegroundService : Service() {
         const val EXTRA_CALL = "call"
         const val EXTRA_CAMERA = "camera"
         const val EXTRA_SHARE = "share"
+        private const val EXTRA_START = "start"
+        private const val SHARE_START_LIMIT_MS = 5000L
         const val CHANNEL_ID = CallNotificationFactory.CHANNEL_ID
         const val NOTIFICATION_ID = 0x51a1
         private const val TAG = "SlimmCallService"
+
+        private val shareStarts = ServiceStartAnswers { deadline ->
+            Handler(Looper.getMainLooper()).postDelayed(deadline, SHARE_START_LIMIT_MS)
+        }
 
         /** What the running service last drew, so a presentation change can redraw it in place. */
         @Volatile
@@ -172,8 +181,17 @@ class CallForegroundService : Service() {
             return steps.distinct()
         }
 
-        /** Whether the service is now running; false means nothing could start and the caller must retry later. */
-        fun update(context: Context, call: Boolean, camera: Boolean, share: Boolean): Boolean {
+        /**
+         * Whether Android took the start; false means nothing could start and the caller must retry later.
+         * [onShareReady] hears once whether the service holds the screen type: a capture asked for before that is refused.
+         */
+        fun update(
+            context: Context,
+            call: Boolean,
+            camera: Boolean,
+            share: Boolean,
+            onShareReady: ((Boolean) -> Unit)? = null,
+        ): Boolean {
             val intent = Intent(context, CallForegroundService::class.java)
                 .putExtra(EXTRA_CALL, call)
                 .putExtra(EXTRA_CAMERA, camera)
@@ -186,11 +204,13 @@ class CallForegroundService : Service() {
                 context.stopService(intent)
                 return false
             }
+            val start = if (share && onShareReady != null) shareStarts.expect(onShareReady) else 0
             return try {
-                ContextCompat.startForegroundService(context, intent)
+                ContextCompat.startForegroundService(context, intent.putExtra(EXTRA_START, start))
                 true
             } catch (error: RuntimeException) {
                 Log.w(TAG, "Could not start the call service", error)
+                shareStarts.settle(start, false)
                 false
             }
         }
