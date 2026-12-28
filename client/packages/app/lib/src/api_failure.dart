@@ -15,6 +15,14 @@ import 'permissions.dart';
 /// Whether a failed load is worth retrying on its own: a 403 is a lost permission, which a retry only meets again.
 bool loadFailureRetries(Object error) => error is! api.ForbiddenException;
 
+/// Whether [error] says that nobody answered for the server, as while it restarts: no connection, or a proxy's word for that.
+bool isServerAway(Object error) => switch (error) {
+  api.TransportException() || api.UnavailableException() => true,
+  api.ServerException(:final statusCode) =>
+    statusCode == 502 || statusCode == 504,
+  _ => false,
+};
+
 /// Turns [e] into a plain sentence for [whatFailed] ("join the call"),
 /// never the raw transport string a [api.TransportException] carries.
 ///

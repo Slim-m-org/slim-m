@@ -31,11 +31,14 @@ import '../widgets/voice_strip_indicator.dart';
 import '../providers/call_recap.dart';
 import '../../channels/providers/last_text_channel.dart';
 import '../providers/dm_call_ring_controller.dart';
+import '../providers/join_when_back.dart';
+import '../providers/transcription_notice.dart';
 import '../providers/voice_call_history.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_roster.dart';
+import '../../../sync/providers/sync_status.dart' show syncResyncProvider;
 import '../../../routing/breakpoints.dart';
 import '../../../routing/pane_room.dart';
 import '../../../routing/launch_route.dart';
@@ -105,8 +108,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   VoidCallback? _confirmedJoin;
   bool _checking = false;
 
-  /// Why the transcription notice could not be checked; nothing joins until a retry reads it.
-  String? _noticeError;
+  /// Why nothing joined yet: the transcription notice could not be checked.
+  late final _hold = JoinWhenBack(
+    isBack: () =>
+        answersForNotice(ref.read(transcriptionNoticeActionsProvider)),
+    onGivenUp: () => setState(() {}),
+  );
 
   /// The join a press on the page asked for while in another call, waiting on the switch prompt.
   Future<void> Function()? _switchJoin;
@@ -130,6 +137,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _hold.cancel();
+    super.dispose();
+  }
+
   /// A fresh arrival owes an automatic join, unless the member came to read
   /// or look: then it counts as already attempted, and the chat or the
   /// channel's calls show instead.
@@ -144,7 +157,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     _autoJoinedFor = looking || handedOff || loaded ? widget.channelId : null;
     _check++;
     _checking = false;
-    _noticeError = null;
+    _hold.clear();
     _elsewhere = null;
     _confirmedJoin = null;
     _switchJoin = null;
@@ -200,13 +213,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
           _elsewhere = elsewhere;
           _confirmedJoin = proceed;
         }),
-        noticeFailed: (message) {
-          if (message == null) {
-            if (_noticeError != null) setState(() => _noticeError = null);
+        noticeFailed: (hold) {
+          if (hold == null) {
+            if (_hold.message != null) setState(_hold.clear);
             return;
           }
           _autoJoinedFor = channelId;
-          setState(() => _noticeError = message);
+          // A switch leaves a call that is up, so it is never made behind anybody's back.
+          final later = hold == JoinHold.serverAway && !switching;
+          void again() => unawaited(_joinConfirmed(join));
+          setState(() => _hold.set(hold, join: later ? again : null));
         },
       ),
     );
@@ -224,6 +240,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// Drops a pending check; only a join of this channel that is not yet up is left.
   void _cancelJoin(VoiceController controller) {
     _check++;
+    _hold.cancel();
     _autoJoinedFor = widget.channelId;
     setState(() => _checking = false);
     final voice = ref.read(voiceFlagsProvider);
@@ -353,7 +370,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         ),
         'switch' => VoiceSwitchPrompt(
           onSwitch: () => _switchNow(controller),
-          errorMessage: _noticeError,
+          errorMessage: _hold.message,
           onCancel: _switchJoin == null ? null : _cancelSwitch,
         ),
         _ when !widget.isDm => VoiceChannelIdle(
@@ -392,6 +409,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       }
     });
     ref.listen<VoiceFlags>(voiceFlagsProvider, _returnAfterHangUp);
+    ref.listen(syncResyncProvider, (_, _) => unawaited(_hold.askNow()));
     ref.listen(voiceRejoinRequestProvider, (_, request) {
       if (request?.channelId != widget.channelId) return;
       final controller = ref.read(voiceControllerProvider.notifier);
@@ -434,7 +452,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     final joinError = inThisChannel && voice.state == VoiceSessionState.failed
         ? voice.error
         : null;
-    final errorMessage = _noticeError ?? joinError;
+    final errorMessage = _hold.message ?? joinError;
     final canRetry = joinError == null || voice.retryable;
 
     // A rejoin in progress stays on the call stage rather than the full-screen

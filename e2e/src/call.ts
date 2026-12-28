@@ -18,9 +18,14 @@ export function callCount(app: FlutterApp, count: number): Locator {
   return app.exact(`${count} in call`);
 }
 
-/** Clicks the voice channel and waits until this user's own tile and the call controls are up. */
-export async function join(app: FlutterApp, channel: string, self: string): Promise<void> {
-  await app.click(channel);
+/** Waits until this user's own tile and the call controls are up. */
+export async function inCall(app: FlutterApp, self: string): Promise<void> {
   await expect(app.exact(L.LEAVE_CALL).or(app.page.locator('flt-semantics[role="button"]').filter({ hasText: /^\s*Leave call/ })).first()).toBeAttached();
   await expect(tile(app, self)).toBeAttached();
+}
+
+/** Clicks the voice channel and waits until this user is in its call. */
+export async function join(app: FlutterApp, channel: string, self: string): Promise<void> {
+  await app.click(channel);
+  await inCall(app, self);
 }
