@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:slimm_api/api.dart' show VoiceToken;
 import 'package:slimm_app/src/features/voice/providers/call_check_words.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
@@ -23,6 +24,10 @@ class FakeCallEncryption extends CallEncryptionController {
 
   @override
   CallEncryptionState build() => _first;
+
+  /// A join whose token says nothing of encryption leaves the state set here alone.
+  @override
+  bool concerns(String channelId, VoiceToken token) => token.call != null;
 
   void show(CallEncryptionState next) => state = next;
 
