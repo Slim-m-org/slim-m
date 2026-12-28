@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM discord_members WHERE user_id = ?\n            AND user_id NOT IN (SELECT user_id FROM space_removals)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fce093d291c09aec93a7f2fc9ace896da6dec11b99625d148d74a40606841356"
+}

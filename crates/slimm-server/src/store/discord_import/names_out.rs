@@ -122,7 +122,7 @@ impl LeftOut<'_> {
 impl Store {
     pub(crate) async fn erased_person(&self, user: UserId) -> anyhow::Result<Erased> {
         let mut conn = self.pool.acquire().await?;
-        let ids = discord_ids_of(&mut conn, user).await?;
+        let ids = discord_ids_of(&mut conn, user, false).await?;
         let names: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT p.display_name, u.display_name, p.username
                FROM imported_people p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?",

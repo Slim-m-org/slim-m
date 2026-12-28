@@ -3,11 +3,13 @@
 
 use slimm_discord::ids::Snowflake;
 use sqlx::SqliteConnection;
+use uuid::Uuid;
 
 use super::claims::{Claim, claim_person};
 use super::{from_column, to_column};
 use crate::ids::UserId;
 use crate::store::Store;
+use crate::store::slack_link::SlackIdentity;
 
 pub(super) async fn may_take_over(
     conn: &mut SqliteConnection,
@@ -22,6 +24,79 @@ pub(super) async fn may_take_over(
     .bind(to_column(id))
     .fetch_one(conn)
     .await
+}
+
+/// Before a removed account is emptied: writes down whom its ban covers, which its links and
+/// claims would have said.
+pub(crate) async fn remember_bans(conn: &mut SqliteConnection, user: UserId) -> anyhow::Result<()> {
+    let removed: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM space_removals WHERE user_id = ?)")
+            .bind(user)
+            .fetch_one(&mut *conn)
+            .await?;
+    if !removed {
+        return Ok(());
+    }
+    let mut people: Vec<i64> = sqlx::query_scalar(
+        "SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
+         UNION SELECT CAST(person AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND person IS NOT NULL
+         UNION SELECT snowflake FROM discord_members WHERE user_id = ?1
+         UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1",
+    )
+    .bind(user)
+    .fetch_all(&mut *conn)
+    .await?;
+    let claimed: Vec<Uuid> =
+        sqlx::query_scalar("SELECT imported_id FROM imported_people_claims WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&mut *conn)
+            .await?;
+    people.extend(
+        claimed
+            .into_iter()
+            .filter_map(Snowflake::from_uuid)
+            .map(to_column),
+    );
+    for person in people {
+        sqlx::query("UPDATE imported_people SET is_banned = 1 WHERE snowflake = ?")
+            .bind(person)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("INSERT OR IGNORE INTO discord_members (snowflake, user_id) VALUES (?, ?)")
+            .bind(person)
+            .bind(user)
+            .execute(&mut *conn)
+            .await?;
+    }
+    flag_unconfirmed_slack_copy(conn, user).await
+}
+
+/// A Slack link that no copy has confirmed names a person only together with their workspace.
+async fn flag_unconfirmed_slack_copy(
+    conn: &mut SqliteConnection,
+    user: UserId,
+) -> anyhow::Result<()> {
+    let linked: Option<String> = sqlx::query_scalar(
+        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack' AND person IS NULL",
+    )
+    .bind(user)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(linked) = linked else {
+        return Ok(());
+    };
+    let SlackIdentity { workspace, person } = linked.parse()?;
+    sqlx::query(
+        "UPDATE imported_people SET is_banned = 1
+          WHERE snowflake = ?1 AND origin = 'slack'
+            AND (workspace IN (0, ?2)
+                 OR workspace IS NULL AND EXISTS (SELECT 1 FROM json_each(guilds) WHERE value = ?2))",
+    )
+    .bind(person as i64)
+    .bind(workspace as i64)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 impl Store {
