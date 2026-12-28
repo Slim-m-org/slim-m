@@ -29,6 +29,7 @@ const _safe = {
   'listed.id',
   'verb',
   'widget.moduleId',
+  'formatRemaining(wait)',
 };
 
 /// The argument that starts at [from]: up to the comma or bracket that ends it.

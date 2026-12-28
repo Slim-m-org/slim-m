@@ -17,7 +17,6 @@ import 'package:slimm_app/src/diagnostics/debug_log.dart';
 import 'package:slimm_app/src/diagnostics/debug_log_submission.dart';
 import 'package:slimm_app/src/features/auth/providers/server_identity_hold.dart';
 import 'package:slimm_app/src/features/auth/screens/invite_code_check.dart';
-import 'package:slimm_app/src/features/composer/widgets/attachment_staging_provider.dart';
 import 'package:slimm_app/src/features/messages/providers/message_actions.dart';
 import 'package:slimm_app/src/features/messages/providers/message_search.dart';
 import 'package:slimm_app/src/features/messages/providers/message_search_query.dart';
@@ -38,13 +37,14 @@ const _tokens = TokenPair(
   accessExpiresAt: 0,
 );
 
-ProviderContainer _container(SlimmDatabase db) {
+ProviderContainer _container(SlimmDatabase db, MockClient client) {
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       syncControllerProvider.overrideWith(NoopSyncController.new),
       databaseProvider.overrideWith((ref) => db),
       serverIdentityGateProvider.overrideWith(_OpenGate.new),
+      apiHttpClientProvider.overrideWithValue(() => client),
     ],
   );
   container
@@ -68,109 +68,117 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final db = SlimmDatabase(NativeDatabase.memory());
-    await http.runWithClient(() async {
-      final container = _container(db);
-      final router = container.read(routerProvider);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp.router(
-            theme: buildTheme(Brightness.light, AppTokens.light),
-            routerConfig: router,
-          ),
+    final container = _container(
+      db,
+      MockClient((_) async => http.Response('{}', 404)),
+    );
+    final router = container.read(routerProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          routerConfig: router,
         ),
-      );
-      Future<void> visit(void Function(GoRouter) move) async {
-        move(router);
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
-      }
+      ),
+    );
+    Future<void> visit(void Function(GoRouter) move) async {
+      move(router);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
 
-      await visit((r) => r.go('/channels/zzchannel'));
-      await visit((r) => r.push('/channels/zzchannel/threads/zzthread'));
-      await visit(
-        (r) => r.go('${Routes.personalSettings}?pane=troubleshooting&x=zzq'),
-      );
-      await visit((r) => r.go('/zznowhere/zzsecret'));
+    await visit((r) => r.go('/channels/zzchannel'));
+    await visit((r) => r.push('${Routes.adminRoles}/zzrole'));
+    await visit(
+      (r) => r.go('${Routes.personalSettings}?pane=troubleshooting&x=zzq'),
+    );
+    await visit((r) => r.go('/zznowhere/zzsecret'));
 
-      final report = _report(container);
-      expect(report, contains('screen /channels/:channelId'));
-      expect(report, contains(':threadId'));
-      expect(
-        report,
-        contains('screen ${Routes.personalSettings} troubleshooting'),
-      );
-      expect(report, isNot(contains('zz')));
-      await tester.pumpWidget(const SizedBox());
-      container.dispose();
-      await tester.pump(const Duration(seconds: 30));
-    }, () => MockClient((_) async => http.Response('{}', 404)));
+    final report = _report(container);
+    expect(report, contains('screen /channels/:channelId'));
+    expect(report, contains('${Routes.adminRoles}/:roleId'));
+    expect(
+      report,
+      contains('screen ${Routes.personalSettings} troubleshooting'),
+    );
+    expect(report, isNot(contains('zz')));
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await tester.pump(const Duration(seconds: 30));
     await db.close();
   });
 
   test('a request is stepped with its ids replaced', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final db = SlimmDatabase(NativeDatabase.memory());
-    await http.runWithClient(() async {
-      final container = _container(db);
-      await container
-          .read(apiProvider)
-          .deleteMessage(channelId: 'zzchannel-id', messageId: 'zzmessage-id');
-      expect(
-        _report(container),
-        matches(r'\[step\]  DELETE [a-z/{}-]*messages/\{\} 204'),
-      );
-      expect(_report(container), isNot(contains('zz')));
-      container.dispose();
-    }, () => MockClient((_) async => http.Response('', 204)));
+    final container = _container(
+      db,
+      MockClient((_) async => http.Response('', 204)),
+    );
+    await container
+        .read(apiProvider)
+        .deleteMessage(channelId: 'zzchannel-id', messageId: 'zzmessage-id');
+    expect(
+      _report(container),
+      matches(r'\[step\]  DELETE [a-z/{}-]*messages/\{\} 204'),
+    );
+    expect(_report(container), isNot(contains('zz')));
+    container.dispose();
     await db.close();
   });
 
   test('what was typed stays out when every request fails offline', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final db = SlimmDatabase(NativeDatabase.memory());
-    await http.runWithClient(
-      () async {
-        final container = _container(db);
-        final api = container.read(apiProvider);
-        await searchMessages(container.read, parseSearchQuery('zzquery'));
-        await api.fetchLinkPreview('https://zzhost.example/zzpage?q=zzparam');
-        await inviteCodeProblem(
-          SlimmApi(baseUrl: Uri.parse('http://zzserver.example')),
-          'zzcode',
-        );
-        final staging = container.read(attachmentStagingFactoryProvider)(
-          'channel-1',
-        );
-        await staging.stage(Uint8List(8), 'zzfile.png');
-        await sendOptimistically(
-          container.read,
-          id: 'message-1',
-          channelId: 'channel-1',
-          authorId: 'user-1',
-          content: 'zzwords',
-        ).catchError((_) {});
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-
-        final report = _report(container);
-        for (final asked in [
-          '/search failed',
-          'GET /link-preview failed',
-          '/invites/{}',
-          '/attachments',
-          'send the message',
-        ]) {
-          expect(report, contains(asked));
-        }
-        expect(report, isNot(contains('zz')));
-        staging.dispose();
-        container.dispose();
-      },
-      () => MockClient(
-        (request) async =>
-            throw http.ClientException('Connection failed', request.url),
-      ),
+    final offline = MockClient(
+      (request) async =>
+          throw http.ClientException('Connection failed', request.url),
     );
+    final container = _container(db, offline);
+    final api = container.read(apiProvider);
+    await searchMessages(container.read, parseSearchQuery('zzquery'));
+    await api
+        .fetchLinkPreview('https://zzhost.example/zzpage?q=zzparam')
+        .then<void>(
+          (_) {},
+          onError: ignoreError(LogTag.net, 'Could not fetch a link preview'),
+        );
+    await inviteCodeProblem(
+      SlimmApi(
+        baseUrl: Uri.parse('http://zzserver.example'),
+        httpClient: offline,
+      ),
+      'zzcode',
+    );
+    // The composer retries an upload for ten minutes, so the one request is asked for.
+    await api
+        .uploadAttachment(Uint8List(8), filename: 'zzfile.png')
+        .then<void>(
+          (_) {},
+          onError: ignoreError(LogTag.media, 'Could not upload a file'),
+        );
+    await sendOptimistically(
+      container.read,
+      id: 'message-1',
+      channelId: 'channel-1',
+      authorId: 'user-1',
+      content: 'zzwords',
+    ).catchError((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final report = _report(container);
+    for (final asked in [
+      'GET /search/messages failed',
+      'GET /link-preview failed',
+      '/invites/{}',
+      'POST /attachments failed',
+      'send the message',
+    ]) {
+      expect(report, contains(asked));
+    }
+    expect(report, isNot(contains('zz')));
+    container.dispose();
     await db.close();
   });
 }

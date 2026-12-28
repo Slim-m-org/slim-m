@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -281,6 +282,10 @@ final appInfoProvider = FutureProvider.autoDispose<PackageInfo>(
   (ref) => PackageInfo.fromPlatform(),
 );
 
+/// Makes [apiProvider]'s transport; null lets the client choose its own, and a
+/// test answers from here while keeping the provider's wiring.
+final apiHttpClientProvider = Provider<http.Client Function()?>((ref) => null);
+
 /// The API client for the current server.
 ///
 /// Nothing that carries the session leaves it until the server's identity has
@@ -291,6 +296,7 @@ final apiProvider = Provider<SlimmApi>((ref) {
           baseUrl: ref.watch(serverUrlProvider),
           // Read, not watched: the store follows sign-ins itself, and a rebuild would close in-flight requests.
           session: ref.read(sessionProvider),
+          httpClient: ref.read(apiHttpClientProvider)?.call(),
           trustGate: ref.read(serverIdentityGateProvider).forClient(),
           webSession:
               ref.watch(webSessionModeProvider) == WebSessionMode.cookie,
