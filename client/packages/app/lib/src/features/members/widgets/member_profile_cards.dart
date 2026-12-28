@@ -132,7 +132,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           MemberCardSection([ProfileActRows(acts)]),
         ] else ...[
           _messageRow(hasNote: hasNote, more: acts),
-          if (_moreExpanded) MemberCardSection([ProfileActRows(acts)]),
+          if (_moreExpanded) MemberCardOpenedRows(acts),
           if (hasNote || _noteRevealed)
             MemberProfileNoteField(
               subjectId: profile.id,

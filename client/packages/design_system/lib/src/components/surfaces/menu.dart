@@ -264,6 +264,7 @@ class AppMenuItem extends StatefulWidget {
     this.highlighted = false,
     this.tone = AppMenuItemTone.normal,
     this.touch,
+    this.wraps = false,
     this.onTap,
     this.semanticLabel,
     this.onPointerEnter,
@@ -296,6 +297,10 @@ class AppMenuItem extends StatefulWidget {
 
   /// Null means "whatever this subtree is at", read from [AppTouchTargets].
   final bool? touch;
+
+  /// Lets a label too long for the widest menu, as under large text, take a
+  /// second line instead of being cut.
+  final bool wraps;
   final VoidCallback? onTap;
   final String? semanticLabel;
 
@@ -391,12 +396,14 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
         ? tokens.textSecondary
         : ink;
     final trailing = _trailingIcon(tokens);
+    final height = touch ? AppSizes.rowTouchMenu : AppSizes.controlMd;
 
     // The tint rides AppListRow's fast hover clock; density is still layout.
     return AnimatedContainer(
       duration: AppMotion.reduced(context, AppMotion.fast),
       curve: AppMotion.entrance,
-      height: touch ? AppSizes.rowTouchMenu : AppSizes.controlMd,
+      height: widget.wraps ? null : height,
+      constraints: widget.wraps ? BoxConstraints(minHeight: height) : null,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: _fill(tokens),
@@ -423,6 +430,7 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
                 isDefault: widget.isDefault,
                 name: Text(
                   widget.label,
+                  maxLines: widget.wraps ? 2 : null,
                   overflow: TextOverflow.ellipsis,
                   style:
                       (touch ? AppText.body : AppText.ui).copyWith(color: ink),

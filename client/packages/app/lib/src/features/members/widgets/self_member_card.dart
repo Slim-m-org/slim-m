@@ -140,7 +140,7 @@ class _EditProfileState extends State<_EditProfile> {
           ),
         ),
       ),
-      if (_expanded) MemberCardSection([ProfileActRows(widget.acts)]),
+      if (_expanded) MemberCardOpenedRows(widget.acts),
     ],
   );
 }
