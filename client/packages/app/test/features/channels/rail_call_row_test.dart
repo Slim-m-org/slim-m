@@ -66,6 +66,42 @@ void main() {
     expect(opened, 1);
   });
 
+  testWidgets('a call being repaired says so in place of its timer', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    Future<void> show({required bool reconnecting}) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(
+          body: SizedBox(
+            width: 120,
+            child: RailCallSummary(
+              channelName: 'lounge',
+              connectedAt: DateTime.now(),
+              screenSharing: true,
+              reconnecting: reconnecting,
+              onOpen: () async {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await show(reconnecting: true);
+    expect(find.text('Reconnecting'), findsOneWidget);
+    expect(find.textContaining(':'), findsNothing);
+    final said = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('^Back to the call in lounge')),
+    );
+    expect('Reconnecting'.allMatches(said.label), hasLength(1));
+
+    await show(reconnecting: false);
+    expect(find.text('Reconnecting'), findsNothing);
+    expect(find.textContaining(':'), findsOneWidget);
+    handle.dispose();
+  });
+
   testWidgets('a call in another community names it, and its Leave ends that '
       "community's call", (tester) async {
     final other = (await tester.runAsync(otherCommunityInCall))!;
