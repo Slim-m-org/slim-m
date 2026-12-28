@@ -89,7 +89,11 @@ void main() {
     final r = await _pump(
       tester,
       button: (context, ref) => ElevatedButton(
-        onPressed: () => confirmAndDeleteCategory(context, ref, _general),
+        onPressed: () => confirmAndDeleteCategory(
+          context,
+          ProviderScope.containerOf(context),
+          _general,
+        ),
         child: const Text('delete'),
       ),
     );
@@ -119,8 +123,11 @@ void main() {
         builder: (context, shown, _) => shown
             ? Consumer(
                 builder: (context, ref, _) => ElevatedButton(
-                  onPressed: () =>
-                      confirmAndDeleteCategory(context, ref, _general),
+                  onPressed: () => confirmAndDeleteCategory(
+                    context,
+                    ProviderScope.containerOf(context),
+                    _general,
+                  ),
                   child: const Text('delete'),
                 ),
               )

@@ -61,9 +61,11 @@ Future<T?> showAnchoredPopoverOrSheet<T>(
 Rect _rectOf(BuildContext anchor, {required bool above}) {
   final box = anchor.findRenderObject() as RenderBox?;
   final overlay =
-      Overlay.of(anchor, rootOverlay: true).context.findRenderObject()
+      Overlay.maybeOf(anchor, rootOverlay: true)?.context.findRenderObject()
           as RenderBox?;
-  if (box == null || overlay == null) return Rect.zero;
+  if (box == null) return Rect.zero;
+  // A menu's host is the overlay itself: no control is left to hang from.
+  if (overlay == null) return box.size.center(Offset.zero) & Size.zero;
   final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   final dockTop = above ? FloatingDockCard.topEdgeOf(anchor, overlay) : null;
   if (dockTop == null) return rect;
