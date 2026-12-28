@@ -15,7 +15,7 @@ import '../providers/connection_report.dart';
 
 const double _popoverWidth = 320;
 
-/// [note] stands under the legs, for what the opener has to add about its call.
+/// [note] stands under the legs, in their shape, for what the opener has to add about its call.
 Future<void> showConnectionDetails(BuildContext anchor, {Widget? note}) =>
     showAnchoredPopoverOrSheet<void>(
       anchor,
@@ -30,19 +30,21 @@ Future<void> showConnectionDetails(BuildContext anchor, {Widget? note}) =>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [const ConnectionDetailsBody(), ?note],
+          children: [ConnectionDetailsBody(note: note)],
         ),
       ),
       popoverBuilder: (_) => AppMenu(
         width: _popoverWidth,
         padding: const EdgeInsets.all(AppSpacing.s12),
-        children: [const ConnectionDetailsBody(), ?note],
+        children: [ConnectionDetailsBody(note: note)],
       ),
     );
 
 /// The legs, the concern when there is one, and how fresh it all is; measures the server leg on open.
 class ConnectionDetailsBody extends ConsumerStatefulWidget {
-  const ConnectionDetailsBody({super.key, this.inline = false});
+  const ConnectionDetailsBody({super.key, this.inline = false, this.note});
+
+  final Widget? note;
 
   /// True inside a settings row, which names it already and is on screen
   /// whenever the pane is, so showing it costs no request.
@@ -95,7 +97,8 @@ class _ConnectionDetailsBodyState extends ConsumerState<ConnectionDetailsBody> {
               ),
             ),
           ),
-        for (final leg in connectionLegs(status.report)) _LegLine(leg),
+        for (final leg in connectionLegs(status.report)) ConnectionLegLine(leg),
+        ?widget.note,
         if (status.concern case final concern?) _Concern(concern),
         if (checked != null)
           Text(
@@ -108,8 +111,8 @@ class _ConnectionDetailsBodyState extends ConsumerState<ConnectionDetailsBody> {
 }
 
 /// One leg: its name, then how it travels and how long a round trip takes.
-class _LegLine extends StatelessWidget {
-  const _LegLine(this.leg);
+class ConnectionLegLine extends StatelessWidget {
+  const ConnectionLegLine(this.leg, {super.key});
 
   final ConnectionLeg leg;
 

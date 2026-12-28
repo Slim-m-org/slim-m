@@ -39,18 +39,18 @@ class _EncryptedCallsSectionState extends ConsumerState<EncryptedCallsSection>
     refresh: spaceEncryptedCallsProvider,
   );
 
-  /// Where they are encrypted, or what a new channel starts with.
-  String _scope(EncryptedCallsAvailable available, bool allowed) {
-    if (!allowed) return 'Every call is a normal one. Members can see that.';
+  /// What the switch as it stands means for new calls.
+  String _effect(EncryptedCallsAvailable available, bool allowed) {
+    if (!allowed) return 'The server can hear every new call.';
     if (available == EncryptedCallsAvailable.direct) {
-      return 'For direct and group calls, not for voice channels yet.';
+      return 'In direct and group calls, not in voice channels yet.';
     }
     final transcripts = ref.watch(
       spaceSettingsProvider.select((s) => s.valueOrNull?.callTranscription),
     );
     return transcripts == CallTranscriptionMode.always
         ? 'New voice channels start normal, because calls are transcribed.'
-        : 'New voice channels start encrypted. Change it in the channel.';
+        : 'New voice channels start encrypted.';
   }
 
   @override
@@ -68,17 +68,15 @@ class _EncryptedCallsSectionState extends ConsumerState<EncryptedCallsSection>
       children: [
         SettingsSectionCard(
           title: 'Encrypted calls',
-          description: 'Only the people in such a call can hear it.',
           children: [
             if (calls != null && allowed != null) ...[
               SettingsToggleRow(
                 label: allowEncryptedCallsLabel,
-                description: 'When off, the server can hear every new call.',
+                description: _effect(calls.available, allowed),
                 value: allowed,
                 onChanged: saving ? null : _set,
                 semanticLabel: allowEncryptedCallsLabel,
               ),
-              SettingsSubRow(label: _scope(calls.available, allowed)),
             ] else
               LoadErrorBlock(
                 message: 'Could not load this setting.',

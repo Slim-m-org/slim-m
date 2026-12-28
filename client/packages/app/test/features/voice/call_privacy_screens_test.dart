@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' show NormalCallReason;
+import 'package:slimm_app/src/features/voice/providers/call_check_words.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
@@ -16,6 +17,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_ping.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_privacy_details.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_privacy_mark.dart';
+import 'package:slimm_app/src/features/voice/widgets/confirmed_join.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceParticipant;
@@ -68,6 +70,7 @@ void main() {
       ],
     );
     if (connects) await joined.emit([callMe, callAlice]);
+    await tester.pump(checkWordsWait);
     return joined;
   }
 
@@ -95,17 +98,15 @@ void main() {
       expect(find.text(callEncryptedMeaning), findsOneWidget);
       expect(find.text('In this call (2)'), findsOneWidget);
       expect(find.text('You, Alice'), findsOneWidget);
-      for (final word in fakeCheckWords) {
-        expect(find.text(word), findsOneWidget);
-      }
       expect(
-        find.bySemanticsLabel(fakeCheckWords.join(', ')),
+        find.bySemanticsLabel(
+          'Everybody should have the same words\n${fakeCheckWords.join(', ')}',
+        ),
         findsOneWidget,
         reason: 'read in the order everybody reads them',
       );
-      final first = tester.getRect(find.text('harbor'));
-      final fifth = tester.getRect(find.text('glimpse'));
-      expect(first.top, fifth.top);
+      final line = tester.getSize(find.text(fakeCheckWords.join(' ')));
+      expect(line.height, lessThan(24), reason: 'one line');
       final words = tester.getRect(find.byKey(callCheckWordsKey));
       expect(words.left, greaterThanOrEqualTo(0));
       expect(words.bottom, lessThanOrEqualTo(size.$2));
@@ -114,6 +115,13 @@ void main() {
         greaterThan(tester.getRect(find.text('You, Alice')).bottom),
         reason: 'the words are about the people above them',
       );
+
+      expect(find.textContaining('Chat, reactions'), findsNothing);
+      await tester.tap(find.text(callNotEncryptedLabel));
+      await pumpFrames(tester, frames: 30);
+      final rest = tester.getRect(find.textContaining('Chat, reactions'));
+      expect(rest.left, words.left, reason: 'everything at one edge');
+      expect(rest.bottom, lessThanOrEqualTo(size.$2));
       await joined.leave();
     });
   }
@@ -135,13 +143,7 @@ void main() {
     expect(find.textContaining('ncrypted'), findsNothing);
     await tester.tap(find.text('30 ms'));
     await pumpFrames(tester, frames: 30);
-    expect(
-      find.text(
-        "Not encrypted. This Space's server can hear this call. "
-        'This Space does not allow encrypted calls.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('No, this Space does not allow it'), findsOneWidget);
     await joined.leave();
   });
 
@@ -183,14 +185,11 @@ void main() {
       await tester.tap(find.text('What to do'));
       await pumpFrames(tester, frames: 30);
       expect(
-        find.text('Alice sees other people here than you do.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Ask who they see, and leave if a name is wrong.'),
+        find.text('Ask Alice who they see. Leave if a name is wrong.'),
         findsOneWidget,
       );
       expect(find.text(callEncryptedMeaning), findsNothing);
+      expect(find.byKey(callCheckWordsKey), findsNothing);
       await joined.leave();
     });
   }
@@ -206,7 +205,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text("You can't hear Alice. Ask them to update or rejoin."),
+      find.text("You can't hear Alice until they update or rejoin."),
       findsOneWidget,
     );
     await joined.leave();
@@ -243,7 +242,7 @@ void main() {
       FakeCallEncryption(encryptedCall(keptOut: {'bob'})),
     );
     expect(
-      find.textContaining("couldn't join. Ask them to update the slim-m app."),
+      find.textContaining("can't join until they update the app."),
       findsOneWidget,
     );
     await joined.leave();
@@ -267,7 +266,7 @@ void main() {
     );
     await joined.emit([callMe, long]);
     final notice = find.text(
-      "You can't hear Maximiliana Alexand…. Ask them to update or rejoin.",
+      "You can't hear Maximiliana Alexand… until they update or rejoin.",
     );
     final text = tester.renderObject<RenderParagraph>(notice);
     expect(text.didExceedMaxLines, isFalse);
@@ -340,12 +339,7 @@ void main() {
     testWidgets('asks before it joins, and joins on yes', (tester) async {
       final (joined, fake, requests) = await ask(tester);
       expect(find.text('This call is not encrypted'), findsOneWidget);
-      expect(
-        find.text(
-          'Earlier calls here were encrypted. The server can hear this one.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(askFirstMessage), findsOneWidget);
       expect(fake.agreed, isEmpty);
       await tester.tap(find.text('Join anyway'));
       await pumpFrames(tester, frames: 30);

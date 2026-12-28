@@ -98,9 +98,7 @@ class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
     final agrees = await confirmChoice(
       context,
       title: askFirstTitle,
-      message: askFirstMessage(
-        container.read(callEncryptionProvider).normalBecause,
-      ),
+      message: askFirstMessage,
       confirmLabel: askFirstConfirm,
     );
     if (agrees) {

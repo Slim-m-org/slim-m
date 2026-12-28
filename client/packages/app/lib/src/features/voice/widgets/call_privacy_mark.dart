@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/call_check_words.dart';
 import '../providers/call_privacy.dart';
 import 'call_privacy_details.dart';
 
@@ -34,6 +35,10 @@ class _CallPrivacyMarkState extends ConsumerState<CallPrivacyMark> {
       ).select((privacy) => (privacy.isEncrypted, privacy.hasListWarning)),
     );
     if (!shown) return const SizedBox.shrink();
+    if (ref.watch(showsCheckWordsProvider)) {
+      // Counts the still seconds from here, so the words need not wait for them once somebody looks.
+      ref.listen(settledCallCardsProvider, (_, _) {});
+    }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     void open() =>
         unawaited(showCallPrivacyDetails(context, channelId: widget.channelId));

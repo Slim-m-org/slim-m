@@ -9,19 +9,17 @@ import 'package:slimm_api/api.dart' hide Channel;
 import '../../../widgets/optimistic_setting_state.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../settings/widgets/settings_save_feedback.dart';
-import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
 import '../providers/channel_actions.dart';
 import '../providers/channel_call_encryption.dart';
 
 const encryptedCallsLabel = 'Encrypted calls';
-const encryptedCallsDescription = 'Only the people in a call can hear it.';
 const encryptedCallsSemanticLabel = 'Encrypt the calls in this channel';
 
 /// What an encrypted channel does without, until bots and browsers can take part.
-const encryptedCallsGiveUp =
-    'Not yet for bots, captions, transcripts or people in a browser.';
+const encryptedCallsGiveUp = 'No bots, captions, transcripts or browsers.';
 const encryptedCallsForbidden = 'This Space does not allow encrypted calls.';
+const encryptedCallsNextCall = 'Changes start with the next call.';
 
 /// Empty where the server has no encrypted voice channels.
 class ChannelCallEncryptionSection extends ConsumerStatefulWidget {
@@ -63,18 +61,15 @@ class _ChannelCallEncryptionSectionState
       children: [
         SettingsToggleRow(
           label: encryptedCallsLabel,
-          description: encryptedCallsDescription,
+          description: stored.isForbidden
+              ? encryptedCallsForbidden
+              : stored.isRunning
+              ? '$encryptedCallsGiveUp $encryptedCallsNextCall'
+              : encryptedCallsGiveUp,
           value: isOn,
           onChanged: canSet ? _set : null,
           semanticLabel: encryptedCallsSemanticLabel,
         ),
-        SettingsSubRow(
-          label: stored.isForbidden
-              ? encryptedCallsForbidden
-              : encryptedCallsGiveUp,
-        ),
-        if (stored.isRunning && !stored.isForbidden)
-          const SettingsSubRow(label: 'A change starts with the next call.'),
         SettingsSaveFeedback(
           inCard: true,
           tick: successTick,

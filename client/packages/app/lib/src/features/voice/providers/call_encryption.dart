@@ -17,6 +17,7 @@ import '../../../sync/providers/sync_status.dart';
 import '../../auth/providers/server_identity_proof.dart' show identityHandleFor;
 import 'call_conversation.dart';
 import 'call_encryption_state.dart';
+import 'call_refusal.dart';
 import 'sealed_call.dart';
 
 /// The platforms whose calls passed the frame check (docs/call-encryption.md, section 12).
@@ -63,6 +64,8 @@ class CallEncryptionHost {
 
 class CallEncryptionController extends Notifier<CallEncryptionState> {
   static const _notEncrypted = 'This call is not encrypted.';
+  static const _refused =
+      'The Space did not let this app take part in the call.';
   static const _broken =
       'This call ended because the app could not encrypt it.';
 
@@ -316,9 +319,9 @@ class CallEncryptionController extends Notifier<CallEncryptionState> {
         host?.movedAway(channelId);
         _end(call, 'You joined on another device.');
       case CallKeyEnd.full:
-        _end(call, 'This call is full. Encrypted calls hold 50 people.');
+        _end(call, callFullMessage ?? _refused);
       case CallKeyEnd.refused:
-        _end(call, 'The Space did not let this app take part in the call.');
+        _end(call, _refused);
       case CallKeyEnd.nobodyHeard:
         _secondTryIn = channelId;
         unawaited(host?.joinAgain(channelId));

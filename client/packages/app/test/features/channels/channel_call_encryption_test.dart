@@ -85,7 +85,7 @@ void main() {
       EncryptionSettingsServer(isRunning: true),
       _channel,
     );
-    expect(find.text('A change starts with the next call.'), findsOneWidget);
+    expect(find.textContaining(encryptedCallsNextCall), findsOneWidget);
   });
 
   for (final (who, permissions) in [
@@ -130,21 +130,13 @@ void main() {
   ) async {
     final server = EncryptionSettingsServer();
     await pumpEncryptionSettings(tester, server, _space);
-    expect(
-      find.text(
-        'New voice channels start encrypted. Change it in the channel.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('New voice channels start encrypted.'), findsOneWidget);
     await tester.tap(_toggle(_spaceToggle));
     await pumpFrames(tester, frames: 30);
     expect(server.sent, [
       {'allowed': false},
     ]);
-    expect(
-      find.text('Every call is a normal one. Members can see that.'),
-      findsOneWidget,
-    );
+    expect(find.text('The server can hear every new call.'), findsOneWidget);
   });
 
   testWidgets('a Space that transcribes every call starts channels normal', (

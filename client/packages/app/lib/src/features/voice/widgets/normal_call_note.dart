@@ -2,24 +2,24 @@
 /// What the call's details say of a normal call, where the server has encrypted ones at all.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show NormalCallReason;
-import 'package:slimm_design_system/design_system.dart';
 
+import '../../connection/widgets/connection_details.dart';
 import '../providers/call_privacy.dart';
 
-const normalCallMeaning = "This Space's server can hear this call.";
+const normalCallLabel = 'Encrypted';
 
 class NormalCallNote extends ConsumerWidget {
   const NormalCallNote({super.key, required this.channelId});
 
   final String channelId;
 
-  static String? _why(NormalCallReason reason) => switch (reason) {
-    NormalCallReason.space => 'This Space does not allow encrypted calls.',
-    NormalCallReason.app => 'It began in an app that cannot encrypt calls yet.',
-    _ => null,
+  static String _words(NormalCallReason reason) => switch (reason) {
+    NormalCallReason.space => 'No, this Space does not allow it',
+    NormalCallReason.app => "No, somebody's app cannot do it yet",
+    _ => 'No, the server can hear this call',
   };
 
   @override
@@ -28,14 +28,10 @@ class NormalCallNote extends ConsumerWidget {
       channelCallPrivacyProvider(channelId).select((p) => p.normalBecause),
     );
     if (reason == null) return const SizedBox.shrink();
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final why = _why(reason);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.s8),
-      child: Text(
-        ['Not encrypted. $normalCallMeaning', ?why].join(' '),
-        style: AppText.caption.copyWith(color: tokens.textSecondary),
-      ),
-    );
+    return ConnectionLegLine((
+      label: normalCallLabel,
+      value: _words(reason),
+      warn: false,
+    ));
   }
 }

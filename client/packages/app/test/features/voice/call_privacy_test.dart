@@ -2,6 +2,7 @@
 /// When a state of an encrypted call is worth showing: late enough to be real, and without blinking.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' show ConflictException;
 import 'package:slimm_app/src/features/auth/providers/server_identity_words.dart';
 import 'package:slimm_app/src/features/voice/providers/call_check_words.dart';
+import 'package:slimm_app/src/features/voice/providers/call_encryption.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
 import 'package:slimm_app/src/features/voice/providers/call_privacy.dart';
 import 'package:slimm_app/src/features/voice/providers/call_refusal.dart';
@@ -122,7 +124,7 @@ void main() {
   });
 
   test(
-    'the words are eight and the same for the same people in any order',
+    'the words are five and the same for the same people in any order',
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final container = ProviderContainer();
@@ -132,12 +134,127 @@ void main() {
         for (var i = 0; i < 3; i++) base64.encode(List.filled(32, i)),
       ];
       final words = await make({...cards});
-      expect(words, hasLength(8));
+      expect(words, hasLength(5));
       expect(bip39Words, containsAll(words));
       expect(await make({...cards.reversed}), words);
       expect(await make({cards[0], cards[1]}), isNot(words));
     },
   );
+
+  group('the words while people come and go', () {
+    late FakeCallEncryption fake;
+    late List<Completer<List<String>>> runs;
+    late List<Set<String>> asked;
+    late List<AsyncValue<List<String>>> seen;
+
+    void look(void Function(FakeAsync time) body) => fakeAsync((time) {
+      fake = FakeCallEncryption();
+      runs = [];
+      asked = [];
+      seen = [];
+      final container = ProviderContainer(
+        overrides: [
+          callEncryptionProvider.overrideWith(() => fake),
+          checkWordsMakerProvider.overrideWithValue((cards) {
+            asked.add(cards);
+            runs.add(Completer());
+            return runs.last.future;
+          }),
+        ],
+      );
+      container.listen(
+        callCheckWordsProvider,
+        (_, next) => seen.add(next),
+        fireImmediately: true,
+      );
+      body(time);
+      container.dispose();
+      expect(time.pendingTimers, isEmpty);
+    });
+
+    void people(FakeAsync time, Set<String> others) {
+      fake.show(encryptedCall(people: others));
+      time.flushMicrotasks();
+    }
+
+    void finish(FakeAsync time, List<String> words) {
+      runs.last.complete(words);
+      time.flushMicrotasks();
+    }
+
+    test('three quick changes give one run and never old words', () {
+      look((time) {
+        people(time, {'alice'});
+        time.elapse(checkWordsWait);
+        finish(time, ['old']);
+        expect(seen.last.valueOrNull, ['old']);
+
+        final before = seen.length;
+        for (final others in [
+          {'alice', 'bob'},
+          {'bob'},
+          {'bob', 'cem'},
+        ]) {
+          people(time, others);
+          expect(seen.last.hasValue, isFalse);
+          time.elapse(checkWordsWait ~/ 2);
+        }
+        expect(runs, hasLength(1));
+        time.elapse(checkWordsWait);
+        expect(asked.last, {'own', 'bob', 'cem'});
+        finish(time, ['new']);
+        time.elapse(checkWordsWait);
+        expect(runs, hasLength(2));
+        expect(seen.last.valueOrNull, ['new']);
+        expect(
+          seen.skip(before).map((words) => words.valueOrNull),
+          isNot(contains(['old'])),
+        );
+      });
+    });
+
+    test('a change during a run waits for its end and drops its words', () {
+      look((time) {
+        people(time, {'alice'});
+        time.elapse(checkWordsWait);
+        people(time, {'alice', 'bob'});
+        time.elapse(checkWordsWait * 2);
+        expect(runs, hasLength(1), reason: 'never two runs at a time');
+        finish(time, ['old']);
+        expect(runs, hasLength(2));
+        expect(seen.last.hasValue, isFalse);
+        finish(time, ['new']);
+        expect(seen.map((words) => words.valueOrNull).nonNulls, [
+          ['new'],
+        ]);
+      });
+    });
+
+    test('the end of the call takes the words away', () {
+      look((time) {
+        people(time, {'alice'});
+        time.elapse(checkWordsWait);
+        finish(time, ['old']);
+        fake.show(const CallEncryptionState());
+        time.flushMicrotasks();
+        expect(seen.last.hasValue, isFalse);
+        time.elapse(checkWordsWait * 2);
+        expect(runs, hasLength(1));
+      });
+    });
+
+    test('a change of anything but the people keeps the words', () {
+      look((time) {
+        people(time, {'alice'});
+        time.elapse(checkWordsWait);
+        finish(time, ['same']);
+        fake.show(encryptedCall(cannotDecrypt: {'alice'}));
+        time.elapse(checkWordsWait * 2);
+        expect(seen.last.valueOrNull, ['same']);
+        expect(runs, hasLength(1));
+      });
+    });
+  });
 
   test('a refusal says what somebody can do on this app', () {
     String? said(String code, {bool canEncrypt = true, bool browser = false}) =>

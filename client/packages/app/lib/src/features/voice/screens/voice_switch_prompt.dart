@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/channel_by_id_provider.dart';
-import '../providers/call_encryption.dart';
 import '../widgets/confirmed_join.dart';
 
 /// Shown instead of an automatic join when the caller is already connected
@@ -70,7 +69,7 @@ class VoiceJoinHerePrompt extends ConsumerWidget {
 }
 
 /// Shown before a normal call where the calls were encrypted.
-class VoiceAskFirstPrompt extends ConsumerWidget {
+class VoiceAskFirstPrompt extends StatelessWidget {
   const VoiceAskFirstPrompt({
     super.key,
     required this.onJoin,
@@ -81,17 +80,58 @@ class VoiceAskFirstPrompt extends ConsumerWidget {
   final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _VoicePrompt(
-    icon: AppIcons.callNotEncrypted,
-    title: askFirstTitle,
-    message: askFirstMessage(
-      ref.watch(callEncryptionProvider.select((call) => call.normalBecause)),
-    ),
-    confirmLabel: askFirstConfirm,
-    onConfirm: onJoin,
-    cancelLabel: 'Cancel',
-    onCancel: onCancel,
-  );
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.s24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              AppIcons.callNotEncrypted,
+              size: AppSizes.icon24,
+              color: tokens.textSecondary,
+            ),
+            const SizedBox(height: AppSpacing.s12),
+            Text(
+              askFirstTitle,
+              textAlign: TextAlign.center,
+              style: AppText.heading.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: AppWeights.semi,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s4),
+            Text(
+              askFirstMessage,
+              textAlign: TextAlign.center,
+              style: AppText.ui.copyWith(color: tokens.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.s24),
+            // Neither stands out: both answers are fine.
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s8,
+              children: [
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  onPressed: onCancel,
+                ),
+                AppButton(
+                  label: askFirstConfirm,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: onJoin,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _VoicePrompt extends StatelessWidget {
@@ -100,13 +140,11 @@ class _VoicePrompt extends StatelessWidget {
     required this.message,
     required this.confirmLabel,
     required this.onConfirm,
-    this.icon = AppIcons.voice,
     this.cancelLabel,
     this.onCancel,
     this.errorMessage,
   });
 
-  final IconData icon;
   final String title;
   final String message;
   final String confirmLabel;
@@ -129,7 +167,7 @@ class _VoicePrompt extends StatelessWidget {
             children: [
               AppBreathingHalo(
                 child: Icon(
-                  icon,
+                  AppIcons.voice,
                   size: AppSizes.icon32,
                   color: tokens.textSecondary,
                 ),

@@ -12,8 +12,6 @@ import '../../../widgets/status_pill.dart';
 import '../../modules/widgets/call_scene_launcher.dart';
 import 'call_header_facts.dart';
 import 'call_notice.dart';
-import 'call_privacy_mark.dart';
-import 'call_privacy_notices.dart';
 
 /// From this width a notice sits beside the facts; under it, it takes their place.
 const double kCallNoticeBesideFrom = 720;
@@ -66,7 +64,7 @@ class CallStageHeader extends StatelessWidget {
                 if (covered)
                   LayoutId(
                     id: _Part.mark,
-                    child: _Marks(channelId: channelId, notice: notice),
+                    child: CallTranscribedMark(channelId: channelId),
                   ),
                 if (!isDm)
                   LayoutId(
@@ -87,25 +85,6 @@ class CallStageHeader extends StatelessWidget {
       },
     );
   }
-}
-
-/// What stays in sight while a notice covers the facts: who else can hear the call.
-class _Marks extends StatelessWidget {
-  const _Marks({required this.channelId, required this.notice});
-
-  final String channelId;
-  final CallNotice? notice;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      // That notice carries the same sign and opens the same details.
-      if (notice?.id.startsWith(callListWarningId) != true)
-        CallPrivacyMark(channelId: channelId),
-      CallTranscribedMark(channelId: channelId),
-    ],
-  );
 }
 
 /// The count, timer and ping, gone from sight, focus and touch while a notice has their place.

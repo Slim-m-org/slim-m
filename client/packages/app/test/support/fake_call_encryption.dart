@@ -13,16 +13,7 @@ import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dar
 
 import '../features/voice/voice_controller_harness.dart' show voiceApi;
 
-const fakeCheckWords = [
-  'harbor',
-  'velvet',
-  'orange',
-  'tunnel',
-  'glimpse',
-  'puzzle',
-  'candle',
-  'whisper',
-];
+const fakeCheckWords = ['harbor', 'velvet', 'orange', 'tunnel', 'glimpse'];
 
 class FakeCallEncryption extends CallEncryptionController {
   FakeCallEncryption([this._first = const CallEncryptionState()]);

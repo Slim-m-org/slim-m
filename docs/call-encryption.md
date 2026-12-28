@@ -17,7 +17,7 @@ The media side was tried on 2026-12-27 on Linux, in Chrome and on an Android emu
 7. A call is one or the other from its first to its last moment.
 8. Bots stay out of encrypted calls, with a clear message, until ours can encrypt. Then they can play, are never sent a key, and so hear nothing.
 9. An app that cannot decrypt is told so before it joins; it never hears noise, and nobody's call becomes readable because of it.
-10. A dishonest server can still pretend to be somebody by swapping keys. Comparing eight words shows it, as with Discord: the words prove that everybody sees the same list of people, and people must look at that list themselves.
+10. A dishonest server can still pretend to be somebody by swapping keys. Comparing five words shows it: the words show that everybody sees the same list of people, and people must look at that list themselves. Section 5.4 says how much work it is to get around them.
 
 ## 2. What others protect, and where slim-m stands after this
 
@@ -62,7 +62,7 @@ Read: [the protocol, 1.1.4](https://github.com/discord/dave-protocol) (commit 1b
 | Keys for one call, no setup, nothing to recover | The same |
 | One key per sender | The same |
 | New keys when somebody joins or leaves; old ones kept 10 seconds for late frames | The same |
-| A code that everybody in the call can compare | The same idea, as 8 words instead of 30 digits |
+| A code that everybody in the call can compare | The same idea, as 5 words instead of 30 digits, and with a slower hash |
 | The server vouches for who owns a key | The same, signed. A swapped card carries the server's signature, but it proves a lie only to somebody who kept it and can show the member's true card; our apps keep neither |
 | Findings of the reviews | Removed people stay shown until keys have changed; the reason for a failure is told apart on screen; AV1 stays refused; new random secrets instead of a long ratchet |
 
@@ -168,18 +168,21 @@ Nobody has to use them, and they are the same for everybody in the call.
 1. Sort the card ids of the people in the call. Bots and spoken text are left out, because they are sent nobody's secret.
 2. `digest = SHA-256("slim-m call code v1\0" || count as 2 bytes || ids)`.
 3. `salt` = the first 16 bytes of `SHA-256("slim-m call code salt v1\0")`.
-4. Argon2id, version 1.3, with 64 MiB, 2 passes, 1 lane, gives 16 bytes.
-5. The first 88 bits, 11 at a time, pick 8 words of the list that decision 0112 uses.
+4. Argon2id, version 1.3, with 64 MiB, 16 passes, 1 lane, gives 16 bytes.
+5. The first 55 bits, 11 at a time from the front, pick 5 words of the list that decision 0112 uses, as for a server's identity.
 
-The app computes them only while the details are open.
+The app computes them only while the details are open, once the list of people has not changed for two seconds, and never twice at the same time.
+While a list is new it shows no words rather than those of the list before.
+In a browser there are none: the hash would hold up the page and the call in it until it runs in a worker.
 
 What they prove: everybody who reads the same words sees the same list of people, with the same keys.
 They do not prove that nobody else listens: somebody who should not be there but is in everybody's list gives the same words to all.
 The words are therefore always shown under the list and the number of people they cover.
 
 How strong they are: a server between two people chooses a false card for each of them, so it can look for any two sets that give the same words.
-That takes about 2^44 slow tries on each side, not 2^88.
-It can only start when both real cards are there, so it would have to finish during the call, at 64 MiB of memory for every try.
+For a chance of 63 % that takes about 2^27.5 slow tries on each side, not 2^55: about 280 hours on one rented graphics card for one call.
+It can only start when both real cards are there, so it has to finish during the call: about 1,700 cards to do it in 10 minutes.
+So the words stop casual cheating, and not somebody with hundreds of graphics cards.
 
 ### 5.5 Limits and versions
 
@@ -241,7 +244,7 @@ They use the ring for passing events, where a slow connection skips ahead instea
 **One list for everybody.**
 Every key message holds its sender's list of people, sealed with the secret, so the server can neither read nor change it between two real members.
 An app compares it with its own list.
-If they go on differing for more than 10 seconds, both sides show it: "Not everybody sees the same people in this call".
+If they go on differing for more than 10 seconds, both sides show it: "Not everybody sees the same people".
 It goes away as soon as they agree.
 
 - When the list changes and no new secret goes out with it, an app sends its newest secret once more with the new list, two seconds later and at most once in 10 seconds.
@@ -315,7 +318,7 @@ Whoever may manage the channel (MANAGE_CHANNELS), in the channel's settings unde
 The change is kept in the audit log.
 
 - Label: "Encrypted calls".
-- Description: "Only the people in a call can hear it.", and under it "Not yet for bots, captions, transcripts or people in a browser."
+- Description: "No bots, captions, transcripts or browsers."
 
 Section 7.6 describes the switch for the whole Space.
 
@@ -325,11 +328,11 @@ Section 7.6 describes the switch for the whole Space.
 | --- | --- | --- |
 | Channel list | Nothing | Nothing |
 | Before joining | As today; a lock there is not built yet | As today, with the notice about transcripts where the Space writes them |
-| The Space forbids encrypted calls | - | "This Space does not allow encrypted calls.", in the details during the call and in the channel's settings; while it rings and before joining are not built yet |
+| The Space forbids encrypted calls | - | In the details during the call "Encrypted: No, this Space does not allow it", in the channel's settings "This Space does not allow encrypted calls."; while it rings and before joining are not built yet |
 | Before joining where calls were encrypted before | - | "This call is not encrypted", with Join anyway and Cancel |
 | In the call | A lock before the number of people | No lock |
-| Opening the details, from the lock or in a normal call from the ping | The list of people with its number, the 8 words, and "Read them aloud: everybody should have the same words."; then what is not covered | "Not encrypted. This Space's server can hear this call." |
-| Lists of people differ | A warning in place of the lock and a notice: "Not everybody sees the same people in this call"; its details say who and what to do | - |
+| Opening the details, from the lock or in a normal call from the ping | The list of people with its number, and the 5 words under "Everybody should have the same words"; what is not covered is behind "What is not encrypted" | "Encrypted: No, the server can hear this call", or the reason |
+| Lists of people differ | A warning in place of the lock and a notice: "Not everybody sees the same people"; its details say only whom to ask and when to leave | - |
 | A person's card is new | "Ben joined", also when they are muted | As today |
 | Captions button | Shown but off: "Not available in encrypted calls" | As today |
 | A person's key has not arrived | On the tile: "Connecting" after 2 seconds, and "Can't be heard" once it was tried in vain | - |
@@ -362,7 +365,7 @@ Discord asks the same: since March 2026 a bot without DAVE cannot join (reported
 ### 7.5 Changing it while a call runs
 
 The change is stored at once and is true for the next call, which begins when the running one is empty.
-The person who changes it sees "A change starts with the next call." under the switch.
+The person who changes it sees "Changes start with the next call." under the switch.
 The running call keeps what it has, whatever anybody sets.
 So nobody who joined an encrypted call can end up in a normal one, and nobody loses captions in the middle of a sentence.
 This also means that the server can never ask an app to stop encrypting; there is no such message.
@@ -373,7 +376,7 @@ Whoever may manage the Space (MANAGE_SERVER) can forbid encrypted calls for all 
 They are allowed by default, and each change is in the audit log.
 
 - Label: "Allow encrypted calls".
-- Description: "When off, the server can hear every new call."
+- Description while on: "New voice channels start encrypted.", or why they do not. While off: "The server can hear every new call."
 
 While they are forbidden:
 

@@ -15,10 +15,12 @@ import 'call_people_names.dart';
 const callEncryptedTitle = 'Encrypted call';
 const callEncryptedMeaning =
     'Only the people in this call can hear and see it.';
-const callListWarningTitle = 'Not everybody sees the same people in this call';
+const callListWarningTitle = 'Not everybody sees the same people';
+const callNotEncryptedLabel = 'What is not encrypted';
 const callCheckWordsKey = Key('call-check-words');
 
-const double _popoverWidth = 320;
+/// Wide enough for five ordinary words in one line.
+const double _popoverWidth = 360;
 
 Future<void> showCallPrivacyDetails(
   BuildContext anchor, {
@@ -29,19 +31,25 @@ Future<void> showCallPrivacyDetails(
   sheetScrolls: true,
   sheetBuilder: (_) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.s16,
       AppSpacing.s8,
-      AppSpacing.s16,
+      AppSpacing.s8,
+      AppSpacing.s8,
       AppSpacing.s16,
     ),
     child: CallPrivacyDetails(channelId: channelId),
   ),
   popoverBuilder: (_) => AppMenu(
     width: _popoverWidth,
-    padding: const EdgeInsets.all(AppSpacing.s16),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.s8,
+      vertical: AppSpacing.s16,
+    ),
     children: [CallPrivacyDetails(channelId: channelId)],
   ),
 );
+
+/// The other half of the edge, inside the one row that can be pressed, so its highlight has room.
+const _inset = EdgeInsets.symmetric(horizontal: AppSpacing.s8);
 
 class CallPrivacyDetails extends ConsumerWidget {
   const CallPrivacyDetails({super.key, required this.channelId});
@@ -52,137 +60,178 @@ class CallPrivacyDetails extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final privacy = ref.watch(channelCallPrivacyProvider(channelId));
-    final caption = AppText.caption.copyWith(color: tokens.textSecondary);
-    if (!privacy.isEncrypted) return Text('The call ended.', style: caption);
+    if (!privacy.isEncrypted) {
+      return Padding(
+        padding: _inset,
+        child: Text(
+          'The call ended.',
+          style: AppText.caption.copyWith(color: tokens.textSecondary),
+        ),
+      );
+    }
+    if (privacy.hasListWarning) {
+      return _Lead(
+        icon: AppIcons.warning,
+        color: tokens.dangerText,
+        title: callListWarningTitle,
+        line: _whatToDo(watchCallNames(ref, privacy.seeOthers)),
+      );
+    }
     final names = watchCallNames(ref, privacy.people);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacing.s16,
       children: [
-        if (privacy.hasListWarning)
-          _ListWarning(names: watchCallNames(ref, privacy.seeOthers))
-        else
-          const _Meaning(),
-        _Section(
-          title: 'In this call (${names.length + 1})',
+        _Lead(
+          icon: AppIcons.callEncrypted,
+          color: tokens.textPrimary,
+          title: callEncryptedTitle,
+          line: callEncryptedMeaning,
+        ),
+        const SizedBox(height: AppSpacing.s16),
+        _Labelled(
+          label: 'In this call (${names.length + 1})',
           child: Text(
             ['You', ...names].join(', '),
             style: AppText.ui.copyWith(color: tokens.textPrimary),
           ),
         ),
-        if (ref.watch(showsCheckWordsProvider))
-          const _Section(
-            title: 'Check words',
-            note: 'Read them aloud: everybody should have the same words.',
+        if (ref.watch(showsCheckWordsProvider)) ...[
+          const SizedBox(height: AppSpacing.s16),
+          const _Labelled(
+            label: 'Everybody should have the same words',
             child: _CheckWords(),
           ),
-        Text(
-          'The server still sees who is here and who speaks. '
-          'Chat, reactions, canvas, games and sounds are not encrypted.',
-          style: caption,
-        ),
-        Text(
-          'Bots, captions and transcripts do not work in encrypted calls.',
-          style: caption,
-        ),
+        ],
+        const SizedBox(height: AppSpacing.s8),
+        const _NotEncrypted(),
       ],
     );
   }
-}
 
-class _Meaning extends StatelessWidget {
-  const _Meaning();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return _Lead(
-      icon: AppIcons.callEncrypted,
-      color: tokens.textPrimary,
-      title: callEncryptedTitle,
-      lines: const [callEncryptedMeaning],
-    );
+  /// Whom to ask, as long as that is a name or two and not a crowd.
+  static String _whatToDo(List<String> names) {
+    final whom = names.length > 2 ? 'the others' : namesInSentence(names);
+    return 'Ask $whom who they see. Leave if a name is wrong.';
   }
 }
 
-/// Takes the place of the promise, which nobody can make while the lists differ.
-class _ListWarning extends StatelessWidget {
-  const _ListWarning({required this.names});
-
-  final List<String> names;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final sees = names.length == 1 ? 'sees' : 'see';
-    return _Lead(
-      icon: AppIcons.warning,
-      color: tokens.dangerText,
-      title: callListWarningTitle,
-      lines: [
-        '${namesInSentence(names)} $sees other people here than you do.',
-        'Ask who they see, and leave if a name is wrong.',
-      ],
-    );
-  }
-}
-
+/// The sign, its title, and one line under both at the same edge.
 class _Lead extends StatelessWidget {
   const _Lead({
     required this.icon,
     required this.color,
     required this.title,
-    required this.lines,
+    required this.line,
   });
 
   final IconData icon;
   final Color color;
   final String title;
-  final List<String> lines;
+  final String line;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.s8,
-      children: [
-        Icon(icon, size: AppSizes.icon16, color: color),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpacing.s4,
+    return Padding(
+      padding: _inset,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.s4,
+        children: [
+          Row(
+            spacing: AppSpacing.s8,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: AppText.ui.copyWith(
-                    color: color,
-                    fontWeight: AppWeights.semi,
+              Icon(icon, size: AppSizes.icon16, color: color),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: AppText.ui.copyWith(
+                      color: color,
+                      fontWeight: AppWeights.semi,
+                    ),
                   ),
                 ),
               ),
-              for (final line in lines)
-                Text(
-                  line,
-                  style: AppText.ui.copyWith(color: tokens.textPrimary),
-                ),
             ],
           ),
-        ),
-      ],
+          Text(line, style: AppText.ui.copyWith(color: tokens.textPrimary)),
+        ],
+      ),
     );
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.note});
+/// A label over what it names, read out as one.
+class _Labelled extends StatelessWidget {
+  const _Labelled({required this.label, required this.child});
 
-  final String title;
-  final String? note;
+  final String label;
   final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return MergeSemantics(
+      child: Padding(
+        padding: _inset,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.s4,
+          children: [
+            Text(
+              label,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Five words in the type a server's own words have; an empty line until they are certain.
+class _CheckWords extends ConsumerWidget {
+  const _CheckWords();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final (text, spoken) = ref
+        .watch(callCheckWordsProvider)
+        .when(
+          data: (words) => (words.join(' '), words.join(', ')),
+          loading: () => (' ', 'Not ready yet'),
+          error: (_, _) => ('No words this time', 'No words this time'),
+        );
+    return Text(
+      text,
+      key: callCheckWordsKey,
+      semanticsLabel: spoken,
+      style: AppText.ui.copyWith(
+        color: tokens.textPrimary,
+        fontFamily: AppFonts.mono,
+      ),
+    );
+  }
+}
+
+/// What the lock does not promise, for whoever asks.
+class _NotEncrypted extends StatefulWidget {
+  const _NotEncrypted();
+
+  @override
+  State<_NotEncrypted> createState() => _NotEncryptedState();
+}
+
+class _NotEncryptedState extends State<_NotEncrypted> {
+  bool _isOpen = false;
+
+  void _toggle() => setState(() => _isOpen = !_isOpen);
 
   @override
   Widget build(BuildContext context) {
@@ -192,96 +241,45 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: caption.copyWith(fontWeight: AppWeights.medium),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s4),
-        child,
-        if (note case final note?) ...[
-          const SizedBox(height: AppSpacing.s8),
-          Text(note, style: caption),
-        ],
-      ],
-    );
-  }
-}
-
-/// Eight words in two columns, numbered down so that everybody reads them in the same order.
-class _CheckWords extends ConsumerWidget {
-  const _CheckWords();
-
-  static const _rows = 4;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final made = ref.watch(callCheckWordsProvider);
-    final words = made.valueOrNull ?? const <String>[];
-    final hasWords = words.length == 2 * _rows;
-    Widget word(int i) => Row(
-      children: [
-        SizedBox(
-          width: MediaQuery.textScalerOf(context).scale(AppSpacing.s20),
-          child: Text(
-            '${i + 1}',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            hasWords ? words[i] : '',
-            style: AppText.body.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.medium,
+          container: true,
+          button: true,
+          expanded: _isOpen,
+          label: callNotEncryptedLabel,
+          excludeSemantics: true,
+          onTap: _toggle,
+          child: InkWell(
+            onTap: _toggle,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+            child: Container(
+              padding: _inset,
+              constraints: BoxConstraints(
+                minHeight: AppTouchTargets.of(context)
+                    ? AppSizes.rowTouch
+                    : AppSizes.rowPointer,
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Text(callNotEncryptedLabel, style: caption)),
+                  Icon(
+                    _isOpen ? AppIcons.chevronDown : AppIcons.chevronRight,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ],
-    );
-    return Semantics(
-      key: callCheckWordsKey,
-      container: true,
-      label: made.hasError
-          ? null
-          : hasWords
-          ? words.join(', ')
-          : 'Making the words',
-      excludeSemantics: !made.hasError,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tokens.surfaceSunken,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.s12,
-            vertical: AppSpacing.s8,
+        if (_isOpen)
+          Padding(
+            padding: _inset,
+            child: Text(
+              'Chat, reactions, canvas, games, sounds, and who is here and speaks. '
+              'Bots, captions and transcripts do not work.',
+              style: caption,
+            ),
           ),
-          child: made.hasError
-              ? Text(
-                  'The words could not be made.',
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
-                )
-              : Row(
-                  spacing: AppSpacing.s12,
-                  children: [
-                    for (var column = 0; column < 2; column++)
-                      Expanded(
-                        child: Column(
-                          spacing: AppSpacing.s4,
-                          children: [
-                            for (var row = 0; row < _rows; row++)
-                              word(column * _rows + row),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-      ),
+      ],
     );
   }
 }

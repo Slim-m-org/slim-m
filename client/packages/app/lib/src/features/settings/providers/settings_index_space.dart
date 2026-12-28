@@ -251,7 +251,6 @@ const spaceSettingsIndex = <SettingsEntry>[
     'Encrypted calls',
     gate: SettingsGate.encryptedCalls,
     conditional: true,
-    description: 'Only the people in such a call can hear it.',
     keywords: ['encryption', 'private', 'lock', 'secure'],
   ),
   SettingsEntry(
@@ -259,7 +258,7 @@ const spaceSettingsIndex = <SettingsEntry>[
     'Allow encrypted calls',
     gate: SettingsGate.encryptedCalls,
     conditional: true,
-    description: 'When off, the server can hear every new call.',
+    description: 'New voice channels start encrypted.',
     keywords: ['encryption', 'private', 'lock', 'secure'],
   ),
   SettingsEntry(

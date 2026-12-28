@@ -13,6 +13,12 @@ const _nonceBytes = 24;
 const _plainBytes = 134;
 const sealedKeyBytes = _nonceBytes + 16 + _plainBytes;
 
+const callWordCount = 5;
+
+/// Every try of somebody who looks for two calls with the same words costs this much.
+const _wordPasses = 16;
+const _wordBits = 11;
+
 /// A card or key message that is not taken. [reason] is for logs and tests and holds no secret.
 class RefusedBytes implements Exception {
   const RefusedBytes(this.reason);
@@ -231,8 +237,8 @@ class CallCrypto {
     }
   }
 
-  /// The eight words for the people with [cardIds] (section 5.4). Takes 64 MiB
-  /// and a noticeable moment, so an app computes it away from its interface.
+  /// The five words for the people with [cardIds] (section 5.4). Takes 64 MiB
+  /// and a good moment, so an app computes it away from its interface.
   List<String> callWords(List<Uint8List> cardIds, List<String> wordList) {
     final digest = labelledHash(
       'slim-m call code v1\u0000',
@@ -243,18 +249,23 @@ class CallCrypto {
       outLen: 16,
       password: Int8List.sublistView(digest),
       salt: salt.sublist(0, 16),
-      opsLimit: 2,
+      opsLimit: _wordPasses,
       memLimit: 64 * 1024 * 1024,
       alg: CryptoPwhashAlgorithm.argon2id13,
     );
-    final first88Bits = hashed.extractBytes().sublist(0, 11);
-    var bits = BigInt.parse(hexOf(first88Bits), radix: 16);
+    final bytes = hashed.extractBytes();
     hashed.dispose();
-    final words = <String>[];
-    for (var i = 0; i < 8; i++) {
-      words.insert(0, wordList[(bits & BigInt.from(0x7ff)).toInt()]);
-      bits >>= 11;
-    }
-    return words;
+    return [
+      for (var word = 0; word < callWordCount; word++)
+        wordList[_bitsAt(bytes, word * _wordBits)],
+    ];
   }
+}
+
+int _bitsAt(List<int> bytes, int firstBit) {
+  var value = 0;
+  for (var bit = firstBit; bit < firstBit + _wordBits; bit++) {
+    value = (value << 1) | ((bytes[bit ~/ 8] >> (7 - bit % 8)) & 1);
+  }
+  return value;
 }

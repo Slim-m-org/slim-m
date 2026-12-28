@@ -14,6 +14,7 @@ import 'package:slimm_app/src/features/channels/widgets/create_channel_sheet.dar
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/encrypted_calls_section.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
+import 'package:slimm_app/src/features/voice/providers/call_check_words.dart';
 import 'package:slimm_app/src/features/voice/providers/call_encryption_state.dart';
 import 'package:slimm_app/src/features/voice/providers/call_privacy.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
@@ -49,6 +50,7 @@ void main() {
     String name,
     CallEncryptionState state, {
     bool withDetails = false,
+    bool opensRest = false,
     double textScale = 1,
     List<VoiceParticipant> others = const [callAlice],
     http.Client? client,
@@ -94,13 +96,21 @@ void main() {
           await then?.call(tester);
           if (withDetails) {
             final warns = state.listsDiffer.isNotEmpty;
+            await tester.pump(checkWordsWait);
             await tester.tap(
               warns
                   ? find.bySemanticsLabel('What to do')
                   : find.byKey(callPrivacyMarkKey),
             );
             await pumpFrames(tester, frames: 30);
-            expect(find.byKey(callCheckWordsKey), findsOneWidget);
+            expect(
+              find.text(fakeCheckWords.join(' ')),
+              warns ? findsNothing : findsOneWidget,
+            );
+            if (opensRest) {
+              await tester.tap(find.text(callNotEncryptedLabel));
+              await pumpFrames(tester, frames: 30);
+            }
           }
           await writeSnapshot(tester, file);
           expect(tester.takeException(), isNull);
@@ -151,6 +161,7 @@ void main() {
 
   picture('sign', encryptedCall());
   picture('details', encryptedCall(), withDetails: true);
+  picture('details-open', encryptedCall(), withDetails: true, opensRest: true);
   picture(
     'details-large',
     encryptedCall(people: two),

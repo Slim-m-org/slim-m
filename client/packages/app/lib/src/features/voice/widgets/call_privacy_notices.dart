@@ -15,9 +15,6 @@ import 'call_notice.dart';
 import 'call_people_names.dart';
 import 'call_privacy_details.dart';
 
-/// How the id of [callListWarningNotice] begins.
-const callListWarningId = 'list-warning:';
-
 /// The one serious warning: somebody may be listening whom others do not see.
 CallNotice? callListWarningNotice(
   WidgetRef ref,
@@ -28,7 +25,7 @@ CallNotice? callListWarningNotice(
     channelCallPrivacyProvider(channelId).select((p) => _Ids(p.seeOthers)),
   );
   if (others.isEmpty) return null;
-  final id = '$callListWarningId${others.key}';
+  final id = 'list-warning:${others.key}';
   return (
     id: id,
     child: Builder(
@@ -80,7 +77,7 @@ CallNotice? callNobodyHeardNotice(
   return (
     id: 'waiting-for-others',
     child: StatusPill(
-      message: "You can't hear the others yet. This can take a moment.",
+      message: "You can't hear the others yet.",
       onDismiss: close('waiting-for-others'),
     ),
   );
@@ -104,7 +101,7 @@ CallNotice? callLeftOutNotice(
       id: id,
       child: StatusPill(
         severity: BannerSeverity.warning,
-        message: "You can't hear $who. Ask them to update or rejoin.",
+        message: "You can't hear $who until they update or rejoin.",
         onDismiss: close(id),
       ),
     );
@@ -115,7 +112,7 @@ CallNotice? callLeftOutNotice(
   return (
     id: id,
     child: StatusPill(
-      message: "$who couldn't join. Ask them to update the slim-m app.",
+      message: "$who can't join until they update the app.",
       onDismiss: close(id),
     ),
   );
