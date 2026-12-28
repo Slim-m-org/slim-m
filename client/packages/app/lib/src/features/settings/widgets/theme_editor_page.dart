@@ -106,7 +106,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       unawaited(
-        _scroll.animateTo(
+        _scroll.glideTo(
           0,
           duration: AppMotion.reduced(context, AppMotion.base),
           curve: AppMotion.entrance,
