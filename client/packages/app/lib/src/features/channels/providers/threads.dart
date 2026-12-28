@@ -58,14 +58,23 @@ void closeDockedThread(
 /// pane's composer takes focus again; a new thread focuses itself on mount.
 final threadComposerFocusRequestProvider = StateProvider<int>((ref) => 0);
 
+/// Threads docked out of the `/thread/:id` page, which go back to being a page
+/// when the window narrows past the pane rather than dropping out of sight.
+final threadsFromPageProvider = StateProvider<Set<String>>((ref) => const {});
+
 /// Docks [threadId] in the side pane beside [besideChannelId]. Asking for the
 /// thread already open there moves the caret back into its composer instead.
 void dockThread(
   ProviderContainer container,
   String threadId, {
   required String? besideChannelId,
+  bool fromPage = false,
 }) {
   container.read(forcedChannelProvider.notifier).state = null;
+  final pages = container.read(threadsFromPageProvider.notifier);
+  pages.state = fromPage
+      ? {...pages.state, threadId}
+      : ({...pages.state}..remove(threadId));
   final docked = container.read(dockedThreadsProvider.notifier);
   if (docked.state[besideChannelId] == threadId) {
     container.read(threadComposerFocusRequestProvider.notifier).state++;

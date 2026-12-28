@@ -25,7 +25,7 @@ const spaceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'joining',
     'Who can join',
-    keywords: ['join policy', 'public', 'private'],
+    keywords: ['join policy', 'public', 'private', 'open', 'invite only'],
   ),
   SettingsEntry(
     'joining',

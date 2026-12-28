@@ -13,6 +13,7 @@ import 'package:slimm_app/src/action_labels.dart';
 const _panes = <String>[
   'Reports',
   'Removed members',
+  'Joining',
   'Invites',
   'Customize',
   'Account recovery',

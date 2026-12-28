@@ -43,6 +43,7 @@ DND = "Do not disturb"
 INVITES = "Invites"
 JOINING = "Joining"
 CUSTOMIZE = "Customize"
+# The row on Joining; its accessible name goes on with the current value.
 WHO_CAN_JOIN_ROW = "Who can join"
 JOIN_OPEN = "Anyone with the address"
 JOIN_INVITE = "People with an invite"

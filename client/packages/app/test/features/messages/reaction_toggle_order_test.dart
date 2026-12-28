@@ -13,12 +13,16 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/message_actions.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/messages/providers/reaction_toggle_queue.dart';
+import 'package:slimm_app/src/features/messages/widgets/reactions_row.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 
 import '../../channel_history_harness.dart' show channelMessage;
 import '../../support/fake_api.dart';
+import '../../support/async_wait.dart';
 import '../../support/fake_sync.dart';
+import '../../support/toast_host.dart';
 
 const _tokens = api.TokenPair(
   userId: 'u1',
@@ -87,6 +91,56 @@ Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 50));
 
 void main() {
+  testWidgets('a refused reaction says so where the person can see it', (
+    tester,
+  ) async {
+    final server = _Reactions(403);
+    final container = ProviderContainer(
+      overrides: [
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
+        mockApiOverride(server.handle),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(messageExtrasProvider.notifier).applyMessages([
+      channelMessage(1),
+    ]);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          builder: toastHost,
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => ReactionsRow(
+                reactions: const [
+                  api.ReactionSummary(emoji: _emoji, count: 1, reacted: false),
+                ],
+                onReactionTap: (r) => unawaited(
+                  setReaction(ref, 'm1', r.emoji, wasActive: r.reacted),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('1'));
+    await waitUntil(tester, () => toastMessages(tester).isNotEmpty);
+
+    expect(
+      find.textContaining('Could not change the reaction'),
+      findsOneWidget,
+    );
+    expect(
+      container.read(messageExtrasProvider.notifier).extrasFor('m1').reactions,
+      isNot(contains(predicate<api.ReactionSummary>((r) => r.reacted))),
+    );
+  });
+
   testWidgets('a second tap waits for the first answer, then goes out', (
     tester,
   ) async {

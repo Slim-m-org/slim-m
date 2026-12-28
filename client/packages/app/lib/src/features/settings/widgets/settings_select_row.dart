@@ -53,9 +53,17 @@ class SettingsSelectRow<T> extends StatelessWidget {
     this.sub = false,
     this.errorText,
     this.trailingAction,
+    this.leading,
+    this.enabled = true,
   });
 
   final String label;
+
+  /// False while a chosen value is still being saved.
+  final bool enabled;
+
+  /// The row's icon, where its neighbours carry one; not for [sub] rows.
+  final Widget? leading;
 
   /// A small action for the chosen value (a test button), before it.
   final Widget? trailingAction;
@@ -196,7 +204,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         for (final choice in choices)
           PopupMenuItem<T>(
             value: choice.value,
-            child: _DropdownItem(
+            child: SettingsDropdownItem(
               label: choice.label,
               leading: choice.leading,
               isDefault: choice.isDefault,
@@ -331,16 +339,16 @@ class SettingsSelectRow<T> extends StatelessWidget {
           chevron,
         ],
       ),
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 
   Widget _valueRow(BuildContext context, Widget chevron, double rowWidth) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final leading = _currentChoice?.leading;
+    final mark = _currentChoice?.leading;
     final widest = _widestValue(context, rowWidth);
     final fits =
-        (leading == null ? 0 : AppSizes.icon16 + _valueGap) +
+        (mark == null ? 0 : AppSizes.icon20 + _valueGap) +
             choiceWidthOf(
               context,
               _currentLabel,
@@ -361,7 +369,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: _valueGap,
         children: [
-          if (fits) ...[?leading, Flexible(child: value)],
+          if (fits) ...[?mark, Flexible(child: value)],
           // Down on desktop for a dropdown, right on a phone for a sheet.
           chevron,
         ],
@@ -379,93 +387,44 @@ class SettingsSelectRow<T> extends StatelessWidget {
     if (description != null || !fits) {
       return SettingsDetailRow(
         title: label,
+        leading: leading,
         detail: description,
         below: fits
             ? null
             : Row(
                 spacing: _valueGap,
                 children: [
-                  ?leading,
+                  ?mark,
                   Flexible(child: value),
                 ],
               ),
         trailing: trailing,
-        onTap: () => _open(context),
+        onTap: enabled ? () => _open(context) : null,
         onTapSemanticLabel: _semanticLabel,
       );
     }
     return AppListRow(
       label: label,
+      leading: leading,
       semanticLabel: _semanticLabel,
       trailing: trailing,
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 
   static const double _valueGap = 6;
 
-  /// What the label leaves over. A described row's words wrap, so there it is a share.
+  /// What the label leaves over on its line, and no more than a share where a description wraps
+  /// beside it.
   double _widestValue(BuildContext context, double rowWidth) {
-    if (description != null || trailingAction != null) {
-      return rowWidth * _valueShare;
-    }
-    const around = 2 * AppCardRowScope.inset + AppSpacing.s16;
+    final icon = leading == null ? 0 : AppSizes.icon24 + AppSpacing.s8;
+    final around = 2 * AppCardRowScope.inset + AppSpacing.s16 + icon;
+    final left = rowWidth - around - lineWidthOf(context, label, AppText.ui);
+    final isShared = description != null || trailingAction != null;
     // A label that needs more than its line still leaves the chevron its place.
     return max(
       AppSizes.icon16,
-      rowWidth - around - lineWidthOf(context, label, AppText.ui),
-    );
-  }
-}
-
-/// One value in [SettingsSelectRow]'s desktop dropdown: a leading check on the
-/// current choice, aligned so the labels line up whether ticked or not.
-class _DropdownItem extends StatelessWidget {
-  const _DropdownItem({
-    required this.label,
-    required this.selected,
-    required this.isDefault,
-    this.leading,
-  });
-
-  final String label;
-  final Widget? leading;
-  final bool selected;
-  final bool isDefault;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      children: [
-        SizedBox(
-          width: AppSizes.icon16 + AppSpacing.s8,
-          child: selected
-              ? Icon(
-                  AppIcons.check,
-                  size: AppSizes.icon16,
-                  color: tokens.textPrimary,
-                )
-              : null,
-        ),
-        if (leading != null) ...[
-          leading!,
-          const SizedBox(width: AppSpacing.s8),
-        ],
-        Expanded(
-          child: Semantics(
-            label: defaultChoiceSemantics(label, isDefault: isDefault),
-            excludeSemantics: true,
-            child: AppDefaultMarked(
-              isDefault: isDefault,
-              name: Text(
-                label,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-          ),
-        ),
-      ],
+      isShared ? min(left, rowWidth * _valueShare) : left,
     );
   }
 }

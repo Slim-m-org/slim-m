@@ -292,7 +292,27 @@ Future<http.Response> fixtureResponse(http.Request request) async {
       'sent_to_back': false,
       'updated_at': 0,
     },
-    '/space/settings' => const {'join_policy': 'invite'},
+    '/space/settings' => const {
+      'join_policy': 'invite',
+      'new_account_limit_seconds': 0,
+      'new_account_limit_automatic': true,
+    },
+    '/space/join-checks' => const {
+      'approval': false,
+      'invite_counts': false,
+      'returning': 'off',
+      'returning_active': false,
+      'known_account': false,
+      'known_account_available': false,
+      'email': false,
+      'email_available': true,
+    },
+    '/space/join-gate' => const {
+      'enabled': false,
+      'rules': '',
+      'joins_paused': false,
+    },
+    '/join/requests' => const {'requests': <Object>[], 'total': 0},
     // Off is this feature's real default; see docs/decisions/0008-space-analytics.md.
     '/space/analytics' => const {'enabled': false},
     _ => const <Object>[],

@@ -77,6 +77,9 @@ final class JoinServer {
     'joins_paused': false,
   };
 
+  /// Whether the server knows the limits of the first day.
+  bool hasLimit = true;
+
   /// `join_checks` of `/version`, which the sign-up form reads.
   Map<String, Object?>? ahead;
 
@@ -169,8 +172,8 @@ final class JoinServer {
       }(),
       'GET /space/settings' => joinJson({
         'join_policy': 'open',
-        'new_account_limit_seconds': 86400,
-        'new_account_limit_automatic': true,
+        if (hasLimit) 'new_account_limit_seconds': 86400,
+        if (hasLimit) 'new_account_limit_automatic': true,
         'trial_accounts': false,
         'totp_policy': 'optional',
       }),

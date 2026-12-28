@@ -72,6 +72,7 @@ class _NewAccountLimitRowState extends ConsumerState<NewAccountLimitRow>
           description: newAccountLimitsDescription,
           value: settings!.newAccountLimitAutomatic ? _automatic : seconds,
           choices: _choices,
+          enabled: !_saving,
           onChanged: _set,
         ),
         if (actionError != null)

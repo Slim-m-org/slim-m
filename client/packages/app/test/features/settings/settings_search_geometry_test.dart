@@ -13,11 +13,14 @@ Future<void> _pump(WidgetTester tester, double width) async {
   tester.view.physicalSize = Size(width, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final controller = TextEditingController();
+  addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(Brightness.light, AppTokens.light),
       home: Scaffold(
         body: SettingsSearchArea(
+          controller: controller,
           entries: const [],
           paneLabels: const {},
           onOpen: (_) {},

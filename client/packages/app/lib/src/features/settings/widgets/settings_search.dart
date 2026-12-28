@@ -96,6 +96,7 @@ class _SettingsHighlightTargetState extends State<SettingsHighlightTarget> {
 class SettingsSearchArea extends StatefulWidget {
   const SettingsSearchArea({
     super.key,
+    required this.controller,
     required this.entries,
     required this.paneLabels,
     required this.onOpen,
@@ -103,6 +104,8 @@ class SettingsSearchArea extends StatefulWidget {
     required this.child,
   });
 
+  /// Owned by the caller, so typed text outlives a change of layout.
+  final TextEditingController controller;
   final List<SettingsEntry> entries;
 
   /// Pane id to its nav label, so a result can say which section it is in.
@@ -116,16 +119,13 @@ class SettingsSearchArea extends StatefulWidget {
 }
 
 class _SettingsSearchAreaState extends State<SettingsSearchArea> {
-  final _controller = TextEditingController();
-  List<SettingsEntry> _results = const [];
+  TextEditingController get _controller => widget.controller;
+  late List<SettingsEntry> _results = searchSettings(
+    _controller.text,
+    widget.entries,
+  );
   int _cursor = 0;
   final _rowKeys = <int, GlobalKey>{};
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   void _search(String query) => setState(() {
     _results = searchSettings(query, widget.entries);

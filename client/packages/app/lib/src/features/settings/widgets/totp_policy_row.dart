@@ -4,6 +4,8 @@
 /// with no screen of their own.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -80,7 +82,8 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
             description: 'A code on top of the password.',
             value: loaded.totpPolicy,
             choices: _choices,
-            onChanged: _set,
+            enabled: !_saving,
+            onChanged: (chosen) => unawaited(_set(chosen)),
           ),
         ),
         if (actionError != null)

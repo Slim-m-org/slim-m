@@ -10,6 +10,8 @@ import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../join_wait/widgets/join_requests_section.dart';
+import '../../providers/join_gate_providers.dart';
+import '../../providers/space_settings.dart';
 import '../../widgets/join_checks_section.dart';
 import '../../widgets/join_gate_section.dart';
 import '../../widgets/join_pause_row.dart';
@@ -45,19 +47,32 @@ class JoiningPane extends ConsumerWidget {
       children: [
         JoinRequestsSection(showsEmpty: !canManage),
         if (canManage) ...const [
-          SettingsSectionCard(
-            title: 'How to join',
-            children: [
-              JoinPolicyRow(),
-              NewAccountLimitRow(),
-              TrialAccountsRow(),
-              JoinPauseRow(),
-            ],
-          ),
+          _HowToJoin(),
           JoinChecksSection(),
           JoinGateSection(),
           SettingsSectionCard(title: 'Signing in', children: [TotpPolicyRow()]),
         ],
+      ],
+    );
+  }
+}
+
+class _HowToJoin extends ConsumerWidget {
+  const _HowToJoin();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(spaceSettingsProvider).valueOrNull;
+    // A row that draws nothing would still get the card's divider.
+    final hasLimit = settings?.newAccountLimitSeconds != null;
+    final hasPause = ref.watch(joinGateProvider).valueOrNull != null;
+    return SettingsSectionCard(
+      title: 'How to join',
+      children: [
+        const JoinPolicyRow(),
+        if (hasLimit) const NewAccountLimitRow(),
+        const TrialAccountsRow(),
+        if (hasPause) const JoinPauseRow(),
       ],
     );
   }
