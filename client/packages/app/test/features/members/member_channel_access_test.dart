@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/members/providers/member_moderation_error
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/member_card_rig.dart';
+import '../../support/member_card_menu.dart';
 
 const _manager = modPerms | Perm.manageRoles;
 const _remove = 'Remove access to #voice...';
@@ -21,6 +22,7 @@ const _put = 'PUT /channels/$voiceId/overwrites';
 const _clear = 'DELETE /channels/$voiceId/overwrites/member/user-bot';
 
 Future<void> _moderate(MemberCardRig rig, WidgetTester tester) async {
+  await openCardMore(tester);
   await tester.tap(find.text('Moderate...'));
   await settleFrames(tester);
 }
@@ -337,6 +339,7 @@ void main() {
     );
     await rig.pumpCard(tester, channelId: voiceId);
     expect(find.textContaining('Eject'), findsNothing);
+    await openCardMore(tester);
     expect(find.text('Moderate...'), findsNothing);
   });
 

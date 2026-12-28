@@ -14,13 +14,12 @@ import '../../../providers/toasts.dart';
 /// there is no hover to reveal it. It stays focusable while hidden.
 ///
 /// At touch density the whole line copies, and a finger reaches it from a
-/// [AppSizes.rowTouch] area that rises over the line above, so the line keeps
+/// 48 px area that rises over the line above, so the line keeps
 /// the height of its text (desktop-vs-mobile law 2).
 class MemberHandleLine extends ConsumerStatefulWidget {
   const MemberHandleLine({
     super.key,
     required this.username,
-    required this.extras,
     required this.style,
     this.nameStyle,
     this.name,
@@ -35,8 +34,6 @@ class MemberHandleLine extends ConsumerStatefulWidget {
   /// What [nameStyle] draws, when the display name differs from the username only by case.
   final String? name;
 
-  /// Pronouns and the like, drawn after the copy button.
-  final List<String> extras;
   final TextStyle style;
 
   @override
@@ -96,21 +93,13 @@ class _MemberHandleLineState extends ConsumerState<MemberHandleLine> {
               child: _lineHigh(button),
             ),
           ),
-          if (widget.extras.isNotEmpty)
-            Flexible(
-              child: Text(
-                ' · ${widget.extras.join(' · ')}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: widget.style,
-              ),
-            ),
         ],
       ),
     );
     if (!touch) return line;
     return AppTouchHitArea(
       alignment: Alignment.bottomLeft,
+      reach: AppSpacing.s48,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,

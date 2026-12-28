@@ -42,6 +42,7 @@ import '../features/voice/voice_controller_harness.dart'
     show FakeSession, tokens;
 import '../support/fake_blocks.dart';
 import '../support/fake_api.dart';
+import '../support/member_card_menu.dart';
 
 const _viewport = Size(1400, 880);
 const _channelId = 'channel-shared';
@@ -353,6 +354,7 @@ void main() {
     );
     await tester.pump();
     // The row renders exactly as it would for a target the caller can moderate.
+    await openCardMore(tester);
     await tester.tap(find.text('Moderate...'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('5m'));

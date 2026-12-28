@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/members/widgets/avatar_crop_sheet.dart';
+import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// A 1x1 PNG, which is all the sheet needs to lay itself out.
@@ -157,4 +158,44 @@ void main() {
       expect(button.variant, AppButtonVariant.primary);
     },
   );
+
+  testWidgets('a banner crop dims what the card will not show', (tester) async {
+    tester.view.physicalSize = const Size(900, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAvatarCropSheet(
+                context,
+                _png,
+                circular: false,
+                aspect: kProfileBannerCropAspect,
+                shownAspect: kProfileBannerAspect,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final top = tester.getRect(find.byKey(const Key('crop-unseen-top')));
+    final bottom = tester.getRect(find.byKey(const Key('crop-unseen-bottom')));
+    expect(
+      top.width / (bottom.bottom - top.top),
+      moreOrLessEquals(kProfileBannerCropAspect, epsilon: 0.01),
+    );
+    expect(
+      top.width / (bottom.top - top.bottom),
+      moreOrLessEquals(kProfileBannerAspect, epsilon: 0.01),
+    );
+    expect(find.textContaining('The card shows the clear part'), findsOne);
+  });
 }

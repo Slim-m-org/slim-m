@@ -11,7 +11,12 @@ Widget _host(DateTime Function() clock, api.ActivityProgress progress) =>
       overrides: [activityClockProvider.overrideWithValue(clock)],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.forest),
-        home: Scaffold(body: ActivityProgressBar(progress: progress)),
+        home: Scaffold(
+          body: ActivityProgressBar(
+            progress: progress,
+            leading: const Text('Artist'),
+          ),
+        ),
       ),
     );
 

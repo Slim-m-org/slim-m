@@ -38,6 +38,7 @@ def admin_renames_a_member(admin_client, channel, admin_api, member_api):
 
     try:
         admin_client.click(row["t"], settle=2)
+        admin_client.click(f"{L.MORE_FOR_PREFIX}Bob", settle=2)
         admin_client.click(L.MODERATE, settle=2)
         admin_client.click(L.RENAME_MEMBER, settle=2)
         admin_client.type_into(L.NICKNAME_FIELD, NICKNAME)

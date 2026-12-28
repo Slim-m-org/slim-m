@@ -17,7 +17,10 @@ import 'message_context_menu_layout.dart' show menuScreenMargin;
 /// menu never needs. Neither direction fitting (a very tall popover in a
 /// short window) falls back to the innermost [SingleChildScrollView], which
 /// shrinks the visible slice rather than letting the popover run off an edge.
-class AnchoredPopover extends StatelessWidget {
+///
+/// Once placed it keeps its top edge while its content grows or shrinks, and
+/// moves up only as far as growing past the bottom of the window asks for.
+class AnchoredPopover extends StatefulWidget {
   const AnchoredPopover({
     super.key,
     required this.origin,
@@ -35,6 +38,13 @@ class AnchoredPopover extends StatelessWidget {
   final bool above;
 
   @override
+  State<AnchoredPopover> createState() => _AnchoredPopoverState();
+}
+
+class _AnchoredPopoverState extends State<AnchoredPopover> {
+  final _placed = _Placed();
+
+  @override
   Widget build(BuildContext context) {
     final padding =
         MediaQuery.paddingOf(context) + const EdgeInsets.all(menuScreenMargin);
@@ -43,17 +53,24 @@ class AnchoredPopover extends StatelessWidget {
         Positioned.fill(
           child: CustomSingleChildLayout(
             delegate: _AnchoredPopoverLayout(
-              origin: origin,
-              anchorSize: anchorSize,
+              origin: widget.origin,
+              anchorSize: widget.anchorSize,
               padding: padding,
-              above: above,
+              above: widget.above,
+              placed: _placed,
             ),
-            child: SingleChildScrollView(child: child),
+            child: SingleChildScrollView(child: widget.child),
           ),
         ),
       ],
     );
   }
+}
+
+/// The top edge a popover was first given, and the window it was given in.
+class _Placed {
+  Size? window;
+  double top = 0;
 }
 
 /// Reads the child's actual laid-out size before placing it, unlike the
@@ -66,12 +83,14 @@ class _AnchoredPopoverLayout extends SingleChildLayoutDelegate {
     required this.anchorSize,
     required this.padding,
     required this.above,
+    required this.placed,
   });
 
   final Offset origin;
   final Size anchorSize;
   final EdgeInsets padding;
   final bool above;
+  final _Placed placed;
 
   static const double _gap = 8;
 
@@ -98,15 +117,19 @@ class _AnchoredPopoverLayout extends SingleChildLayoutDelegate {
     final left = fitsRight ? rightOfAnchor : origin.dx - childSize.width - _gap;
 
     final maxTop = size.height - padding.bottom - childSize.height;
-    final fitsBelow =
-        origin.dy + childSize.height <= size.height - padding.bottom;
-    final top = fitsBelow
-        ? origin.dy
-        : origin.dy + anchorSize.height - childSize.height;
+    if (placed.window != size) {
+      final fitsBelow =
+          origin.dy + childSize.height <= size.height - padding.bottom;
+      placed
+        ..window = size
+        ..top = fitsBelow
+            ? origin.dy
+            : origin.dy + anchorSize.height - childSize.height;
+    }
 
     return Offset(
       left.clamp(padding.left, math.max(padding.left, maxLeft)),
-      top.clamp(padding.top, math.max(padding.top, maxTop)),
+      placed.top.clamp(padding.top, math.max(padding.top, maxTop)),
     );
   }
 

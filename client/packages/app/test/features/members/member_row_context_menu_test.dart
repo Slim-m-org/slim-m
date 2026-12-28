@@ -19,6 +19,7 @@ import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../support/member_card_menu.dart';
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -111,6 +112,7 @@ Future<void> main() async {
           'this is the same popover a left tap opens - report and block '
           'live here too, so nothing about the menu needed rebuilding',
     );
+    await openCardMore(tester);
     expect(find.text('Block'), findsOneWidget);
   });
 }
