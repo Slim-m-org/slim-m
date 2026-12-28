@@ -15,7 +15,7 @@ use support::ws::{connect, read_frame_of_type, serve};
 pub struct World {
     pub app: TestApp,
     pub bot: String,
-    bot_id: String,
+    pub bot_id: String,
     pub general: String,
     pub thread: String,
 }

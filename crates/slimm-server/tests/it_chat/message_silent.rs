@@ -4,6 +4,8 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_server::ids::UserId;
+use slimm_server::permissions::Permissions;
 use uuid::Uuid;
 
 use super::message_agent_names::{World, found, id_of, world};
@@ -14,9 +16,19 @@ use support::ws::{connect, read_frame_of_type, serve};
 impl World {
     /// Whether `message` mentions the admin, who started the thread.
     async fn mentions_admin(&self, channel: &str, message: &Value) -> bool {
+        self.mentions(&self.app.admin.token, channel, message).await
+    }
+
+    async fn mentions(&self, token: &str, channel: &str, message: &Value) -> bool {
         let path = format!("/channels/{channel}/messages");
-        let page = self.ok(&self.app.admin.token, "GET", &path, None).await;
+        let page = self.ok(token, "GET", &path, None).await;
         found(&page, id_of(message))["mentions_me"] == true
+    }
+
+    async fn edit_in_general(&self, token: &str, message: &Value, content: &str) {
+        let path = format!("/channels/{}/messages/{}", self.general, id_of(message));
+        let body = Some(json!({"content": content}));
+        self.ok(token, "PATCH", &path, body).await;
     }
 
     async fn edit(&self, message: &Value, content: &str) {
@@ -72,6 +84,59 @@ async fn an_edit_brings_no_mention_back() {
     // Whom an edit names for the first time is mentioned, as in any other message.
     w.edit(&silent, "four @admin").await;
     assert!(w.mentions_admin(&w.thread, &silent).await);
+}
+
+/// Whom the old words would reach by now does not count as named before.
+#[tokio::test]
+async fn an_edit_mentions_whom_it_names_though_a_role_reached_them_since() {
+    let w = world("silent-role").await;
+    let (admin, member) = (&w.app.admin, &w.app.member);
+    let store = &w.app.store;
+    let crew = store.create_role("Crew", Permissions::NONE, false).await;
+    let post = json!({"content": "ready, @[Crew]"});
+    let post = w.send(&admin.token, &w.general, post).await;
+    store.assign_role(member.id, crew.unwrap()).await.unwrap();
+    w.edit_in_general(&admin.token, &post, "all ready, @[Crew]")
+        .await;
+    assert!(!w.mentions(&member.token, &w.general, &post).await);
+    w.edit_in_general(&admin.token, &post, "all ready, @[Crew] @member")
+        .await;
+    assert!(w.mentions(&member.token, &w.general, &post).await);
+}
+
+#[tokio::test]
+async fn an_edit_of_a_silent_post_to_everyone_mentions_only_whom_it_names() {
+    let w = world("silent-everyone").await;
+    let store = &w.app.store;
+    let loud = Permissions::MENTION_EVERYONE;
+    let loud = store.create_role("Loud", loud, false).await.unwrap();
+    let bot = UserId(w.bot_id.parse().unwrap());
+    store.assign_role(bot, loud).await.unwrap();
+    let send = async |silent: bool| {
+        let body = json!({"content": "@everyone built", "silent": silent});
+        w.send(&w.bot, &w.general, body).await
+    };
+    let (ordinary, silent) = (send(false).await, send(true).await);
+    let member = &w.app.member.token;
+    assert!(w.mentions(member, &w.general, &ordinary).await);
+    let words = "@everyone built, @member";
+    w.edit_in_general(&w.bot, &silent, words).await;
+    assert!(w.mentions(member, &w.general, &silent).await);
+    assert!(!w.mentions_admin(&w.general, &silent).await);
+}
+
+#[tokio::test]
+async fn a_retry_changes_nothing_about_the_mentions() {
+    let w = world("silent-retry").await;
+    for silent in [true, false] {
+        let id = Uuid::now_v7();
+        for asked in [silent, !silent] {
+            let body = json!({"id": id, "silent": asked});
+            let sent = w.send(&w.bot, &w.thread, body).await;
+            let mentions = w.mentions_admin(&w.thread, &sent).await;
+            assert_eq!(mentions, !silent, "first {silent}, then {asked}");
+        }
+    }
 }
 
 #[tokio::test]

@@ -111,6 +111,10 @@ class AlertRig {
   int permissionRequests = 0;
   final threadParentRequests = <String>[];
 
+  /// Who is in the private thread, or null when the server cannot say.
+  List<String>? threadPeople = const [];
+  int threadPeopleRequests = 0;
+
   late final SlimmDatabase db;
   late final MessageStore store;
   late final ProviderContainer container;
@@ -258,6 +262,15 @@ class AlertRig {
         'parent_deleted': false,
         if (parentAuthorId != null) 'parent_author_id': parentAuthorId,
       });
+    }
+    if (path.endsWith('/thread-members')) {
+      threadPeopleRequests++;
+      return switch (threadPeople) {
+        final people? => alertJson([
+          for (final id in people) {'user_id': id, 'joined_at': 0},
+        ]),
+        null => alertJson({'error': 'boom'}, 500),
+      };
     }
     if (path.endsWith('/thread-parent')) {
       threadParentRequests.add(path);

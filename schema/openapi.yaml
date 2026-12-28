@@ -29243,7 +29243,9 @@ components:
             the author it replies to, and none of those in its thread, whom a
             message there otherwise mentions. It still arrives and counts as
             unread, and whoever chose to be notified of every message in the
-            channel still is. Bot accounts only; true from a person is a 400.
+            channel still is; a direct message notifies nobody else either.
+            Bot accounts only; true from a person is a 400. A retry changes
+            nothing about whom the message mentions.
             A later edit mentions only whom its text names and the text before
             did not. Read back as `silent` in the answer; left out there means
             that the server is older than this field and ignored it.

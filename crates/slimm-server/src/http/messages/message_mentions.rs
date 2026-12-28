@@ -10,6 +10,7 @@ use std::collections::HashSet;
 
 use super::super::AppState;
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::push::recipients::directly_named;
 
 /// Resolves who `content` (written by `author_id` in `channel_id`) mentions
 /// and stores the result against `message_id`, replacing whatever was there
@@ -71,7 +72,7 @@ pub(crate) async fn resolve_and_store_under(
         }
     }
     crate::mentions::drop_blockers(&state.store, under.0, &mut mentioned).await?;
-    let written = crate::push::recipients::directly_named(content);
+    let written = directly_named(content);
     let mut direct = state.store.user_ids_for_usernames(&written).await?;
     for user in named {
         if !direct.contains(user) {
@@ -122,7 +123,12 @@ pub(crate) async fn refresh_after_edit(
     added.retain(|user| !may.contains(user));
     if !added.is_empty() {
         let already = named(before).await?;
-        added.retain(|user| !already.contains(user));
+        // By name, since a role or `@everyone` may reach somebody today whom the old words did not.
+        let old = directly_named(before);
+        let mut new = directly_named(&message.content);
+        new.retain(|name| !old.contains(name));
+        let new = state.store.user_ids_for_usernames(&new).await?;
+        added.retain(|user| !already.contains(user) || new.contains(user));
         may.extend(added);
     }
     let may: Vec<UserId> = may.into_iter().collect();

@@ -184,6 +184,7 @@ pub(crate) async fn message_audience(
     let audience = Audience {
         mentioned: &mentioned,
         automated,
+        silent: reach.only.is_some_and(|only| only.is_empty()),
     };
     let recipients =
         narrow_for_notification_preference(store, scope, author_id, audience, viewers).await?;
@@ -399,6 +400,7 @@ async fn narrow_for_notification_preference(
     let Audience {
         mentioned,
         automated,
+        silent,
     } = audience;
     if viewers.is_empty() {
         return Ok(viewers);
@@ -415,7 +417,8 @@ async fn narrow_for_notification_preference(
         .await?
         .into_iter()
         .collect();
-    let is_dm = store.channel_notifies_as_dm(channel_id).await?;
+    // A silent message addresses nobody, not even in a DM.
+    let addresses_all = !silent && store.channel_notifies_as_dm(channel_id).await?;
     let schedules = store.notification_schedules_for_users(&viewers).await?;
     let channel_allowed = store
         .viewers_allowing_channel_off_hours(&viewers, channel_id, parent_channel_id)
@@ -447,7 +450,7 @@ async fn narrow_for_notification_preference(
             match preference {
                 NotificationPreference::Everything => true,
                 NotificationPreference::Nothing => false,
-                NotificationPreference::Mentions => is_dm || mentioned.contains(user_id),
+                NotificationPreference::Mentions => addresses_all || mentioned.contains(user_id),
             }
         })
         .collect())
@@ -459,6 +462,8 @@ struct Audience<'a> {
     mentioned: &'a HashSet<UserId>,
     /// Written by a bot or a webhook rather than a person.
     automated: bool,
+    /// Sent to mention nobody.
+    silent: bool,
 }
 
 /// The preference once posting rights and authorship are known: without a channel override, "everything" becomes "mentions" for a reader who cannot post and for any reader of a bot or webhook post.

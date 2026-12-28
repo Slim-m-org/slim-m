@@ -304,20 +304,22 @@ pub(super) async fn send(
         ),
         None => None,
     };
-    // Also on a retry, which repairs mentions its first attempt failed to store; resolving is idempotent.
-    after_commit(
-        "its mentions",
-        super::message_mentions::resolve_and_store_under(
-            &state,
-            channel_id,
-            (ctx.user_id, Some(ctx.user_id)),
-            sent.message.id,
-            &sent.message.content,
-            (reply_ping, &[]),
-            mention_only.as_deref(),
-        )
-        .await,
-    );
+    // A person's retry repairs what its first attempt failed to store; a bot's may ask for another `silent`, so the first wins.
+    if sent.fresh || !after_commit("asking who sent it", state.store.is_bot(ctx.user_id).await) {
+        after_commit(
+            "its mentions",
+            super::message_mentions::resolve_and_store_under(
+                &state,
+                channel_id,
+                (ctx.user_id, Some(ctx.user_id)),
+                sent.message.id,
+                &sent.message.content,
+                (reply_ping, &[]),
+                mention_only.as_deref(),
+            )
+            .await,
+        );
+    }
 
     // An idempotent retry must not fan out or push again; see this function's note.
     if sent.fresh {

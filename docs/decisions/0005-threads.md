@@ -121,5 +121,9 @@ The Discord-compatible API does the same for the flag `SUPPRESS_NOTIFICATIONS` a
 
 The created frame says `silent`, because the client's own guess for older servers cannot tell "nobody was mentioned" from "this server does not know the rule".
 
+In a direct message a silent post stays unread without waking anybody, unless that person chose every message for the conversation.
+A retry changes nothing about the mentions, because nothing remembers whether the first attempt was silent; the price is that a bot's retry no longer repairs mentions whose storing failed.
+In a private thread the app asks who is in it before it alerts for a silent post, since the mention that usually says so is missing.
+
 An edit now mentions only whom the message mentioned already and whom its new text names while the old one did not.
 This replaces the last sentence of the amendment of 2026-11-26: somebody who joins a thread later is not mentioned by an edit of an older reply either.

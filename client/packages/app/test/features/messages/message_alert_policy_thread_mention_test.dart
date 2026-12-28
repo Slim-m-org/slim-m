@@ -80,6 +80,18 @@ void main() {
     expect(alert?.mentionsSelf, isFalse, reason: 'told, but not as a mention');
   });
 
+  test('a silent direct message stays quiet, unless all was chosen', () async {
+    for (final (overrides, told) in [
+      (<String, String>{}, false),
+      ({'dm-1': 'everything'}, true),
+    ]) {
+      await wire(AlertRig(overrides: overrides)..automated = {'alice': 'bot'});
+      final silent = alertMessage('dm-1', 'report', silent: true);
+      expect(await alertsFor(rig, silent), told, reason: '$overrides');
+      expect(await alertsFor(rig, alertMessage('dm-1', 'hello')), isTrue);
+    }
+  });
+
   test('muting the thread or its channel still silences it', () async {
     await wire(
       AlertRig(
