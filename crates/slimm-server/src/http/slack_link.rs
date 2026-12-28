@@ -172,6 +172,7 @@ async fn complete(
     if let Some(claim) = linked.await.map_err(|err| link_error(SLACK, err))? {
         import::announce_claim(&state, ctx.user_id, claim);
     }
+    super::joining::linked(&state, &ctx).await?;
     Ok(Json(account.into()))
 }
 

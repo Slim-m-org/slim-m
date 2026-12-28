@@ -12,6 +12,7 @@ mod channels;
 mod choice;
 mod claim_codes;
 mod claim_requests;
+mod claim_rules;
 mod claims;
 mod counts;
 mod edits;

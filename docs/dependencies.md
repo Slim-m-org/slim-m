@@ -79,6 +79,16 @@ Its ring crypto provider needs only a C compiler, not cmake, so it fits the exis
 `url` is already pulled in transitively by reqwest.
 It is named explicitly so the push relay URL's scheme and host can be validated at startup without hand-rolled parsing.
 
+## lettre
+
+SMTP, for the codes of the mail step ([decision 0172](decisions/0172-join-checks.md)).
+Speaking SMTP oneself is a small job until STARTTLS, logins and dot stuffing come in, and each of those has been a security hole in other clients.
+
+Default features are off.
+What is on is the SMTP transport over tokio and rustls with `ring` and `webpki-roots`, all of which reqwest brings anyway.
+The message builder is left out, since our mails are two fixed texts and `mailer.rs` writes their few headers.
+The connection pool is left out too: a Space sends a mail now and then.
+
 ## ed25519-dalek
 
 The server's long-lived identity keypair, behind the trust-on-first-use fingerprint.

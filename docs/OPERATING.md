@@ -50,6 +50,11 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LINK_PREVIEW_ALLOW` | unset | Comma-separated public IPs or CIDRs in this server's own IPv6 network that count as the open internet, for example a website on the same computer. Every member can make the server fetch from them with a link, and so can a module without the Private network approval, so name only what strangers may read too. Private addresses cannot be opened this way. Bad entries are logged at startup and ignored as above. | yes |
 | `SLIMM_DOCKER_HOST_ADDRESS` | unset | Comma-separated LAN IPs of the machine running docker, for example `192.168.1.50`. A module with the Private network approval may never reach them. Set it when you do not set `SLIMM_DIRECT_ADDRESSES`. | yes |
 | `SLIMM_CLAIM_TOKEN` | unset | While the server has no owner, registering needs this value; without it the answer is 403 `claim_token_required`. Make it long and random (`openssl rand -hex 16`) and open the web app as `https://<your address>/app/#claim=<value>` (leave out `/app` if the app sits at the root): the app sends it and takes it out of the address bar. Only the web app served from the server's own address reads it, so the first account cannot be made from the desktop or phone apps. The part after `#` never leaves the browser, so it is in no proxy log and no `Referer`. The older `?claim=` form is still read for one version, and a proxy may log that one. No effect once there is an owner. | yes |
+| `SLIMM_SMTP_HOST` | unset | The mail server that sends the codes for new members (see [Mail](#mail)). Unset, the server sends no mail and offers no step that needs one. | yes |
+| `SLIMM_SMTP_PORT` | by security | 587 for `starttls`, 465 for `tls`, 25 for `none`. | yes |
+| `SLIMM_SMTP_SECURITY` | `starttls` | `starttls`, `tls`, or `none` for a mail server on the same machine. Both kinds of TLS check the certificate and never fall back to plain text. `none` with a password stops startup. | yes |
+| `SLIMM_SMTP_USERNAME`, `SLIMM_SMTP_PASSWORD` | unset | The login at the mail server. Set both or neither. | yes |
+| `SLIMM_SMTP_FROM` | unset | The address the mails come from, for example `space@example.org`, without a name. Needed with `SLIMM_SMTP_HOST`. | yes |
 | `SLIMM_SPACE_NAME` | unset | The Space's name on a database nobody has registered on yet. It never changes a name that was already set, or any Space with an account. A name the settings page would refuse stops startup. | yes |
 | `SLIMM_MANAGED` | unset | `1` says somebody else runs this machine. `/version` reports it, the app leaves out what the machine can carry and its hardware tips, and the low disk, backup and data key storage alerts are not raised. Any word other than `1`, `0`, `on`, `off`, `true` or `false` stops startup. | yes |
 | `SLIMM_READ_ONLY` | unset | `1` lets everything be read and nothing changed. Signing in and out, password reset codes (issuing and using them), syncing, exporting, download links and deleting your own account keep working, and so does setting up a second factor while the Space requires one of administrators; every other change answers 403 `read_only`, from apps, bots and the socket alike. Retention and expiry keep deleting what was promised to go by a date (messages, attachments, call transcripts and history, idle trial accounts). Jobs that send or post (schedules, timers, polls ending, module events, alerts, waiting pushes, a Discord copy) rest until a start without it. Accepts the same words as `SLIMM_MANAGED`. | yes |
@@ -542,6 +547,22 @@ What else is true here:
 
 Keep the recovery codes somewhere other than the phone, and give a second person ADMINISTRATOR before you enrol on the owner account.
 [deploy/README.md](../deploy/README.md) covers backups, and a restore from before you enrolled also removes the factor, along with everything else since.
+
+## Mail
+
+A Space can ask new members to prove a mail address (space settings, off by default).
+That needs a mail server of yours: set `SLIMM_SMTP_HOST` and `SLIMM_SMTP_FROM`, and a login if it asks for one.
+The settings page shows when the last mail could not be handed over, and the log says why, without the address.
+
+What is kept:
+
+- The address itself is never stored and never logged. It is in memory until the mail is handed over. Your mail server may log it on its own.
+- A keyed hash of the address stays with the account until the account is deleted. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the identity seed can check a guess.
+- The hash of the code and how often somebody asked are kept for a day at most.
+
+A mail holds the code and the name of the Space, and nothing a stranger could have written.
+An account gets at most six codes a day, an address three mails a day, and the server sends 100 an hour.
+Somebody who gets no mail can still be let in by hand.
 
 ## Usernames
 

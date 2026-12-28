@@ -20,6 +20,7 @@ pub(in crate::store) struct DerivedKeys {
     discord: OnceCell<[u8; 32]>,
     push_send_id: OnceCell<[u8; 32]>,
     link_portal: OnceCell<[u8; 32]>,
+    join_marks: OnceCell<[u8; 32]>,
 }
 
 impl Store {
@@ -107,6 +108,15 @@ impl Store {
         self.derived_keys
             .link_portal
             .get_or_try_init(|| self.derive(purpose::LINK_PORTAL))
+            .await
+            .copied()
+    }
+
+    /// The secret behind the hashes the join checks keep; see `store::join_checks`.
+    pub(in crate::store) async fn join_marks_key(&self) -> anyhow::Result<[u8; 32]> {
+        self.derived_keys
+            .join_marks
+            .get_or_try_init(|| self.derive(purpose::JOIN_MARKS))
             .await
             .copied()
     }

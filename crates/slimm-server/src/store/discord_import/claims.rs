@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::blocks::blocked_among;
 use super::claim_requests::end_requests;
+use super::claim_rules::may_take_over;
 use super::numbers::take_person_number;
 use super::privates::take_threads;
 use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
@@ -42,7 +43,7 @@ pub(crate) struct Claim {
     pub renumbered: bool,
 }
 
-type Known = (UserId, String, Option<String>, bool, bool, bool);
+type Known = (UserId, String, Option<String>, bool, bool);
 
 /// A member, and the roles of theirs that wait for an administrator.
 pub(crate) type HeldBack = (UserId, Vec<RoleId>);
@@ -140,16 +141,19 @@ pub(crate) async fn claim_person(
     (member, id): (UserId, Snowflake),
 ) -> anyhow::Result<Option<Claim>> {
     let known: Option<Known> = sqlx::query_as(
-        "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook, p.origin = 'discord'
+        "SELECT p.user_id, p.roles, p.nickname, p.is_bot OR p.is_webhook, p.origin = 'discord'
            FROM imported_people p JOIN users u ON u.id = p.user_id
           WHERE p.snowflake = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
     )
     .bind(to_column(id))
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((imported, roles, nickname, false, false, has_number)) = known else {
+    let Some((imported, roles, nickname, false, has_number)) = known else {
         return Ok(None);
     };
+    if !may_take_over(conn, member, id).await? {
+        return Ok(None);
+    }
     // Erased, but the sweep has not come by yet.
     if !blocked_among(conn, key, [id].into_iter()).await?.is_empty() {
         return Ok(None);

@@ -60,6 +60,34 @@ pub struct DeletedAccount {
     pub bot_role: Option<RetiredRole>,
 }
 
+/// What has to be so for an account to be closed, asked again inside the closing transaction.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum OnlyIf {
+    Anyway,
+    /// Still a trial last seen before this.
+    IdleTrial(i64),
+    /// Still waiting to be let in, since this or longer.
+    HeldSince(i64),
+}
+
+/// Whose act closing an account is, for the moderation audit log.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CloseAudit<'a> {
+    pub by: UserId,
+    pub action: ModerationAction,
+    pub reason: Option<&'a str>,
+}
+
+impl CloseAudit<'_> {
+    fn deletion_by(admin: UserId) -> Self {
+        Self {
+            by: admin,
+            action: ModerationAction::AccountDelete,
+            reason: None,
+        }
+    }
+}
+
 enum CloseAttempt {
     Closed(ClosedAccount),
     /// The welcome rewrite failed, so the transaction was dropped with nothing saved.
@@ -192,7 +220,9 @@ impl Store {
         user_id: UserId,
         audited_by: Option<UserId>,
     ) -> Result<ClosedAccount, DeleteAccountError> {
-        self.close_account_in(turn, user_id, audited_by, None).await
+        let audit = audited_by.map(CloseAudit::deletion_by);
+        self.close_account_in(turn, user_id, audit, OnlyIf::Anyway)
+            .await
     }
 
     /// The second half of a deletion. The account is already closed, so a failed clean-up is
@@ -275,19 +305,20 @@ impl Store {
     ) -> Result<ClosedAccount, DeleteAccountError> {
         self.discord_key().await?;
         let turn = self.turn().await?;
-        self.close_account_in(turn, user_id, audited_by, idle_before)
-            .await
+        let audit = audited_by.map(CloseAudit::deletion_by);
+        let only = idle_before.map_or(OnlyIf::Anyway, OnlyIf::IdleTrial);
+        self.close_account_in(turn, user_id, audit, only).await
     }
 
-    async fn close_account_in(
+    pub(super) async fn close_account_in(
         &self,
         turn: Turn,
         user_id: UserId,
-        audited_by: Option<UserId>,
-        idle_before: Option<i64>,
+        audit: Option<CloseAudit<'_>>,
+        only: OnlyIf,
     ) -> Result<ClosedAccount, DeleteAccountError> {
         let first = self
-            .try_close_account(turn, user_id, audited_by, idle_before, true)
+            .try_close_account(turn, user_id, audit, only, true)
             .await?;
         let err = match first {
             CloseAttempt::Closed(closed) => return Ok(closed),
@@ -297,7 +328,7 @@ impl Store {
         tracing::warn!(%user_id, error = %err, "could not rewrite a closing account's welcome post");
         let turn = self.turn().await?;
         match self
-            .try_close_account(turn, user_id, audited_by, idle_before, false)
+            .try_close_account(turn, user_id, audit, only, false)
             .await?
         {
             CloseAttempt::Closed(closed) => Ok(closed),
@@ -311,24 +342,15 @@ impl Store {
         &self,
         turn: Turn,
         user_id: UserId,
-        audited_by: Option<UserId>,
-        idle_before: Option<i64>,
+        audit: Option<CloseAudit<'_>>,
+        only: OnlyIf,
         rewrite_welcome: bool,
     ) -> Result<CloseAttempt, DeleteAccountError> {
         let discord_key = turn.store().discord_key().await?;
         let Turn { mut tx, .. } = turn;
         let now = now_ms();
-        if let Some(cutoff) = idle_before {
-            let still_idle: Option<i64> = sqlx::query_scalar(
-                "SELECT 1 FROM trial_accounts WHERE user_id = ? AND last_seen_at < ?",
-            )
-            .bind(user_id)
-            .bind(cutoff)
-            .fetch_optional(&mut *tx)
-            .await?;
-            if still_idle.is_none() {
-                return Err(DeleteAccountError::UserNotFound);
-            }
+        if !still_so(&mut tx, user_id, only).await? {
+            return Err(DeleteAccountError::UserNotFound);
         }
 
         let live = sqlx::query_scalar!(
@@ -355,6 +377,8 @@ impl Store {
         .collect();
 
         personal::purge_credentials(&mut tx, user_id).await?;
+        // Nobody let them in, so what they linked says nothing about what was copied from there.
+        super::join_checks::drop_links_of_waiting(&mut tx, user_id).await?;
         // Whoever goes must not come back as a stranger with the next copy of their Discord server.
         let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
         super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
@@ -403,14 +427,14 @@ impl Store {
 
         let handoff = super::space_owner::hand_on_owner(&mut tx).await?.handoff;
 
-        if let Some(actor_id) = audited_by {
+        if let Some(audit) = audit {
             record_moderation_audit(
                 &mut tx,
                 ModerationAudit {
-                    actor_id,
+                    actor_id: audit.by,
                     subject_id: user_id,
-                    action: ModerationAction::AccountDelete,
-                    reason: None,
+                    action: audit.action,
+                    reason: audit.reason,
                     until: None,
                     created_at: now,
                 },
@@ -441,4 +465,29 @@ impl Store {
             rewritten,
         }))
     }
+}
+
+async fn still_so(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: UserId,
+    only: OnlyIf,
+) -> sqlx::Result<bool> {
+    let (sql, at) = match only {
+        OnlyIf::Anyway => return Ok(true),
+        OnlyIf::IdleTrial(before) => (
+            "SELECT EXISTS (SELECT 1 FROM sweepable_trials WHERE user_id = ? AND last_seen_at < ?)",
+            before,
+        ),
+        OnlyIf::HeldSince(since) => (
+            "SELECT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = ? AND p.held = 1
+                 AND p.since <= ?
+                 AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id))",
+            since,
+        ),
+    };
+    sqlx::query_scalar(sql)
+        .bind(user_id)
+        .bind(at)
+        .fetch_one(conn)
+        .await
 }

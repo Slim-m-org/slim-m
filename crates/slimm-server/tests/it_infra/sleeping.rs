@@ -106,6 +106,32 @@ async fn neither_a_stranger_nor_a_request_in_the_background_keeps_it_awake() {
     }
 }
 
+/// Its screen asks every few seconds whether it is in, for up to thirty days.
+#[tokio::test]
+async fn somebody_who_waits_to_be_let_in_does_not_keep_it_awake() {
+    let space = Space::new("slimm-sleep-waiting").await;
+    let (_, token) = space.add_person("ann").await;
+    let wait = "INSERT INTO pending_members (user_id, since, rules_due, approval_due)
+                SELECT id, unixepoch() * 1000, 0, 1 FROM users RETURNING 1";
+    space.number(wait).await;
+    space.leave_note();
+    let mut server = space.start();
+    let answer = reqwest::Client::new()
+        .get(format!("http://{}/join/status", space.address()))
+        .header("connection", "close")
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(answer.status(), 200);
+    assert!(!answer.headers().contains_key("x-slimm-known"));
+    drop(answer);
+    rig::wait_until("the connection is gone", || {
+        server.ask("status")["connections"] == 0
+    });
+    assert_eq!(server.ask("sleep")["sleep"], true);
+}
+
 /// So that the front door can answer it in place of a server that is not there.
 #[tokio::test]
 async fn the_note_of_a_sleep_has_the_version_answer() {

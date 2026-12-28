@@ -109,7 +109,9 @@ A link brings the messages of the person with the same id in the same workspace,
 | A guest from another workspace (Slack Connect) | works when the export states their own workspace and the app is distributed |
 | Enterprise Grid, where a person has a second id for the organization | works when Slack answers with the id and workspace the export has, otherwise "This was me" or a claim code. Not tried with a real one |
 | Copied by a server from before linking existed | works for people of the workspace itself; guests from another one need "This was me", a code or a new copy |
-| Erased or banned | nobody can become them |
+| Erased | nobody can become them |
+| Banned in Slack, or banned or kicked here | nobody new becomes them; a ban or kick of this Space can be lifted, and a link made meanwhile then counts by itself |
+| A trial account links | the link is saved; the claim happens when the account is kept |
 | Somebody else claimed them before | what moved stays moved |
 
 ## How it works

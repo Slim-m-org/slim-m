@@ -14,6 +14,7 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'space.themes_changed' => const SpaceThemesChanged(),
     'emoji.changed' => const EmojiChanged(),
     'reports.changed' => const ReportsChanged(),
+    'join_requests.changed' => const JoinRequestsChanged(),
     'admin_alerts.changed' => const AdminAlertsChanged(),
     'pong' => const PongEvent(),
     'error' => ErrorEvent(decoded['message'] as String? ?? 'unknown'),

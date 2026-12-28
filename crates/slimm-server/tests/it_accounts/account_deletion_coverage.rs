@@ -123,7 +123,9 @@ async fn seed_reference(
             names.push(name.clone());
             if declared.contains("BLOB") {
                 literals.push("?".to_owned());
-                values.push(uuid::Uuid::now_v7().as_bytes().to_vec());
+                let id = uuid::Uuid::now_v7();
+                let is_hash = definition.contains(&format!("length({name}) = 32"));
+                values.push(id.as_bytes().repeat(1 + usize::from(is_hash)));
             } else if declared.contains("INT") || declared.contains("REAL") {
                 literals.push("1".to_owned());
             } else if let Some(allowed) = first_allowed_value(&definition, &name) {

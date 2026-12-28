@@ -4,6 +4,7 @@
 
 use super::super::bootstrap::{Bootstrap, claim_in};
 use super::super::invites::{apply_role_grant, record_redemption, spend_invite};
+use super::super::join_checks::{Arrival, NewArrival, begin};
 use super::super::{JoinPolicy, Store, now_ms};
 use crate::ids::UserId;
 
@@ -12,6 +13,8 @@ use crate::ids::UserId;
 pub struct Account {
     pub id: UserId,
     pub username: String,
+    /// Waits for more than the rules, and so is not in yet.
+    pub held: bool,
 }
 
 /// Why registration failed.
@@ -66,6 +69,28 @@ impl Store {
         invite_code: Option<&str>,
         calls: bool,
     ) -> Result<Account, RegisterError> {
+        let from = Arrival::default();
+        self.register_arrival(
+            username,
+            display_name,
+            password_hash,
+            (invite_code, &from),
+            calls,
+        )
+        .await
+    }
+
+    /// [`Self::register_account`], for a request that says where it comes from.
+    pub async fn register_arrival(
+        &self,
+        username: &str,
+        display_name: &str,
+        password_hash: &str,
+        (invite_code, arrival): (Option<&str>, &Arrival),
+        calls: bool,
+    ) -> Result<Account, RegisterError> {
+        // Before the turn: its first use is a write.
+        let marks_key = self.join_marks_key().await?;
         let id = UserId::generate();
         let now = now_ms();
         let mut tx = self.begin_write().await?;
@@ -102,6 +127,7 @@ impl Store {
         // policy change landing concurrently must not be missed here.
         let policy = super::super::space::read_join_policy(&mut *tx).await?;
 
+        let mut held = false;
         if !claimed {
             // The first account claims the deployment in this same commit, so a failure cannot strand it unclaimed.
             if let Bootstrap::AlreadySetUp = claim_in(&mut tx, id, calls).await? {
@@ -114,9 +140,6 @@ impl Store {
             let gate = super::super::member_gate::read_join_gate(&mut *tx).await?;
             if gate.joins_paused {
                 return Err(RegisterError::JoinsPaused);
-            }
-            if gate.enabled {
-                super::super::member_gate::mark_pending(&mut tx, id, now).await?;
             }
             let code = match (invite_code, policy) {
                 (Some(code), _) => Some(code),
@@ -135,12 +158,21 @@ impl Store {
                     apply_role_grant(&mut tx, code, id, role_id).await?;
                 }
             }
+            let new = NewArrival {
+                user: id,
+                invite: code,
+                policy,
+                arrival,
+                now,
+            };
+            held = begin(&mut tx, &marks_key, &gate, new).await?;
         }
 
         tx.commit().await?;
         Ok(Account {
             id,
             username: username.to_owned(),
+            held,
         })
     }
 
@@ -174,6 +206,7 @@ impl Store {
             Ok(_) => Ok(Account {
                 id,
                 username: username.to_owned(),
+                held: false,
             }),
             Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
                 Err(RegisterError::UsernameTaken)

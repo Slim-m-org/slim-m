@@ -229,10 +229,14 @@ async fn restore_member(
 
     let lifted = state.store.lift_removal_in(turn, target, ctx.user_id);
     match lifted.await? {
+        Some(_) if state.store.is_held(target).await? => {
+            state.hub.publish(Event::JoinRequestsChanged);
+        }
         Some(false) => state.hub.publish(Event::MemberRestored(target)),
         Some(true) => state.hub.publish(Event::MemberJoined(target)),
         None => {}
     }
+    crate::discord::import::claim_waiting(&state, target).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

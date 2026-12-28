@@ -8,6 +8,7 @@ mod changes;
 mod claim_codes;
 mod claim_requests;
 mod claim_requests_list;
+mod claim_rules;
 mod claimable;
 mod claims;
 mod empty;

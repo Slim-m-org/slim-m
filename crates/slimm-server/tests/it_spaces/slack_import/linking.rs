@@ -310,3 +310,25 @@ async fn a_member_is_told_of_the_workspace_and_of_what_became_theirs() {
     let after = place().await;
     assert!(after["claimed"]["messages"].as_i64() > Some(0), "{after}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_who_linked_first_gets_it_with_their_password() {
+    let desk = Desk::new("slack-link-guest").await;
+    let ben = member(&desk, "benjamin").await;
+    sqlx::query("INSERT INTO trial_accounts (user_id, created_at, last_seen_at) VALUES (?, ?, ?)")
+        .bind(ben.id)
+        .bind(1_i64)
+        .bind(1_i64)
+        .execute(&desk.pool)
+        .await
+        .unwrap();
+    links(&desk, &ben, BEN).await;
+    desk.copy(&desk.small(false)).await;
+    assert_eq!(author(&desk).await, "Ben Okoro");
+    let password = json!({ "password": "correct-horse-battery" });
+    let (status, why) = desk
+        .ask_as(&ben.token, ("POST", "/account/keep"), password)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    assert_eq!(author(&desk).await, "benjamin");
+}

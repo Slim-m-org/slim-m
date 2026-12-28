@@ -103,6 +103,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::PATCH, "/space/settings", "space.update", None),
     route(Method::PUT, "/space/join-gate", "space.join_gate", None),
     route(
+        Method::PATCH,
+        "/space/join-checks",
+        "space.join_checks",
+        None,
+    ),
+    route(
         Method::POST,
         "/space/uplink-test",
         "space.uplink_test",

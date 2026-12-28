@@ -32,6 +32,19 @@ pub async fn claimed(
     Ok(announce_claim(state, member, claim))
 }
 
+/// Claims what a refusal left waiting, now that `user` is no longer in the way. A failure is
+/// only logged: what was asked for is done, and linking again claims as well.
+pub(crate) async fn claim_waiting(state: &AppState, user: UserId) {
+    match state.store.claim_waiting(user).await {
+        Ok(claims) => {
+            for (member, claim) in claims {
+                announce_claim(state, member, claim);
+            }
+        }
+        Err(err) => tracing::error!(error = %err, %user, "a copied account was not claimed"),
+    }
+}
+
 /// Tells everybody that `member` is somebody from Discord now, and moves their messages.
 pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
     for role_id in claim.roles.iter().chain(&claim.sees_more) {

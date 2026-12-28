@@ -128,6 +128,8 @@ impl<'a> LeftOut<'a> {
 
 /// Everybody copied an account stands for: who it was made for, or who linked theirs. A Slack
 /// account counts once a copy confirmed its workspace; [`block_slack_link`] sees to the others.
+/// A trial or removed account that never became that person does not speak for them, or removing
+/// it would erase their history.
 pub(crate) async fn discord_ids_of(
     conn: &mut SqliteConnection,
     user: UserId,
@@ -135,7 +137,10 @@ pub(crate) async fn discord_ids_of(
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT snowflake FROM imported_people WHERE user_id = ?1
          UNION SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
+                  AND user_id NOT IN (SELECT user_id FROM barred_members)
          UNION SELECT CAST(person AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND person IS NOT NULL
+                  AND user_id NOT IN (SELECT user_id FROM barred_members)
+         UNION SELECT CAST(external_id AS INTEGER) FROM counted_links WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_id_overrides WHERE kind = 4 AND id = ?1",
     )
@@ -174,7 +179,8 @@ pub(crate) async fn block_slack_link(
     user: UserId,
 ) -> anyhow::Result<()> {
     let linked: Option<String> = sqlx::query_scalar(
-        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack'",
+        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack'
+            AND user_id NOT IN (SELECT user_id FROM barred_members)",
     )
     .bind(user)
     .fetch_optional(&mut *conn)
