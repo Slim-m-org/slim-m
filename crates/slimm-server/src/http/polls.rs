@@ -330,8 +330,10 @@ async fn create(
     )
     .await?;
     let content = intercepted.text(content);
+    let mention_only = sent_as.is_silent.then(Vec::new);
     let wake = Wake {
         mention_reply: req.mention_reply,
+        mention_only: mention_only.clone(),
         ..Wake::by(ctx.user_id)
     };
     let presence = state.hub.presence();
@@ -398,13 +400,14 @@ async fn create(
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
-            super::message_mentions::resolve_and_store(
+            super::message_mentions::resolve_and_store_under(
                 &state,
                 channel_id,
-                ctx.user_id,
+                (ctx.user_id, Some(ctx.user_id)),
                 sent.message.id,
                 &sent.message.content,
-                reply_ping,
+                (reply_ping, &[]),
+                mention_only.as_deref(),
             )
             .await,
         );
@@ -427,7 +430,9 @@ async fn create(
             embeds: Arc::new(Vec::new()),
             call: None,
             components: std::sync::Arc::new(Vec::new()),
-            lookups: Arc::new(CreatedLookups::of_new(sent_as.hides_previews)),
+            lookups: Arc::new(
+                CreatedLookups::of_new(sent_as.hides_previews).silenced(sent_as.is_silent),
+            ),
         }));
         state.push.notify_message(
             state.store.clone(),
@@ -440,7 +445,7 @@ async fn create(
                 presence: state.hub.presence(),
                 reply_ping,
                 mass_authority: Some(ctx.user_id),
-                mention_only: None,
+                mention_only,
             },
         );
         super::threads::notify_reply(&state, channel_id).await;

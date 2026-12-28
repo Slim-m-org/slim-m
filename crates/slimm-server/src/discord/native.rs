@@ -145,6 +145,13 @@ impl Native {
         hiding
     }
 
+    /// The same bot, whose messages mention nobody.
+    pub(crate) fn silenced(&self, is_silent: bool) -> Self {
+        let mut silenced = self.clone();
+        silenced.sent_as.is_silent = is_silent;
+        silenced
+    }
+
     /// The same bot, whose message lets `people` into the private thread it is posted in.
     pub(crate) fn mentioning(&self, people: Vec<UserId>) -> Self {
         let mut mentioning = self.clone();

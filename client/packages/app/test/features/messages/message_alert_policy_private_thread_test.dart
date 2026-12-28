@@ -52,6 +52,30 @@ void main() {
     expect(await alertsFor(rig, toOneWhoLooksOn()), isFalse);
   });
 
+  test('a silent post tells who is in it and chose every message', () async {
+    final silent = alertMessage('private-1', 'report', silent: true);
+    for (final (people, told) in [
+      (['alice', 'me'], true),
+      (['alice'], false),
+      (null, false),
+    ]) {
+      await wire(
+        AlertRig(overrides: {'private-1': 'everything'})..threadPeople = people,
+      );
+      final alert = await rig.policy.evaluate(silent);
+      expect(alert != null, told, reason: '$people');
+      expect(alert?.mentionsSelf ?? false, isFalse);
+    }
+
+    await wire(
+      AlertRig()
+        ..automated = {'alice': 'bot'}
+        ..threadPeople = ['me'],
+    );
+    expect(await alertsFor(rig, silent), isFalse, reason: 'a bot by default');
+    expect(rig.threadPeopleRequests, 0, reason: 'nobody had to be asked');
+  });
+
   test('muting the channel, its category or the thread silences it', () async {
     for (final muted in ['group-1', 'private-1']) {
       await wire(AlertRig(overrides: {muted: 'nothing'}));

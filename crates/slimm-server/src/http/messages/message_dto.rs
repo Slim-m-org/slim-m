@@ -167,6 +167,10 @@ pub(crate) struct MessageDto {
     /// frames. Always `false` on a caller's own send or edit response: the
     /// resolver that fills this in never mentions its own author.
     pub(crate) mentions_me: bool,
+    /// Sent to mention nobody, so a client must not work out a mention of its own. Set only on
+    /// the answer to a send and on the created frame.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) silent: bool,
     /// Whether the author or a moderator removed this message's link-preview
     /// cards. Set by the read enrichment and by the edit response and frame. On a created
     /// frame it is true only for a message a bot sent without previews; any later removal
@@ -385,6 +389,7 @@ impl From<Message> for MessageDto {
             attachments: Vec::new(),
             code_runs: Vec::new(),
             mentions_me: false,
+            silent: false,
             link_previews_removed: false,
             matched_attachment_id: None,
             thread_parent_channel_id: None,

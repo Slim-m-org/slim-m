@@ -332,6 +332,7 @@ async fn edit(
         content = spread.content.as_str().into();
         replacement = Some(spread.embeds.clone());
     }
+    let before = &message.content;
     let updated = match state
         .store
         .edit_message(message_id, &content, ctx.user_id)
@@ -353,6 +354,7 @@ async fn edit(
                     &state,
                     channel_id,
                     ctx.user_id,
+                    before,
                     &message,
                 )
                 .await,

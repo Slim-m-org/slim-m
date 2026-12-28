@@ -32,5 +32,6 @@ mod reply_ping;
 mod repost_blocks;
 mod ring_do_not_disturb;
 mod ring_refusals;
+mod silent_posts;
 mod skip_log;
 mod voice_notice;

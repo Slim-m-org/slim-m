@@ -6,8 +6,8 @@ use slimm_discord::embed::Embed;
 use slimm_discord::error::{self, FieldErrors};
 use slimm_discord::ids::Kind;
 use slimm_discord::message::{
-    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, FLAG_SUPPRESS_EMBEDS, MessageBody,
-    ReferenceBody,
+    FLAG_COMPONENTS_V2, FLAG_EPHEMERAL, FLAG_LOADING, FLAG_SUPPRESS_EMBEDS,
+    FLAG_SUPPRESS_NOTIFICATIONS, MessageBody, ReferenceBody,
 };
 use slimm_discord::poll::PollRequest;
 use slimm_discord::text::{
@@ -62,6 +62,8 @@ pub(crate) struct Draft {
     pub(crate) mentioned: Vec<UserId>,
     /// Whether the flags hide what is shown of the message's links, and its embeds.
     pub(crate) suppress: bool,
+    /// Whether a new message mentions nobody, by its flags or by what it allows.
+    pub(crate) silent: bool,
 }
 
 /// The message a new one replies to or forwards.
@@ -167,6 +169,11 @@ async fn made(
     let mut draft = Draft {
         ephemeral: body.has_flag(FLAG_EPHEMERAL),
         suppress: body.has_flag(FLAG_SUPPRESS_EMBEDS),
+        silent: body.has_flag(FLAG_SUPPRESS_NOTIFICATIONS)
+            || body
+                .allowed_mentions
+                .as_ref()
+                .is_some_and(AllowedMentions::nobody),
         named: Named {
             content: with_pieces || (!layout && body.content.is_some()),
             embeds: with_pieces || (!layout && embeds.is_some()),
