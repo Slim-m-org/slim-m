@@ -14,7 +14,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
-use crate::code_fences::prose_outside_code;
+use crate::code_fences::prose_with_every_link;
 use crate::hidden_chars::strip_reading_rewrites;
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -98,7 +98,7 @@ fn refused_words(texts: &[&str], crowd_roles: &mut Vec<String>) -> Option<Refuse
     let (mut mass, mut everyone) = (false, false);
     for text in texts {
         let text = strip_reading_rewrites(text);
-        if has_link(&prose_outside_code(&text)) {
+        if has_link(&prose_with_every_link(&text)) {
             return Some(Refused::Link);
         }
         mass |= mention_kinds(&text).mass_or_role;
@@ -184,7 +184,7 @@ pub(crate) async fn ask_to_send(
     }
     match forward {
         Some(source) => {
-            let words = prose_outside_code(&strip_reading_rewrites(&source.origin.content));
+            let words = prose_with_every_link(&strip_reading_rewrites(&source.origin.content));
             ask(state, user_id, Act::Show(&[&words])).await
         }
         None => Ok(()),
