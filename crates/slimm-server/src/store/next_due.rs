@@ -83,6 +83,7 @@ impl Store {
                   WHERE s.report_id IS NULL OR r.id IS NULL OR r.resolved_at IS NOT NULL",
             )
             .await?;
+        let (marks, waiting) = self.next_join_expiry().await?;
         let after = |at: Option<i64>, age: i64| at.map(|at| at + age);
         let found = [
             (
@@ -103,6 +104,8 @@ impl Store {
                 "token",
                 after(purges, crate::sweeps::INTERRUPTED_PURGE_AFTER_MS),
             ),
+            ("token", marks),
+            ("trial_accounts", waiting),
             ("module_purges", module_purges),
             (
                 "trial_accounts",

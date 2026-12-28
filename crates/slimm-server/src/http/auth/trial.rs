@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `POST /auth/trial` and `POST /account/keep`: a passwordless account, and turning it into a normal one.
 
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
@@ -39,7 +40,7 @@ const TRIAL_OFF: &str = "this space is not offering trial accounts";
 /// Creates a passwordless trial account through an invite that allows one.
 pub(super) async fn signup(
     state: AppState,
-    headers: HeaderMap,
+    parts: Parts,
     req: TrialRequest,
 ) -> Result<Response, ApiError> {
     validate_username(&req.username)?;
@@ -54,9 +55,10 @@ pub(super) async fn signup(
     let install_id = parse_install_id(req.install_id.as_deref())?;
     let code = invite_code_key(&req.invite_code);
 
+    let mut arrival = super::arrival(&state, &parts, install_id.as_deref());
     let account = match state
         .store
-        .register_trial_account(&req.username, display_name, &code)
+        .register_trial_account(&req.username, display_name, &code, &arrival)
         .await
     {
         Ok(account) => account,
@@ -79,8 +81,7 @@ pub(super) async fn signup(
     };
 
     crate::http::invites::announce_spent(&state, &code).await;
-    state.hub.publish(Event::MemberJoined(account.id));
-    crate::http::welcome::post_welcome(&state, account.id).await;
+    crate::http::joining::registered(&state, account.id, account.held).await;
     let tokens = state
         .store
         .open_session_as(
@@ -91,7 +92,9 @@ pub(super) async fn signup(
             install_id.as_deref(),
         )
         .await?;
-    Ok(web_session::session_response(&headers, &tokens))
+    arrival.device_id = Some(tokens.device_id);
+    super::note_arrival(&state, account.id, &arrival).await;
+    Ok(web_session::session_response(&parts.headers, &tokens))
 }
 
 /// Sets a password on a trial account, making it a normal one.

@@ -51,8 +51,9 @@ pub mod purpose {
     pub const DISCORD: &[u8] = b"slim-discord-v1";
     pub const PUSH_SEND_ID: &[u8] = b"slim-push-send-id-v1";
     pub const LINK_PORTAL: &[u8] = b"slim-link-portal-v1";
+    pub const JOIN_MARKS: &[u8] = b"slim-join-marks-v1";
 
-    pub const ALL: [&[u8]; 7] = [
+    pub const ALL: [&[u8]; 8] = [
         CONNECTOR_DEPLOYMENT,
         MODULE_CALLER,
         LINK_PREVIEW_IMAGE,
@@ -60,6 +61,7 @@ pub mod purpose {
         DISCORD,
         PUSH_SEND_ID,
         LINK_PORTAL,
+        JOIN_MARKS,
     ];
 }
 

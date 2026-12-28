@@ -12,11 +12,12 @@ use axum::http::Request;
 use axum::routing::get;
 use serde_json::{Value, json};
 use slimm_server::auth::Auth;
-use slimm_server::config::Config;
+use slimm_server::config::{Config, SmtpSettings};
 use slimm_server::db;
 use slimm_server::http::gifs::GifSearch;
 use slimm_server::http::{self, AppState, Services};
 use slimm_server::hub::Hub;
+use slimm_server::mailer::Mailer;
 use slimm_server::media::Media;
 use slimm_server::push::PushSender;
 use slimm_server::ratelimit::RateLimiter;
@@ -44,9 +45,22 @@ pub struct Contract {
     /// The fake upstream's base URL, so the link-preview pass can point at its
     /// `/page`.
     pub upstream: String,
+    mailer: Mailer,
     /// Held, not read: its drop removes the temp database.
     _db: crate::support::TestDbGuard,
     _supervisor: super::fake_supervisor::Guard,
+}
+
+/// Nothing listens there, and a code is answered for before its mail is on the way.
+fn unreachable_mail_server() -> Mailer {
+    let settings = SmtpSettings {
+        smtp_host: Some("127.0.0.1".into()),
+        smtp_port: Some("9".into()),
+        smtp_security: Some("none".into()),
+        smtp_from: Some("space@example.org".into()),
+        ..SmtpSettings::default()
+    };
+    Mailer::new(&settings).unwrap().unwrap()
 }
 
 impl Contract {
@@ -105,6 +119,7 @@ impl Contract {
             covered: BTreeSet::new(),
             problems: Vec::new(),
             upstream: tenor_base,
+            mailer: unreachable_mail_server(),
             _db: db_guard,
             _supervisor: supervisor,
         }
@@ -205,7 +220,7 @@ impl Contract {
 
         let mut state = self.state.clone();
         state.limiter = RateLimiter::new();
-        let router = http::router(state);
+        let router = http::router(state).layer(axum::Extension(self.mailer.clone()));
         let response = router.oneshot(request).await.expect("router answered");
         if !expect_error {
             self.covered.insert(op.to_string());

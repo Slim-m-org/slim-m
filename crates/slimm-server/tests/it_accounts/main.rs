@@ -64,6 +64,7 @@ mod invite_redemption_idempotency;
 mod invite_reuse;
 mod invite_usability;
 mod invites;
+mod join_checks;
 mod join_gate;
 mod join_policy;
 mod linked_names;

@@ -196,6 +196,7 @@ impl Store {
         .await?;
         if lifted.is_some() {
             unrevoke_live_bot_session(&mut tx, user_id).await?;
+            super::join_checks::unban_marks(&mut tx, user_id, now).await?;
             record_moderation_audit(
                 &mut tx,
                 ModerationAudit {
@@ -426,6 +427,9 @@ pub(super) async fn remove_one(
     )
     .execute(&mut *tx)
     .await?;
+    if !removal.may_return {
+        super::join_checks::ban_marks(tx, user_id, now).await?;
+    }
     // A bot that is let in again is asked for these again.
     keep_discord_rights(tx, user_id, DiscordRights::default()).await?;
     drop_emoji_of_bot(tx, user_id).await?;

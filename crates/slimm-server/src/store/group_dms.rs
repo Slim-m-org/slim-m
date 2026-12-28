@@ -146,7 +146,9 @@ impl Store {
         if !(GROUP_DM_MIN_PARTICIPANTS..=GROUP_DM_MAX_PARTICIPANTS).contains(&people.len()) {
             return Err(GroupDmError::BadSize);
         }
-        if self.user_profiles(&people).await?.len() != people.len() {
+        if self.user_profiles(&people).await?.len() != people.len()
+            || self.is_any_held(others).await?
+        {
             return Err(GroupDmError::UserNotFound);
         }
         if self.any_block_among(&people).await? {
@@ -243,7 +245,7 @@ impl Store {
         channel_id: ChannelId,
         new_member: UserId,
     ) -> Result<(), GroupDmError> {
-        if self.user_profile(new_member).await?.is_none() {
+        if self.user_profile(new_member).await?.is_none() || self.is_held(new_member).await? {
             return Err(GroupDmError::UserNotFound);
         }
         let mut tx = self.begin_write().await?;

@@ -249,6 +249,10 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "user_id",
         Fate::Excluded(CREDENTIAL),
     ),
+    ("join_addresses", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("join_codes", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("join_mails", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("join_marks", "user_id", Fate::Excluded(CREDENTIAL)),
     ("pending_members", "user_id", Fate::Excluded(DERIVED)),
     ("pinned_messages", "pinned_by", Fate::Excluded(SPACE_RECORD)),
     (

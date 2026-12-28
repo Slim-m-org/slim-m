@@ -69,6 +69,7 @@ impl fmt::Debug for Config {
             discord_api,
             discord_api_url,
             discord_cdn_url,
+            smtp,
             move_gate_url,
             move_gate_key,
             discord_link_url,
@@ -149,6 +150,7 @@ impl fmt::Debug for Config {
             .field("discord_api", discord_api)
             .field("discord_api_url", discord_api_url)
             .field("discord_cdn_url", discord_cdn_url)
+            .field("smtp", smtp)
             .field("move_gate_url", move_gate_url)
             .field("move_gate_key", &Redacted(move_gate_key))
             .field("discord_link_url", discord_link_url)

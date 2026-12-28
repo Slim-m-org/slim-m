@@ -25,6 +25,7 @@ impl Store {
             session_id,
             device_id,
             connector: self.connector_grant_for(user_id).await?,
+            held: false,
         }))
     }
 

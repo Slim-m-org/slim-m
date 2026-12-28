@@ -88,6 +88,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
         | (_, ["users", "{}", "note"])
         | (_, ["messages", "{}", "save"])
         | (_, ["space", "rules", "accept"])
+        | (_, ["join", "status" | "email", ..])
         | ("POST" | "DELETE", ["space", "themes", ..])
         | (
             _,
@@ -140,12 +141,15 @@ mod tests {
             ("POST", "/me/avatar"),
             ("GET", "/presence/canvas-viewers"),
             ("DELETE", "/push"),
+            ("GET", "/join/status"),
+            ("POST", "/join/email/confirm"),
             ("POST", "/space/themes"),
             ("DELETE", "/space/themes/{}"),
         ] {
             assert_eq!(rule(m, &seg(p)), Rule::Never, "{m} {p}");
         }
         assert_eq!(rule("GET", &seg("/me")), Rule::Handler);
+        assert_eq!(rule("GET", &seg("/join/requests")), Rule::Handler);
         assert_eq!(rule("POST", &seg("/auth/ws-ticket")), Rule::Handler);
         for p in ["/members", "/imported-people"] {
             assert_eq!(rule("GET", &seg(p)), Rule::Needs(Permissions::VIEW_CHANNEL));

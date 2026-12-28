@@ -2,6 +2,7 @@
 //! `POST /auth/refresh`: rotates a session from the body's token or, for a web client, its cookie.
 
 use axum::http::HeaderMap;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
@@ -11,7 +12,7 @@ use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::session_revocation::sessions_revoked_by_id;
 use crate::ids::UserId;
-use crate::store::{RefreshDenial, RefreshOutcome};
+use crate::store::{Arrival, RefreshDenial, RefreshOutcome};
 
 /// The browser sent no cookie for the account it named, or one holding another account's token.
 const COOKIE_MISSING: &str = "session_cookie_missing";
@@ -30,9 +31,10 @@ pub(super) struct RefreshRequest {
 /// Rotates a session from the body's refresh token or, for a web client, from its cookie.
 pub(super) async fn rotate(
     state: &AppState,
-    headers: &HeaderMap,
+    parts: &Parts,
     req: RefreshRequest,
 ) -> Result<Response, ApiError> {
+    let headers = &parts.headers;
     let (kind, version) =
         parse_client_info(req.client_kind.as_deref(), req.client_version.as_deref())?;
     let web = web_session::requested(headers);
@@ -76,6 +78,11 @@ pub(super) async fn rotate(
             {
                 tracing::warn!(error = %err, "could not record a trial account visit");
             }
+            let arrival = Arrival {
+                device_id: Some(tokens.device_id),
+                ..super::arrival(state, parts, None)
+            };
+            super::note_arrival(state, tokens.user_id, &arrival).await;
             Ok(web_session::session_response(headers, &tokens))
         }
         RefreshOutcome::Denied(denial) => {

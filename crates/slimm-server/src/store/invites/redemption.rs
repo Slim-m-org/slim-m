@@ -190,6 +190,28 @@ pub(in crate::store) async fn maker_still_invites(
     Ok(standing.granted.contains(Permissions::CREATE_INVITE))
 }
 
+/// Whether the maker of `code` is somebody who may let people in right now, so that the code
+/// itself is an approval.
+pub(in crate::store) async fn maker_lets_people_in(
+    conn: &mut SqliteConnection,
+    code: &str,
+) -> Result<bool, sqlx::Error> {
+    let maker: Option<UserId> = sqlx::query_scalar(
+        "SELECT u.id FROM invites i JOIN users u ON u.id = i.created_by
+          WHERE i.code = ? AND u.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)
+            AND NOT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = u.id)",
+    )
+    .bind(code)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(maker) = maker else {
+        return Ok(false);
+    };
+    let standing = Standing::of(conn, maker).await?;
+    Ok(standing.granted.contains(Permissions::KICK_MEMBERS))
+}
+
 /// Spends one use of `code` inside an open transaction.
 ///
 /// `Ok(None)` means the code was unusable: expired, spent, revoked, never

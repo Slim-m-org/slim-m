@@ -104,6 +104,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
         &[
             "space.update",
             "space.join_gate",
+            "space.join_checks",
             "space.uplink_test",
             "space.analytics",
             "space.retention",

@@ -20831,6 +20831,7 @@ components:
           description: When the code runs out, in Unix milliseconds.
         resend_after_seconds:
           type: integer
+          format: int32
           description: How long before another code can be asked for.
     ConfirmJoinEmailCode:
       type: object
@@ -20849,6 +20850,7 @@ components:
             $ref: "#/components/schemas/JoinRequest"
         total:
           type: integer
+          format: int64
           description: How many wait altogether.
         next:
           type: [string, "null"]
