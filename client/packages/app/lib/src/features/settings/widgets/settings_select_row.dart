@@ -102,8 +102,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
       '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: _currentIsDefault)}';
 
   /// Opens the picker standalone, for a caller that wants this row's picker
-  /// without its [AppListRow] presentation: [JoinPolicyRow] renders as a
-  /// [ListTile] to match its neighbours. On desktop the choices drop down
+  /// without its [AppListRow] presentation. On desktop the choices drop down
   /// anchored to [context]'s box, and a phone gets a sheet, where there is no
   /// pointer to dismiss a dropdown by clicking away. [fromStart] hangs it under
   /// a button instead, growing toward the window's middle.
