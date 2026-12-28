@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:slimm_rtc/src/call_seal.dart';
@@ -22,6 +23,8 @@ void main() {
   late SealedPeerConnection pc;
   final offer = rtc.RTCSessionDescription('', 'offer');
   final answer = rtc.RTCSessionDescription('', 'answer');
+
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   setUp(() {
     cryptors = FakeCryptors();
@@ -154,13 +157,19 @@ void main() {
       expect(openedBy(), {'0': 'open PA_a'});
     });
 
-    test('a section closed and opened again is covered anew', () async {
-      await negotiate({'0': 'PA_a|TR_a'});
-      await pc.setRemoteDescription(closingOffer('0'));
-      await pc.setLocalDescription(answer);
-      await negotiate({'0': 'PA_a|TR_a'});
-      expect(openedBy(), {'0': 'open PA_a'});
-    });
+    for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+      test(
+          'a section closed and opened again is covered anew on ${platform.name}',
+          () async {
+        debugDefaultTargetPlatformOverride = platform;
+        await negotiate({'0': 'PA_a|TR_a'});
+        await pc.setRemoteDescription(closingOffer('0'));
+        await pc.setLocalDescription(answer);
+        await negotiate({'0': 'PA_a|TR_a'});
+        expect(openedBy(), {'0': 'open PA_a'});
+        expect(broken, isEmpty);
+      });
+    }
 
     test('a section never stands without a cover while it changes hands',
         () async {
@@ -189,15 +198,16 @@ void main() {
             .replaceFirst('a=mid:1', 'a=mid:0\r\na=mid:1'),
       ),
     ]) {
-      for (final isPhone in [false, true]) {
-        final where = isPhone ? 'a phone' : 'a computer';
-        test('one track in two sections ends the call on $where, $name',
+      for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+        test(
+            'one track in two sections ends the call on ${platform.name}, $name',
             () async {
-          peer.isPhone = isPhone;
-          await expectLater(
-            pc.setRemoteDescription(rtc.RTCSessionDescription(sdp, 'offer')),
-            throwsA(isA<CallKeyMissing>()),
-          );
+          debugDefaultTargetPlatformOverride = platform;
+          final taken =
+              pc.setRemoteDescription(rtc.RTCSessionDescription(sdp, 'offer'));
+          await (platform == TargetPlatform.android
+              ? expectLater(taken, throwsA(isA<CallKeyMissing>()))
+              : taken);
           await expectLater(
             pc.setLocalDescription(answer),
             throwsA(isA<CallKeyMissing>()),

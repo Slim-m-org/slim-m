@@ -3,8 +3,8 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
 class _Any {
@@ -183,7 +183,8 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
   final taken = <rtc.RTCSessionDescription>[];
 
   /// Names an event's section as phones do: the last one whose receiver has that id.
-  bool isPhone = false;
+  bool get isPhone => defaultTargetPlatform == TargetPlatform.android;
+  bool _hasClosedSection = false;
 
   @override
   dynamic Function(rtc.RTCTrackEvent event)? onTrack;
@@ -191,11 +192,15 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
   FakeReceiver receiverWithId(String id) =>
       byMid.values.firstWhere((receiver) => receiver.receiverId == id);
 
+  /// Computers cannot read the list while it holds a closed section.
   @override
-  Future<List<rtc.RTCRtpTransceiver>> getTransceivers() async => [
-        for (final MapEntry(key: mid, value: receiver) in byMid.entries)
-          FakeTransceiver(log, mid: mid, received: receiver),
-      ];
+  Future<List<rtc.RTCRtpTransceiver>> getTransceivers() async {
+    if (_hasClosedSection && !isPhone) throw TypeError();
+    return [
+      for (final MapEntry(key: mid, value: receiver) in byMid.entries)
+        FakeTransceiver(log, mid: mid, received: receiver),
+    ];
+  }
 
   @override
   Future<rtc.RTCRtpTransceiver> addTransceiver({
@@ -225,6 +230,7 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
     for (final closed
         in RegExp(r'm=audio 0 [^]*?a=mid:(\S+)').allMatches(sd.sdp ?? '')) {
       byMid.remove(closed[1]);
+      _hasClosedSection = true;
     }
     final section = RegExp(
       r'm=audio 9[^]*?a=mid:(\S+)\r\na=(sendonly|inactive)\r\n(?:a=(?:msid|ssrc:1 msid):(\S+) (\S+))?',

@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
@@ -49,9 +50,19 @@ class SealedPeerConnection extends DelegatingPeerConnection {
     unawaited(work.then((_) {}, onError: _failed));
   }
 
-  /// Asked of the connection too: phones look up an event's section by the receiver's id, so two
-  /// sections with one id can both be told as the same one.
+  /// Android, iOS and macOS look up an event's section by the receiver's id, so two sections with one
+  /// id can both be told as the same one. Elsewhere events name their own, and a closed section makes
+  /// the list unreadable.
+  static bool get _looksUpSections => switch (defaultTargetPlatform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS =>
+          true,
+        _ => false,
+      };
+
   Future<void> _checkReceiverIds() async {
+    if (!_looksUpSections) return;
     final ids = <String>{};
     for (final place in await inner.getTransceivers()) {
       if (!ids.add(place.receiver.receiverId)) throw const CallKeyMissing();
