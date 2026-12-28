@@ -66,6 +66,28 @@ Future<String?> confirmDangerousActionWithReason(
   return answer == ConfirmAnswer.confirm ? reason.trim() : null;
 }
 
+/// [confirmDangerousAction] with [field] above the buttons, for a choice that belongs to it.
+Future<bool> confirmDangerousActionWithField(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  required Widget? field,
+}) async {
+  final answer = await showAppSheet<ConfirmAnswer>(
+    context,
+    builder: (context) => _ConfirmSheet(
+      title: title,
+      message: message,
+      confirm: (label: confirmLabel, key: null),
+      cancel: (label: 'Cancel', key: null),
+      confirmVariant: AppButtonVariant.danger,
+      field: field,
+    ),
+  );
+  return answer == ConfirmAnswer.confirm;
+}
+
 enum ConfirmAnswer { confirm, other, cancel }
 
 /// What a question says right now, for one whose facts can change while it is open.

@@ -185,29 +185,41 @@ class JoinRequest {
     required this.reasons,
     required this.isTrial,
     required this.invitedBy,
+    this.powerfulRole,
+    this.canAccept = true,
   });
 
   final String userId;
   final String username;
   final String displayName;
   final int since;
-  final int expiresAt;
+
+  /// Null while the Space deletes nobody for waiting too long.
+  final int? expiresAt;
   final List<JoinReason> reasons;
   final bool isTrial;
   final String? invitedBy;
+
+  /// The highest role over others that their invite brings.
+  final String? powerfulRole;
+
+  /// False when only somebody who may give [powerfulRole] can let them in.
+  final bool canAccept;
 
   factory JoinRequest.fromJson(Map<String, dynamic> json) => JoinRequest(
         userId: json['user_id'] as String,
         username: json['username'] as String,
         displayName: json['display_name'] as String,
         since: json['since'] as int,
-        expiresAt: json['expires_at'] as int,
+        expiresAt: json['expires_at'] as int?,
         reasons: [
           for (final reason in json['reasons'] as List<dynamic>)
             JoinReason.parse(reason),
         ],
         isTrial: json['is_trial'] as bool? ?? false,
         invitedBy: json['invited_by'] as String?,
+        powerfulRole: json['powerful_role'] as String?,
+        canAccept: json['can_accept'] as bool? ?? true,
       );
 }
 

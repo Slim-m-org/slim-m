@@ -6,12 +6,9 @@
 /// navigation. Paths come from [Routes]; no string literals appear at call sites.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:slimm_api/api.dart' show TokenPair;
 import 'package:slimm_design_system/design_system.dart'
     show AppSpinner, AppSpinnerSize, HiddenKeyboardObserver;
 
@@ -35,6 +32,7 @@ import '../features/settings/screens/admin/dock_screen.dart';
 import '../features/settings/screens/admin/emoji_screen.dart';
 import '../features/settings/screens/admin/soundboard_screen.dart';
 import '../features/settings/screens/admin/invites_screen.dart';
+import '../features/settings/screens/admin/joining_screen.dart';
 import '../features/settings/screens/admin/performance_screen.dart';
 import '../features/settings/screens/admin/space_voice_screen.dart';
 import '../features/settings/screens/admin/reports_screen.dart';
@@ -59,6 +57,8 @@ import '../features/settings/screens/debug_log_screen.dart';
 import '../features/voice/screens/call_stats_screen.dart';
 import '../features/auth/screens/onboarding_screen.dart';
 import '../features/auth/screens/sign_in_screen.dart';
+import '../features/join_wait/providers/join_wait_controller.dart';
+import '../features/join_wait/screens/join_wait_screen.dart';
 import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
 import '../features/modules/screens/web_app_screen.dart';
@@ -69,6 +69,7 @@ import 'forced_move_tracker.dart';
 import 'launch_route.dart';
 import 'modal_page.dart';
 import 'page_transitions.dart';
+import 'redirects.dart';
 import 'routes.dart';
 import 'settings_pages.dart';
 
@@ -116,17 +117,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
     // Rebuilds the redirect whenever the session changes, which is what makes
     // sign-out and revocation take effect immediately.
-    refreshListenable: _RedirectListenable(ref),
+    refreshListenable: RedirectListenable(ref),
     redirect: (context, state) =>
         claimLinkHandBack(ref, state.uri, signedIn: session.isSignedIn) ??
         (session.isSignedIn
             ? claimWebInviteSignedIn(ref, state.uri, showJoin: showJoinFlow)
             : claimWebInvite(ref, state.uri)) ??
-        _redirect(
+        sessionRedirect(
           signedIn: session.isSignedIn,
           location: state.matchedLocation,
           signedOutHome: signedOutHome(),
           sharePending: ref.read(pendingShareProvider) != null,
+          waitsToJoin: ref.read(joinWaitProvider).holds,
         ),
     errorBuilder: (context, state) => const NotFoundScreen(),
     routes: [
@@ -157,6 +159,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: Routes.joinWait,
+        pageBuilder: (context, state) => fadeThroughPage(
+          context,
+          const JoinWaitScreen(),
+          key: const ValueKey('join-wait'),
+        ),
+      ),
+      GoRoute(
         path: Routes.unreads,
         pageBuilder: (context, state) =>
             modalPage(context, const UnreadsScreen()),
@@ -177,6 +187,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.adminReports,
         pageBuilder: (context, state) =>
             modalPage(context, const ReportsScreen()),
+      ),
+      GoRoute(
+        path: Routes.adminJoining,
+        pageBuilder: (context, state) =>
+            modalPage(context, const JoiningScreen()),
       ),
       GoRoute(
         path: Routes.adminInvites,
@@ -398,23 +413,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 void showJoinFlow(ProviderContainer container) =>
     container.read(routerProvider).go(Routes.onboarding);
 
-String? _redirect({
-  required bool signedIn,
-  required String location,
-  required String signedOutHome,
-  required bool sharePending,
-}) {
-  final onJoinFlow = location == Routes.signIn || location == Routes.onboarding;
-  // Anywhere in the join flow is left alone, so a signed-out user can walk
-  // back to onboarding to pick a different server or redeem an invite.
-  if (!signedIn) return onJoinFlow ? null : signedOutHome;
-  // A share from the OS sheet outranks wherever the person was, and signing in resumes it.
-  if (sharePending) return location == Routes.share ? null : Routes.share;
-  if (location == Routes.share) return Routes.channels;
-  if (onJoinFlow) return Routes.channels;
-  return null;
-}
-
 /// A thread as a page of its own, with the theme's picture behind it as in the
 /// chat it came from.
 Page<void> threadModalPage(BuildContext context, String threadId) =>
@@ -466,25 +464,6 @@ Page<void> _messagePage(BuildContext context, GoRouterState state) {
     MessageDeepLink(channelId: channelId, messageId: messageId),
     key: ValueKey('channel-$channelId'),
   );
-}
-
-/// Bridges what the redirect depends on to a Listenable, which is what
-/// GoRouter's refresh hook takes: the session, and a share arriving.
-///
-/// A share being cleared does not refresh: the caller navigates on right
-/// after, and a refresh in between would race that navigation.
-class _RedirectListenable extends ChangeNotifier {
-  _RedirectListenable(Ref ref) {
-    _subscription = ref.read(sessionProvider).changes.listen((_) {
-      notifyListeners();
-    });
-    ref.onDispose(() => _subscription.cancel());
-    ref.listen<PendingShare?>(pendingShareProvider, (_, next) {
-      if (next != null) notifyListeners();
-    });
-  }
-
-  late final StreamSubscription<TokenPair?> _subscription;
 }
 
 /// The wide-width landing for a cold-opened `/thread/:id`: resolve its parent

@@ -69,6 +69,7 @@ export 'src/client.dart'
         SlimmApiClaimRequests,
         SlimmApiDiscordClaims,
         SlimmApiHistoryCopy,
+        SlimmApiJoinChecks,
         historyCopy,
         SlimmApiDiscordImport,
         SlimmApiSlackImport,

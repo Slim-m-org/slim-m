@@ -40,6 +40,9 @@ const desktopPane = 'desktop';
 
 abstract final class Routes {
   static const onboarding = '/join';
+
+  /// Where an account stays until it is let into the Space.
+  static const joinWait = '/waiting';
   static const signIn = '/sign-in';
   static const channels = '/channels';
 
@@ -70,6 +73,7 @@ abstract final class Routes {
   static String spaceSettingsPane(String paneId) =>
       '$spaceSettings?$settingsPaneQuery=$paneId';
   static const adminReports = '/settings/reports';
+  static const adminJoining = '/settings/joining';
   static const adminInvites = '/settings/invites';
   static const adminRoles = '/settings/roles';
 

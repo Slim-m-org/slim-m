@@ -51,22 +51,30 @@ A 401 there means the account is gone: turned down, or 30 days are over. The two
 Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
 Whoever may let people in gets `join_requests.changed` and reads the list again.
 
+The screens are in `features/join_wait`.
+`JoinWaitController` decides whether the account waits, `SyncHold` keeps the socket closed meanwhile, and the router sends every other page to `/waiting`.
+The app remembers per server that the account waits, so the next start opens on the waiting screen instead of a broken connection.
+Whoever may let people in finds them under Space settings, Joining, and a banner above the shell says that somebody waits.
+Everything else about joining is on that page as well.
+
+An app from before the checks does not know the code: it shows an almost empty channel list and "Offline, retrying" until the account is in.
+
 ## Words
 
 For the sign-up screen, from `join_checks`:
 
 | Field | Words |
 | --- | --- |
-| `approval: "always"` | Somebody lets new people in here. That can take a while. |
-| `approval: "sometimes"` | Somebody may have to let you in first. |
-| `link` | You will be asked to link the Discord or Slack account you had in the old place. |
+| `approval: "always"` | An admin checks new people here. That can take a while. |
+| `approval: "sometimes"` | An admin may have to let you in first. |
+| `link` | You will be asked to link your old Discord or Slack account. |
 | `email` | You will be asked to confirm a mail address. |
 
 For the person who waits:
 
 | Step | Words |
 | --- | --- |
-| `approval` | Somebody has to let you in. You can close the app and come back later. |
+| `approval` | An admin checks new people here. You can close the app and come back later. |
 | `link` | Link the account you had in the old place. |
 | `link.not_found` | That account was not in the old place. Link another one, or wait until somebody lets you in. |
 | `email` | Enter your mail address and we send you a code. |
@@ -80,7 +88,7 @@ For whoever lets people in, from `reasons`:
 
 | Reason | Words |
 | --- | --- |
-| `approval` | Waits to be let in |
+| `approval` | (nothing: the list already says it) |
 | `returning` | May be somebody who was banned |
 | `link` | Has not linked an old account yet |
 | `not_found` | Linked an account that was not in the old place |

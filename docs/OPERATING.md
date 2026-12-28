@@ -407,7 +407,7 @@ What was never encrypted stays readable: backups from before, attachments stored
 
 Members can turn on TOTP (an authenticator app) from their own settings, under Two-factor authentication.
 Enrolment is two steps: the server issues a secret, and only a confirmed code switches the factor on and returns ten one-time recovery codes.
-The operator sets the deployment policy in Space settings, under Invites, Two-factor authentication.
+The operator sets the deployment policy in Space settings, under Joining, Two-factor authentication.
 
 | Policy | Effect |
 | --- | --- |

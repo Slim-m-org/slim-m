@@ -28,10 +28,6 @@ const _choices = [
   ),
 ];
 
-String _labelFor(api.TotpPolicy policy) => _choices
-    .firstWhere((choice) => choice.value == policy, orElse: () => _choices[1])
-    .label;
-
 class TotpPolicyRow extends ConsumerStatefulWidget {
   const TotpPolicyRow({super.key});
 
@@ -46,6 +42,10 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
   /// Only the second-factor field is sent, so this row cannot change the join
   /// policy even when its snapshot of it is stale.
   Future<void> _set(api.TotpPolicy policy) async {
+    if (_saving ||
+        policy == ref.read(spaceSettingsProvider).valueOrNull?.totpPolicy) {
+      return;
+    }
     setState(() => _saving = true);
     final ok = await guard(
       whatFailed: 'change the two-factor policy',
@@ -60,18 +60,13 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final settings = ref.watch(spaceSettingsProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         settings.when(
-          loading: () => const AppListRow(
-            label: _rowLabel,
-            leading: Icon(AppIcons.shield),
-            meta: 'Loading…',
-          ),
+          loading: () => const AppListRow(label: _rowLabel, meta: 'Loading…'),
           // A fixed sentence, never the exception itself; see `JoinPolicyRow`.
           error: (e, _) => Padding(
             padding: const EdgeInsets.all(AppSpacing.s8),
@@ -80,19 +75,11 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
               onRetry: () => ref.invalidate(spaceSettingsProvider),
             ),
           ),
-          data: (loaded) => AppListRow(
+          data: (loaded) => SettingsSelectRow<api.TotpPolicy>(
             label: _rowLabel,
-            leading: const Icon(AppIcons.shield),
-            meta: _labelFor(loaded.totpPolicy),
-            semanticLabel:
-                'Two-factor authentication, currently '
-                '${_labelFor(loaded.totpPolicy)}',
-            trailing: Icon(
-              AppIcons.chevronRight,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
-            onTap: _saving ? null : () => _open(context, loaded),
+            value: loaded.totpPolicy,
+            choices: _choices,
+            onChanged: _set,
           ),
         ),
         if (actionError != null)
@@ -110,17 +97,5 @@ class _TotpPolicyRowState extends ConsumerState<TotpPolicyRow>
           ),
       ],
     );
-  }
-
-  Future<void> _open(BuildContext context, api.SpaceSettings current) async {
-    final chosen = await SettingsSelectRow.pick<api.TotpPolicy>(
-      context,
-      title: _rowLabel,
-      value: current.totpPolicy,
-      choices: _choices,
-    );
-    if (chosen != null && chosen != current.totpPolicy) {
-      await _set(chosen);
-    }
   }
 }

@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Who can join this Space: the one Space setting with no screen of its own.
-///
-/// [AppListRow], matching every row either side of it on
-/// [SpaceSettingsScreen] since 2026-08-03 (`space_settings_section.dart` was
-/// bare [ListTile]s until then, whose type did not match the rest of the
-/// app - this row was written to match its siblings and had to change with
-/// them). The current value still shows, as [AppListRow.meta], since seeing
-/// it without opening the row is the point.
+/// Who can join this Space at all, before anything else is asked of them.
 library;
 
 import 'package:flutter/material.dart';
@@ -26,13 +19,6 @@ const _choices = [
   SettingsChoice(value: api.JoinPolicy.open, label: 'Anyone with the address'),
 ];
 
-String _labelFor(api.JoinPolicy policy) => _choices
-    .firstWhere(
-      (choice) => choice.value == policy,
-      orElse: () => _choices.first,
-    )
-    .label;
-
 class JoinPolicyRow extends ConsumerStatefulWidget {
   const JoinPolicyRow({super.key});
 
@@ -45,6 +31,10 @@ class _JoinPolicyRowState extends ConsumerState<JoinPolicyRow>
   bool _saving = false;
 
   Future<void> _set(api.JoinPolicy policy) async {
+    if (_saving ||
+        policy == ref.read(spaceSettingsProvider).valueOrNull?.joinPolicy) {
+      return;
+    }
     setState(() => _saving = true);
     final ok = await guard(
       whatFailed: 'change who can join',
@@ -59,18 +49,13 @@ class _JoinPolicyRowState extends ConsumerState<JoinPolicyRow>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final settings = ref.watch(spaceSettingsProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         settings.when(
-          loading: () => const AppListRow(
-            label: _rowLabel,
-            leading: Icon(AppIcons.members),
-            meta: 'Loading…',
-          ),
+          loading: () => const AppListRow(label: _rowLabel, meta: 'Loading…'),
           // A fixed sentence, never the exception itself: a raw parse error
           // was rendering Dart type names into this row, which reads as a
           // crash and tells nobody anything actionable.
@@ -81,18 +66,11 @@ class _JoinPolicyRowState extends ConsumerState<JoinPolicyRow>
               onRetry: () => ref.invalidate(spaceSettingsProvider),
             ),
           ),
-          data: (loaded) => AppListRow(
+          data: (loaded) => SettingsSelectRow<api.JoinPolicy>(
             label: _rowLabel,
-            leading: const Icon(AppIcons.members),
-            meta: _labelFor(loaded.joinPolicy),
-            semanticLabel:
-                'Who can join, currently ${_labelFor(loaded.joinPolicy)}',
-            trailing: Icon(
-              AppIcons.chevronRight,
-              size: AppSizes.icon16,
-              color: tokens.textSecondary,
-            ),
-            onTap: _saving ? null : () => _open(context, loaded.joinPolicy),
+            value: loaded.joinPolicy,
+            choices: _choices,
+            onChanged: _set,
           ),
         ),
         if (actionError != null)
@@ -110,15 +88,5 @@ class _JoinPolicyRowState extends ConsumerState<JoinPolicyRow>
           ),
       ],
     );
-  }
-
-  Future<void> _open(BuildContext context, api.JoinPolicy current) async {
-    final chosen = await SettingsSelectRow.pick<api.JoinPolicy>(
-      context,
-      title: _rowLabel,
-      value: current,
-      choices: _choices,
-    );
-    if (chosen != null && chosen != current) await _set(chosen);
   }
 }

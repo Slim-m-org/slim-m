@@ -31,6 +31,7 @@ class FirstRunFrame extends StatelessWidget {
     this.onSecondary,
     this.cardWidth = kFirstRunCardWidth,
     this.cardHeight,
+    this.isOverShell = true,
   });
 
   final int step;
@@ -38,7 +39,9 @@ class FirstRunFrame extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget body;
-  final VoidCallback onContinue;
+
+  /// Null on a page that has nothing to press but waits for somebody else.
+  final VoidCallback? onContinue;
 
   /// Null on a page whose way past it is its [onContinue].
   final VoidCallback? onSkip;
@@ -56,6 +59,9 @@ class FirstRunFrame extends StatelessWidget {
 
   /// Pins the card's height on a wide window so a wizard's footer stays put from step to step.
   final double? cardHeight;
+
+  /// Whether the card dims what is behind it, which is nothing on a page of its own.
+  final bool isOverShell;
 
   /// Why the last save was refused, shown above the actions until the next try.
   final String? error;
@@ -84,7 +90,7 @@ class FirstRunFrame extends StatelessWidget {
             fit: compact || cardHeight != null ? FlexFit.tight : FlexFit.loose,
             child: _scrollingBody(tokens, compact),
           ),
-          _actions(tokens, compact),
+          if (onContinue != null || onBack != null) _actions(tokens, compact),
         ],
       ),
     );
@@ -95,7 +101,7 @@ class FirstRunFrame extends StatelessWidget {
       );
     }
     return ColoredBox(
-      color: Colors.black54,
+      color: isOverShell ? Colors.black54 : tokens.surfaceBase,
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -227,16 +233,17 @@ class FirstRunFrame extends StatelessWidget {
             if (onBack != null)
               AppButton(label: 'Back', size: size, onPressed: onBack),
             const Spacer(),
-            AppButton(
-              label: continueLabel,
-              variant: isContinueQuiet
-                  ? AppButtonVariant.secondary
-                  : AppButtonVariant.primary,
-              size: size,
-              busy: busy,
-              focusNode: continueFocus,
-              onPressed: onContinue,
-            ),
+            if (onContinue != null)
+              AppButton(
+                label: continueLabel,
+                variant: isContinueQuiet
+                    ? AppButtonVariant.secondary
+                    : AppButtonVariant.primary,
+                size: size,
+                busy: busy,
+                focusNode: continueFocus,
+                onPressed: onContinue,
+              ),
           ],
         ),
       ),
