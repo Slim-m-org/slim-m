@@ -99,11 +99,13 @@ Decided by the owner on 2026-12-26: the import is offered only while a Space is 
 - A deletion request removes that person's imported words like any member's account deletion, and keeps a block so a later import does not bring them back.
 - Somebody who cannot link their account gets a one-time code from an administrator (decided by the owner on 2026-12-22, `store/discord_import/claim_codes.rs`). It needs the administrator's password and a rank above every role it gives, lasts three days, is stored as a hash, and dies with the copied account. The view `discord_people` says who is who, by a link or by a code, and everything in the importer asks it.
 - Who may take over a copied account is one rule for a link, the sign-in portal, a code, a request and a copy (migration `0426_claim_rules.sql`, `store/discord_import/claim_rules.rs`).
-  Nobody new becomes a person who is banned on Discord, or whose copied account, or a member who was that person, is banned or kicked here.
+  Nobody new becomes a person who is banned on Discord, or whose copied account, or a member who was or linked that person, is banned or kicked here.
   A trial account becomes nobody, because the sweep would remove it with its history.
   A link is saved all the same, and the claim happens when the account is kept, the member is let back in or signs in after a kick, or at the next link.
   Somebody who already is that person stays that person, and a trial account that holds copied history is not swept.
   Removing a trial or removed account that never became the person leaves their copied history alone: its link does not erase them.
+  Whoever deletes their own account erases whom they linked, as any member does.
+  A ban stands when the banned account is deleted or swept, and when the copy is taken out again.
 - What moves to a member needs the link or the code to be there. After an unlink, `account_behind` and the move of messages stop, and new words from Discord go to a copied account again.
 
 ## Slash commands (owner)

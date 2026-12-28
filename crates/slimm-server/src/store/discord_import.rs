@@ -50,6 +50,7 @@ pub(crate) use blocks::{block_people, block_slack_link, discord_ids_of, person_t
 pub(crate) use channels::{ChannelRow, ChannelState, ListedChannel};
 pub(crate) use claim_codes::{Claimable, NoClaim, NoCode};
 pub(crate) use claim_requests::{NoAnswer, NoRequest};
+pub(crate) use claim_rules::remember_bans;
 pub(super) use claims::claim_person;
 pub(crate) use claims::{Claim, POWERS, is_still_linked};
 pub(crate) use counts::Uneven;

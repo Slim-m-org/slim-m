@@ -23,15 +23,15 @@ use support::portal::{self, agree, agree_at_slack};
 const BEN: (&str, &str) = ("T0HARBOUR", "U0BEN");
 
 #[derive(Debug, Clone, Copy)]
-enum Service {
+pub(super) enum Service {
     Discord,
     Slack,
 }
 
-const BOTH: [Service; 2] = [Service::Discord, Service::Slack];
+pub(super) const BOTH: [Service; 2] = [Service::Discord, Service::Slack];
 
 impl Service {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Discord => "discord",
             Self::Slack => "slack",
@@ -46,18 +46,18 @@ impl Service {
     }
 }
 
-struct World {
-    space: Space,
-    service: Service,
-    admin: String,
-    ada: UserId,
-    bob: UserId,
-    person: UserId,
-    message: MessageId,
+pub(super) struct World {
+    pub(super) space: Space,
+    pub(super) service: Service,
+    pub(super) admin: String,
+    pub(super) ada: UserId,
+    pub(super) bob: UserId,
+    pub(super) person: UserId,
+    pub(super) message: MessageId,
 }
 
 impl World {
-    async fn new(service: Service) -> Self {
+    pub(super) async fn new(service: Service) -> Self {
         // Nothing of this portal is used: `links` brings its own.
         let space = space(HERE, "http://127.0.0.1:9").await;
         let store = &space.state.store;
@@ -83,7 +83,7 @@ impl World {
     }
 
     /// What a copy leaves of the person: their account, and one more message of theirs.
-    async fn copy_in(&self) -> MessageId {
+    pub(super) async fn copy_in(&self) -> MessageId {
         let pool = &self.space.pool;
         let name = format!("old@{}", self.service.name());
         sqlx::query(
@@ -133,7 +133,7 @@ impl World {
         id
     }
 
-    async fn links(&mut self, token: &str) -> Value {
+    pub(super) async fn links(&mut self, token: &str) -> Value {
         // The made-up services take each person's code once, so every visit has its own.
         let running = portal::run().await;
         let through = PortalLinks::at(&running.at, HERE).unwrap();
@@ -161,7 +161,7 @@ impl World {
         json_body(done).await
     }
 
-    async fn author(&self, message: MessageId) -> Option<UserId> {
+    pub(super) async fn author(&self, message: MessageId) -> Option<UserId> {
         sqlx::query_scalar("SELECT author_id FROM messages WHERE id = ?")
             .bind(message)
             .fetch_one(&self.space.pool)
@@ -170,7 +170,7 @@ impl World {
     }
 
     /// Claimed messages move in the background.
-    async fn becomes(&self, message: MessageId, member: UserId) {
+    pub(super) async fn becomes(&self, message: MessageId, member: UserId) {
         for _ in 0..400 {
             if self.author(message).await == Some(member) {
                 return;
@@ -181,7 +181,7 @@ impl World {
     }
 
     /// The copied account still waits, and `bob` has not become it.
-    async fn is_unclaimed(&self) {
+    pub(super) async fn is_unclaimed(&self) {
         let (waiting, taken): (bool, bool) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM imported_people WHERE user_id = ?1),
                     EXISTS (SELECT 1 FROM imported_people_claims WHERE imported_id = ?1 AND user_id = ?2)",
@@ -194,7 +194,7 @@ impl World {
         assert_eq!((waiting, taken), (true, false), "{:?}", self.service);
     }
 
-    async fn make_guest(&self, member: UserId) {
+    pub(super) async fn make_guest(&self, member: UserId) {
         sqlx::query(
             "INSERT INTO trial_accounts (user_id, created_at, last_seen_at) VALUES (?, ?, ?)",
         )
@@ -206,11 +206,11 @@ impl World {
         .unwrap();
     }
 
-    async fn sweep_after_a_week(&self) {
+    pub(super) async fn sweep_after_a_week(&self) {
         run_sweep_pass(&self.space.state, now_ms() + 8 * DAY_MS).await;
     }
 
-    async fn removal(&self, method: &str, who: UserId, body: Option<Value>) {
+    pub(super) async fn removal(&self, method: &str, who: UserId, body: Option<Value>) {
         let path = format!("/members/{who}/removal");
         let (status, why) = call_as(&self.space.app, method, &path, &self.admin, body).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{why}");

@@ -1,13 +1,19 @@
 -- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 -- One rule for who may take over a copied account, for every way there is to do it.
 
--- Nobody new becomes them: banned at the source, or their account, or who was them, is put out here.
+-- Nobody new becomes them: banned at the source, or their account, or who was or linked them, is out here.
 CREATE VIEW barred_people AS
     SELECT snowflake FROM imported_people WHERE is_banned != 0
     UNION ALL
     SELECT p.snowflake FROM imported_people p JOIN space_removals r ON r.user_id = p.user_id
     UNION ALL
-    SELECT m.snowflake FROM discord_members m JOIN space_removals r ON r.user_id = m.user_id;
+    SELECT m.snowflake FROM discord_members m JOIN space_removals r ON r.user_id = m.user_id
+    UNION ALL
+    SELECT CAST(l.external_id AS INTEGER) FROM linked_accounts l JOIN space_removals r ON r.user_id = l.user_id
+     WHERE l.provider = 'discord'
+    UNION ALL
+    SELECT CAST(l.person AS INTEGER) FROM linked_accounts l JOIN space_removals r ON r.user_id = l.user_id
+     WHERE l.person IS NOT NULL;
 
 -- They claim nothing: a trial account goes after a week, and everything of theirs with it.
 CREATE VIEW barred_members AS
