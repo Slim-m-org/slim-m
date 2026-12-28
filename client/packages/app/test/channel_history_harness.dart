@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/messages/widgets/transcript_list.dart';
 import 'package:slimm_app/src/features/messages/providers/message_page_size.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/rate_limit_retry.dart';
@@ -67,13 +68,13 @@ Future<void> flush(WidgetTester tester) async {
 /// The transcript's own [ScrollController], the same instance `ChannelScreen`
 /// drives internally, so moving it here is what a real drag would do.
 ScrollController transcriptScroll(WidgetTester tester) =>
-    tester.widget<ListView>(find.byType(ListView)).controller!;
+    tester.widget<ListView>(find.byType(TranscriptList)).controller!;
 
 /// How many rows the transcript was handed, the top slot included. The list
 /// builds lazily, so this is the only viewport-independent measure of how
 /// much history actually reached it.
 int transcriptItemCount(WidgetTester tester) {
-  final list = tester.widget<ListView>(find.byType(ListView));
+  final list = tester.widget<ListView>(find.byType(TranscriptList));
   return (list.childrenDelegate as SliverChildBuilderDelegate).childCount!;
 }
 

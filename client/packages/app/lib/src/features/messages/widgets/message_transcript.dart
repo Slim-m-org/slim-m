@@ -26,6 +26,7 @@ import 'message_selectable.dart';
 import 'message_transcript_extent.dart';
 import 'ephemeral_row.dart';
 import 'transcript_items.dart';
+import 'transcript_list.dart';
 import 'transcript_selection.dart';
 import 'message_transcript_widgets.dart';
 import 'transcript_slots.dart';
@@ -376,7 +377,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
 
     // Reversed so a short conversation sits against the composer; the start header rides one past the oldest message, which reverse puts at the top.
     return TranscriptSelection(
-      child: ListView.custom(
+      child: TranscriptList(
         controller: widget.scrollController,
         reverse: true,
         shrinkWrap: shrinkWrap,
