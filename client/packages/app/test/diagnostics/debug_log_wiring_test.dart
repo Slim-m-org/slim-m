@@ -116,14 +116,24 @@ void main() {
       db,
       MockClient((_) async => http.Response('', 204)),
     );
-    await container
-        .read(apiProvider)
-        .deleteMessage(channelId: 'zzchannel-id', messageId: 'zzmessage-id');
+    final client = container.read(apiProvider);
+    // The report scrubs addresses again, so what the client hands over is read too.
+    final handed = <String>[];
+    final wired = client.onAction!;
+    client.onAction = (action, status) {
+      handed.add(action);
+      wired(action, status);
+    };
+    await client.deleteMessage(
+      channelId: 'zzchannel-id',
+      messageId: 'zzmessage-id',
+    );
     expect(
       _report(container),
       matches(r'\[step\]  DELETE [a-z/{}-]*messages/\{\} 204'),
     );
     expect(_report(container), isNot(contains('zz')));
+    expect(handed, ['DELETE /channels/{}/messages/{}']);
     container.dispose();
     await db.close();
   });

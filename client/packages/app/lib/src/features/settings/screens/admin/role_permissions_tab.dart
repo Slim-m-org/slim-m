@@ -269,11 +269,15 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
       (granted.hasError && !granted.isLoading) ||
       (catalog.hasError && !catalog.isLoading);
 
+  /// What `GET /me` named, or what the account holds until that has loaded.
+  int get _serverBits {
+    final int held = ref.watch(myPermissionsProvider);
+    final int named = ref.watch(meProvider).valueOrNull?.permissions ?? held;
+    return named | widget.role.permissions;
+  }
+
   List<(PermGroup, List<PermSpec>)> _matchingGroups() => [
-    for (final group in offeredPermGroups(
-      (ref.watch(meProvider).valueOrNull?.permissions ?? 0) |
-          widget.role.permissions,
-    ))
+    for (final group in offeredPermGroups(_serverBits))
       (
         group,
         [

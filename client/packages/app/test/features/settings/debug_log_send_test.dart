@@ -75,7 +75,7 @@ void main() {
   testWidgets('names what is sent before sending anything', (tester) async {
     final sent = await _open(tester, _created);
     expect(
-      find.textContaining('app version, system, time zone'),
+      find.textContaining('app log, recent steps and device details'),
       findsOneWidget,
     );
     expect(

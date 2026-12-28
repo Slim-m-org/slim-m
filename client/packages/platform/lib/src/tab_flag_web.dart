@@ -2,6 +2,7 @@
 /// Session storage, which outlives a reload and a crashed page's reload.
 library;
 
+import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:web/web.dart' as web;
 
 import 'tab_flag.dart';
@@ -10,7 +11,13 @@ TabFlag? tabFlag(String key) {
   try {
     web.window.sessionStorage.getItem(key);
     return _SessionFlag(key);
-  } on Object {
+  } on Object catch (error, stack) {
+    AppLog.swallowed(
+      LogTag.platform,
+      'Session storage is unavailable; the last run is kept per device',
+      error,
+      stack,
+    );
     return null;
   }
 }
