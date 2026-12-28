@@ -72,7 +72,7 @@ def main() -> int:
     given = args.parse_args()
     if given.check:
         state = start_pages.read_switches(given.switches)
-        wrong = site_links.problems(site_links.sources(), site_links.listed(), tuple(filter(None, (state.signup, state.plans))))
+        wrong = site_links.problems(site_links.sources(), site_links.listed(), tuple(filter(None, (state.signup, state.plans, state.invited))))
         for line in wrong:
             print(line, file=sys.stderr)
         if any("not in deploy/start/links.toml" in line for line in wrong):

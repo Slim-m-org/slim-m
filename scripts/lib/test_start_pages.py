@@ -23,8 +23,9 @@ OFF = Switches()
 HOSTED = Switches(hosting=True, signup=SIGNUP, plans=PLANS)
 BOTH = Switches(hosting=True, our_bot=True, signup=SIGNUP, plans=PLANS)
 SLACK = Switches(slack=True)
+INVITED = Switches(slack=True, invited="https://start.example/")
 ALL = Switches(hosting=True, our_bot=True, slack=True, signup=SIGNUP, plans=PLANS)
-STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH, "slack": SLACK, "all": ALL}
+STATES = {"off": OFF, "hosting": HOSTED, "both": BOTH, "slack": SLACK, "invited": INVITED, "all": ALL}
 # Addresses the slim-m server answers itself, on the same host.
 SERVER = re.compile(r"/(app/|get/(windows|macos|linux|android))$")
 
@@ -53,6 +54,16 @@ class StartPages(unittest.TestCase):
         self.assertNotIn("home/plans.js", built(OFF))
         for path, page in pages(HOSTED).items():
             self.assertNotRegex(page, r"(?i)\bour bot\b", path)
+
+    def test_a_private_test_is_offered_with_its_code_and_without_plans(self) -> None:
+        found = [path for path, page in pages(INVITED).items() if "https://start.example/" in links(page)]
+        self.assertEqual(sorted(found), ["/start/fresh/server/", "/start/own-bot/server/", "/start/slack/server/"])
+        for path in found:
+            self.assertIn("You need an invite code.", pages(INVITED)[path])
+        for path, page in pages(INVITED).items():
+            self.assertNotRegex(page, r"(?i)\bplans?\b|by month", path)
+        open_to_all = Switches(hosting=True, signup=SIGNUP, plans=PLANS, invited="https://start.example/")
+        self.assertEqual(pages(open_to_all), pages(HOSTED))
 
     def test_the_pages_written_by_hand_never_offer_what_a_switch_decides(self) -> None:
         for page in SITE.rglob("*.html"):

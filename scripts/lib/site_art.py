@@ -212,6 +212,13 @@ def privacy() -> str:
         ground(pen, 40, 292, 208), teapot(pen, 104, 206, 1))
 
 
+def terms() -> str:
+    pen = Pen(33)
+    return picture(
+        frame("blue", 236, 40, 156, 168, "The test"), note("green", 252, 74, 108, "Invited"), note("yellow", 252, 118, 108, "Free"),
+        note("pink", 252, 162, 108, "Small"), ground(pen, 40, 200, 208), teapot(pen, 112, 206, 1.1), cursor("purple", 168, 100, "Noor"))
+
+
 def slack() -> str:
     pen = Pen(37)
     return picture(
