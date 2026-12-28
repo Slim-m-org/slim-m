@@ -56,7 +56,7 @@ void main() {
 
   test('a refusal ends any dial at once', () {
     fakeAsync((time) {
-      for (final code in const [111, 61, 10061]) {
+      for (final code in const [111, 61, 10061, 1225]) {
         Object? ended;
         TcpRace(
           'h',

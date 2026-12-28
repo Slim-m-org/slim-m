@@ -25,6 +25,7 @@ An overlay whose anchor is hidden from semantics has none either.
 - A page that fades in keeps its semantics from the first frame (`AppFadeIn`), because a hint may open during the fade.
   A page covered by another keeps its fade paused and stays hidden.
 - Do not open an overlay from inside an `ExcludeSemantics`.
+  `SettingsDetailRow` hides its parts one by one for that reason, and leaves its badge out.
 
 `platformTreeFaults` in the app's test support lists the stray nodes of a tree, and every screen, overlay and tooltip gate asks it.
 A new overlay needs a test that asks it on every frame of opening and closing: a single bad frame is enough.

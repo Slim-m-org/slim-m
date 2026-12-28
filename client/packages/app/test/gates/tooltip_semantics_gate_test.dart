@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Showing any tooltip on the channel and DM pages leaves no node outside
+/// Showing any tooltip on the channel, DM and module list pages leaves no node outside
 /// the reader's tree; see docs/design/screen-reader-tree.md for what one such node costs.
 library;
 
@@ -15,7 +15,7 @@ import '../support/platform_tree_faults.dart';
 import '../support/surface_registry.dart';
 import '../ui_snapshot_support.dart';
 
-const _pages = ['channel', 'dm'];
+const _pages = ['channel', 'dm', 'admin-dock'];
 
 void main() {
   setUpAll(loadRealFonts);
