@@ -8,6 +8,8 @@
 /// At the newest message it does nothing, so the list follows.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -38,34 +40,48 @@ class _HeldSliverList extends SliverList {
       );
 }
 
+/// Within this of the newest end, a wheel notch or a nudge, the reader is at
+/// the bottom: arrivals are followed and count as read.
+const double kTranscriptBottomSlop = 48;
+
 /// Where a row's top edge stood, in the list's own scroll coordinates.
 class _Held {
-  _Held(this.row, this.top);
+  _Held(this.row, this.index, this.top);
 
   final RenderBox row;
+  final int index;
   double top;
 }
 
 class _RenderHeldSliverList extends RenderSliverList {
   _RenderHeldSliverList({required super.childManager});
 
-  /// Within this of the newest end the reader is following, not reading back.
-  static const double _followingSlop = 4;
+  /// A burst longer than this is left to the list's own estimate.
+  static const int _mostBuiltBelow = 200;
 
   /// Rows on screen after the last layout, best anchor first.
   List<_Held> _held = const [];
+  bool _wasReadingBack = false;
 
   @override
   void performLayout() {
-    if (constraints.scrollOffset <= _followingSlop) {
+    final anchor = _held.where((h) => h.row.parent == this).firstOrNull;
+    final arrived = anchor != null && indexOf(anchor.row) > anchor.index;
+    // A long scroll in the same frame as arrivals must not carry past them.
+    if (_atBottom && !(arrived && _wasReadingBack)) {
+      final pixels =
+          constraints.scrollOffset + constraints.precedingScrollExtent;
+      if (arrived && constraints.scrollOffset > 0) {
+        geometry = SliverGeometry(scrollOffsetCorrection: -pixels);
+        return;
+      }
       _restartIfAway();
       super.performLayout();
       _remember();
       return;
     }
-    final anchor = _held.where((h) => h.row.parent == this).firstOrNull;
     if (anchor != null) {
-      final correction = _layOutBelow(anchor);
+      final correction = _layOutBelow(anchor, arrived: arrived);
       if (correction != 0) {
         geometry = SliverGeometry(scrollOffsetCorrection: correction);
         return;
@@ -83,13 +99,18 @@ class _RenderHeldSliverList extends RenderSliverList {
     final moved = anchor == null || anchor.row.parent != this
         ? 0.0
         : _topOf(anchor.row) - anchor.top;
-    if (moved.abs() > precisionErrorTolerance) {
+    final correction = math.max(moved, -constraints.scrollOffset);
+    if (correction.abs() > precisionErrorTolerance) {
       anchor!.top += moved;
-      geometry = SliverGeometry(scrollOffsetCorrection: moved);
+      geometry = SliverGeometry(scrollOffsetCorrection: correction);
       return;
     }
     _remember();
   }
+
+  bool get _atBottom =>
+      constraints.scrollOffset <=
+      math.max(0, kTranscriptBottomSlop - constraints.precedingScrollExtent);
 
   /// Arrivals held back above left the offsets short of the newest rows, so
   /// a jump down to them lays the list out again from the first one.
@@ -102,7 +123,7 @@ class _RenderHeldSliverList extends RenderSliverList {
 
   /// Puts [anchor] back where it stood and measures the rows below it from
   /// there, returning what the scroll offset has to move by to match.
-  double _layOutBelow(_Held anchor) {
+  double _layOutBelow(_Held anchor, {required bool arrived}) {
     final box = constraints.asBoxConstraints();
     var row = anchor.row..layout(box, parentUsesSize: true);
     _data(row).layoutOffset = anchor.top - paintExtentOf(row);
@@ -113,6 +134,16 @@ class _RenderHeldSliverList extends RenderSliverList {
           _data(row).layoutOffset! - paintExtentOf(before);
       row = before;
       before = childBefore(row);
+    }
+    // Unread rows are all measured, so no one correction can step over them.
+    if (arrived && row == firstChild && indexOf(row) <= _mostBuiltBelow) {
+      while (indexOf(row) > 0) {
+        final before = insertAndLayoutLeadingChild(box, parentUsesSize: true);
+        if (before == null) break;
+        _data(before).layoutOffset =
+            _data(row).layoutOffset! - paintExtentOf(before);
+        row = before;
+      }
     }
     // Rows the loop could not reach have stale offsets; unset ones are rebuilt.
     for (var far = childBefore(row); far != null; far = childBefore(far)) {
@@ -134,11 +165,13 @@ class _RenderHeldSliverList extends RenderSliverList {
     for (final held in _held) {
       held.top -= start;
     }
-    return -start;
+    // Never past the newest end, which would open a gap under it.
+    return math.max(-start, -constraints.scrollOffset);
   }
 
   void _remember() {
     if (geometry!.scrollOffsetCorrection != null) return;
+    _wasReadingBack = !_atBottom;
     final from = constraints.scrollOffset;
     final to = from + constraints.remainingPaintExtent;
     // The start header and the oldest message regroup as history pages in above.
@@ -151,7 +184,7 @@ class _RenderHeldSliverList extends RenderSliverList {
       if (start == null) continue;
       final top = start + paintExtentOf(row);
       if (top <= from || start >= to) continue;
-      final held = _Held(row, top);
+      final held = _Held(row, indexOf(row), top);
       if (indexOf(row) >= oldest) {
         ends.add(held);
       } else if (start >= from && top <= to) {
