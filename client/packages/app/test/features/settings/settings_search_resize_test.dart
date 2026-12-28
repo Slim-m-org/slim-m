@@ -54,15 +54,8 @@ Future<void> _resize(WidgetTester tester, double width) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-String _typed(WidgetTester tester) => tester
-    .state<EditableTextState>(
-      find.descendant(
-        of: find.byKey(_field),
-        matching: find.byWidgetPredicate((w) => w is EditableText),
-      ),
-    )
-    .textEditingValue
-    .text;
+Finder _typed(String text) =>
+    find.descendant(of: find.byKey(_field), matching: find.text(text));
 
 void main() {
   testWidgets('the typed search survives narrowing and widening', (
@@ -73,11 +66,11 @@ void main() {
     await tester.pump();
 
     await _resize(tester, 700);
-    expect(_typed(tester), 'volu');
+    expect(_typed('volu'), findsOneWidget);
     expect(find.text('Volume'), findsOneWidget);
 
     await _resize(tester, 1000);
-    expect(_typed(tester), 'volu');
+    expect(_typed('volu'), findsOneWidget);
   });
 
   testWidgets('it is still there after a phone leaves an open pane', (
@@ -93,6 +86,6 @@ void main() {
     await tester.tap(find.byTooltip('Back to settings'));
     await _resize(tester, 700);
 
-    expect(_typed(tester), 'the');
+    expect(_typed('the'), findsOneWidget);
   });
 }
