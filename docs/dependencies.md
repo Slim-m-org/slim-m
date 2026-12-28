@@ -55,6 +55,12 @@ Checked 2026-11-18 by seeding a deployment with the 0.8 server (an account, a me
 The offline cache (`.sqlx/`) is written by the 0.9 macros, which also record each column's origin table there, so the `sqlx-cli` that runs `prepare` does not change it: 0.8.6 and 0.9.1 write the same files (checked 2026-11-19), and CI pins 0.9.1.
 A `.sqlx/` file made on a branch still on 0.8 lacks those origins, merges without a conflict, and then fails `prepare --check`; run `prepare` again after such a merge.
 
+## curve25519-dalek
+
+Named directly only to refuse the few X25519 keys that give everybody the same shared secret, when an app brings its card for an encrypted call (docs/call-encryption.md, section 5.1).
+It is the version `crypto_box` and `ed25519-dalek` already bring, with no features of its own.
+The server never handles a call's secret.
+
 ## crypto_box
 
 Anonymous sealed boxes (libsodium `crypto_box_seal`, X25519 plus XSalsa20Poly1305) for the content-free push envelope.
@@ -186,6 +192,19 @@ These changes gave back 3.4 MB on that build without making anything slower:
 - One loop for the background sweeps, and the large parts of a bot's message read by one piece of code each; not measured alone.
 
 The shipped musl binary was 31,534,424 bytes after them.
+
+### Embedded texts are deflated
+
+`build.rs` deflates the migrations, the bundled font and the emoji and word lists, and `src/packed.rs` inflates each on first use.
+The migrations are read at every start and the rest only when first asked for.
+The migrations keep their text and therefore their checksums, which `db/migrations.rs` holds against `sqlx::migrate!` in a test.
+Measured 2026-12-28 on the static musl build: 37,386,176 to 36,882,624 bytes.
+The soundboard's clips are MP3 already and stay as they are.
+
+### SQLite without FTS3 and dbstat
+
+The bundled build turns FTS3 and the dbstat table on, and no schema uses either: search is FTS5.
+`.cargo/config.toml` turns them off, 107,264 bytes on the same build.
 
 ### Dependencies built for speed
 
@@ -528,3 +547,11 @@ The sign-in portal (`crates/slimm-portal`) shows the address of a server with th
 Which part that is only the Public Suffix List knows, and `psl` has it compiled in, so the portal asks nobody.
 It decides nothing: with an old list the bold part of a very new suffix is off, and no address is let in or turned away by it.
 MIT or Apache-2.0, no dependencies but its own `psl-types`, and only in the portal, never in the server.
+
+## sodium (Dart)
+
+libsodium for the keys of encrypted calls, used only by `client/packages/call_keys`, which the app does not depend on yet, so no released app contains it.
+It needs `code_assets` 2, so `code_assets`, `objective_c`, `native_toolchain_c` and `archive` moved up in the shared lock file, and those do reach the app's builds.
+Pinned exactly, because what seals and checks keys should change only on purpose.
+Its build hook compiles the libsodium source that comes inside the package, so a build needs a C compiler and no download.
+The reasons for libsodium are in docs/call-encryption.md, section 11.

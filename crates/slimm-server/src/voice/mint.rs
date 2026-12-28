@@ -89,6 +89,15 @@ impl VoiceService {
         })
     }
 
+    /// The last word on keeping the server's own programs out of an encrypted call; the routes
+    /// that would send one there have refused with a reason before.
+    fn refuse_server_side(&self, channel_id: ChannelId) -> Result<(), VoiceError> {
+        if self.is_encrypted_call(channel_id) {
+            return Err(anyhow::anyhow!("no program of the server joins an encrypted call").into());
+        }
+        Ok(())
+    }
+
     /// Mints the call-audio listener's token: room-scoped, hidden, able to
     /// subscribe and nothing else, for `session` (decision 0105). Its identity
     /// never parses as a user id, so the webhook and roster paths skip it.
@@ -101,6 +110,7 @@ impl VoiceService {
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
+        self.refuse_server_side(channel_id)?;
         let room = room_for_channel(channel_id);
         let now = unix_secs();
         let expires = now + TOKEN_TTL_SECS;
@@ -149,6 +159,7 @@ impl VoiceService {
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
+        self.refuse_server_side(channel_id)?;
         let room = room_for_channel(channel_id);
         let now = unix_secs();
         let expires = now + TOKEN_TTL_SECS;

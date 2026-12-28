@@ -8,6 +8,8 @@
 /// a single feature rather than to messaging in general.
 library;
 
+import 'models_call_keys.dart';
+
 import 'text_marks.dart';
 
 /// A short-lived credential for a channel's voice room.
@@ -21,6 +23,7 @@ class VoiceToken {
     required this.token,
     required this.expiresAt,
     required this.canPublish,
+    this.call,
   });
 
   final String url;
@@ -29,12 +32,16 @@ class VoiceToken {
   final int expiresAt;
   final bool canPublish;
 
+  /// The call this is for; null from a server without encrypted calls.
+  final TokenCall? call;
+
   factory VoiceToken.fromJson(Map<String, dynamic> json) => VoiceToken(
         url: json['url'] as String,
         room: json['room'] as String,
         token: json['token'] as String,
         expiresAt: json['expires_at'] as int,
         canPublish: json['can_publish'] as bool,
+        call: TokenCall.tryParse(json['call']),
       );
 }
 
@@ -148,6 +155,7 @@ class OutstandingDmCallRing {
     required this.ringId,
     required this.callerId,
     required this.remainingMs,
+    this.mode,
   });
 
   final String channelId;
@@ -155,12 +163,16 @@ class OutstandingDmCallRing {
   final String callerId;
   final int remainingMs;
 
+  /// What the call is; null from a server without encrypted calls.
+  final CallMode? mode;
+
   factory OutstandingDmCallRing.fromJson(Map<String, dynamic> json) =>
       OutstandingDmCallRing(
         channelId: json['channel_id'] as String,
         ringId: json['ring_id'] as String,
         callerId: json['caller_id'] as String,
         remainingMs: json['remaining_ms'] as int,
+        mode: CallMode.tryParse(json),
       );
 }
 

@@ -356,7 +356,28 @@ pub(super) enum ServerFrame {
         channel_id: String,
         ring_id: String,
         caller_id: String,
+        /// Whether the call is end-to-end encrypted; absent where the server has none that are.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        encrypted: Option<bool>,
+        /// Why it is not: `channel`, `space`, `app` or `agreed`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        normal_because: Option<&'static str>,
     },
+    /// Somebody's app has a card in this encrypted call; see [`crate::hub::Event::CallCard`].
+    #[serde(rename = "call.card")]
+    CallCard(super::call_key_frames::CardFrame),
+    /// The server's word that a card's owner left the encrypted call.
+    #[serde(rename = "call.card_gone")]
+    CallCardGone(super::call_key_frames::CardGoneFrame),
+    /// Somebody wanted in with an app that cannot encrypt.
+    #[serde(rename = "call.kept_out")]
+    CallKeptOut(super::call_key_frames::KeptOutFrame),
+    /// A sender's newest key, sealed for this account's card; see [`crate::hub::Event::CallKeys`].
+    #[serde(rename = "call.keys")]
+    CallKeys(super::call_key_frames::KeysFrame),
+    /// The owner of `from_card` lacks this account's newest key.
+    #[serde(rename = "call.keys_wanted")]
+    CallKeysWanted(super::call_key_frames::KeysWantedFrame),
     /// A DM call ring reached a terminal state; see
     /// [`crate::hub::Event::CallRingEnded`]. `outcome` is one of
     /// `answered`, `declined`, `canceled`, `timed_out`.

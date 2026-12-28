@@ -2,6 +2,8 @@
 //! The gates a voice token meets (a locked room, a module's join hook) for the ways in that do
 //! not mint one: a join on a token the SFU renewed, and a first heartbeat.
 
+use axum::http::StatusCode;
+
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::module_hooks::{self, Action};
@@ -57,8 +59,12 @@ pub(in crate::http) async fn check_first_heartbeat(
     user_id: UserId,
 ) -> Result<(), ApiError> {
     let voice = &state.voice;
+    // Before the SFU's word: whoever was put out may still hold a media token that works there.
+    if voice.is_encrypted_call(channel.id) && voice.asked_calls().is_used_up(user_id, channel.id) {
+        return Err(not_in_call());
+    }
     if voice.live_state().is_present(channel.id, user_id)
-        || voice.asked_calls().minted_recently(user_id, channel.id)
+        || voice.asked_calls().is_on_the_way(user_id, channel.id)
     {
         return Ok(());
     }
@@ -74,6 +80,15 @@ pub(in crate::http) async fn check_first_heartbeat(
         voice_access::evict_refused_heartbeat(state, user_id, channel.id).await;
     }
     verdict
+}
+
+/// For whoever needs a new token, or has yet to send the heartbeat that puts them in the call.
+pub(super) fn not_in_call() -> ApiError {
+    ApiError::Coded {
+        status: StatusCode::FORBIDDEN,
+        message: "join the call first",
+        code: "not_in_call",
+    }
 }
 
 async fn join_hook(

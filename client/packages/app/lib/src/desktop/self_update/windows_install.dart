@@ -27,7 +27,7 @@ Future<void> unpackZip(File archive, Directory destination) => Isolate.run(() {
   final input = InputFileStream(archive.path);
   try {
     final root = p.canonicalize(destination.path);
-    for (final entry in ZipDecoder().decodeStream(input)) {
+    for (final entry in ZipDecoder().decodeStream(input, verify: true)) {
       final target = p.canonicalize(p.join(root, p.normalize(entry.name)));
       if (!p.isWithin(root, target)) {
         throw FileSystemException('zip entry escapes the folder', entry.name);
@@ -39,6 +39,8 @@ Future<void> unpackZip(File archive, Directory destination) => Isolate.run(() {
       Directory(p.dirname(target)).createSync(recursive: true);
       File(target).writeAsBytesSync(entry.content);
     }
+  } on FormatException catch (error) {
+    throw FileSystemException('the zip is damaged: ${error.message}');
   } finally {
     input.closeSync();
   }

@@ -37,12 +37,14 @@
 
 use serde::Serialize;
 
-use crate::config::{BridgeSettings, Config};
+use crate::config::{BridgeSettings, Config, EncryptedCalls};
 use crate::ids::{ChannelId, UserId};
 
 mod afk;
 mod asked_calls;
+mod call_card;
 mod call_record;
+mod encrypted_calls;
 mod heartbeat;
 mod in_call;
 mod live_state;
@@ -62,8 +64,16 @@ mod webhook;
 use crate::alarm::Alarm;
 pub use afk::AfkTracker;
 pub use asked_calls::{AskedCalls, Grants};
+pub use call_card::{
+    CARD_BYTES, CARD_ID_BYTES, CardBytes, CardFault, CardId, Expected, SEALED_KEY_BYTES, SealedKey,
+    VERSION as CALL_CARD_VERSION, VOUCH_CONTEXT, card_id, check as check_card,
+};
 pub(crate) use call_record::{
     begin_answered_call, finish_answered_call, push_if_heard, record_finished_call,
+};
+pub use encrypted_calls::{
+    CallKeys, EncryptedCallRegistry, GRACE as CALL_GRACE, KeyRefusal, MAX_PEOPLE, Mode,
+    NormalBecause, Person, RunningCall, VouchedCard,
 };
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
 pub use in_call::Listing;
@@ -178,6 +188,8 @@ pub struct VoiceService {
     recent_joins: RecentJoins,
     /// Ephemeral like its siblings; see `voice::open_calls`'s own doc.
     open_calls: OpenCalls,
+    /// What each running call is and who holds a card in it; see `voice::encrypted_calls`.
+    encrypted_calls: EncryptedCallRegistry,
     /// Held across a whole re-check of who may stay, so each one sees the grants the last one pushed.
     access_pass: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// The way in for Discord voice bots, when the operator set one up.
@@ -215,6 +227,7 @@ impl VoiceService {
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
             open_calls: OpenCalls::default(),
+            encrypted_calls: EncryptedCallRegistry::default(),
             access_pass: std::sync::Arc::default(),
             bridge: None,
         }
@@ -247,6 +260,7 @@ impl VoiceService {
         };
         Ok(Self::with_inner(inner)
             .with_bridge(config.voice_bridge_settings()?)
+            .with_encrypted_calls(config.encrypted_calls)
             .with_people_max(config.call_people_max))
     }
 
@@ -283,6 +297,16 @@ impl VoiceService {
         self
     }
 
+    /// The same service with encrypted calls switched on as far as `level` says.
+    pub fn with_encrypted_calls(mut self, level: EncryptedCalls) -> Self {
+        self.encrypted_calls = EncryptedCallRegistry::new(level);
+        self
+    }
+
+    pub fn encrypted_calls(&self) -> &EncryptedCallRegistry {
+        &self.encrypted_calls
+    }
+
     pub fn bridge(&self) -> Option<&std::sync::Arc<BridgeSettings>> {
         self.bridge.as_ref()
     }
@@ -298,7 +322,9 @@ impl VoiceService {
 
     /// Whether the stale-call sweep has a heartbeat to age or a session to reopen.
     pub(crate) fn has_call_work(&self) -> bool {
-        !self.heartbeats.is_empty() || self.live_state.has_deferred_reopens()
+        !self.heartbeats.is_empty()
+            || self.live_state.has_deferred_reopens()
+            || !self.encrypted_calls.is_empty()
     }
 
     /// The call each member last asked a token for.
@@ -408,9 +434,20 @@ impl VoiceService {
         user_id: UserId,
         channel_id: ChannelId,
     ) -> bool {
+        let removed = self.say_goodbye(user_id, channel_id);
+        self.take_back_card(channel_id, user_id);
+        removed
+    }
+
+    /// [`Self::forget_heartbeat_reporting_removed`] for somebody who leaves by themselves. Their
+    /// token stays good: a late goodbye may come after the one they or their other device took since.
+    pub fn say_goodbye(&self, user_id: UserId, channel_id: ChannelId) -> bool {
         self.move_permits.end(user_id, channel_id);
-        self.heartbeats
-            .forget_reporting_removed(user_id, channel_id)
+        let removed = self
+            .heartbeats
+            .forget_reporting_removed(user_id, channel_id);
+        self.give_up_card(channel_id, user_id);
+        removed
     }
 
     /// Whether a heartbeat is on record for this `(user, channel)`. A test's

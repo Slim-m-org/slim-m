@@ -24,6 +24,7 @@ export 'client_bot_ui.dart' show SlimmApiBotUi;
 export 'client_watch_session.dart' show SlimmApiWatchSession;
 export 'client_channel_admin.dart'
     show ChannelRetention, ChannelUpdate, SlimmApiChannelAdmin;
+export 'client_call_keys.dart' show CallRefusal, SlimmApiCallKeys;
 export 'client_canvas.dart' show SlimmApiCanvas;
 export 'client_canvas_comments.dart' show SlimmApiCanvasComments;
 export 'client_canvas_tiles.dart' show SlimmApiCanvasTiles;
@@ -261,13 +262,15 @@ class SlimmApi {
   /// [restricted] denies `@everyone` VIEW_CHANNEL and grants only the
   /// caller, written atomically with the channel row itself so it can never
   /// be observed public first. [defaultNotification] is what members get
-  /// until they choose their own.
+  /// until they choose their own. [callEncrypted] null lets the server decide
+  /// whether calls there are end-to-end encrypted.
   Future<Channel> createChannel({
     required String name,
     String kind = 'text',
     String? categoryId,
     bool restricted = false,
     bool joinMuted = false,
+    bool? callEncrypted,
     bool createsRooms = false,
     bool? voiceEnabled,
     bool? canvasEnabled,
@@ -285,6 +288,7 @@ class SlimmApi {
         if (categoryId != null) 'category_id': categoryId,
         if (restricted) 'restricted': true,
         if (joinMuted) 'join_muted': true,
+        if (callEncrypted != null) 'call_encrypted': callEncrypted,
         if (createsRooms) 'creates_rooms': true,
         if (voiceEnabled != null) 'voice_enabled': voiceEnabled,
         if (canvasEnabled != null) 'canvas_enabled': canvasEnabled,

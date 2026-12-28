@@ -112,6 +112,8 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::TtsFailed { .. }
         | Event::VoiceCommandHeard { .. }
         | Event::VoiceCommandConfirm(_)
+        | Event::CallCard(_)
+        | Event::CallKeys(_)
         | Event::VoiceSessionClosed { .. }
         | Event::Park(_)
         | Event::Stamped { .. } => return None,

@@ -20,7 +20,9 @@ pub(super) async fn reasons(
     };
     add(has_events || state.dock.has_queued_events(), "modules");
     let is_ringing = !state.voice.rings().is_empty();
-    add(is_ringing || !state.voice.calls().is_empty(), "calls");
+    // The second also when its apps have yet to show that they are there, as after a restart.
+    let is_calling = !state.voice.calls().is_empty() || !state.voice.encrypted_calls().is_empty();
+    add(is_ringing || is_calling, "calls");
     // Neither is worked on while the Space is read only.
     if !state.hub.is_read_only() {
         let launches = state.store.removable_web_app_messages().await?;

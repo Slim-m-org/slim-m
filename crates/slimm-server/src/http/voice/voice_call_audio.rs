@@ -121,14 +121,17 @@ async fn show(
         view.hide_hidden(&state.store, &state.hub, ctx.user_id)
             .await;
     }
-    let startable = if session.is_some() {
+    let out_of_earshot = state.voice.is_encrypted_call(channel);
+    let startable = if session.is_some() || out_of_earshot {
         Vec::new()
     } else {
         startable_for(&state, ctx.user_id, channel).await?
     };
     let mode = state.store.call_transcription().await?;
-    let transcribable =
-        session.is_none() && mode == TranscriptionMode::OnRequest && state.call_audio.is_ready();
+    let transcribable = session.is_none()
+        && !out_of_earshot
+        && mode == TranscriptionMode::OnRequest
+        && state.call_audio.is_ready();
     Ok(Json(CallAudioDto {
         session,
         startable,
@@ -223,6 +226,7 @@ async fn ask(
             "this server has no call audio listener",
         ));
     }
+    super::voice_encryption::refuse_server_ears(&state, channel)?;
     let people = people_in_call(&state, channel).await;
     if !people.contains(&ctx.user_id) {
         return Err(ApiError::ForbiddenBecause("join the call first"));

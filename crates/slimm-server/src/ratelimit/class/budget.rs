@@ -49,6 +49,7 @@ impl Class {
             Class::SignInAlert => (3.0, 1.0 / 600.0),
             Class::AccountLink => (6.0, 1.0 / 600.0),
             Class::ClaimCode => (8.0, 1.0 / 300.0),
+            Class::CallKeys => (60.0, 10.0),
             Class::Totp => (8.0, 1.0 / 10.0),
             Class::PresenceActivity => (6.0, 1.0 / 5.0),
             Class::ProfileEdit => (16.0, 1.0 / 5.0),

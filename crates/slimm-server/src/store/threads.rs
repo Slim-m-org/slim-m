@@ -201,6 +201,7 @@ impl Store {
                 // Never read: a thread has no slow-mode setter of its own.
                 slow_mode_seconds: 0,
                 join_muted: false,
+                call_encrypted: false,
                 canvas_enabled: false,
                 voice_enabled: false,
                 default_notification: NotificationPreference::default(),

@@ -39,6 +39,22 @@ import 'package:slimm_test_support/source_gates.dart';
 /// Each of these is a real gap rather than a decision, except the first. They
 /// are listed so the gap is visible and counted, not so it is forgiven.
 const Map<String, String> _allowlist = {
+  'callEncryption':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'putCallCard':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'sendCallKeys':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'callKeys':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'wantCallKeys':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'sendCallHeartbeat':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'spaceEncryptedCalls':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'setSpaceEncryptedCalls':
+      'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
   'clearReactions': 'moderation bots take reactions off a message; the app has '
       'no control for it yet (2026-12-22)',
   'getUser': 'one profile for bots and API clients; the app asks for profiles '
