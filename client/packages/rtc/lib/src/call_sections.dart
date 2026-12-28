@@ -2,14 +2,17 @@
 /// What an encrypted call reads and settles in session descriptions, section by section.
 library;
 
-/// The participant a LiveKit stream id (`PA_x|TR_y`) names, or somebody nobody has keys of.
+/// The participant id nobody has: no server can give one with a bar in it (see `CallSeal.named`).
+const nobody = 'nobody|';
+
+/// The participant a LiveKit stream id (`PA_x|TR_y`) names, or [nobody].
 String participantOf(String? streamId) {
   final participant = (streamId ?? '').split('|').first;
-  return participant.isEmpty ? 'nobody' : participant;
+  return participant.isEmpty ? nobody : participant;
 }
 
-/// A video section: the track it carries when it says so, and the codec it lists first.
-typedef VideoSection = ({String mid, String? track, String codec});
+/// A video section: the track it carries and the codec it lists first, each when it says so.
+typedef VideoSection = ({String mid, String? track, String? codec});
 
 final _sectionStart = RegExp(r'^m=', multiLine: true);
 final _mid = RegExp(r'^a=mid:(\S+)', multiLine: true);
@@ -18,12 +21,11 @@ final _msid = RegExp(r'^a=msid:\S+ (\S+)', multiLine: true);
 List<VideoSection> videoSectionsIn(String sdp) => [
       for (final section in sdp.split(_sectionStart).skip(1))
         if (section.startsWith('video'))
-          if (_firstCodec(section) case final codec?)
-            (
-              mid: _mid.firstMatch(section)?.group(1) ?? '',
-              track: _msid.firstMatch(section)?.group(1),
-              codec: codec,
-            ),
+          (
+            mid: _mid.firstMatch(section)?.group(1) ?? '',
+            track: _msid.firstMatch(section)?.group(1),
+            codec: _firstCodec(section),
+          ),
     ];
 
 String? _firstCodec(String section) {

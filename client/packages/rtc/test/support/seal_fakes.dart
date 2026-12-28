@@ -180,6 +180,7 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
 
   final List<String> log;
   final byMid = <String, FakeReceiver>{};
+  final taken = <rtc.RTCSessionDescription>[];
 
   @override
   dynamic Function(rtc.RTCTrackEvent event)? onTrack;
@@ -210,9 +211,14 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
   @override
   Future<void> setRemoteDescription(rtc.RTCSessionDescription sd) async {
     log.add('took ${sd.type}');
+    taken.add(sd);
     if (sd.type != 'offer') return;
+    for (final closed
+        in RegExp(r'm=audio 0 [^]*?a=mid:(\S+)').allMatches(sd.sdp ?? '')) {
+      byMid.remove(closed[1]);
+    }
     final section = RegExp(
-      r'm=audio[^]*?a=mid:(\S+)\r\na=(sendonly|inactive)\r\n(?:a=msid:(\S+) (\S+))?',
+      r'm=audio 9[^]*?a=mid:(\S+)\r\na=(sendonly|inactive)\r\n(?:a=(?:msid|ssrc:1 msid):(\S+) (\S+))?',
     );
     for (final match in section.allMatches(sd.sdp ?? '')) {
       final (mid, stream, track) = (match[1]!, match[3], match[4]);
@@ -234,6 +240,12 @@ class FakePeer extends _Any implements rtc.RTCPeerConnection {
   @override
   Future<void> dispose() async => log.add('closed');
 }
+
+/// An offer that closes the section [mid] for good.
+rtc.RTCSessionDescription closingOffer(String mid) => rtc.RTCSessionDescription(
+      'v=0\r\nm=audio 0 X 111\r\na=mid:$mid\r\na=inactive\r\n',
+      'offer',
+    );
 
 /// An offer of sound: by mid, whose track is there, as `PA_x|TR_y`; null for a section left empty.
 rtc.RTCSessionDescription soundOffer(Map<String, String?> sections) =>

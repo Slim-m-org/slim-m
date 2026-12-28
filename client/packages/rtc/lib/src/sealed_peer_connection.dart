@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'call_seal.dart';
 import 'call_sections.dart';
+import 'sealed_answer.dart';
 import 'delegating_peer_connection.dart';
 import 'sealed_codecs.dart';
 
@@ -20,10 +21,13 @@ class SealedPeerConnection extends DelegatingPeerConnection {
   final CallSeal seal;
   final _names = SectionNames();
   final _senders = <({rtc.RTCRtpTransceiver place, SealCover cover})>[];
-  final _offered = <String, String>{};
 
-  /// By the transceiver's mid: a receiver's id names the first track it ever got.
-  final _receivers = <String, ({String participant, SealCover cover})>{};
+  /// By mid, the track this app's own offer put there; null for a section left empty.
+  final _offered = <String, String?>{};
+
+  /// By receiver id, the one section it belongs to: WebRTC finds a receiver by its id alone.
+  final _sectionOf = <String, String>{};
+  final _receivers = <SealCover>[];
   final _covering = <Future<void>>[];
   bool _isClosing = false;
   dynamic Function(rtc.RTCTrackEvent event)? _onTrack;
@@ -46,20 +50,18 @@ class SealedPeerConnection extends DelegatingPeerConnection {
     if (!_isClosing) seal.failed(error);
   }
 
-  /// The server hands a section left by one person to the next, whose keys are others.
+  /// Covered anew each time: a section can come back with another person's track or a new receiver.
+  /// The cover before stays until the connection goes, so that no frame passes between the two.
   Future<void> _coverReceived(rtc.RTCTrackEvent event) async {
     final receiver = event.receiver;
     if (receiver == null) throw const CallKeyMissing();
     final mid = event.transceiver?.mid ?? '';
-    final place = mid.isEmpty ? receiver.receiverId : mid;
+    if (mid.isEmpty) throw const CallKeyMissing();
+    if (_sectionOf.putIfAbsent(receiver.receiverId, () => mid) != mid) {
+      throw const CallKeyMissing();
+    }
     final participant = participantOf(event.streams.firstOrNull?.id);
-    final held = _receivers[place];
-    if (held?.participant == participant) return;
-    if (held != null) await seal.uncover(held.cover);
-    _receivers[place] = (
-      participant: participant,
-      cover: await seal.coverReceiver(receiver, participant),
-    );
+    _receivers.add(await seal.coverReceiver(receiver, participant));
   }
 
   @override
@@ -91,18 +93,46 @@ class SealedPeerConnection extends DelegatingPeerConnection {
     }
   }
 
-  /// Stops every sender this offer or answer would have use a codec that is not encrypted whole.
-  Future<void> _stopOpen(rtc.RTCSessionDescription description) async {
-    for (final section in videoSectionsIn(description.sdp ?? '')) {
-      final track = section.track ?? _offered[section.mid];
-      if (track == null) continue;
-      _offered[section.mid] = track;
-      if (isSealedCodec(section.codec)) continue;
-      for (final sent in _senders.where((s) => s.cover.trackId == track)) {
-        await sent.place.sender.replaceTrack(null);
-        await sent.place.stop();
-        AppLog.warning(LogTag.voice, '${UnsealableCodec(section.codec)}');
+  /// Notes which track each section carries, and stops those whose codec is not encrypted whole.
+  Future<void> _checkOwn(String sdp) async {
+    for (final section in videoSectionsIn(sdp)) {
+      _offered[section.mid] = section.track;
+      if (!isSealedCodec(section.codec ?? '')) await _stop(section.mid);
+    }
+  }
+
+  /// The server cannot name the track to stop: that is known from this app's own offer.
+  Future<void> _stop(String mid) async {
+    final isOffered = _offered.containsKey(mid);
+    final track = _offered[mid];
+    if (isOffered && track == null) return;
+    final sending = _senders.where((s) => s.cover.trackId == track).toList();
+    if (!isOffered || sending.isEmpty) {
+      _failed(const UnsafeAnswer());
+      throw const UnsafeAnswer();
+    }
+    _offered[mid] = null;
+    for (final sent in sending) {
+      await sent.place.sender.replaceTrack(null);
+      await sent.place.stop();
+    }
+    AppLog.warning(LogTag.voice, 'A video was stopped: no codec to encrypt');
+  }
+
+  Future<rtc.RTCSessionDescription> _checkAnswer(
+    rtc.RTCSessionDescription answer,
+  ) async {
+    final sdp = answer.sdp;
+    if (sdp == null || sdp.isEmpty) return answer;
+    try {
+      final checked = sealedAnswer(sdp);
+      for (final mid in checked.withoutCodec) {
+        await _stop(mid);
       }
+      return rtc.RTCSessionDescription(checked.sdp, answer.type);
+    } on Object catch (error) {
+      _failed(error);
+      rethrow;
     }
   }
 
@@ -127,8 +157,7 @@ class SealedPeerConnection extends DelegatingPeerConnection {
         rtc.RTCSessionDescription(_names.settle(sdp), description.type),
       );
     }
-    await _stopOpen(description);
-    await super.setRemoteDescription(description);
+    await super.setRemoteDescription(await _checkAnswer(description));
   }
 
   /// Nothing is sent or received before this lands, so whatever is still being covered comes first.
@@ -137,12 +166,19 @@ class SealedPeerConnection extends DelegatingPeerConnection {
   Future<void> setLocalDescription(
     rtc.RTCSessionDescription description,
   ) async {
-    while (_covering.isNotEmpty) {
-      await _covering.first;
-      unawaited(_covering.removeAt(0));
-    }
-    if (description.type == 'offer') await _stopOpen(description);
+    await _allCovered();
+    await _checkOwn(description.sdp ?? '');
+    await _allCovered();
     await super.setLocalDescription(description);
+  }
+
+  /// Offers and answers can overlap, so each waits for the same covers and takes off only those it saw done.
+  Future<void> _allCovered() async {
+    while (_covering.isNotEmpty) {
+      final next = _covering.first;
+      await next;
+      _covering.remove(next);
+    }
   }
 
   @override
@@ -157,7 +193,7 @@ class SealedPeerConnection extends DelegatingPeerConnection {
     await super.dispose();
     for (final cover in [
       for (final sent in _senders) sent.cover,
-      for (final held in _receivers.values) held.cover,
+      ..._receivers,
     ]) {
       await seal.uncover(cover);
     }

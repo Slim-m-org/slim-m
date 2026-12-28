@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:slimm_rtc/src/call_seal.dart';
 import 'package:slimm_rtc/src/call_sections.dart';
+import 'package:slimm_rtc/src/sealed_answer.dart';
 import 'package:slimm_rtc/src/sealed_codecs.dart';
 import 'package:slimm_rtc/src/sealed_peer_connection.dart';
 
@@ -27,7 +28,7 @@ void main() {
     broken = [];
     seal = CallSeal(factory: cryptors, onBroken: broken.add)
       ..useOwnKey(1, keyNamed('a1'))
-      ..named({'PA_a': 'ann', 'PA_b': 'bob'})
+      ..named([('PA_a', 'ann'), ('PA_b', 'bob')])
       ..setKey('ann', 1, keyNamed('ann1'))
       ..setKey('bob', 1, keyNamed('bob1'));
     peer = FakePeer(cryptors.log);
@@ -42,13 +43,13 @@ void main() {
     await pc.setLocalDescription(answer);
   }
 
-  /// By mid, whose keys open what arrives there.
-  Map<String, String> openedBy() => {
+  /// By mid, whose keys open what arrives there: a receiver uses the cryptor it got last.
+  Map<String, String?> openedBy() => {
         for (final MapEntry(key: mid, value: receiver) in peer.byMid.entries)
-          mid: [
-            for (final cryptor in cryptors.live)
-              if (identical(cryptor.target, receiver)) cryptor.name,
-          ].join(' and '),
+          mid: cryptors.live
+              .where((cryptor) => identical(cryptor.target, receiver))
+              .lastOrNull
+              ?.name,
       };
 
   test('a sender is encrypted before anyone can offer it', () async {
@@ -124,7 +125,8 @@ void main() {
   });
 
   test('a track without a stream is opened with nobody\'s key', () {
-    expect(participantOf(null), 'nobody');
+    expect(participantOf(null), nobody);
+    expect(participantOf('nobody|TR_a'), isNot(nobody));
     expect(participantOf('PA_a|TR_a'), 'PA_a');
   });
 
@@ -145,11 +147,81 @@ void main() {
       expect(openedBy(), {'0': 'open PA_b', '1': 'open PA_a'});
     });
 
-    test('Ann comes back to her own section with one cover', () async {
+    test('Ann comes back to her own section and is heard', () async {
       await negotiate({'0': 'PA_a|TR_a'});
       await negotiate({'0': null});
       await negotiate({'0': 'PA_a|TR_a'});
       expect(openedBy(), {'0': 'open PA_a'});
+    });
+
+    test('a section closed and opened again is covered anew', () async {
+      await negotiate({'0': 'PA_a|TR_a'});
+      await pc.setRemoteDescription(closingOffer('0'));
+      await pc.setLocalDescription(answer);
+      await negotiate({'0': 'PA_a|TR_a'});
+      expect(openedBy(), {'0': 'open PA_a'});
+    });
+
+    test('a section never stands without a cover while it changes hands',
+        () async {
+      await negotiate({'0': 'PA_a|TR_a'});
+      await negotiate({'0': 'PA_b|TR_b'});
+      expect(cryptors.log, isNot(contains('open PA_a gone')));
+      await pc.dispose();
+      expect(cryptors.live, isEmpty);
+    });
+
+    for (final (name, sdp) in [
+      (
+        'whose stream names no track',
+        soundOffer({'0': 'PA_a|x', '1': 'PA_a|x'}).sdp!,
+      ),
+      (
+        'that names its track elsewhere',
+        soundOffer({'0': 'PA_a|TR_a', '1': 'PA_a|TR_a'})
+            .sdp!
+            .replaceAll('a=msid', 'a=ssrc:1 msid'),
+      ),
+      (
+        'with two mids',
+        soundOffer({'0': 'PA_a|TR_a', '1': 'PA_a|TR_a'})
+            .sdp!
+            .replaceFirst('a=mid:1', 'a=mid:0\r\na=mid:1'),
+      ),
+    ]) {
+      test('one track in two sections ends the call, $name', () async {
+        await pc.setRemoteDescription(rtc.RTCSessionDescription(sdp, 'offer'));
+        await expectLater(
+          pc.setLocalDescription(answer),
+          throwsA(isA<CallKeyMissing>()),
+        );
+        expect(cryptors.log, isNot(contains('agreed answer')));
+        expect(broken, [isA<CallKeyMissing>()]);
+      });
+    }
+
+    test('two offers at once: neither answer goes out before its cover',
+        () async {
+      await seal.ready();
+      cryptors.hold = Completer();
+      await pc.setRemoteDescription(soundOffer({'0': 'PA_a|TR_a'}));
+      final answers = [
+        pc.setLocalDescription(answer),
+        pc.setLocalDescription(answer),
+      ];
+      await pumpEventQueue();
+      final late = cryptors.hold!;
+      cryptors.hold = Completer();
+      await pc.setRemoteDescription(
+        soundOffer({'0': 'PA_a|TR_a', '1': 'PA_b|TR_b'}),
+      );
+      late.complete();
+      await pumpEventQueue();
+      expect(cryptors.log, isNot(contains('agreed answer')));
+      cryptors.hold!.complete();
+      await Future.wait(answers);
+      expect(cryptors.log.last, 'agreed answer');
+      expect(openedBy(), {'0': 'open PA_a', '1': 'open PA_b'});
     });
 
     test('the names given stay the same in every later offer', () {
@@ -202,6 +274,53 @@ void main() {
       cryptors.log.clear();
       await pc.setRemoteDescription(video('answer', 'AV1'));
       expect(cryptors.log, ['sends null', 'stopped', 'took answer']);
+    });
+
+    test('a stopped track stays stopped when the server answers again',
+        () async {
+      await publish();
+      await pc.setLocalDescription(video('offer', 'AV1', 'cam'));
+      cryptors.log.clear();
+      await pc.setRemoteDescription(video('answer', 'AV1'));
+      expect(cryptors.log, ['took answer']);
+    });
+
+    test('the server cannot name another track to stop', () async {
+      await publish();
+      await pc.setLocalDescription(video('offer', 'VP8', 'cam'));
+      cryptors.log.clear();
+      await pc.setRemoteDescription(video('answer', 'AV1', 'other'));
+      expect(cryptors.log, ['sends null', 'stopped', 'took answer']);
+    });
+
+    test('an answer for a section never offered ends the call', () async {
+      await publish();
+      await pc.setLocalDescription(video('offer', 'VP8', 'cam'));
+      await expectLater(
+        pc.setRemoteDescription(
+          rtc.RTCSessionDescription(
+            video('answer', 'AV1').sdp!.replaceFirst('mid:1', 'mid:7'),
+            'answer',
+          ),
+        ),
+        throwsA(isA<UnsafeAnswer>()),
+      );
+      expect(cryptors.log, isNot(contains('took answer')));
+      expect(broken, [isA<UnsafeAnswer>()]);
+    });
+
+    test('an open codec behind a sealed one is not taken', () async {
+      await publish();
+      await pc.setLocalDescription(video('offer', 'VP8', 'cam'));
+      await pc.setRemoteDescription(
+        rtc.RTCSessionDescription(
+          'v=0\r\nm=video 9 X 96 98\r\na=mid:1\r\n'
+              'a=rtpmap:96 H264/90000\r\na=rtpmap:98 AV1/90000\r\n',
+          'answer',
+        ),
+      );
+      expect(peer.taken.last.sdp, isNot(contains('98')));
+      expect(peer.taken.last.sdp, contains('m=video 9 X 96\r\n'));
     });
 
     test('the first codec of each video section is read by its track', () {

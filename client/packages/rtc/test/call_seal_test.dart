@@ -98,7 +98,7 @@ void main() {
       ..setKey('bob', 1, keyNamed('b1'))
       ..setKey('bob', 2, keyNamed('b2'))
       ..clearSlot('bob', 1, keyNamed('noise'))
-      ..named({'PA_1': 'bob', 'PA_2': 'carol'});
+      ..named([('PA_1', 'bob'), ('PA_2', 'carol')]);
     await pumpEventQueue();
     expect(cryptors.slots, {('PA_1', 2): 'b2'});
   });
@@ -106,9 +106,9 @@ void main() {
   test('a member who comes back under another id is heard with the same keys',
       () async {
     seal
-      ..named({'PA_1': 'bob'})
+      ..named([('PA_1', 'bob')])
       ..setKey('bob', 1, keyNamed('b1'))
-      ..named({'PA_9': 'bob'})
+      ..named([('PA_9', 'bob')])
       ..setKey('bob', 2, keyNamed('b2'));
     await pumpEventQueue();
     expect(cryptors.slots, {
@@ -119,10 +119,28 @@ void main() {
     });
   });
 
+  test('an id with a new name ends the call, also when both come at once',
+      () async {
+    for (final next in ['PA_1', 'PA_2']) {
+      start();
+      seal
+        ..named([('PA_1', 'bob')])
+        ..named([('PA_1', 'bob'), ('PA_9', 'bob')]);
+      expect(broken, isEmpty);
+      seal.named([(next, 'bob'), (next, 'carol')]);
+      expect(broken, [isA<CallPeopleMixedUp>()]);
+    }
+  });
+
+  test('nobody can have the id this app keeps its own keys under', () {
+    seal.named([('me|', 'bob')]);
+    expect(broken, [isA<CallPeopleMixedUp>()]);
+  });
+
   test('an id stays with the member it was first given to', () async {
     seal
-      ..named({'PA_1': 'bob'})
-      ..named({'PA_1': 'carol'})
+      ..named([('PA_1', 'bob')])
+      ..named([('PA_1', 'carol')])
       ..setKey('carol', 1, keyNamed('c1'));
     await pumpEventQueue();
     expect(cryptors.slots, isEmpty);
@@ -131,7 +149,7 @@ void main() {
   test('a cleared slot holds noise, never the key, however late it is named',
       () async {
     seal
-      ..named({'PA_1': 'bob'})
+      ..named([('PA_1', 'bob')])
       ..setKey('bob', 1, keyNamed('b1'))
       ..clearSlot('bob', 1, keyNamed('noise'))
       ..useOwnKey(1, keyNamed('a1'))
@@ -161,7 +179,7 @@ void main() {
         fakeAsync((async) {
           start();
           seal
-            ..named({'PA_1': 'bob'})
+            ..named([('PA_1', 'bob')])
             ..setKey('bob', 15, keyNamed('b15'));
           unawaited(seal.coverReceiver(receiver('r'), 'PA_1'));
           async.flushMicrotasks();

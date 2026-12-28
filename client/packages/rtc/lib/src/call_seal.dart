@@ -9,7 +9,7 @@ import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
-/// No participant id has a bar in it, so nobody else can be given this app's own keys.
+/// [CallSeal.named] takes no participant id with a bar, so nobody else can be given this app's own keys.
 const _me = 'me|';
 const _slots = 16;
 const _keyBytes = 32;
@@ -43,7 +43,7 @@ class CallSeal {
   final _keys = <String, Map<int, Uint8List>>{};
   final _newest = <String, int>{};
 
-  /// By participant id, whose it is. The first name given stays: nobody takes over another's id.
+  /// By participant id, whose it is, for as long as the call runs.
   final _names = <String, String>{};
   final _waiting = <Timer>{};
   Future<rtc.KeyProvider>? _provider;
@@ -97,12 +97,19 @@ class CallSeal {
   }
 
   /// Says whose participant ids are whose, which the call often learns after their first track.
-  void named(Map<String, String> userByParticipant) {
-    userByParticipant.forEach((id, user) {
-      if (id.isEmpty || user.isEmpty || _names.containsKey(id)) return;
+  ///
+  /// An id that changes hands ends the call: one member would be heard under another's name.
+  void named(Iterable<(String, String)> people) {
+    for (final (id, user) in people) {
+      if (id.isEmpty || user.isEmpty) continue;
+      final known = _names[id];
+      if (known == user) continue;
+      if (known != null || id.contains('|')) {
+        return failed(const CallPeopleMixedUp());
+      }
       _names[id] = user;
       final keys = {...?_keys[user]};
-      if (keys.isEmpty) return;
+      if (keys.isEmpty) continue;
       _keyNews++;
       _order(() async {
         for (final MapEntry(key: slot, value: key) in keys.entries) {
@@ -110,7 +117,7 @@ class CallSeal {
           if (_keys[user]?[slot] == key) await _put(id, slot, key);
         }
       });
-    });
+    }
   }
 
   /// Encrypts [sender] from its first frame; throws rather than let it send in the clear.
@@ -273,6 +280,14 @@ class SealCover {
   final String? trackId;
   final bool sends;
   rtc.FrameCryptorState _state = rtc.FrameCryptorState.FrameCryptorStateNew;
+}
+
+/// The server gave one participant id to two people.
+class CallPeopleMixedUp implements Exception {
+  const CallPeopleMixedUp();
+
+  @override
+  String toString() => 'Two people share one place in this call';
 }
 
 /// An encrypted call has no key for what it was about to send.

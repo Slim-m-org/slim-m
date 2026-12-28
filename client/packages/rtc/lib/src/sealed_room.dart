@@ -20,8 +20,8 @@ lk.Room buildSealedRoom(
   return room;
 }
 
-/// Everyone else in [room]: whose each participant id is.
-Map<String, String> participantsIn(lk.Room room) => {
+/// Everyone else in [room]: whose each participant id is, with an id told twice passed on twice.
+List<(String, String)> participantsIn(lk.Room room) => [
       for (final person in room.remoteParticipants.values)
-        person.sid: person.identity,
-    };
+        (person.sid, person.identity),
+    ];
