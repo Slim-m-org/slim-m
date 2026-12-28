@@ -20604,6 +20604,11 @@ components:
         may_return:
           type: boolean
           description: A kick, which ends by itself when they sign in again.
+        account_deleted:
+          type: boolean
+          description: >
+            The account is deleted already, so it cannot be deleted again;
+            lifting its ban is still possible. Absent from an older server.
         invite_code:
           type: [string, "null"]
           description: >

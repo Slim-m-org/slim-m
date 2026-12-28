@@ -241,3 +241,57 @@ async fn turning_somebody_down_leaves_the_copied_person_to_the_real_one() {
     space.accept(&ann).await;
     assert_eq!(claimed_by(&space, &ann).await, 1);
 }
+
+/// Whom the Space lists as removed, as id, name and whether the account is gone.
+async fn removed(space: &Space) -> Vec<(String, String, bool)> {
+    let (status, all) = space
+        .ask(&space.owner, ("GET", "/members/removed"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    let rows = all.as_array().unwrap().iter();
+    rows.map(|row| {
+        let text = |field: &str| row[field].as_str().unwrap().to_owned();
+        let is_gone = row["account_deleted"].as_bool().unwrap();
+        (text("user_id"), text("username"), is_gone)
+    })
+    .collect()
+}
+
+#[tokio::test]
+async fn a_ban_on_somebody_who_waited_outlives_their_account_until_it_is_lifted() {
+    let (space, _running) = copied("known-ban-stays", &[ANN.0]).await;
+    let checks = json!({"known_account": true, "approval": true, "returning": "auto"});
+    space.checks(checks).await;
+    let from = From {
+        address: Some("8.8.4.4"),
+        install: Some("install-robin"),
+        invite: None,
+    };
+    let robin = space.join("robin", from).await;
+    assert_eq!(link(&space, &robin.token, "discord").await, StatusCode::OK);
+    assert_eq!(space.steps(&robin).await, json!(["approval"]));
+    space.ban(&robin).await;
+    let listed = |name: &str, is_gone| vec![(robin.id.clone(), name.to_owned(), is_gone)];
+    assert_eq!(removed(&space).await, listed("robin", false));
+    let delete = format!("/members/{}/account", robin.id);
+    let (status, why) = space.ask(&space.owner, ("DELETE", &delete), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    assert_eq!(removed(&space).await, listed("copied0", true));
+
+    let second = space.join("second", From::default()).await;
+    link(&space, &second.token, "discord").await;
+    assert_eq!(space.status(&second).await["link"]["not_found"], true);
+    let unlink = ("DELETE", "/me/links/discord");
+    space.ask(&second.token, unlink, None).await;
+
+    let lift = format!("/members/{}/removal", robin.id);
+    let (status, why) = space.ask(&space.owner, ("DELETE", &lift), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    assert_eq!(removed(&space).await, []);
+    let marks = "SELECT COUNT(*) FROM join_marks WHERE banned_at IS NOT NULL";
+    assert_eq!(space.count(marks).await, 0);
+    link(&space, &second.token, "discord").await;
+    assert_eq!(space.steps(&second).await, json!(["approval"]));
+    space.accept(&second).await;
+    assert_eq!(claimed_by(&space, &second).await, 1);
+}

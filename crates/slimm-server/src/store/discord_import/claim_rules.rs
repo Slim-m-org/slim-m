@@ -26,9 +26,11 @@ pub(super) async fn may_take_over(
     .await
 }
 
-/// Before a banned account is emptied: writes down who it was or linked, which its links and
-/// claims would have said. The rows bar those people only while the ban stands.
-pub(crate) async fn remember_bans(conn: &mut SqliteConnection, user: UserId) -> anyhow::Result<()> {
+/// Whom a banned account was or linked, read before its links and claims go; nobody without a ban.
+pub(crate) async fn covered_by_ban(
+    conn: &mut SqliteConnection,
+    user: UserId,
+) -> anyhow::Result<Vec<i64>> {
     let banned: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM space_removals WHERE user_id = ? AND may_return = 0)",
     )
@@ -36,7 +38,7 @@ pub(crate) async fn remember_bans(conn: &mut SqliteConnection, user: UserId) -> 
     .fetch_one(&mut *conn)
     .await?;
     if !banned {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let mut people: Vec<i64> = sqlx::query_scalar(
         "SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
@@ -59,6 +61,19 @@ pub(crate) async fn remember_bans(conn: &mut SqliteConnection, user: UserId) -> 
             .map(to_column),
     );
     people.extend(unconfirmed_slack_copies(conn, user).await?);
+    Ok(people)
+}
+
+/// Writes down that the ban of `user` covers `people` ([`covered_by_ban`]). The rows bar them only
+/// while the ban stands.
+pub(crate) async fn remember_ban(
+    conn: &mut SqliteConnection,
+    user: UserId,
+    people: &[i64],
+) -> sqlx::Result<()> {
+    if people.is_empty() {
+        return Ok(());
+    }
     for person in people {
         // A row left by a deleted account whose ban was lifted makes way.
         sqlx::query(

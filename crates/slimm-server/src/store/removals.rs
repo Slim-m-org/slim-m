@@ -39,6 +39,8 @@ pub struct SpaceRemoval {
     pub removed_at: i64,
     /// A kick: their next sign-in ends it. See [`Removal::may_return`].
     pub may_return: bool,
+    /// The account is gone, and only its ban is left to lift.
+    pub account_deleted: bool,
     /// The invite this member registered through, or `None` if they had
     /// none - a ban-evasion signal for whoever is reviewing this list; see
     /// MOD9. `/members/removed` already requires BAN_MEMBERS, so this is
@@ -234,7 +236,8 @@ impl Store {
                                                 ELSE 'deleted' END) AS "username!: String",
                       COALESCE(c.display_name, u.display_name) AS "display_name!: String",
                       r.reason, r.removed_by AS "removed_by?: UserId", r.removed_at,
-                      r.may_return AS "may_return!: bool"
+                      r.may_return AS "may_return!: bool",
+                      u.deleted_at IS NOT NULL AS "account_deleted!: bool"
                FROM space_removals r
                JOIN users u ON u.id = r.user_id
                LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =
@@ -261,6 +264,7 @@ impl Store {
                 removed_by: r.removed_by,
                 removed_at: r.removed_at,
                 may_return: r.may_return,
+                account_deleted: r.account_deleted,
             })
             .collect())
     }

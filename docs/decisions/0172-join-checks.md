@@ -79,6 +79,7 @@ A Space copied from Discord or Slack can ask new people to link the account they
 Who may take over a copied person is decided by the rule of migration 0426 and nowhere else, and a held account takes over nobody until it is in.
 Whoever has no such account waits for approval.
 One account of the old place lets in one person: the link is looked at again when the last step ends, and an account that somebody came in with does not count for anybody else.
+A ban on somebody who had linked theirs outlives their account, also when they were never let in, and shows among the removed until it is lifted.
 
 ### A proven mail address
 

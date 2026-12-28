@@ -385,6 +385,7 @@ impl Store {
         .collect();
 
         personal::purge_credentials(&mut tx, user_id).await?;
+        let covered = super::discord_import::covered_by_ban(&mut tx, user_id).await?;
         // Nobody let them in, so what they linked says nothing about what was copied from there.
         super::join_checks::drop_links_of_waiting(&mut tx, user_id).await?;
         // Whoever goes must not come back as a stranger with the next copy of their Discord server.
@@ -395,7 +396,7 @@ impl Store {
         super::discord_import::block_slack_link(&mut tx, &discord_key, user_id, own_request)
             .await?;
         // After the blocks, which must not read this as the account having been anybody.
-        super::discord_import::remember_bans(&mut tx, user_id).await?;
+        super::discord_import::remember_ban(&mut tx, user_id, &covered).await?;
 
         // Before the tombstone takes the username.
         let rewritten = if rewrite_welcome {

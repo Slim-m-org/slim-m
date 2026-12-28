@@ -132,6 +132,8 @@ struct RemovalDto {
     removed_at: i64,
     /// A kick, which ends when they sign in again.
     may_return: bool,
+    /// The account is gone already, so there is only its ban to lift.
+    account_deleted: bool,
     /// The invite this member registered through, or `null` if they had none or the caller
     /// may not read it; see [`list_removed`].
     invite_code: Option<String>,
@@ -147,6 +149,7 @@ impl From<SpaceRemoval> for RemovalDto {
             removed_by: removal.removed_by.map(|id| id.to_string()),
             removed_at: removal.removed_at,
             may_return: removal.may_return,
+            account_deleted: removal.account_deleted,
             invite_code: removal.invite_code,
         }
     }

@@ -105,8 +105,8 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
     }
   }
 
-  /// Deleting the account outright, which is the only way a removed member
-  /// stops being listed here: `listRemovedMembers` skips tombstoned users.
+  /// Deleting the account outright, so the member stops being listed here,
+  /// unless their ban still covers a copied person.
   ///
   /// Confirmed because nothing undoes it, and worded to say what survives -
   /// what they wrote stays, anonymized, so a conversation does not develop
@@ -144,6 +144,8 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
       headline: removal.displayName,
       details: [
         SettingsEntityDetail('@${removal.username}'),
+        if (removal.accountDeleted)
+          const SettingsEntityDetail('Account deleted'),
         if (removal.mayReturn)
           const SettingsEntityDetail('Kicked, can sign in again'),
         if (removal.inviteCode case final code?)
@@ -161,7 +163,7 @@ class _RemovalRowState extends ConsumerState<_RemovalRow>
           size: AppButtonSize.sm,
           onPressed: _busy ? null : _restore,
         ),
-        if (canDeleteAccounts)
+        if (canDeleteAccounts && !removal.accountDeleted)
           AppButton(
             label: 'Delete',
             variant: AppButtonVariant.danger,
