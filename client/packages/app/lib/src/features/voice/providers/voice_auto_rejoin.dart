@@ -3,7 +3,7 @@
 /// having to notice and tap.
 ///
 /// LiveKit retries a dropped connection itself, on its own schedule
-/// (`defaultRetryDelaysInMs` in livekit_client 2.13.1: ten attempts spanning
+/// (`defaultRetryDelaysInMs` in livekit_client 2.13.2: ten attempts spanning
 /// 44 seconds when the host refuses, and up to two and a half minutes on a
 /// dead network, where each dial waits 10 s so that it lands the moment the
 /// network is back). This picks up where that gives up. Until it existed, a

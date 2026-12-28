@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Telling the server a screen share's audio is stereo.
 ///
-/// livekit_client 2.13.1 never sets the stereo audio feature, and the server only
+/// livekit_client 2.13.2 never sets the stereo audio feature, and the server only
 /// negotiates `stereo=1` for a track that carries it, so shared audio reached
 /// viewers as mono however it was captured.
 library;

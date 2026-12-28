@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The engine every call runs on, covering what livekit_client 2.13.1 leaves
+/// The engine every call runs on, covering what livekit_client 2.13.2 leaves
 /// undone when the signal socket drops around a publish (see decision 0075)
 /// or a leave closes the engine mid-connect.
 library;
