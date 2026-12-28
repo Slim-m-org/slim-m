@@ -90,6 +90,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'In a Space copied from Discord or Slack, new people are shown how to '
         'get their old messages back.',
       ),
+      WhatsNewPoint(
+        'If the server is away when you join a call, the app joins by itself '
+        'once it is back.',
+      ),
       WhatsNewPoint('You are told when a reaction could not be changed.'),
       WhatsNewPoint(
         'A thread stays open, and a settings search keeps its words, when you '
