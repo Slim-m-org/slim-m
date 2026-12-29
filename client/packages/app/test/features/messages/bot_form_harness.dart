@@ -119,6 +119,7 @@ Future<BotFormHarness> pumpBotForm(
       apiProvider.overrideWith((ref) {
         final client = testApi(
           (request) async {
+            if (request.url.path == '/emoji') return http.Response('[]', 200);
             if (other != null && !request.url.path.endsWith('/submit')) {
               return other(request);
             }

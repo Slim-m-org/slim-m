@@ -5,6 +5,7 @@ use sqlx::{QueryBuilder, Row};
 
 use crate::ids::MessageId;
 use crate::store::Store;
+use crate::store::reaction_keys::{emoji_by_id, emoji_is_here, shown_key};
 
 /// The counts a message brought from Discord, in the order it showed them.
 pub(crate) type ImportedReactions = Vec<(String, i64)>;
@@ -17,14 +18,20 @@ impl Store {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let mut query = QueryBuilder::new(
-            "SELECT message_id, emoji, count FROM imported_reactions WHERE message_id IN (",
-        );
+        let mut query = QueryBuilder::new(concat!(
+            "SELECT r.message_id, ",
+            shown_key!(),
+            " AS emoji, r.count FROM imported_reactions r",
+            emoji_by_id!(),
+            "WHERE",
+            emoji_is_here!(),
+            "AND r.message_id IN ("
+        ));
         let mut list = query.separated(", ");
         for id in ids {
             list.push_bind(*id);
         }
-        query.push(") ORDER BY message_id, position, emoji");
+        query.push(") ORDER BY r.message_id, r.position, 2");
         let mut grouped: Vec<(MessageId, ImportedReactions)> = Vec::new();
         for row in query.build().fetch_all(&self.pool).await? {
             let id: MessageId = row.try_get("message_id")?;

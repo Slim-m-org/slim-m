@@ -128,6 +128,7 @@ mod pool_access;
 mod presence;
 mod push;
 mod push_outbox;
+mod reaction_keys;
 mod reaction_moves;
 mod reactions;
 mod read_markers;

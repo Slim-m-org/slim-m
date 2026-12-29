@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT 1 AS \"one!: i64\" FROM reactions WHERE message_id = ? AND emoji = ? LIMIT 1",
+  "query": "SELECT 1 AS \"one!: i64\" FROM reactions\n               WHERE message_id = ? AND emoji IN (?, ?) LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "24ff446fc4071ee1331f5467f6be7a95feab324e41f6726f6d2b3588cf544536"
+  "hash": "fcfa479889279f429fa65b61dea4ff17cd32f467851e277351338138410f52c3"
 }

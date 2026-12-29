@@ -11,6 +11,7 @@ mod claim_requests_list;
 mod claim_rules;
 mod claimable;
 mod claims;
+mod emoji;
 mod empty;
 mod erase;
 mod erase_names;

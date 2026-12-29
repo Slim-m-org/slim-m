@@ -315,3 +315,23 @@ async fn a_run_of_uploads_and_deletions_is_told_of_once_at_once() {
     }
     assert_eq!(told, 1);
 }
+
+/// A picture whose file is lost stays lost: 404, which a client takes as final, not 500.
+#[tokio::test]
+async fn a_picture_with_no_file_is_not_found() {
+    let (store, _guard) = support::new_store("slimm-emoji-lost").await;
+    let (root, _media_guard) = support::TestDirGuard::new("slimm-emoji-lost-media");
+    let media = slimm_server::media::Media::new(&root, 1 << 20).unwrap();
+    let app = support::app::builder(store.clone()).media(media).router();
+    let admin = register(&store, "admin").await;
+    let id = json_body(upload(&app, &admin, "party", png()).await).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    std::fs::remove_dir_all(&root).unwrap();
+    let got = app
+        .oneshot(request_plain("GET", &format!("/emoji/{id}/image"), &admin))
+        .await
+        .unwrap();
+    assert_eq!(got.status(), StatusCode::NOT_FOUND);
+}

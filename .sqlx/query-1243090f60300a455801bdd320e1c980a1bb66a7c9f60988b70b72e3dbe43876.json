@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM reactions\n               WHERE message_id = ?1 AND (?2 IS NULL OR emoji = ?2) AND (?3 IS NULL OR user_id = ?3)\n               RETURNING emoji, user_id AS \"user_id: UserId\"",
+  "query": "DELETE FROM reactions\n               WHERE message_id = ?1 AND (?2 IS NULL OR emoji IN (?2, ?4))\n                 AND (?3 IS NULL OR user_id = ?3)\n               RETURNING emoji, user_id AS \"user_id: UserId\"",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "616079db2856a0b4415343f58c8e0d7b6404d08dbd6be9e39c0cd3e8792b223b"
+  "hash": "1243090f60300a455801bdd320e1c980a1bb66a7c9f60988b70b72e3dbe43876"
 }
