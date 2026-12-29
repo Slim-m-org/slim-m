@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FlutterApp } from '../flutter';
 import { inCall } from '../call';
 import { expect, test, step } from '../fixtures';
 import { L } from '../labels';
-import { repoRoot, workDir } from '../stack';
+import { stackScript, workDir } from '../stack';
 
 const AWAY = "The server can't be reached. You'll join when it's back.";
 
 function stopServer(): void {
   process.kill(Number(readFileSync(path.join(workDir(), 'pids', 'api.pid'), 'utf8')), 'SIGTERM');
-}
-
-function startServer(): void {
-  execFileSync('bash', [path.join(repoRoot, 'scripts', 'e2e-stack.sh'), 'restart-server'], {
-    stdio: 'inherit',
-    env: { ...process.env, E2E_WORK: workDir() },
-  });
 }
 
 /** The page as a phone and as a computer show it, kept with the test's results. */
@@ -49,13 +41,13 @@ test('a join while the server is away is made once it is back', async ({ signedI
       await picture(alice, 'away');
     });
     await step('the server comes back, and she is in the call without a click', async () => {
-      startServer();
+      stackScript('restart-server');
       isAway = false;
       await inCall(alice, 'Alice');
       await alice.page.screenshot({ path: test.info().outputPath('back.png') });
     });
   } finally {
-    if (isAway) startServer();
+    if (isAway) stackScript('restart-server');
   }
   await alice.click(L.LEAVE_CALL);
 });
@@ -77,12 +69,12 @@ test('Cancel ends the wait, and the server coming back opens no call', async ({ 
       await alice.see('Join the call muted', 30_000);
     });
     await step('the server comes back, and she is still in no call', async () => {
-      startServer();
+      stackScript('restart-server');
       isAway = false;
       await alice.page.waitForTimeout(20_000);
       await expect(alice.exact(L.LEAVE_CALL)).toHaveCount(0);
     });
   } finally {
-    if (isAway) startServer();
+    if (isAway) stackScript('restart-server');
   }
 });

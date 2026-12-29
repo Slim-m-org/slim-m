@@ -114,14 +114,21 @@ class _Places extends ConsumerWidget {
   final List<MyOldPlace> places;
   final bool isTrial;
 
+  bool _isAny(OldPlaceStanding standing) =>
+      places.any((place) => place.standing == standing);
+
+  bool get _isUnclaimed =>
+      _isAny(OldPlaceStanding.open) || _isAny(OldPlaceStanding.inVain);
+
+  String? _whenOtherWays({required bool canLink}) {
+    if (_isAny(OldPlaceStanding.inVain)) {
+      return 'If you had another name there, or cannot sign in.';
+    }
+    return canLink ? 'If you can no longer sign in there.' : null;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isInVain = places.any((p) => p.standing == OldPlaceStanding.inVain);
-    final isUnclaimed = places.any(
-      (p) =>
-          p.standing == OldPlaceStanding.open ||
-          p.standing == OldPlaceStanding.inVain,
-    );
     final canLink = places.any((place) => place.isLinkable);
     final isAsking = ref.watch(
       myClaimsProvider.select((claims) => claims.valueOrNull?.request != null),
@@ -140,14 +147,10 @@ class _Places extends ConsumerWidget {
             if (isTrial) const _PasswordFirst(),
           ],
         ),
-        if (!isTrial && others.isNotEmpty && (isUnclaimed || isAsking))
+        if (!isTrial && others.isNotEmpty && (_isUnclaimed || isAsking))
           SettingsSectionCard(
             title: canLink ? 'Other ways' : null,
-            description: isInVain
-                ? 'If you had another name there, or cannot sign in.'
-                : canLink
-                ? 'If you can no longer sign in there.'
-                : null,
+            description: _whenOtherWays(canLink: canLink),
             topGap: canLink ? AppSpacing.s20 : AppSpacing.s12,
             children: others,
           ),

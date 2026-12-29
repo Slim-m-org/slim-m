@@ -199,8 +199,9 @@ class ResolvePackagesTest(unittest.TestCase):
             self.assertIn("PATH", call.kwargs["env"])
 
     def test_it_fails_after_the_last_attempt(self):
+        answers = [subprocess.CalledProcessError(65, "flutter")] * fetch_sqlite.ATTEMPTS
         with self.assertRaises(subprocess.CalledProcessError):
-            self.resolve(*[subprocess.CalledProcessError(65, "flutter")] * fetch_sqlite.ATTEMPTS)
+            self.resolve(*answers)
         self.assertEqual(len(self.runs), fetch_sqlite.ATTEMPTS)
 
 

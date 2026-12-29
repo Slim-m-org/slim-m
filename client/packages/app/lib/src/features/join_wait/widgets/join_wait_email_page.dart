@@ -70,10 +70,15 @@ class _JoinWaitEmailPageState extends ConsumerState<JoinWaitEmailPage>
     () => ref.read(joinWaitProvider.notifier).confirmEmailCode(_code.text),
   );
 
+  String? get _whatIsMissing {
+    if (_asksCode) {
+      return _code.text.length == _codeLength ? null : 'Enter all six digits.';
+    }
+    return _address.text.contains('@') ? null : 'Enter an email address.';
+  }
+
   void _continue() {
-    final problem = _asksCode
-        ? (_code.text.length == _codeLength ? null : 'Enter all six digits.')
-        : (_address.text.contains('@') ? null : 'Enter an email address.');
+    final problem = _whatIsMissing;
     if (problem != null) return setState(() => _problem = problem);
     unawaited(_asksCode ? _confirm() : _send());
   }

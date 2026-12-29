@@ -16,7 +16,7 @@ import '../../move_server/providers/claim_requests.dart';
 import '../../move_server/providers/old_places.dart';
 import '../../settings/providers/linked_accounts.dart';
 import 'first_run_rules.dart';
-import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import 'package:slimm_api/api.dart' show AppLog, LogTag, Me;
 
 /// Who invited this account, when the invite they signed up with said so.
 final firstRunInviterProvider = StateProvider<String?>((ref) => null);
@@ -95,38 +95,8 @@ class FirstRunController extends StateNotifier<FirstRunState> {
       final asked = OldMessagesAsk.parse(
         prefs.getString(oldMessagesKey(space, account)),
       );
-      final resumes = asked == OldMessagesAsk.asked;
       final wrote = await hasMessageFrom(store, account);
-      final due = firstRunDue(
-        done: done,
-        accountCreatedAtMs: me.createdAt,
-        hasOwnMessages: wrote,
-        now: _ref.read(firstRunClockProvider)(),
-      );
-      // Whoever runs the Space starts on its home, where their own list is.
-      final runsIt = me.heldPermissions.hasPermission(Perm.manageServer);
-      final waits = asked != OldMessagesAsk.answered && (due || resumes);
-      final found = waits ? await _oldMessages() : null;
-      final told = resumes
-          ? found?.any ?? true
-          : waits && (found?.owed ?? false);
-      final greets = (due || told) && !runsIt;
-      _landsAfter = told && greets;
-      _owedOnceKept = me.trial && told;
-      if (!mounted) return;
-      state = FirstRunState(
-        active: told,
-        oldMessages: told,
-        offered: !me.trial && !done && (!wrote || told),
-        landing: greets && !told,
-      );
-      if (told) {
-        await _rememberOldMessages(OldMessagesAsk.asked);
-      } else if (resumes) {
-        await _rememberOldMessages(null);
-      } else if (!waits && (asked == null || me.trial)) {
-        unawaited(_hintLater(isTrial: me.trial));
-      }
+      await _decide(me, done: done, asked: asked, wrote: wrote);
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.ui,
@@ -137,6 +107,48 @@ class FirstRunController extends StateNotifier<FirstRunState> {
     } finally {
       if (!_checked.isCompleted) _checked.complete();
     }
+  }
+
+  /// Shows what [me] is owed: the page about old messages, else the landing.
+  Future<void> _decide(
+    Me me, {
+    required bool done,
+    required OldMessagesAsk? asked,
+    required bool wrote,
+  }) async {
+    final due = firstRunDue(
+      done: done,
+      accountCreatedAtMs: me.createdAt,
+      hasOwnMessages: wrote,
+      now: _ref.read(firstRunClockProvider)(),
+    );
+    // Whoever runs the Space starts on its home, where their own list is.
+    final runsIt = me.heldPermissions.hasPermission(Perm.manageServer);
+    final resumes = asked == OldMessagesAsk.asked;
+    final waits = asked != OldMessagesAsk.answered && (due || resumes);
+    final told = waits && await _hasToTell(resumes: resumes);
+    final greets = (due || told) && !runsIt;
+    _landsAfter = told && greets;
+    _owedOnceKept = me.trial && told;
+    if (!mounted) return;
+    state = FirstRunState(
+      active: told,
+      oldMessages: told,
+      offered: !me.trial && !done && (!wrote || told),
+      landing: greets && !told,
+    );
+    if (told || resumes) {
+      await _rememberOldMessages(told ? OldMessagesAsk.asked : null);
+    } else if (!waits && (asked == null || me.trial)) {
+      unawaited(_hintLater(isTrial: me.trial));
+    }
+  }
+
+  /// Whether the page about old messages goes up. One that was up already
+  /// comes back unless it is known to have nothing on it.
+  Future<bool> _hasToTell({required bool resumes}) async {
+    final found = await _oldMessages();
+    return resumes ? found?.any ?? true : found?.owed ?? false;
   }
 
   /// For somebody long here, whom nothing on screen waits for.
