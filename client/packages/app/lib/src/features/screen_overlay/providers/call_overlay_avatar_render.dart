@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Bakes one person's round picture for the call panel, as a PNG the runner draws as is (decision 0096).
+/// Bakes one person's picture, round or square as their avatar is, for the call panel, as a PNG the runner draws as is (decision 0096).
 library;
 
 import 'dart:typed_data';
@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart'
     show
         AppAvatarGeometry,
         AppFonts,
+        AppRadii,
         AppWeights,
         avatarTintFor,
         avatarTintInk,
@@ -21,28 +22,36 @@ const callOverlayAvatarEdge = 48;
 /// Largest side the source picture is decoded at before it is scaled into the disc.
 const _decodeEdge = callOverlayAvatarEdge * 2;
 
-/// A circle PNG of [picture] centre-cropped, or a tinted disc with [name]'s initials when there is none or it will not decode.
+/// A PNG of [picture] centre-cropped to a circle or a [square], or a tinted one with [name]'s initials when there is none or it will not decode.
 Future<Uint8List> renderOverlayAvatar({
   required String name,
   required String tintKey,
   Uint8List? picture,
+  bool square = false,
 }) async {
   final photo = picture == null ? null : await _decode(picture);
   try {
-    return await _bake(photo, name, tintKey);
+    return await _bake(photo, name, tintKey, square);
   } finally {
     photo?.dispose();
   }
 }
 
-Future<Uint8List> _bake(ui.Image? photo, String name, String tintKey) async {
+Future<Uint8List> _bake(
+  ui.Image? photo,
+  String name,
+  String tintKey,
+  bool square,
+) async {
   const side = callOverlayAvatarEdge * 1.0;
+  // Twice the control radius, as the picture is baked at twice its drawn size.
+  final radius = square ? AppRadii.control * 2 : side / 2;
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder)
     ..clipRRect(
       ui.RRect.fromRectAndRadius(
         const ui.Rect.fromLTWH(0, 0, side, side),
-        const ui.Radius.circular(side / 2),
+        ui.Radius.circular(radius),
       ),
     );
   if (photo != null) {

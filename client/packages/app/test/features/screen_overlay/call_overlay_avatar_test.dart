@@ -8,10 +8,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_bytes.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_version.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar_render.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart' show avatarTintFor;
 
 const _red = ui.Color(0xFFD03030);
@@ -94,6 +96,14 @@ void main() {
       expect(inked, greaterThan(0), reason: 'the initials are drawn in white');
     });
 
+    test('a square picture reaches the corners but rounds them', () async {
+      final baked = await _bake(
+        await renderOverlayAvatar(name: 'Bot', tintKey: 'u-7', square: true),
+      );
+      expect(_near(baked.at(4, 4), avatarTintFor('u-7')), isTrue);
+      expect(baked.at(0, 0).a, 0, reason: 'the corner radius');
+    });
+
     test('a picture that will not decode falls back to initials', () async {
       final baked = await _bake(
         await renderOverlayAvatar(
@@ -121,18 +131,35 @@ void main() {
 
   group('callOverlayAvatarProvider', () {
     final calls = <({String name, String tintKey, Uint8List? picture})>[];
+    final squares = <bool>[];
 
-    ProviderContainer container({int? version, Uint8List? bytes}) {
+    ProviderContainer container({
+      int? version,
+      Uint8List? bytes,
+      bool bot = false,
+    }) {
       calls.clear();
+      squares.clear();
       final c = ProviderContainer(
         overrides: [
           avatarVersionProvider.overrideWith((ref, id) => version),
           avatarBytesProvider.overrideWith((ref, key) async => bytes),
+          userProfileProvider.overrideWith(
+            (ref, id) async => api.UserProfile(
+              id: id,
+              username: 'riley',
+              displayName: 'Riley',
+              createdAt: 0,
+              isBot: bot,
+            ),
+          ),
           overlayAvatarRendererProvider.overrideWithValue(({
             required name,
             required tintKey,
             picture,
+            square = false,
           }) async {
+            squares.add(square);
             calls.add((name: name, tintKey: tintKey, picture: picture));
             return Uint8List.fromList([picture == null ? 0 : 1]);
           }),
@@ -143,14 +170,6 @@ void main() {
     }
 
     const who = (id: 'u-1', name: 'Riley');
-
-    test('someone with no avatar gets initials baked from their id', () async {
-      final c = container();
-      final avatar = await c.read(callOverlayAvatarProvider(who).future);
-      expect(calls.single.tintKey, 'u-1');
-      expect(calls.single.picture, isNull);
-      expect(avatar.png, [0]);
-    });
 
     test('someone with an avatar gets their picture baked', () async {
       final bytes = Uint8List.fromList([9, 9]);
@@ -191,5 +210,24 @@ void main() {
         expect(sam.key, isNot(riley.key));
       },
     );
+
+    test(
+      'a bot is baked square, and re-sent once its shape is known',
+      () async {
+        final bot = await baked(container(bot: true));
+        expect(squares.last, isTrue);
+        final person = await baked(container());
+        expect(squares.last, isFalse);
+        expect(bot.key, isNot(person.key));
+      },
+    );
+
+    test('someone with no avatar gets initials baked from their id', () async {
+      final c = container();
+      final avatar = await c.read(callOverlayAvatarProvider(who).future);
+      expect(calls.single.tintKey, 'u-1');
+      expect(calls.single.picture, isNull);
+      expect(avatar.png, [0]);
+    });
   });
 }
