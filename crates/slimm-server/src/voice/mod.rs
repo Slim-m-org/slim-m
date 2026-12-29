@@ -45,6 +45,7 @@ mod asked_calls;
 mod call_card;
 mod call_record;
 mod encrypted_calls;
+pub(crate) mod encrypted_join;
 mod heartbeat;
 mod in_call;
 pub(crate) mod join_rules;

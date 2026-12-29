@@ -10,6 +10,7 @@ use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{AfkAction, AfkSettings, Channel, Store};
+use crate::voice::encrypted_join::{Newcomer, kept_out, wanted};
 use crate::voice::join_rules::Terms;
 use crate::voice::{RoomParticipant, VoiceService, finish_answered_call};
 
@@ -200,7 +201,7 @@ async fn move_destination(
     if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
         return Destination::None;
     }
-    match has_place(store, calls, &to, user).await {
+    match has_place(store, calls, &to, (user, from)).await {
         Ok(true) => Destination::Channel(to.id, to.name),
         Ok(false) => Destination::NoRoomNow,
         Err(err) => {
@@ -215,11 +216,38 @@ async fn has_place(
     store: &Store,
     calls: &mut Calls<'_>,
     to: &Channel,
-    user: UserId,
+    (user, from): (UserId, ChannelId),
 ) -> anyhow::Result<bool> {
+    if is_kept_out(store, calls, to, (user, from)).await? {
+        return Ok(false);
+    }
     let Some(terms) = Terms::of(store, calls.voice, to, user).await? else {
         return Ok(true);
     };
     let present = calls.in_afk_channel(to.id).await;
     Ok(present.is_some_and(|present| terms.refuse(user, &present).is_none()))
+}
+
+/// Whether the call in the AFK channel is, or would begin as, an encrypted one that `user` cannot
+/// take part in. An app nothing is known of counts as one that cannot encrypt.
+async fn is_kept_out(
+    store: &Store,
+    calls: &Calls<'_>,
+    to: &Channel,
+    (user, from): (UserId, ChannelId),
+) -> anyhow::Result<bool> {
+    let voice = calls.voice;
+    let mode = match voice.running_call(to.id) {
+        Some(call) => call.mode,
+        None => wanted(store, voice, to).await?,
+    };
+    if mode.is_some() {
+        return Ok(false);
+    }
+    let who = Newcomer {
+        user_id: user,
+        is_bot: store.is_bot(user).await?,
+        can_encrypt: voice.is_known_to_encrypt(user, from),
+    };
+    Ok(kept_out(voice, to.id, mode, who, calls.sent.len()).is_some())
 }

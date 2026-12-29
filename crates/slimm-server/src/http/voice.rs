@@ -255,7 +255,7 @@ async fn token(
             state
                 .voice
                 .asked_calls()
-                .note(ctx.user_id, channel_id, grants);
+                .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
             Ok(Json(TokenResponse::new(token, call)))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.
