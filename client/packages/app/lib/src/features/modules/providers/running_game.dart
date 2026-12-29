@@ -45,6 +45,9 @@ class RunningGameController extends Notifier<RunningGame?> {
 
   @override
   RunningGame? build() {
+    // The instance outlives a rebuild, so what its end turned off is set up again.
+    _alive = true;
+    live = false;
     ref.onDispose(() => _alive = false);
     // A game belongs to one signed-in session on one server.
     followSession(ref);

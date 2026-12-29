@@ -42,6 +42,9 @@ class CanvasViewersController extends Notifier<CanvasViewersState> {
   CanvasViewersState build() {
     followSession(ref);
     _disposed = false;
+    // A read still in flight was asked for whoever was here before.
+    _generation++;
+    _inFlight = null;
     final events = ref.read(liveEventsProvider).listen(_onEvent);
     ref.onDispose(() {
       _disposed = true;
