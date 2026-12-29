@@ -5,6 +5,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart' show meProvider;
+import '../../members/widgets/member_moderation_gates.dart' show timeoutActive;
 import '../providers/voice_flags.dart';
 
 const cannotSpeakReason = "You can't speak in this channel";
@@ -15,7 +16,5 @@ const joinedMutedHint = 'Unmute to talk. This channel joins muted.';
 String? listenOnlyReason(WidgetRef ref, VoiceFlags voice) {
   if (voice.canPublish) return null;
   final until = ref.watch(meProvider).valueOrNull?.timedOutUntil;
-  final timedOut =
-      until != null && until > DateTime.now().millisecondsSinceEpoch;
-  return timedOut ? timedOutReason : cannotSpeakReason;
+  return timeoutActive(until) ? timedOutReason : cannotSpeakReason;
 }

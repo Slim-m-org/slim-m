@@ -19,7 +19,7 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-import 'canvas_edge_label.dart';
+import 'canvas_object_words.dart';
 
 class CanvasSelectionSemantics extends StatelessWidget {
   const CanvasSelectionSemantics({
@@ -72,22 +72,8 @@ class CanvasSelectionSemantics extends StatelessWidget {
   );
 
   String? _labelFor(String id) {
-    final kind = document.kindOf(id);
-    if (kind == null) return null;
-    return switch (kind) {
-      CanvasObjectKind.note =>
-        'Selected note: ${document.textOf(id) ?? '(empty)'}',
-      CanvasObjectKind.image => 'Selected image',
-      CanvasObjectKind.emoji => 'Selected emoji stamp',
-      CanvasObjectKind.tile => 'Selected module tile',
-      CanvasObjectKind.shape => 'Selected shape',
-      CanvasObjectKind.frame =>
-        'Selected frame: ${document.textOf(id) ?? '(untitled)'}',
-      CanvasObjectKind.text =>
-        'Selected text: ${document.textOf(id) ?? '(empty)'}',
-      CanvasObjectKind.edge =>
-        'Selected ${edgeSemanticLabel(document, id).toLowerCase()}',
-      CanvasObjectKind.stroke => 'Selected stroke',
-    };
+    if (document.kindOf(id) == null) return null;
+    final words = canvasObjectWords(document, id);
+    return 'Selected ${words[0].toLowerCase()}${words.substring(1)}';
   }
 }
