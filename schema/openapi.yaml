@@ -5607,9 +5607,9 @@ paths:
       tags: [moderation]
       summary: Time a member out. Requires KICK_MEMBERS.
       description: >
-        A timeout takes away sending, reacting, attaching, and joining or
-        speaking in voice, and takes away nothing else: the member keeps
-        reading. It lapses on its own at `until` with nothing needing to run.
+        A timeout takes away sending, reacting, attaching, joining or
+        speaking in voice, and moving others between calls, and takes away
+        nothing else: the member keeps reading. It lapses on its own at `until` with nothing needing to run.
         Re-issuing replaces any timeout already in force, which is also how
         one is shortened. Refused on yourself, and on a member whose granted
         permissions the caller's own do not contain. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`.
