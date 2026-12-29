@@ -16,6 +16,7 @@ import 'banner_settings_row.dart';
 import 'edit_display_name_sheet.dart';
 import 'identity_row.dart';
 import 'profile_colour_row.dart';
+import 'profile_look_rows.dart';
 
 class AvatarSettingsSection extends ConsumerWidget {
   const AvatarSettingsSection({super.key});
@@ -32,6 +33,8 @@ class AvatarSettingsSection extends ConsumerWidget {
           picture,
           const BannerSettingsRow(),
           const ProfileColourRow(),
+          // A server that cannot keep them sends no tile.
+          if (me?.callTile != null) ...const [ProfileRingRow(), CallTileRow()],
           IdentityRow(
             caption: 'Display name',
             title: me?.displayName ?? '',

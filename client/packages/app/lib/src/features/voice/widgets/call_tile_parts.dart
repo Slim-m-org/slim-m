@@ -197,6 +197,10 @@ class CallTileFrame extends StatelessWidget {
       child: ClipRRect(
         borderRadius: radius,
         child: DecoratedBox(
+          // Over the child when lit: every ground fills the tile to its edge and would hide it.
+          position: ringed
+              ? DecorationPosition.foreground
+              : DecorationPosition.background,
           decoration: BoxDecoration(
             border: ringed
                 ? Border.all(color: tokens.accent, width: 2)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Settings > Profile with a colour banner and with an image banner, at phone
+/// Settings > Profile with a colour banner and tile, and with an image banner, at phone
 /// and desktop width in both themes. PNGs are written only under
 /// SLIMM_UI_SNAPSHOTS=1.
 library;
@@ -34,6 +34,9 @@ Future<Uint8List> _bannerPng() async {
 }
 
 api.Me _me({required bool image}) => api.Me(
+  callTile: image ? api.CallTileGround.banner : api.CallTileGround.color,
+  callTileRgb: image ? null : 0x3366FF,
+  profileRing: image,
   id: 'user-nick',
   username: 'nick',
   displayName: 'Nick',

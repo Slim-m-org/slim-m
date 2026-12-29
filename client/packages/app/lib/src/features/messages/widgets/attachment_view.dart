@@ -25,7 +25,7 @@ import '../providers/attachment_preview_quality.dart';
 import '../providers/media_preferences.dart';
 import '../../../widgets/short_file_name.dart';
 import 'attachment_chip.dart';
-import 'cover_resize_image.dart';
+import '../../../widgets/cover_resize_image.dart';
 import '../../../format.dart';
 import 'attachment_image_states.dart';
 import 'attachment_reveal.dart';

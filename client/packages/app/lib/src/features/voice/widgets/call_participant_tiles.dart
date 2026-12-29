@@ -161,7 +161,7 @@ class CallParticipantTile extends StatelessWidget {
   // The name gives way before "(you)" does, so a long name still says whose tile it is.
   Widget _label(
     Color colour, {
-    required bool onVideo,
+    required bool pilled,
     Widget? caption,
     bool hears = false,
   }) {
@@ -197,33 +197,32 @@ class CallParticipantTile extends StatelessWidget {
         ],
       ],
     );
-    if (hears) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          name,
-          Text(
-            kBotHearsLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(color: colour),
-          ),
-        ],
-      );
-    }
-    if (!onVideo) return name;
+    final label = !hears
+        ? name
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              name,
+              Text(
+                kBotHearsLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption.copyWith(color: colour),
+              ),
+            ],
+          );
+    if (!pilled) return label;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      children: [Flexible(child: VideoLabelPill(child: name))],
+      children: [Flexible(child: VideoLabelPill(child: label))],
     );
   }
 
   /// [feed] is whether a decoded camera frame is showing; until then the camera
-  /// stays mounted under a [fill] cover so it can start, and the avatar stays.
+  /// stays mounted under the [ground] so it can start, and the avatar stays.
   Widget _face(
     AppTokens tokens, {
-    required Color onFace,
-    required Color fill,
+    required CallTileGroundLook ground,
     required CallTileLayout layout,
     required bool feed,
   }) {
@@ -238,8 +237,19 @@ class CallParticipantTile extends StatelessWidget {
       :lift,
       :labelBand,
     ) = layout;
-    final caption = nameFits ? _stateCaption(onFace, feed: feed) : null;
+    // Words over a picture, a banner's or a camera's, stand on a pill that fits any of them.
+    final pilled = _showsCamera || ground.isPicture;
+    final captionPilled = captionInLabel ? pilled : feed || ground.isPicture;
+    final words = nameFits
+        ? _stateCaption(
+            captionPilled ? tokens.textPrimary : ground.onFill,
+            feed: feed,
+          )
+        : null;
+    final pillCaption = words != null && !captionInLabel && captionPilled;
+    final caption = pillCaption ? VideoLabelPill(child: words) : words;
     final captionTop = caption == null || captionInLabel ? 0.0 : captionRow;
+    final captionInset = pillCaption ? AppSpacing.s4 : AppSpacing.s8;
     return Stack(
       children: [
         if (_showsCamera)
@@ -249,8 +259,7 @@ class CallParticipantTile extends StatelessWidget {
               child: cameraView!,
             ),
           ),
-        if (_showsCamera && !feed)
-          Positioned.fill(child: ColoredBox(color: fill)),
+        if (_showsCamera && !feed) Positioned.fill(child: ground.fill),
         if (!feed && avatarFits)
           Positioned(
             left: nameFits ? 0 : AppSpacing.s4,
@@ -258,20 +267,26 @@ class CallParticipantTile extends StatelessWidget {
             top: captionTop,
             bottom: labelBand,
             child: Center(
-              child: UserAvatar(
-                key: callTileAvatarKey,
-                name: participant.name,
-                userId: participant.userId,
-                size: avatarSize,
+              child: _EdgedAvatar(
+                edge: ground.avatarEdge,
+                child: UserAvatar(
+                  key: callTileAvatarKey,
+                  name: participant.name,
+                  userId: participant.userId,
+                  size: avatarSize,
+                ),
               ),
             ),
           ),
         if (caption != null && !captionInLabel)
           Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
+            left: captionInset,
+            top: captionInset,
             width: width - 4 * AppSpacing.s8 - AppSpacing.s16,
-            child: caption,
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: caption,
+            ),
           ),
         if (nameFits)
           Positioned(
@@ -279,8 +294,8 @@ class CallParticipantTile extends StatelessWidget {
             right: AppSpacing.s8,
             bottom: AppSpacing.s12 + lift,
             child: _label(
-              _showsCamera ? tokens.textPrimary : onFace,
-              onVideo: _showsCamera,
+              pilled ? tokens.textPrimary : ground.onFill,
+              pilled: pilled,
               caption: captionBesideName ? caption : null,
               hears: hearsRow,
             ),
@@ -326,15 +341,10 @@ class CallParticipantTile extends StatelessWidget {
     // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
-      builder: (_, onFace, fill) => Opacity(
+      behindCamera: _showsCamera,
+      builder: (_, ground) => Opacity(
         opacity: participant.vouchedFor ? 1 : unvouchedOpacity,
-        child: _face(
-          tokens,
-          onFace: onFace,
-          fill: fill,
-          layout: layout,
-          feed: feed,
-        ),
+        child: _face(tokens, ground: ground, layout: layout, feed: feed),
       ),
     );
     if (!_showsCamera) return backdrop(feed: false);
@@ -404,6 +414,30 @@ class CallParticipantTile extends StatelessWidget {
     }
     return tile;
   }
+}
+
+/// [child] with [edge] showing around it, taking no room for it.
+class _EdgedAvatar extends StatelessWidget {
+  const _EdgedAvatar({required this.edge, required this.child});
+
+  final Decoration? edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      if (edge case final edge?)
+        Positioned.fill(
+          left: -avatarEdgeWidth,
+          top: -avatarEdgeWidth,
+          right: -avatarEdgeWidth,
+          bottom: -avatarEdgeWidth,
+          child: DecoratedBox(decoration: edge),
+        ),
+      child,
+    ],
+  );
 }
 
 /// What a camera tile with no frame yet says; your own preview may instead be paused while the window is away.
