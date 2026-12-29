@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../permissions.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import '../../../providers/server_info.dart';
 import '../../settings/providers/settings_actions.dart';
 import '../../first_run/providers/first_run_controller.dart';
@@ -117,6 +118,6 @@ class AdminSetupController extends StateNotifier<AdminSetupState> {
 final adminSetupControllerProvider =
     StateNotifierProvider<AdminSetupController, AdminSetupState>((ref) {
       // Rebuilt per account, or the next one signed in inherits the last one's overlay.
-      ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+      followSession(ref);
       return AdminSetupController(ref);
     });

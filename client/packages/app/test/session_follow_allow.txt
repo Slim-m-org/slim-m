@@ -4,7 +4,6 @@
 _canvasHandoffProvider
 _miniPlayerFollowerProvider
 accountActiveProvider
-adminSetupControllerProvider
 apkUpdateBusyProvider
 appLifecycleProvider
 appLockControllerProvider
