@@ -3,8 +3,6 @@
 /// a connection that is breaking up.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -123,12 +121,11 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   }
 
   final right = stacked ? taken(1, count) : taken(count, 1);
-  // The hearing badge and the row of hand and connection share the left corner, so the wider one counts.
   const badge = _kBadgeSize + AppSpacing.s4;
-  final left = math.max(
-    hearingLeft ? badge : 0.0,
-    (p.handRaised ? raisedHandRoom : 0.0) + (poor ? badge : 0.0),
-  );
+  final left =
+      (hearingLeft ? badge : 0.0) +
+      (p.handRaised ? raisedHandRoom : 0.0) +
+      (poor ? badge : 0.0);
   return (left: AppSpacing.s8 + _kBadgeSize > nameTop ? left : 0, right: right);
 }
 
@@ -334,14 +331,8 @@ List<Widget> callTileBadges(
           stacked: stacked,
         ),
       ),
-    if (hearingLeft)
-      Positioned(
-        left: AppSpacing.s8,
-        top: AppSpacing.s8,
-        child: TileHearingBadge(deafened: participant.isDeafened),
-      ),
     // Last, so the sentence the connection badge opens paints over the state badges.
-    if (!state.pending && (poor || participant.handRaised))
+    if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
       Positioned(
         left: AppSpacing.s8,
         top: AppSpacing.s8,
@@ -350,14 +341,16 @@ List<Widget> callTileBadges(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.s4,
           children: [
-            if (participant.handRaised)
+            if (hearingLeft) TileHearingBadge(deafened: participant.isDeafened),
+            if (!state.pending && participant.handRaised)
               RaisedHandPill(identity: participant.identity),
-            if (poor)
+            if (!state.pending && poor)
               PoorConnectionBadge(
                 participant: participant,
                 maxTextWidth:
                     width -
                     2 * AppSpacing.s8 -
+                    (hearingLeft ? _kBadgeSize + AppSpacing.s4 : 0) -
                     (participant.handRaised ? raisedHandRoom : 0),
               ),
           ],
