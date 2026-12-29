@@ -4,7 +4,6 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 
 import 'user_profiles.dart';
 
@@ -39,14 +38,11 @@ String watchPersonName(
   userId,
   userId == null
       ? (present: false, profile: null)
-      : _resolved(ref.watch(userProfileProvider(userId))),
+      : ref.watch(knownProfileProvider(userId)),
   cached: cached,
   unanswered: unanswered,
 );
 
 /// [personName] outside a build, from what has already answered.
 String readPersonName(WidgetRef ref, String userId) =>
-    personName(userId, _resolved(ref.read(userProfileProvider(userId))));
-
-AuthorResolution _resolved(AsyncValue<api.UserProfile?> found) =>
-    (present: found.hasValue, profile: found.valueOrNull);
+    personName(userId, ref.read(knownProfileProvider(userId)));

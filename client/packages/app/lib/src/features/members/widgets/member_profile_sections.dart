@@ -130,7 +130,7 @@ class MemberProfileHeader extends ConsumerWidget {
         child: _avatar(
           tokens,
           timedOut: timedOut,
-          frame: watchAvatarShape(ref, profile.id),
+          frame: AvatarSubject.of(profile).shape,
         ),
       ),
     );

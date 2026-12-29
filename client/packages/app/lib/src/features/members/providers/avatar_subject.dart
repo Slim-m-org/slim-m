@@ -33,9 +33,9 @@ final avatarSubjectProvider = Provider.autoDispose
         return AvatarSubject.person;
       }
       return ref.watch(
-        userProfileProvider(
+        knownProfileProvider(
           userId,
-        ).select((profile) => AvatarSubject.of(profile.valueOrNull)),
+        ).select((known) => AvatarSubject.of(known.profile)),
       );
     });
 

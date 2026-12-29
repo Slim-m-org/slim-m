@@ -62,6 +62,21 @@ final userProfileProvider = FutureProvider.autoDispose
       return ref.read(batchProfilesControllerProvider.notifier).profile(userId);
     });
 
+/// What is already known of [userId]: a held profile from the first frame on,
+/// before [userProfileProvider]'s own future has answered.
+final knownProfileProvider = Provider.autoDispose
+    .family<AuthorResolution, String>((ref, userId) {
+      final found = ref.watch(userProfileProvider(userId));
+      final held = ref.watch(
+        batchProfilesControllerProvider.select(
+          (m) => authorResolution(m, userId),
+        ),
+      );
+      return held.present
+          ? held
+          : (present: found.hasValue, profile: found.valueOrNull);
+    });
+
 /// Resolves several ids in one round trip, for a caller that needs more than
 /// one at a time (a report card needs its reporter and, for a user report,
 /// its subject) and would otherwise cost one request per id.
@@ -89,12 +104,13 @@ class BatchProfilesController
         case api.MemberRemoved(:final userId):
           _evict(userId);
         case api.MemberRoleChanged(:final userId):
-        // An invite redeemed by someone already here can grant them a role.
-        case api.MemberJoined(:final userId):
         // A timeout starting or lifting changes the profile's own timed-out time.
         case api.MemberTimeoutChanged(:final userId):
         case api.VoiceSilenceChanged(:final userId):
           _refresh([userId]);
+        case api.MemberJoined(:final userId):
+          // Held as gone while they waited, so asked anew; anyone else may have gained a role.
+          state[userId] == null ? _evict(userId) : _refresh([userId]);
         case api.RoleChanged(:final roleId):
           _refresh([
             for (final entry in state.entries)
