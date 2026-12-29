@@ -16,6 +16,7 @@ import 'package:slimm_app/src/desktop/providers/desktop_call_notifier.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_notification_overrides_controller.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_preference_controller.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_sound_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/dm_call_ring_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -78,6 +79,7 @@ http.Response _json(String body) =>
 Future<({_Player player, _Notices notices})> _ring({
   String account = 'everything',
   String? conversation,
+  bool afterReconnect = false,
 }) async {
   final events = StreamController<api.ServerEvent>.broadcast();
   final player = _Player();
@@ -100,6 +102,10 @@ Future<({_Player player, _Notices notices})> _ring({
             '[{"id":"alice","username":"alice","display_name":"Alice",'
             '"created_at":0}]',
           ),
+          '/voice/rings/incoming' => _json(
+            '{"rings":[{"channel_id":"dm-1","ring_id":"ring-1",'
+            '"caller_id":"alice","remaining_ms":20000}]}',
+          ),
           _ => _json('[]'),
         },
       ),
@@ -115,13 +121,19 @@ Future<({_Player player, _Notices notices})> _ring({
     ..listen(notificationPreferenceProvider, (_, _) {});
   await container.read(notificationPreferenceProvider.future);
   await pumpEventQueue(times: 100);
-  events.add(
-    const api.CallRinging(
-      channelId: 'dm-1',
-      ringId: 'ring-1',
-      callerId: 'alice',
-    ),
-  );
+  if (afterReconnect) {
+    await container
+        .read(dmCallRingControllerProvider.notifier)
+        .restoreAfterLive();
+  } else {
+    events.add(
+      const api.CallRinging(
+        channelId: 'dm-1',
+        ringId: 'ring-1',
+        callerId: 'alice',
+      ),
+    );
+  }
   await pumpEventQueue(times: 100);
   return (player: player, notices: notices);
 }
@@ -138,6 +150,18 @@ void main() {
 
   test('control: "mentions" still rings, as a direct message would', () async {
     final heard = await _ring(account: 'mentions');
+    expect(heard.player.looped, [NotificationSound.callRing]);
+  });
+
+  test('a ring read again after a reconnect follows the same rule', () async {
+    final rung = await _ring(afterReconnect: true);
+    expect(rung.player.looped, [NotificationSound.callRing]);
+    final muted = await _ring(conversation: 'nothing', afterReconnect: true);
+    expect(muted.player.looped, isEmpty);
+  });
+
+  test('a conversation asking for more than "nothing" still rings', () async {
+    final heard = await _ring(account: 'nothing', conversation: 'mentions');
     expect(heard.player.looped, [NotificationSound.callRing]);
   });
 
