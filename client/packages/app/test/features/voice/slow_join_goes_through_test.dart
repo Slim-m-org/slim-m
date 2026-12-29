@@ -295,6 +295,17 @@ void main() {
         showDialog<void>(context: c, builder: (_) => const SimpleDialog());
       },
     ),
+    ('page in the shell', (c) => Navigator.of(c).push(fullPage())),
+    (
+      'page in the shell with a sheet on it',
+      (c) {
+        Navigator.of(c).push(fullPage());
+        showModalBottomSheet<void>(
+          context: c,
+          builder: (_) => const SizedBox(height: 100),
+        );
+      },
+    ),
     ('pushed route', (c) => GoRouter.of(c).push('/elsewhere')),
     ('other channel', (c) => GoRouter.of(c).go(Routes.channel('channel-2'))),
   ]) {

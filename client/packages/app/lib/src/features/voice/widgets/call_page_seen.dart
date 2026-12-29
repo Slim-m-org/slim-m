@@ -40,7 +40,10 @@ bool isCallPageSeen(
 
 /// Whether the page's own navigator has something on top of it that is no sheet, dialog or menu.
 bool _isUnderPage(BuildContext context) {
-  if (ModalRoute.of(context)?.isCurrent != false) return false;
+  final page = ModalRoute.of(context);
+  if (page?.isCurrent != false) return false;
+  // A page over this one moves this one aside, which still shows with a sheet over that page.
+  if (page?.secondaryAnimation?.isDismissed == false) return true;
   Route<dynamic>? top;
   // Answering true at once pops nothing; it is how a navigator tells its top route.
   Navigator.of(context).popUntil((route) {
