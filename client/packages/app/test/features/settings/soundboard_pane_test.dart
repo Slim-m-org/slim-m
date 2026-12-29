@@ -43,20 +43,39 @@ void main() {
   });
 
   testWidgets(
-    'on a phone the switch starts just under the title bar, the clips under it',
+    'on a phone the switch starts just under the title bar, the clips a section below it',
     (tester) async {
       await pumpSoundboard(tester, SoundboardWire(), width: 390);
-      final gap =
-          tester.getTopLeft(find.text('Calls')).dy -
-          tester.getBottomLeft(soundboardTitleBar).dy;
+      double below(String heading, double from) =>
+          tester.getTopLeft(find.text(heading)).dy - from;
 
-      expect(gap, AppSpacing.s16 + kSettingsSectionTopGap);
+      final bar = tester.getBottomLeft(soundboardTitleBar).dy;
+      expect(below('Calls', bar), AppSpacing.s16 + AppSpacing.s8);
+      final card = find.ancestor(
+        of: find.text('Soundboard in calls'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox && w.position == DecorationPosition.foreground,
+        ),
+      );
       expect(
-        tester.getTopLeft(find.text('Clips')).dy,
-        greaterThan(tester.getBottomLeft(find.text('Soundboard in calls')).dy),
+        below('Clips', tester.getBottomLeft(card.first).dy),
+        kSettingsSectionTopGap,
       );
     },
   );
+
+  testWidgets('a server without the switch shows the clips alone', (
+    tester,
+  ) async {
+    await pumpSoundboard(tester, SoundboardWire(switchable: false), width: 390);
+    final gap =
+        tester.getTopLeft(find.text('Clips')).dy -
+        tester.getBottomLeft(soundboardTitleBar).dy;
+
+    expect(find.text('Soundboard in calls'), findsNothing);
+    expect(gap, AppSpacing.s16 + AppSpacing.s8);
+  });
 
   testWidgets(
     'a clip the server seeded with no uploader renders like any other',

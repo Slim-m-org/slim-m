@@ -17829,6 +17829,8 @@ paths:
         `soundboard.played` frame and plays its own cached copy; nobody outside
         the call receives it. One play per caller every 3 seconds; a faster
         caller gets 429 with `retry_after_seconds`.
+        Refused with `soundboard_off` (403) for everyone, whatever their
+        rights, while the Space has switched the soundboard off.
       responses:
         "204":
           description: The call has been told.
@@ -19950,6 +19952,12 @@ components:
             client caps its own capture parameters before starting a share,
             not only one with MANAGE_SERVER. Absent on servers older than
             this field, which a client must treat as no ceiling.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether calls have a soundboard. When false nobody can play a
+            clip, while the clips and their management stay. Absent on older
+            servers, where every call has one.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -20991,6 +20999,11 @@ components:
           type: [integer, "null"]
           format: int64
           description: When the icon was set, or null for none.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether clips can be played into calls; see the same field on
+            `/version`.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -21396,6 +21409,8 @@ components:
         description:
           type: string
           description: At most 280 characters, no control or invisible characters.
+        soundboard_enabled:
+          type: boolean
         strong_noise_suppression:
           type: boolean
         new_account_limit_seconds:
