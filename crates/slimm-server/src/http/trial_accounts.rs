@@ -33,14 +33,14 @@ pub(super) async fn attachment_max_for(state: &AppState, user: UserId) -> Result
 /// that waited too long to be let in, answering how many trial accounts went. A run with a failure
 /// is not recorded, so admins hear of one that keeps failing.
 pub async fn run_sweep_pass(state: &AppState, now: i64) -> usize {
-    let idle = match state.store.idle_trial_accounts(now).await {
-        Ok(idle) => idle,
+    let (idle, mut all_gone) = match state.store.idle_trial_accounts(now).await {
+        Ok(idle) => (idle, true),
         Err(err) => {
             tracing::warn!(error = %err, "trial account sweep could not list idle accounts");
-            return 0;
+            (Vec::new(), false)
         }
     };
-    let (mut removed, mut all_gone) = (0, true);
+    let mut removed = 0;
     for user_id in idle {
         match state.store.close_idle_trial_account(user_id, now).await {
             Ok(None) => {}

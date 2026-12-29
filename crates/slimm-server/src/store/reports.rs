@@ -8,6 +8,7 @@
 use sqlx::QueryBuilder;
 use uuid::Uuid;
 
+use super::report_copy::report_copy;
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -149,8 +150,8 @@ impl Store {
                     .await
                     .map_err(ReportError::Internal)?
                     .ok_or(ReportError::NotFound)?;
-                let copy = self
-                    .report_copy(message_id, message.content)
+                let mut conn = self.pool.acquire().await?;
+                let copy = report_copy(&mut conn, message_id, message.content)
                     .await
                     .map_err(ReportError::Internal)?;
                 (Some(message.channel_id), Some(copy))

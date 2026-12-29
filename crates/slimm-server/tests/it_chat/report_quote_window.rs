@@ -70,3 +70,46 @@ async fn a_quote_stays_as_long_as_its_channel_keeps_messages() {
     let app = TestApp::start("quote-channel-long").await;
     assert_eq!(quote_after(&app, 7, Some(90)).await, WORDS);
 }
+
+/// Review: a channel that keeps everything keeps the quote although the Space has a window.
+#[tokio::test]
+async fn a_quote_stays_where_the_channel_keeps_everything() {
+    let app = TestApp::start("quote-channel-forever").await;
+    assert_eq!(quote_after(&app, 7, Some(0)).await, WORDS);
+}
+
+/// Review: an open report keeps its quote, and one of a thread follows the channel above it.
+#[tokio::test]
+async fn an_open_report_keeps_its_quote() {
+    let app = TestApp::start("quote-open").await;
+    assert_eq!(quote_after(&app, 0, None).await, WORDS);
+    sqlx::query("UPDATE reports SET resolved_at = NULL, created_at = 1")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    app.store.set_message_retention_days(1).await.unwrap();
+    app.store.sweep_message_retention().await.unwrap();
+    let kept: Option<String> = sqlx::query_scalar("SELECT snapshot FROM reports")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(kept.as_deref(), Some(WORDS));
+}
+
+/// Review: once the channel is deleted its own "keep everything" protects nothing any more.
+#[tokio::test]
+async fn a_quote_of_a_deleted_channel_goes_with_the_window_of_the_space() {
+    let app = TestApp::start("quote-channel-gone").await;
+    assert_eq!(quote_after(&app, 7, Some(0)).await, WORDS);
+    let general = app.general_channel().await;
+    app.store.create_channel("other", "text").await.unwrap();
+    let path = format!("/channels/{general}");
+    let (status, _) = app.call("DELETE", &path, &app.admin.token, None).await;
+    assert!(status.is_success(), "{status}");
+    app.store.sweep_message_retention().await.unwrap();
+    let kept: Option<String> = sqlx::query_scalar("SELECT snapshot FROM reports")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, None);
+}
