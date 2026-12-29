@@ -4,7 +4,8 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show TokenPair;
@@ -204,7 +205,7 @@ Future<void> _bootstrapApp(
     await awaitBootstrapWithSplashFloor(
       () => scopedToAccount(
         container,
-        () => _runBootstrapSequence(container, shell),
+        () => runBootstrapSequence(container, shell),
       ),
       floor: floor,
     );
@@ -231,14 +232,14 @@ Future<void> _bootstrapApp(
 
 /// Restores the splash on/off and duration preferences and turns them into
 /// the one [Duration] [awaitBootstrapWithSplashFloor] needs, ahead of the
-/// rest of bootstrap rather than alongside it in [_runBootstrapSequence]'s
+/// rest of bootstrap rather than alongside it in [runBootstrapSequence]'s
 /// own preference-restore block - that ordering is what lets "off" mean no
 /// floor at all rather than one only known partway through the sequence it
 /// bounds. The on/off-to-duration mapping itself is [splashFloorFor], a pure
 /// function this only restores state for and calls - see its own doc.
 ///
 /// Both controllers restore from [preferencesProvider]'s own cached future,
-/// the same one every other preference in [_runBootstrapSequence] reads, so
+/// the same one every other preference in [runBootstrapSequence] reads, so
 /// this cannot race or duplicate that restore. Each controller's own
 /// constructor default (splash on, standard duration) is what a read before
 /// this restore completes would see, which already matches the fallback this
@@ -249,7 +250,25 @@ Future<Duration> _resolveSplashFloor(ProviderContainer container) =>
       (c) => splashFloorFor(c.read(splashDurationControllerProvider)),
     );
 
-Future<void> _runBootstrapSequence(
+@visibleForTesting
+Future<void> runBootstrapSequence(
+  ProviderContainer container,
+  DesktopWindowShell shell,
+) async {
+  await runStartupStep(
+    container,
+    'restore and connect',
+    () => _restoreAndConnect(container, shell),
+  );
+  // Its own step: the system's title bar is already hidden, so ours has to come up whatever failed above.
+  await runStartupStep(
+    container,
+    'window and tray',
+    () => shell.registerListenersAndTray(container),
+  );
+}
+
+Future<void> _restoreAndConnect(
   ProviderContainer container,
   DesktopWindowShell shell,
 ) async {
@@ -273,7 +292,6 @@ Future<void> _runBootstrapSequence(
   ]);
   DeepLinkListener.start(container, forwarded: shell.forwardedLinks);
   ShareIntake.start(container);
-  await shell.registerListenersAndTray(container);
 }
 
 /// Linux and Windows hide the native title bar for the splash; macOS keeps it.
