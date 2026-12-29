@@ -380,6 +380,7 @@
 "test/features/canvas/canvas_clear_scope_local_test.dart": 0.5,
 "test/features/canvas/canvas_clear_sheet_long_list_test.dart": 1.1,
 "test/features/canvas/canvas_clear_spared_test.dart": 0.5,
+"test/features/canvas/canvas_closed_mid_request_test.dart": 2.0,
 "test/features/canvas/canvas_collapse_disposal_test.dart": 1.8,
 "test/features/canvas/canvas_comment_badges_test.dart": 1.0,
 "test/features/canvas/canvas_comment_drafts_test.dart": 2.0,
