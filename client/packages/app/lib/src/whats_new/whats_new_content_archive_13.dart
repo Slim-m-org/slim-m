@@ -135,6 +135,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'Admins can switch the soundboard off for the whole Space.',
       ),
       WhatsNewPoint('A new Space asks once whether it is for friends or work.'),
+      WhatsNewPoint('Invite a friend from the top of the member list.'),
       WhatsNewPoint(
         "Reactions copied from Discord or Slack now show the emoji's picture "
         'and count together with yours.',

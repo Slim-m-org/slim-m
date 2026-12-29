@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/invite_terms.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_friend.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane.dart';
+import 'package:slimm_app/src/features/members/widgets/member_pane_header.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/channels/widgets/space_menu_button.dart';
@@ -153,6 +154,14 @@ http.Response _json(Map<String, dynamic> body) => http.Response(
 Widget get _menu =>
     const Align(alignment: Alignment.topRight, child: SpaceMenuButton());
 
+/// The members header's button, without the pane's roster and timers behind it.
+Widget get _header => Consumer(
+  builder: (context, ref, _) => MemberPaneHeader(
+    count: 1,
+    onInvite: watchCanInviteFriend(ref) ? () => inviteAFriend(context) : null,
+  ),
+);
+
 Finder _button(String label) => find.widgetWithText(AppButton, label);
 
 String _link(WidgetTester tester) => tester
@@ -170,8 +179,7 @@ Future<void> _openMenu(WidgetTester tester) async {
 }
 
 Future<void> _openSheet(WidgetTester tester) async {
-  await _openMenu(tester);
-  await tester.tap(find.text('Invite a friend'));
+  await tester.tap(find.bySemanticsLabel('Invite a friend'));
   await pumpFrames(tester, frames: 20);
 }
 
@@ -199,7 +207,7 @@ void main() {
     );
     addTearDown(world.container.dispose);
     before?.call(world);
-    await world.pump(tester, _menu);
+    await world.pump(tester, _header);
     await _openSheet(tester);
     return world;
   }
@@ -350,9 +358,24 @@ void main() {
       'Invite a friend', (tester) async {
     final world = _World(permissions: 0, membersCanInvite: false);
     addTearDown(world.container.dispose);
+    await world.pump(tester, const AppMemberPane(channelId: null));
+
+    expect(find.bySemanticsLabel('Invite a friend'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    world.container.dispose();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the Space menu has no invite entry of its own', (tester) async {
+    final world = _World(
+      permissions: Perm.createInvite,
+      membersCanInvite: true,
+    );
+    addTearDown(world.container.dispose);
     await world.pump(tester, _menu);
     await _openMenu(tester);
 
+    expect(find.text('Saved messages'), findsOneWidget);
     expect(find.text('Invite a friend'), findsNothing);
   });
 
@@ -366,8 +389,8 @@ void main() {
     expect(find.text('My invites'), findsOneWidget);
   });
 
-  testWidgets('someone with Space settings finds invites there, not twice in '
-      'the menu, and CREATE_INVITE alone is enough to invite', (tester) async {
+  testWidgets('someone with Space settings finds invites there, and '
+      'CREATE_INVITE alone is enough to invite', (tester) async {
     final world = _World(
       permissions: Perm.createInvite,
       membersCanInvite: false,
@@ -375,26 +398,76 @@ void main() {
     addTearDown(world.container.dispose);
     await world.pump(tester, _menu);
     await _openMenu(tester);
-
     expect(find.text('My invites'), findsNothing);
-    expect(find.text('Invite a friend'), findsOneWidget);
-  });
 
-  testWidgets('the member list header opens the sheet in one tap', (
-    tester,
-  ) async {
-    final world = _World(permissions: 0, membersCanInvite: true);
-    addTearDown(world.container.dispose);
+    await tester.pumpWidget(const SizedBox());
     await world.pump(tester, const AppMemberPane(channelId: null));
-
-    await tester.tap(find.bySemanticsLabel('Invite a friend'));
-    await pumpFrames(tester, frames: 20);
-
-    expect(world.created, hasLength(1));
-    expect(_link(tester), endsWith('/invite/code1'));
+    expect(find.bySemanticsLabel('Invite a friend'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     world.container.dispose();
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the member list button opens the window and copies nothing '
+      'until Copy link is pressed', (tester) async {
+    final copied = <String>[];
+    _mockClipboard(tester, copied.add);
+    final world = _World(
+      permissions: Perm.createInvite,
+      membersCanInvite: true,
+      canShare: false,
+    );
+    addTearDown(world.container.dispose);
+    await world.pump(tester, const AppMemberPane(channelId: null));
+
+    await _openSheet(tester);
+    expect(world.created, hasLength(1));
+    expect(_link(tester), endsWith('/invite/code1'));
+    expect(copied, isEmpty);
+    expect(_button('Copied'), findsNothing);
+
+    await tester.tap(_button('Copy link'));
+    await pumpFrames(tester);
+    expect(copied, [_link(tester)]);
+
+    await tester.pumpWidget(const SizedBox());
+    world.container.dispose();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the two header buttons are the same size, spaced and inset like '
+      'the channel header\'s', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: AppMemberPane.width,
+              child: MemberPaneHeader(
+                count: 15,
+                onInvite: () {},
+                onStartSelecting: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Rect box(String label) => tester.getRect(
+      find.widgetWithIcon(
+        AppIconButton,
+        label == 'invite' ? AppIcons.invite : AppIcons.shield,
+      ),
+    );
+    final invite = box('invite');
+    final shield = box('shield');
+    expect(invite.size, shield.size);
+    expect(invite.center.dy, shield.center.dy);
+    expect(shield.left - invite.right, AppSpacing.s4);
+    expect(AppMemberPane.width - shield.right, AppSizes.paneGutter);
   });
 
   group('the sentence under the link', () {
