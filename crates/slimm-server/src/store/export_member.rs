@@ -6,6 +6,7 @@
 use super::Store;
 use super::export_rows::RowStream;
 use super::export_scope::{live_channel, parent_joins};
+use super::reaction_keys::{emoji_by_id, shown_key};
 use crate::ids::UserId;
 
 const PROFILE: &str = "SELECT id, username, display_name, pronouns, about, status_text,
@@ -87,14 +88,17 @@ const MESSAGES_COUNT: &str = concat!(
 );
 
 const REACTIONS: &str = concat!(
-    "SELECT r.message_id, m.channel_id, r.emoji, r.created_at
+    "SELECT r.message_id, m.channel_id, ",
+    shown_key!(),
+    " AS emoji, MIN(r.created_at) AS created_at
      FROM reactions r
      JOIN messages m ON m.id = r.message_id
      JOIN channels c ON c.id = m.channel_id ",
+    emoji_by_id!(),
     parent_joins!(),
     " WHERE r.user_id = ?1 AND m.deleted_at IS NULL AND ",
     live_channel!(),
-    " ORDER BY r.message_id, r.emoji"
+    " GROUP BY 1, 3 ORDER BY 1, 3"
 );
 
 // A saved message carries its text only when the member wrote it.

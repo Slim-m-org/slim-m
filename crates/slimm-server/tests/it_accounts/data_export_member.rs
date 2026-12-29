@@ -294,3 +294,38 @@ async fn a_ranked_poll_vote_is_exported_with_the_full_ranking() {
     assert_eq!(votes[0]["position"], 2);
     assert_eq!(votes[0]["ranking"], json!([2, 0, 1]));
 }
+
+/// "Download my data" names a custom emoji as every other read does.
+#[tokio::test]
+async fn a_reaction_with_a_custom_emoji_is_exported_by_its_name() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-export-emoji").await;
+    let w = world(store.clone());
+    let (alice, alice_id) = account(&store, "alice").await;
+    let general = general_channel_id(&store).await;
+    let said = w.send(&alice, &general, "hi").await;
+    let (id, user) = (uuid::Uuid::now_v7(), alice_id.to_string());
+    let sha = vec![7_u8; 32];
+    sqlx::query("INSERT INTO attachments (sha256, size, content_type, filename, created_at) VALUES (?, 1, 'image/png', 'a', 1)")
+        .bind(&sha).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO custom_emoji (id, name, sha256, created_at) VALUES (?, 'party', ?, 1)",
+    )
+    .bind(id)
+    .bind(&sha)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let message: uuid::Uuid = said["id"].as_str().unwrap().parse().unwrap();
+    // As a press on a copied chip stored it before.
+    sqlx::query(
+        "INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, 1)",
+    )
+    .bind(message)
+    .bind(user.parse::<uuid::Uuid>().unwrap())
+    .bind(id.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let archive = w.archive(&alice, "member").await;
+    assert_eq!(archive.lines("reactions.jsonl")[0]["emoji"], ":party:");
+}
