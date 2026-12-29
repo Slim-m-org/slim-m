@@ -15,6 +15,8 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../ui_snapshot_fonts.dart';
 
+import '../../support/canvas_tools_row_fixtures.dart';
+
 /// The exact chain a menu row's label sits behind: `AppMenu`'s own 6px
 /// padding on each side, the item container's 10px padding on each side,
 /// a 16px leading icon, and the row's 8px (desktop) spacing before the
@@ -53,24 +55,26 @@ void main() {
             theme: buildTheme(Brightness.light, AppTokens.light),
             home: Scaffold(
               body: CanvasOverflowMenu(
-                canDraw: true,
-                onToggleFullscreen: () {},
-                canManage: false,
-                onClear: () async {},
-                selection: ValueNotifier(null),
-                onBringToFront: (_) {},
-                onSendToBack: (_) {},
-                onDeleteSelected: (_) {},
-                activityLogOpen: false,
-                onToggleActivityLog: () {},
-                tool: CanvasTool.pan,
-                shapeKind: CanvasShapeKind.rectangle,
-                onShapeKindChanged: (_) {},
-                hasSelfBubble: true,
-                selfBubbleHidden: false,
-                onToggleSelfBubbleHidden: () {},
-                hiddenTiles: const [],
-                onShowTile: (_) {},
+                data: buildToolsRowData(
+                  canDraw: true,
+                  onToggleFullscreen: () {},
+                  canManage: false,
+                  onClear: () async {},
+                  selection: ValueNotifier(null),
+                  onBringToFront: (_) {},
+                  onSendToBack: (_) {},
+                  onDeleteSelected: (_) {},
+                  activityLogOpen: false,
+                  onToggleActivityLog: () {},
+                  tool: CanvasTool.pan,
+                  shapeKind: CanvasShapeKind.rectangle,
+                  onShapeKindChanged: (_) {},
+                  hasSelfBubble: true,
+                  selfBubbleHidden: false,
+                  onToggleSelfBubbleHidden: () {},
+                  hiddenTiles: const [],
+                  onShowTile: (_) {},
+                ),
               ),
             ),
           ),

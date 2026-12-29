@@ -5,6 +5,7 @@
 /// Desktop vs mobile rule 4: the same items, a floating menu on a wide window and a bottom sheet on a compact one.
 library;
 
+import '../../../routing/routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,7 +17,6 @@ import '../../../providers/providers.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../channels/providers/channel_permissions.dart';
 import '../../channels/providers/mounted_channels.dart';
-import '../../channels/widgets/channel_rail.dart' show channelIdInPath;
 import '../../emoji/widgets/emoji_picker.dart'
     show EmojiPickerAnchor, EmojiPickerAnchorState;
 import '../../messages/providers/local_message_of.dart';

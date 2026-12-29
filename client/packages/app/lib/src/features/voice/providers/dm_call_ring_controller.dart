@@ -15,12 +15,10 @@
 ///   adds no new moderation surface; a transcript of who called whom is a
 ///   deliberate absence, not an oversight.
 /// - **Do not disturb blocks a ring outright**, on the server, so it never
-///   reaches this controller. Quiet hours do not; ringing follows the
-///   account's own notification preference the same way an ordinary DM message already
-///   does: a `nothing` preference silences it, `mentions`/`everything` both
-///   let it through, since a DM already counts as addressed to that account
-///   either way. See `push::call_ring`'s own module doc on the server for
-///   why quiet hours structurally cannot narrow that further.
+///   reaches this controller. Quiet hours do not narrow a ring. "Nothing" for
+///   the conversation or the account does, by `MessageAlertPolicy.callRings`,
+///   since the live frame still arrives. See `push::call_ring`'s own module
+///   doc on the server for why the schedule is not consulted.
 library;
 
 import 'dart:async';
@@ -34,16 +32,19 @@ import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import '../../../routing/router.dart';
 import '../../accounts/providers/account_providers.dart';
 import '../../../routing/routes.dart';
+import '../../messages/providers/message_alert_policy.dart';
 import 'dm_call.dart';
 import '../../channels/providers/ensure_dm_channel.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'dm_call_ring_blocks.dart';
 import 'dm_call_ring_elsewhere.dart';
+import 'dm_call_ring_outgoing.dart';
 import 'dm_call_ring_reconnect.dart';
 import 'dm_call_ring_state.dart';
 import 'dm_call_ring_system_decline.dart';
 import 'voice_controller.dart';
+import 'voice_flags.dart';
 
 export 'dm_call_ring_state.dart';
 
@@ -77,7 +78,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       },
     );
     _ref.listen<VoiceState>(voiceControllerProvider, (_, _) {
-      _reconnect.settleOutgoing(stillCalling: _stillCalling);
+      _reconnect.settleOutgoing(stillCalling: _outgoing.stillCalling);
     });
   }
 
@@ -91,12 +92,23 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   String? _answeredRingId;
   String? _answeredChannelId;
 
+  late final _outgoing = DmCallRingOutgoing(
+    _ref,
+    read: () => state,
+    write: (next) => state = next,
+    isMounted: () => mounted,
+  );
+
+  /// Starts ringing the other side of [channelId]'s call.
+  Future<void> startOutgoingRing(String channelId) =>
+      _outgoing.start(channelId);
+
   late final _reconnect = DmCallRingReconnect(
     DmCallRingReconnectHost(
       read: () => state,
       write: (next) => state = next,
       isMounted: () => mounted,
-      listIncoming: () => _ref.read(apiProvider).listIncomingDmCallRings(),
+      listIncoming: _outstandingThatRing,
       restorable: _restorable,
       dropIncoming: _dropIncoming,
       onRestored: (channelId) {
@@ -106,11 +118,6 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     ),
     ringTimeout: _answerWindow,
   );
-
-  /// Rings that ended recently, so one that ends before its own start
-  /// response lands is not mistaken for still ringing.
-  final _endedRings = <String, api.CallOutcome>{};
-  static const _endedRingsKept = 16;
 
   /// How long an answer waits for its `call.ringing` frame: the server's own
   /// ring timeout, past which no frame for that call can still come.
@@ -249,7 +256,9 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     state = state.copyWith(callKit: CallKitPhase.none);
     if (declined && ring != null) unawaited(decline(ring));
     if (declined && ring == null) unawaited(_declineRingNotHeld(event));
-    if (!declined && answeredChannel != null) _hangUpIfStillOn(answeredChannel);
+    if (!declined && answeredChannel != null) {
+      _outgoing.hangUpIfStillOn(answeredChannel);
+    }
   }
 
   /// The system declined a ring this account holds nowhere in memory: an account that does decline it,
@@ -356,7 +365,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
     state = state.copyWith(callKit: CallKitPhase.none);
-    await accept(ring);
+    await _openCall(ring);
     if (!mounted) return;
     await _ref.read(voiceControllerProvider.notifier).join(ring.channelId);
     if (!mounted) return;
@@ -400,38 +409,64 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     }
   }
 
-  /// `call.ringing` reaches only the callees, but a server older than that
-  /// also sent it to the caller, so [_onEvent] still skips its own ring.
   void _onEvent(api.ServerEvent event) {
     switch (event) {
       case api.CallRinging(:final channelId, :final ringId, :final callerId):
-        final selfId = _ref.read(apiProvider).session.tokens?.userId;
-        if (callerId == selfId || ringId == _answeredRingId) return;
-        if (_blocks.isBlocked(callerId)) return;
-        final inThatCall =
-            _ref.read(voiceControllerProvider).channelId == channelId;
-        if (inThatCall && !_answerIsFresh) return;
-        final ring = IncomingDmCallRing(
-          channelId: channelId,
-          ringId: ringId,
-          callerId: callerId,
+        unawaited(
+          _onRinging(
+            IncomingDmCallRing(
+              channelId: channelId,
+              ringId: ringId,
+              callerId: callerId,
+            ),
+          ),
         );
-        final stale = state.callKit == CallKitPhase.answered && !_answerIsFresh;
-        state = state.copyWith(
-          incoming: ring,
-          callKit: stale ? CallKitPhase.none : null,
-        );
-        if (_answerIsFresh) {
-          unawaited(_answerFromCallKit(ring));
-        } else {
-          _takeOverSystemRing();
-          unawaited(ensureChannelLoaded(channelId));
-        }
       case api.CallRingEnded(:final channelId, :final ringId, :final outcome):
         _onRingEnded(channelId, ringId, outcome);
       default:
         break;
     }
+  }
+
+  /// `call.ringing` reaches only the callees, but a server older than that
+  /// also sent it to the caller, so this still skips its own ring.
+  ///
+  /// A silenced conversation's ring is not held at all: the call shows on its
+  /// row and button, where it can be joined. An answer already given on the
+  /// system call screen is not asked about.
+  Future<void> _onRinging(IncomingDmCallRing ring) async {
+    final selfId = _ref.read(apiProvider).session.tokens?.userId;
+    if (ring.callerId == selfId || ring.ringId == _answeredRingId) return;
+    if (_blocks.isBlocked(ring.callerId)) return;
+    if (!_answerIsFresh) {
+      final rings = await _rings(ring.channelId);
+      if (!mounted || !rings || _outgoing.hasEnded(ring.ringId)) return;
+    }
+    final inThatCall =
+        _ref.read(voiceControllerProvider).channelId == ring.channelId;
+    if (inThatCall && !_answerIsFresh) return;
+    final stale = state.callKit == CallKitPhase.answered && !_answerIsFresh;
+    state = state.copyWith(
+      incoming: ring,
+      callKit: stale ? CallKitPhase.none : null,
+    );
+    if (_answerIsFresh) {
+      unawaited(_answerFromCallKit(ring));
+    } else {
+      _takeOverSystemRing();
+      unawaited(ensureChannelLoaded(ring.channelId));
+    }
+  }
+
+  Future<bool> _rings(String channelId) =>
+      _ref.read(messageAlertPolicyProvider).callRings(channelId);
+
+  Future<List<api.OutstandingDmCallRing>> _outstandingThatRing() async {
+    final rings = await _ref.read(apiProvider).listIncomingDmCallRings();
+    return [
+      for (final ring in rings)
+        if (await _rings(ring.channelId)) ring,
+    ];
   }
 
   /// Clears whichever local ring state [ringId] belongs to. For an outgoing
@@ -443,7 +478,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   /// to close. [api.CallOutcome.answered] and
   /// [api.CallOutcome.canceled] need nothing further here.
   void _onRingEnded(String channelId, String ringId, api.CallOutcome outcome) {
-    _rememberEnded(ringId, outcome);
+    _outgoing.remember(ringId, outcome);
     final lastEnd = state.lastOutgoingEnd;
     if (outcome == api.CallOutcome.answered &&
         lastEnd?.channelId == channelId &&
@@ -457,104 +492,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
         outcome != api.CallOutcome.answered) {
       _endCallKit();
     }
-    final outgoing = state.outgoing;
-    if (outgoing != null && outgoing.ringId == ringId) {
-      state = state.copyWith(clearOutgoing: true);
-      _hangUpIfNobodyJoined(outgoing.channelId, ringId, outcome);
-    }
-  }
-
-  void _hangUpIfNobodyJoined(
-    String channelId,
-    String ringId,
-    api.CallOutcome outcome, {
-    bool doNotDisturb = false,
-  }) {
-    final reason = switch (outcome) {
-      api.CallOutcome.declined => OutgoingRingEndReason.declined,
-      api.CallOutcome.timedOut when doNotDisturb =>
-        OutgoingRingEndReason.doNotDisturb,
-      api.CallOutcome.timedOut => OutgoingRingEndReason.noAnswer,
-      _ => null,
-    };
-    if (reason == null || _someoneElseIsIn(channelId)) return;
-    state = state.copyWith(
-      lastOutgoingEnd: OutgoingRingEnd(
-        channelId: channelId,
-        ringId: ringId,
-        reason: reason,
-      ),
-    );
-    _hangUpIfStillOn(channelId);
-  }
-
-  /// A ring can end unanswered on a call that is live anyway, say one joined
-  /// through a server older than the one that ends such a ring as answered.
-  bool _someoneElseIsIn(String channelId) {
-    final voice = _ref.read(voiceControllerProvider);
-    return voice.channelId == channelId &&
-        voice.participants.any((participant) => !participant.isLocal);
-  }
-
-  void _rememberEnded(String ringId, api.CallOutcome outcome) {
-    _endedRings[ringId] = outcome;
-    if (_endedRings.length > _endedRingsKept) {
-      _endedRings.remove(_endedRings.keys.first);
-    }
-  }
-
-  void _hangUpIfStillOn(String channelId) {
-    final voice = _ref.read(voiceControllerProvider);
-    if (voice.channelId == channelId) {
-      unawaited(_ref.read(voiceControllerProvider.notifier).leave());
-    }
-  }
-
-  /// Starts ringing the other side of [channelId]'s call.
-  ///
-  /// Best-effort: a failure here means the callee's device is never told,
-  /// but the caller's own call - already joined by the time this runs, see
-  /// `dm_call_button.dart` - proceeds regardless, exactly as every call did
-  /// before ringing existed. There is nothing durable to retry, and no
-  /// persistent error state worth surfacing for a signal this transient.
-  Future<void> startOutgoingRing(String channelId) async {
-    if (state.lastOutgoingEnd?.channelId == channelId) {
-      state = state.copyWith(clearLastOutgoingEnd: true);
-    }
-    try {
-      final started = await _ref.read(apiProvider).ringDmCall(channelId);
-      if (!mounted) return;
-      final everyoneOnDnd =
-          started.timeoutMs == 0 && started.doNotDisturb.isNotEmpty;
-      if (everyoneOnDnd) {
-        _hangUpIfNobodyJoined(
-          channelId,
-          started.ringId,
-          api.CallOutcome.timedOut,
-          doNotDisturb: true,
-        );
-        return;
-      }
-      final endedAs = _endedRings[started.ringId];
-      if (endedAs != null) {
-        _hangUpIfNobodyJoined(channelId, started.ringId, endedAs);
-        return;
-      }
-      state = state.copyWith(
-        outgoing: OutgoingDmCallRing(
-          channelId: channelId,
-          ringId: started.ringId,
-        ),
-      );
-    } on api.ApiException catch (error, stack) {
-      api.reportFailure(
-        api.LogTag.voice,
-        'ring the other person',
-        error,
-        stack,
-      );
-      // Best-effort; see this method's own doc.
-    }
+    _outgoing.settle(ringId, outcome);
   }
 
   /// Clears the incoming ring without declining it: the accept path, where the
@@ -568,12 +506,26 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   Future<void> ensureChannelLoaded(String channelId) =>
       ensureDmChannelLoaded(_ref, channelId);
 
-  /// Accepts an incoming ring: opens the DM's call pane and navigates there.
-  Future<void> accept(IncomingDmCallRing ring) async {
+  /// Accepts an incoming ring and opens its call. In another call it switches at once, as the system call screen does.
+  Future<void> accept(IncomingDmCallRing ring) => _openCall(
+    ring,
+    join: callBusyElsewhere(
+      VoiceFlags.from(_ref.read(voiceControllerProvider)),
+      ring.channelId,
+    ),
+  );
+
+  Future<void> _openCall(IncomingDmCallRing ring, {bool join = false}) async {
     dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     if (!mounted) return;
     _ref.read(dmCallOpenProvider.notifier).state = ring.channelId;
+    // Started right before the page changes, so it finds this call under way instead of asking to switch.
+    if (join) {
+      unawaited(
+        _ref.read(voiceControllerProvider.notifier).join(ring.channelId),
+      );
+    }
     _ref.read(routerProvider).go(Routes.channel(ring.channelId));
   }
 
@@ -624,7 +576,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
         _ref.read(voiceControllerProvider).channelId == ring.channelId;
     return ring.callerId != selfId &&
         ring.ringId != _answeredRingId &&
-        !_endedRings.containsKey(ring.ringId) &&
+        !_outgoing.hasEnded(ring.ringId) &&
         !_blocks.isBlocked(ring.callerId) &&
         !inThatCall &&
         !_answerIsFresh;
@@ -635,13 +587,6 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     incomingCaller: () => state.incoming?.callerId,
     dropIncoming: _dropIncoming,
   );
-
-  bool _stillCalling(String channelId) {
-    final voice = _ref.read(voiceControllerProvider);
-    return voice.channelId == channelId &&
-        voice.state != VoiceSessionState.failed &&
-        !_someoneElseIsIn(channelId);
-  }
 
   void _dropIncoming() {
     final callKitRinging = state.callKit == CallKitPhase.ringing;

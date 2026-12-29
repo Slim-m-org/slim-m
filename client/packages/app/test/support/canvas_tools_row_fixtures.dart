@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A [CanvasToolsRow] wrapped for a widget test, and its own
-/// fill-in-the-blanks constructor - shared between `canvas_tools_row_test.dart`
+/// A [CanvasToolsRow] wrapped for a widget test, and fill-in-the-blanks
+/// constructors for it and its data - shared between `canvas_tools_row_test.dart`
 /// (everything the row does), `canvas_tools_row_shape_kind_test.dart` (the
 /// shape-kind picker and the armed icon it drives) and
 /// `canvas_tools_row_touch_reach_test.dart` (the tool strip's own scroll and
@@ -12,6 +12,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_dock_data.dart';
+import 'package:slimm_app/src/features/canvas/widgets/canvas_clear_scope.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_tools_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
@@ -82,6 +84,71 @@ CanvasToolsRow buildCanvasToolsRow({
   VoidCallback? onToggleFullscreen,
   bool showTools = true,
 }) => CanvasToolsRow(
+  data: buildToolsRowData(
+    tool: tool,
+    onToolChanged: onToolChanged,
+    canDraw: canDraw,
+    canUndo: canUndo,
+    onUndo: onUndo,
+    canRedo: canRedo,
+    onRedo: onRedo,
+    canManage: canManage,
+    onClear: onClear,
+    selection: selection,
+    onBringToFront: onBringToFront,
+    onSendToBack: onSendToBack,
+    onDeleteSelected: onDeleteSelected,
+    activityLogOpen: activityLogOpen,
+    onToggleActivityLog: onToggleActivityLog,
+    shapeKind: shapeKind,
+    onShapeKindChanged: onShapeKindChanged,
+    pen: pen,
+    onPenChanged: onPenChanged,
+    hasSelfBubble: hasSelfBubble,
+    selfBubbleHidden: selfBubbleHidden,
+    onToggleSelfBubbleHidden: onToggleSelfBubbleHidden,
+    hiddenTiles: hiddenTiles,
+    onShowTile: onShowTile,
+    onToggleFullscreen: onToggleFullscreen,
+    showTools: showTools,
+  ),
+);
+
+CanvasDockData buildToolsRowData({
+  CanvasTool tool = CanvasTool.pen,
+  ValueChanged<CanvasTool>? onToolChanged,
+  bool canDraw = true,
+  bool canUndo = false,
+  VoidCallback? onUndo,
+  bool canRedo = false,
+  VoidCallback? onRedo,
+  bool canManage = false,
+  Future<void> Function()? onClear,
+  ValueListenable<String?>? selection,
+  ValueChanged<String>? onBringToFront,
+  ValueChanged<String>? onSendToBack,
+  ValueChanged<String>? onDeleteSelected,
+  bool activityLogOpen = false,
+  VoidCallback? onToggleActivityLog,
+  CanvasShapeKind shapeKind = CanvasShapeKind.rectangle,
+  ValueChanged<CanvasShapeKind>? onShapeKindChanged,
+  CanvasPenStyle pen = const CanvasPenStyle(),
+  ValueChanged<CanvasPenStyle>? onPenChanged,
+  bool hasSelfBubble = false,
+  bool selfBubbleHidden = false,
+  VoidCallback? onToggleSelfBubbleHidden,
+  List<CanvasHiddenTile> hiddenTiles = const [],
+  ValueChanged<String>? onShowTile,
+  VoidCallback? onToggleFullscreen,
+  bool showTools = true,
+  CanvasScopedClear? scopedClear,
+  VoidCallback? onAddImageFile,
+  bool fullscreen = false,
+  VoidCallback? onToggleToolsHidden,
+  bool readOnly = false,
+  VoidCallback? onClose,
+}) => CanvasDockData(
+  onClose: onClose,
   tool: tool,
   onToolChanged: onToolChanged ?? (_) {},
   canDraw: canDraw,
@@ -107,5 +174,10 @@ CanvasToolsRow buildCanvasToolsRow({
   onToggleSelfBubbleHidden: onToggleSelfBubbleHidden ?? () {},
   hiddenTiles: hiddenTiles,
   onShowTile: onShowTile ?? (_) {},
-  showTools: showTools,
+  toolsHidden: !showTools,
+  scopedClear: scopedClear,
+  onAddImageFile: onAddImageFile,
+  fullscreen: fullscreen,
+  onToggleToolsHidden: onToggleToolsHidden,
+  readOnly: readOnly,
 );

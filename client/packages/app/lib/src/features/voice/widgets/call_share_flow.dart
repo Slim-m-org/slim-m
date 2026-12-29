@@ -68,7 +68,9 @@ class CallShareFlow {
   /// Replaces the running share with [source], picked from the menu.
   void pick(BuildContext context, ScreenShareSource source) {
     if (_record.inFlight) return;
-    unawaited(_start(context, stopFirst: true, preset: source));
+    unawaited(
+      _start(context, stopFirst: true, anotherSource: true, preset: source),
+    );
   }
 
   Future<void> _toggle(BuildContext context) async {
@@ -95,10 +97,10 @@ class CallShareFlow {
     if (!controller.video.screenShareSourcePickerUseful) {
       await controller.share.setScreenShare(false);
       if (!context.mounted) return;
-      await _start(context);
+      await _start(context, anotherSource: true);
       return;
     }
-    await _start(context, stopFirst: true);
+    await _start(context, stopFirst: true, anotherSource: true);
   }
 
   /// A zero-height strip on the share button's top edge, so the picker rests above the dock.
@@ -112,6 +114,7 @@ class CallShareFlow {
   Future<void> _start(
     BuildContext context, {
     bool stopFirst = false,
+    bool anotherSource = false,
     ScreenShareSource? preset,
   }) async {
     final controller = this.controller();
@@ -147,6 +150,7 @@ class CallShareFlow {
         includeAudio: settings.screenShareIncludeAudio,
         maxHeight: await screenShareCeiling(ref),
         source: pick.source,
+        keepSound: anotherSource,
       );
     } finally {
       _memory.end();

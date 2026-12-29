@@ -263,7 +263,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// rather than looping back into another switch prompt.
   void _switchNow(VoiceController controller) {
     _autoJoinedFor = widget.channelId;
-    final join = _switchJoin ?? () => controller.join(widget.channelId);
+    // In a private chat the first ring may have run out while the prompt waited, so this calls again like a rejoin.
+    final join =
+        _switchJoin ??
+        () => widget.isDm
+            ? _rejoinNow(controller)
+            : controller.join(widget.channelId);
     unawaited(
       _joinConfirmed(() {
         _switchJoin = null;

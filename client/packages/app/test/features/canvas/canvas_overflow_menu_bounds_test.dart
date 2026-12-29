@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_overflow_menu.dart';
-import 'package:slimm_app/src/features/canvas/screens/canvas_tools_row.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_dock_data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
+
+import '../../support/canvas_tools_row_fixtures.dart';
 
 void main() {
   testWidgets('the fullest menu stays inside a short landscape screen', (
@@ -29,24 +31,28 @@ void main() {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 80),
                 child: CanvasOverflowMenu(
-                  canDraw: true,
-                  onToggleFullscreen: () {},
-                  canManage: true,
-                  onClear: () async {},
-                  selection: ValueNotifier('obj'),
-                  onBringToFront: (_) {},
-                  onSendToBack: (_) {},
-                  onDeleteSelected: (_) {},
-                  activityLogOpen: false,
-                  onToggleActivityLog: () {},
-                  tool: CanvasTool.shape,
-                  shapeKind: CanvasShapeKind.rectangle,
-                  onShapeKindChanged: (_) {},
-                  hasSelfBubble: true,
-                  selfBubbleHidden: false,
-                  onToggleSelfBubbleHidden: () {},
-                  hiddenTiles: const [CanvasHiddenTile(key: 'a', label: 'Ana')],
-                  onShowTile: (_) {},
+                  data: buildToolsRowData(
+                    canDraw: true,
+                    onToggleFullscreen: () {},
+                    canManage: true,
+                    onClear: () async {},
+                    selection: ValueNotifier('obj'),
+                    onBringToFront: (_) {},
+                    onSendToBack: (_) {},
+                    onDeleteSelected: (_) {},
+                    activityLogOpen: false,
+                    onToggleActivityLog: () {},
+                    tool: CanvasTool.shape,
+                    shapeKind: CanvasShapeKind.rectangle,
+                    onShapeKindChanged: (_) {},
+                    hasSelfBubble: true,
+                    selfBubbleHidden: false,
+                    onToggleSelfBubbleHidden: () {},
+                    hiddenTiles: const [
+                      CanvasHiddenTile(key: 'a', label: 'Ana'),
+                    ],
+                    onShowTile: (_) {},
+                  ),
                 ),
               ),
             ),
