@@ -116,7 +116,7 @@ Future<void> _join(
           unawaited(_askJoinHere(context, ref, elsewhere, proceed)),
       isSeen: () =>
           context.mounted &&
-          isCallPageSeen(context, ref, channelId, board: true),
+          isCallPageSeen(context, ref, channelId, pressed: true),
       leftUnseen: () => container.read(hold.notifier).state = JoinHold.leftPage,
       noticeFailed: (why) => container.read(hold.notifier).state = why,
     ),

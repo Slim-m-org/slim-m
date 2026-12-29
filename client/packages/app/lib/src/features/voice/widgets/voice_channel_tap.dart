@@ -20,7 +20,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -47,6 +47,8 @@ void openVoiceChannel(
   final uri = router.routerDelegate.currentConfiguration.uri;
   final looking = Routes.opensChat(uri) || Routes.opensDetails(uri);
   router.go(Routes.channel(channelId));
+  // The drawer closes by itself only when another channel is picked.
+  if (alreadySelected) Scaffold.maybeOf(context)?.closeDrawer();
   if (voiceChannelTapShouldRejoin(
     voice: container.read(voiceFlagsProvider),
     channelId: channelId,

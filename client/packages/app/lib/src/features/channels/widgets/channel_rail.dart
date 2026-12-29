@@ -20,7 +20,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/store_stream.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../sync/providers/sync_failure.dart';
-import '../../../routing/routes.dart';
+import '../../../routing/router_position.dart';
 import '../../accounts/providers/account_services.dart' show signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../admin_setup/widgets/owner_checklist.dart';
@@ -42,15 +42,7 @@ import 'rail_participant_drag.dart';
 import 'rail_pending_order.dart';
 import 'rail_place_physics.dart';
 
-/// The channel id in [path], or null when [path] is not a channel route.
-///
-/// Only the first segment: `/channels/<channel>/m/<message>` is that channel.
-String? channelIdInPath(String path) {
-  const prefix = '${Routes.channels}/';
-  if (!path.startsWith(prefix)) return null;
-  final id = path.substring(prefix.length).split('/').first;
-  return id.isEmpty ? null : id;
-}
+export '../../../routing/router_position.dart' show channelIdInPath;
 
 /// The channel [router] shows now; unlike [selectedChannelId], readable from a sheet or overlay.
 String? routedChannelId(GoRouter router) =>

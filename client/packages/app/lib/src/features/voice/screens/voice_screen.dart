@@ -114,7 +114,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     onGivenUp: () => setState(() {}),
   );
 
-  bool _isSeen() => mounted && isCallPageSeen(context, ref, widget.channelId);
+  bool _isSeen({bool pressed = false}) =>
+      mounted &&
+      isCallPageSeen(context, ref, widget.channelId, pressed: pressed);
 
   /// The join a press on the page asked for while in another call, waiting on the switch prompt.
   Future<void> Function()? _switchJoin;
@@ -225,7 +227,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       host: ConfirmedJoinHost(
         dropped: () => !mounted || check != _check,
         checking: (checking) => setState(() => _checking = checking),
-        isSeen: _isSeen,
+        isSeen: () => _isSeen(pressed: until == null),
         leftUnseen: () {
           _autoJoinedFor = channelId;
           setState(
