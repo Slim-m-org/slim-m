@@ -17,6 +17,7 @@ mod invite_sight;
 
 pub(crate) use invite_sight::{may_see_invite, sees_every_invite};
 
+use axum::Extension;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::StatusCode;
@@ -25,6 +26,7 @@ use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::admin_audit::RoleGiven;
 use super::error::ApiError;
 use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
@@ -391,7 +393,7 @@ async fn take_role(
     parts: Parts,
     Path(code): Path<String>,
     State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<(Option<Extension<RoleGiven>>, StatusCode), ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     require_admitted(&state, ctx.user_id).await?;
     require_not_timed_out(&state, ctx.user_id).await?;
@@ -401,9 +403,9 @@ async fn take_role(
         Ok(Some(role_id)) => {
             announce_spent(&state, &code).await;
             announce_role_granted(&state, ctx.user_id, role_id).await;
-            Ok(StatusCode::NO_CONTENT)
+            Ok((Some(Extension(RoleGiven(role_id))), StatusCode::NO_CONTENT))
         }
-        Ok(None) => Ok(StatusCode::NO_CONTENT),
+        Ok(None) => Ok((None, StatusCode::NO_CONTENT)),
         Err(TakeRoleError::Unusable) => Err(ApiError::BadRequest("that invite cannot be used")),
         Err(TakeRoleError::NoRole) => Err(ApiError::BadRequest("that invite gives no role")),
         Err(TakeRoleError::Internal(err)) => Err(err.into()),

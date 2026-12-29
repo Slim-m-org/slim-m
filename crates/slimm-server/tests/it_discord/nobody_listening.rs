@@ -86,3 +86,25 @@ async fn a_form_is_refused_and_can_be_sent_later_when_nobody_listens() {
     assert_eq!(first, StatusCode::CONFLICT, "{answer}");
     assert_ne!(again["error"], "this form was already submitted");
 }
+
+/// Review probe: the bot was moved to this server's own API and listens there.
+#[tokio::test]
+async fn a_bot_that_changed_to_our_own_socket_is_pressed() {
+    let stage = stage("moved-bot", json!({"name": "game", "description": "x"})).await;
+    let game = json!({"content": "Game", "components": [button("go")]});
+    stage.world.say(game).await;
+    let world = goodbye(stage).await;
+    let bot = world.bot.clone();
+    let (_, ticket) = call_as(&world.app.router, "POST", "/auth/ws-ticket", &bot, None).await;
+    let addr = super::support::ws::serve_router(world.app.router.clone()).await;
+    let mut live = super::support::ws::connect(addr, ticket["ticket"].as_str().unwrap()).await;
+    super::support::ws::settle(&mut live).await;
+    let path = format!("/channels/{}/messages", world.general_uuid);
+    let listed = world.member_reads(&path).await;
+    let mut shown = listed.as_array().unwrap().iter();
+    let shown = shown.find(|one| one["content"] == "Game").unwrap();
+    let path = format!("{path}/{}/interactions", shown["id"].as_str().unwrap());
+    let body = json!({"id": Uuid::now_v7(), "custom_id": "go"});
+    let (status, answer) = member_sends(&world, &path, body).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+}

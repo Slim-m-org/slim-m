@@ -159,7 +159,8 @@ pub(super) async fn require_live_bot(
 }
 
 /// A bot written for Discord that has no session here never learns of a press or a form, so
-/// either is refused before anything is used up. A bot of ours takes them whenever it listens.
+/// either is refused before anything is used up. A bot with a socket of ours open takes them,
+/// whatever it was before; a Discord session opens none.
 pub(super) async fn require_listening_bot(
     state: &AppState,
     bot_id: UserId,
@@ -169,6 +170,7 @@ pub(super) async fn require_listening_bot(
     let channel = state.store.channel(channel_id).await?;
     let is_private = channel.is_some_and(|c| c.kind == DM_CHANNEL_KIND);
     if state.hub.listening_bots().hears(bot_id, is_private)
+        || state.hub.presence().has_socket(bot_id)
         || !state.store.speaks_discord(bot_id, message_id).await?
         // A retry of one that arrived is answered as it was.
         || state.store.interaction(id).await?.is_some()

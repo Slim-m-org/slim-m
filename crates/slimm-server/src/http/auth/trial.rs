@@ -12,7 +12,7 @@ use crate::http::error::ApiError;
 use crate::http::invites::invite_code_key;
 use crate::http::session_revocation::sessions_revoked;
 use crate::ids::UserId;
-use crate::store::TrialSignupError;
+use crate::store::{RepeatedSignup, TrialSignupError};
 
 #[derive(Deserialize)]
 pub(super) struct TrialRequest {
@@ -64,20 +64,32 @@ pub(super) async fn signup(
         client_version: client_version.as_deref(),
         install_id: install_id.as_deref(),
     };
-    if let Some(key_hash) = &key_hash
-        && let Some(user_id) = state
-            .store
-            .repeated_signup(&req.username, &code, key_hash)
-            .await?
-    {
-        return signed_in(&state, &parts, user_id, device).await;
+    if let Some(key_hash) = &key_hash {
+        let repeated = state.store.repeated_signup(&req.username, &code, key_hash);
+        match repeated.await? {
+            Some(RepeatedSignup::SignIn(user_id)) => {
+                return signed_in(&state, &parts, user_id, device).await;
+            }
+            Some(RepeatedSignup::Removed) => {
+                return Err(ApiError::ForbiddenBecause(
+                    "you have been removed from this server",
+                ));
+            }
+            None => {}
+        }
     }
     crate::http::new_account::ask_at_signup(&state, display_name).await?;
 
     let arrival = super::arrival(&state, &parts, install_id.as_deref());
     let account = match state
         .store
-        .register_trial_account(&req.username, display_name, &code, &arrival)
+        .register_trial_account(
+            &req.username,
+            display_name,
+            &code,
+            &arrival,
+            key_hash.as_deref(),
+        )
         .await
     {
         Ok(account) => account,
@@ -99,9 +111,6 @@ pub(super) async fn signup(
         Err(TrialSignupError::Internal(err)) => return Err(err.into()),
     };
 
-    if let Some(key_hash) = &key_hash {
-        state.store.keep_signup_key(account.id, key_hash).await?;
-    }
     crate::http::invites::announce_spent(&state, &code).await;
     crate::http::joining::registered(&state, account.id, account.held).await;
     signed_in(&state, &parts, account.id, device).await

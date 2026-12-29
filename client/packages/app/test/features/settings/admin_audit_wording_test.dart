@@ -63,6 +63,17 @@ void main() {
     (_change('role.reorder'), 'reordered roles'),
     (
       _change(
+        'invite.role',
+        target: 'abc',
+        detail: {
+          'params': {'role_id': 'r1'},
+        },
+      ),
+      'took role Moderators with invite abc',
+    ),
+    (_change('invite.role'), 'took a role with an invite'),
+    (
+      _change(
         'role.update',
         target: 'r1',
         detail: {

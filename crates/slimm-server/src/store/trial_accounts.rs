@@ -65,6 +65,7 @@ impl Store {
         display_name: &str,
         invite_code: &str,
         arrival: &Arrival,
+        signup_key_hash: Option<&str>,
     ) -> Result<Account, TrialSignupError> {
         // Before the turn: its first use is a write.
         let marks_key = self.join_marks_key().await?;
@@ -135,6 +136,9 @@ impl Store {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        if let Some(key_hash) = signup_key_hash {
+            super::trial_signup_retry::keep_signup_key(&mut tx, id, key_hash).await?;
+        }
         let policy = super::space::read_join_policy(&mut *tx).await?;
         let new = NewArrival {
             user: id,

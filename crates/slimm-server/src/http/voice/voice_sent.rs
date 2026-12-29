@@ -32,12 +32,24 @@ pub(crate) struct Askers<'a> {
     pub modules: Option<&'a AppState>,
 }
 
-/// Why `sent` would be turned away now with `present` in that call, or `None` if it takes them.
+/// What the call said about somebody sent into it.
+pub(crate) struct Asked {
+    /// Why it would turn them away, `None` if it takes them.
+    pub why: Option<ApiError>,
+    /// A module hook was asked, which can take seconds: whatever was checked before is old.
+    pub was_slow: bool,
+}
+
+/// Asks what a join with `present` in that call would meet.
 pub(crate) async fn turned_away(
     askers: Askers<'_>,
     sent: Sent<'_>,
     present: &[UserId],
-) -> Result<Option<ApiError>, ApiError> {
+) -> Result<Asked, ApiError> {
+    let now = |why| Asked {
+        why,
+        was_slow: false,
+    };
     let Askers {
         store,
         voice,
@@ -62,32 +74,35 @@ pub(crate) async fn turned_away(
         };
         match kept_out(voice, to.id, mode, who, coming) {
             Some(KeptOut::Bot) => {
-                return Ok(Some(ApiError::Conflict(
+                return Ok(now(Some(ApiError::Conflict(
                     "bots cannot join an encrypted call",
-                )));
+                ))));
             }
             Some(KeptOut::App) => {
-                return Ok(Some(ApiError::Conflict(
+                return Ok(now(Some(ApiError::Conflict(
                     "that person's app cannot join an encrypted call",
-                )));
+                ))));
             }
-            Some(KeptOut::Full) => return Ok(Some(ApiError::Conflict("that call is full"))),
+            Some(KeptOut::Full) => return Ok(now(Some(ApiError::Conflict("that call is full")))),
             None => {}
         }
     }
     if let Some(terms) = Terms::of(store, voice, to, user).await?
         && let Some(refused) = terms.refuse(user, present)
     {
-        return Ok(Some(refusal(refused)));
+        return Ok(now(Some(refusal(refused))));
     }
     let Some(state) = modules else {
-        return Ok(None);
+        return Ok(now(None));
     };
     let asked = (Action::VoiceJoin, Some(to.id));
     match check_permission(state, user, asked, async { Ok(()) }).await {
-        Ok(_) => Ok(None),
+        Ok(hooked) => Ok(Asked {
+            why: None,
+            was_slow: hooked.is_some(),
+        }),
         // A module's "no" is about the person sent, not about the rights of whoever sent them.
-        Err(ApiError::ForbiddenDetail(why)) => Ok(Some(ApiError::ConflictDetail(why))),
+        Err(ApiError::ForbiddenDetail(why)) => Ok(now(Some(ApiError::ConflictDetail(why)))),
         Err(err) => Err(err),
     }
 }
