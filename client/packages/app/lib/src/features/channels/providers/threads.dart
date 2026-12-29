@@ -143,16 +143,18 @@ final threadAccessProvider = FutureProvider.autoDispose.family<void, String>((
 /// before this, the only way to find a thread was from the message it hangs
 /// off.
 ///
-/// `autoDispose`, fetched fresh whenever the threads sheet opens. No live
-/// event wires into this, deliberately: unlike the message transcript this
+/// `autoDispose`, fetched fresh whenever the threads sheet opens, and again
+/// once a connection is up, so a list that failed while it was away comes back.
+/// No live event wires into this, deliberately: unlike the message transcript this
 /// is a low-traffic, occasionally-opened surface, so a plain re-fetch on
 /// reopen (or `ref.invalidate` from a Retry button) is simpler than
 /// teaching `ThreadUpdated` to also patch a list nobody is usually looking
 /// at while it fires.
 final threadsListProvider = FutureProvider.autoDispose
-    .family<List<api.ThreadListItem>, String>(
-      (ref, channelId) => ref.watch(apiProvider).listThreads(channelId),
-    );
+    .family<List<api.ThreadListItem>, String>((ref, channelId) {
+      followLive(ref, (_) => false);
+      return ref.watch(apiProvider).listThreads(channelId);
+    });
 
 /// The private threads of [channelId] this account sees, newest first. They
 /// come with the channel list, so the rail can leave them to their channel.

@@ -11,8 +11,10 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_history.dart';
 import 'package:slimm_app/src/features/channels/providers/mounted_channels.dart';
 import 'package:slimm_app/src/features/channels/providers/pins_controller.dart';
+import 'package:slimm_app/src/features/channels/providers/threads.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart' show MessageStore, SlimmDatabase;
@@ -83,6 +85,8 @@ Future<void> _startedAway(
       return answer(<dynamic>[]);
     })
     ..on('GET', '/members', (_) => answer(<dynamic>[]))
+    ..on('GET', '/roles', (_) => answer(<dynamic>[]))
+    ..on('GET', '/channels/c1/threads', (_) => answer(<dynamic>[]))
     ..on('POST', '/sync', (_) => answer({'scopes': <dynamic>[]}))
     ..on(
       'POST',
@@ -116,6 +120,8 @@ Future<void> _startedAway(
     container.listen(pinsControllerProvider('c1'), (_, _) {});
     if (!isPaneOnly) container.listen(membersProvider, (_, _) {});
     container.listen(channelMembersProvider('c1'), (_, _) {});
+    container.listen(rolesProvider, (_, _) {});
+    container.listen(threadsListProvider('c1'), (_, _) {});
     // What an opened channel does, over a row the last run left in the store.
     container.read(mountedChannelsProvider).register('c1');
     await container.read(history.notifier).hydrate();
@@ -138,6 +144,8 @@ Future<void> _startedAway(
   final isPinsFailed = container.read(pinsControllerProvider('c1')).failed;
   final hasMembers = isPaneOnly || container.read(membersProvider).hasValue;
   final hasRoster = container.read(channelMembersProvider('c1')).hasValue;
+  final hasRoles = container.read(rolesProvider).hasValue;
+  final hasThreads = container.read(threadsListProvider('c1')).hasValue;
   final reactions = container.read(messageExtrasProvider)['m1']?.reactions;
   final isStillFailed = container.read(history).failed;
   container.dispose();
@@ -151,5 +159,7 @@ Future<void> _startedAway(
   expect(isPinsFailed, isFalse);
   expect(hasMembers, isTrue);
   expect(hasRoster, isTrue);
+  expect(hasRoles, isTrue);
+  expect(hasThreads, isTrue);
   expect(pinReads, 2, reason: 'once while away, once after');
 }

@@ -65,6 +65,9 @@ void _rereadFailed(Ref ref) {
   if (ref.exists(meProvider) && ref.read(meProvider).hasError) {
     refreshPermissionsAfterReconnect(ref);
   }
+  if (ref.exists(rolesProvider) && ref.read(rolesProvider).hasError) {
+    ref.invalidate(rolesProvider);
+  }
   for (final id in ref.read(mountedChannelsProvider).openChannelIds) {
     final roster = channelMembersProvider(id);
     if (ref.exists(roster) && ref.read(roster).hasError) ref.invalidate(roster);
