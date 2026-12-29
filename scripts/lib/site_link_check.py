@@ -141,7 +141,7 @@ def ask(address: str, inside: bool = False, pause: float = 3) -> tuple[str, bool
 def outside(site: Path = SITE, pause: float = 3) -> tuple[list[str], list[str], int]:
     """The broken addresses, the ones that refused, and how many were asked."""
     files = f"{site_links.listed()['repo.home']}/blob/main/"
-    there = {address: pages for address, pages in used(site).items() if SERVER.match(address) or not address.startswith(OWN)}
+    there = {address: pages for address, pages in used(site).items() if SERVER.match(address) or not address.startswith((OWN, "mailto:"))}
     broken, refused = [], []
     with ThreadPoolExecutor(8) as pool:
         # The headings of our own documents are read from the files, GitHub writes them in with a script.
