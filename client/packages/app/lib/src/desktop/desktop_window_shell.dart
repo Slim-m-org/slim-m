@@ -238,8 +238,20 @@ class DesktopWindowShell {
         error: error,
         stack: stack,
       );
+      await _restoreSystemTitleBar();
     }
     await _revealNativeWindow();
+  }
+
+  /// The Linux runner shows no title bar of its own until asked, and with [frameless] unset none is drawn either.
+  Future<void> _restoreSystemTitleBar() async {
+    final platform = _chromePlatform ?? currentDesktopPlatform();
+    if (_framelessApplied || platform != DesktopPlatform.linux) return;
+    try {
+      await port.showTitleBar().timeout(_setupTimeout);
+    } catch (error, stack) {
+      AppLog.swallowed(LogTag.platform, 'No system title bar', error, stack);
+    }
   }
 
   /// Uncloaks the native main window once the frame after a size or frame
