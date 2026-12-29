@@ -185,7 +185,7 @@ final roleChangeWatcherProvider = Provider.autoDispose<void>((ref) {
 void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   if (event is api.RoleChanged || event is api.MemberRoleChanged) {
     _onRoleChanged(ref, event);
-  } else if (event is api.ModulesChanged) {
+  } else if (event is api.SpaceSettingsChanged) {
     refreshModuleOffers(ref.container);
   } else if (movesOwnPermissions(event, selfId)) {
     ref.invalidate(meProvider);

@@ -129,7 +129,7 @@ void main() {
     final rig = _Rig();
     await rig.pump(tester);
     rig.allowed = true;
-    rig.events.add(const api.ModulesChanged());
+    rig.events.add(const api.SpaceSettingsChanged());
     await _frames(tester);
     await rig.roll(tester);
     final (runs, posts) = (rig.runs, rig.sends.count);

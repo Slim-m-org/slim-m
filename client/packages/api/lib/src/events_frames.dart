@@ -368,11 +368,6 @@ class SpaceSettingsChanged extends ServerEvent {
   const SpaceSettingsChanged();
 }
 
-/// A module was installed, updated, switched on or off or removed; a receiver reads the module lists again.
-class ModulesChanged extends ServerEvent {
-  const ModulesChanged();
-}
-
 /// Copied people were hidden, shown or claimed; a receiver reads their names and messages again.
 class ImportedPeopleChanged extends ServerEvent {
   const ImportedPeopleChanged();

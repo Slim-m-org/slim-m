@@ -2,8 +2,8 @@
 /// The one step that reads again what this viewer may use from modules: their
 /// commands, apps, panels and code runners.
 ///
-/// A role change, a reconnect, the server's `modules.changed` and this
-/// device's own admin screens all come here.
+/// A role change, a reconnect, the server's `space_settings.changed` (which a module change sends)
+/// and this device's own admin screens all come here.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
