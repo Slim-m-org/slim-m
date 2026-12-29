@@ -21,7 +21,8 @@ import '../../../providers/store_stream.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../sync/providers/sync_failure.dart';
 import '../../../routing/routes.dart';
-import '../../accounts/providers/account_services.dart' show signOutVia;
+import '../../accounts/providers/account_services.dart'
+    show signOutHere, signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../admin_setup/widgets/owner_checklist.dart';
 import 'channel_rail_failure.dart';
@@ -286,11 +287,10 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
     await askAndSignOut(
       context,
       read,
-      ({required deleteTrial}) => signOutVia(
-        read,
-        deleteTrial: deleteTrial,
-        end: deleteTrial ? SessionEnd.byUser : SessionEnd.signInAgain,
-      ),
+      // A deleted trial has nothing to sign in to again, so it moves on.
+      ({required deleteTrial}) => deleteTrial
+          ? signOutHere(read, deleteTrial: true)
+          : signOutVia(read, end: SessionEnd.signInAgain),
       keepsUnsent: true,
     );
   }
