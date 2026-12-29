@@ -16,10 +16,12 @@ import 'package:slimm_app/src/features/members/widgets/member_actions.dart';
 import 'package:slimm_app/src/features/voice/providers/dm_call.dart';
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
+import '../../support/fake_sync.dart';
 
 const _bob = api.UserProfile(
   id: 'bob',
@@ -56,9 +58,17 @@ Future<_Rig> _pump(WidgetTester tester) async {
         ),
       ),
       storeProvider.overrideWith((ref) async => MessageStore(db)),
+      syncControllerProvider.overrideWith(NoopSyncController.new),
       phonePutAwayProvider.overrideWith((ref) => ref.watch(_putAway)),
       mockApiOverride((request) async {
         await answer.future;
+        if (request.url.path.endsWith('/ring')) {
+          return http.Response(
+            jsonEncode({'ring_id': 'ring-1', 'timeout_ms': 45000}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
         return http.Response(
           jsonEncode({
             'channel_id': 'dm1',
@@ -164,6 +174,21 @@ void main() {
       '/channels/dm1',
     );
     expect(rig.container.read(dmCallOpenProvider), isNull);
+  });
+
+  testWidgets('somebody who opens that chat meanwhile still calls', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+
+    final pending = callMember(rig.host(), rig.container, _bob);
+    rig.router.go('/channels/dm1');
+    await tester.pump();
+    rig.answer.complete();
+    await tester.runAsync(() => pending);
+    await tester.pump();
+
+    expect(rig.container.read(dmCallOpenProvider), 'dm1');
   });
 
   testWidgets('a page pushed over the chat is not taken over either', (

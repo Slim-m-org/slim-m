@@ -17,6 +17,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/chrome_cover.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_data/data.dart';
 
@@ -230,6 +231,18 @@ void main() {
     tester,
   ) async {
     final (voice, notice) = await pressed(tester);
+    await answerLate(tester, notice);
+    expect(voice.joins, ['c1']);
+  });
+
+  testWidgets('a menu of the board opened meanwhile takes no press back', (
+    tester,
+  ) async {
+    final (voice, notice) = await pressed(tester);
+    ProviderScope.containerOf(
+      tester.element(find.text('Rejoin')),
+      listen: false,
+    ).read(pageCoversProvider.notifier).state++;
     await answerLate(tester, notice);
     expect(voice.joins, ['c1']);
   });

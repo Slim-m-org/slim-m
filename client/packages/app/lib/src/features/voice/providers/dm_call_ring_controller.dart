@@ -366,9 +366,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   Future<void> _answerFromCallKit(IncomingDmCallRing ring) async {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
-    state = state.copyWith(callKit: CallKitPhase.none);
-    // The system screen answered it, so it is not asked about while the DM loads.
-    dismissIncoming();
+    state = state.copyWith(callKit: CallKitPhase.none, clearIncoming: true);
     await ensureChannelLoaded(ring.channelId);
     // Hung up or cancelled on the system's screen meanwhile.
     if (!mounted || _answeredRingId != ring.ringId) return;
@@ -523,9 +521,10 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     if (!mounted) return;
-    final left =
-        routerPosition(router) != from || _ref.read(phonePutAwayProvider);
-    if (!press.isFresh && left) {
+    final here =
+        routerPosition(router) == from ||
+        channelOnTop(router) == ring.channelId;
+    if (!press.isFresh && (!here || _ref.read(phonePutAwayProvider))) {
       if (!_outgoing.hasEnded(ring.ringId)) {
         state = state.copyWith(incoming: ring);
       }

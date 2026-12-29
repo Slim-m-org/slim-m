@@ -19,7 +19,9 @@ Duration? waitOutRefusal(RateLimitedException refused, int refusals) {
   final named = refused.retryAfter;
   if (named == null || named > refusedReadMaxWait) return null;
   if (refusals >= refusedReadRetries) return null;
-  return named + Duration(milliseconds: _random.nextInt(1000 * (refusals + 1)));
+  return named +
+      Duration(milliseconds: refusalSpread.nextInt(1000 * (refusals + 1)));
 }
 
-final _random = Random();
+/// Where the spread comes from; a test that must repeat itself puts a seeded one here.
+Random refusalSpread = Random();

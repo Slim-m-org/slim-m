@@ -14,13 +14,11 @@ String routerPosition(GoRouter router) {
   return '${config.uri}|${config.last.pageKey.value}';
 }
 
-/// Whether the page on screen is [channelId]'s.
-///
-/// A pushed page such as Settings leaves the router's own uri at the channel under it, so the page on top is asked for its address.
-bool showsChannel(GoRouter router, String channelId) {
+/// The channel the page on top shows; a page pushed over a channel, such as Settings, shows none.
+String? channelOnTop(GoRouter router) {
   final shown = router.routerDelegate.currentConfiguration;
-  if (shown.isEmpty) return false;
+  if (shown.isEmpty) return null;
   final top = shown.last;
   final uri = top is ImperativeRouteMatch ? top.matches.uri : shown.uri;
-  return channelIdInPath(uri.path) == channelId;
+  return channelIdInPath(uri.path);
 }

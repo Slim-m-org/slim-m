@@ -45,7 +45,7 @@ class VoiceMoveFollower {
     unawaited(controller.joinMoved(event.toChannelId));
     // Whoever looks at something else stays there.
     final router = _ref.read(routerProvider);
-    if (showsChannel(router, event.fromChannelId)) {
+    if (channelOnTop(router) == event.fromChannelId) {
       router.go(Routes.channel(event.toChannelId));
     }
     _ref

@@ -89,7 +89,8 @@ Future<void> callMember(
     whatFailed: 'call ${api.notForLog(profile.displayName)}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
-      if (!(host.mounted && routerPosition(router) == where)) return;
+      final waited = host.mounted && routerPosition(router) == where;
+      if (!waited && channelOnTop(router) != channelId) return;
       router.go(Routes.channel(channelId));
       // Nobody rings from a phone that was locked meanwhile.
       if (container.read(phonePutAwayProvider)) return;
