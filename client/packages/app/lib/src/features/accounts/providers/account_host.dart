@@ -15,8 +15,8 @@ import '../../../providers/providers.dart' show databaseProvider;
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import 'account.dart';
+import 'account_book.dart';
 import 'account_databases.dart';
-import 'account_index_writer.dart';
 import '../../../invite_pending.dart' show carryPendingInvite;
 import 'account_removal.dart';
 import 'account_restore_retry.dart';
@@ -25,7 +25,6 @@ import 'account_runtime_watch.dart';
 import 'container_retirement.dart';
 import 'account_slot.dart';
 import 'account_store.dart';
-import 'package:slimm_api/api.dart' show LogTag, reportFailure;
 
 export 'account_runtime.dart';
 
@@ -41,8 +40,8 @@ class AccountHost extends ChangeNotifier {
     required this.signOutRuntime,
     this.crossTab,
     this.databases,
-    String Function() newDbFile = newDatabaseFile,
-  }) : _newDbFile = newDbFile;
+    this.newDbFile = newDatabaseFile,
+  });
 
   final AccountStore store;
   final ProviderContainer Function(AccountSlot slot) createContainer;
@@ -66,12 +65,18 @@ class AccountHost extends ChangeNotifier {
 
   /// Deletes the databases of accounts that are gone; null leaves them on disk.
   final AccountDatabases? databases;
-  final String Function() _newDbFile;
+  final String Function() newDbFile;
+  late final _book = AccountBook(
+    store: store,
+    openFiles: () => [for (final r in _runtimes) r.slot.databaseFile],
+    newDbFile: newDbFile,
+    crossTab: crossTab,
+    databases: databases,
+  );
 
   final List<AccountRuntime> _runtimes = [];
   AccountRuntime? _active;
   AccountRuntime? _returnTo;
-  AccountIndex _index = const AccountIndex();
   bool _disposed = false;
 
   AccountRuntime? get active => _active;
@@ -142,29 +147,14 @@ class AccountHost extends ChangeNotifier {
   /// Loads the index, gives the first container the active account, and brings
   /// up the rest in the background.
   Future<void> start() async {
-    try {
-      _index = await store.loadOrMigrate();
-    } catch (error, stack) {
-      reportFailure(LogTag.auth, 'read the saved accounts', error, stack);
-      _index = const AccountIndex();
-      _writer.unread = true;
-    }
+    await _book.load();
     await _begin();
     _retry.schedule();
-    if (!_writer.unread) databases?.sweepLater(_databasesInUse);
+    _book.sweepDatabases();
   }
 
   /// Every account filed on this device; null while the list could not be read.
-  List<Account>? get filedAccounts => _writer.unread ? null : _index.accounts;
-
-  /// The files an account here is filed under or a container reads, whatever the saved list says.
-  Set<String> _databasesInUse() => {
-    for (final account in _index.accounts) account.dbFile,
-    for (final runtime in _runtimes) runtime.slot.databaseFile,
-  };
-
-  void _forgetDatabase(String file) =>
-      unawaited(databases?.forget(file, _databasesInUse) ?? Future.value());
+  List<Account>? get filedAccounts => _book.filed;
 
   late final _retry = AccountRestoreRetry(
     needed: () => _needsRestoreRetry,
@@ -174,7 +164,7 @@ class AccountHost extends ChangeNotifier {
   /// Whether what the launch could not read is still missing: the saved accounts, or an account's session.
   bool get _needsRestoreRetry {
     if (_disposed) return false;
-    if (_writer.unread) return _index.accounts.isEmpty;
+    if (_book.unread) return _book.index.accounts.isEmpty;
     return _runtimes.any((r) => r.slot.restoreFailed);
   }
 
@@ -182,17 +172,8 @@ class AccountHost extends ChangeNotifier {
   Future<void> retryRestore() => _retry.now();
 
   Future<void> _readAgain() async {
-    if (_writer.unread) {
-      final AccountIndex index;
-      try {
-        index = await store.loadOrMigrate();
-      } catch (error, stack) {
-        reportFailure(LogTag.auth, 'read the saved accounts', error, stack);
-        return;
-      }
-      if (_index.accounts.isNotEmpty) return;
-      _index = index;
-      _writer.unread = false;
+    if (_book.unread) {
+      if (!await _book.reload()) return;
       await _begin();
     } else {
       for (final runtime in [..._runtimes]) {
@@ -207,7 +188,7 @@ class AccountHost extends ChangeNotifier {
 
   Future<void> _begin() async {
     final first = _active;
-    final account = _index.active;
+    final account = _book.index.active;
     if (first == null || account == null) return;
     final fileBefore = first.slot.databaseFile;
     first.slot.account = account;
@@ -215,7 +196,7 @@ class AccountHost extends ChangeNotifier {
     if (fileBefore != account.dbFile) _reopenDatabase(first);
     await readSession(first);
     _watch(first);
-    for (final other in _index.accounts) {
+    for (final other in _book.index.accounts) {
       if (other.origin == account.origin) continue;
       unawaited(_startBackground(other));
     }
@@ -242,25 +223,17 @@ class AccountHost extends ChangeNotifier {
   /// A server was chosen in a container; files it, replacing an unused account.
   Account _fileServer(AccountSlot slot, Uri server) {
     final origin = originOf(server);
-    final existing = _index.byOrigin(origin);
     final runtime = _runtimeOf(slot);
     final previous = slot.account;
     final fileBefore = slot.databaseFile;
     // An unread saved sign-in may still be there, so that account is not ours to drop.
     final unread = slot.restoreFailed;
     final leaves = previous != null && !(runtime?.signedIn ?? false);
-    final dropsPrevious = leaves && !unread;
+    final dropped = leaves && !unread ? previous : null;
     slot.restoreFailed = false;
-    if (dropsPrevious) _index = _index.without(previous.origin);
-    final account =
-        existing ??
-        Account.forServer(
-          server,
-          dbFile: _index.unusedDatabaseFile(_newDbFile),
-        );
-    _index = _index.withAccount(account);
+    final (:account, :existed) = _book.choose(server, dropped: dropped);
     // An account filed with no container here is taken up by this one, database and all.
-    if (runtime != null && existing != null && runtimeFor(origin) != null) {
+    if (runtime != null && existed && runtimeFor(origin) != null) {
       // Already filed here: land on that account, not on a duplicate.
       scheduleMicrotask(() => _mergeInto(runtime, origin));
     } else {
@@ -269,24 +242,13 @@ class AccountHost extends ChangeNotifier {
         scheduleMicrotask(() => _reopenDatabase(runtime));
       }
     }
-    Account? stored;
-    var kept = false;
     unawaited(
-      _saveIndex((index) async {
-        kept = dropsPrevious && await store.mayHoldSession(previous);
-        final base = dropsPrevious && !kept
-            ? index.without(previous.origin)
-            : index;
-        stored = base.byOrigin(origin);
-        return stored == null ? base.withAccount(account) : base;
-      }).then((_) {
-        _adoptStoredFile(slot, account, stored);
-        if (kept) {
-          _index = _index.withAccount(previous!);
-        } else if (dropsPrevious) {
-          _forgetDatabase(previous.dbFile);
+      _book.saveChosen(account, dropped: dropped).then((saved) {
+        _adoptStoredFile(slot, account, saved.stored);
+        if (dropped != null) {
+          _book.settleDropped(dropped, kept: saved.keptDropped);
         }
-        if (leaves && (kept || unread)) _bringBack(previous);
+        if (leaves && (saved.keptDropped || unread)) _bringBack(previous);
       }),
     );
     return account;
@@ -303,10 +265,10 @@ class AccountHost extends ChangeNotifier {
     if (_disposed || stored == null || stored.dbFile == mine.dbFile) return;
     if (slot.account != mine) return;
     slot.account = stored;
-    _index = _index.withAccount(stored);
+    _book.adopt(stored);
     final runtime = _runtimeOf(slot);
     if (runtime != null) _reopenDatabase(runtime);
-    _forgetDatabase(mine.dbFile);
+    _book.forgetDatabase(mine.dbFile);
     _changed();
   }
 
@@ -406,19 +368,9 @@ class AccountHost extends ChangeNotifier {
   }
 
   /// Remembers [runtime] as the account in front, once it has one filed.
-  ///
-  /// A sign-in files the account again, in case another tab dropped it as unused meanwhile.
   void _persistActive(AccountRuntime runtime, {bool signedIn = false}) {
     final account = runtime.account;
-    if (account == null) return;
-    final origin = account.origin;
-    _index = _index.withActive(origin);
-    unawaited(
-      _saveIndex((index) {
-        final filed = !signedIn || index.byOrigin(origin) != null;
-        return (filed ? index : index.withAccount(account)).withActive(origin);
-      }),
-    );
+    if (account != null) _book.persistActive(account, signedIn: signedIn);
   }
 
   /// Mounts an empty container at onboarding; sign-in runs unchanged inside it.
@@ -445,16 +397,9 @@ class AccountHost extends ChangeNotifier {
   Future<void> _discardIfUnused(AccountRuntime pending) async {
     if (pending.signedIn) return;
     final account = pending.account;
-    var kept = false;
-    if (account != null) {
-      await _saveIndex((index) async {
-        kept = await store.mayHoldSession(account);
-        return kept ? index : index.without(account.origin);
-      });
-      if (!kept) _index = _index.without(account.origin);
-    }
+    final kept = account != null && await _book.discardUnused(account);
     _retire(pending, gone: kept ? null : account);
-    if (kept) _bringBack(account!);
+    if (kept) _bringBack(account);
   }
 
   /// Ends the session on the server and, when another account remains,
@@ -478,8 +423,7 @@ class AccountHost extends ChangeNotifier {
     final account = runtime?.account;
     if (runtime == null || account == null) return;
     final others = accounts.where((r) => r != runtime).toList();
-    _index = _index.without(origin);
-    final withoutRemoved = _saveIndex((index) => index.without(origin));
+    final withoutRemoved = _book.remove(origin);
     await forgetSavedSignIn(store, runtime, account);
     await withoutRemoved;
     if (_active == runtime) {
@@ -510,18 +454,12 @@ class AccountHost extends ChangeNotifier {
     runtime.cancels.clear();
     final closed = _shown.closeWhenUnshown(runtime.container);
     if (gone != null) {
-      unawaited(closed.then((_) => _forgetDatabase(gone.dbFile)));
+      unawaited(closed.then((_) => _book.forgetDatabase(gone.dbFile)));
     }
     _changed();
   }
 
   final _shown = ContainerRetirement();
-
-  late final AccountIndexWriter _writer = AccountIndexWriter(store, crossTab);
-
-  Future<void> _saveIndex(
-    FutureOr<AccountIndex> Function(AccountIndex stored) change,
-  ) => _writer.save(change, known: _index);
 
   bool _notifyQueued = false;
 
@@ -540,7 +478,7 @@ class AccountHost extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _retry.dispose();
-    databases?.dispose();
+    _book.dispose();
     for (final r in _runtimes) {
       for (final cancel in r.cancels) {
         cancel();
@@ -550,7 +488,7 @@ class AccountHost extends ChangeNotifier {
   }
 
   @visibleForTesting
-  String debugIndexJson() => jsonEncode(_index.toJson());
+  String debugIndexJson() => jsonEncode(_book.index.toJson());
 
   /// Every tracked container, including an add flow's before it has a server.
   @visibleForTesting
