@@ -11,6 +11,11 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
         "may_attach(",
     ),
     ("POST", "/auth/register", "new_account::"),
+    (
+        "POST",
+        "/messages/{message_id}/blocks/{block_index}/run",
+        "new_account::",
+    ),
     ("POST", "/auth/trial", "trial::"),
     ("PATCH", "/channels/{channel_id}", "new_account::"),
     (
@@ -294,7 +299,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("PUT", "/members/{user_id}/roles/{role_id}"),
     ("PUT", "/members/{user_id}/timeout"),
     ("PUT", "/members/{user_id}/voice-silence"),
-    ("POST", "/messages/{message_id}/blocks/{block_index}/run"),
     ("POST", "/messages/{message_id}/polls/end"),
     ("PUT", "/messages/{message_id}/polls/vote"),
     ("PUT", "/messages/{message_id}/reactions/{emoji}"),

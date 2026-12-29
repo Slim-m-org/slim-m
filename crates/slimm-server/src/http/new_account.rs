@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use axum::routing::get;
 use axum::{Router, extract::Path, extract::State, http::StatusCode};
 use serde::Serialize;
+use serde_json::Value;
 
 use super::AppState;
 use super::error::ApiError;
@@ -188,6 +189,40 @@ pub(crate) async fn ask_to_send(
             ask(state, user_id, Act::Show(&[&words])).await
         }
         None => Ok(()),
+    }
+}
+
+/// [`ask`] for what somebody gives a module, which may post it as theirs: held like a message.
+pub(crate) async fn ask_to_type(
+    state: &AppState,
+    user_id: UserId,
+    input: &str,
+) -> Result<(), ApiError> {
+    let mut words = Vec::new();
+    match serde_json::from_str(input) {
+        Ok(json) => words_in(json, &mut words),
+        Err(_) => words.push(input.to_owned()),
+    }
+    let mut shown: Vec<&str> = words.iter().map(String::as_str).collect();
+    ask(state, user_id, Act::Say(&shown)).await?;
+    // A link in code as well: a module need not keep the code marks. A slash may be written escaped.
+    let raw = input.replace("\\/", "/");
+    shown.push(&raw);
+    ask(state, user_id, Act::Show(&shown)).await
+}
+
+/// Every text in `json`, unescaped as the module reads it.
+fn words_in(json: Value, words: &mut Vec<String>) {
+    match json {
+        Value::String(text) => words.push(text),
+        Value::Array(items) => items.into_iter().for_each(|item| words_in(item, words)),
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                words.push(name);
+                words_in(value, words);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 
