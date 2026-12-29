@@ -40,11 +40,15 @@ String? claimWebInvite(Ref ref, Uri uri) {
   return '/join';
 }
 
-/// Moves an invite waiting for a sign-in to the container that will do the signing in,
-/// as when the chosen Space was already listed, signed out.
+/// Moves an invite waiting for a sign-in to the container of the account already listed for its Space.
+/// A signed-out one signs in with it; a signed-in one answers it as a member.
 void carryPendingInvite(ProviderContainer from, ProviderContainer to) {
   final code = from.read(pendingInviteProvider);
-  if (code == null || to.read(sessionProvider).isSignedIn) return;
+  if (code == null) return;
+  if (to.read(sessionProvider).isSignedIn) {
+    to.read(memberInviteProvider.notifier).state = code;
+    return;
+  }
   to.read(pendingInviteProvider.notifier).state = code;
   to.read(pendingInviteCommunityProvider.notifier).state = from.read(
     pendingInviteCommunityProvider,
