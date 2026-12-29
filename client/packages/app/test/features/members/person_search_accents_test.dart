@@ -72,6 +72,22 @@ void main() {
     expect(find.text('José'), findsOneWidget);
   });
 
+  testWidgets('a search over roles and people says nothing matches', (
+    tester,
+  ) async {
+    await _search(
+      tester,
+      PrivateAudiencePicker(selected: const {}, onToggle: (_) {}),
+      'Search roles and members',
+    );
+    await tester.enterText(
+      find.bySemanticsLabel('Search roles and members'),
+      'zzz',
+    );
+    await pumpFrames(tester);
+    expect(find.text('Nothing matches.'), findsOneWidget);
+  });
+
   test('Add members to a role', () {
     expect(api.personMatches('jose', _jose), isTrue);
   });

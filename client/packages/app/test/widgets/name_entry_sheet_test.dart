@@ -53,4 +53,26 @@ void main() {
 
     expect(created, ['den']);
   });
+
+  testWidgets('the field sits 16 under the title', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: NameEntrySheet(
+            noun: 'channel',
+            title: 'New channel',
+            onCreate: (_) async => null,
+          ),
+        ),
+      ),
+    );
+    final title = tester.getRect(find.text('New channel'));
+    final field = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is AppInput && w.semanticLabel == 'Channel name',
+      ),
+    );
+    expect(field.top - title.bottom, AppSpacing.s16);
+  });
 }

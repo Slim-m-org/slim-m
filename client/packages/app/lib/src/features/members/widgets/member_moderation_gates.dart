@@ -11,7 +11,6 @@
 /// every other surface built on top of it.
 library;
 
-import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
@@ -22,10 +21,9 @@ import '../../channels/providers/channel_permissions.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../providers/timeout_active.dart';
 
-/// Whether a timeout ending at [until] (Unix milliseconds) still holds.
-bool timeoutActive(int? until) =>
-    until != null && until > clock.now().millisecondsSinceEpoch;
+export '../providers/timeout_active.dart' show timeoutActive;
 
 /// One viewer's rights over one [profile], and whether they share a call
 /// with them right now.

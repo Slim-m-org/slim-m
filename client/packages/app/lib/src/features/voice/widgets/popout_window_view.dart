@@ -9,6 +9,8 @@
 /// (docs/design/desktop-vs-mobile.md, law 1 and law 2).
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -18,9 +20,10 @@ import '../../../desktop/desktop_window_port.dart' show ResizeEdge;
 import '../../../desktop/window_resize_frame.dart';
 import '../providers/call_share_memory.dart';
 import '../providers/call_mini_player.dart';
+import '../providers/mic_button.dart';
 import '../providers/voice_controller.dart';
-import '../providers/voice_flags.dart';
 import 'call_arrivals_notice.dart';
+import 'mic_trouble_badge.dart';
 import 'stream_controls_reveal.dart';
 import 'stream_control_pill.dart';
 import 'stream_volume_pill.dart';
@@ -50,9 +53,7 @@ class PopOutWindowView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(voiceControllerProvider.notifier);
-    final micOn = ref.watch(
-      voiceFlagsProvider.select((f) => f.microphoneEnabled),
-    );
+    final mic = ref.watch(micButtonProvider);
     final view = switch (feed.kind) {
       FeedKind.screenShare => controller.screenShareViewFor(feed.identity),
       FeedKind.camera => CameraFitScope(
@@ -94,8 +95,8 @@ class PopOutWindowView extends ConsumerWidget {
                     _TopBar(label: label, frame: frame!, shown: shown),
                   _Controls(
                     shown: shown,
-                    micOn: micOn,
-                    onMute: controller.toggleMicrophone,
+                    mic: mic,
+                    onMute: () => unawaited(mic.press(controller)),
                     onLeave: controller.leave,
                     volume: hasSound
                         ? (showValue) => StreamVolumePill.bare(
@@ -239,14 +240,14 @@ class _TopBar extends StatelessWidget {
 class _Controls extends StatelessWidget {
   const _Controls({
     required this.shown,
-    required this.micOn,
+    required this.mic,
     required this.onMute,
     required this.onLeave,
     this.volume,
   });
 
   final bool shown;
-  final bool micOn;
+  final MicButtonFacts mic;
   final VoidCallback onMute;
   final VoidCallback onLeave;
 
@@ -282,11 +283,14 @@ class _Controls extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     spacing: AppSpacing.s8,
     children: [
-      AppIconButton(
-        icon: micOn ? AppIcons.mic : AppIcons.micOff,
-        semanticLabel: micOn ? 'Mute' : 'Unmute',
-        tooltip: micOn ? 'Mute' : 'Unmute',
-        onPressed: onMute,
+      MicTroubleMarked(
+        marked: mic.trouble != null,
+        child: AppIconButton(
+          icon: mic.icon,
+          semanticLabel: mic.label,
+          tooltip: mic.label,
+          onPressed: mic.allowed ? onMute : null,
+        ),
       ),
       if (volume != null) Flexible(child: volume!(width >= _valueMinWidth)),
       AppIconButton(

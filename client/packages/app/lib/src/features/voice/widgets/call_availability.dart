@@ -5,16 +5,17 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart' show meProvider;
-import '../../members/widgets/member_moderation_gates.dart' show timeoutActive;
+import '../providers/mic_button.dart';
 import '../providers/voice_flags.dart';
 
-const cannotSpeakReason = "You can't speak in this channel";
-const timedOutReason = 'You are timed out';
+export '../providers/mic_button.dart' show cannotSpeakReason, timedOutReason;
+
 const joinedMutedHint = 'Unmute to talk. This channel joins muted.';
 
 /// Null when the token lets this member publish; otherwise the reason it cannot.
-String? listenOnlyReason(WidgetRef ref, VoiceFlags voice) {
-  if (voice.canPublish) return null;
-  final until = ref.watch(meProvider).valueOrNull?.timedOutUntil;
-  return timeoutActive(until) ? timedOutReason : cannotSpeakReason;
-}
+String? listenOnlyReason(WidgetRef ref, VoiceFlags voice) => listenOnlyText(
+  canPublish: voice.canPublish,
+  timedOutUntil: voice.canPublish
+      ? null
+      : ref.watch(meProvider).valueOrNull?.timedOutUntil,
+);

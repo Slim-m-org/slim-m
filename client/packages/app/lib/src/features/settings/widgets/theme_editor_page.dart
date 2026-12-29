@@ -88,7 +88,7 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
     super.initState();
     SettingsSubPages.of(
       context,
-    ).setGuard(_DiscardGuard(_draft, _confirmDiscard));
+    ).setGuard(_DiscardGuard(_draft, _confirmDiscard, saving: () => _busy));
   }
 
   @override
@@ -385,13 +385,14 @@ class _ThemeEditorPageState extends ConsumerState<ThemeEditorPage> {
 
 /// Asks before an edited theme is left; the stack listens through the draft.
 class _DiscardGuard implements SettingsLeaveGuard, Listenable {
-  _DiscardGuard(this._draft, this._confirm);
+  _DiscardGuard(this._draft, this._confirm, {required this.saving});
 
   final ThemeDraft _draft;
   final Future<bool> Function() _confirm;
+  final bool Function() saving;
 
   @override
-  bool get blocking => _draft.dirty;
+  bool get blocking => _draft.dirty && !saving();
 
   @override
   Future<bool> confirmLeave() => _confirm();

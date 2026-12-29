@@ -23,3 +23,29 @@ class MicTroubleBadge extends StatelessWidget {
     );
   }
 }
+
+/// [child], a mic button of any shape, with the badge on its corner while [marked].
+class MicTroubleMarked extends StatelessWidget {
+  const MicTroubleMarked({
+    super.key,
+    required this.marked,
+    required this.child,
+  });
+
+  final bool marked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!marked) return child;
+    // A touch target pads the glyph further in, so the badge follows it.
+    final inset = AppTouchTargets.of(context) ? AppSpacing.s8 : 2.0;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(top: inset, right: inset, child: const MicTroubleBadge()),
+      ],
+    );
+  }
+}

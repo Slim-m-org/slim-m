@@ -13,6 +13,7 @@ import '../../../../widgets/load_error_block.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../../emoji/providers/space_emoji_provider.dart';
 import '../../providers/emoji_limit.dart';
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
 
@@ -37,6 +38,7 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
     with GuardedActionState<EmojiLimitSection> {
   final _input = TextEditingController();
   int? _shown;
+  int? _sent;
   bool _saving = false;
   int _saved = 0;
 
@@ -60,7 +62,9 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
     if (!mounted) return;
     setState(() {
       _saving = false;
-      if (ok) _saved++;
+      if (!ok) return;
+      _sent = limit;
+      _saved++;
     });
     if (ok) container.invalidate(customEmojiLimitProvider);
   }
@@ -80,7 +84,16 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
     final count = ref.watch(spaceEmojiProvider).length;
     if (limit.hasValue && limit.value == null) return const SizedBox.shrink();
     _follow(limit.valueOrNull);
+    final served = _shown;
 
+    return DraftLeaveScope(
+      dirty: served != null && _typed != served && _typed != _sent,
+      saving: _saving,
+      child: _card(limit, count),
+    );
+  }
+
+  Widget _card(AsyncValue<int?> limit, int count) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

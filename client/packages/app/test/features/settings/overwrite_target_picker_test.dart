@@ -105,6 +105,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('target-picker-input')), 'zzz');
     await tester.pump();
     expect(find.byKey(const Key('target-picker-empty')), findsOneWidget);
+    expect(find.text('Nothing matches.'), findsOneWidget);
   });
 
   testWidgets('the list is capped and the sheet stays inside the window', (

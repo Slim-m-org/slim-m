@@ -3,61 +3,37 @@
 /// call with no call bar above, then the gear. `channel_rail_frame.dart` keeps the footer's layout.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
-import 'package:slimm_rtc/rtc.dart';
 
 import '../../../desktop/update_watch.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/shortcut_label.dart';
 import '../../accounts/widgets/other_account_value.dart';
-import '../../voice/providers/mic_status.dart';
+import '../../voice/providers/mic_button.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/mic_trouble_badge.dart';
 
-VoidCallback? _micAction({
-  required bool inCall,
-  required bool stuck,
-  required VoiceController voiceController,
-}) {
-  if (!inCall) return null;
-  return stuck
-      ? voiceController.devices.resetMicrophone
-      : voiceController.toggleMicrophone;
-}
-
-Widget _micButton({
-  required VoiceFlags voice,
-  required String micLabel,
-  required String? trouble,
-  required bool stuck,
-  required VoiceController voiceController,
-}) {
-  final muted = !voice.microphoneEnabled;
-  final button = AppIconButton(
-    icon: muted ? AppIcons.micOff : AppIcons.mic,
-    semanticLabel: trouble ?? micLabel,
-    tooltip: trouble ?? labelWithShortcut(micLabel, AppAction.toggleMuteCall),
-    variant: muted
-        ? AppIconButtonVariant.dangerGhost
-        : AppIconButtonVariant.ghost,
-    onPressed: _micAction(
-      inCall: true,
-      stuck: stuck,
-      voiceController: voiceController,
+Widget _micButton(MicButtonFacts mic, VoiceController controller) {
+  return MicTroubleMarked(
+    marked: mic.trouble != null,
+    child: AppIconButton(
+      icon: mic.icon,
+      semanticLabel: mic.label,
+      tooltip: mic.trouble == null && mic.allowed
+          ? labelWithShortcut(mic.label, AppAction.toggleMuteCall)
+          : mic.label,
+      variant: mic.micOn
+          ? AppIconButtonVariant.ghost
+          : AppIconButtonVariant.dangerGhost,
+      onPressed: mic.allowed ? () => unawaited(mic.press(controller)) : null,
     ),
-  );
-  if (trouble == null) return button;
-  return Stack(
-    clipBehavior: Clip.none,
-    children: [
-      button,
-      const Positioned(top: 2, right: 2, child: MicTroubleBadge()),
-    ],
   );
 }
 
@@ -70,22 +46,13 @@ Widget _micButton({
 List<Widget> railVoiceToggleButtons({
   required VoiceFlags voice,
   required VoiceController voiceController,
-  MicStatus micStatus = MicStatus.ok,
+  required MicButtonFacts mic,
   bool deafen = true,
 }) {
   if (!voice.callLive) return const [];
-  final trouble = voice.microphoneEnabled ? micStatus.trouble : null;
-  final micLabel = voice.microphoneEnabled ? 'Mute' : 'Unmute';
   final deafenLabel = voice.deafened ? 'Undeafen' : 'Deafen';
-  final stuck = micStatus == MicStatus.unavailable && trouble != null;
   return [
-    _micButton(
-      voice: voice,
-      micLabel: micLabel,
-      trouble: trouble,
-      stuck: stuck,
-      voiceController: voiceController,
-    ),
+    _micButton(mic, voiceController),
     if (deafen)
       AppIconButton(
         icon: voice.deafened ? AppIcons.headphonesOff : AppIcons.headphones,
@@ -109,16 +76,19 @@ class RailVoiceToggles extends StatelessWidget {
   /// Off where the bar has no room for it; the call itself still has it.
   final bool deafen;
 
-  Widget _row(VoiceFlags voice, VoiceController controller, MicStatus? mic) =>
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: railVoiceToggleButtons(
-          voice: voice,
-          voiceController: controller,
-          micStatus: mic ?? MicStatus.ok,
-          deafen: deafen,
-        ),
-      );
+  Widget _row(
+    VoiceFlags voice,
+    VoiceController controller,
+    MicButtonFacts mic,
+  ) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: railVoiceToggleButtons(
+      voice: voice,
+      voiceController: controller,
+      mic: mic,
+      deafen: deafen,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +98,7 @@ class RailVoiceToggles extends StatelessWidget {
         builder: (context, ref, _) => _row(
           ref.watch(voiceFlagsProvider),
           ref.read(voiceControllerProvider.notifier),
-          ref.watch(micStatusProvider).valueOrNull,
+          ref.watch(micButtonProvider),
         ),
       );
     }
@@ -137,12 +107,9 @@ class RailVoiceToggles extends StatelessWidget {
       provider: voiceFlagsProvider,
       builder: (context, voice) => OtherAccountValue(
         container: other,
-        provider: micStatusProvider,
-        builder: (context, mic) => _row(
-          voice,
-          other.read(voiceControllerProvider.notifier),
-          mic.valueOrNull,
-        ),
+        provider: micButtonProvider,
+        builder: (context, mic) =>
+            _row(voice, other.read(voiceControllerProvider.notifier), mic),
       ),
     );
   }

@@ -31,11 +31,13 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/call_elsewhere_view.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../providers/mic_button.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../../../routing/routes.dart';
 import '../screens/dm_call_pane.dart';
 import 'call_strip_press_area.dart';
+import 'mic_trouble_badge.dart';
 import 'share_paused_notice.dart';
 import 'voice_strip_summary.dart';
 
@@ -91,6 +93,7 @@ class VoiceStripIndicator extends ConsumerWidget {
       ),
       controls: _Controls(
         voice: voice,
+        mic: ref.watch(micButtonProvider),
         controller: ref.read(voiceControllerProvider.notifier),
       ),
     );
@@ -137,7 +140,11 @@ class _CommunityStrip extends StatelessWidget {
         ),
         community: call.community,
       ),
-      controls: _Controls(voice: call.voice, controller: call.controller),
+      controls: _Controls(
+        voice: call.voice,
+        mic: call.mic,
+        controller: call.controller,
+      ),
     );
   }
 }
@@ -280,9 +287,14 @@ class CallChannelName extends ConsumerWidget {
 /// strip does not have, and the call screen one tap away has the button
 /// already.
 class _Controls extends StatelessWidget {
-  const _Controls({required this.voice, required this.controller});
+  const _Controls({
+    required this.voice,
+    required this.mic,
+    required this.controller,
+  });
 
   final VoiceFlags voice;
+  final MicButtonFacts mic;
   final VoiceController controller;
 
   @override
@@ -291,11 +303,16 @@ class _Controls extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        AppIconButton(
-          icon: voice.microphoneEnabled ? AppIcons.mic : AppIcons.micOff,
-          semanticLabel: voice.microphoneEnabled ? 'Mute' : 'Unmute',
-          tooltip: voice.microphoneEnabled ? 'Mute' : 'Unmute',
-          onPressed: controller.toggleMicrophone,
+        MicTroubleMarked(
+          marked: mic.trouble != null,
+          child: AppIconButton(
+            icon: mic.icon,
+            semanticLabel: mic.label,
+            tooltip: mic.label,
+            onPressed: mic.allowed
+                ? () => unawaited(mic.press(controller))
+                : null,
+          ),
         ),
         if (voice.cameraEnabled)
           AppIconButton(

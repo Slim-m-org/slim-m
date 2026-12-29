@@ -77,6 +77,8 @@ Future<List<Map<String, Object?>>> _pump(
   return saved;
 }
 
+bool _isToggle(Widget widget) => widget is AppToggle;
+
 Finder _input(String label) => find.descendant(
   of: find.byWidgetPredicate((w) => w is AppInput && w.semanticLabel == label),
   matching: find.byType(EditableText),
@@ -251,41 +253,51 @@ void main() {
     expect(find.text('Save changes'), findsOneWidget);
   });
 
-  testWidgets('back with an unsaved edit asks before it is dropped', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(900, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => Scaffold(
-                  body: ModuleSettingsForm(doc: _doc(), onSave: (_) async {}),
+  for (final (name, saving, asks) in [
+    ('with an unsaved edit asks before it is dropped', false, 1),
+    ('while the save runs asks nothing', true, 0),
+  ]) {
+    testWidgets('back $name', (tester) async {
+      tester.view.physicalSize = const Size(900, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    body: ModuleSettingsForm(
+                      doc: _doc(),
+                      saving: saving,
+                      onSave: (_) async {},
+                    ),
+                  ),
                 ),
               ),
+              child: const Text('open form'),
             ),
-            child: const Text('open form'),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('open form'));
-    await pumpFrames(tester);
-    await tester.tap(find.byWidgetPredicate((w) => w is AppToggle));
-    await pumpFrames(tester);
-    expect(find.text('Save changes'), findsOneWidget);
+      );
+      await tester.tap(find.text('open form'));
+      await pumpFrames(tester);
+      await tester.tap(find.byWidgetPredicate(_isToggle));
+      await pumpFrames(tester);
 
-    await tester.binding.handlePopRoute();
-    await pumpFrames(tester);
-    expect(find.text('Discard your changes?'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester, frames: 40);
+      expect(find.text('Discard your changes?'), findsNWidgets(asks));
+      if (asks == 0) {
+        expect(find.byWidgetPredicate(_isToggle), findsNothing);
+        return;
+      }
 
-    await tester.tap(find.text('Keep editing'));
-    await pumpFrames(tester);
-    expect(find.text('Save changes'), findsOneWidget);
-  });
+      await tester.tap(find.text('Keep editing'));
+      await pumpFrames(tester);
+      expect(find.text('Save changes'), findsOneWidget);
+    });
+  }
 }

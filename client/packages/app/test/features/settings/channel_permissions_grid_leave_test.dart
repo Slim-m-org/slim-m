@@ -54,17 +54,19 @@ const _channel = Channel(
 Future<void> _openGrid(
   WidgetTester tester, {
   Widget page = const Scaffold(body: ChannelPermissionsGrid(channel: _channel)),
+  Future<void> Function(String method)? hold,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final client = MockClient(
-    (_) async => http.Response(
+  final client = MockClient((request) async {
+    await hold?.call(request.method);
+    return http.Response(
       jsonEncode({'overwrites': <Object>[]}),
       200,
       headers: {'content-type': 'application/json'},
-    ),
-  );
+    );
+  });
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
@@ -219,6 +221,32 @@ void main() {
     await pumpFrames(tester);
     expect(find.text('open grid'), findsOneWidget);
   });
+
+  for (final (what, held) in [('save', 'PUT'), ('reload', 'GET')]) {
+    testWidgets('back while the $what runs leaves without asking', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      var saved = false;
+      await _openGrid(
+        tester,
+        hold: (method) async {
+          saved = saved || method == 'PUT';
+          if (saved && method == held) await gate.future;
+        },
+      );
+      await _tapThenSettle(tester, _cell);
+      await _tapThenSettle(tester, find.text('Save changes'));
+
+      await tester.binding.handlePopRoute();
+      await pumpFrames(tester);
+
+      expect(find.text('Discard your changes?'), findsNothing);
+      expect(find.text('open grid'), findsOneWidget);
+      gate.complete();
+      await pumpFrames(tester);
+    });
+  }
 
   testWidgets('back with nothing edited leaves without asking', (tester) async {
     await _openGrid(tester);

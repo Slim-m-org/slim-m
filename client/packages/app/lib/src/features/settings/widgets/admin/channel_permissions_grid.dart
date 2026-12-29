@@ -289,9 +289,9 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
         }
       },
     );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (ok) await _reloadSaved();
+    // Still saving until the reload, which is what stops the sent cells counting as unsaved.
+    if (ok && mounted) await _reloadSaved();
+    if (mounted) setState(() => _saving = false);
   }
 
   /// Reseeds from the server's answer rather than the provider's previous
@@ -353,6 +353,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     // Unbounded height means a scrolling pane hosts us: lay out at full height so that pane is the only vertical scroller.
     return DraftLeaveScope(
       dirty: _isDirty,
+      saving: _saving,
       child: LayoutBuilder(
         builder: (context, outer) => _buildGrid(
           columns,

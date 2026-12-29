@@ -207,6 +207,7 @@ class _ModuleSettingsFormState extends State<ModuleSettingsForm> {
     final message = _invalid ?? widget.error;
     return DraftLeaveScope(
       dirty: count > 0,
+      saving: widget.saving,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
