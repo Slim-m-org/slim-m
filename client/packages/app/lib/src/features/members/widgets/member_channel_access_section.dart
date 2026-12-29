@@ -94,7 +94,7 @@ bool offersChannelAccess(
   if (!_asksForHidden(ref, profile)) return false;
   final read = ref.watch(memberHiddenChannelsProvider(profile.id));
   // A failed read still opens the view, which says so and offers another go.
-  if (read.hasError) return _managesSomewhere(ref, channelId);
+  if (read.hasError && !read.hasValue) return _managesSomewhere(ref, channelId);
   final restorable = (read.valueOrNull ?? const <String>[]).any(
     (id) => _isAccessSubject(
       ref,
@@ -132,7 +132,7 @@ class MemberChannelAccessSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!_asksForHidden(ref, profile)) return const SizedBox.shrink();
     final hidden = ref.watch(memberHiddenChannelsProvider(profile.id));
-    if (hidden.hasError) {
+    if (hidden.hasError && !hidden.hasValue) {
       return _managesSomewhere(ref, channelId)
           ? _section([_unread(ref)])
           : const SizedBox.shrink();

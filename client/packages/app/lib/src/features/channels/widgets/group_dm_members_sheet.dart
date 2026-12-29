@@ -124,7 +124,7 @@ class _GroupDmMembersSheetState extends ConsumerState<_GroupDmMembersSheet> {
     final selfId = ref.watch(sessionProvider).tokens?.userId;
     final dm = group.valueOrNull;
     final info = dm?.group;
-    if (group.hasError) {
+    if (group.hasError && !group.hasValue) {
       return AppErrorState(
         message: 'Could not load this group.',
         onRetry: () => ref.invalidate(groupDmProvider(widget.channelId)),

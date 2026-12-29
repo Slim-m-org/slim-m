@@ -59,7 +59,8 @@ class _OptimisticSettingRowState<S, V extends Object>
         GuardedActionState<OptimisticSettingRow<S, V>>,
         OptimisticSettingState<OptimisticSettingRow<S, V>, V> {
   Future<void> _set(S served, V next) {
-    if (saving || next == widget.read(served)) return Future.value();
+    final onScreen = optimistic ?? widget.read(served);
+    if (saving || next == onScreen) return Future.value();
     final container = ProviderScope.containerOf(context, listen: false);
     return saveOptimistic(
       next,

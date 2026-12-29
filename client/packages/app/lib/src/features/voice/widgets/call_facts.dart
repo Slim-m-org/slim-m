@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// What a person is doing in a call, worded and pictured once for every surface that says or draws it.
+/// A person's microphone, hearing and connection in a call, worded once for every surface; camera and share marks are each surface's own.
 library;
 
 import 'package:flutter/widgets.dart';

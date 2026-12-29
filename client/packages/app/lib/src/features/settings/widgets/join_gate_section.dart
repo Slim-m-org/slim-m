@@ -27,6 +27,7 @@ class JoinGateSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final gate = ref.watch(joinGateProvider);
     return gate.when(
+      skipError: true,
       loading: () => const SizedBox.shrink(),
       error: (e, _) => SettingsSectionCard(
         title: 'Rules',

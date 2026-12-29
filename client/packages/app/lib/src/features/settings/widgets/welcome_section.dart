@@ -31,6 +31,8 @@ class WelcomeSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(spaceSettingsProvider);
     return settings.when(
+      // A form on screen keeps its draft when a later read fails.
+      skipError: true,
       loading: () => const SizedBox.shrink(),
       error: (e, _) => SettingsSectionCard(
         title: _sectionLabel,
