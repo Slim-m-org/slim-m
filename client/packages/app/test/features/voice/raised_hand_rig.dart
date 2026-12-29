@@ -58,8 +58,10 @@ class HandRig {
     List<VoiceParticipant>? others,
     bool rejoining = false,
     String channelId = handCall,
+    bool micOpen = true,
   }) => VoiceState(
     channelId: channelId,
+    microphoneEnabled: micOpen,
     state: VoiceSessionState.connected,
     rejoining: rejoining,
     participants: [
@@ -76,7 +78,8 @@ class HandRig {
   void others(List<VoiceParticipant> people) =>
       voice.show(call(mine: mine, others: people));
 
-  void speak(bool speaking) => voice.show(call(mine: mine, speaking: speaking));
+  void speak(bool speaking, {bool micOpen = true}) =>
+      voice.show(call(mine: mine, speaking: speaking, micOpen: micOpen));
 
   Future<http.Response> _answer(http.Request request) async {
     if (request.url.path != '/channels/$handCall/voice/hand') {

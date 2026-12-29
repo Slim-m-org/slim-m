@@ -50,7 +50,8 @@ _Seen _seenIn(VoiceState call) {
         !call.rejoining &&
         !call.reconnecting,
     up: me?.handRaised ?? false,
-    speaking: me?.isSpeaking ?? false,
+    // A shared screen's sound also reads as speaking, so only an open mic counts.
+    speaking: call.microphoneEnabled && (me?.isSpeaking ?? false),
   );
 }
 
@@ -87,12 +88,15 @@ class OwnHandController extends Notifier<OwnHand> {
     try {
       await ref.read(apiProvider).setHandRaised(channelId, raised: raised);
     } catch (error, stack) {
-      state = (
-        lowering: false,
-        failure: raised
-            ? reportFailureSentence(api.LogTag.voice, _raising, error, stack)
-            : reportFailureSentence(api.LogTag.voice, _lowering, error, stack),
+      final said = reportFailureSentence(
+        api.LogTag.voice,
+        raised ? _raising : _lowering,
+        error,
+        stack,
       );
+      // The answer can come after the call it was asked in.
+      if (ref.read(voiceControllerProvider).channelId != channelId) return;
+      state = (lowering: false, failure: said);
     }
   }
 
@@ -106,27 +110,29 @@ class OwnHandController extends Notifier<OwnHand> {
   }
 
   void _observe(_Seen? before, _Seen now) {
-    if (_upIn != null && now.channelId != _upIn) {
-      _forget();
+    if (before?.channelId != now.channelId) {
+      if (_upIn != now.channelId) _forget();
       state = _quiet;
     }
+    if (!now.live || !now.up) _hush();
     if (now.up) {
       _upIn = now.channelId;
       _lost?.cancel();
-      _listen(now.speaking);
+      if (now.live) _listen(now.speaking);
       return;
     }
     if (_upIn == null || !now.live) return;
     if (before?.live ?? false) {
-      if (before!.up) _lost = Timer(kHandLostAfter, _lowered);
+      if (before!.up) _lost = Timer(kHandLostAfter, _forget);
     } else {
       unawaited(_takeBack());
     }
   }
 
-  void _lowered() {
-    _forget();
-    if (state.lowering) state = _quiet;
+  /// Nobody hears its owner, or the hand is not up: what they said so far no longer counts.
+  void _hush() {
+    _stopListening();
+    if (state.lowering) state = (lowering: false, failure: state.failure);
   }
 
   void _listen(bool speaking) {
