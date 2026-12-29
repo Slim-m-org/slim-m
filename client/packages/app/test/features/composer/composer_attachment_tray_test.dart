@@ -37,7 +37,10 @@ api.SlimmApi _rateLimitedApi(Ref ref) => testApi(
 
 /// Every upload hangs, so a staged file stays uploading for the whole test.
 api.SlimmApi _hangingApi(Ref ref) => testApi(
-  (request) => Completer<http.Response>().future,
+  // The emoji list is answered, or each try for it would leave a deadline of its own.
+  (request) => request.url.path == '/emoji'
+      ? Future.value(http.Response('[]', 200))
+      : Completer<http.Response>().future,
   session: ref.watch(sessionProvider),
 );
 

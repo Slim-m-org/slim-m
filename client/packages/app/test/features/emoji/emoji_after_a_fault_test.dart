@@ -193,7 +193,8 @@ void main() {
   }
 
   testWidgets('control: a reconnect reads a failed list again', (tester) async {
-    final server = _Server()..faults['/emoji'] = [_tooMany()];
+    // A refusal, which nothing else asks again about.
+    final server = _Server()..faults['/emoji'] = [_failed(403)];
     final container = _app(server, _Disk());
     addTearDown(container.dispose);
     await _open(tester, container);
