@@ -23,7 +23,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, enforce, require_manage_server};
 use super::finish_writes::HandlerEnds;
-use crate::ids::UserId;
+use crate::ids::{RoleId, UserId};
 use crate::ratelimit::Class;
 use crate::store::AdminAuditEntry;
 
@@ -43,6 +43,10 @@ pub(crate) use thread_edits::thread_was_edited;
 pub use audited_routes::{AUDITED_ROUTES, AuditedRoute};
 pub use groups::{GROUPS, UNROUTED_ACTIONS};
 pub(crate) use permission_changes::PermissionChanges;
+
+/// The role a write gave, when neither its path nor its body names it.
+#[derive(Clone, Copy)]
+pub(crate) struct RoleGiven(pub RoleId);
 
 /// Request and response bodies past this are not read for field names or ids.
 const MAX_INSPECTED_BODY: usize = 64 * 1024;
@@ -146,6 +150,10 @@ async fn log_change(
     };
     let params_key = Value::Object(params.clone()).to_string();
     let mut detail = detail(route, params, request_json.as_ref());
+    if let Some(RoleGiven(role)) = response.extensions().get::<RoleGiven>() {
+        let given = serde_json::json!({ "role_id": role.to_string() });
+        detail = marked(&detail, "params", given);
+    }
     if uninspected {
         detail = marked(&detail, "uninspected", Value::Bool(true));
     }

@@ -101,6 +101,11 @@ async fn a_member_takes_the_role_once_and_nobody_is_welcomed_again() {
         .count("SELECT COUNT(*) FROM admin_audit_log WHERE action = 'invite.role'")
         .await;
     assert!(audited >= 1);
+    let (_, log) = call_as(&w.app, "GET", "/space/audit-log", &w.owner.token, None).await;
+    let mut rows = log.as_array().unwrap().iter();
+    let first = rows.rfind(|row| row["action"] == "invite.role").unwrap();
+    assert_eq!(first["detail"]["params"]["role_id"], w.team.to_string());
+    assert_eq!(first["role_names"][w.team.to_string()], "Team", "{log}");
     let held = w.preview(&code, &w.nia.token).await;
     assert_eq!(held["community"].get("role_name"), None, "{held}");
 }

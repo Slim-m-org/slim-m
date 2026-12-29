@@ -68,6 +68,7 @@ const auditActions = <String>[
   'category.overwrites_sync',
   'category.reorder',
   'invite.create',
+  'invite.role',
   'invite.revoke',
   'emoji.create',
   'emoji.bulk_create',
