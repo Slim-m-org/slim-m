@@ -168,17 +168,17 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),
       child: switch (custom) {
-        AsyncError() => const _SheetMessage(
-          'Could not load the emoji for this Space.',
-        ),
-        AsyncData() when emoji.isEmpty => const _SheetMessage(
+        AsyncValue(hasValue: true) when emoji.isEmpty => const _SheetMessage(
           'This Space has no custom emoji yet. Native emoji are on your '
           'keyboard.',
         ),
-        AsyncData() => _column(tokens, [
+        AsyncValue(hasValue: true) => _column(tokens, [
           for (final e in emoji)
             if (emojiNameMatches(e.name, _search.text)) e,
         ]),
+        AsyncError() => const _SheetMessage(
+          'Could not load the emoji for this Space.',
+        ),
         _ => const _SheetMessage('Loading the emoji for this Space...'),
       },
     );
@@ -223,22 +223,23 @@ class _SpaceEmojiSheetBodyState extends ConsumerState<SpaceEmojiSheetBody> {
         (widget.rowWrapper ?? (r) => r)(row),
         Expanded(
           child: switch (custom) {
-            AsyncError() => const _SheetMessage(
-              'Could not load the emoji for this Space.',
-            ),
-            AsyncData() when emoji.isEmpty => const _SheetMessage(
-              'This Space has no custom emoji yet. Native emoji are on your '
-              'keyboard.',
-            ),
-            AsyncData() when shown.isEmpty => _SheetMessage(
+            AsyncValue(hasValue: true) when emoji.isEmpty =>
+              const _SheetMessage(
+                'This Space has no custom emoji yet. Native emoji are on your '
+                'keyboard.',
+              ),
+            AsyncValue(hasValue: true) when shown.isEmpty => _SheetMessage(
               'No emoji match "${_search.text.trim()}".',
             ),
-            AsyncData() => EmojiGrid(
+            AsyncValue(hasValue: true) => EmojiGrid(
               padBottomEdge: true,
               edgeFromView: true,
               emoji: [for (final e in shown) DeploymentEmoji(e)],
               highlighted: -1,
               onTap: _pick,
+            ),
+            AsyncError() => const _SheetMessage(
+              'Could not load the emoji for this Space.',
             ),
             _ => const _SheetMessage('Loading the emoji for this Space...'),
           },

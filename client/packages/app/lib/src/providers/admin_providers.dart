@@ -24,14 +24,14 @@ import 'package:slimm_api/api.dart' as api;
 import '../features/channels/providers/channel_permissions.dart';
 import '../features/modules/providers/module_offers.dart';
 import '../permissions.dart';
-import 'emoji_news.dart';
 import '../role_ladder.dart';
 import '../features/settings/providers/join_gate_providers.dart';
 import 'live_events.dart';
 import '../features/members/providers/member_presence.dart'
     show channelMembersProvider;
 import 'providers.dart';
-import '../sync/providers/sync_status.dart';
+
+export '../features/emoji/providers/emoji_list.dart' show customEmojiProvider;
 
 export 'invites_provider.dart';
 
@@ -283,24 +283,6 @@ void _onOverwriteChanged(Ref ref, api.OverwriteChanged event) {
   }
   _refreshVisibleChannels(ref);
 }
-
-/// Every custom emoji in the deployment, oldest first.
-///
-/// The one list, not the administration screen's own: `customEmojiIndexProvider`
-/// in `emoji_catalog_provider.dart` reads it too, so uploading or removing one
-/// here is what makes the next message render (or stop rendering) it. Two
-/// providers over `GET /emoji` would leave a freshly uploaded emoji
-/// unrenderable until relaunch.
-final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
-  ref,
-) {
-  ref.watch(syncResyncProvider);
-  // Another manager or a bot can change the set at any time.
-  ref.watch(emojiNewsProvider);
-  final read = ref.watch(apiProvider).listCustomEmoji();
-  ref.read(emojiNewsProvider.notifier).reading(read);
-  return read;
-});
 
 /// The Space usage analytics toggle and, while it is on, its stats. Off by
 /// default; see `docs/decisions/0008-space-analytics.md` and
