@@ -6,7 +6,7 @@
 /// itself for a caller holding none of the gating bits.
 ///
 /// A caller holding none of them gets a stated reason rather than nothing.
-/// The check watches [myPermissionsProvider], so a member whose last gating
+/// The check watches [spaceSettingsReachableProvider], so a member whose last gating
 /// permission is revoked *while this is open* (a live role edit, a demotion)
 /// sees the reason rather than a blank frame.
 library;
@@ -15,13 +15,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/admin_providers.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../../../providers/effective_me.dart' show meProvider;
 import '../../../widgets/load_error_block.dart';
 import '../../../routing/routes.dart';
 import '../widgets/settings_notice.dart';
 import '../widgets/settings_panes.dart';
 import 'space_settings_section.dart';
+import '../providers/space_settings_access.dart';
 import 'settings_screen_scaffold.dart';
 import '../providers/settings_index_gates.dart';
 
@@ -43,19 +44,24 @@ class SpaceSettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final permissions = ref.watch(myPermissionsProvider);
-    if (!spaceSettingsReachable(permissions)) {
+    if (!ref.watch(spaceSettingsReachableProvider)) {
       final me = ref.watch(meProvider);
-      if (me.valueOrNull == null) {
+      final channels = ref.watch(myVisibleChannelsProvider);
+      // Not known to have nothing until both the profile and the channels are read.
+      final unread = me.valueOrNull == null ? me : channels;
+      if (!unread.hasValue) {
         return SettingsScreenScaffold(
           title: _title,
           backTooltip: _backTooltip,
           backFallback: Routes.channels,
           scrollable: false,
-          child: me.hasError && !me.isLoading
+          child: unread.hasError && !unread.isLoading
               ? LoadErrorBlock(
                   message: 'Could not load your permissions.',
-                  onRetry: () => ref.invalidate(meProvider),
+                  onRetry: () {
+                    ref.invalidate(meProvider);
+                    ref.invalidate(myVisibleChannelsProvider);
+                  },
                 )
               : const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
         );

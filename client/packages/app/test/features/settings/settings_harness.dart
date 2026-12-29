@@ -60,7 +60,11 @@ ProviderContainer _container(int permissions) {
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: tokens)),
       mockApiOverride((request) async {
-        if (request.url.path == '/devices' || request.url.path == '/blocks') {
+        if (const {
+          '/devices',
+          '/blocks',
+          '/channels',
+        }.contains(request.url.path)) {
           return http.Response(
             '[]',
             200,

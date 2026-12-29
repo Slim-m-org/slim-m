@@ -10,12 +10,15 @@ import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/channels/screens/channel_settings_screen.dart';
+import 'package:slimm_app/src/features/channels/widgets/channel_row_menu.dart';
 import 'package:slimm_app/src/features/channels/widgets/space_menu_button.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_data/data.dart' as data;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
@@ -36,13 +39,31 @@ const _channel = api.Channel(
   permissions: Perm.viewChannel | Perm.manageRoles,
 );
 
+const _row = data.Channel(
+  id: 'c1',
+  name: 'project',
+  kind: 'text',
+  createdAt: 0,
+  position: 0,
+  cursor: 0,
+  lastReadSeq: 0,
+  mentionedSeq: 0,
+  slowModeSeconds: 0,
+  joinMuted: false,
+  isPersonalSpace: false,
+);
+
 Future<void> _frames(WidgetTester tester) async {
   for (var i = 0; i < 8; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
-Future<void> _pump(WidgetTester tester, Widget home) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Widget home, {
+  List<Override> extra = const [],
+}) async {
   tester.view.physicalSize = const Size(1100, 1200);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -52,6 +73,7 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       myPermissionsProvider.overrideWithValue(Perm.viewChannel),
       myVisibleChannelsProvider.overrideWith((ref) async => const [_channel]),
+      ...extra,
       mockApiOverride(
         (request) async => http.Response(
           request.url.path.endsWith('/space/settings') ? '{}' : '[]',
@@ -83,6 +105,45 @@ void main() {
   testWidgets('Space settings opens on Channel permissions', (tester) async {
     await _pump(tester, const SpaceSettingsScreen());
     expect(find.text('Channel permissions'), findsWidgets);
+  });
+
+  testWidgets('the channel settings pane offers the permissions too', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const Scaffold(
+        body: SingleChildScrollView(
+          child: ChannelSettingsPane(channel: _row, wasOpen: false),
+        ),
+      ),
+      extra: [
+        channelPermissionsProvider.overrideWith(
+          (ref, id) async => _channel.permissions!,
+        ),
+      ],
+    );
+    expect(find.textContaining('None of your roles'), findsNothing);
+  });
+
+  testWidgets('the channel row menu offers Channel settings', (tester) async {
+    await _pump(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => Column(
+            children: channelRowMenuItems(context, () {}, _row, false),
+          ),
+        ),
+      ),
+      extra: [
+        channelPermissionsProvider.overrideWith(
+          (ref, id) async => _channel.permissions!,
+        ),
+      ],
+    );
+    expect(find.text('Channel settings'), findsOneWidget);
+    expect(find.text('Delete channel...'), findsNothing);
   });
 
   testWidgets('the Space menu offers Space settings', (tester) async {

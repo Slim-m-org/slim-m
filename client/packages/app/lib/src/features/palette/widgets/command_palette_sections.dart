@@ -20,7 +20,7 @@ typedef PaletteResultInputs = ({
   Map<String, String> categoryNames,
   List<api.UserProfile> members,
   api.Me? me,
-  int permissions,
+  bool spaceSettings,
   bool compact,
 });
 

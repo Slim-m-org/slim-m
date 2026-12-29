@@ -25,7 +25,7 @@ import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart'
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_notice.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes_chrome.dart';
-import 'package:slimm_app/src/features/settings/screens/space_settings_section.dart'
+import 'package:slimm_app/src/features/settings/providers/space_settings_access.dart'
     show spaceSettingsReachable;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';

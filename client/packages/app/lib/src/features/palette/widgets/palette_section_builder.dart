@@ -90,7 +90,7 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
     ),
     actions: buildActionItems(
       query,
-      inputs.permissions,
+      inputs.spaceSettings,
       apps: b.apps,
       appChannelId: b.currentChannelId,
     ),

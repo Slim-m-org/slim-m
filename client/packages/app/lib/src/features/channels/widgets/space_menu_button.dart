@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
@@ -22,9 +21,9 @@ import 'row_menu_notifications.dart';
 import '../../members/widgets/invite_friend.dart';
 import '../../messages/widgets/inbox_sheet.dart';
 import '../../messages/widgets/saved_messages_sheet.dart';
-import '../../settings/screens/space_settings_section.dart';
+import '../../settings/providers/space_settings_access.dart';
 
-/// Every member gets it; "Space settings" only with a bit in [spaceSettingsReachable].
+/// Every member gets it; "Space settings" only per [spaceSettingsReachableProvider].
 class SpaceMenuButton extends ConsumerStatefulWidget {
   const SpaceMenuButton({super.key});
 
@@ -39,9 +38,12 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
   Widget build(BuildContext context) {
     return AnchoredMenu(
       controller: _controller,
-      menu: AppMenu(
-        width: 200,
-        children: _items(menuHostContext(context), ref, _controller.hide),
+      // A consumer of its own, so the channel list is asked for only once the menu opens.
+      menu: Consumer(
+        builder: (_, ref, _) => AppMenu(
+          width: 200,
+          children: _items(menuHostContext(context), ref, _controller.hide),
+        ),
       ),
       child: AppIconButton(
         icon: AppIcons.chevronDown,
@@ -68,7 +70,7 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
   }
 
   List<Widget> _items(BuildContext context, WidgetRef ref, VoidCallback close) {
-    final permissions = ref.watch(myPermissionsProvider);
+    final spaceSettings = ref.watch(spaceSettingsReachableProvider);
     return [
       AppMenuItem(
         label: 'Inbox',
@@ -110,7 +112,7 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           },
         ),
       // Space settings is the way in for anyone who holds a settings permission; a member who may only invite has none, so this is theirs.
-      if (watchCanInviteFriend(ref) && !spaceSettingsReachable(permissions))
+      if (watchCanInviteFriend(ref) && !spaceSettings)
         AppMenuItem(
           label: 'My invites',
           leading: AppIcons.link,
@@ -120,7 +122,7 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           },
         ),
       // Settings stays behind the gate that makes its screen worth opening.
-      if (spaceSettingsReachable(permissions))
+      if (spaceSettings)
         AppMenuItem(
           label: 'Space settings',
           leading: AppIcons.settings,

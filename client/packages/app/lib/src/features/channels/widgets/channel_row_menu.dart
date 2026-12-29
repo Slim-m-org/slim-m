@@ -26,7 +26,9 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
+import '../providers/channel_permissions.dart';
 import '../../../routing/routes.dart';
 import '../../canvas/providers/canvas_open.dart';
 import '../screens/channel_settings_screen.dart';
@@ -47,7 +49,7 @@ import 'channel_notifications_menu.dart';
 /// its Notifications submenu (tapping the active
 /// choice clears back to the account default), and "Channel
 /// settings" for a caller who holds [canManage], the deployment-wide
-/// MANAGE_ROLES bit, or both - the settings screen itself decides which
+/// MANAGE_ROLES bit (deployment-wide or through this channel's rows), or both - the settings screen itself decides which
 /// sections a holder of only one of the two actually sees. A [canManage]
 /// holder also gets "Delete channel..." so deleting is not three taps deep.
 ///
@@ -64,18 +66,12 @@ List<Widget> channelRowMenuItems(
 }) {
   final context = menuHostContext(rowContext);
   final container = ProviderScope.containerOf(context, listen: false);
-  // Coarse deployment-wide gate like the channel-manage one; the overwrite screen re-checks this channel's own MANAGE_ROLES on open.
-  final canManageRoles =
-      container
-          .read(meProvider)
-          .valueOrNull
-          ?.permissions
-          .hasPermission(Perm.manageRoles) ??
-      false;
+  final rolesEverywhere = container
+      .read(myPermissionsProvider)
+      .hasPermission(Perm.manageRoles);
 
   // It stands where its channel stands and has no permissions of its own.
   final isPrivateThread = channel.privateUnder != null;
-  final canChangeRights = canManageRoles && !isPrivateThread;
 
   final canEditThisRoom = canEditRoom(
     channel,
@@ -98,21 +94,7 @@ List<Widget> channelRowMenuItems(
     ?markRead,
   ];
 
-  return [
-    if (lead.isNotEmpty) ...[...lead, const AppMenuDivider()],
-    notificationsMenuItem(
-      context,
-      container,
-      channel.id,
-      close,
-      muteLabel: 'Mute channel',
-      channelDefault: container
-          .read(channelNotificationOverridesProvider)
-          .defaultFor(channel),
-      voiceChannel:
-          channel.kind == 'voice' ||
-          (channel.isCanvasChannel && channel.hostsCall),
-    ),
+  List<Widget> managing(bool canChangeRights) => [
     if (canManage || canChangeRights || canEditThisRoom || isPrivateThread) ...[
       const AppMenuDivider(),
       if (canEditThisRoom)
@@ -183,6 +165,38 @@ List<Widget> channelRowMenuItems(
           },
         ),
     ],
+  ];
+
+  return [
+    if (lead.isNotEmpty) ...[...lead, const AppMenuDivider()],
+    notificationsMenuItem(
+      context,
+      container,
+      channel.id,
+      close,
+      muteLabel: 'Mute channel',
+      channelDefault: container
+          .read(channelNotificationOverridesProvider)
+          .defaultFor(channel),
+      voiceChannel:
+          channel.kind == 'voice' ||
+          (channel.isCanvasChannel && channel.hostsCall),
+    ),
+    // Without the deployment-wide bit, this channel's own rows may still give Manage roles.
+    if (rolesEverywhere || isPrivateThread)
+      ...managing(rolesEverywhere && !isPrivateThread)
+    else
+      Consumer(
+        builder: (_, ref, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: managing(
+            ref
+                .watch(myChannelPermissionsProvider(channel.id))
+                .hasPermission(Perm.manageRoles),
+          ),
+        ),
+      ),
   ];
 }
 
