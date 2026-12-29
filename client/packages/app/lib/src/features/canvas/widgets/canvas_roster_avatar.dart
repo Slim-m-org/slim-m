@@ -10,6 +10,7 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_health.dart';
+import '../../voice/widgets/call_facts.dart';
 import '../../voice/widgets/call_participant_tiles.dart';
 
 class CanvasRosterAvatar extends ConsumerWidget {
@@ -32,11 +33,14 @@ class CanvasRosterAvatar extends ConsumerWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        UserAvatar(
-          name: participant.name,
-          userId: participant.identity,
-          size: size,
-          speaking: participant.isSpeaking,
+        Opacity(
+          opacity: participant.vouchedFor ? 1 : unvouchedOpacity,
+          child: UserAvatar(
+            name: participant.name,
+            userId: participant.identity,
+            size: size,
+            speaking: participant.isSpeaking,
+          ),
         ),
         if (poor)
           Positioned(
@@ -52,7 +56,7 @@ class CanvasRosterAvatar extends ConsumerWidget {
               ),
             ),
           ),
-        if (participant.isMuted || participant.isDeafened || hears)
+        if (participant.callGlyph != null || hears)
           Positioned(
             right: -2,
             bottom: -2,
@@ -60,11 +64,7 @@ class CanvasRosterAvatar extends ConsumerWidget {
               tokens,
               Icon(
                 // That a bot listens outranks that it is silent.
-                hears
-                    ? AppIcons.headphones
-                    : participant.isMuted
-                    ? AppIcons.micOff
-                    : AppIcons.headphonesOff,
+                hears ? AppIcons.headphones : participant.callGlyph,
                 key: hears ? hearsBadgeKey : null,
                 size: AppSizes.icon12,
                 color: tokens.textSecondary,

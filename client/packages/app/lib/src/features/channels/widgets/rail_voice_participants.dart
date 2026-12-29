@@ -18,6 +18,7 @@ import '../../../widgets/context_menu_region.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_roster.dart'
     show voiceSelfElsewhereProvider;
+import '../../voice/widgets/call_facts.dart';
 import '../../voice/widgets/call_participant_tiles.dart'
     show hearsBadgeKey, kParticipantMenuWidth;
 import '../../voice/widgets/participant_call_menu.dart';
@@ -107,6 +108,10 @@ class _ParticipantRow extends ConsumerStatefulWidget {
   ConsumerState<_ParticipantRow> createState() => _ParticipantRowState();
 }
 
+/// Not "muted": the e2e harness takes that word for a tile inside the call.
+String _railWord(CallFact fact) =>
+    fact == CallFact.muted ? 'microphone off' : fact.word.toLowerCase();
+
 /// What the row says about the person's devices, and the words for each.
 List<(IconData, String)> _glyphs(
   VoiceParticipant participant, {
@@ -116,9 +121,8 @@ List<(IconData, String)> _glyphs(
   if (participant.isScreenSharing)
     (AppIcons.screenShare, 'sharing their screen'),
   if (participant.isCameraOn) (AppIcons.camera, 'camera on'),
-  // Not "muted": the e2e harness takes that word for a tile inside the call.
-  if (participant.isMuted) (AppIcons.micOff, 'microphone off'),
-  if (participant.isDeafened) (AppIcons.headphonesOff, 'deafened'),
+  for (final fact in participant.callFacts)
+    if (fact.icon case final icon?) (icon, _railWord(fact)),
 ];
 
 class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
@@ -149,11 +153,14 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
       ),
       child: Row(
         children: [
-          UserAvatar(
-            name: participant.name,
-            userId: participant.identity,
-            size: AppAvatarSize.s20,
-            speaking: participant.isSpeaking,
+          Opacity(
+            opacity: participant.vouchedFor ? 1 : unvouchedOpacity,
+            child: UserAvatar(
+              name: participant.name,
+              userId: participant.identity,
+              size: AppAvatarSize.s20,
+              speaking: participant.isSpeaking,
+            ),
           ),
           const SizedBox(width: AppSpacing.s8),
           Flexible(
@@ -231,6 +238,7 @@ class _ParticipantRowState extends ConsumerState<_ParticipantRow> {
               if (participant.isSpeaking) 'speaking',
               if (isBot) 'bot',
               if (hears) kBotHearsLabel,
+              ?participant.awayWord?.toLowerCase(),
               for (final (_, label) in glyphs) label,
             ].join(', '),
             excludeSemantics: true,

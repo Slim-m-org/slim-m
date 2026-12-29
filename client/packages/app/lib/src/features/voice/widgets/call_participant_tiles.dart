@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
 import 'call_tile_parts.dart';
@@ -131,9 +132,12 @@ class CallParticipantTile extends StatelessWidget {
     final parts = <String>[
       participant.isLocal ? '${participant.name}, you' : participant.name,
       if (isBot) 'bot',
-      if (participant.presence == CallPresence.unconfirmed) 'reconnecting',
-      participant.isMuted ? 'muted' : 'microphone on',
-      if (participant.isDeafened) 'deafened',
+      for (final fact in participant.callFacts) ...[
+        // Said where "muted" would be, so it stays ahead of "deafened".
+        if (fact == CallFact.deafened && !participant.isMuted) 'microphone on',
+        fact.word.toLowerCase(),
+      ],
+      if (!participant.isMuted && !participant.isDeafened) 'microphone on',
       if (_botHears) 'can hear this call',
       if (poorConnection) poorConnectionLabel(participant),
       if (participant.isSpeaking) 'speaking',
@@ -148,13 +152,6 @@ class CallParticipantTile extends StatelessWidget {
   bool get _pending => participant.presence == CallPresence.connecting;
 
   bool get _botHears => botHears(participant, isBot: isBot);
-
-  /// What the corner says while the call does not vouch for them.
-  String? get _presenceCaption => switch (participant.presence) {
-    CallPresence.live => null,
-    CallPresence.connecting => 'Connecting',
-    CallPresence.unconfirmed => 'Reconnecting',
-  };
 
   /// A live feed is only worth showing - and expanding - while the flag it
   /// answers for is itself true; a stale `cameraView` handed down the frame
@@ -311,7 +308,7 @@ class CallParticipantTile extends StatelessWidget {
   /// What the tile says about its own state, or null when it has nothing to say.
   Widget? _stateCaption(Color onFace, {required bool feed}) {
     final style = AppText.caption.copyWith(color: onFace);
-    if (_presenceCaption case final caption?) {
+    if (participant.awayWord case final caption?) {
       return Text(
         caption,
         maxLines: 1,
@@ -330,7 +327,7 @@ class CallParticipantTile extends StatelessWidget {
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
       builder: (_, onFace, fill) => Opacity(
-        opacity: participant.presence == CallPresence.live ? 1 : 0.55,
+        opacity: participant.vouchedFor ? 1 : unvouchedOpacity,
         child: _face(
           tokens,
           onFace: onFace,
@@ -351,7 +348,7 @@ class CallParticipantTile extends StatelessWidget {
     final layout = CallTileLayout.of(
       width: width,
       height: height,
-      hasCaption: _presenceCaption != null || _showsCamera,
+      hasCaption: participant.awayWord != null || _showsCamera,
       touch: AppTouchTargets.of(context),
       marks: marks,
       hears: _botHears && !_showsCamera,

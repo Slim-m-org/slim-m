@@ -15,6 +15,7 @@ import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/call_facts.dart';
 import '../widgets/canvas_participant_menu.dart';
 import '../widgets/canvas_roster_avatar.dart';
 import 'canvas_follow_targets.dart';
@@ -209,10 +210,7 @@ class CanvasPersonRow extends ConsumerWidget {
       if (person.isSelf) 'You',
       if (participant != null) ...[
         if (participant.isSpeaking) 'Speaking',
-        if (participant.isDeafened)
-          'Deafened'
-        else if (participant.isMuted)
-          'Muted',
+        for (final fact in participant.callFacts) fact.word,
         if (botHears(participant, isBot: isBot)) kBotHearsLabel,
       ],
       if (followed) 'Following',

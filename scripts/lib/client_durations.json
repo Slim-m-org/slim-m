@@ -2077,6 +2077,7 @@
 "test/features/video/video_playback_coordinator_test.dart": 0.6,
 "test/features/video/watch_video_host_desktop_test.dart": 0.6,
 "test/features/video/youtube_bridge_player_test.dart": 0.5,
+"test/features/voice/call_facts_test.dart": 0.6,
 "test/features/voice/audio_device_rows_polish_test.dart": 1.0,
 "test/features/voice/audio_device_section_listing_test.dart": 1.1,
 "test/features/voice/audio_device_value_test.dart": 0.5,
