@@ -24,6 +24,7 @@ mod bot_token_stamp;
 mod bots;
 mod bots_removal;
 mod bots_shared_role_migration;
+mod call_audio_update;
 mod capabilities;
 mod code_only_scrubber;
 mod code_run_hidden_chars;
