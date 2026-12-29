@@ -63,8 +63,14 @@ void main() {
         final who = r.headers['authorization'] ?? '';
         if (r.method != 'GET') {
           puts.add('$who ${r.body}');
+          // As the server: the answer is whole, whichever fields were sent.
           return http.Response(
-            jsonEncode({'channel_id': 'v1', ...jsonDecode(r.body) as Map}),
+            jsonEncode({
+              'channel_id': 'v1',
+              'joins': 'off',
+              'streams': false,
+              ...jsonDecode(r.body) as Map,
+            }),
             200,
             headers: {'content-type': 'application/json'},
           );
@@ -103,7 +109,7 @@ void main() {
     await container
         .read(voiceNotificationProvider.notifier)
         .setStreams('v1', streams: true);
-    expect(puts.single, contains('"joins":"off"'));
+    expect(puts.single, 'Bearer bob {"streams":true}');
   });
 
   test('what a sign-up wrote lasts until somebody leaves', () async {
