@@ -270,6 +270,8 @@ class CanvasDocument extends ChangeNotifier {
   }
 
   int _addStroke(CanvasStrokeInput input) {
+    // Built first: a throw after `scene.add` would leave the scene one slot ahead of `_strokes`.
+    final stroke = CanvasStroke.fromInput(input);
     final slot = scene.add(
       input.x,
       input.y,
@@ -277,7 +279,7 @@ class CanvasDocument extends ChangeNotifier {
       input.y + input.h,
     );
     // `scene.add` hands out a dense slot in lockstep with `_strokes`.
-    _strokes.add(CanvasStroke.fromInput(input));
+    _strokes.add(stroke);
     if (input.groupId case final group?) {
       (_slotsByGroup[group] ??= <int>[]).add(slot);
     }

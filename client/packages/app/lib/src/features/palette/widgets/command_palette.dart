@@ -42,8 +42,6 @@ import '../../messages/providers/author_is_bot.dart';
 import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
 import 'palette_searches.dart';
-
-export 'palette_searches.dart' show paletteSearchDebounce;
 import '../providers/palette_query.dart';
 import '../providers/person_names.dart';
 import 'command_palette_compact.dart';
@@ -57,6 +55,8 @@ import 'command_palette_rows.dart';
 import 'palette_filter_chips.dart';
 import '../../../widgets/rise_fade_transition.dart';
 import '../../members/providers/mention_names.dart' show mentionNamesProvider;
+
+export 'palette_searches.dart' show paletteSearchDebounce;
 
 /// Opens the palette over whatever is on screen and restores focus to
 /// wherever it was once the palette closes, unless that would bring back an

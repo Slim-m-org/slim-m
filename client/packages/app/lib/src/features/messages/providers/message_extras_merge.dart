@@ -10,14 +10,8 @@ import 'message_extras_model.dart';
 import 'posted_as.dart';
 import 'voice_transcripts.dart' show voiceTranscriptProgress;
 
-/// Whatever [message] carries, over whatever is already known. See the file
-/// doc comment for why this can only ever add information; the three
-/// thread fields follow [poll]'s own rule for the same reason - a bare live
-/// frame carries none of them, so `??` can only add, never clobber.
-///
-/// [authoritative] is set only by [applyMessages]: a REST fetch's empty
-/// reaction list means every reaction is gone and must replace, where a live
-/// frame's empty one only means the frame omitted them.
+/// [message] laid over [existing]: what a live frame omits stays, while [authoritative],
+/// a REST fetch, lets an empty list such as the reactions replace what was held.
 MessageExtras mergedExtras(
   api.Message message,
   MessageExtras? existing, {
