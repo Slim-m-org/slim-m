@@ -67,6 +67,13 @@ class SoundboardWire {
     if (request.method == 'GET' && path == '/soundboard') {
       return http.Response(jsonEncode(clips), 200, headers: _json);
     }
+    if (request.method == 'GET' && path == '/space/settings') {
+      return http.Response(
+        jsonEncode({'join_policy': 'invite', 'soundboard_enabled': true}),
+        200,
+        headers: _json,
+      );
+    }
     if (request.method == 'GET' && path == '/emoji') {
       return http.Response(
         jsonEncode([

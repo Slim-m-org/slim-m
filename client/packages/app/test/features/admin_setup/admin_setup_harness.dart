@@ -167,7 +167,7 @@ http.Response _handle(
     });
   }
   if (path == '/space/retention/preview') return _json({'messages': 0});
-  final body = state.putIfAbsent(path, () => _defaults[path] ?? {});
+  final body = state.putIfAbsent(path, () => {...?_defaults[path]});
   if (request.method == 'PATCH' || request.method == 'PUT') {
     final sent = jsonDecode(request.body) as Map<String, dynamic>;
     if (path == '/space/settings' && facts.failName) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// How the Space presents itself to someone new: its profile and invite
-/// landing page, the theme it starts them with, and the
+/// What the Space is for, and how it presents itself to someone new: its
+/// profile and invite landing page, the theme it starts them with, and the
 /// welcome message.
 library;
 
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../members/widgets/invite_landing_section.dart';
 import 'default_theme_section.dart';
+import 'space_purpose_section.dart';
 import 'welcome_section.dart';
 
 class CustomizePane extends StatelessWidget {
@@ -16,6 +17,11 @@ class CustomizePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [InviteLandingSection(), DefaultThemeSection(), WelcomeSection()],
+    children: [
+      SpacePurposeSection(),
+      InviteLandingSection(),
+      DefaultThemeSection(),
+      WelcomeSection(),
+    ],
   );
 }

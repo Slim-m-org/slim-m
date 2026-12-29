@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Puts the owner's one question, and the whole setup when they open it, above the shell once the member welcome is out of the way.
+/// Puts the owner's first questions, and the whole setup when they open it, above the shell once the member welcome is out of the way.
 ///
-/// The question waits while the Space is read only, since no answer could be saved.
+/// A question waits while the Space is read only, since no answer could be saved.
 library;
 
 import 'package:flutter/material.dart';
@@ -13,6 +13,7 @@ import '../../first_run/providers/first_run_controller.dart';
 import '../providers/admin_setup_controller.dart';
 import 'admin_setup_flow.dart';
 import 'space_name_page.dart';
+import 'space_purpose_page.dart';
 
 class AdminSetupGate extends ConsumerWidget {
   const AdminSetupGate({required this.child, super.key});
@@ -22,11 +23,11 @@ class AdminSetupGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final setup = ref.watch(adminSetupControllerProvider);
-    final naming = setup.naming && !ref.watch(readOnlySpaceProvider);
+    final asking = ref.watch(readOnlySpaceProvider) ? null : setup.asking;
     final welcoming = ref.watch(
       firstRunControllerProvider.select((s) => s.active),
     );
-    final showing = (setup.active || naming) && !welcoming;
+    final showing = (setup.active || asking != null) && !welcoming;
     return Stack(
       children: [
         // The shell stays mounted so sync carries on; nothing under the setup takes focus, taps or a screen reader.
@@ -43,9 +44,14 @@ class AdminSetupGate extends ConsumerWidget {
           Positioned.fill(
             child: AppFadeIn(
               offset: 0,
-              child: setup.active
-                  ? const AdminSetupFlow()
-                  : const SpaceNamePage(),
+              child: switch (asking) {
+                _ when setup.active => const AdminSetupFlow(),
+                SetupQuestion.purpose => SpacePurposePage(
+                  step: setup.answered,
+                  steps: setup.questions.length,
+                ),
+                _ => SpaceNamePage(steps: setup.questions.length),
+              },
             ),
           ),
       ],

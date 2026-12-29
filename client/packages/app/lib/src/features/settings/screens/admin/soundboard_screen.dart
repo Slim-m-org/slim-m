@@ -31,6 +31,7 @@ import '../settings_screen_scaffold.dart';
 import 'soundboard_clip_sheet.dart';
 import 'soundboard_create.dart';
 import 'soundboard_intake.dart';
+import 'soundboard_switch_section.dart';
 
 class SoundboardScreen extends StatelessWidget {
   const SoundboardScreen({super.key});
@@ -97,35 +98,43 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
         center: false,
         errorMessage: 'Could not load the soundboard.',
         onRetry: () => ref.invalidate(soundClipsProvider),
-        data: (context, list) => SettingsCatalogCard(
-          title: 'Clips',
-          count: '${list.length} of $maxSoundClips',
-          above: [
-            if (intakeError != null)
-              SettingsCardBlock(
-                children: [
-                  AppErrorState(
-                    message: intakeError,
-                    onDismiss: () =>
-                        ref.read(soundClipIntakeErrorProvider.notifier).state =
-                            null,
+        data: (context, list) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SoundboardSwitchSection(),
+            SettingsCatalogCard(
+              title: 'Clips',
+              count: '${list.length} of $maxSoundClips',
+              above: [
+                if (intakeError != null)
+                  SettingsCardBlock(
+                    children: [
+                      AppErrorState(
+                        message: intakeError,
+                        onDismiss: () =>
+                            ref
+                                    .read(soundClipIntakeErrorProvider.notifier)
+                                    .state =
+                                null,
+                      ),
+                    ],
                   ),
-                ],
+              ],
+              // At most 48 clips, so the page scrolls them rather than a box inside it.
+              bounded: false,
+              itemCount: list.length,
+              itemBuilder: (context, index) => _ClipRow(
+                key: ValueKey(list[index].id),
+                clip: list[index],
+                uploader: profiles[list[index].uploaderId]?.displayName,
               ),
+              empty: const SettingsEmptyState(
+                icon: AppIcons.soundboard,
+                title: 'No clips yet.',
+                detail: 'Create one from an mp3 or wav file, up to 5 seconds.',
+              ),
+            ),
           ],
-          // At most 48 clips, so the page scrolls them rather than a box inside it.
-          bounded: false,
-          itemCount: list.length,
-          itemBuilder: (context, index) => _ClipRow(
-            key: ValueKey(list[index].id),
-            clip: list[index],
-            uploader: profiles[list[index].uploaderId]?.displayName,
-          ),
-          empty: const SettingsEmptyState(
-            icon: AppIcons.soundboard,
-            title: 'No clips yet.',
-            detail: 'Create one from an mp3 or wav file, up to 5 seconds.',
-          ),
         ),
       ),
     );

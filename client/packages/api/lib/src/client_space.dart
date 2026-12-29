@@ -42,6 +42,8 @@ extension SlimmApiSpace on SlimmApi {
       :voiceCommandPhrase,
       :newAccountLimitSeconds,
       :newAccountLimitAutomatic,
+      :soundboardEnabled,
+      :purpose,
     ) = update;
     assert(
       name != null ||
@@ -64,7 +66,9 @@ extension SlimmApiSpace on SlimmApi {
           voiceCommands != null ||
           voiceCommandPhrase != null ||
           newAccountLimitSeconds != null ||
-          newAccountLimitAutomatic,
+          newAccountLimitAutomatic ||
+          soundboardEnabled != null ||
+          purpose != null,
       'a settings PATCH must carry at least one field',
     );
     final json = await send(
@@ -72,6 +76,8 @@ extension SlimmApiSpace on SlimmApi {
       '/space/settings',
       body: {
         if (name != null) 'name': name,
+        if (soundboardEnabled != null) 'soundboard_enabled': soundboardEnabled,
+        if (purpose != null) 'purpose': purpose.name,
         if (joinPolicy != null) 'join_policy': joinPolicy.wire,
         if (totpPolicy != null) 'totp_policy': totpPolicy.wire,
         if (description != null) 'description': description,

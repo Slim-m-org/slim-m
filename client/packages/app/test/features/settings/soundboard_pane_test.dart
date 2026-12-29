@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/soundboard_intake.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
@@ -41,16 +42,21 @@ void main() {
     expect(find.text('Clip 40', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('on a phone the clips start just under the title bar', (
-    tester,
-  ) async {
-    await pumpSoundboard(tester, SoundboardWire(), width: 390);
-    final gap =
-        tester.getTopLeft(find.text('Clips')).dy -
-        tester.getBottomLeft(soundboardTitleBar).dy;
+  testWidgets(
+    'on a phone the switch starts just under the title bar, the clips under it',
+    (tester) async {
+      await pumpSoundboard(tester, SoundboardWire(), width: 390);
+      final gap =
+          tester.getTopLeft(find.text('Calls')).dy -
+          tester.getBottomLeft(soundboardTitleBar).dy;
 
-    expect(gap, AppSpacing.s16 + AppSpacing.s8);
-  });
+      expect(gap, AppSpacing.s16 + kSettingsSectionTopGap);
+      expect(
+        tester.getTopLeft(find.text('Clips')).dy,
+        greaterThan(tester.getBottomLeft(find.text('Soundboard in calls')).dy),
+      );
+    },
+  );
 
   testWidgets(
     'a clip the server seeded with no uploader renders like any other',
