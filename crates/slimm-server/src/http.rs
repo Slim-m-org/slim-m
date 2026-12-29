@@ -155,6 +155,7 @@ mod module_slot_cache;
 mod module_slot_nodes;
 mod module_slots;
 pub(crate) mod module_timers;
+mod names;
 pub(crate) mod new_account;
 pub(crate) mod scene_refresh;
 pub use canvas::canvas_export::hold_export_slot;

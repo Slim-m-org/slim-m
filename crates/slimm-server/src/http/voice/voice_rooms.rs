@@ -12,11 +12,12 @@ use axum::routing::{patch, post};
 use serde::Deserialize;
 
 use super::super::AppState;
-use super::super::channel_validation::{validate_channel_name, validate_user_limit};
+use super::super::channel_validation::validate_user_limit;
 use super::super::channels::{ChannelDto, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::names::validate_name;
 use super::super::new_account::{self, Act};
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
@@ -123,7 +124,7 @@ async fn update_room(
         Act::Show(req.name.as_deref().as_slice()),
     )
     .await?;
-    let name = req.name.as_deref().map(validate_channel_name).transpose()?;
+    let name = req.name.as_deref().map(validate_name).transpose()?;
     let user_limit = req.user_limit.map(validate_user_limit).transpose()?;
     if name.is_none() && req.locked.is_none() && user_limit.is_none() {
         return Err(ApiError::BadRequest("nothing to update"));
