@@ -86,7 +86,7 @@ const MAY_BE_CUT: [(&str, usize, &str); 50] = [
         "closing the store waits for it, and a later write folds the log",
     ),
     ("tts.rs", 1, WITH_A_CALL),
-    ("sweeps.rs", 1, TAKES_A_PASS),
+    ("sweeps/schedule.rs", 1, TAKES_A_PASS),
     ("sweeps/when_due.rs", 1, TAKES_A_PASS),
 ];
 
