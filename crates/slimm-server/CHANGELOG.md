@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.140.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.139.0...server-v0.140.0) (2026-12-29)
+
+
+### Features
+
+* raise a hand in calls and choose what your call tile shows ([#2758](https://github.com/Slim-m-org/slim-m/issues/2758)) ([59f8520](https://github.com/Slim-m-org/slim-m/commit/59f85209a23e0c348c5ff23d04a3df8bdc53f314))
+
 ## [0.139.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.138.0...server-v0.139.0) (2026-12-29)
 
 
