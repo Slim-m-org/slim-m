@@ -19,6 +19,7 @@ import '../../../providers/providers.dart';
 import 'status_text_refusal.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/member_actions.dart';
+import '../providers/status_draft.dart';
 
 /// Opens the sheet seeded with [current] (the caller's status as of the tap
 /// that opened it); `showAppSheet` decides bottom sheet versus dialog.
@@ -45,7 +46,9 @@ class _StatusEditorSheet extends ConsumerStatefulWidget {
 
 class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
     with GuardedActionState<_StatusEditorSheet> {
-  late final _controller = TextEditingController(text: widget.current);
+  late final _controller = TextEditingController(
+    text: statusFieldSeed(ref.read(statusDraftProvider), widget.current),
+  );
   bool _saving = false;
 
   @override
@@ -73,6 +76,7 @@ class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
         final profile = await container
             .read(memberActionsProvider)
             .updateMe(statusText: text);
+        container.read(statusDraftProvider.notifier).state = null;
         container.invalidate(meProvider);
         container
             .read(memberProfileOverridesProvider.notifier)
@@ -125,7 +129,13 @@ class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
               controller: _controller,
               placeholder: 'What are you up to?',
               autofocus: true,
-              onChanged: (_) => setState(() {}),
+              onChanged: (value) {
+                ref.read(statusDraftProvider.notifier).state = (
+                  over: widget.current,
+                  text: value,
+                );
+                setState(() {});
+              },
               onSubmitted: (_) {
                 if (_canSave) unawaited(_save());
               },
