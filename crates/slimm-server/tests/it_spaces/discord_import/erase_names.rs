@@ -168,3 +168,39 @@ async fn who_somebody_is_does_not_stay_beside_messages_and_the_server() {
     let left = sqlx::query_scalar::<_, i64>(left).bind(own);
     assert_eq!(left.fetch_one(&side.pool).await.unwrap(), 0);
 }
+
+/// Review: a reported message that also has a card loses the name in the report as in the channel.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_loses_the_name_with_and_without_a_card() {
+    let side = side("import-erase-report").await;
+    let world = side.fake.world();
+    let (at, id) = (world.channels[7].id, world.people.id(WHO));
+    let plain = side.fake.say(at, 4, &format!("ask <@{id}>"));
+    let carded = side.fake.say(at, 4, &format!("ask <@{id}>"));
+    let embed = json!({ "type": "rich", "title": "a title" });
+    side.fake.change(carded, json!({ "embeds": [embed] }));
+    side.copy(Options::default()).await;
+    for message in [plain, carded] {
+        let here = MessageId(side.id(Kind::Message, message).await);
+        side.state
+            .store
+            .file_report_with_id(
+                uuid::Uuid::now_v7(),
+                side.admin,
+                slimm_server::store::ReportSubject::Message(here),
+                "abuse",
+            )
+            .await
+            .unwrap();
+    }
+    let who = UserId(side.id(Kind::User, id).await);
+    erased(&side, who).await;
+    let kept = "SELECT snapshot FROM reports WHERE subject_id = ?";
+    let name = format!("@{NAME}");
+    let copies = [
+        text(&side, kept, plain).await,
+        text(&side, kept, carded).await,
+    ];
+    assert!(!copies[0].contains(&name), "{copies:?}");
+    assert!(!copies[1].contains(&name), "{copies:?}");
+}

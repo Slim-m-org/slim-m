@@ -212,3 +212,42 @@ async fn deleting_the_joiner_renames_them_in_their_welcome_post_and_its_copies()
     );
     assert_eq!(announced.len(), 2, "the post and its copy: {announced:?}");
 }
+
+/// Review: a report about a forward of the welcome post loses the name like the forward does.
+#[tokio::test]
+async fn a_report_about_a_forwarded_welcome_loses_the_name() {
+    let (store, _guard) = new_store("slimm-welcome-report").await;
+    let (root, root_id) = register(&store, "root").await;
+    let general = general_channel_id(&store).await;
+    let router = support::app::builder(store.clone()).router();
+    let settings = json!({"welcome_enabled": true, "welcome_channel_id": general, "welcome_message": TEMPLATE});
+    let (status, body) = call(&router, "PATCH", "/space/settings", &root, Some(settings)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, sam_token) = join(&router, &store, &root, "sam").await;
+    let (_, me) = call(&router, "GET", "/me", &sam_token, None).await;
+    let sam = me["id"].as_str().unwrap();
+    let posted = messages(&router, &root, &general).await;
+    let welcome = posted
+        .iter()
+        .find(|m| m["content"].as_str().unwrap().starts_with("@sam "))
+        .unwrap()["id"]
+        .clone();
+    let forward = json!({"id": MessageId::generate().0.to_string(), "content": "", "forwarded_from_id": welcome});
+    let path = format!("/channels/{general}/messages");
+    let (status, forward) = call(&router, "POST", &path, &root, Some(forward)).await;
+    assert_eq!(status, StatusCode::OK, "{forward}");
+    store
+        .file_report(
+            slimm_server::ids::UserId(root_id.parse().unwrap()),
+            ReportSubject::Message(MessageId(forward["id"].as_str().unwrap().parse().unwrap())),
+            "why",
+        )
+        .await
+        .unwrap();
+    let path = format!("/members/{sam}/account");
+    let (status, body) = call(&router, "DELETE", &path, &root, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let reports = store.list_open_reports(None, &[], 50).await.unwrap();
+    let copy = reports[0].snapshot.clone().unwrap();
+    assert!(!copy.contains("@sam "), "{copy}");
+}
