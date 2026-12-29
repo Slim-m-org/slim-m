@@ -16,24 +16,19 @@ library;
 
 import 'dart:async';
 
-import 'package:clock/clock.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../features/channels/providers/channel_permissions.dart';
-import '../features/modules/providers/module_offers.dart';
 import '../permissions.dart';
 import '../role_ladder.dart';
-import '../features/settings/providers/join_gate_providers.dart';
 import 'live_events.dart';
-import '../features/members/providers/member_presence.dart'
-    show channelMembersProvider;
 import 'providers.dart';
 
 export '../features/emoji/providers/emoji_list.dart' show customEmojiProvider;
 
 export 'invites_provider.dart';
+export 'permission_refresh.dart';
 
 /// The caller's own base (deployment-level) permission bitmask, every bit for
 /// the Space owner, or 0 while [meProvider] is loading or failed: every gate
@@ -69,7 +64,7 @@ final roleLadderProvider = Provider<RoleLadder>(
 /// names them: `GET /members` deliberately drops them.
 final removedMembersProvider =
     FutureProvider.autoDispose<List<api.SpaceRemoval>>(
-      (ref) => ref.watch(apiProvider).listRemovedMembers(),
+      (ref) => rereadFailedOnLive(ref).watch(apiProvider).listRemovedMembers(),
     );
 
 /// Every bot in the deployment, including revoked ones.
@@ -87,7 +82,7 @@ final botsProvider = FutureProvider.autoDispose<List<api.Bot>>((ref) async {
 
 /// A command prefix no live bot holds, offered when creating a bot.
 final suggestedBotPrefixProvider = FutureProvider.autoDispose<String>(
-  (ref) => ref.watch(apiProvider).suggestedBotPrefix(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).suggestedBotPrefix(),
 );
 
 /// Every webhook in the deployment, newest first.
@@ -99,7 +94,7 @@ final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
 
 /// Every role.
 final rolesProvider = FutureProvider.autoDispose<List<api.Role>>(
-  (ref) => ref.watch(apiProvider).listRoles(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).listRoles(),
 );
 
 /// [rolesProvider]'s list where it carries every role's bits, and null where it has none yet or
@@ -119,189 +114,55 @@ final fullRolesProvider = Provider.autoDispose<List<api.Role>?>((ref) {
 /// this channel.
 final channelOverwritesProvider = FutureProvider.autoDispose
     .family<List<api.ChannelOverwrite>, String>(
-      (ref, channelId) =>
-          ref.watch(apiProvider).getChannelOverwrites(channelId),
+      (ref, channelId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getChannelOverwrites(channelId),
     );
 
 /// A category's own overwrites (decision 0064); requires MANAGE_ROLES.
 final categoryOverwritesProvider = FutureProvider.autoDispose
     .family<List<api.ChannelOverwrite>, String>(
-      (ref, categoryId) =>
-          ref.watch(apiProvider).getCategoryOverwrites(categoryId),
+      (ref, categoryId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getCategoryOverwrites(categoryId),
     );
 
 /// Whether a sub-category's overwrites follow its parent (decision 0120);
 /// null for a top-level category, which follows nothing.
 final categoryOverwritesSyncedProvider = FutureProvider.autoDispose
     .family<bool?, String>(
-      (ref, categoryId) async =>
-          (await ref.watch(apiProvider).getCategoryOverwriteSet(categoryId))
-              .synced,
+      (ref, categoryId) async => (await rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getCategoryOverwriteSet(categoryId)).synced,
     );
 
 /// Whether a channel's overwrites follow its category.
 final channelOverwritesSyncedProvider = FutureProvider.autoDispose
     .family<bool, String>(
-      (ref, channelId) async =>
-          (await ref.watch(apiProvider).getChannelOverwriteSet(channelId))
-              .synced,
+      (ref, channelId) async => (await rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getChannelOverwriteSet(channelId)).synced,
     );
-
-/// Refetches [rolesProvider] and [meProvider] when a role's own definition
-/// changes or a member's assignment does: either can change what a role
-/// means for whoever is looking at this screen right now, and the caller's
-/// own permissions besides. Watched by `HomeShell` for the whole session -
-/// its only watch site used to be [RolesScreen], a MANAGE_ROLES-gated modal
-/// never co-mounted with any consumer of what this invalidates, so for an
-/// ordinary user none of it ever ran and a permission revoked mid-session
-/// stayed visibly offered until renavigation. [RolesScreen] keeps its own
-/// watch as documentation of the dependency, not as the thing keeping this
-/// alive.
-///
-/// Also, with [refreshPermissionsAfterReconnect] and
-/// [timeoutExpiryWatcherProvider] beside it, the one place
-/// [channelPermissionsProvider] and [myVisibleChannelsProvider] are
-/// invalidated - see
-/// docs/decisions/0011-per-channel-permissions.md. A role or role-assignment
-/// change invalidates both bare, since either can change what the caller can
-/// do (and see) in every channel at once; a self [api.MemberTimeoutChanged]
-/// does the same and additionally refreshes [meProvider], closing the gap
-/// where a moderator timed out mid-session kept a stale reading until some
-/// unrelated refetch, and an [api.OwnerChanged] naming the caller, who now
-/// holds every permission, does the same; an [api.OverwriteChanged]
-/// invalidates only the one channel's permissions it names, plus the visible
-/// list, since an overwrite can grant or revoke VIEW_CHANNEL and so change
-/// the list's membership - and, if [channelOverwritesProvider] is already
-/// mounted for that channel (its editor is open), that too, so a change from
-/// elsewhere never leaves the editor showing a stale allow/deny pair.
-final roleChangeWatcherProvider = Provider.autoDispose<void>((ref) {
-  final selfId = ref.read(sessionProvider).tokens?.userId;
-  final sub = ref
-      .read(liveEventsProvider)
-      .listen((event) => _applyRoleEvent(ref, event, selfId));
-  ref.onDispose(() => unawaited(sub.cancel()));
-});
-
-void _applyRoleEvent(Ref ref, Object event, String? selfId) {
-  if (event is api.RoleChanged || event is api.MemberRoleChanged) {
-    _onRoleChanged(ref, event);
-  } else if (event is api.SpaceSettingsChanged) {
-    refreshModuleOffers(ref.container);
-  } else if (movesOwnPermissions(event, selfId)) {
-    ref.invalidate(meProvider);
-    ref.invalidate(channelPermissionsProvider);
-    _refreshVisibleChannels(ref);
-    if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
-  } else if (event is api.JoinGateChanged &&
-      (event.userId == null || event.userId == selfId)) {
-    ref.invalidate(channelPermissionsProvider);
-    _refreshVisibleChannels(ref);
-    if (ref.exists(spaceRulesProvider)) ref.invalidate(spaceRulesProvider);
-  } else if (event is api.OverwriteChanged) {
-    _onOverwriteChanged(ref, event);
-  }
-}
-
-/// Whether [event] moves what [selfId] may do without any role or overwrite changing.
-bool movesOwnPermissions(Object event, String? selfId) => switch (event) {
-  api.MemberTimeoutChanged(:final userId) ||
-  api.OwnerChanged(:final userId) => userId == selfId,
-  _ => false,
-};
-
-/// Refetches what a role change, timeout or hand-off missed while the socket was down would have
-/// moved: the caller's own permissions and ladder place, every channel's, and the role list.
-void refreshPermissionsAfterReconnect(Ref ref) {
-  ref.invalidate(meProvider);
-  ref.invalidate(channelPermissionsProvider);
-  _refreshVisibleChannels(ref);
-  refreshModuleOffers(ref.container);
-  if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
-}
-
-/// Refetches what a timeout withheld once it runs out: the server sends no
-/// event then, so the bits fetched during it would otherwise stay stale.
-///
-/// Armed again by every answer that still reports a timeout, so a device clock
-/// that runs ahead of the server's keeps asking until the server agrees.
-final timeoutExpiryWatcherProvider = Provider.autoDispose<void>((ref) {
-  Timer? expiry;
-  ref.onDispose(() => expiry?.cancel());
-  ref.listen(meProvider, (_, me) {
-    if (me.isLoading || me.hasError) return;
-    expiry?.cancel();
-    final until = me.valueOrNull?.timedOutUntil;
-    if (until == null) return;
-    final left = until - clock.now().millisecondsSinceEpoch;
-    final wait = left > 0 ? Duration(milliseconds: left) : timeoutRecheckFloor;
-    expiry = Timer(wait, () {
-      ref.invalidate(meProvider);
-      ref.invalidate(channelPermissionsProvider);
-    });
-  }, fireImmediately: true);
-});
-
-/// The shortest wait before a timeout that still reads as running is asked about again.
-@visibleForTesting
-var timeoutRecheckFloor = const Duration(seconds: 1);
-
-// ref.invalidate on a never-watched provider mounts and fetches it.
-void _refreshVisibleChannels(Ref ref) {
-  if (ref.exists(myVisibleChannelsProvider)) {
-    ref.invalidate(myVisibleChannelsProvider);
-  }
-}
-
-void _onRoleChanged(Ref ref, Object event) {
-  ref.invalidate(rolesProvider);
-  ref.invalidate(meProvider);
-  ref.invalidate(channelPermissionsProvider);
-  _refreshVisibleChannels(ref);
-  // A module-permission grant/revoke publishes RoleChanged too.
-  refreshModuleOffers(ref.container);
-  if (event is api.RoleChanged &&
-      ref.exists(roleModulePermissionsProvider(event.roleId))) {
-    ref.invalidate(roleModulePermissionsProvider(event.roleId));
-  }
-  if (ref.exists(allRoleModulePermissionsProvider)) {
-    ref.invalidate(allRoleModulePermissionsProvider);
-  }
-}
-
-void _onOverwriteChanged(Ref ref, api.OverwriteChanged event) {
-  final id = event.channelId;
-  ref.invalidate(channelPermissionsProvider(id));
-  if (ref.exists(channelOverwritesProvider(id))) {
-    ref.invalidate(channelOverwritesProvider(id));
-  }
-  if (ref.exists(channelOverwritesSyncedProvider(id))) {
-    ref.invalidate(channelOverwritesSyncedProvider(id));
-  }
-  // An overwrite can grant or revoke view, so who the channel lists is now wrong.
-  if (ref.exists(channelMembersProvider(id))) {
-    ref.invalidate(channelMembersProvider(id));
-  }
-  _refreshVisibleChannels(ref);
-}
 
 /// The Space usage analytics toggle and, while it is on, its stats. Off by
 /// default; see `docs/decisions/0008-space-analytics.md` and
 /// `screens/admin/analytics_screen.dart`.
 final spaceAnalyticsProvider = FutureProvider.autoDispose<api.SpaceAnalytics>(
-  (ref) => ref.watch(apiProvider).spaceAnalytics(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceAnalytics(),
 );
 
 /// The message retention window in days, `0` meaning keep forever - the
 /// default, and what every deployment keeps until an admin sets one.
 final spaceRetentionProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceMessageRetentionDays(),
+  (ref) =>
+      rereadFailedOnLive(ref).watch(apiProvider).spaceMessageRetentionDays(),
 );
 
 /// The per-channel canvas object cap, applied to every client. The default a
 /// deployment keeps until an admin sets one is 20000; see
 /// `screens/admin/canvas_cap_section.dart`.
 final spaceCanvasCapProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceCanvasObjectCap(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceCanvasObjectCap(),
 );
 
 /// The screen-share resolution ceiling, applied to every client's own
@@ -309,17 +170,18 @@ final spaceCanvasCapProvider = FutureProvider.autoDispose<int>(
 /// default a deployment keeps until an admin sets one is 2160; see
 /// `screens/admin/screen_share_cap_section.dart`.
 final spaceScreenShareCeilingProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceScreenShareMaxHeight(),
+  (ref) =>
+      rereadFailedOnLive(ref).watch(apiProvider).spaceScreenShareMaxHeight(),
 );
 
 /// The space's codec preference and bitrate cap, `GET /space/video-limits`.
 final spaceAfkProvider = FutureProvider.autoDispose<api.SpaceAfk>(
-  (ref) => ref.watch(apiProvider).spaceAfk(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceAfk(),
 );
 
 final spaceVideoLimitsProvider =
     FutureProvider.autoDispose<api.SpaceVideoLimits>(
-      (ref) => ref.watch(apiProvider).spaceVideoLimits(),
+      (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceVideoLimits(),
     );
 
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
@@ -333,27 +195,29 @@ final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>((ref) {
 /// `/version`; see `screens/admin/attachment_limit_section.dart`.
 final spaceAttachmentLimitProvider =
     FutureProvider.autoDispose<api.SpaceAttachmentLimit>(
-      (ref) => ref.watch(apiProvider).spaceAttachmentLimit(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).spaceAttachmentLimit(),
     );
 
 /// The photo compression settings, `GET /space/media-compression`.
 final spaceMediaCompressionProvider =
     FutureProvider.autoDispose<api.SpaceMediaCompression>(
-      (ref) => ref.watch(apiProvider).spaceMediaCompression(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).spaceMediaCompression(),
     );
 
 /// Operator-visible storage usage and sweep health, `GET /space/storage`.
 /// Always computed - unlike [spaceAnalyticsProvider] there is no toggle. See
 /// `screens/admin/storage_screen.dart`.
 final spaceStorageProvider = FutureProvider.autoDispose<api.SpaceStorage>(
-  (ref) => ref.watch(apiProvider).fetchSpaceStorage(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).fetchSpaceStorage(),
 );
 
 /// A live `GET /metrics` scrape: request latency by route, request volume by
 /// rate-limit class, SQLite pool occupancy, and resident memory. See
 /// `screens/admin/server_metrics_screen.dart`.
 final serverMetricsProvider = FutureProvider.autoDispose<api.ServerMetrics>(
-  (ref) => ref.watch(apiProvider).fetchServerMetrics(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).fetchServerMetrics(),
 );
 
 /// The module marketplace's index, plus which of those modules (if any) this
@@ -401,6 +265,7 @@ class DockSourceSection {
 final dockCatalogProvider = FutureProvider.autoDispose<DockCatalog>((
   ref,
 ) async {
+  rereadFailedOnLive(ref);
   final client = ref.watch(apiProvider);
   final (entries, installed, sources) = await (
     client.listDockModules(),
@@ -460,15 +325,16 @@ Future<DockSourceSection> _loadSection(
 /// `screens/admin/dock_module_sheet.dart`.
 final dockManifestProvider = FutureProvider.autoDispose
     .family<api.DockManifest, String>(
-      (ref, moduleId) => ref.watch(apiProvider).getDockModule(moduleId),
+      (ref, moduleId) =>
+          rereadFailedOnLive(ref).watch(apiProvider).getDockModule(moduleId),
     );
 
 /// A community source's copy of one module's manifest.
 final dockSourceManifestProvider = FutureProvider.autoDispose
     .family<api.DockManifest, ({String moduleId, String source})>(
-      (ref, key) => ref
-          .watch(apiProvider)
-          .getDockModule(key.moduleId, source: key.source),
+      (ref, key) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getDockModule(key.moduleId, source: key.source),
     );
 
 /// The manifest provider for a module opened from [source], where null is the
@@ -485,7 +351,8 @@ AutoDisposeFutureProvider<api.DockManifest> dockManifestFor(
 /// See `docs/decisions/0021-modules-and-the-dock.md`.
 final modulePermissionsProvider =
     FutureProvider.autoDispose<List<api.ModulePermission>>(
-      (ref) => ref.watch(apiProvider).listModulePermissions(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).listModulePermissions(),
     );
 
 /// Every role's module permissions, keyed by role id, read in one request.
@@ -494,6 +361,7 @@ final allRoleModulePermissionsProvider =
     FutureProvider.autoDispose<Map<String, List<api.GrantedModulePermission>>>((
       ref,
     ) async {
+      rereadFailedOnLive(ref);
       final client = ref.watch(apiProvider);
       try {
         return await client.listAllRoleModulePermissions();
@@ -510,5 +378,7 @@ final allRoleModulePermissionsProvider =
 /// The module permissions one role currently holds.
 final roleModulePermissionsProvider = FutureProvider.autoDispose
     .family<List<api.GrantedModulePermission>, String>(
-      (ref, roleId) => ref.watch(apiProvider).listRoleModulePermissions(roleId),
+      (ref, roleId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).listRoleModulePermissions(roleId),
     );

@@ -20,6 +20,7 @@ import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
 import 'presence_indicator.dart';
 import 'presence_status_field.dart';
+import '../providers/status_draft.dart';
 import '../../../widgets/run_guarded.dart';
 import 'status_editor_sheet.dart';
 import 'user_avatar.dart';
@@ -94,24 +95,35 @@ class PresenceMenuAnchor extends StatefulWidget {
 }
 
 class _PresenceMenuAnchorState extends State<PresenceMenuAnchor> {
-  final _controller = AnimatedMenuController();
+  late final _controller = AnimatedMenuController(onHide: _dropDraft);
+
+  // Closed by the person; a window turning narrow only takes the menu away.
+  void _dropDraft() => ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(statusDraftProvider.notifier).state = null;
 
   /// A fresh [_PresenceMenuItems] owns this presentation's own guarded-action
   /// state, the same reason `member_profile.dart` gives `MemberProfileBody` a
   /// fresh instance per presentation: this content lives in the sheet route's
   /// own subtree, not the trigger's, so a refusal here cannot be shown by
   /// setting state on the trigger.
-  Future<void> _openSheet(BuildContext context) {
-    return showAppSheet<void>(
+  Future<void> _openSheet(BuildContext context) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    var editing = false;
+    await showAppSheet<void>(
       context,
       bare: true,
       builder: (sheetContext) => SafeArea(
         top: false,
         child: _PresenceMenuItems(
+          onEditor: () => editing = true,
           onDone: () => dismissAppSheet<void>(sheetContext),
         ),
       ),
     );
+    // The editor this leads to drops the draft itself, once it is closed.
+    if (!editing) container.read(statusDraftProvider.notifier).state = null;
   }
 
   void _open(BuildContext context) {
@@ -204,7 +216,10 @@ class _PresenceMenuButtonState extends ConsumerState<PresenceMenuButton> {
 /// belongs to whichever surface is open rather than to the button that
 /// opened it.
 class _PresenceMenuItems extends ConsumerStatefulWidget {
-  const _PresenceMenuItems({required this.onDone});
+  const _PresenceMenuItems({required this.onDone, this.onEditor});
+
+  /// Told ahead of [onDone] when this closes to open the status editor.
+  final VoidCallback? onEditor;
 
   /// Closes whichever surface this is presented in: the overlay's
   /// `OverlayPortalController.hide` on a pointer layout, `Navigator.pop` in
@@ -231,6 +246,7 @@ class _PresenceMenuItemsState extends ConsumerState<_PresenceMenuItems>
   /// reaches the enclosing `Navigator` once closed, since closing either
   /// presentation unmounts this subtree rather than the tree above it.
   void _openStatusEditor(BuildContext context, String current) {
+    widget.onEditor?.call();
     widget.onDone();
     unawaited(showStatusEditorSheet(context, current));
   }

@@ -24,6 +24,7 @@ import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../ui_snapshot_fonts.dart';
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -153,6 +154,9 @@ void _size(WidgetTester tester, Size size) {
 }
 
 void main() {
+  // The name column follows its longest word, which the square test font overstates.
+  setUpAll(loadRealFonts);
+
   for (final (name, size, labelWidth) in [
     ('desktop', const Size(1000, 900), GridMetrics.wideLabelWidth),
     ('phone', const Size(390, 844), GridMetrics.compactLabelWidth),

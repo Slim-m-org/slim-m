@@ -13,12 +13,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The non-opaque routes on the root navigator, bottom first.
 class OverlayStack {
-  const OverlayStack(this._routes, [this._top]);
+  const OverlayStack(this._routes, [this._top, this._pagelessView = false]);
 
   static const empty = OverlayStack(<Route<dynamic>>[]);
 
   final List<Route<dynamic>> _routes;
   final Route<dynamic>? _top;
+  final bool _pagelessView;
 
   /// Whether any overlay is up that was not already up in [below], the ones under a page.
   bool hasAbove(Set<Route<dynamic>> below) =>
@@ -31,6 +32,9 @@ class OverlayStack {
     final top = _top;
     return top == null || top.settings is Page ? null : top;
   }
+
+  /// Whether a view pushed outside the router is up that is more than a sheet, dialog or menu.
+  bool get hasPagelessView => _pagelessView;
 
   /// Whether a sheet or dialog sits above [route], which an overlay never does to itself.
   ///
@@ -61,6 +65,7 @@ class OverlayCoverObserver extends NavigatorObserver {
     final stack = OverlayStack(
       List.unmodifiable(_overlays),
       _root.isEmpty ? null : _root.last,
+      _root.skip(1).any((r) => r.settings is! Page && r is! PopupRoute),
     );
     scheduleMicrotask(() => onChanged(stack));
   }

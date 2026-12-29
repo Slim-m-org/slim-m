@@ -40,6 +40,7 @@
 mod admin_alert;
 mod attention;
 mod call_end;
+mod call_notices;
 mod call_ring;
 mod channel_label;
 mod channel_names;
@@ -65,7 +66,7 @@ mod send_id;
 mod spoiler_mask;
 mod voice_notice;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -347,31 +348,6 @@ impl PushSender {
         self.outbox.finish_up().await;
     }
 
-    /// Considers pushing a wake for a DM call ring that was just started.
-    ///
-    /// The same synchronous-and-cheap shape [`Self::notify_message`] already
-    /// has: a disabled sender returns immediately, and everything else -
-    /// the preference check, the lookup, sealing, and the relay call - runs
-    /// in a detached background task so this never blocks the `ring` route's
-    /// own response. No debounce: see `call_ring`'s own module doc for why a
-    /// ring never needs one.
-    pub fn notify_call_ring(
-        &self,
-        store: Store,
-        channel_id: ChannelId,
-        ring_id: CallRingId,
-        caller_id: UserId,
-        callee_id: UserId,
-    ) {
-        let Some(enabled) = self.ready() else {
-            return;
-        };
-        work::spawn(
-            "pushes",
-            call_ring::deliver(enabled, store, channel_id, ring_id, caller_id, callee_id),
-        );
-    }
-
     /// Tells `user_id`'s other devices that `channel_id` was read on `origin`, so they take its
     /// notifications down and fix their badge. Reads in a burst collapse into one push.
     pub fn notify_read(
@@ -397,54 +373,6 @@ impl PushSender {
     /// One of `user_id`'s devices said whether it is open, or closed its last socket, so a phone's badge may count channels no push named.
     pub fn phone_left_or_reported(&self, user_id: UserId) {
         self.read_clear.forget_user(user_id);
-    }
-
-    /// Tells the callee's devices a ring ended, whatever ended it, so none keeps ringing.
-    pub fn notify_call_end(
-        &self,
-        store: Store,
-        channel_id: ChannelId,
-        ring_id: CallRingId,
-        caller_id: UserId,
-    ) {
-        let Some(enabled) = self.ready() else {
-            return;
-        };
-        enabled.mark_ring_ended(ring_id);
-        work::spawn(
-            "pushes",
-            call_end::deliver(enabled, store, channel_id, ring_id, caller_id),
-        );
-    }
-
-    /// [`Self::notify_call_end`] for one callee of a ring that goes on for the others.
-    pub fn notify_ring_declined(
-        &self,
-        store: Store,
-        channel_id: ChannelId,
-        ring_id: CallRingId,
-        callee_id: UserId,
-    ) {
-        let Some(enabled) = self.ready() else {
-            return;
-        };
-        work::spawn(
-            "pushes",
-            call_end::tell(enabled, store, channel_id, ring_id, vec![callee_id]),
-        );
-    }
-
-    /// Wakes the devices of members who asked to hear that a voice call started, grew or went live.
-    /// Returns the members the relay delivered to.
-    pub async fn notify_voice_activity(
-        &self,
-        store: Store,
-        notice: VoiceNotice,
-    ) -> HashSet<UserId> {
-        let Some(enabled) = self.ready() else {
-            return HashSet::new();
-        };
-        voice_notice::deliver(enabled, &self.read_clear, store, notice).await
     }
 
     /// Pushes an operator alert to `recipients`, who the caller has already checked and unmuted.

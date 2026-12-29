@@ -42,7 +42,6 @@ use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::require_manage_roles;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
-use super::joining::tell;
 use super::messages::parse_uuid;
 use super::names::validate_name;
 use super::role_list::list;
@@ -55,11 +54,12 @@ use crate::store::{ROLE_COLOR_COUNT, Role, RoleChanges, RoleGuardError, RoleWith
 pub(super) use role_names::ROLE_NAME_TAKEN;
 use role_names::require_distinct_role_name;
 
+mod role_assignment;
 mod role_names;
 pub(super) mod role_preview;
 pub(super) mod role_reorder;
 
-use super::role_ladder::{Ladder, hand_assignable};
+use super::role_ladder::Ladder;
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -73,7 +73,7 @@ pub fn routes() -> Router<AppState> {
         .route("/roles/{role_id}", patch(update).delete(delete))
         .route(
             "/members/{user_id}/roles/{role_id}",
-            put(assign).delete(unassign),
+            put(role_assignment::assign).delete(role_assignment::unassign),
         )
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
@@ -331,120 +331,6 @@ async fn delete(
             Ok(StatusCode::NO_CONTENT)
         }
         Ok(None) => Ok(StatusCode::NO_CONTENT),
-        Err(guard_err) => Err(role_guard_error(guard_err)),
-    }
-}
-
-// --- Handlers: member role assignment ---
-
-/// Grants a role to a member. Idempotent. Refused if the role carries a
-/// permission the caller does not themselves hold, since granting a role is
-/// granting whatever it carries, and if the target is missing or a webhook.
-async fn assign(
-    Authed(ctx): Authed,
-    parts: Parts,
-    Path((user_id, role_id)): Path<(String, String)>,
-    State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    require_manage_roles(&state, ctx.user_id).await?;
-    let (judging, turn) = turn_for(&state, &ctx).await?;
-    require_manage_roles(&judging, ctx.user_id).await?;
-    let user_id = UserId(parse_uuid(&user_id)?);
-    let role_id = RoleId(parse_uuid(&role_id)?);
-
-    let role = judging
-        .store
-        .role(role_id)
-        .await?
-        .ok_or(ApiError::NotFound("role not found"))?;
-    hand_assignable(&role)?;
-    let ladder = Ladder::of(&judging, ctx.user_id).await?;
-    ladder.spare_owner(user_id)?;
-    ladder.reach_role(role.position)?;
-    escalation_guard(
-        caller_granted(&judging, ctx.user_id).await?,
-        role.permissions,
-    )?;
-
-    let target = judging
-        .store
-        .user_profile(user_id)
-        .await?
-        .ok_or(ApiError::NotFound("user not found"))?;
-    if target.is_webhook {
-        return Err(ApiError::BadRequest("a webhook holds no roles"));
-    }
-
-    if role.permissions.intersects(Permissions::TRIAL_FORBIDDEN)
-        && judging.store.is_trial_account(user_id).await?
-    {
-        return Err(ApiError::ForbiddenBecause(TRIAL_ROLE_REFUSED));
-    }
-
-    let added = state.store.assign_role_in(turn, user_id, role_id).await?;
-    let trusted = state
-        .store
-        .mark_role_given_by_hand(user_id, role_id, ctx.user_id)
-        .await?;
-    if added || trusted {
-        let news = Event::MemberRoleChanged {
-            user_id,
-            role_id,
-            granted: true,
-            role_name: Some(role.name.clone()),
-        };
-        tell(&state, news).await;
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Revokes a role from a member. Idempotent, and refused if it would leave
-/// the deployment with no administrator.
-///
-/// Phrased symmetrically with [`assign`]: the same guard, against the same
-/// role bits, before revoking rather than granting. A missing role skips the
-/// check rather than 404ing, matching this route's existing idempotency -
-/// there is nothing to revoke and so nothing to escalate.
-async fn unassign(
-    Authed(ctx): Authed,
-    parts: Parts,
-    Path((user_id, role_id)): Path<(String, String)>,
-    State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    require_manage_roles(&state, ctx.user_id).await?;
-    let (judging, turn) = turn_for(&state, &ctx).await?;
-    require_manage_roles(&judging, ctx.user_id).await?;
-    let user_id = UserId(parse_uuid(&user_id)?);
-    let role_id = RoleId(parse_uuid(&role_id)?);
-
-    let role = judging.store.role(role_id).await?;
-    if let Some(role) = &role {
-        hand_assignable(role)?;
-        let ladder = Ladder::of(&judging, ctx.user_id).await?;
-        ladder.spare_owner(user_id)?;
-        // Also what keeps a caller from dropping their own highest role.
-        ladder.reach_role(role.position)?;
-        escalation_guard(
-            caller_granted(&judging, ctx.user_id).await?,
-            role.permissions,
-        )?;
-    }
-
-    match state.store.unassign_role_in(turn, user_id, role_id).await {
-        Ok(removed) => {
-            if removed {
-                let news = Event::MemberRoleChanged {
-                    user_id,
-                    role_id,
-                    granted: false,
-                    role_name: role.map(|r| r.name),
-                };
-                tell(&state, news).await;
-            }
-            Ok(StatusCode::NO_CONTENT)
-        }
         Err(guard_err) => Err(role_guard_error(guard_err)),
     }
 }

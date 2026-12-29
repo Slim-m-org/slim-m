@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The status a member typed, one line under their name on their card. On
+/// The status a member typed, under their name on their card. On
 /// your own card it is also the way into the status menu.
 library;
 
@@ -18,7 +18,7 @@ const statusEditPencilKey = Key('member-status-edit-pencil');
 /// [editable] makes the whole line a button for the status menu, an anchored
 /// dropdown per desktop-vs-mobile.md surface rule 2. The pencil shows on hover
 /// or keyboard focus, and always at touch density (law 3: a hover affordance
-/// needs a touch equivalent). The line keeps its text's height at any density;
+/// needs a touch equivalent). The line keeps its text's height at any density, up to three lines;
 /// the card pads its touch reach (law 2).
 class MemberProfileStatusLine extends StatefulWidget {
   const MemberProfileStatusLine({
@@ -102,7 +102,7 @@ class _MemberProfileStatusLineState extends State<MemberProfileStatusLine> {
                 )
               : Text(
                   status,
-                  maxLines: 1,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.caption.copyWith(color: tokens.textPrimary),
                 ),

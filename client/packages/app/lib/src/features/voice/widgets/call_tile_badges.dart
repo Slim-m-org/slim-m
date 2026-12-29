@@ -100,6 +100,35 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   return AppSpacing.s8 + column > room;
 }
 
+/// What the name gives up on each side so the badges above it cover none of it,
+/// where [nameTop] is how far below the tile's top its letters start.
+({double left, double right}) nameRoomBesideBadges(
+  double nameTop,
+  VoiceParticipant p, {
+  required bool stacked,
+  required bool hears,
+  required bool hearingLeft,
+  required bool shareHidden,
+  required bool poor,
+}) {
+  var count = tileBadgeCount(p, hears: hears);
+  if (hearingLeft) count--;
+  if (p.isScreenSharing && shareHidden) count--;
+  double taken(int across, int down) {
+    final height = down * _kBadgeSize + (down - 1) * AppSpacing.s4;
+    if (count < 1 || AppSpacing.s8 + height <= nameTop) return 0;
+    return across * _kBadgeSize + across * AppSpacing.s4;
+  }
+
+  final right = stacked ? taken(1, count) : taken(count, 1);
+  const badge = _kBadgeSize + AppSpacing.s4;
+  final left =
+      (hearingLeft ? badge : 0.0) +
+      (p.handRaised ? raisedHandRoom : 0.0) +
+      (poor ? badge : 0.0);
+  return (left: AppSpacing.s8 + _kBadgeSize > nameTop ? left : 0, right: right);
+}
+
 /// Whether somebody hears the call: crossed out for who does not.
 class TileHearingBadge extends StatelessWidget {
   const TileHearingBadge({super.key, required this.deafened});
@@ -254,15 +283,14 @@ typedef CallTileState = ({
   bool pending,
 });
 
-/// Every state mark over a tile's face, in the order they paint.
-List<Widget> callTileBadges(
+/// Whether the state badges stand in a column, and whether the hearing one moves to the left corner.
+({bool stacked, bool hearingLeft}) tileBadgePlacement(
   VoiceParticipant participant, {
   required CallTileRoom room,
   required CallTileState state,
 }) {
   final (:width, :faceHeight, :avatarSize) = room;
   final hears = state.hears;
-  final poor = state.poorConnection && !participant.isLocal;
   final stacked =
       !state.feed &&
       badgesReachAvatar(width, avatarSize, participant, hears: hears);
@@ -272,6 +300,23 @@ List<Widget> callTileBadges(
       stacked &&
       (hears || participant.isDeafened) &&
       badgesReachName(faceHeight, participant, hears: hears);
+  return (stacked: stacked, hearingLeft: hearingLeft);
+}
+
+/// Every state mark over a tile's face, in the order they paint.
+List<Widget> callTileBadges(
+  VoiceParticipant participant, {
+  required CallTileRoom room,
+  required CallTileState state,
+}) {
+  final width = room.width;
+  final hears = state.hears;
+  final poor = state.poorConnection && !participant.isLocal;
+  final (:stacked, :hearingLeft) = tileBadgePlacement(
+    participant,
+    room: room,
+    state: state,
+  );
   return [
     // Top corner, so the name keeps the tile's whole width and its "(you)".
     if (!state.pending)
@@ -286,14 +331,8 @@ List<Widget> callTileBadges(
           stacked: stacked,
         ),
       ),
-    if (hearingLeft)
-      Positioned(
-        left: AppSpacing.s8,
-        top: AppSpacing.s8,
-        child: TileHearingBadge(deafened: participant.isDeafened),
-      ),
     // Last, so the sentence the connection badge opens paints over the state badges.
-    if (!state.pending && (poor || participant.handRaised))
+    if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
       Positioned(
         left: AppSpacing.s8,
         top: AppSpacing.s8,
@@ -302,14 +341,16 @@ List<Widget> callTileBadges(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.s4,
           children: [
-            if (participant.handRaised)
+            if (hearingLeft) TileHearingBadge(deafened: participant.isDeafened),
+            if (!state.pending && participant.handRaised)
               RaisedHandPill(identity: participant.identity),
-            if (poor)
+            if (!state.pending && poor)
               PoorConnectionBadge(
                 participant: participant,
                 maxTextWidth:
                     width -
                     2 * AppSpacing.s8 -
+                    (hearingLeft ? _kBadgeSize + AppSpacing.s4 : 0) -
                     (participant.handRaised ? raisedHandRoom : 0),
               ),
           ],

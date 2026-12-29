@@ -21,6 +21,7 @@ import '../../../providers/providers.dart';
 import 'status_text_refusal.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/member_actions.dart';
+import '../providers/status_draft.dart';
 
 /// Seeded once from [current] at construction - the caller hands a fresh
 /// instance per menu presentation (the same instance-per-open contract
@@ -50,7 +51,9 @@ class PresenceStatusField extends ConsumerStatefulWidget {
 
 class _PresenceStatusFieldState extends ConsumerState<PresenceStatusField>
     with GuardedActionState<PresenceStatusField> {
-  late final _controller = TextEditingController(text: widget.current);
+  late final _controller = TextEditingController(
+    text: statusFieldSeed(ref.read(statusDraftProvider), widget.current),
+  );
 
   @override
   void dispose() {
@@ -72,6 +75,7 @@ class _PresenceStatusFieldState extends ConsumerState<PresenceStatusField>
         final profile = await container
             .read(memberActionsProvider)
             .updateMe(statusText: text);
+        container.read(statusDraftProvider.notifier).state = null;
         container.invalidate(meProvider);
         container
             .read(memberProfileOverridesProvider.notifier)
@@ -115,7 +119,13 @@ class _PresenceStatusFieldState extends ConsumerState<PresenceStatusField>
             controller: _controller,
             placeholder: 'What are you up to?',
             // Never widget.onDone here: a keystroke must not close the menu on someone still typing.
-            onChanged: (_) => setState(() {}),
+            onChanged: (value) {
+              ref.read(statusDraftProvider.notifier).state = (
+                over: widget.current,
+                text: value,
+              );
+              setState(() {});
+            },
             onSubmitted: (_) => unawaited(_submit()),
             semanticLabel: 'Status text',
             trailing: inputCharCount(_controller.text) == 0

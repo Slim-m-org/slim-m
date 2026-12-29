@@ -72,6 +72,8 @@ pub(crate) fn handed_down_control(config: &Config) -> anyhow::Result<Option<Cont
 #[cfg(unix)]
 fn listening(fd: i32) -> anyhow::Result<socket2::Socket> {
     let socket = socket2::Socket::from(own(fd)?);
+    // Apple systems cannot be asked; there a wrong socket fails at the first accept.
+    #[cfg(not(target_vendor = "apple"))]
     anyhow::ensure!(
         socket.is_listener().unwrap_or(false),
         "not a listening socket"

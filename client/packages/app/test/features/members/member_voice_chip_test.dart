@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/member_selection.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane_rows.dart';
+import 'package:slimm_app/src/features/members/widgets/member_card_chips.dart';
 import 'package:slimm_app/src/features/members/widgets/member_voice_chip.dart';
 import 'package:slimm_app/src/features/voice/providers/member_voice_channel.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -182,7 +183,7 @@ void main() {
     await _pump(
       tester,
       inChannel: voiceChannel('v1', 'lounge'),
-      body: MemberProfileVoice(userId: 'ada', onOpened: () => opened++),
+      body: MemberCardChips(userId: 'ada', onOpened: () => opened++),
     );
     await tester.tap(find.text('lounge'));
     await tester.pumpAndSettle();
@@ -191,7 +192,7 @@ void main() {
   });
 
   testWidgets('the card placement is empty outside a call', (tester) async {
-    await _pump(tester, body: const MemberProfileVoice(userId: 'ada'));
+    await _pump(tester, body: const MemberCardChips(userId: 'ada'));
     expect(find.byType(MemberVoiceChip), findsNothing);
   });
 

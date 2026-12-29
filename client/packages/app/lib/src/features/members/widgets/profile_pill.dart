@@ -11,7 +11,10 @@ class ProfilePill extends StatelessWidget {
     required this.mark,
     this.label,
     this.selected = false,
+    this.minHeight = 0,
   });
+
+  final double minHeight;
 
   /// A dot, a brand mark or a glyph, [AppSizes.icon12] wide.
   final Widget mark;
@@ -22,6 +25,7 @@ class ProfilePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
+      constraints: BoxConstraints(minHeight: minHeight),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: selected ? tokens.accentSoft : tokens.surfaceBase,
@@ -29,6 +33,7 @@ class ProfilePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.control),
       ),
       child: Row(
+        // Centred, so a pill taller than its line keeps the line in the middle.
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.s4,
         children: [

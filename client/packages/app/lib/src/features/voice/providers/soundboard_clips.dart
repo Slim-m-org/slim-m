@@ -6,10 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
+import '../../../providers/live_events.dart';
 
 /// The clips, refetched whenever nothing is watching them.
 final soundClipsProvider = FutureProvider.autoDispose<List<SoundClip>>(
-  (ref) => ref.watch(apiProvider).listSoundClips(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).listSoundClips(),
 );
 
 /// One clip's audio, kept for the session: the bytes never change under an id,

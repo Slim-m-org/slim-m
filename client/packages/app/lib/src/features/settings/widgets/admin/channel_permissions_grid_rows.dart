@@ -5,12 +5,15 @@
 /// and pending-changes logic these render.
 library;
 
+import 'dart:math' as math;
+
 import '../../../members/providers/avatar_subject.dart';
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import 'channel_permissions_cell.dart';
+import 'channel_permissions_row_sizes.dart';
 
 export 'channel_permissions_cell.dart';
 
@@ -67,11 +70,19 @@ class GridMetrics {
     double width, {
     required int columnCount,
     required bool touch,
+    double nameWidth = 0,
   }) {
     final compact = width < kCompactWidth;
-    final labelWidth = compact ? compactLabelWidth : wideLabelWidth;
-    final viewport = (width - labelWidth).clamp(0.0, double.infinity);
     final addWidth = compact ? AppSizes.rowTouch : wideCellWidth;
+    // Larger letters widen the names, but never past one column and the add button.
+    final labelWidth = math.max(
+      compact ? compactLabelWidth : wideLabelWidth,
+      math.min(
+        nameWidth,
+        width - addWidth - (compact ? minCellWidth : wideCellWidth),
+      ),
+    );
+    final viewport = (width - labelWidth).clamp(0.0, double.infinity);
     final fit = (viewport - addWidth) / (columnCount == 0 ? 1 : columnCount);
     final cellWidth = compact
         ? fit.clamp(minCellWidth, maxCellWidth)
@@ -169,33 +180,40 @@ class GroupHeaderRow extends StatelessWidget {
     final name = title.toUpperCase();
     return SizedBox(
       height: GridMetrics.groupHeaderHeight,
-      child: FocusableTapTarget(
-        semanticLabel:
-            '$title, $count permissions, ${expanded ? 'expanded' : 'collapsed'}',
-        onTap: onToggle,
-        builder: (context, focused, hovered) => Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.s12),
-          child: Row(
-            children: [
-              Icon(
-                expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
-                size: AppSizes.icon16,
-                color: tokens.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.s4),
-              Flexible(
-                child: Text(
-                  expanded ? name : '$name ($count)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.micro.copyWith(
-                    color: hovered ? tokens.textPrimary : tokens.textSecondary,
-                    fontFamily: AppFonts.mono,
-                    letterSpacing: AppText.micro.fontSize! * 0.06,
+      // One node, so a screen reader meets one button rather than the label and the title under it.
+      child: MergeSemantics(
+        child: FocusableTapTarget(
+          semanticLabel:
+              '$title, $count permissions, ${expanded ? 'expanded' : 'collapsed'}',
+          onTap: onToggle,
+          builder: (context, focused, hovered) => ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.s12),
+              child: Row(
+                children: [
+                  Icon(
+                    expanded ? AppIcons.chevronDown : AppIcons.chevronRight,
+                    size: AppSizes.icon16,
+                    color: tokens.textSecondary,
                   ),
-                ),
+                  const SizedBox(width: AppSpacing.s4),
+                  Flexible(
+                    child: Text(
+                      expanded ? name : '$name ($count)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.micro.copyWith(
+                        color: hovered
+                            ? tokens.textPrimary
+                            : tokens.textSecondary,
+                        fontFamily: AppFonts.mono,
+                        letterSpacing: AppText.micro.fontSize! * 0.06,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -267,13 +285,11 @@ class GridLabelRow extends StatelessWidget {
       child: SizedBox(
         height: height,
         child: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.s16, right: 8),
+          padding: gridLabelPadding,
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
               label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: AppText.ui.copyWith(color: tokens.textPrimary),
             ),
           ),
@@ -293,10 +309,12 @@ class GridRow extends StatelessWidget {
     required this.cellBuilder,
     required this.bit,
     required this.hovered,
+    required this.height,
   });
 
   final List<GridColumn> columns;
   final GridMetrics metrics;
+  final double height;
   final Widget Function(GridColumn column) cellBuilder;
   final int bit;
   final HoveredRow hovered;
@@ -306,7 +324,7 @@ class GridRow extends StatelessWidget {
     hovered: hovered,
     bit: bit,
     child: SizedBox(
-      height: metrics.rowHeight,
+      height: height,
       child: Row(
         children: [
           for (final column in columns)

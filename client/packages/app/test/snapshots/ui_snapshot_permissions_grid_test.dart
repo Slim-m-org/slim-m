@@ -5,55 +5,12 @@
 /// budget.
 library;
 
-import 'dart:convert';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/permissions.dart';
-import 'package:slimm_app/src/providers/providers.dart'
-    show apiProvider, sessionProvider;
+import 'package:slimm_design_system/design_system.dart' show kCompactWidth;
 
+import '../support/permissions_grid_fixture.dart';
 import '../ui_snapshot_support.dart';
-import 'package:slimm_test_support/slimm_test_support.dart';
-
-final _overwrites = {
-  'overwrites': [
-    {
-      'kind': 'role',
-      'id': 'role-everyone',
-      'allow': Perm.viewChannel | Perm.sendMessages,
-      'deny': Perm.mentionEveryone,
-    },
-    {
-      'kind': 'member',
-      'id': 'user-ada',
-      'allow': Perm.attachFiles | Perm.addReactions,
-      'deny': 0,
-    },
-    {
-      'kind': 'member',
-      'id': 'user-long-name',
-      'allow': 0,
-      'deny': Perm.sendMessages | Perm.createInvite,
-    },
-  ],
-};
-
-api.SlimmApi _grid(Ref ref) => testApi((request) async {
-  final body = switch (request.url.path) {
-    '/channels/c-general/overwrites' => _overwrites,
-    '/channels/c-general/permissions' => {'permissions': Perm.sendMessages},
-    _ => null,
-  };
-  if (body == null) return fixtureResponse(request);
-  return http.Response(
-    jsonEncode(body),
-    200,
-    headers: {'content-type': 'application/json'},
-  );
-}, session: ref.watch(sessionProvider));
 
 void main() {
   setUpAll(loadRealFonts);
@@ -69,7 +26,37 @@ void main() {
           viewport,
           theme,
           'channel-permissions-grid-$viewport-$theme',
-          overrides: [apiProvider.overrideWith(_grid)],
+          overrides: [permissionsGridOverride],
+        );
+      });
+    }
+  }
+
+  // Every row in one tall picture, for eyes only: the geometry is asserted in the row fit test.
+  for (final scale in [
+    if (writingSnapshots) ...[1.0, 1.5, 2.0],
+  ]) {
+    for (final width in const [320, 390, 430, 955, 1280]) {
+      final viewport = width < kCompactWidth ? 'phone-portrait' : 'desktop';
+      testWidgets('permission rows at $width, letters x$scale', (tester) async {
+        final name = 'permission-rows-$width-x$scale';
+        await renderSurface(
+          tester,
+          '/settings/channel',
+          viewport,
+          'dark',
+          name,
+          textScaler: TextScaler.linear(scale),
+          overrides: [permissionsGridOverride],
+          // The chat behind the panel reloads on the resize.
+          knownTransient: true,
+          afterSettle: (tester) async {
+            tester.view.physicalSize = Size(width.toDouble(), 2600);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            await Scrollable.ensureVisible(tester.element(find.text('Allow')));
+            await tester.pump(const Duration(milliseconds: 350));
+          },
         );
       });
     }

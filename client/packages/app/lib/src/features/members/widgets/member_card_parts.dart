@@ -6,11 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import 'member_profile_links.dart';
-import 'member_profile_roles.dart';
 import 'profile_card_actions.dart';
 
 /// Runs [action] after closing the card, with a container that outlives it.
@@ -87,35 +84,3 @@ EdgeInsets memberCardActionInset(BuildContext context) => EdgeInsets.symmetric(
 /// Whether the card is a sheet, where a menu may not float over it.
 bool memberCardIsSheet(BuildContext context) =>
     MediaQuery.sizeOf(context).width < kCompactWidth;
-
-/// The linked account and the roles in one run of pills. Touch keeps them
-/// apart, since both need a full target.
-class MemberCardLinksAndRoles extends ConsumerWidget {
-  const MemberCardLinksAndRoles({
-    super.key,
-    required this.profile,
-    required this.canManageRoles,
-  });
-
-  final api.UserProfile profile;
-  final bool canManageRoles;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (AppTouchTargets.of(context)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MemberProfileLinks(userId: profile.id),
-          MemberProfileRoles(profile: profile, canManageRoles: canManageRoles),
-        ],
-      );
-    }
-    final discord = watchDiscordLink(ref, profile.id);
-    return MemberProfileRoles(
-      profile: profile,
-      canManageRoles: canManageRoles,
-      leading: discord == null ? null : DiscordPill(discord),
-    );
-  }
-}

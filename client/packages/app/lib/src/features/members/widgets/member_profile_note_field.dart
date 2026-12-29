@@ -22,6 +22,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../api_failure.dart';
+import '../../../widgets/close_hold.dart';
 import '../providers/member_moderation_error.dart';
 import '../providers/user_notes.dart';
 import '../providers/member_actions.dart';
@@ -54,13 +55,18 @@ class _MemberProfileNoteFieldState
   String _original = '';
   bool _saving = false;
   late final ProviderContainer _container;
+  late final VoidCallback _release;
 
   @override
   void initState() {
     super.initState();
     _container = ProviderScope.containerOf(context, listen: false);
     _focusNode.addListener(_onFocusChange);
+    _release = CloseHoldScope.register(context, () => _unsaved);
   }
+
+  bool get _unsaved =>
+      _seeded && (_saving || _controller.text.trim() != _original);
 
   @override
   void dispose() {
@@ -68,6 +74,7 @@ class _MemberProfileNoteFieldState
     if (_seeded && !_saving && _controller.text.trim() != _original) {
       unawaited(_persist(_controller.text.trim()));
     }
+    _release();
     _focusNode.removeListener(_onFocusChange);
     _focusNode.dispose();
     _controller.dispose();
@@ -87,7 +94,8 @@ class _MemberProfileNoteFieldState
   }
 
   void _onFocusChange() {
-    if (_focusNode.hasFocus) return;
+    // Saving disables the field, which moves focus and lands here again.
+    if (_focusNode.hasFocus || _saving) return;
     final trimmed = _controller.text.trim();
     if (trimmed == _original) return;
     unawaited(_save(trimmed));

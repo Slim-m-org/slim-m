@@ -7,10 +7,11 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../format.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/live_events.dart';
 
 /// Unix milliseconds by user id; a member never seen is absent. Needs MANAGE_SERVER.
 final memberLastOnlineProvider = FutureProvider.autoDispose<Map<String, int>>(
-  (ref) => ref.watch(apiProvider).listMemberLastOnline(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).listMemberLastOnline(),
 );
 
 /// A connection this recent reads as online now, since the server stamps it as the present moment.

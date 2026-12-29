@@ -14,28 +14,6 @@ import '../providers/user_linked_accounts.dart';
 import 'profile_pill.dart';
 import '../../../widgets/copy_with_notice.dart';
 
-class MemberProfileLinks extends ConsumerWidget {
-  const MemberProfileLinks({super.key, required this.userId});
-
-  final String userId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final discord = watchDiscordLink(ref, userId);
-    if (discord == null) return const SizedBox.shrink();
-    final touch = AppTouchTargets.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.s16,
-        0,
-        AppSpacing.s16,
-        touch ? 0 : AppSpacing.s8,
-      ),
-      child: DiscordPill(discord),
-    );
-  }
-}
-
 /// The Discord account [userId] linked, or null.
 api.LinkedAccount? watchDiscordLink(WidgetRef ref, String userId) => ref
     .watch(userLinkedAccountsProvider(userId))
@@ -45,9 +23,18 @@ api.LinkedAccount? watchDiscordLink(WidgetRef ref, String userId) => ref
 
 /// A linked Discord account, as a pill that copies the username.
 class DiscordPill extends ConsumerWidget {
-  const DiscordPill(this.account, {super.key});
+  const DiscordPill(
+    this.account, {
+    super.key,
+    required this.height,
+    required this.slot,
+  });
 
   final api.LinkedAccount account;
+
+  /// The drawn pill's least height, inside a pressable box of [slot].
+  final double height;
+  final double slot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,21 +54,17 @@ class DiscordPill extends ConsumerWidget {
             'Username copied.',
           ),
           child: ExcludeSemantics(
-            // Layout height rather than a hit area: the card's own bounds would clip a reach beyond the row.
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: AppTouchTargets.of(context) ? AppSpacing.s48 : 0,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
+            child: SizedBox(
+              height: slot,
+              child: Center(
                 widthFactor: 1,
-                heightFactor: 1,
                 child: ProfilePill(
                   mark: const BrandLogo(
                     BrandService.discord,
                     size: AppSizes.icon12,
                   ),
                   label: discordLabel(account),
+                  minHeight: height,
                 ),
               ),
             ),

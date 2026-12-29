@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -15,6 +16,8 @@ import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
 import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/chrome_cover.dart';
+import 'package:slimm_app/src/providers/overlay_cover.dart';
+import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -56,6 +59,39 @@ http.Client _slow(
   });
 }
 
+/// The app's two navigators: the root one its observer watches, and the shell's beneath it.
+GoRouter _router(ProviderContainer container, Widget page) {
+  final router = GoRouter(
+    initialLocation: Routes.channel('channel-1'),
+    observers: [
+      OverlayCoverObserver(
+        (stack) => container.read(overlayCoverProvider.notifier).state = stack,
+      ),
+    ],
+    routes: [
+      ShellRoute(
+        builder: (_, _, child) => child,
+        routes: [
+          GoRoute(
+            path: Routes.channelPattern,
+            builder: (_, state) => KeyedSubtree(
+              key: ValueKey(state.pathParameters['channelId']),
+              child: state.pathParameters['channelId'] == 'channel-1'
+                  ? KeyedSubtree(key: _pageKey, child: page)
+                  : const Scaffold(),
+            ),
+          ),
+          GoRoute(path: '/elsewhere', builder: (_, _) => const Scaffold()),
+        ],
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  return router;
+}
+
+const _pageKey = Key('call-page');
+
 void main() {
   final harness = VoiceHarness();
   tearDown(harness.dispose);
@@ -80,6 +116,7 @@ void main() {
     bool owed = false,
     bool isDm = false,
     String? inCall,
+    bool routed = false,
     Duration delay = const Duration(seconds: 2),
   }) async {
     tester.view.physicalSize = size;
@@ -100,15 +137,19 @@ void main() {
       session.emitState(VoiceSessionState.connected);
     }
     harness.container.read(voiceChatPaneVisibleProvider.notifier).state = chat;
+    final theme = buildTheme(Brightness.light, AppTokens.light);
+    final page = Scaffold(
+      body: VoiceScreen(channelId: 'channel-1', isDm: isDm),
+    );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: harness.container,
-        child: MaterialApp(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          home: Scaffold(
-            body: VoiceScreen(channelId: 'channel-1', isDm: isDm),
-          ),
-        ),
+        child: routed
+            ? MaterialApp.router(
+                theme: theme,
+                routerConfig: _router(harness.container, page),
+              )
+            : MaterialApp(theme: theme, home: page),
       ),
     );
     await settle(tester);
@@ -189,6 +230,97 @@ void main() {
     harness.container.read(pageCoversProvider.notifier).state++;
     expect(await end(tester, controller), 'channel-1');
   });
+
+  for (final (what, show) in <(String, void Function(BuildContext))>[
+    (
+      'dialog',
+      (c) => showDialog<void>(context: c, builder: (_) => const SimpleDialog()),
+    ),
+    (
+      'dialog in the shell',
+      (c) => showDialog<void>(
+        context: c,
+        useRootNavigator: false,
+        builder: (_) => const SimpleDialog(),
+      ),
+    ),
+    (
+      'sheet',
+      (c) => showModalBottomSheet<void>(
+        context: c,
+        builder: (_) => const SizedBox(height: 100),
+      ),
+    ),
+    (
+      'sheet on the root',
+      (c) => showModalBottomSheet<void>(
+        context: c,
+        useRootNavigator: true,
+        builder: (_) => const SizedBox(height: 100),
+      ),
+    ),
+    (
+      'menu',
+      (c) => showMenu<void>(
+        context: c,
+        position: RelativeRect.fill,
+        items: const [PopupMenuItem(child: Text('one'))],
+      ),
+    ),
+  ]) {
+    testWidgets('a $what over the call page takes no press back', (
+      tester,
+    ) async {
+      final controller = await open(
+        tester,
+        size: const Size(390, 800),
+        mobile: true,
+        routed: true,
+      );
+      show(tester.element(find.byKey(_pageKey)));
+      await settle(tester);
+      expect(await end(tester, controller), 'channel-1');
+    });
+  }
+
+  Route<void> fullPage() =>
+      MaterialPageRoute<void>(builder: (_) => const Scaffold());
+
+  for (final (what, leave) in <(String, void Function(BuildContext))>[
+    ('full page', (c) => Navigator.of(c, rootNavigator: true).push(fullPage())),
+    (
+      'full page with a dialog on it',
+      (c) {
+        Navigator.of(c, rootNavigator: true).push(fullPage());
+        showDialog<void>(context: c, builder: (_) => const SimpleDialog());
+      },
+    ),
+    ('page in the shell', (c) => Navigator.of(c).push(fullPage())),
+    (
+      'page in the shell with a sheet on it',
+      (c) {
+        Navigator.of(c).push(fullPage());
+        showModalBottomSheet<void>(
+          context: c,
+          builder: (_) => const SizedBox(height: 100),
+        );
+      },
+    ),
+    ('pushed route', (c) => GoRouter.of(c).push('/elsewhere')),
+    ('other channel', (c) => GoRouter.of(c).go(Routes.channel('channel-2'))),
+  ]) {
+    testWidgets('a $what over the call joins nothing', (tester) async {
+      final controller = await open(
+        tester,
+        size: const Size(390, 800),
+        mobile: true,
+        routed: true,
+      );
+      leave(tester.element(find.byKey(_pageKey)));
+      await settle(tester);
+      expect(await end(tester, controller), isNull);
+    });
+  }
 
   testWidgets('an app shut meanwhile joins nothing', (tester) async {
     final controller = await open(

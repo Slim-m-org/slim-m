@@ -126,8 +126,9 @@ pub(super) async fn purge_personal_data(
     exec!(
         tx,
         "UPDATE users SET deleted_at = COALESCE(deleted_at, created_at), is_anonymized = 1,
-                username = 'deleted-' || lower(hex(id)), display_name = 'Deleted User', avatar_updated_at = NULL
+                username = 'deleted-' || lower(hex(id)), display_name = ?, avatar_updated_at = NULL
           WHERE id IN (SELECT imported_id FROM imported_people_claims WHERE user_id = ?)",
+        super::DELETED_PERSON,
         user_id
     );
     exec!(

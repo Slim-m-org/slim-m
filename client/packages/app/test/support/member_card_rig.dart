@@ -112,6 +112,7 @@ class MemberCardRig {
     int? spacePermissions,
     bool rolesFail = false,
     this.hiddenStatus,
+    List<Override> overrides = const [],
   }) : _own = overwrite,
        session = ScreenAudioSession() {
     container = ProviderContainer(
@@ -173,6 +174,7 @@ class MemberCardRig {
           (ref) => VoiceController(ref, session: session),
         ),
         mockApiOverride((request) => _answer(request, permissions)),
+        ...overrides,
       ],
     );
     addTearDown(container.dispose);
@@ -327,6 +329,7 @@ class MemberCardRig {
     String? channelId,
     Size size = const Size(800, 1600),
     double textScale = 1,
+    VoidCallback? onDone,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -337,7 +340,7 @@ class MemberCardRig {
       profile: member,
       compact: compact,
       channelId: channelId,
-      onDone: () {},
+      onDone: onDone ?? () {},
     );
     await tester.pumpWidget(
       _app(

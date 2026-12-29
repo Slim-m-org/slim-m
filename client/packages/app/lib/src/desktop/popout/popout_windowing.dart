@@ -32,6 +32,9 @@ abstract interface class PopOutWindowHandle {
   /// Keeps the window above every other one, as a pop-out should stay in view.
   Future<void> keepAbove();
 
+  /// Whether this window has the keyboard focus, which the main window's own events never say.
+  bool get isActivated;
+
   /// Whether the app draws the move area, resize edges and close button, because the OS draws none.
   bool get drawsOwnFrame;
 }

@@ -27,8 +27,8 @@ import 'channel_permissions_escalation.dart';
 import 'channel_permissions_grid_rows.dart';
 import 'channel_permissions_card.dart';
 import 'channel_permissions_columns.dart';
+import 'channel_permissions_draft.dart';
 import 'channel_permissions_picker.dart';
-import 'channel_permissions_rebase.dart';
 import '../../providers/settings_actions.dart';
 import '../viewport_pin.dart';
 
@@ -54,18 +54,9 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     with GuardedActionState<ChannelPermissionsGrid> {
   final _section = GlobalKey();
 
-  /// `column.key` -> (allow, deny), for every column currently shown -
-  /// loaded overwrites plus anything a pending edit or a freshly added
-  /// column has touched.
-  Map<String, (int, int)> _pending = {};
-  Map<String, (int, int)> _original = {};
-
-  /// Columns that existed in [_original] but the caller removed; cleared via
-  /// `deleteChannelOverwrite` on save.
-  final Set<String> _removed = {};
+  final _draft = OverwriteDraft();
 
   bool _saving = false;
-  bool _loaded = false;
   final _filter = TextEditingController();
 
   String? get _categoryId => widget.categoryId;
@@ -87,102 +78,25 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     super.dispose();
   }
 
-  void _seedFrom(List<api.ChannelOverwrite> overwrites) {
-    if (_loaded) return;
-    _loaded = true;
-    _original = {
-      for (final o in overwrites) '${o.kind.wire}:${o.id}': (o.allow, o.deny),
-    };
-    _pending = {..._original};
-  }
-
-  /// Applies what another admin or the Private switch changed, keeping every
-  /// cell, column or removal the local admin has already edited.
-  void _mergeRemote(List<api.ChannelOverwrite> overwrites) {
-    final fresh = {
-      for (final o in overwrites) '${o.kind.wire}:${o.id}': (o.allow, o.deny),
-    };
-    setState(() {
-      mergeRemoteRows(
-        original: _original,
-        pending: _pending,
-        removed: _removed,
-        fresh: fresh,
-      );
-      _original = fresh;
-    });
-  }
-
-  bool get _isDirty {
-    if (_removed.isNotEmpty) return true;
-    for (final entry in _pending.entries) {
-      if (_original[entry.key] != entry.value) return true;
-    }
-    return false;
-  }
-
-  int get _changeCount {
-    var count = _removed.length;
-    for (final entry in _pending.entries) {
-      if (_original[entry.key] != entry.value) count++;
-    }
-    return count;
-  }
-
   void _cycle(GridColumn column, int bit, bool grantable) {
     if (_saving) return;
-    final (allow, deny) = _pending[column.key] ?? (0, 0);
-    final next = switch (CellState.resolve(allow, deny, bit)) {
-      CellState.inherit => grantable ? CellState.allow : CellState.deny,
-      CellState.allow => CellState.deny,
-      CellState.deny => CellState.inherit,
-    };
-    setState(() {
-      var newAllow = allow & ~bit;
-      var newDeny = deny & ~bit;
-      switch (next) {
-        case CellState.allow:
-          newAllow |= bit;
-        case CellState.deny:
-          newDeny |= bit;
-        case CellState.inherit:
-          break;
-      }
-      _pending[column.key] = (newAllow, newDeny);
-    });
-  }
-
-  void _addColumn(GridColumn column) {
-    setState(() {
-      _pending.putIfAbsent(column.key, () => (0, 0));
-      _removed.remove(column.key);
-    });
+    setState(() => _draft.cycle(column.key, bit, grantable: grantable));
   }
 
   void _removeColumn(GridColumn column) {
     if (_saving) return;
-    setState(() {
-      _pending.remove(column.key);
-      if (_original.containsKey(column.key)) {
-        _removed.add(column.key);
-      }
-    });
+    setState(() => _draft.remove(column.key));
   }
 
-  void _discard() {
-    setState(() {
-      _pending = {..._original};
-      _removed.clear();
-    });
-  }
+  void _discard() => setState(_draft.discard);
 
   Future<void> _pickTarget() async {
     if (_saving) return;
     final column = await pickGridColumn(
       context,
-      taken: {..._pending.keys, ..._reach().outrankedKeys},
+      taken: {..._draft.pending.keys, ..._reach().outrankedKeys},
     );
-    if (column != null && mounted) _addColumn(column);
+    if (column != null && mounted) setState(() => _draft.add(column.key));
   }
 
   /// Clears removals one at a time and forgets each once done, so a later
@@ -190,7 +104,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
   Future<void> _applyRemovals(SettingsActions actions, WriteSteps steps) async {
     // A category's batch removes a target given an all-zero pair, so removals ride along in _save.
     if (_categoryId != null) return;
-    for (final key in _removed.toList()) {
+    for (final key in _draft.removed.toList()) {
       final (kind, id) = parseOverwriteKey(key);
       try {
         await steps.run(
@@ -208,8 +122,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
           stack,
         );
       }
-      _removed.remove(key);
-      _original.remove(key);
+      _draft.removalSaved(key);
     }
   }
 
@@ -222,19 +135,15 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
 
   Future<void> _save() async {
     // Checked before any removal is sent: the server refuses the whole batch for one of these.
-    final outranked = _reach().outrankedLabels({
-      ..._removed,
-      for (final e in _pending.entries)
-        if (_original[e.key] != e.value) e.key,
-    });
+    final outranked = _reach().outrankedLabels(_draft.touched);
     if (outranked.isNotEmpty) {
       setActionError(outrankedMessage(outranked));
       return;
     }
     final blocked = pendingEscalation(
-      original: _original,
-      pending: _pending,
-      removed: _removed,
+      original: _draft.original,
+      pending: _draft.pending,
+      removed: _draft.removed,
       myPermissions: _categoryId == null
           ? ref.read(myChannelPermissionsProvider(widget.channel!.id))
           : ref.read(myPermissionsProvider),
@@ -252,28 +161,12 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
       action: () async {
         final steps = WriteSteps();
         await _applyRemovals(actions, steps);
-        final edits = <api.ChannelOverwriteEdit>[
-          for (final entry in _pending.entries)
-            if (_original[entry.key] != entry.value)
-              api.ChannelOverwriteEdit(
-                kind: parseOverwriteKey(entry.key).$1,
-                id: parseOverwriteKey(entry.key).$2,
-                allow: entry.value.$1,
-                deny: entry.value.$2,
-              ),
-        ];
+        final edits = _draft.edits;
         final categoryId = _categoryId;
         if (categoryId != null) {
           await actions.batchSetCategoryOverwrites(
             categoryId: categoryId,
-            overwrites: [
-              ...edits,
-              for (final key in _removed)
-                api.ChannelOverwriteEdit(
-                  kind: parseOverwriteKey(key).$1,
-                  id: parseOverwriteKey(key).$2,
-                ),
-            ],
+            overwrites: [...edits, ..._draft.clearingEdits],
           );
           // A sub-category's own save stops it following its parent.
           if (container.exists(categoryOverwritesSyncedProvider(categoryId))) {
@@ -306,11 +199,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     try {
       final fresh = await ref.refresh(provider.future);
       if (!mounted) return;
-      setState(() {
-        _loaded = false;
-        _removed.clear();
-        _seedFrom(fresh);
-      });
+      setState(() => _draft.reseed(fresh));
     } on api.ApiException catch (error, stack) {
       api.reportFailure(
         api.LogTag.ui,
@@ -325,9 +214,9 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
   @override
   Widget build(BuildContext context) {
     ref.listen(_overwrites, (previous, next) {
-      if (!_loaded || !next.hasValue || next.isLoading) return;
+      if (!_draft.loaded || !next.hasValue || next.isLoading) return;
       if (identical(previous?.value, next.value)) return;
-      _mergeRemote(next.requireValue);
+      setState(() => _draft.mergeRemote(next.requireValue));
     });
     final overwritesAsync = ref.watch(_overwrites);
     final rolesAsync = ref.watch(rolesProvider);
@@ -344,7 +233,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
           const Center(child: AppSpinner(size: AppSpinnerSize.lg));
     }
 
-    _seedFrom(overwritesAsync.requireValue);
+    _draft.seed(overwritesAsync.requireValue);
     final columns = _columns(
       rolesAsync.requireValue,
       membersAsync.requireValue,
@@ -352,7 +241,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
 
     // Unbounded height means a scrolling pane hosts us: lay out at full height so that pane is the only vertical scroller.
     return DraftLeaveScope(
-      dirty: _isDirty,
+      dirty: _draft.isDirty,
       saving: _saving,
       child: LayoutBuilder(
         builder: (context, outer) => _buildGrid(
@@ -407,7 +296,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
               isBot: false,
               isEveryone: true,
             ),
-          for (final key in _pending.keys)
+          for (final key in _draft.pending.keys)
             if (everyone == null || key != 'role:${everyone.id}')
               if (resolveGridColumn(key, roles, members) case final column?)
                 column,
@@ -415,7 +304,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
         .map(
           (c) => gridColumnWithCounts(
             c,
-            _pending[c.key] ?? (0, 0),
+            _draft.pending[c.key] ?? (0, 0),
             locked: !reach.reaches(c.key),
           ),
         )
@@ -456,9 +345,9 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
           ),
         if (shrinkWrap) card else Expanded(child: card),
         SaveFooterSlot(
-          save: _isDirty
+          save: _draft.isDirty
               ? (
-                  changeCount: _changeCount,
+                  changeCount: _draft.changeCount,
                   saving: _saving,
                   onDiscard: _discard,
                   onSave: _save,
@@ -475,7 +364,7 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
     final bar = Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s12),
       child: SettingsSaveBar(
-        changeCount: _changeCount,
+        changeCount: _draft.changeCount,
         saving: _saving,
         onDiscard: _discard,
         onSave: _save,
@@ -488,8 +377,8 @@ class _ChannelPermissionsGridState extends ConsumerState<ChannelPermissionsGrid>
 
   Widget _cell(GridColumn column, PermSpec spec, int myPermissions) {
     final grantable = myPermissions.hasPermission(spec.bit);
-    final (allow, deny) = _pending[column.key] ?? (0, 0);
-    final (origAllow, origDeny) = _original[column.key] ?? (0, 0);
+    final (allow, deny) = _draft.pending[column.key] ?? (0, 0);
+    final (origAllow, origDeny) = _draft.original[column.key] ?? (0, 0);
     final state = CellState.resolve(allow, deny, spec.bit);
     return Cell(
       key: ValueKey('cell:${column.key}:${spec.bit}'),

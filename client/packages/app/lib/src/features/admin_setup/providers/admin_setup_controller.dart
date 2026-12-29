@@ -16,10 +16,11 @@ import '../../../space_starting_values.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import '../../members/providers/member_presence.dart';
 import '../../move_server/providers/import_offer.dart' show isNewSpace;
+import '../../../providers/live_events.dart';
 
 /// The server's report on this machine and the setup state, `GET /space/setup`.
 final spaceSetupProvider = FutureProvider.autoDispose<api.SpaceSetup>(
-  (ref) => ref.watch(apiProvider).spaceSetup(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceSetup(),
 );
 
 /// [active] is the whole setup, step by step, which opens only when asked for.

@@ -8,8 +8,10 @@ use std::path::Path;
 use crate::support::{code_only, function_around, rust_files_under};
 
 /// Where such an event is looked at and never made.
-const READERS: [&str; 5] = [
-    "hub/",
+const READERS: [&str; 7] = [
+    "hub/event",
+    "hub/member_news.rs",
+    "hub/moderation_seq.rs",
     "http/ws/",
     "discord/gateway/",
     "http/module_events/",
@@ -102,4 +104,13 @@ fn the_check_sees_an_event_that_goes_around() {
     assert!(strays(told, &news, false).is_empty());
     assert!(strays(read, &news, true).is_empty());
     assert!(strays(other, &news, false).is_empty());
+}
+
+/// What publishes an event stands outside the readers, so the check reads it.
+#[test]
+fn the_publishing_side_of_the_hub_is_no_reader() {
+    let is_reader = READERS
+        .iter()
+        .any(|reader| "hub/publishing.rs".starts_with(reader));
+    assert!(!is_reader, "an event made and sent there is not seen");
 }
