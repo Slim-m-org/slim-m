@@ -53,6 +53,9 @@ pub const WRITE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long open requests get to finish once shutdown starts; inside a container's default stop grace.
 pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(8);
 
+/// How long a stop waits for its live sockets to say goodbye; the pushes come after them.
+const GOODBYES_TIMEOUT: Duration = Duration::from_millis(1500);
+
 /// The most connections served at once.
 pub const MAX_CONNECTIONS: usize = 8192;
 
@@ -181,7 +184,8 @@ pub(crate) async fn serve_with_limits(
         let _ = slots.acquire_many(max_connections as u32).await;
         // A live socket has no slot any more, but holds on to this until it said goodbye.
         if ended == Ended::Shutdown {
-            goodbye.closed().await;
+            // One whose app reads no more sits in a write that takes far longer than the stop has.
+            let _ = tokio::time::timeout(GOODBYES_TIMEOUT, goodbye.closed()).await;
         }
         crate::http::finish_writes::all_finished().await;
         // Only now, since each of those may have made something of it.
