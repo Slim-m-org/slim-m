@@ -199,16 +199,17 @@ pub(crate) async fn ask_to_type(
     user_id: UserId,
     input: &str,
 ) -> Result<(), ApiError> {
+    let read = with_escapes_read(input).replace("\\/", "/");
     let mut words = Vec::new();
     match serde_json::from_str(input) {
         Ok(json) => words_in(json, &mut words),
-        Err(_) => words.push(input.to_owned()),
+        // Not JSON, but the module may know another format with the same escapes.
+        Err(_) => words.extend([input.to_owned(), read.clone()]),
     }
     let mut shown: Vec<&str> = words.iter().map(String::as_str).collect();
     ask(state, user_id, Act::Say(&shown)).await?;
-    // A link in code as well: a module need not keep the code marks. A slash may be written escaped.
-    let raw = input.replace("\\/", "/");
-    shown.push(&raw);
+    // A link in code as well: a module need not keep the code marks.
+    shown.push(&read);
     ask(state, user_id, Act::Show(&shown)).await
 }
 
@@ -220,6 +221,25 @@ pub(crate) async fn ask_to_press(
     input: &str,
 ) -> Result<(), ApiError> {
     ask_to_type(state, user_id, &with_held_state(input, None)).await
+}
+
+/// `text` with each `\uXXXX` in it as the character it stands for.
+fn with_escapes_read(text: &str) -> String {
+    let mut read = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("\\u") {
+        read.push_str(&rest[..at]);
+        rest = &rest[at + 2..];
+        let code = rest.get(..4).map(|hex| u32::from_str_radix(hex, 16));
+        match code.and_then(Result::ok).and_then(char::from_u32) {
+            Some(letter) => {
+                read.push(letter);
+                rest = &rest[4..];
+            }
+            None => read.push_str("\\u"),
+        }
+    }
+    read + rest
 }
 
 /// Every text in `json`, unescaped as the module reads it.
