@@ -31351,6 +31351,7 @@ components:
         - $ref: "#/components/schemas/CanvasCommentChanged"
         - $ref: "#/components/schemas/CanvasTileSceneChanged"
         - $ref: "#/components/schemas/CanvasViewerChanged"
+        - $ref: "#/components/schemas/ImportedPeopleChanged"
         - $ref: "#/components/schemas/ReportsChanged"
         - $ref: "#/components/schemas/AdminAlertsChanged"
         - $ref: "#/components/schemas/ReadStateChanged"
@@ -33182,6 +33183,19 @@ components:
         type:
           type: string
           enum: [emoji.changed]
+
+    ImportedPeopleChanged:
+      type: object
+      required: [type]
+      description: >
+        People copied from Discord or Slack changed in bulk: their names were
+        hidden or shown again, or claimed messages have another author now.
+        Carries no fields; a client reads profiles and message history again.
+        Several changes within a few seconds are told as one.
+      properties:
+        type:
+          type: string
+          enum: [imported_people.changed]
 
     ReportsChanged:
       type: object

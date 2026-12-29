@@ -194,6 +194,8 @@ pub enum Event {
     /// all and names none. `in_space` is false for one that belongs to a bot, which other bots
     /// are not told of.
     EmojiChanged { in_space: bool },
+    /// Copied people's names or authorship changed in bulk; a client reads profiles and history again.
+    ImportedPeopleChanged,
     /// A channel permission overwrite was set or cleared for one role or one
     /// member. Carries only the channel id: the allow/deny mask is exactly
     /// the kind of privileged detail [`Event::RoleChanged`] withholds, and for
