@@ -80,6 +80,7 @@ mod member_gate;
 mod members_bulk;
 mod messages;
 mod profile_files;
+mod profile_look;
 mod reseal;
 mod sealed_blobs;
 pub(crate) use sealed_blobs::PlacedBlob;
@@ -366,6 +367,7 @@ pub use polls::{
 pub use pool_access::{PoolStats, Turn, is_busy};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
+pub use profile_look::{CallTile, ProfileLook};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use push_outbox::{PUSH_LIFE_MS, Resumed, WaitingPush, Wake};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};

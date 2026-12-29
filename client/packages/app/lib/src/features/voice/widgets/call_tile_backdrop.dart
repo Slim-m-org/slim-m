@@ -155,7 +155,8 @@ class CallTileBackdrop extends ConsumerWidget {
   }
 }
 
-/// A banner picture decoded for the tile it covers.
+/// A banner picture decoded for the tile it covers. A gif stands still here:
+/// a full call of moving ones kept a quarter of a desktop core busy.
 class _TilePicture extends StatelessWidget {
   const _TilePicture({
     required this.userId,
@@ -173,7 +174,7 @@ class _TilePicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => RepaintBoundary(
-      // Its own layer, so a gif's next frame repaints the picture and not the tile over it.
+      // Its own layer, so what moves on the tile does not repaint the picture.
       child: BannerPicture(
         userId: userId,
         updatedAt: updatedAt,
@@ -181,6 +182,7 @@ class _TilePicture extends StatelessWidget {
           BoundedMemoryImage(bytes),
           width: decodeEdge(context, _stepped(box.maxWidth, _widthStep)),
           height: decodeEdge(context, _stepped(box.maxHeight, _heightStep)),
+          still: true,
         ),
         fallback: fallback,
       ),

@@ -24,12 +24,13 @@ use super::new_account::{self, Act};
 use super::participant::require_not_timed_out;
 use super::user_avatars::{delete_avatar, get_avatar, upload_avatar};
 use super::user_banners::{delete_banner, get_banner, upload_banner};
+use super::user_look::{LookDto, LookRequest};
 use super::user_status::{
     PROFILE_COLOR_COUNT, validate_about, validate_profile_color, validate_profile_color_rgb,
     validate_pronouns, validate_status_text,
 };
 use crate::ids::UserId;
-use crate::store::{Imported, Store, User};
+use crate::store::{Imported, ProfileLook, Store, User};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -144,6 +145,8 @@ pub(super) struct UserDto {
     /// A custom colour as 0xRRGGBB that wins over [`Self::profile_color`],
     /// or `null` for the preset; see migration 0120.
     profile_color_rgb: Option<i64>,
+    #[serde(flatten)]
+    look: LookDto,
     /// The invite this member registered through, or `null` if they had
     /// none. Absent from the response entirely for a caller who does not
     /// hold MANAGE_ROLES (a code is redeemable for its role grant), so it is
@@ -243,6 +246,7 @@ pub(super) async fn to_dtos(store: &Store, users: Vec<User>) -> anyhow::Result<V
                     .profile_color
                     .unwrap_or_else(|| default_profile_color(user.id)),
                 profile_color_rgb: user.profile_color_rgb,
+                look: user.look.into(),
                 invite_code: None,
                 is_bot: user.is_bot || user.imported == Some(Imported::Bot),
                 is_webhook: user
@@ -298,6 +302,8 @@ struct MeDto {
     profile_color: i64,
     /// The caller's own custom colour, or `null`; see [`UserDto::profile_color_rgb`].
     profile_color_rgb: Option<i64>,
+    #[serde(flatten)]
+    look: LookDto,
     /// The caller's own stored presence choice (`online`, `away`, `dnd` or
     /// `hidden`). Self-view only: a hidden choice is invisible to everyone
     /// else, so this must never appear on [`UserDto`] or any other-user shape.
@@ -357,6 +363,8 @@ struct UpdateMeRequest {
     /// back to that preset, which is also how an older client clears it.
     #[serde(default)]
     profile_color_rgb: Option<i64>,
+    #[serde(flatten)]
+    look: LookRequest,
 }
 
 #[derive(Deserialize)]
@@ -406,6 +414,7 @@ async fn get_me(
             .profile_color
             .unwrap_or_else(|| default_profile_color(user.id)),
         profile_color_rgb: user.profile_color_rgb,
+        look: user.look.into(),
         presence_visibility: visibility.unwrap_or_default().as_str().to_owned(),
         bot_prefix: state.store.bot_prefix(ctx.user_id).await?,
         is_owner,
@@ -439,12 +448,14 @@ async fn update_me(
         Some(rgb) => Some(Some(validate_profile_color_rgb(rgb)?)),
         None => profile_color.map(|_| None),
     };
+    let look = req.look.validated()?;
     if display_name.is_none()
         && status_text.is_none()
         && pronouns.is_none()
         && about.is_none()
         && profile_color.is_none()
         && profile_color_rgb.is_none()
+        && look == ProfileLook::default()
     {
         return Err(ApiError::BadRequest("nothing to update"));
     }
@@ -467,6 +478,7 @@ async fn update_me(
                 about: about.as_ref().map(|s| s.as_deref()),
                 profile_color,
                 profile_color_rgb,
+                look,
             },
         )
         .await?

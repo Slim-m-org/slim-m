@@ -19,6 +19,8 @@ import 'package:slimm_app/src/features/voice/widgets/video_label_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../screen_overlay/animated_gif.dart';
+
 const _edge = Key('edge');
 const _tile = Size(320, 200);
 
@@ -287,27 +289,19 @@ void main() {
     }
   });
 
-  testWidgets('a gif behind a tile holds still while the window is away', (
+  testWidgets('a gif behind a tile shows its first frame and never moves', (
     tester,
   ) async {
-    final picture = await _flat(tester, const Color(0xFFCC2211));
-    addTearDown(
-      () => tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.resumed,
-      ),
+    const red = Color(0xFFCC2211);
+    final app = _app(
+      _profile(ground: api.CallTileGround.banner, banner: 1),
+      picture: animatedGif(const [red, Color(0xFF22CC11)]),
     );
-    await _show(
-      tester,
-      _app(
-        _profile(ground: api.CallTileGround.banner, banner: 1),
-        picture: picture,
-      ),
-    );
-    bool plays() => TickerMode.valuesOf(tester.element(_rawImage)).enabled;
-    expect(plays(), isTrue);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump();
-    expect(plays(), isFalse);
+    for (var shown = 0; shown < 6; shown++) {
+      await _show(tester, app);
+      final [corner] = await _painted(tester, const [Offset(300, 100)]);
+      expect(corner, red, reason: 'after $shown looks');
+    }
   });
 }
 

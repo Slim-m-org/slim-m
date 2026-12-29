@@ -264,6 +264,7 @@ mod totp;
 mod transport_check;
 mod user_avatars;
 mod user_banners;
+mod user_look;
 mod user_notes;
 mod user_status;
 mod users;

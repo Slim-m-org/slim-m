@@ -73,6 +73,7 @@ mod login_refusals;
 mod login_throttle;
 mod me;
 mod me_profile_fields;
+mod me_profile_look;
 mod me_timeout;
 mod member_invites;
 mod new_account_limits;

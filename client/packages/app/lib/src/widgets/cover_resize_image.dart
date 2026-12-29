@@ -38,18 +38,23 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
   /// Covers a square of [edge] pixels.
   const CoverResizeImage(this.source, {required int edge})
     : width = edge,
-      height = edge;
+      height = edge,
+      still = false;
 
   /// Covers a box of [width] x [height] pixels.
   const CoverResizeImage.box(
     this.source, {
     required this.width,
     required this.height,
+    this.still = false,
   });
 
   final MemoryImage source;
   final int width;
   final int height;
+
+  /// Whether a gif shows its first frame and never plays.
+  final bool still;
 
   @override
   Future<CoverResizeImage> obtainKey(ImageConfiguration configuration) =>
@@ -63,12 +68,16 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
     Future<ui.Codec> resized(
       ui.ImmutableBuffer buffer, {
       ui.TargetImageSizeCallback? getTargetSize,
-    }) => decode(
-      buffer,
-      getTargetSize: (width, height) =>
-          coverBoxSize(width, height, this.width, this.height) ??
-          ui.TargetImageSize(width: width, height: height),
-    );
+    }) async {
+      final codec = await decode(
+        buffer,
+        getTargetSize: (width, height) =>
+            coverBoxSize(width, height, this.width, this.height) ??
+            ui.TargetImageSize(width: width, height: height),
+      );
+      return still ? _FirstFrame(codec) : codec;
+    }
+
     return source.loadImage(source, resized);
   }
 
@@ -77,8 +86,28 @@ class CoverResizeImage extends ImageProvider<CoverResizeImage> {
       other is CoverResizeImage &&
       other.source == source &&
       other.width == width &&
-      other.height == height;
+      other.height == height &&
+      other.still == still;
 
   @override
-  int get hashCode => Object.hash(source, width, height);
+  int get hashCode => Object.hash(source, width, height, still);
+}
+
+/// A codec cut down to its first frame.
+class _FirstFrame implements ui.Codec {
+  _FirstFrame(this._codec);
+
+  final ui.Codec _codec;
+
+  @override
+  int get frameCount => 1;
+
+  @override
+  int get repetitionCount => 0;
+
+  @override
+  Future<ui.FrameInfo> getNextFrame() => _codec.getNextFrame();
+
+  @override
+  void dispose() => _codec.dispose();
 }

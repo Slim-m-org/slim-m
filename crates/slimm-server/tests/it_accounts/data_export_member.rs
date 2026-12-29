@@ -86,7 +86,11 @@ async fn a_member_export_holds_only_their_own_words() {
     assert_eq!(saved[0]["is_own"], false);
     assert!(saved[0]["content"].is_null());
     assert_eq!(archive.lines("reactions.jsonl").len(), 1);
-    assert_eq!(archive.json("profile.json")["username"], "alice");
+    let profile = archive.json("profile.json");
+    assert_eq!(profile["username"], "alice");
+    assert_eq!(profile["profile_ring"], true);
+    assert_eq!(profile["call_tile"], "banner");
+    assert!(profile["call_tile_rgb"].is_null());
     let manifest = archive.json("manifest.json");
     assert_eq!(manifest["format"], "slimm-export");
     assert_eq!(manifest["format_version"], 1);
