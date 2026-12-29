@@ -21,7 +21,7 @@ import '../settings_screen_scaffold.dart';
 import 'paged_first_load.dart';
 import 'report_card.dart';
 import 'report_history_pane.dart';
-import 'reports_load_more_row.dart';
+import 'paged_load_more_row.dart';
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
 
@@ -107,7 +107,7 @@ class _OpenQueuePane extends ConsumerWidget {
     final controller = ref.read(reportsControllerProvider.notifier);
     return AppAsyncView<List<api.Report>>(
       value: pagedFirstLoad(
-        reports.reports,
+        reports.items,
         loading: reports.loading,
         failure: reports.failure,
       ),
@@ -133,7 +133,7 @@ class _OpenQueuePane extends ConsumerWidget {
               ReportCard(key: ValueKey(report.id), report: report),
           // One trailing row when the last page came back full; see the controller.
           if (reports.more || reports.error != null)
-            ReportsLoadMoreRow(
+            PagedLoadMoreRow(
               loading: reports.loading,
               error: reports.error,
               onTap: controller.loadMore,
