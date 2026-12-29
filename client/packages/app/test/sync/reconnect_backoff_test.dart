@@ -35,7 +35,7 @@ void main() {
     test('stays quick for a minute, then grows', () {
       final backoff = ReconnectBackoff(random: _FixedRandom(0));
       final seconds = List.generate(12, (_) => backoff.next().inSeconds);
-      expect(seconds, [1, 2, 4, 4, 4, 4, 4, 4, 8, 16, 32, 32]);
+      expect(seconds, [1, 2, 4, 4, 4, 4, 4, 4, 8, 16, 16, 16]);
     });
 
     test('jitter stays within its bound, never negative', () {
@@ -73,7 +73,7 @@ void main() {
         for (var i = 0; i < 20; i++) {
           last = backoff.next();
         }
-        expect(last, const Duration(seconds: 32));
+        expect(last, const Duration(seconds: 16));
       },
     );
 

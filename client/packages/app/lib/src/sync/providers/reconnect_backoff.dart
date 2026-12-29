@@ -24,7 +24,7 @@ class ReconnectBackoff {
 
   /// Stays at four through the first minute, in which a restarted server is
   /// back: doubling on at once left some waiting 20 seconds past its return.
-  static const waits = [1, 2, 4, 4, 4, 4, 4, 4, 8, 16, 32];
+  static const waits = [1, 2, 4, 4, 4, 4, 4, 4, 8, 16];
 
   final Random _random;
 

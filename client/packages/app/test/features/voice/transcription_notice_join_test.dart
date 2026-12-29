@@ -46,6 +46,9 @@ class _Notice {
   /// What the notice read fails with, while it does.
   int? failing;
 
+  /// While true only every second read is answered, so each join meets an absent server again.
+  bool flapping = false;
+
   /// While true nobody answers at the server's address.
   bool away = false;
 
@@ -55,6 +58,7 @@ class _Notice {
       final path = request.url.path;
       if (path == '/voice/transcription-notice') {
         calls.add('GET');
+        if (flapping && calls.length.isOdd) return http.Response('', 502);
         if (away) throw http.ClientException('Connection refused');
         if (failing case final status?) return http.Response('', status);
         return http.Response(
@@ -266,7 +270,7 @@ void main() {
     await settle(tester);
     await tester.pump(JoinWhenBack.patience);
     await settle(tester);
-    expect(find.text("The server can't be reached."), findsOneWidget);
+    expect(find.text("The server couldn't be reached."), findsOneWidget);
 
     notice.away = false;
     harness.container.read(syncResyncProvider.notifier).state++;
@@ -277,6 +281,46 @@ void main() {
     await settle(tester);
     await settle(tester);
     expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  for (final (name, size) in [
+    ('desktop', const Size(1000, 900)),
+    ('phone', const Size(390, 800)),
+  ]) {
+    testWidgets('Cancel ends the wait and leaves the ways to join: $name', (
+      tester,
+    ) async {
+      final notice = _Notice(mode: 'always', acknowledged: true)..away = true;
+      final controller = await open(tester, notice, size: size);
+      await settle(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(find.text(away), findsNothing);
+      expect(find.text('Cancel'), findsNothing);
+      expect(find.text('Join muted'), findsOneWidget);
+
+      notice.away = false;
+      harness.container.read(syncResyncProvider.notifier).state++;
+      await tester.pump(const Duration(minutes: 1));
+      expect(controller.state.channelId, isNull);
+      await unmount(tester);
+    });
+  }
+
+  testWidgets('a server that comes and goes does not prolong the wait', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'always', acknowledged: true)..flapping = true;
+    final controller = await open(tester, notice);
+    await settle(tester);
+    expect(find.text(away), findsOneWidget);
+    for (var second = 0; second < 150; second++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(notice.calls.length, greaterThan(6));
+    expect(find.text("The server couldn't be reached."), findsOneWidget);
+    expect(controller.state.channelId, isNull);
     await unmount(tester);
   });
 

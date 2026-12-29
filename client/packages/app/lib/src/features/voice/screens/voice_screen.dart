@@ -28,7 +28,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../widgets/bottom_surface.dart';
 import '../widgets/voice_strip_indicator.dart';
-import '../providers/call_recap.dart';
 import '../../channels/providers/last_text_channel.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../providers/join_when_back.dart';
@@ -43,20 +42,14 @@ import '../../../routing/breakpoints.dart';
 import '../../../routing/pane_room.dart';
 import '../../../routing/launch_route.dart';
 import '../../../routing/routes.dart';
+import '../widgets/call_page_seen.dart';
 import '../widgets/confirmed_join.dart';
 import 'call_details_pane.dart';
 import 'voice_in_call.dart';
-import '../../canvas/providers/canvas_entry.dart' show canvasEntryProvider;
 import '../../canvas/screens/canvas_pane.dart' show canvasOpenProvider;
-import 'voice_idle/voice_channel_idle.dart';
 import 'voice_join_preview.dart';
+import 'voice_left_page.dart';
 import 'voice_text_pane.dart';
-
-/// [voice]'s recap, but only when it belongs to [channelId]: `VoiceController`
-/// is one instance for every channel, and an in-call error message has
-/// already leaked this exact way into the wrong channel's preview.
-CallRecap? recapForChannel(VoiceFlags voice, String channelId) =>
-    voice.recap?.channelId == channelId ? voice.recap : null;
 
 class VoiceScreen extends ConsumerStatefulWidget {
   const VoiceScreen({
@@ -112,8 +105,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   late final _hold = JoinWhenBack(
     isBack: () =>
         answersForNotice(ref.read(transcriptionNoticeActionsProvider)),
+    isLookedAt: _isSeen,
     onGivenUp: () => setState(() {}),
   );
+
+  bool _isSeen() => mounted && isCallPageSeen(context, ref, widget.channelId);
 
   /// The join a press on the page asked for while in another call, waiting on the switch prompt.
   Future<void> Function()? _switchJoin;
@@ -193,9 +189,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// Runs [join] now, after the one-time transcription notice, or after "Join here" when it would move a call open on another device.
   /// A call that came up meanwhile, here or elsewhere, wins over the join.
   /// A [switching] join already left the other call's decision to the switch prompt, so it only owes the notice.
+  /// With [until] nobody pressed for it now: it is the join of a wait that ends then, made only while the page is seen.
   Future<void> _joinConfirmed(
     Future<void> Function() join, {
     bool switching = false,
+    DateTime? until,
   }) {
     final check = ++_check;
     final channelId = widget.channelId;
@@ -205,13 +203,16 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       channelId: channelId,
       isDm: widget.isDm,
       switching: switching,
-      join: join,
+      join: () async {
+        if (until == null || _isSeen()) return join();
+        setState(() => _hold.set(JoinHold.serverAway));
+      },
       host: ConfirmedJoinHost(
         dropped: () => !mounted || check != _check,
         checking: (checking) => setState(() => _checking = checking),
-        askJoinHere: (elsewhere, proceed) => setState(() {
+        askJoinHere: (elsewhere, _) => setState(() {
           _elsewhere = elsewhere;
-          _confirmedJoin = proceed;
+          _confirmedJoin = () => unawaited(join());
         }),
         noticeFailed: (hold) {
           if (hold == null) {
@@ -221,8 +222,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
           _autoJoinedFor = channelId;
           // A switch leaves a call that is up, so it is never made behind anybody's back.
           final later = hold == JoinHold.serverAway && !switching;
-          void again() => unawaited(_joinConfirmed(join));
-          setState(() => _hold.set(hold, join: later ? again : null));
+          void again(DateTime until) =>
+              unawaited(_joinConfirmed(join, until: until));
+          setState(
+            () => _hold.set(hold, join: later ? again : null, until: until),
+          );
         },
       ),
     );
@@ -373,29 +377,17 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
           errorMessage: _hold.message,
           onCancel: _switchJoin == null ? null : _cancelSwitch,
         ),
-        _ when !widget.isDm => VoiceChannelIdle(
-          channelId: channelId,
-          errorMessage: errorMessage,
-          canRetry: canRetry,
-          recap: recapForChannel(voice, channelId),
-          onJoin: () => _joinMuted(controller),
-          onJoinWithMic: () => _joinMuted(controller, withMic: true),
-          // Whichever join failed, a tap here or the automatic one on arrival.
-          onRetry: () =>
-              _joinMuted(controller, withMic: !controller.lastJoinMuted),
-          onOpenCanvas: ref.watch(canvasEntryProvider(channelId))
-              ? () => ref.read(canvasOpenProvider.notifier).state = channelId
-              : null,
-        ),
-        _ => VoiceRejoinScreen(
+        _ => VoiceLeftPage(
           channelId: channelId,
           isDm: widget.isDm,
-          // Only a hang-up sets justLeftChannelId; an openChat arrival that never joined has no call to have left.
-          wasInCall: !widget.openChat || voice.justLeftChannelId == channelId,
+          voice: voice,
+          cameToRead: widget.openChat,
           errorMessage: errorMessage,
           canRetry: canRetry,
-          onRetry: () => _rejoin(controller),
-          recap: recapForChannel(voice, channelId),
+          onJoin: ({withMic = false}) =>
+              _joinMuted(controller, withMic: withMic),
+          onRejoin: () => _rejoin(controller),
+          onStopWaiting: _hold.waiting ? () => setState(_hold.clear) : null,
         ),
       },
     );
