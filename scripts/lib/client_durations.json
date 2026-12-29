@@ -1250,6 +1250,7 @@
 "test/features/members/status_hidden_characters_test.dart": 1.2,
 "test/features/members/steam_activity_card_test.dart": 0.9,
 "test/features/members/sync_controller_profile_clear_test.dart": 0.6,
+"test/features/members/task_sheet_small_screen_test.dart": 2.0,
 "test/features/members/timeout_chips_width_test.dart": 1.2,
 "test/features/members/totp_admin_test.dart": 1.7,
 "test/features/members/totp_row_title_test.dart": 4.4,

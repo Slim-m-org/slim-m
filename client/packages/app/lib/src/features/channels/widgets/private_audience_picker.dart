@@ -12,7 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/admin_providers.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../../providers/providers.dart';
-import '../../members/widgets/member_picker.dart' show nobodyMatches;
+import '../../members/widgets/member_picker.dart' show nothingMatches;
 
 /// `role:<id>` or `member:<id>`, the same key the permissions grid uses.
 String audienceKey(api.OverwriteTarget kind, String id) => '${kind.wire}:$id';
@@ -60,7 +60,7 @@ class _PrivateAudiencePickerState extends ConsumerState<PrivateAudiencePicker> {
       );
 
   String _emptyText({required bool loading}) =>
-      loading ? 'Loading...' : nobodyMatches;
+      loading ? 'Loading...' : nothingMatches;
 
   List<Widget> _audienceRows(
     List<api.Role> roles,

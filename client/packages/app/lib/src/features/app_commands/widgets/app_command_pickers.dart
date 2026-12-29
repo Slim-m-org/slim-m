@@ -21,7 +21,8 @@ import '../../palette/widgets/palette_person_body.dart';
 import '../providers/app_command_draft.dart';
 import '../providers/app_commands.dart';
 import 'app_command_pick_field.dart';
-import '../../members/widgets/member_picker.dart' show nobodyMatches;
+import '../../members/widgets/member_picker.dart'
+    show nobodyMatches, nothingMatches;
 
 /// How long typing rests before the bot is asked.
 const Duration suggestionPause = Duration(milliseconds: 250);
@@ -219,7 +220,9 @@ class PersonOrRolePicker extends ConsumerWidget {
       busy: loaded.isLoading,
       emptyMessage: loaded.hasError
           ? 'Could not load the members.'
-          : nobodyMatches,
+          : type == api.AppCommandOptionType.user
+          ? nobodyMatches
+          : nothingMatches,
       matching: (pick) => switch (people[pick.value]) {
         final member? => memberMatchesQuery(member, query),
         null => api.nameMatches(query, [pick.label]),

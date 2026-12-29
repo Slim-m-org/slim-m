@@ -13,7 +13,7 @@ import '../../../members/widgets/bot_avatar_placeholder.dart';
 import '../../../members/widgets/user_avatar.dart';
 import '../../../palette/widgets/command_palette_items.dart'
     show memberMatchesQuery;
-import '../../../members/widgets/member_picker.dart' show nobodyMatches;
+import '../../../members/widgets/member_picker.dart' show nothingMatches;
 
 const _listMaxHeightFraction = 0.6;
 
@@ -134,7 +134,7 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
                 ? const Padding(
                     key: Key('target-picker-empty'),
                     padding: EdgeInsets.all(AppSpacing.s16),
-                    child: Text(nobodyMatches),
+                    child: Text(nothingMatches),
                   )
                 : ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: maxHeight),
