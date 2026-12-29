@@ -5,9 +5,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/screens/home_shell.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_data/data.dart';
 
 import '../settings/home_shell_harness.dart';
@@ -33,15 +32,17 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
-      String where() => GoRouter.of(
-        tester.element(find.byWidgetPredicate((w) => w is HomeShell)),
-      ).routerDelegate.currentConfiguration.uri.toString();
       for (var i = 0; i < 3; i++) {
         await tester.binding.handlePopRoute();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
       }
-      expect(where(), '/channels');
+      expect(
+        GoRouter.of(
+          tester.element(find.text('room').first),
+        ).routerDelegate.currentConfiguration.uri.toString(),
+        '/channels',
+      );
       await teardown(tester, s.container, s.db);
     });
   }
