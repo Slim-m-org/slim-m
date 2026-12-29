@@ -198,6 +198,7 @@ mod push;
 mod reaction_emoji;
 pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
+pub(crate) use joining::profile_changed;
 pub(crate) use module_rooms::end_channel as end_module_rooms;
 pub(crate) use reaction_emoji::reaction_key;
 mod reactions;

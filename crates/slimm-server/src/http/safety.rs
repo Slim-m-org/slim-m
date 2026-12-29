@@ -18,6 +18,7 @@ use super::AppState;
 use super::ephemeral_report;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::joining::is_shown;
 use super::messages::parse_uuid;
 use super::viewable_message::viewable_message;
 use super::voice::voice_ring::finish_call;
@@ -328,7 +329,9 @@ async fn file_report(
             if user_id == ctx.user_id {
                 return Err(ApiError::BadRequest("you cannot report yourself"));
             }
-            if !state.store.user_row_exists(user_id).await? {
+            if !state.store.user_row_exists(user_id).await?
+                || !is_shown(&state, ctx.user_id, user_id).await?
+            {
                 return Err(ApiError::NotFound("that user was not found"));
             }
         }

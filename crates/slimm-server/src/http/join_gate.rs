@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce, require_manage_server};
+use super::joining::tell;
 use super::message_validation::parse_uuid;
 use crate::hidden_chars::is_hidden_char;
 use crate::hub::Event;
@@ -132,7 +133,7 @@ async fn write_gate(
         joins_paused: body.joins_paused,
     };
     state.store.set_join_gate(&gate).await?;
-    state.hub.publish(Event::JoinGateChanged { user_id: None });
+    tell(&state, Event::JoinGateChanged { user_id: None }).await;
     Ok(Json(gate.into()))
 }
 
@@ -160,9 +161,10 @@ async fn accept(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     if state.store.accept_rules(ctx.user_id).await? {
-        state.hub.publish(Event::JoinGateChanged {
+        let news = Event::JoinGateChanged {
             user_id: Some(ctx.user_id),
-        });
+        };
+        tell(&state, news).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

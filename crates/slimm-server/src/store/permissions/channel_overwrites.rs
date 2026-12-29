@@ -110,6 +110,23 @@ impl Store {
         .await?)
     }
 
+    /// Each channel with an overwrite on `user_id`, and one `None` when a category has one.
+    pub async fn places_with_a_row_on(
+        &self,
+        user_id: UserId,
+    ) -> anyhow::Result<Vec<Option<ChannelId>>> {
+        Ok(sqlx::query_scalar(
+            "SELECT channel_id FROM channel_overwrites
+              WHERE target_type = 'member' AND target_id = ?1
+             UNION
+             SELECT NULL FROM category_overwrites
+              WHERE target_type = 'member' AND target_id = ?1",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     /// The channels whose own overwrite on `user_id` denies any of `bits`.
     pub async fn channels_denying_member(
         &self,

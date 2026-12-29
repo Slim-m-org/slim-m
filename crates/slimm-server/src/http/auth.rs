@@ -321,7 +321,7 @@ async fn login(
     tracing::debug!(user_id = %tokens.user_id, device_id = %tokens.device_id, client = ?client_kind, "auth: signed in");
     sessions_revoked(&state, tokens.user_id, &tokens.replaced);
     if tokens.returned {
-        super::joining::arrived(&state, tokens.user_id).await?;
+        super::joining::arrived(&state, tokens.user_id).await;
     }
     let arrival = Arrival {
         device_id: Some(tokens.device_id),

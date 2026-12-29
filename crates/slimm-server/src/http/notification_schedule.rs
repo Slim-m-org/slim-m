@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::joining::is_shown;
 use super::messages::parse_uuid;
 use crate::hub::{AccountNotificationScope, Event};
 use crate::ids::{ChannelId, UserId};
@@ -227,7 +228,9 @@ async fn add_allowed_user(
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let allowed_user_id = UserId(parse_uuid(&user_id)?);
-    if state.store.user_profile(allowed_user_id).await?.is_none() {
+    if state.store.user_profile(allowed_user_id).await?.is_none()
+        || !is_shown(&state, ctx.user_id, allowed_user_id).await?
+    {
         return Err(ApiError::NotFound("no such member"));
     }
     state
