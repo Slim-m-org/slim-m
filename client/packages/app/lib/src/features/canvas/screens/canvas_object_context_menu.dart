@@ -26,6 +26,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../../widgets/context_menu_focus.dart';
 import '../../../widgets/covers_page.dart';
 import '../providers/canvas_edge_style.dart';
+import '../providers/canvas_rights.dart';
 import '../widgets/canvas_align_menu.dart';
 import 'canvas_edge_menu.dart';
 import 'canvas_group_actions.dart';
@@ -45,13 +46,6 @@ class CanvasObjectMenuRequests extends ChangeNotifier {
     notifyListeners();
   }
 }
-
-/// Whether the caller may act on [stroke] from a menu: any with MANAGE_CANVAS, else their own.
-bool canvasMayActOn(
-  CanvasStroke stroke, {
-  required bool canManage,
-  required String? selfId,
-}) => canManage || (stroke.authorId != null && stroke.authorId == selfId);
 
 class CanvasObjectContextMenu extends StatefulWidget {
   const CanvasObjectContextMenu({
@@ -164,9 +158,9 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
 
   bool _allowed(CanvasStroke stroke) =>
       !widget.readOnly &&
-      canvasMayActOn(
-        stroke,
-        canManage: widget.canManage,
+      canvasOwns(
+        stroke.authorId,
+        manageCanvas: widget.canManage,
         selfId: widget.selfId,
       );
 
@@ -212,7 +206,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
   }
 
   void _openFor(String id, {required Offset? pointerGlobal}) {
-    if (widget.readOnly) return;
+    if (widget.readOnly || !_offersAnything(id)) return;
     final group = widget.document.multiSelection.ids.value;
     final inGroup = group.length > 1 && group.contains(id);
     if (widget.tool == CanvasTool.pan && !inGroup) {
@@ -398,8 +392,18 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
     );
   }
 
-  bool _mayLock(String id) =>
-      widget.canManage || widget.document.authorIdOf(id) == widget.selfId;
+  bool _owns(String id) => canvasOwns(
+    widget.document.authorIdOf(id),
+    manageCanvas: widget.canManage,
+    selfId: widget.selfId,
+  );
+
+  /// Somebody else's object keeps Comment and Connect only; with neither there is no menu to open.
+  bool _offersAnything(String id) =>
+      _owns(id) ||
+      widget.document.edges.isAlive(id) ||
+      (widget.canDraw && widget.onComment != null) ||
+      _mayConnect(id);
 
   bool _isNote(String? id) =>
       widget.onEditNote != null &&
@@ -425,7 +429,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
     if (id != null && widget.document.edges.isAlive(id)) {
       return canvasEdgeMenu(
         id: id,
-        canEdit: widget.canDraw && _mayLock(id),
+        canEdit: widget.canDraw && _owns(id),
         onEditLabel: () {
           _close();
           widget.document.edges.labelEdit.value = id;
@@ -434,14 +438,14 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
       );
     }
     final locked = id != null && (locks?.isLocked(id) ?? false);
-    final mayLock = locks != null && id != null && _mayLock(id);
+    final owns = id != null && _owns(id);
     final isNote = _isNote(id);
     final isFrame =
         id != null && widget.document.kindOf(id) == CanvasObjectKind.frame;
     return AppMenu(
       width: 200,
       children: [
-        if (isFrame) ...[
+        if (isFrame && owns) ...[
           AppMenuItem(
             label: 'Rename frame',
             leading: AppIcons.edit,
@@ -453,9 +457,9 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
             onTap: locked || !widget.canDraw ? null : _removeFrame,
           ),
         ],
-        if (isNote)
+        if (isNote && owns)
           AppMenuItem(
-            label: widget.document.kindOf(id!) == CanvasObjectKind.text
+            label: widget.document.kindOf(id) == CanvasObjectKind.text
                 ? 'Edit text'
                 : 'Edit note',
             leading: AppIcons.edit,
@@ -467,7 +471,7 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
             leading: AppIcons.connect,
             onTap: locked ? null : () => _connect(id!),
           ),
-        if (isNote && widget.onStyleNote != null)
+        if (isNote && owns && widget.onStyleNote != null)
           AppMenuItem(
             label: 'Style',
             leading: AppIcons.appearance,
@@ -483,32 +487,34 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
             },
           ),
         // A locked object refuses a restack or an erase, so those wait for Unlock.
-        AppMenuItem(
-          label: 'Bring to front',
-          leading: AppIcons.bringToFront,
-          onTap: locked ? null : _bringToFront,
-        ),
-        AppMenuItem(
-          label: 'Send to back',
-          leading: AppIcons.sendToBack,
-          onTap: locked ? null : _sendToBack,
-        ),
-        if (mayLock)
+        if (owns) ...[
           AppMenuItem(
-            label: locked ? 'Unlock' : 'Lock in place',
-            leading: locked ? AppIcons.tileUnlocked : AppIcons.tileLocked,
-            onTap: () {
-              _close();
-              unawaited(locks.setLocked(id, !locked));
-            },
+            label: 'Bring to front',
+            leading: AppIcons.bringToFront,
+            onTap: locked ? null : _bringToFront,
           ),
-        AppMenuItem(
-          label: isFrame ? 'Delete with contents' : 'Delete',
-          leading: AppIcons.delete,
-          tone: AppMenuItemTone.danger,
-          // A moderator's delete outranks a lock; an author unlocks their own first.
-          onTap: locked && !widget.canManage ? null : _delete,
-        ),
+          AppMenuItem(
+            label: 'Send to back',
+            leading: AppIcons.sendToBack,
+            onTap: locked ? null : _sendToBack,
+          ),
+          if (locks != null)
+            AppMenuItem(
+              label: locked ? 'Unlock' : 'Lock in place',
+              leading: locked ? AppIcons.tileUnlocked : AppIcons.tileLocked,
+              onTap: () {
+                _close();
+                unawaited(locks.setLocked(id, !locked));
+              },
+            ),
+          AppMenuItem(
+            label: isFrame ? 'Delete with contents' : 'Delete',
+            leading: AppIcons.delete,
+            tone: AppMenuItemTone.danger,
+            // A moderator's delete outranks a lock; an author unlocks their own first.
+            onTap: locked && !widget.canManage ? null : _delete,
+          ),
+        ],
       ],
     );
   }

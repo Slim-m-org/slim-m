@@ -89,7 +89,7 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
     editing: () => _typing.active,
     touch: () => AppTouchTargets.of(context) || _fingerReach,
     spectating: () => _spectating,
-    editNote: _typing.edit,
+    editNote: _onEditObject,
     toggleTask: _typing.notes.toggleTask,
     changed: _refresh,
     tool: () => _tool,

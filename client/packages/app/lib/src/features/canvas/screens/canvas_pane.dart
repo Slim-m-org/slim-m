@@ -54,6 +54,7 @@ import '../../members/widgets/member_pane.dart'
 import '../../../routing/breakpoints.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../providers/canvas_open.dart';
+import '../providers/canvas_rights.dart';
 import '../providers/canvas_self_presence.dart';
 import '../providers/canvas_spectating.dart';
 import '../providers/canvas_tools_hidden.dart';
@@ -322,7 +323,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     return CanvasPaneScopes(
       realWindow: ref.watch(portraitLockedPhoneProvider) && focusedTile != null,
       locks: _engine.objectLocks,
-      groupActions: _groupActions(manageCanvas),
+      groupActions: _groupActions(),
       channelId: widget.channelId,
       onPlaceModuleTile: canDraw ? _placeModuleTile : null,
       child: CanvasPaneInput(
@@ -389,7 +390,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           onSelectEnd: () => unawaited(_select.end()),
           onSelectTap: _select.tap,
           grabsHandleAt: _select.grabsHandleAt,
-          onEditNote: _typing.edit,
+          onEditNote: _onEditObject,
           onStyleNote: _typing.notes.focusBar,
           noteSpans: _useNoteSpans(noteSpanStyle),
           textSpans: _useTextSpans(noteSpanStyle),
@@ -401,7 +402,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
             onTextStyle: _typing.text.restyle,
             textEditing: _typing.text.active,
             textEditor: _typing.text.editor(onEscape: _typing.escape),
-            groupBar: _groupBar(manageCanvas),
+            groupBar: _groupBar(),
           ),
           onNotePlace: _typing.notes.placeDraft,
           onTextPlace: _typing.text.place,

@@ -5,13 +5,19 @@ library;
 import 'package:flutter/widgets.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../providers/canvas_rights.dart';
+
 class CanvasGroupActions {
   const CanvasGroupActions({
     required this.onAlign,
     required this.onDelete,
     required this.mayDelete,
     required this.onRemoveFrame,
+    required this.rights,
   });
+
+  /// What this person may change right now.
+  final CanvasRights Function() rights;
 
   final ValueChanged<CanvasAlign> onAlign;
   final VoidCallback onDelete;

@@ -16,6 +16,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../../providers/providers.dart';
 import '../providers/canvas_edge_style.dart';
+import '../providers/canvas_rights.dart';
 import 'canvas_edge_placement.dart';
 import 'canvas_engine.dart';
 import 'canvas_ops_controller.dart';
@@ -115,10 +116,11 @@ class CanvasEdgeGesture {
     _labels.dispose();
   }
 
-  bool _mayEdit(CanvasEdge edge) =>
-      manageCanvas() ||
-      (edge.authorId != null &&
-          edge.authorId == ref.read(meProvider).valueOrNull?.id);
+  bool _mayEdit(CanvasEdge edge) => canvasOwns(
+    edge.authorId,
+    manageCanvas: manageCanvas(),
+    selfId: ref.read(meProvider).valueOrNull?.id,
+  );
 
   /// The attachable object under [world], topmost first.
   String? _objectAt(Offset world) => hitTestTopmost(
