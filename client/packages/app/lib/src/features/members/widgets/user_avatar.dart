@@ -67,8 +67,8 @@ class UserAvatar extends ConsumerWidget {
     this.image,
     this.profileColour,
     this.surfaceColor,
-  }) : subject = null,
-       _known = null,
+    this.subject,
+  }) : _known = null,
        _posted = false;
 
   const UserAvatar.known({

@@ -239,6 +239,7 @@ class _Row extends StatelessWidget {
       return UserAvatar(
         name: column.label,
         userId: column.id,
+        subject: column.subject,
         size: AppAvatarSize.s20,
       );
     }

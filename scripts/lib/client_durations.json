@@ -1115,6 +1115,7 @@
 "test/features/members/blocking_test.dart": 1.9,
 "test/features/members/blocks_controller_test.dart": 0.6,
 "test/features/members/bot_avatar_shape_test.dart": 3.0,
+"test/features/members/held_profile_test.dart": 3.0,
 "test/features/members/bot_menu_entries_test.dart": 1.4,
 "test/features/members/bot_ui_failure_rebuild_test.dart": 1.0,
 "test/features/members/canvas_presence_roster_test.dart": 0.9,

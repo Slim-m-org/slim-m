@@ -5,6 +5,7 @@
 /// and pending-changes logic these render.
 library;
 
+import '../../../members/providers/avatar_subject.dart';
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -30,6 +31,8 @@ class GridColumn {
   final String id;
   final String label;
   final bool isBot;
+
+  AvatarSubject get subject => isBot ? AvatarSubject.bot : AvatarSubject.person;
 
   /// A role or member level with or above the viewer, whose overwrite the server will not let them write.
   final bool locked;
