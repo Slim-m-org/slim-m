@@ -84,6 +84,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ReportsChanged
