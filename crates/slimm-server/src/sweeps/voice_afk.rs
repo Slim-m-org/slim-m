@@ -203,28 +203,52 @@ enum Destination {
     NoRoomNow,
 }
 
+/// [`ask_destination`], asked again when a module hook took its time: they may have left or
+/// spoken meanwhile, and rights may have changed.
 async fn move_destination(
     askers: Askers<'_>,
     calls: &mut Calls<'_>,
     user: UserId,
     from: ChannelId,
 ) -> Destination {
+    let (destination, was_slow) = ask_destination(askers, calls, user, from).await;
+    if !was_slow {
+        return destination;
+    }
+    calls.listed.clear();
+    if !matches!(calls.silence(user, from).await, Silence::Idle) {
+        return Destination::NoRoomNow;
+    }
+    let askers = Askers {
+        modules: None,
+        ..askers
+    };
+    ask_destination(askers, calls, user, from).await.0
+}
+
+/// Where they would go now, and whether a module hook was asked on the way.
+async fn ask_destination(
+    askers: Askers<'_>,
+    calls: &mut Calls<'_>,
+    user: UserId,
+    from: ChannelId,
+) -> (Destination, bool) {
     let store = askers.store;
     let Ok(Some(to)) = store.afk_channel().await else {
-        return Destination::None;
+        return (Destination::None, false);
     };
     if to.id == from {
-        return Destination::None;
+        return (Destination::None, false);
     }
     let Ok(held) = store.permissions_in_channel(user, to.id).await else {
-        return Destination::None;
+        return (Destination::None, false);
     };
     if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
-        return Destination::None;
+        return (Destination::None, false);
     }
     let coming = calls.sent.len();
     let Some(present) = calls.in_afk_channel(to.id).await else {
-        return Destination::NoRoomNow;
+        return (Destination::NoRoomNow, false);
     };
     let sent = Sent {
         user,
@@ -233,12 +257,12 @@ async fn move_destination(
         coming,
     };
     match turned_away(askers, sent, &present).await {
-        Ok(None) => Destination::Channel(to.id, to.name),
-        Ok(Some(_)) => Destination::NoRoomNow,
+        Ok(asked) if asked.why.is_none() => (Destination::Channel(to.id, to.name), asked.was_slow),
+        Ok(_) => (Destination::NoRoomNow, false),
         // What went wrong was logged where it became an `ApiError`.
         Err(_) => {
             tracing::warn!(%from, "could not ask whether the afk channel has room");
-            Destination::NoRoomNow
+            (Destination::NoRoomNow, false)
         }
     }
 }
