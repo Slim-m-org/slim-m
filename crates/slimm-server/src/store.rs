@@ -90,6 +90,7 @@ pub use second_files::SecondFile;
 pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
+mod trial_signup_retry;
 use messages::{
     message_command_causes, message_embeds, message_forwards, message_history,
     message_module_origins, message_ops, message_retention, message_search, message_search_filters,

@@ -109,6 +109,7 @@ mod trial_accounts;
 mod trial_hardening;
 mod trial_restrictions;
 mod user_columns;
+mod trial_signup_retry;
 mod user_notes;
 mod username_case;
 mod username_check;

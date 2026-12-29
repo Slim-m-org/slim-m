@@ -24335,6 +24335,14 @@ components:
           description: >-
             The bot's own managed role. Null while the bot is granted no
             permissions, since every bot holds the shared Bots role instead;
+        signup_key:
+          type: string
+          nullable: true
+          description: >
+            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
+            request with the same key, username and invite code, within ten minutes and before a
+            password is set, gets a new session for the account already made, without spending
+            the invite again. Only its hash is stored.
             see docs/decisions/0028-bot-accounts.md.
         permissions:
           type: integer
