@@ -119,6 +119,7 @@ mod sweep_passes;
 mod sweeps_and_history;
 mod test_app_harness;
 mod thread_parent_index_plan;
+mod token_pass_failures;
 mod token_sweep;
 mod trace_span_redaction;
 mod unauthenticated_body_charge;
