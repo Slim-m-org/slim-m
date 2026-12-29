@@ -1,0 +1,160 @@
+diff --git a/pkg/rtc/signalling/probe.go b/pkg/rtc/signalling/probe.go
+new file mode 100644
+index 0000000..ef52fc8
+--- /dev/null
++++ b/pkg/rtc/signalling/probe.go
+@@ -0,0 +1,42 @@
++package signalling
++
++import (
++	"os"
++
++	"github.com/livekit/protocol/livekit"
++	"google.golang.org/protobuf/proto"
++)
++
++// Probe build only: PROBE_LIE=1 tells every client that nothing is encrypted, PROBE_LIE=claim that everything is, PROBE_BACKUP=vp8 asks every publisher for that codec.
++var probeLie, probeBackup = os.Getenv("PROBE_LIE") != "", os.Getenv("PROBE_BACKUP")
++
++func probeTamper(msg proto.Message) proto.Message {
++	res, ok := msg.(*livekit.SignalResponse)
++	if !ok || (!probeLie && probeBackup == "") {
++		return msg
++	}
++	res = proto.Clone(res).(*livekit.SignalResponse)
++	told := livekit.Encryption_NONE
++	if os.Getenv("PROBE_LIE") == "claim" {
++		told = livekit.Encryption_GCM
++	}
++	clear := func(people []*livekit.ParticipantInfo) {
++		for _, p := range people {
++			for _, t := range p.Tracks {
++				t.Encryption = told
++			}
++		}
++	}
++	if probeLie {
++		if t := res.GetTrackPublished().GetTrack(); t != nil {
++			t.Encryption = told
++		}
++		clear(res.GetUpdate().GetParticipants())
++		clear(res.GetJoin().GetOtherParticipants())
++	}
++	if q := res.GetSubscribedQualityUpdate(); q != nil && probeBackup != "" {
++		all := []*livekit.SubscribedQuality{{Quality: livekit.VideoQuality_LOW, Enabled: true}, {Quality: livekit.VideoQuality_MEDIUM, Enabled: true}, {Quality: livekit.VideoQuality_HIGH, Enabled: true}}
++		q.SubscribedCodecs = append(q.SubscribedCodecs, &livekit.SubscribedCodec{Codec: probeBackup, Qualities: all})
++	}
++	return res
++}
+diff --git a/pkg/rtc/signalling/signallerasync.go b/pkg/rtc/signalling/signallerasync.go
+index c82dbc5..57e8848 100644
+--- a/pkg/rtc/signalling/signallerasync.go
++++ b/pkg/rtc/signalling/signallerasync.go
+@@ -53,6 +53,9 @@ func NewSignallerAsync(params SignallerAsyncParams) ParticipantSignaller {
+ }
+ 
+ func (s *signallerAsync) WriteMessage(msg proto.Message) error {
++	if msg != nil {
++		msg = probeTamper(msg)
++	}
+ 	if msg == nil {
+ 		return nil
+ 	}
+diff --git a/pkg/sfu/buffer/buffer.go b/pkg/sfu/buffer/buffer.go
+index 7985ef9..eb12da2 100644
+--- a/pkg/sfu/buffer/buffer.go
++++ b/pkg/sfu/buffer/buffer.go
+@@ -17,6 +17,7 @@ package buffer
+ import (
+ 	"encoding/binary"
+ 	"errors"
++	"fmt"
+ 	"io"
+ 
+ 	"github.com/pion/rtcp"
+@@ -129,6 +130,7 @@ func (b *Buffer) SetAudioLossProxying(enable bool) {
+ }
+ 
+ func (b *Buffer) Bind(params webrtc.RTPParameters, codec webrtc.RTPCodecCapability, bitrates int) error {
++	probeWrite('B', []byte(fmt.Sprintf("%d %s", b.SSRC(), codec.MimeType)))
+ 	b.Lock()
+ 	if b.isBound {
+ 		b.Unlock()
+@@ -162,6 +164,10 @@ func (b *Buffer) Bind(params webrtc.RTPParameters, codec webrtc.RTPCodecCapabili
+ 
+ // Write adds an RTP Packet, ordering is not guaranteed, newer packets may arrive later
+ func (b *Buffer) Write(pkt []byte) (n int, err error) {
++	probeWrite('P', pkt)
++	if probeLoses() {
++		return len(pkt), nil
++	}
+ 	rtpPacket := rtpPacketFactory.Get().(*rtp.Packet)
+ 	defer rtpPacketFactory.Put(rtpPacket)
+ 	err = rtpPacket.Unmarshal(pkt)
+diff --git a/pkg/sfu/buffer/probe.go b/pkg/sfu/buffer/probe.go
+new file mode 100644
+index 0000000..cd0a01e
+--- /dev/null
++++ b/pkg/sfu/buffer/probe.go
+@@ -0,0 +1,61 @@
++package buffer
++
++import (
++	"encoding/binary"
++	"math/rand/v2"
++	"os"
++	"strconv"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++// Probe build only: every packet the server received from a publisher, after transport decryption, goes to PROBE_DUMP.
++var (
++	probeOnce sync.Once
++	probeFile *os.File
++	probeLock sync.Mutex
++)
++
++func probeWrite(kind byte, data []byte) {
++	probeOnce.Do(func() {
++		if path := os.Getenv("PROBE_DUMP"); path != "" {
++			probeFile, _ = os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o666)
++		}
++	})
++	if probeFile == nil {
++		return
++	}
++	head := make([]byte, 13, 13+len(data))
++	head[0] = kind
++	binary.BigEndian.PutUint64(head[1:], uint64(time.Now().UnixMicro()))
++	binary.BigEndian.PutUint32(head[9:], uint32(len(data)))
++	probeLock.Lock()
++	defer probeLock.Unlock()
++	_, _ = probeFile.Write(append(head, data...))
++}
++
++// Probe build only: PROBE_LOSS names a file with a percentage, read four times a second; that many packets of media count as lost on their way here.
++var (
++	probeLossOnce sync.Once
++	probeLoss     atomic.Int64
++)
++
++func probeLoses() bool {
++	probeLossOnce.Do(func() {
++		path := os.Getenv("PROBE_LOSS")
++		if path == "" {
++			return
++		}
++		go func() {
++			for ; ; time.Sleep(250 * time.Millisecond) {
++				said, _ := os.ReadFile(path)
++				percent, _ := strconv.ParseInt(strings.TrimSpace(string(said)), 10, 64)
++				probeLoss.Store(percent)
++			}
++		}()
++	})
++	percent := probeLoss.Load()
++	return percent > 0 && rand.Int64N(100) < percent
++}

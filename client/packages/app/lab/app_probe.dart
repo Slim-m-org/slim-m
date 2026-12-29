@@ -101,6 +101,10 @@ Future<void> main(List<String> args) async {
                 )
                 as Map<String, dynamic>)
             .cast<String, String>();
+  // An iPhone takes no arguments, so its file is named in what it fetched.
+  if (_file == null && set['out'] != null) {
+    _file = File(set['out']!).openWrite();
+  }
   GuardedConnectivity.install();
   final server = Uri.parse(set['server']!);
   final container = ProviderContainer(
@@ -168,6 +172,9 @@ Future<void> main(List<String> args) async {
     if (a?.state == s.state && a?.error == s.error) return;
     say({'call': s.state.name, 'error?': s.error});
   });
+  if (set['hardware'] == 'off') {
+    session.setHardwareAcceleration(HardwareAcceleration.off);
+  }
   session
     ..setStrongNoiseSuppression(false)
     ..setInputGate(enabled: false, thresholdDb: -100);
@@ -211,6 +218,12 @@ Future<void> main(List<String> args) async {
             publishOptions: set['layers'] == '1'
                 ? const lk.VideoPublishOptions(simulcast: false)
                 : null,
+          );
+        // The plugin's made-up camera, sent as a screen: where nothing can be captured, the way out is still the same.
+        case 'madescreen':
+          final drawn = await lk.LocalVideoTrack.createCameraTrack();
+          await room!.localParticipant!.publishVideoTrack(
+            _StandIn(drawn, lk.TrackSource.screenShareVideo),
           );
         // Two people's cards, as in the details of a call between two: once cold, then again.
         case 'words':
@@ -306,13 +319,15 @@ Future<void> _report(ValueNotifier<List<lk.VideoTrack>> views) async {
 /// The nested screen sent as a camera. The app switches off a camera nobody asked it for; this one stays on, and its
 /// options are a screen's, so that nothing can open a real webcam in its place.
 class _StandIn extends lk.LocalVideoTrack {
-  _StandIn(lk.LocalVideoTrack shot)
-    : super(
-        lk.TrackSource.camera,
-        shot.mediaStream,
-        shot.mediaStreamTrack,
-        shot.currentOptions,
-      );
+  _StandIn(
+    lk.LocalVideoTrack shot, [
+    lk.TrackSource source = lk.TrackSource.camera,
+  ]) : super(
+         source,
+         shot.mediaStream,
+         shot.mediaStreamTrack,
+         shot.currentOptions,
+       );
 
   @override
   Future<bool> mute({bool stopOnMute = true}) async => false;

@@ -1,67 +1,218 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 name: client-macos-ci
 
-# Compile-only, unsigned, and deliberately not a required check.
-#
-# `client/packages/app/macos/` is a fresh `flutter create --platforms=macos`
-# scaffold with no signing identity, no notarization credential and no
-# Apple Developer team wired to it - see docs/os_backlog/macos_backlog.md
-# for what a real, distributable build still needs. This job only proves
-# the Dart and Swift compile against the macOS SDK: `flutter build macos
-# --debug` on this project's SPM-only plugin tree (no Podfile, no `pod
-# install`, matching how `client-ios-ci.yml` already builds with no
-# CocoaPods step), which produces a local "Sign to Run Locally" binary
-# with no Apple account of any kind.
+# Lab branch only, never merged: the frame check of encrypted calls on a Mac and in the iPhone simulator.
+# It takes this file's place because GitHub starts a workflow by hand only when main has a file of that name:
+#   gh workflow run client-macos-ci.yml --ref lab/apple-frame-check
+# No secret and no signing key is used; the calls stay inside the runner. scripts/call_frames/apple_calls.py says what is checked.
 on:
-  # Nightly and manual only: it gates nothing, so it does not take a macOS slot per merge.
-  schedule:
-    - cron: "17 4 * * *"
   workflow_dispatch:
+    inputs:
+      scenes:
+        description: Scenes of apple_calls.py to run, all when empty.
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-# On main, keyed per commit: a group shared across pushes lets GitHub cancel an older still-queued run outright, which cancel-in-progress cannot prevent; see docs/ci.md.
-  group: client-macos-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: client-macos-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  macos-build:
-    name: macos debug build (unsigned)
+  servers:
+    name: slim-m server and recording LiveKit
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      SQLX_OFFLINE: 'true'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      LIVEKIT_COMMIT: 8a74bad9688b94282ffb8f511a1f6645738886d1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/select-xcode
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          cache: false
+          rustflags: ''
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: LiveKit that records every packet it receives
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
+          cd "$RUNNER_TEMP/livekit"
+          test "$(git rev-parse HEAD)" = "$LIVEKIT_COMMIT"
+          git apply "$GITHUB_WORKSPACE/scripts/call_frames/livekit-v1.14.1-probe.patch"
+          mkdir "$RUNNER_TEMP/servers"
+          CGO_ENABLED=1 go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server
+      - name: slim-m server
+        run: |
+          set -euo pipefail
+          cargo build --locked --bin slimm-server
+          cp target/debug/slimm-server "$RUNNER_TEMP/servers/"
+          tar -cf servers.tar -C "$RUNNER_TEMP/servers" .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: servers
+          path: servers.tar
+          retention-days: 3
+          if-no-files-found: error
 
+  app-mac:
+    name: probe app for the Mac
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/select-xcode
       - name: set up flutter (stable channel)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.47.0
-          cache: true
-
+          cache: false
       - uses: ./.github/actions/native-hooks-cache
-
-      # --enforce-lockfile, for the same reason the Rust side builds --locked:
-      # without it the committed lockfile is advisory and CI can silently
-      # resolve versions nobody committed.
+        with:
+          cache: 'false'
       - name: resolve workspace dependencies
         working-directory: client
         run: flutter pub get --enforce-lockfile
+      - name: put the made-up camera into the plugin
+        run: scripts/call_frames/apple_setup.sh camera
+      - name: build
+        run: |
+          set -euo pipefail
+          (cd client/packages/app && flutter build macos --release -t lab/app_probe.dart)
+          tar -cf app-mac.tar -C client/packages/app/build/macos/Build/Products/Release slimm_app.app
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: app-mac
+          path: app-mac.tar
+          retention-days: 3
+          if-no-files-found: error
 
-      # No signing team, no provisioning profile, no GoogleService-Info.plist
-      # - a Debug build ad-hoc-signs itself ("Sign to Run Locally"), which
-      # needs no Apple account, matching how client-ios-ci.yml's own
-      # simulator build carries no signing secrets either.
-      - name: flutter build macos --debug
-        working-directory: client/packages/app
-        run: flutter build macos --debug
+  app-iphone:
+    name: probe app for the iPhone simulator
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/select-xcode
+      - name: set up flutter (stable channel)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.0
+          cache: false
+      - uses: ./.github/actions/native-hooks-cache
+        with:
+          cache: 'false'
+      - name: resolve workspace dependencies
+        working-directory: client
+        run: flutter pub get --enforce-lockfile
+      - name: put the made-up camera into the plugin
+        run: scripts/call_frames/apple_setup.sh camera
+      - name: build
+        run: |
+          set -euo pipefail
+          (cd client/packages/app && flutter build ios --simulator --debug --no-codesign -t lab/app_probe.dart \
+            --dart-define=PROBE_SETTINGS_URL=http://127.0.0.1:29881/iphone.json)
+          tar -cf app-iphone.tar -C client/packages/app/build/ios/iphonesimulator Runner.app
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: app-iphone
+          path: app-iphone.tar
+          retention-days: 3
+          if-no-files-found: error
 
-      # The one test that drives the real ditto, xattr and codesign; it skips on every other OS.
-      - name: macos self-update install test
-        working-directory: client/packages/app
-        run: flutter test test/desktop/self_update/macos_install_test.dart
+  check-mac:
+    name: encrypted calls, mac
+    needs: [servers, app-mac]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/select-xcode
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: ${{ runner.temp }}/built
+          merge-multiple: true
+      - name: unpack what the other jobs built
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lab"
+          for tar in "$RUNNER_TEMP"/built/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/lab"; done
+          ls "$RUNNER_TEMP/lab"
+      - name: a microphone that speaks
+        run: scripts/call_frames/apple_setup.sh sound
+      - name: a copy of the app per person
+        run: scripts/call_frames/apple_setup.sh people "$RUNNER_TEMP/lab/slimm_app.app" "$RUNNER_TEMP/lab"
+      - name: the calls
+        env:
+          WANTED: ${{ inputs.scenes }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography==51.0.1
+          read -ra scenes <<< "$WANTED"
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/call_frames/apple_calls.py mac "$RUNNER_TEMP/lab" ${scenes[@]+"${scenes[@]}"}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: calls-mac
+          path: |
+            ${{ runner.temp }}/lab/out
+            !${{ runner.temp }}/lab/out/*/server
+          retention-days: 7
 
-      - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}
+  check-iphone:
+    name: encrypted calls, iphone
+    needs: [servers, app-mac, app-iphone]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/select-xcode
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: ${{ runner.temp }}/built
+          merge-multiple: true
+      - name: unpack what the other jobs built
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lab"
+          for tar in "$RUNNER_TEMP"/built/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/lab"; done
+          ls "$RUNNER_TEMP/lab"
+      - name: a microphone that speaks
+        run: scripts/call_frames/apple_setup.sh sound
+      - name: a copy of the app per person
+        run: scripts/call_frames/apple_setup.sh people "$RUNNER_TEMP/lab/slimm_app.app" "$RUNNER_TEMP/lab"
+      - name: an iPhone simulator with the app in it
+        run: scripts/call_frames/apple_setup.sh phone "$RUNNER_TEMP/lab/Runner.app" "$RUNNER_TEMP/lab"
+      - name: the calls
+        env:
+          WANTED: ${{ inputs.scenes }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography==51.0.1
+          read -ra scenes <<< "$WANTED"
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/call_frames/apple_calls.py iphone "$RUNNER_TEMP/lab" ${scenes[@]+"${scenes[@]}"}
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: calls-iphone
+          path: |
+            ${{ runner.temp }}/lab/out
+            !${{ runner.temp }}/lab/out/*/server
+          retention-days: 7

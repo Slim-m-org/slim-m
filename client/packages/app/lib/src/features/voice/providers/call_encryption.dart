@@ -28,6 +28,8 @@ const _checkedPlatforms = {
   TargetPlatform.linux,
   TargetPlatform.android,
   TargetPlatform.windows,
+  TargetPlatform.macOS,
+  TargetPlatform.iOS,
 };
 
 /// The highest version of the key formats this app can do; null where it cannot encrypt.
