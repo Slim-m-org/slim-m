@@ -240,8 +240,8 @@ class _PresenceMenuItemsState extends ConsumerState<_PresenceMenuItems>
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final current = ref.watch(ownPresenceProvider);
     final currentStatus = ref.watch(meProvider).valueOrNull?.statusText ?? '';
-    // Rule 2 of desktop-vs-mobile.md: status is a dropdown everywhere there is room for one, only compact still needs the sheet.
-    final desktop = MediaQuery.sizeOf(context).width >= kCompactWidth;
+    // Fixed by how it was opened, not the live width: a resize would swap the field out with its text.
+    final desktop = !SheetBottomScope.of(context);
 
     return AppSheetMenu(
       width: 220,
