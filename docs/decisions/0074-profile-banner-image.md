@@ -47,6 +47,7 @@ The owner asked for a way to switch the ring off, and for the call tile to follo
   The two settings rows stay hidden there.
 - Text on a picture stands on the pill camera names use, dense enough for 4.5 to 1 over any picture in the built-in themes.
   The wash is held back only where the name would not reach that.
+  Somebody connecting or reconnecting has a dimmed face and dimmed badges, but the pills stay whole: a dimmed pill lets the picture through its words.
 - An upright camera keeps the profile colour in its side bars, and so does everything else the colour marks: initials, the card's band, the glow behind a call, the canvas cursor.
 - A gif banner plays on the card and shows its first frame on a call tile.
   Twelve moving tiles used 22 to 29 % of a desktop core and redrew the call many times a second, against 1 to 4 % for still pictures.

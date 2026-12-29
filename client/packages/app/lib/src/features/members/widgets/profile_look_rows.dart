@@ -14,6 +14,7 @@ import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_segmented_row.dart';
 import '../../settings/widgets/settings_select_row.dart' show SettingsChoice;
 import '../../settings/widgets/settings_toggle_row.dart';
+import '../providers/member_actions.dart';
 import '../providers/profile_colour.dart';
 import 'colour_choice_row.dart';
 import 'profile_pick_state.dart';
@@ -31,6 +32,10 @@ class _ProfileRingRowState extends ConsumerState<ProfileRingRow>
   String get savingWhat => 'save the ring';
 
   @override
+  Future<Object?> sendPick(MemberActions actions, bool pick) =>
+      actions.updateMe(profileRing: pick);
+
+  @override
   Widget build(BuildContext context) {
     followServer();
     final me = ref.watch(meProvider).valueOrNull;
@@ -43,8 +48,7 @@ class _ProfileRingRowState extends ConsumerState<ProfileRingRow>
         description: 'On your profile card, in your colour.',
         semanticLabel: 'Ring around your picture',
         value: picked ?? me!.profileRing,
-        onChanged: (on) =>
-            savePick((actions) => actions.updateMe(profileRing: on), shown: on),
+        onChanged: savePick,
       ),
     );
   }
@@ -57,7 +61,7 @@ class CallTileRow extends ConsumerStatefulWidget {
   ConsumerState<CallTileRow> createState() => _CallTileRowState();
 }
 
-/// A ground, and the colour picked for it when it is [api.CallTileGround.color].
+/// A ground, and the colour picked for [api.CallTileGround.color]; null leaves the colour as it is.
 typedef _Pick = ({api.CallTileGround ground, int? rgb});
 
 class _CallTileRowState extends ConsumerState<CallTileRow>
@@ -65,10 +69,17 @@ class _CallTileRowState extends ConsumerState<CallTileRow>
   @override
   String get savingWhat => 'save your call tile';
 
-  void _save(api.CallTileGround ground, int? rgb) => savePick(
-    (actions) => actions.updateMe(callTile: ground, callTileRgb: rgb),
-    shown: (ground: ground, rgb: rgb),
-  );
+  @override
+  Future<Object?> sendPick(MemberActions actions, _Pick pick) =>
+      actions.updateMe(callTile: pick.ground, callTileRgb: pick.rgb);
+
+  /// The server keeps the colour while the tile is something else, so a waiting one is not lost to a newer ground.
+  @override
+  _Pick mergePick(_Pick before, _Pick next) =>
+      (ground: next.ground, rgb: next.rgb ?? before.rgb);
+
+  void _save(api.CallTileGround ground, int? rgb) =>
+      savePick((ground: ground, rgb: rgb));
 
   @override
   Widget build(BuildContext context) {

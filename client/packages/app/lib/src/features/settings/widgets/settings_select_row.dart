@@ -8,11 +8,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/line_width.dart';
 import 'settings_choice_picker.dart';
 import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 import 'settings_search.dart';
-import 'settings_value_fit.dart';
 
 /// One choice offered by a [SettingsSelectRow].
 class SettingsChoice<T> {

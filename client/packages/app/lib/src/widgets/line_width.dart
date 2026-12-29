@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Whether a settings row has room for its value beside its label.
+/// Measuring a line of text, to know whether it has room beside something else.
 library;
 
 import 'package:flutter/widgets.dart';
