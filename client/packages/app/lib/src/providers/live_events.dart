@@ -26,15 +26,34 @@ final caughtUpMessagesProvider = Provider<Stream<List<Message>>>(
 /// Keeps what [ref] read current: asks again after each reconnect, which may
 /// have missed frames, and on each live event [changed] picks.
 ///
-/// [onChange] replaces the immediate read for an event, to let a burst settle.
+/// What arrives while a read is running is answered by one more read when it
+/// ends, so a burst costs two reads and not one each.
+/// [onChange] replaces that for an event, to let a burst settle first.
 void followLive(
   Ref<Object?> ref,
   bool Function(ServerEvent event) changed, {
   void Function()? onChange,
 }) {
-  ref.listen(syncResyncProvider, (_, _) => ref.invalidateSelf());
+  var reading = true;
+  var stale = false;
+  void readAgain() {
+    if (reading) {
+      stale = true;
+    } else {
+      ref.invalidateSelf();
+    }
+  }
+
+  // ignore: deprecated_member_use, riverpod 2 offers a provider no other way to hear itself.
+  ref.listenSelf((_, next) {
+    reading = next is AsyncValue && next.isLoading;
+    if (reading || !stale) return;
+    stale = false;
+    ref.invalidateSelf();
+  });
+  ref.listen(syncResyncProvider, (_, _) => readAgain());
   final changes = ref.watch(liveEventsProvider).listen((event) {
-    if (changed(event)) (onChange ?? ref.invalidateSelf)();
+    if (changed(event)) (onChange ?? readAgain)();
   });
   ref.onDispose(changes.cancel);
 }
