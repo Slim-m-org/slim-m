@@ -37,6 +37,7 @@ mod presence_heartbeat;
 mod presence_heartbeat_ends;
 mod presence_hidden_connections;
 mod presence_reconnect;
+mod reaction_two_spellings_live;
 mod read_state_devices;
 mod read_state_sync;
 mod reports_changed_ws;

@@ -10,6 +10,9 @@
 //! message would be a query per row in a fifty-message page, which is the
 //! shape of problem that only shows up once a channel has real traffic.
 
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
+
 use sqlx::QueryBuilder;
 
 use super::discord_import::with_imported;
@@ -186,11 +189,20 @@ impl Store {
         )
         .fetch_all(&mut *tx)
         .await?;
+        // The write lock is held, so each distinct key is looked up once, not once per person.
+        let mut shown_as: HashMap<String, String> = HashMap::new();
+        let mut counted = HashSet::with_capacity(gone.len());
         let mut told: Vec<(String, UserId)> = Vec::with_capacity(gone.len());
         for row in gone {
-            let [shown, _] = spellings(&mut tx, &row.emoji).await?;
+            let shown = match shown_as.entry(row.emoji) {
+                Entry::Occupied(known) => known.get().clone(),
+                Entry::Vacant(unknown) => {
+                    let [shown, _] = spellings(&mut tx, unknown.key()).await?;
+                    unknown.insert(shown).clone()
+                }
+            };
             let one = (shown, row.user_id);
-            if !told.contains(&one) {
+            if counted.insert(one.clone()) {
                 told.push(one);
             }
         }
