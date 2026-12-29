@@ -176,8 +176,16 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
   ),
   WhatsNewEntry(
     version: '0.175.0',
-    headline: 'Call tiles, permissions and admin lists',
+    headline: 'Tidier profile cards, call tiles and permissions',
     points: [
+      WhatsNewPoint(
+        'Profile cards have even spacing and a taller banner, and show a call '
+        'once.',
+      ),
+      WhatsNewPoint(
+        'On computers a profile card closes by itself once the window has been '
+        'out of use for 30 seconds.',
+      ),
       WhatsNewPoint(
         'With large text, names on small call tiles stay clear of the badges.',
       ),
