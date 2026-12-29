@@ -115,7 +115,6 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -128,19 +127,11 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const AppSheetHeader(
               'Change password',
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption: 'Your other devices are signed out.',
+              padding: EdgeInsets.only(bottom: AppSpacing.s12),
             ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              'Your other devices are signed out.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s12),
             _field(
               label: 'Current password',
               controller: _current,

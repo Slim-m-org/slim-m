@@ -119,12 +119,9 @@ class _NameEntrySheetState extends State<NameEntrySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppSheetHeader(
               widget.title,
-              style: AppText.heading.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
             ),
             if (widget.subtitle != null) ...[
               const SizedBox(height: AppSpacing.s4),

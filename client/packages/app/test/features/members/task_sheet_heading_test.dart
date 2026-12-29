@@ -13,6 +13,7 @@ import 'package:slimm_app/src/features/auth/widgets/change_password_sheet.dart';
 import 'package:slimm_app/src/features/auth/widgets/keep_trial_sheet.dart';
 import 'package:slimm_app/src/features/auth/widgets/reauth_sheet.dart';
 import 'package:slimm_app/src/features/members/widgets/edit_display_name_sheet.dart';
+import 'package:slimm_app/src/features/members/widgets/report_dialog.dart';
 import 'package:slimm_app/src/features/members/widgets/status_editor_sheet.dart';
 import 'package:slimm_app/src/widgets/name_sheet.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -45,6 +46,8 @@ final Map<String, Future<void> Function(BuildContext)> _sheets = {
   ),
   'Keep a trial account': (context) =>
       showKeepTrialSheet(context, onSubmit: (_) async => null),
+  'Report a message': (context) =>
+      promptReportReason(context, subjectLabel: 'this message'),
 };
 
 Future<void> _open(

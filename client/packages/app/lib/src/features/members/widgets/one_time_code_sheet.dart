@@ -72,20 +72,13 @@ class _OneTimeCodeSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppSheetHeader(
               title,
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption:
+                  'Shown once. Copy it now - it cannot be read again, and '
+                  'closing this means issuing a new one.',
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
             ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              'Shown once. Copy it now - it cannot be read again, and '
-              'closing this means issuing a new one.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s12),
             _CodeBlock(code: issued.code),
             const SizedBox(height: AppSpacing.s8),
             Text(

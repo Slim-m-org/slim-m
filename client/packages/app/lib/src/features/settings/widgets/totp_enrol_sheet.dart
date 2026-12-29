@@ -174,27 +174,19 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
   }
 
   Widget _setup(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final enrolment = widget.enrolment;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        const AppSheetHeader(
           'Set up two-factor authentication',
-          style: AppText.body.copyWith(
-            color: tokens.textPrimary,
-            fontWeight: AppWeights.semi,
-          ),
+          caption:
+              'Scan this with an authenticator app, or type the key in by hand. '
+              'Then enter the code it shows, so nothing is switched on until we '
+              'know it works.',
+          padding: EdgeInsets.only(bottom: AppSpacing.s12),
         ),
-        const SizedBox(height: AppSpacing.s4),
-        Text(
-          'Scan this with an authenticator app, or type the key in by hand. '
-          'Then enter the code it shows, so nothing is switched on until we '
-          'know it works.',
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
-        const SizedBox(height: AppSpacing.s12),
         _Qr(uri: enrolment.provisioningUri),
         const SizedBox(height: AppSpacing.s12),
         _SecretBlock(

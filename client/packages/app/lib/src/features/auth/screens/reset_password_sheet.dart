@@ -155,7 +155,6 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -168,21 +167,14 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const AppSheetHeader(
               'Use a reset code',
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption:
+                  'This Space has no password reset by email. Ask an admin for a '
+                  'one-time code, then set a new password here. You will be '
+                  'signed out on every device.',
+              padding: EdgeInsets.only(bottom: AppSpacing.s16),
             ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              'This Space has no password reset by email. Ask an admin for a '
-              'one-time code, then set a new password here. You will be '
-              'signed out on every device.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s16),
             LabeledField(
               label: 'Reset code',
               child: AppInput(
