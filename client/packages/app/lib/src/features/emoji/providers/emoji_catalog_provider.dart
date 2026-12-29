@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
+import '../../../backoff.dart';
 import '../../../providers/media_disk_caches.dart';
 import 'emoji_image_cache.dart';
 import '../../../providers/cache_for.dart';
@@ -144,7 +145,8 @@ final emojiImageCacheProvider = Provider<EmojiImageCache>(
 );
 
 /// How long a fetch that exhausted every retry waits before quietly trying
-/// again on its own, for whichever cell is still watching it.
+/// again on its own, for whichever cell is still watching it. Each further
+/// failure of that emoji in a row doubles the wait, up to [_cooldownCap].
 ///
 /// Without this, the provider below (deliberately not `autoDispose`) would
 /// cache a spent-out [RateLimitedException] as this emoji's answer for the
@@ -159,6 +161,11 @@ final emojiImageCacheProvider = Provider<EmojiImageCache>(
 /// seconds proving the heal actually happens.
 @visibleForTesting
 var emojiImageTombstoneCooldown = const Duration(seconds: 10);
+
+const _cooldownCap = Duration(minutes: 5);
+
+/// Failed rounds in a row by emoji id, outliving the image entries they pace.
+final _emojiImageFailuresProvider = Provider<Map<String, int>>((ref) => {});
 
 /// The first wait before an image fetch is retried after a rate limit; it doubles each time.
 /// A `var` so a test can shrink it.
@@ -285,7 +292,7 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
     } on ApiException catch (e) {
       // Only a rate limit is retried in place; any other failure goes straight to the cooldown.
       if (e is! RateLimitedException || attempt >= 3) {
-        if (isPassingEmojiFailure(e)) _healAfterCooldown(ref);
+        if (isPassingEmojiFailure(e)) _healAfterCooldown(ref, emojiId);
         rethrow;
       }
       pause.hold(e.retryAfter ?? delay);
@@ -293,6 +300,7 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
       slots.release();
     }
     if (bytes != null) {
+      ref.read(_emojiImageFailuresProvider).remove(emojiId);
       await cache.write(cacheKey, bytes);
       return bytes;
     }
@@ -303,23 +311,14 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
 /// Schedules a self-invalidation of the currently-building
 /// [customEmojiImageProvider] entry, so a rate limit that outlasted every
 /// retry does not stay this emoji's answer forever. See
-/// [emojiImageTombstoneCooldown]'s own doc for why a wait, not an immediate
-/// retry.
-///
-/// An unwatched, evicted entry is disposed, so [Ref.invalidateSelf] can fail
-/// here, and there is nothing left for a self-heal to do at that point either way.
-void _healAfterCooldown(Ref ref) {
-  Future<void>.delayed(emojiImageTombstoneCooldown, () {
-    try {
-      ref.invalidateSelf();
-    } catch (error, stack) {
-      AppLog.swallowed(
-        LogTag.media,
-        'Could not ask for an emoji picture again',
-        error,
-        stack,
-      );
-      // See the doc above: nothing left worth healing.
-    }
-  });
+/// [emojiImageTombstoneCooldown]'s own doc for the wait.
+void _healAfterCooldown(Ref ref, String emojiId) {
+  final failures = ref.read(_emojiImageFailuresProvider);
+  final earlier = failures[emojiId] ?? 0;
+  failures[emojiId] = earlier + 1;
+  final wait = Backoff(
+    base: emojiImageTombstoneCooldown,
+    cap: _cooldownCap,
+  ).delay(earlier);
+  askAgainWhileWatched(ref, wait);
 }

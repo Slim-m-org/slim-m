@@ -2,6 +2,9 @@
 /// Which failures of an emoji read are worth asking again about.
 library;
 
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 /// Whether [error] passes by itself: a rate limit, a dropped connection or a server that is
@@ -13,3 +16,18 @@ bool isPassingEmojiFailure(api.ApiException error) => switch (error) {
   api.ServerException(:final statusCode) => statusCode >= 500,
   _ => false,
 };
+
+/// Invalidates [ref] after [wait], as long as somebody watches it: with nobody there the wait is
+/// dropped, and whoever watches next asks at once.
+void askAgainWhileWatched(Ref ref, Duration wait) {
+  final retry = Timer(wait, ref.invalidateSelf);
+  var isDropped = false;
+  ref.onDispose(retry.cancel);
+  ref.onCancel(() {
+    isDropped = retry.isActive;
+    retry.cancel();
+  });
+  ref.onResume(() {
+    if (isDropped) ref.invalidateSelf();
+  });
+}

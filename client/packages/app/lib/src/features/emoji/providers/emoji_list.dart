@@ -101,11 +101,7 @@ final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
         cap: _retryCap,
         jitterFraction: 0.5,
       ).delay(failures.inARow++);
-      final retry = Timer(
-        named != null && named > wait ? named : wait,
-        ref.invalidateSelf,
-      );
-      ref.onDispose(retry.cancel);
+      askAgainWhileWatched(ref, named != null && named > wait ? named : wait);
     }
     rethrow;
   }
