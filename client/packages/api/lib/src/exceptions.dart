@@ -182,6 +182,9 @@ class ConflictException extends ApiException {
   /// The server's stable reason, such as [onCallElsewhereCode], when it names one.
   final String? code;
 
+  /// A press or a form for a bot that has no session with the server.
+  static const botAwayCode = 'bot_away';
+
   /// An automatic rejoin refused: the account is on a call elsewhere by now.
   bool get isOnCallElsewhere => code == onCallElsewhereCode;
 

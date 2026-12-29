@@ -215,6 +215,14 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       );
     } on api.ConflictException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'submit the form', e, stack);
+      // Refused before it was taken, so the same answers can still be sent.
+      if (e.code == api.ConflictException.botAwayCode) {
+        return _stop(
+          _Phase.editing,
+          'That bot is offline right now, so the form was not sent. '
+          'What you entered is kept.',
+        );
+      }
       _stop(
         _Phase.silent,
         'This form was sent before, with what you had entered then. Open it '
