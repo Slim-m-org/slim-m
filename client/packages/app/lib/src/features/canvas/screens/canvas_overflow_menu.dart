@@ -31,6 +31,7 @@ import '../../voice/widgets/voice_chat_unread_dot.dart';
 import '../widgets/canvas_clear_scope.dart';
 import '../widgets/canvas_clear_sheet.dart';
 import 'canvas_export_entry.dart' show openCanvasExport;
+import 'canvas_group_actions.dart';
 import 'canvas_overflow_sections.dart';
 import 'canvas_people_sheet.dart';
 import '../../../widgets/covers_page.dart';
@@ -480,7 +481,11 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
       ..._sections.hiddenTileItems(),
       if (!widget.readOnly) ...[
         ..._sections.shapeKindItems(),
-        if (selected != null) ..._sections.selectionItems(selected),
+        if (selected != null)
+          ..._sections.selectionItems(
+            selected,
+            CanvasGroupActionsScope.maybeOf(this.context)?.rights(),
+          ),
         ..._sections.manageItems(),
       ],
     ];

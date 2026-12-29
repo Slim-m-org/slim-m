@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../ids.dart';
 import '../../messages/providers/message_extras.dart';
+import '../../messages/providers/send_answer.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../emoji/widgets/emoji_field_picker.dart';
@@ -173,8 +174,11 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
             ),
           );
       final store = await container.read(storeProvider.future);
-      await store.applyMessage(sent);
-      container.read(messageExtrasProvider.notifier).applyMessage(sent);
+      await applySendAnswer(
+        sent,
+        store: store,
+        extras: container.read(messageExtrasProvider.notifier),
+      );
       if (mounted) dismissAppSheet<void>(context);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'create the poll', e, stack);

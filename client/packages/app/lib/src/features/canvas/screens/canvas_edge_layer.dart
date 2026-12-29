@@ -18,6 +18,7 @@ import '../../../hidden_characters.dart';
 import '../../../widgets/control_menu_entries.dart';
 import '../../../widgets/control_swatch_row.dart';
 import '../../../providers/dock_reservation.dart';
+import '../providers/canvas_rights.dart';
 import '../widgets/canvas_edge_controls.dart';
 import '../widgets/canvas_selection_bar.dart';
 import 'canvas_engine.dart';
@@ -76,9 +77,11 @@ class _CanvasEdgeLayerState extends ConsumerState<CanvasEdgeLayer> {
     super.dispose();
   }
 
-  bool _mayEdit(CanvasEdge edge) =>
-      widget.canManage ||
-      (edge.authorId != null && edge.authorId == widget.selfId);
+  bool _mayEdit(CanvasEdge edge) => canvasOwns(
+    edge.authorId,
+    manageCanvas: widget.canManage,
+    selfId: widget.selfId,
+  );
 
   void _onLabelRequest() {
     final id = _edges.labelEdit.value;

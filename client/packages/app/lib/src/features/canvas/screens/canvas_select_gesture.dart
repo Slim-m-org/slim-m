@@ -325,10 +325,12 @@ class CanvasSelectGesture {
       .hasPermission(Perm.manageCanvas);
 
   /// Whether this person may pick [id] into a group: not locked, and theirs or any with MANAGE_CANVAS.
-  bool mayPick(String id) =>
-      !_ops.isLocked(id) &&
-      (_manageCanvas ||
-          _document.authorIdOf(id) == ref.read(meProvider).valueOrNull?.id);
+  bool mayPick(String id) => _ops
+      .rights(
+        manageCanvas: _manageCanvas,
+        selfId: ref.read(meProvider).valueOrNull?.id,
+      )
+      .mayChange(id);
 
   bool get _modifierHeld {
     final keys = HardwareKeyboard.instance;

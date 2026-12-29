@@ -10,17 +10,23 @@
 /// owner actually clicks.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/voice/providers/transcription_notice.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_elsewhere.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_channel_rows.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/fake_voice.dart';
 import 'voice_controller_harness.dart';
 
 const _channel = Channel(
@@ -150,4 +156,57 @@ void main() {
       );
     },
   );
+
+  testWidgets('a call that came up while the tap was checking is left alone', (
+    tester,
+  ) async {
+    final checked = Completer<String?>();
+    late FakeVoiceController voice;
+    final container = ProviderContainer(
+      overrides: [
+        ..._extraOverrides,
+        voiceControllerProvider.overrideWith(
+          (ref) => voice = FakeVoiceController(ref, recording: true),
+        ),
+        voiceElsewhereCheckProvider.overrideWithValue((_) => checked.future),
+        transcriptionNoticeActionsProvider.overrideWithValue(const _NotDue()),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          routerConfig: _router(
+            initialLocation: '/channels/ch-1',
+            selected: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text(_channel.name));
+    await tester.pump(const Duration(seconds: 1));
+
+    voice.connect(channelId: 'ch-2');
+    checked.complete(null);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(voice.joins, isEmpty);
+  });
+}
+
+class _NotDue implements TranscriptionNoticeActions {
+  const _NotDue();
+
+  @override
+  Future<bool> isDue() async => false;
+
+  @override
+  Future<api.TranscriptionNotice?> dueNotice() async => null;
+
+  @override
+  Future<void> acknowledge() async {}
 }

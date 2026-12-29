@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../../ids.dart';
+import '../providers/canvas_rights.dart';
 import 'canvas_commit_queue.dart';
 import 'canvas_frame_ops.dart';
 import 'canvas_history.dart';
@@ -209,6 +210,15 @@ class CanvasOpsController {
 
   /// Whether an object is locked in place; a drag, a resize and an erase all pass through one.
   final bool Function(String objectId) isLocked;
+
+  /// The rule every change on this board is asked against.
+  CanvasRights rights({required bool manageCanvas, required String? selfId}) =>
+      CanvasRights(
+        document: document,
+        isLocked: isLocked,
+        manageCanvas: manageCanvas,
+        selfId: selfId,
+      );
 
   /// Text typed into objects and not saved yet, which goes with an object this person removes.
   final TextOutbox<CanvasTyped>? typed;
