@@ -370,8 +370,10 @@ impl Store {
                  SELECT r.id FROM reports r
                    LEFT JOIN channels c ON c.id = r.channel_id
                    LEFT JOIN messages pm ON pm.id = c.parent_message_id
+                   LEFT JOIN channels above ON above.id = COALESCE(pm.channel_id, c.private_under)
                    LEFT JOIN channel_retention cr
                           ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
+                         AND c.deleted_at IS NULL AND above.deleted_at IS NULL
                   WHERE r.snapshot IS NOT NULL AND r.resolved_at IS NOT NULL
                     AND COALESCE(cr.retention_days, ?1) > 0
                     AND r.resolved_at < ?2 - COALESCE(cr.retention_days, ?1) * ?3)",

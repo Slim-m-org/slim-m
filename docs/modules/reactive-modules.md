@@ -132,7 +132,7 @@ Phase 1 has one log, `voice.sessions`, with one row per closed voice session, in
   A long call that is still open never holds back sessions that closed after it opened.
   A session that closes later is numbered later, so a cursor is always safe to advance to `next` and never skips or repeats a row.
 - `next` is a close-order cursor, not a session `id`.
-- Closed sessions are kept 90 days, and a member's sessions are removed when their account is deleted.
+- Closed sessions are kept 30 days, and a member's sessions are removed when their account is deleted.
 - Only a module with an approved `log.read` can read them, and the consent line says it can see when members are in calls.
 
 ### `alone_ms`
