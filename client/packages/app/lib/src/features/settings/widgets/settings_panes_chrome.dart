@@ -25,8 +25,8 @@ class SettingsPaneHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return SizedBox(
-      height: 40,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
       child: Row(
         children: [
           Expanded(
@@ -78,7 +78,7 @@ class NavHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
-      height: 40,
+      constraints: const BoxConstraints(minHeight: 40),
       margin: const EdgeInsets.only(bottom: AppSpacing.s12),
       child: Row(
         spacing: AppSpacing.s8,
@@ -95,7 +95,6 @@ class NavHeader extends StatelessWidget {
               header: true,
               child: Text(
                 title,
-                overflow: TextOverflow.ellipsis,
                 style: AppText.body.copyWith(
                   color: tokens.textPrimary,
                   fontWeight: AppWeights.semi,

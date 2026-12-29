@@ -121,6 +121,7 @@ class SettingsPanesNav extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppListRow(
       label: pane.label,
+      wraps: true,
       height: rail ? 32 : null,
       // Sized and colored to match the trailing chevron below, not Flutter's ~24px default.
       leading: pane.icon == null

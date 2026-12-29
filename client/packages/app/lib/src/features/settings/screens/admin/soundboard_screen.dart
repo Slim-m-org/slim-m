@@ -218,6 +218,7 @@ class _ClipRowState extends ConsumerState<_ClipRow>
         size: AppSizes.icon24,
       ),
       headline: clip.name,
+      wholeHeadline: true,
       badge: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _factsMaxWidth),
         child: Text(
