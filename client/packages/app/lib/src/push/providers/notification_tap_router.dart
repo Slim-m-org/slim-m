@@ -26,9 +26,10 @@ import 'push_channel_providers.dart' show localNotificationsProvider;
 import '../../features/accounts/providers/account_slot.dart'
     show accountActiveProvider;
 import '../../routing/routes.dart';
-import '../../providers/providers.dart' show storeProvider;
+import '../../providers/providers.dart' show apiProvider, storeProvider;
 import '../../routing/router.dart';
-import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import 'package:slimm_api/api.dart'
+    show AppLog, LogTag, SlimmApiDms, SlimmApiThreads;
 
 /// The route a tap naming [channelId] should land on, or null for a tap
 /// carrying nothing usable.
@@ -53,11 +54,15 @@ void _show(GoRouter router, String route) {
   if (shown != route) unawaited(router.push(route));
 }
 
+/// How long a tap waits for the servers to say which of them holds its place.
+const tapOwnerLimit = Duration(seconds: 5);
+
 /// Opens [channelId] on the account it belongs to, switching to it first.
 ///
 /// [origin] names the account when the tap says so; a push carries only a
 /// channel id, so otherwise the account whose local store knows the channel
-/// wins, and the one on screen is the fallback.
+/// wins, then the one whose server has it, and the one on screen is the
+/// fallback.
 Future<void> openChannelOnOwner(
   AccountHost host,
   String channelId, {
@@ -68,6 +73,7 @@ Future<void> openChannelOnOwner(
   final target =
       (origin == null ? null : host.runtimeFor(origin)) ??
       await _ownerOf(host, channelId) ??
+      await _serverWith(host, channelId) ??
       host.active;
   if (target == null) return;
   final account = target.account;
@@ -96,6 +102,58 @@ Future<AccountRuntime?> _ownerOf(AccountHost host, String channelId) async {
     }
   }
   return null;
+}
+
+/// The signed-in account whose server has [channelId]: a thread, or a
+/// conversation this device has not stored yet. Asked all at once, so one
+/// server that does not answer holds nothing up.
+Future<AccountRuntime?> _serverWith(AccountHost host, String channelId) {
+  final asked = [
+    for (final runtime in host.accounts)
+      if (runtime.signedIn) runtime,
+  ];
+  // With one account there is nothing to choose between.
+  if (channelId == allMessagesTarget || asked.length < 2) {
+    return Future.value();
+  }
+  final found = Completer<AccountRuntime?>();
+  var unanswered = asked.length;
+  for (final runtime in asked) {
+    unawaited(
+      _serverHas(runtime, channelId).then((has) {
+        unanswered--;
+        if (found.isCompleted) return;
+        if (has) {
+          found.complete(runtime);
+        } else if (unanswered == 0) {
+          found.complete(null);
+        }
+      }),
+    );
+  }
+  return found.future.timeout(tapOwnerLimit, onTimeout: () => null);
+}
+
+/// A thread is in no channel list, so its parent is asked for first.
+Future<bool> _serverHas(AccountRuntime runtime, String channelId) async {
+  try {
+    final client = runtime.container.read(apiProvider);
+    if ((await client.getThreadParent(channelId)).isThread) return true;
+    if ((await client.listDirectMessages()).any(
+      (dm) => dm.channelId == channelId,
+    )) {
+      return true;
+    }
+    return (await client.listChannels()).any((c) => c.id == channelId);
+  } on Exception catch (error, stack) {
+    AppLog.swallowed(
+      LogTag.push,
+      'Could not ask this server for the channel; another may have it',
+      error,
+      stack,
+    );
+    return false;
+  }
 }
 
 /// Listens for notification taps and routes to the channel each came from.
