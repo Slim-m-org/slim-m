@@ -15,7 +15,11 @@ const KEPT: &[(&str, usize, &str)] = &[
         1,
         "a trial run of the server on itself",
     ),
-    ("store/account_deletion.rs", 1, "whether anybody is left"),
+    (
+        "store/account_deletion/closing.rs",
+        1,
+        "whether anybody is left",
+    ),
     (
         "store/account_deletion/bot_role.rs",
         1,

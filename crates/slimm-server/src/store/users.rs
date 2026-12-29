@@ -11,8 +11,10 @@ use uuid::Uuid;
 
 use super::models::Imported;
 use super::profile_look::ProfileLook;
-use super::{Store, Turn, User, now_ms};
+use super::{Store, User, now_ms};
 use crate::ids::{ChannelId, UserId};
+
+mod picture_stamps;
 
 /// The fields [`Store::update_profile`] may change, one entry per column. A
 /// struct rather than five positional parameters, so a caller passing only
@@ -410,116 +412,5 @@ impl Store {
             }
         }
         Ok(viewers)
-    }
-
-    /// Marks the caller's avatar as freshly set, stamping `avatar_updated_at`
-    /// with now. Called after the bytes are already written to disk (see
-    /// `Media::write_avatar`), never before: the file-then-row ordering means
-    /// a crash between the two steps leaves the old avatar's timestamp
-    /// pointing at bytes that were just overwritten, not a row that promises
-    /// an avatar no file backs.
-    ///
-    /// Returns `None` if the account is gone, the same tiny race documented
-    /// on [`Store::update_profile`].
-    pub async fn set_avatar_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let mut turn = self.turn().await?;
-        if !self.stamp_avatar(&mut turn, user_id).await? {
-            return Ok(None);
-        }
-        turn.commit().await?;
-        self.user_profile(user_id).await
-    }
-
-    /// Gives the avatar a new version, which counts once `turn` is committed; false for an
-    /// account that is gone. Have the picture in place by then, or readers keep the old one as
-    /// the new version.
-    pub async fn stamp_avatar(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
-        let now = super::now_ms();
-        let affected = sqlx::query!(
-            "UPDATE users SET avatar_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-            now,
-            user_id
-        )
-        .execute(&mut *turn.tx)
-        .await?
-        .rows_affected();
-        Ok(affected == 1)
-    }
-
-    /// Stamps `banner_updated_at` after the banner bytes are written, the same file-then-row order as an avatar.
-    pub async fn set_banner_updated(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let mut turn = self.turn().await?;
-        if !self.stamp_banner(&mut turn, user_id).await? {
-            return Ok(None);
-        }
-        turn.commit().await?;
-        self.user_profile(user_id).await
-    }
-
-    /// Gives the banner a new version, which counts once `turn` is committed; false for an
-    /// account that is gone. Have the picture in place by then, or readers keep the old one as
-    /// the new version.
-    pub async fn stamp_banner(&self, turn: &mut Turn, user_id: UserId) -> anyhow::Result<bool> {
-        let now = super::now_ms();
-        let affected = sqlx::query!(
-            "UPDATE users SET banner_updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-            now,
-            user_id
-        )
-        .execute(&mut *turn.tx)
-        .await?
-        .rows_affected();
-        Ok(affected == 1)
-    }
-
-    /// Clears the caller's banner so the profile colour shows again; the file is removed by the caller.
-    pub async fn clear_banner(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let turn = self.turn().await?;
-        self.clear_banner_in(turn, user_id).await
-    }
-
-    pub async fn clear_banner_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        user_id: UserId,
-    ) -> anyhow::Result<Option<User>> {
-        let affected = sqlx::query!(
-            "UPDATE users SET banner_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        tx.commit().await?;
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
-    }
-
-    /// Clears the caller's avatar. The file itself is removed by the caller
-    /// (`Media::delete_avatar`) after this succeeds.
-    pub async fn clear_avatar(&self, user_id: UserId) -> anyhow::Result<Option<User>> {
-        let turn = self.turn().await?;
-        self.clear_avatar_in(turn, user_id).await
-    }
-
-    pub async fn clear_avatar_in(
-        &self,
-        Turn { mut tx, .. }: Turn,
-        user_id: UserId,
-    ) -> anyhow::Result<Option<User>> {
-        let affected = sqlx::query!(
-            "UPDATE users SET avatar_updated_at = NULL WHERE id = ? AND deleted_at IS NULL",
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        tx.commit().await?;
-        if affected == 0 {
-            return Ok(None);
-        }
-        self.user_profile(user_id).await
     }
 }
