@@ -9,8 +9,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show ApiException;
 
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../widgets/confirm_dialog.dart';
 import '../providers/call_restore.dart';
+import '../providers/join_press.dart';
 import '../providers/join_when_back.dart';
 import '../providers/voice_flags.dart';
 import 'transcription_notice.dart';
@@ -35,23 +37,32 @@ class _CallRestoreGateState extends ConsumerState<CallRestoreGate> {
   }
 
   Future<void> _restore() async {
+    final press = JoinPress();
     final found = await ref.read(callToRestoreProvider)();
     if (found == null || !mounted) return;
     final (:call, :channelName) = found;
-    final rejoin = call.restart || await _askToRejoin(channelName);
+    var rejoin =
+        (call.restart && _isMeant(press)) ||
+        await _askToRejoin(channelName, press);
     if (!mounted) return;
     await ref.read(answerCallToRestoreProvider)();
-    if (!rejoin || !mounted) return;
-    if (!await _noticeAllowsJoin()) return;
-    if (!mounted || ref.read(voiceFlagsProvider).channelId != null) return;
-    await ref.read(rejoinRestoredCallProvider)(call);
+    while (rejoin && mounted) {
+      if (!await _noticeAllowsJoin(press)) return;
+      if (!mounted || ref.read(voiceFlagsProvider).channelId != null) return;
+      if (_isMeant(press)) return ref.read(rejoinRestoredCallProvider)(call);
+      rejoin = await _askToRejoin(channelName, press);
+    }
   }
 
+  /// A phone put away while the checks were waited for is asked again once it is back in hand.
+  bool _isMeant(JoinPress press) =>
+      press.isFresh || !ref.read(phonePutAwayProvider);
+
   /// Asks again while the notice cannot be read, so the call never comes back unannounced.
-  Future<bool> _noticeAllowsJoin() async {
+  Future<bool> _noticeAllowsJoin(JoinPress press) async {
     while (true) {
       try {
-        return await confirmTranscriptionNotice(context, ref);
+        return await confirmTranscriptionNotice(context, ref, press);
       } on ApiException {
         if (!mounted) return false;
         final retry = await confirmChoice(
@@ -62,19 +73,24 @@ class _CallRestoreGateState extends ConsumerState<CallRestoreGate> {
           cancelLabel: 'Not now',
         );
         if (!retry || !mounted) return false;
+        press.renew();
       }
     }
   }
 
-  Future<bool> _askToRejoin(String channelName) => confirmChoice(
-    context,
-    title: 'Rejoin the call?',
-    message: 'slim-m closed while you were in $channelName.',
-    confirmLabel: 'Rejoin',
-    cancelLabel: 'Not now',
-    confirmKey: callRestoreRejoinKey,
-    cancelKey: callRestoreDismissKey,
-  );
+  Future<bool> _askToRejoin(String channelName, JoinPress press) async {
+    final rejoin = await confirmChoice(
+      context,
+      title: 'Rejoin the call?',
+      message: 'slim-m closed while you were in $channelName.',
+      confirmLabel: 'Rejoin',
+      cancelLabel: 'Not now',
+      confirmKey: callRestoreRejoinKey,
+      cancelKey: callRestoreDismissKey,
+    );
+    if (rejoin) press.renew();
+    return rejoin;
+  }
 
   @override
   Widget build(BuildContext context) {

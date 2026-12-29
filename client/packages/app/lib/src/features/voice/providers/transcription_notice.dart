@@ -59,7 +59,8 @@ class TranscriptionNoticeActions {
   }
 }
 
-/// How long a join asks again for a notice it could not read before it says so.
+/// How long a join starts new asks for a notice it could not read.
+/// The waits of the api client inside each ask come on top, so a page can be longer in saying so.
 const noticePatience = Duration(seconds: 4);
 
 const _noticeAgain = Backoff(

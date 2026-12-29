@@ -14,8 +14,11 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart' show ChannelKinds;
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../providers/providers.dart';
 import '../../accounts/providers/account_slot.dart' show accountActiveProvider;
+import 'call_owner.dart' show otherAccountInCall;
+import 'join_press.dart';
 import 'transcription_notice.dart';
 import 'voice_controller.dart';
 import 'voice_elsewhere.dart';
@@ -325,11 +328,15 @@ final offScreenCallRestoreProvider = Provider<Future<void> Function()>(
     if (ref.read(accountActiveProvider)) return;
     final userId = ref.read(apiProvider).session.tokens?.userId;
     if (userId == null) return;
+    final press = JoinPress();
     final restore = await ref.read(callRestoreProvider.future);
     if (restore.peek(userId)?.restart != true) return;
     if (await ref.read(transcriptionNoticeActionsProvider).isDue()) return;
     final found = await ref.read(callToRestoreProvider)();
     if (found == null) return;
+    // Opened, in another call or put away while the checks were waited for: the record stays for when the Space is opened.
+    if (ref.read(accountActiveProvider) || otherAccountInCall(ref)) return;
+    if (!press.isFresh && ref.read(phonePutAwayProvider)) return;
     await ref.read(answerCallToRestoreProvider)();
     await ref.read(rejoinRestoredCallProvider)(found.call);
   },

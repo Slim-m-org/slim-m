@@ -32,10 +32,11 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../../../routing/router.dart';
+import '../../../routing/router_position.dart';
 import '../../accounts/providers/account_providers.dart';
-import '../../../routing/routes.dart';
 import 'dm_call.dart';
 import '../../channels/providers/ensure_dm_channel.dart';
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'dm_call_ring_blocks.dart';
@@ -43,6 +44,7 @@ import 'dm_call_ring_elsewhere.dart';
 import 'dm_call_ring_reconnect.dart';
 import 'dm_call_ring_state.dart';
 import 'dm_call_ring_system_decline.dart';
+import 'join_press.dart';
 import 'voice_controller.dart';
 
 export 'dm_call_ring_state.dart';
@@ -356,8 +358,10 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
     state = state.copyWith(callKit: CallKitPhase.none);
-    await accept(ring);
-    if (!mounted) return;
+    await ensureChannelLoaded(ring.channelId);
+    // Hung up or cancelled on the system's screen meanwhile.
+    if (!mounted || _answeredRingId != ring.ringId) return;
+    openDmCall(_ref, ring.channelId);
     await _ref.read(voiceControllerProvider.notifier).join(ring.channelId);
     if (!mounted) return;
     final joined = _ref.read(voiceControllerProvider).channelId;
@@ -569,12 +573,18 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       ensureDmChannelLoaded(_ref, channelId);
 
   /// Accepts an incoming ring: opens the DM's call pane and navigates there.
+  /// Somebody who went elsewhere while the DM was still loading is rung again instead.
   Future<void> accept(IncomingDmCallRing ring) async {
+    final (press, router) = (JoinPress(), _ref.read(routerProvider));
+    final from = routerPosition(router);
     dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     if (!mounted) return;
-    _ref.read(dmCallOpenProvider.notifier).state = ring.channelId;
-    _ref.read(routerProvider).go(Routes.channel(ring.channelId));
+    final left =
+        routerPosition(router) != from || _ref.read(phonePutAwayProvider);
+    if (press.isFresh || !left) return openDmCall(_ref, ring.channelId);
+    if (_endedRings.containsKey(ring.ringId)) return;
+    state = state.copyWith(incoming: ring);
   }
 
   /// Declines an incoming ring.

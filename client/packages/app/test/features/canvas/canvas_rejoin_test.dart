@@ -6,9 +6,11 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
+import 'package:slimm_app/src/features/voice/providers/join_press.dart';
 import 'package:slimm_app/src/features/voice/providers/join_when_back.dart';
 import 'package:slimm_app/src/features/voice/providers/transcription_notice.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -22,6 +24,9 @@ import '../../support/fake_voice.dart';
 import 'canvas_pane_harness.dart';
 
 const _settle = Duration(milliseconds: 400);
+
+/// Past what still counts as the press itself.
+const _late = Duration(seconds: 3);
 
 Channel _board(String kind) => Channel(
   id: 'c1',
@@ -199,6 +204,70 @@ void main() {
     await tester.tap(find.text('Join call'));
     await tester.pump(_settle);
     await tester.tap(find.text('Switch to this call'));
+    await tester.pump(_settle);
+    expect(voice.joins, ['c1']);
+  });
+
+  /// Rejoin pressed while the notice takes [_late] to be read.
+  Future<(FakeVoiceController, _Notice)> pressed(WidgetTester tester) async {
+    final notice = _Notice()
+      ..away = false
+      ..gate = Completer<void>();
+    final voice = await _pump(tester, notice, 'canvas');
+    await tester.tap(find.text('Rejoin'));
+    await tester.pump(_settle);
+    return (voice, notice);
+  }
+
+  Future<void> answerLate(WidgetTester tester, _Notice notice) async {
+    await tester.pump(_late);
+    notice.gate!.complete();
+    await tester.pump(_settle);
+    await tester.pump(_settle);
+  }
+
+  testWidgets('a board still looked at joins however long the notice took', (
+    tester,
+  ) async {
+    final (voice, notice) = await pressed(tester);
+    await answerLate(tester, notice);
+    expect(voice.joins, ['c1']);
+  });
+
+  testWidgets('a board covered meanwhile joins nothing and says so', (
+    tester,
+  ) async {
+    final (voice, notice) = await pressed(tester);
+    final navigator = Navigator.of(tester.element(find.text('Rejoin')));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('settings')),
+    );
+    await tester.pump(_settle);
+    await answerLate(tester, notice);
+    expect(voice.joins, isEmpty);
+
+    navigator.pop();
+    await tester.pump(_settle);
+    await tester.pump(_settle);
+    expect(find.text(JoinHold.leftPage.message), findsOneWidget);
+  });
+
+  testWidgets('a tap in the list that took a while joins from the open board', (
+    tester,
+  ) async {
+    final notice = _Notice()..away = false;
+    final voice = await _pump(tester, notice, 'voice');
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Rejoin')),
+    );
+    final press = JoinPress();
+    await tester.pump(_late);
+    container.read(voiceRejoinRequestProvider.notifier).state = (
+      channelId: 'c1',
+      n: 1,
+      press: press,
+    );
+    await tester.pump(_settle);
     await tester.pump(_settle);
     expect(voice.joins, ['c1']);
   });

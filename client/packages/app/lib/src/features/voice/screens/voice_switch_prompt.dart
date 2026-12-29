@@ -19,9 +19,13 @@ class VoiceSwitchPrompt extends StatelessWidget {
     required this.onSwitch,
     this.onCancel,
     this.errorMessage,
+    this.busy = false,
   });
 
   final VoidCallback onSwitch;
+
+  /// The switch was pressed and waits on its checks.
+  final bool busy;
 
   /// Why the switch did not go ahead; shown with a retry of [onSwitch].
   final String? errorMessage;
@@ -38,6 +42,7 @@ class VoiceSwitchPrompt extends StatelessWidget {
     cancelLabel: onCancel == null ? null : 'Cancel',
     onCancel: onCancel,
     errorMessage: errorMessage,
+    busy: busy,
   );
 }
 
@@ -77,6 +82,7 @@ class _VoicePrompt extends StatelessWidget {
     this.cancelLabel,
     this.onCancel,
     this.errorMessage,
+    this.busy = false,
   });
 
   final String title;
@@ -86,6 +92,7 @@ class _VoicePrompt extends StatelessWidget {
   final String? cancelLabel;
   final VoidCallback? onCancel;
   final String? errorMessage;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -127,13 +134,29 @@ class _VoicePrompt extends StatelessWidget {
                 const SizedBox(height: AppSpacing.s16),
               ],
               FilledButton(
-                onPressed: onConfirm,
+                onPressed: busy ? null : onConfirm,
                 style: FilledButton.styleFrom(
                   backgroundColor: tokens.accentFill,
+                  disabledBackgroundColor: tokens.accentFill,
                   foregroundColor: tokens.accentOn,
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
                 ),
-                child: Text(confirmLabel),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: busy ? 0 : 1,
+                      alwaysIncludeSemantics: true,
+                      child: Text(confirmLabel),
+                    ),
+                    if (busy)
+                      AppSpinner(
+                        key: const ValueKey('busy'),
+                        size: AppSpinnerSize.sm,
+                        color: tokens.accentOn,
+                      ),
+                  ],
+                ),
               ),
               if (cancelLabel != null) ...[
                 const SizedBox(height: AppSpacing.s8),
