@@ -71,6 +71,8 @@ Widget _app(ProviderContainer container) => UncontrolledProviderScope(
 
 void main() {
   test('the call sweeps have names and count rows', () {
+    expect(sweepLabel('screen_stamps'), 'Screen share pictures');
+    expect(sweepLabel('trial_accounts'), 'Guest accounts');
     expect(sweepLabel('call_history'), 'Call history');
     expect(sweepLabel('voice_sessions'), 'Call times');
     expect(
