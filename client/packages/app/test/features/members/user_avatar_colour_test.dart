@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
@@ -115,6 +116,7 @@ void main() {
     final avatar = await _avatar(
       tester,
       UserAvatar.known(
+        subject: AvatarSubject.person,
         name: 'Dana Scully',
         userId: 'u-dana',
         avatarUpdatedAt: null,
@@ -131,6 +133,7 @@ void main() {
     final avatar = await _avatar(
       tester,
       const UserAvatar.known(
+        subject: AvatarSubject.person,
         name: 'Dana Scully',
         userId: 'u-dana',
         avatarUpdatedAt: null,
@@ -140,18 +143,31 @@ void main() {
     expect(avatar.tintColor, defaultProfileColour('u-dana'));
   });
 
-  testWidgets('a square avatar is never handed a colour', (tester) async {
+  testWidgets('a bot is square and keeps its own colour', (tester) async {
     final avatar = await _avatar(
       tester,
       const UserAvatar.known(
+        subject: AvatarSubject.bot,
         name: 'Build Bot',
         userId: 'u-bot',
         avatarUpdatedAt: null,
-        shape: AppAvatarShape.square,
       ),
+      overrides: [
+        userProfileProvider.overrideWith(
+          (ref, id) async => const UserProfile(
+            id: 'u-bot',
+            username: 'build',
+            displayName: 'Build Bot',
+            createdAt: 0,
+            isBot: true,
+          ),
+        ),
+      ],
     );
 
-    expect(avatar.tintColor, isNull);
+    expect(avatar.shape, AppAvatarShape.square);
+    expect(avatar.tintColor, defaultProfileColour('u-bot'));
+    expect(find.text(initialsFor('Build Bot')), findsOneWidget);
   });
 
   test('the fallback is the preset the server would give that id', () {

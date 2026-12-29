@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../../api_failure.dart';
 import '../../../widgets/labeled_field.dart';
 import '../../auth/widgets/reauth_sheet.dart';
@@ -228,6 +229,7 @@ class _ClaimSheetState extends ConsumerState<_ClaimSheet> {
             userId: found.userId,
             name: found.displayName,
             avatarUpdatedAt: found.avatarUpdatedAt,
+            subject: AvatarSubject.person,
             size: AppAvatarSize.s40,
           ),
           Expanded(

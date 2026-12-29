@@ -7,8 +7,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../format.dart';
-import '../../../members/widgets/bot_avatar_placeholder.dart';
 import '../../../members/widgets/presence_indicator.dart';
+import '../../../members/providers/avatar_subject.dart';
 import '../../../members/widgets/user_avatar.dart';
 import '../../widgets/settings_section_header.dart';
 
@@ -46,9 +46,8 @@ class BotRowLine extends StatelessWidget {
                   child: UserAvatar(
                     name: bot.displayName,
                     userId: bot.userId,
+                    subject: AvatarSubject.bot,
                     size: AppAvatarSize.s32,
-                    shape: AppAvatarShape.square,
-                    placeholder: botAvatarPlaceholder(context, bot.displayName),
                   ),
                 ),
               ),

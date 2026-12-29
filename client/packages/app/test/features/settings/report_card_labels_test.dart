@@ -31,8 +31,8 @@ void main() {
       expect(reporterLabel('u1', notFetched), 'Loading...');
     });
     test('a null id and a loaded-but-gone account read the same', () {
-      expect(reporterLabel(null, notFetched), 'a deleted account');
-      expect(reporterLabel('u1', loadedButDeleted), 'a deleted account');
+      expect(reporterLabel(null, notFetched), 'Deleted user');
+      expect(reporterLabel('u1', loadedButDeleted), 'Deleted user');
     });
   });
 
@@ -40,7 +40,7 @@ void main() {
     test('shows the name, or loading, or deleted for its three states', () {
       expect(subjectHeadline('u1', present), 'Alice');
       expect(subjectHeadline('u1', notFetched), 'Loading...');
-      expect(subjectHeadline('u1', loadedButDeleted), 'Deleted account');
+      expect(subjectHeadline('u1', loadedButDeleted), 'Deleted user');
     });
   });
 
@@ -54,7 +54,7 @@ void main() {
     test('the fetched, loading, and deleted states each read distinctly', () {
       expect(authorHeadline('u1', present), 'Alice');
       expect(authorHeadline('u1', notFetched), 'Loading...');
-      expect(authorHeadline('u1', loadedButDeleted), 'Deleted account');
+      expect(authorHeadline('u1', loadedButDeleted), 'Deleted user');
     });
   });
 }

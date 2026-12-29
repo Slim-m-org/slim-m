@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Unprefixed extension methods need the declaring library imported - see api.dart's own `show` list comment.
 import 'package:slimm_api/api.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../../permissions.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../channels/providers/dms.dart' show personalSpaceName;
@@ -35,6 +36,7 @@ class ForwardTarget {
     this.userId,
     this.username,
     this.avatarUpdatedAt,
+    this.subject = AvatarSubject.person,
     this.groupMemberIds,
   });
 
@@ -72,6 +74,9 @@ class ForwardTarget {
   /// Cache-busts that picture the way every other avatar in the app does;
   /// without it a changed picture keeps showing the old bytes here.
   final int? avatarUpdatedAt;
+
+  /// What the DM partner is, which shapes their picture.
+  final AvatarSubject subject;
 
   /// The other people in a group DM, which the picker draws as a stack of
   /// faces. Null for every target that is not a group.
@@ -130,6 +135,7 @@ final forwardTargetsProvider = FutureProvider.autoDispose
               userId: dm.user.id,
               username: dm.user.username,
               avatarUpdatedAt: dm.user.avatarUpdatedAt,
+              subject: AvatarSubject.of(dm.user),
             ),
       ];
     });

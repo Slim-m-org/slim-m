@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../members/providers/user_profiles.dart';
 
 /// A remote cursor's label as of the last resolved answer, starting a fetch
@@ -15,8 +16,5 @@ String canvasCursorLabel(Ref ref, String userId) {
   unawaited(
     ref.read(batchProfilesControllerProvider.notifier).resolve({userId}),
   );
-  if (profiles.containsKey(userId)) {
-    return profiles[userId]?.displayName ?? 'Deleted user';
-  }
-  return 'Someone';
+  return personName(userId, authorResolution(profiles, userId));
 }

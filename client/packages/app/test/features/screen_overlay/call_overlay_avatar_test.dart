@@ -8,11 +8,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_bytes.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_version.dart';
+import 'package:slimm_app/src/features/members/widgets/profile_colour.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar_render.dart';
-import 'package:slimm_design_system/design_system.dart' show avatarTintFor;
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_design_system/design_system.dart'
+    show avatarTintFromColour;
 
 const _red = ui.Color(0xFFD03030);
 
@@ -62,6 +66,8 @@ bool _near(ui.Color a, ui.Color b) =>
     (a.b - b.b).abs() < 0.03 &&
     a.a > 0.97;
 
+const _colour = ui.Color(0xFF3FA9C9);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -69,7 +75,11 @@ void main() {
     test('a picture becomes a 48px circle, centre-cropped', () async {
       final wide = await _solidPng(120, 60, _red);
       final baked = await _bake(
-        await renderOverlayAvatar(name: 'Riley', tintKey: 'u', picture: wide),
+        await renderOverlayAvatar(
+          name: 'Riley',
+          colour: _colour,
+          picture: wide,
+        ),
       );
       expect((baked.width, baked.height), (48, 48));
       expect(_near(baked.at(24, 24), _red), isTrue, reason: 'centre');
@@ -80,10 +90,10 @@ void main() {
 
     test('with no picture it is a tinted disc with initials', () async {
       final baked = await _bake(
-        await renderOverlayAvatar(name: 'Riley', tintKey: 'u-7'),
+        await renderOverlayAvatar(name: 'Riley', colour: _colour),
       );
       expect((baked.width, baked.height), (48, 48));
-      expect(_near(baked.at(24, 4), avatarTintFor('u-7')), isTrue);
+      expect(_near(baked.at(24, 4), avatarTintFromColour(_colour)), isTrue);
       expect(baked.at(0, 0).a, 0);
       var inked = 0;
       for (var x = 12; x < 36; x++) {
@@ -94,46 +104,70 @@ void main() {
       expect(inked, greaterThan(0), reason: 'the initials are drawn in white');
     });
 
+    test('a square picture reaches the corners but rounds them', () async {
+      final baked = await _bake(
+        await renderOverlayAvatar(name: 'Bot', colour: _colour, square: true),
+      );
+      expect(_near(baked.at(4, 4), avatarTintFromColour(_colour)), isTrue);
+      expect(baked.at(0, 0).a, 0, reason: 'the corner radius');
+    });
+
     test('a picture that will not decode falls back to initials', () async {
       final baked = await _bake(
         await renderOverlayAvatar(
           name: 'Riley',
-          tintKey: 'u-7',
+          colour: _colour,
           picture: Uint8List.fromList([1, 2, 3]),
         ),
       );
-      expect(_near(baked.at(24, 4), avatarTintFor('u-7')), isTrue);
+      expect(_near(baked.at(24, 4), avatarTintFromColour(_colour)), isTrue);
     });
 
-    test(
-      'a tint follows the user id, so one person keeps one colour',
-      () async {
-        final a = await _bake(
-          await renderOverlayAvatar(name: 'A', tintKey: 'x'),
-        );
-        final b = await _bake(
-          await renderOverlayAvatar(name: 'B', tintKey: 'x'),
-        );
-        expect(a.at(24, 4), b.at(24, 4));
-      },
-    );
+    test('the tint follows the colour, not the name', () async {
+      final a = await _bake(
+        await renderOverlayAvatar(name: 'A', colour: _colour),
+      );
+      final b = await _bake(
+        await renderOverlayAvatar(name: 'B', colour: _colour),
+      );
+      expect(a.at(24, 4), b.at(24, 4));
+    });
   });
 
   group('callOverlayAvatarProvider', () {
-    final calls = <({String name, String tintKey, Uint8List? picture})>[];
+    final calls = <({String name, ui.Color colour, Uint8List? picture})>[];
+    final squares = <bool>[];
 
-    ProviderContainer container({int? version, Uint8List? bytes}) {
+    ProviderContainer container({
+      int? version,
+      Uint8List? bytes,
+      bool bot = false,
+      int? rgb,
+    }) {
       calls.clear();
+      squares.clear();
       final c = ProviderContainer(
         overrides: [
           avatarVersionProvider.overrideWith((ref, id) => version),
           avatarBytesProvider.overrideWith((ref, key) async => bytes),
+          userProfileProvider.overrideWith(
+            (ref, id) async => api.UserProfile(
+              id: id,
+              username: 'riley',
+              displayName: 'Riley',
+              createdAt: 0,
+              isBot: bot,
+              profileColorRgb: rgb,
+            ),
+          ),
           overlayAvatarRendererProvider.overrideWithValue(({
             required name,
-            required tintKey,
+            required colour,
             picture,
+            square = false,
           }) async {
-            calls.add((name: name, tintKey: tintKey, picture: picture));
+            squares.add(square);
+            calls.add((name: name, colour: colour, picture: picture));
             return Uint8List.fromList([picture == null ? 0 : 1]);
           }),
         ],
@@ -143,14 +177,6 @@ void main() {
     }
 
     const who = (id: 'u-1', name: 'Riley');
-
-    test('someone with no avatar gets initials baked from their id', () async {
-      final c = container();
-      final avatar = await c.read(callOverlayAvatarProvider(who).future);
-      expect(calls.single.tintKey, 'u-1');
-      expect(calls.single.picture, isNull);
-      expect(avatar.png, [0]);
-    });
 
     test('someone with an avatar gets their picture baked', () async {
       final bytes = Uint8List.fromList([9, 9]);
@@ -191,5 +217,31 @@ void main() {
         expect(sam.key, isNot(riley.key));
       },
     );
+
+    test(
+      'a bot is baked square, and re-sent once its shape is known',
+      () async {
+        final bot = await baked(container(bot: true));
+        expect(squares.last, isTrue);
+        final person = await baked(container());
+        expect(squares.last, isFalse);
+        expect(bot.key, isNot(person.key));
+      },
+    );
+
+    test('someone with no avatar gets initials baked from their id', () async {
+      final c = container();
+      final avatar = await c.read(callOverlayAvatarProvider(who).future);
+      expect(calls.single.colour, defaultProfileColour('u-1'));
+      expect(calls.single.picture, isNull);
+      expect(avatar.png, [0]);
+    });
+
+    test('a profile colour is baked, and a change sends it anew', () async {
+      final before = await baked(container(rgb: 0x336699));
+      expect(calls.last.colour, const ui.Color(0xFF336699));
+      final after = await baked(container(rgb: 0x993366));
+      expect(after.key, isNot(before.key));
+    });
   });
 }

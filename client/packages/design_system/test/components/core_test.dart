@@ -398,17 +398,11 @@ void main() {
               'a different identity behind the same name is a different person');
     });
 
-    testWidgets('a square avatar never shows generated initials',
+    testWidgets('a square avatar shows the initials a round one would',
         (tester) async {
       await _pump(tester,
           const AppAvatar(name: 'Build Bot', shape: AppAvatarShape.square));
-      expect(
-        find.descendant(
-            of: find.byType(AppAvatar), matching: find.byType(Text)),
-        findsNothing,
-        reason:
-            'a bot avatar carries an icon, supplied by the caller, never a name hash',
-      );
+      expect(find.text(initialsFor('Build Bot')), findsOneWidget);
     });
 
     testWidgets('the size parameter is respected', (tester) async {

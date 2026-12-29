@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../messages/providers/message_search_query.dart';
 import '../../messages/providers/message_search_request.dart';
 import '../../members/widgets/profile_colour.dart';
@@ -329,6 +330,7 @@ class PaletteFilterRowBody extends StatelessWidget {
           UserAvatar.known(
             userId: member.id,
             avatarUpdatedAt: member.avatarUpdatedAt,
+            subject: AvatarSubject.of(member),
             profileColour: profileColourOfUser(member),
             name: member.displayName,
             size: AppAvatarSize.s28,

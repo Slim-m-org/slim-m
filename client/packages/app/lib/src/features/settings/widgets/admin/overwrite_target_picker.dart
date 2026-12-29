@@ -9,7 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
 import '../../../members/providers/member_presence.dart' show membersProvider;
-import '../../../members/widgets/bot_avatar_placeholder.dart';
+import '../../../members/providers/avatar_subject.dart';
 import '../../../members/widgets/user_avatar.dart';
 import '../../../palette/widgets/command_palette_items.dart'
     show memberMatchesQuery;
@@ -180,11 +180,8 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
     leading: UserAvatar(
       name: m.displayName,
       userId: m.id,
+      subject: AvatarSubject.of(m),
       size: AppAvatarSize.s20,
-      shape: m.isBot ? AppAvatarShape.square : AppAvatarShape.circle,
-      placeholder: m.isBot
-          ? botAvatarPlaceholder(context, m.displayName)
-          : null,
     ),
     label: m.displayName,
     trailing: m.isBot

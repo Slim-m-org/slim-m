@@ -30,6 +30,11 @@ Color defaultProfileColour(String userId) {
       : byte % presets.length];
 }
 
+/// The colour [userId] is drawn in: their profile colour, else the preset.
+Color personColour(String userId, ({int? index, int? rgb})? key) =>
+    profileColourOf(index: key?.index, rgb: key?.rgb) ??
+    defaultProfileColour(userId);
+
 /// The member card's avatar ring, moved just far enough from [surface] to
 /// stay visible when a custom colour sits too close to it.
 Color? profileRingColour(api.UserProfile profile, Color surface) {

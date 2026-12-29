@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../api_failure.dart';
 import '../../accounts/providers/account_services.dart';
 import '../../accounts/widgets/sign_out_confirm.dart';
@@ -106,16 +107,16 @@ class _BlockedRowState extends ConsumerState<_BlockedRow>
   Widget build(BuildContext context) {
     final profile = ref.watch(userProfileProvider(widget.userId));
     // A deleted account resolves to null, and its id is all there is left of it.
-    final name =
-        profile.valueOrNull?.displayName ?? profile.valueOrNull?.username;
+    final gone = profile.hasValue && profile.valueOrNull == null;
+    final name = watchPersonName(ref, widget.userId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsDetailRow(
           icon: AppIcons.account,
-          title: name ?? 'Deleted account',
-          detail: name == null ? widget.userId : null,
+          title: name,
+          detail: gone ? widget.userId : null,
           monoDetail: true,
           trailing: AppButton(
             label: 'Unblock',

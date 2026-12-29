@@ -6,7 +6,7 @@
 /// `report_card.dart`/`report_card_labels.dart` already makes.
 ///
 /// Names actor and subject through `report_card_labels.dart`'s own helpers:
-/// [reporterLabel] fits any id that reads "a deleted account" once
+/// [reporterLabel] fits any id that reads "Deleted user" once
 /// anonymized, not only a report's reporter, and [subjectHeadline] /
 /// [authorHeadline] are the exact pair `ReportCard` uses to name a message
 /// report's author versus a user report's subject.

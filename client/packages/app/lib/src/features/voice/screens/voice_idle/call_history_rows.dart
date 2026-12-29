@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../members/providers/person_name.dart';
 import '../../../../format.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../../members/providers/user_profiles.dart';
@@ -273,12 +274,7 @@ class _HistoryRowState extends ConsumerState<_HistoryRow> {
       if (lane.sharedMs > (sharer?.sharedMs ?? 0)) sharer = lane;
     }
     if (sharer != null) {
-      final name =
-          ref
-              .watch(userProfileProvider(sharer.userId))
-              .valueOrNull
-              ?.displayName ??
-          'Someone';
+      final name = watchPersonName(ref, sharer.userId);
       return '$name shared ${formatSpanShort(sharer.sharedMs)}';
     }
     final canvas = model.moments.where((m) => m.kind == CallMomentKind.canvas);

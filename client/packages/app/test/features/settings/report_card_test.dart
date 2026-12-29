@@ -125,8 +125,8 @@ void main() {
         profiles: const {},
       );
 
-      expect(find.text('Deleted account'), findsOneWidget);
-      expect(find.textContaining('a deleted account'), findsOneWidget);
+      // The headline and the reporter line both.
+      expect(find.text('Deleted user'), findsNWidgets(2));
       expect(find.textContaining('subject-gone'), findsNothing);
     },
   );

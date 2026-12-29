@@ -9,6 +9,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../providers/providers.dart';
 import '../../members/providers/member_presence.dart';
 import '../../members/providers/user_profiles.dart';
@@ -22,7 +23,7 @@ enum DmDeparture {
 
   String get label => switch (this) {
     DmDeparture.left => 'Left the Space',
-    DmDeparture.deleted => 'Deleted user',
+    DmDeparture.deleted => deletedUserName,
   };
 
   /// What a person sees in place of "nobody is typing yet" before they write.

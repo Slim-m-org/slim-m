@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/widgets/ui_scale_frame.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
@@ -75,6 +76,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         const UserAvatar.known(
+          subject: AvatarSubject.person,
           name: 'Priya Shah',
           userId: 'u1',
           avatarUpdatedAt: 42,
@@ -115,6 +117,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         const UserAvatar.known(
+          subject: AvatarSubject.person,
           name: 'Priya Shah',
           userId: 'u1',
           avatarUpdatedAt: 42,
@@ -149,6 +152,7 @@ void main() {
           builder: (context) => MediaQuery(
             data: scaleMediaQuery(MediaQueryData.fromView(tester.view), 2.5),
             child: const UserAvatar.known(
+              subject: AvatarSubject.person,
               name: 'Priya Shah',
               userId: 'u1',
               avatarUpdatedAt: 42,
@@ -180,6 +184,7 @@ void main() {
     await tester.pumpWidget(
       _harness(
         const UserAvatar.known(
+          subject: AvatarSubject.person,
           name: 'Priya Shah',
           userId: 'u1',
           avatarUpdatedAt: 42,

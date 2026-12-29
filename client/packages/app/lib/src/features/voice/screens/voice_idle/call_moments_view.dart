@@ -7,9 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../members/providers/person_name.dart';
 import '../../../../format.dart';
 import '../../../settings/providers/display_preferences.dart';
-import '../../../members/providers/user_profiles.dart';
 import 'call_fold_link.dart';
 import 'call_moment_runs.dart';
 import 'call_timeline_model.dart';
@@ -89,11 +89,7 @@ class _MomentRow extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final moment = run.first;
     final use24Hour = watchUse24Hour(ref, context);
-    final names = [
-      for (final id in moment.userIds)
-        ref.watch(userProfileProvider(id)).valueOrNull?.displayName ??
-            'Someone',
-    ];
+    final names = [for (final id in moment.userIds) watchPersonName(ref, id)];
     String clock(int at) => formatClock(
       DateTime.fromMillisecondsSinceEpoch(at),
       use24Hour: use24Hour,

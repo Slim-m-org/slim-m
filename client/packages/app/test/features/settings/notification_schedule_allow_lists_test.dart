@@ -12,8 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/settings/providers/notification_schedule_controller.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/widgets/notification_schedule_allow_lists.dart';
 import 'package:slimm_data/data.dart';
@@ -107,6 +109,9 @@ Future<_Wired> _pump(
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       storeProvider.overrideWith((ref) async => store),
       membersProvider.overrideWith((ref) async => [_maya, _noor]),
+      // The server leaves an id that is gone out of its answer.
+      userProfileProvider.overrideWith((ref, id) async => null),
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       mockApiOverride((request) async {
         requests.add('${request.method} ${request.url.path}');
         if (request.method == 'GET') {
@@ -172,12 +177,12 @@ void main() {
       await _unmount(tester);
     });
 
-    testWidgets('a person who is not a member any more reads Former member', (
+    testWidgets('a person whose account is gone reads Deleted user', (
       tester,
     ) async {
       await _pump(tester, widget);
 
-      expect(find.text('Former member'), findsOneWidget);
+      expect(find.text('Deleted user'), findsOneWidget);
       await _unmount(tester);
     });
 

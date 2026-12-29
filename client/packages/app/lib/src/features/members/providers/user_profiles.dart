@@ -26,7 +26,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../messages/widgets/author_label.dart' show AuthorResolution;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
@@ -63,6 +62,21 @@ final userProfileProvider = FutureProvider.autoDispose
       return ref.read(batchProfilesControllerProvider.notifier).profile(userId);
     });
 
+/// What is already known of [userId]: a held profile from the first frame on,
+/// before [userProfileProvider]'s own future has answered.
+final knownProfileProvider = Provider.autoDispose
+    .family<AuthorResolution, String>((ref, userId) {
+      final found = ref.watch(userProfileProvider(userId));
+      final held = ref.watch(
+        batchProfilesControllerProvider.select(
+          (m) => authorResolution(m, userId),
+        ),
+      );
+      return held.present
+          ? held
+          : (present: found.hasValue, profile: found.valueOrNull);
+    });
+
 /// Resolves several ids in one round trip, for a caller that needs more than
 /// one at a time (a report card needs its reporter and, for a user report,
 /// its subject) and would otherwise cost one request per id.
@@ -74,7 +88,7 @@ final userProfileProvider = FutureProvider.autoDispose
 /// from "this account no longer exists".
 ///
 /// Also the live cache a message row's author name is resolved against (see
-/// `widgets/author_label.dart`): a [api.ProfileChanged] frame evicts the
+/// `person_name.dart`): a [api.ProfileChanged] frame evicts the
 /// renamed id so the next [resolve] re-asks for it, rather than carrying the
 /// new name on the frame itself, which would make this map a second place
 /// the value could be wrong. A role event re-asks for the members it touches
@@ -90,12 +104,13 @@ class BatchProfilesController
         case api.MemberRemoved(:final userId):
           _evict(userId);
         case api.MemberRoleChanged(:final userId):
-        // An invite redeemed by someone already here can grant them a role.
-        case api.MemberJoined(:final userId):
         // A timeout starting or lifting changes the profile's own timed-out time.
         case api.MemberTimeoutChanged(:final userId):
         case api.VoiceSilenceChanged(:final userId):
           _refresh([userId]);
+        case api.MemberJoined(:final userId):
+          // Held as gone while they waited, so asked anew; anyone else may have gained a role.
+          state[userId] == null ? _evict(userId) : _refresh([userId]);
         case api.RoleChanged(:final roleId):
           _refresh([
             for (final entry in state.entries)
@@ -247,13 +262,16 @@ final batchProfilesControllerProvider =
       Map<String, api.UserProfile?>
     >((ref) => BatchProfilesController(ref));
 
+/// One id's slice of the batch map: whether it has been asked about at all,
+/// and what it resolved to.
+typedef AuthorResolution = ({bool present, api.UserProfile? profile});
+
 /// [authorId]'s own slice of [profiles], for a caller that wants to
 /// `.select` [batchProfilesControllerProvider] rather than watch the whole
 /// map: a row watching the map outright rebuilds on every other author's
 /// resolve too, since [BatchProfilesController.resolve] replaces the map's
 /// identity on every call. Selecting this record instead means the row only
-/// rebuilds when its own author's entry actually changes - see
-/// `widgets/author_label.dart`'s [authorLabelResolved], which consumes it.
+/// rebuilds when its own author's entry actually changes.
 AuthorResolution authorResolution(
   Map<String, api.UserProfile?> profiles,
   String authorId,

@@ -91,7 +91,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('Deleted account', findRichText: true),
+      find.textContaining('Deleted user', findRichText: true),
       findsNWidgets(2),
     );
     expect(find.text('Load more'), findsNothing);

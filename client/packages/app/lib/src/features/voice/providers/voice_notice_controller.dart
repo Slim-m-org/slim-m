@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_platform/platform.dart';
 
+import '../../members/providers/user_profiles.dart';
+import '../../members/providers/person_name.dart';
 import '../../accounts/providers/account_slot.dart';
 import '../../accounts/providers/notification_target.dart';
 import '../../channels/providers/channel_notification_name.dart';
@@ -76,12 +78,20 @@ class VoiceNoticeController extends Notifier<VoiceNoticeItem?> {
   }
 
   Future<String> _textFor(api.VoiceNotice notice) async {
-    var actor = 'Someone';
+    var actor = unnamedPerson;
     var channel = 'voice';
     try {
       final members = await ref.read(membersProvider.future);
       final match = members.where((m) => m.id == notice.actorId);
-      if (match.isNotEmpty) actor = match.first.displayName;
+      if (match.isNotEmpty) {
+        actor = match.first.displayName;
+      } else {
+        // Not on the roster: either they left, or the account is gone.
+        final profile = await ref.read(
+          userProfileProvider(notice.actorId).future,
+        );
+        actor = profile?.displayName ?? deletedUserName;
+      }
       final store = await ref.read(storeProvider.future);
       final row = await store.channelRow(notice.channelId);
       if (row != null) channel = await notificationChannelName(store, row);
