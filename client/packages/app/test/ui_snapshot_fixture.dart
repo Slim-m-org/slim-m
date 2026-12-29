@@ -34,7 +34,7 @@ import 'package:slimm_app/src/features/settings/screens/admin/audit_log_screen.d
 import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/debug_log_screen.dart';
 import 'package:slimm_app/src/features/voice/screens/call_stats_screen.dart';
-import 'package:slimm_app/src/routing/router.dart' show threadModalPage;
+import 'package:slimm_app/src/routing/thread_pages.dart' show threadModalPage;
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/screens/home_shell.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';

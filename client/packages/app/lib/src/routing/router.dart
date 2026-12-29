@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart'
-    show AppSpinner, AppSpinnerSize, HiddenKeyboardObserver;
+    show HiddenKeyboardObserver;
 
 import '../discord_link_callback.dart';
 import '../invite_pending.dart';
@@ -21,7 +21,6 @@ import '../providers/overlay_cover.dart';
 import '../providers/providers.dart';
 import '../diagnostics/debug_log.dart';
 import '../features/channels/screens/all_messages_screen.dart';
-import '../features/channels/providers/threads.dart';
 import '../screens/not_found_screen.dart';
 import '../features/settings/screens/admin/account_recovery_screen.dart';
 import '../features/settings/screens/admin/analytics_screen.dart';
@@ -62,10 +61,8 @@ import '../features/auth/screens/onboarding_screen.dart';
 import '../features/auth/screens/sign_in_screen.dart';
 import '../features/join_wait/providers/join_wait_controller.dart';
 import '../features/join_wait/screens/join_wait_screen.dart';
-import '../features/messages/screens/thread_screen.dart';
 import '../features/modules/screens/module_panel_screen.dart';
 import '../features/modules/screens/web_app_screen.dart';
-import 'breakpoints.dart';
 import 'screen_step.dart';
 import 'chat_arrival_tracker.dart';
 import 'cold_modal_launch.dart';
@@ -76,6 +73,7 @@ import 'page_transitions.dart';
 import 'redirects.dart';
 import 'routes.dart';
 import 'settings_pages.dart';
+import 'thread_pages.dart';
 
 /// Where Themes and the theme editor lived before they became pages of the
 /// Appearance pane; kept out of [Routes] because nothing navigates to them.
@@ -365,7 +363,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: Routes.threadPattern, pageBuilder: _threadPage),
+      GoRoute(path: Routes.threadPattern, pageBuilder: threadPage),
       GoRoute(
         path: Routes.modulePanelPattern,
         pageBuilder: (context, state) => modalPage(
@@ -424,23 +422,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 void showJoinFlow(ProviderContainer container) =>
     container.read(routerProvider).go(Routes.onboarding);
 
-/// A thread as a page of its own, with the theme's picture behind it as in the
-/// chat it came from.
-Page<void> threadModalPage(BuildContext context, String threadId) =>
-    modalPage(context, ThreadScreen(channelId: threadId), showsPicture: true);
-
-Page<void> _threadPage(BuildContext context, GoRouterState state) {
-  final threadId = state.pathParameters['channelId']!;
-  final width = MediaQuery.sizeOf(context).width;
-  // A cold-opened thread - deep link, reload, notification - docks beside its parent at widths that fit the pane, the same as an in-app open (UX1); below that it stays the modal.
-  if (LayoutClass.fromWidth(width).fitsThreadPane(width)) {
-    return NoTransitionPage<void>(
-      child: _ThreadDockRedirect(threadId: threadId),
-    );
-  }
-  return threadModalPage(context, threadId);
-}
-
 Page<void> _noChannelPage(BuildContext context) => fadeThroughPage(
   context,
   const NoChannelSelected(),
@@ -474,64 +455,5 @@ Page<void> _messagePage(BuildContext context, GoRouterState state) {
     context,
     MessageDeepLink(channelId: channelId, messageId: messageId),
     key: ValueKey('channel-$channelId'),
-  );
-}
-
-/// The wide-width landing for a cold-opened `/thread/:id`: resolve its parent
-/// channel, then hand off to the shell with the thread docked rather than
-/// showing the modal (UX1). A spinner covers the one-frame resolve; if the
-/// parent cannot be resolved (offline, or a thread whose parent is gone) it
-/// falls back to the thread on its own, exactly what the modal route showed.
-class _ThreadDockRedirect extends ConsumerWidget {
-  const _ThreadDockRedirect({required this.threadId});
-
-  final String threadId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return ref
-        .watch(threadParentProvider(threadId))
-        .when(
-          skipError: true,
-          loading: () => const _RedirectSpinner(),
-          error: (_, _) => ThreadScreen(channelId: threadId),
-          data: (parent) {
-            final parentChannelId = parent.parentChannelId;
-            if (parentChannelId == null) {
-              return ThreadScreen(channelId: threadId);
-            }
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted) return;
-              final container = ProviderScope.containerOf(
-                context,
-                listen: false,
-              );
-              // Replaces the thread's entry, or browser back lands on it and this redirect pushes forward again.
-              Router.neglect(
-                context,
-                () => context.go(Routes.channel(parentChannelId)),
-              );
-              // Docked a frame after landing: mounted mid-navigation, the web composer focused an input the outgoing page owned and dropped every keystroke.
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => dockThread(
-                  container,
-                  threadId,
-                  besideChannelId: parentChannelId,
-                  fromPage: true,
-                ),
-              );
-            });
-            return const _RedirectSpinner();
-          },
-        );
-  }
-}
-
-class _RedirectSpinner extends StatelessWidget {
-  const _RedirectSpinner();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(child: AppSpinner(size: AppSpinnerSize.lg)),
   );
 }
