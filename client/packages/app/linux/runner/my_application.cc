@@ -20,6 +20,7 @@
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
 #include "plug_extents_guard.h"
+#include "splash_corners.h"
 #include "view_present_guard.h"
 #include "web_app_channel.h"
 #include "youtube_player_channel.h"
@@ -105,15 +106,8 @@ static void my_application_activate(GApplication* application) {
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
 
-  // The splash rounds its own corners, which needs an alpha channel; without a compositor the window stays opaque.
-  GdkScreen* rgba_screen = gtk_widget_get_screen(GTK_WIDGET(window));
-  GdkVisual* rgba_visual = gdk_screen_get_rgba_visual(rgba_screen);
-  gboolean transparent =
-      rgba_visual != nullptr && gdk_screen_is_composited(rgba_screen);
-  if (transparent) {
-    gtk_widget_set_visual(GTK_WIDGET(window), rgba_visual);
-    gtk_widget_set_app_paintable(GTK_WIDGET(window), TRUE);
-  }
+  // Before the engine starts, which reads whether the window can be seen through.
+  gboolean transparent = splash_corners_install(window);
 
   FlView* view = fl_view_new(project);
   plug_extents_guard_install(fl_view_get_type(), g_type_from_name("FlViewAccessible"));

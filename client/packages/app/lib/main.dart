@@ -368,7 +368,7 @@ class _SlimMAppState extends ConsumerState<SlimMApp> {
       status: ref.watch(startupStatusProvider),
       prompt: ref.watch(startupPromptProvider),
       leaving: ref.watch(startupLeavingProvider),
-      rounded: currentDesktopPlatform() == DesktopPlatform.linux,
+      rounded: isSeeThroughLinuxWindow,
       themeMode: theme.mode,
       lightTokens: theme.light,
       darkTokens: theme.dark,
