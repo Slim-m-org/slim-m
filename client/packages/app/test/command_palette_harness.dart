@@ -95,7 +95,10 @@ http.Client fakeClient({
       request.url.path.endsWith('/messages/search')) {
     onSearch?.call(request.url);
     if (searchForbidden) {
-      return http.Response(jsonEncode({'error': 'denied'}), 403);
+      return http.Response(
+        jsonEncode({'error': 'insufficient permissions'}),
+        403,
+      );
     }
     return http.Response.bytes(
       utf8.encode(jsonEncode(hitsFor?.call(request.url) ?? hits)),

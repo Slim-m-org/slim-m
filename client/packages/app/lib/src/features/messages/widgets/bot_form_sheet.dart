@@ -232,7 +232,8 @@ class _BotFormSheetState extends ConsumerState<_BotFormSheet> {
       _stop(_Phase.editing, switch (e) {
         api.NotFoundException() =>
           'That form is no longer available. Press the button again.',
-        api.ForbiddenException(code: null) when _answers.givesFiles =>
+        api.ForbiddenException(code: null, reason: null)
+            when _answers.givesFiles =>
           'Could not send the form: you may not attach files in this channel.',
         _ => describeApiFailure('send the form', e),
       });

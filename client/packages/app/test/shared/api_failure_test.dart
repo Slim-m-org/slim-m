@@ -155,7 +155,7 @@ void main() {
   test('a forbidden and an unauthorized read differently', () {
     final forbidden = describeApiFailure(
       'delete the role',
-      const api.ForbiddenException('nope'),
+      const api.ForbiddenException('insufficient permissions'),
     );
     final unauthorized = describeApiFailure(
       'delete the role',

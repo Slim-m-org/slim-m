@@ -80,7 +80,9 @@ Future<({List<String> removed, ProviderContainer container})> _pump(
         withSpaceSettings((request) {
           final path = request.url.path;
           if (request.method == 'DELETE') {
-            if (removes != 204) return _json({'error': 'no'}, removes);
+            if (removes != 204) {
+              return _json({'error': 'insufficient permissions'}, removes);
+            }
             removed.add(path);
             return http.Response('', 204);
           }

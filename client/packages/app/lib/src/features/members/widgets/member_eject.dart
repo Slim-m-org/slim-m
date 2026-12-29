@@ -80,7 +80,7 @@ Future<void> ejectFromCall(
             .kickVoiceParticipant(channelId, profile.id);
       } on api.ForbiddenException catch (e) {
         // A coded refusal says its own reason; the bare one is the server's rule about rights above your own.
-        if (e.code != null) rethrow;
+        if (e.code != null || e.reason != null) rethrow;
         outranked = true;
       }
     },
