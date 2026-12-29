@@ -45,7 +45,8 @@ class _CloseDrawerOnBackState extends ConsumerState<CloseDrawerOnBack> {
     if (ModalRoute.of(context)?.isCurrent != true) return false;
     final scaffold = Scaffold.maybeOf(context);
     if (scaffold == null) return false;
-    if (scaffold.isEndDrawerOpen) {
+    // A window grown wide loses the drawer while the Scaffold still calls it open.
+    if (scaffold.hasEndDrawer && scaffold.isEndDrawerOpen) {
       scaffold.closeEndDrawer();
       return true;
     }
