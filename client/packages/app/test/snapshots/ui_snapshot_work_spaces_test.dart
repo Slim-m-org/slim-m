@@ -75,6 +75,23 @@ VoiceState _call(
   );
 }
 
+/// A call where everybody else has a hand up.
+VoiceState _full(int hands) => _call(1).copyWith(
+  participants: [
+    ..._call(1).participants,
+    for (var i = 1; i <= hands; i++)
+      VoiceParticipant(
+        identity: 'p-$i',
+        name: 'Person $i',
+        isLocal: false,
+        isSpeaking: false,
+        isMuted: true,
+        isScreenSharing: false,
+        handRaisedAt: 1000 + i,
+      ),
+  ],
+);
+
 /// Everything, or everything but speaking for a listener.
 Override _rights({bool canSpeak = true}) => myChannelPermissionsProvider
     .overrideWith((ref, _) => canSpeak ? -1 & ~Perm.administrator : _listener);
@@ -198,6 +215,34 @@ void main() {
         );
       });
     }
+  }
+
+  for (final part in ['top', 'end']) {
+    testWidgets('twenty raised hands on a phone, $part', (tester) async {
+      await renderSurfaceThemes(
+        tester,
+        '/channels/c-main',
+        'phone-portrait',
+        _themes,
+        (t) => 'hands-list-20-$part-phone-portrait-$t',
+        knownTransient: true,
+        overrides: [
+          _api(),
+          _rights(),
+          voiceControllerProvider.overrideWith(
+            (ref) => SnapshotVoiceController(ref, _full(20)),
+          ),
+        ],
+        afterSettle: (tester) async {
+          await tester.tap(find.byKey(raisedHandsChipKey));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          if (part == 'top') return;
+          await tester.ensureVisible(find.text('Lower all hands'));
+          await tester.pump(const Duration(milliseconds: 400));
+        },
+      );
+    });
   }
 
   for (final viewport in phoneAndDesktop) {

@@ -84,7 +84,6 @@ class _ChipFace extends StatelessWidget {
 Future<void> showRaisedHands(BuildContext anchor, String channelId) =>
     showAnchoredPopoverOrSheet<void>(
       anchor,
-      sheetScrolls: true,
       semanticLabel: _title,
       popoverBuilder: (_) => AppMenu(
         width: _popoverWidth,
