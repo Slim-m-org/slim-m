@@ -24,6 +24,7 @@ import '../../video/providers/desktop_video_player.dart';
 import '../../video/providers/watch_video_host.dart';
 import '../../video/widgets/desktop_video_view.dart';
 import '../../video/widgets/video_fullscreen.dart';
+import '../../video/providers/embedded_video_player.dart';
 import '../providers/watch_room.dart';
 import '../providers/youtube_watch_sync.dart';
 import 'stream_control_strip.dart';
@@ -276,10 +277,8 @@ class _BodyState extends ConsumerState<_Body> {
     final failure = _state.failure;
     if (failure != null) {
       return _Note(
-        text: failure.embeddingRefused
-            ? 'This video can only be watched on YouTube.'
-            : 'This video could not be played here.',
-        action: 'Open on YouTube',
+        text: failure.message,
+        action: openOnYoutubeLabel,
         onAction: openOnYoutube,
       );
     }
@@ -287,7 +286,7 @@ class _BodyState extends ConsumerState<_Body> {
     if (handle == null) {
       return _Note(
         text: 'This device cannot play YouTube in the app.',
-        action: 'Open on YouTube',
+        action: openOnYoutubeLabel,
         onAction: openOnYoutube,
       );
     }
