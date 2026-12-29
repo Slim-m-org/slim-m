@@ -25,8 +25,8 @@ const _tokens = api.TokenPair(
 
 final _refProvider = Provider<Ref>((ref) => ref);
 
-/// One account's choices, replaced whole by a PUT as `set` in
-/// http/voice/voice_notify_prefs.rs does; a device is a container over it.
+/// One account's choices; a PUT changes the fields it names, as `set` in
+/// http/voice/voice_notify_prefs.rs does. A device is a container over it.
 class _Account {
   final choices = <String, Map<String, dynamic>>{};
 
@@ -43,7 +43,12 @@ class _Account {
             final channel = request.url.pathSegments.firstWhere(
               (s) => s == 'lounge',
             );
-            choices[channel] = jsonDecode(request.body) as Map<String, dynamic>;
+            choices[channel] = {
+              'joins': 'off',
+              'streams': false,
+              ...?choices[channel],
+              ...jsonDecode(request.body) as Map<String, dynamic>,
+            };
             answer = {'channel_id': channel, ...choices[channel]!};
           }
           return http.Response(
@@ -76,7 +81,6 @@ void main() {
     expect(account.choices['lounge'], {'joins': 'every', 'streams': true});
   });
 
-  // The server sends no such news today; `voice` stands for the scope it would add.
   test('a device that was open all along keeps it too', () async {
     final account = _Account();
     final phone = account.device();
