@@ -19,6 +19,7 @@ import 'package:slimm_api/api.dart';
 import '../../../backoff.dart';
 import '../../../providers/media_disk_caches.dart';
 import 'emoji_image_cache.dart';
+import 'kept_emoji_list.dart';
 import '../../../providers/cache_for.dart';
 import '../../../providers/providers.dart';
 import 'emoji_fetch_failure.dart';
@@ -59,10 +60,14 @@ final botEmojiNamesProvider = Provider<Map<String, String>>((ref) {
   };
 });
 
-/// What a bot's emoji without a picture is called: gone only once the set is
-/// here and does not have it.
+/// What a bot's emoji without a picture is called: gone only once the server's
+/// own set is here and does not have it, since a kept one may be older.
 final unknownBotEmojiProvider = Provider<String>((ref) {
-  final isKnown = ref.watch(customEmojiProvider.select((s) => s.hasValue));
+  final isKnown = ref.watch(
+    customEmojiProvider.select(
+      (s) => s.hasValue && !isKeptEmojiList(s.requireValue),
+    ),
+  );
   return isKnown ? removedEmojiWords : 'emoji';
 });
 

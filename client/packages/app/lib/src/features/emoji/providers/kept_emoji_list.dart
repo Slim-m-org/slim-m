@@ -12,15 +12,22 @@ import '../../../providers/media_disk_caches.dart';
 
 String _keyOf(Uri server) => serverScopedKey(server, 'slimm.emoji_list');
 
+final _fromDevice = Expando<bool>();
+
+/// Whether [list] is one [keptEmojiList] gave, which the server may have outgrown.
+bool isKeptEmojiList(List<api.CustomEmoji> list) => _fromDevice[list] ?? false;
+
 /// Null when nothing is kept, or what is kept cannot be read.
 List<api.CustomEmoji>? keptEmojiList(SharedPreferences prefs, Uri server) {
   final kept = prefs.getString(_keyOf(server));
   if (kept == null) return null;
   try {
-    return [
+    final list = [
       for (final entry in jsonDecode(kept) as List<Object?>)
         api.CustomEmoji.fromJson(entry! as Map<String, dynamic>),
     ];
+    _fromDevice[list] = true;
+    return list;
   } catch (error, stack) {
     api.AppLog.swallowed(
       api.LogTag.data,
