@@ -176,13 +176,21 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
   ),
   WhatsNewEntry(
     version: '0.175.0',
-    headline: 'Call tiles and admin lists that stay readable',
+    headline: 'Call tiles, permissions and admin lists',
     points: [
       WhatsNewPoint(
         'With large text, names on small call tiles stay clear of the badges.',
       ),
       WhatsNewPoint(
         'Admin lists that failed to load now try again once you are connected.',
+      ),
+      WhatsNewPoint(
+        'Long permission names are shown whole, also with large text and on '
+        'phones.',
+      ),
+      WhatsNewPoint(
+        'A status you are typing is kept until you save it, also when the '
+        'window gets narrow.',
       ),
     ],
   ),
