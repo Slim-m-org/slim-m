@@ -207,6 +207,8 @@ List<Widget> controlOptionRows(
 Widget _submenuRow(ControlSubmenu entry, VoidCallback close, double menuWidth) {
   final value = entry.value;
   return AppSubmenuItem(
+    // Without it an open submenu stays in place and takes the next entry's items.
+    key: ValueKey(entry.label),
     label: entry.label,
     leading: entry.icon,
     trailing: value == null ? null : AppMenuValue(value),
