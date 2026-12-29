@@ -30,6 +30,20 @@ typedef PaletteSearchNotice = ({
   String announcement,
 });
 
+const double _resultsMaxHeight = 420;
+
+/// The card's field, rules and footer, which a short window has to fit beside the results.
+const double _paletteChrome = 160;
+
+/// The height the results get beside the card on a wide window.
+double paletteResultsRoom(BuildContext context) {
+  final left =
+      MediaQuery.sizeOf(context).height -
+      MediaQuery.viewInsetsOf(context).bottom -
+      MediaQuery.textScalerOf(context).scale(_paletteChrome);
+  return left.clamp(AppSizes.rowTouch * 2, _resultsMaxHeight);
+}
+
 class PaletteResultsList extends ConsumerWidget {
   const PaletteResultsList({
     super.key,
