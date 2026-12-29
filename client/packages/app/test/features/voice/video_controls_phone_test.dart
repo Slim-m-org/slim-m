@@ -52,11 +52,12 @@ Widget _player(
   double width,
   ScrollController? scroll, {
   double? touchSlop,
+  double? height,
 }) {
-  final height = width * 9 / 16;
   final controls = SizedBox(
+    key: const ValueKey('frame'),
     width: width,
-    height: height,
+    height: height ?? width * 9 / 16,
     child: VideoPlaybackControls(
       player: player,
       isFullscreen: false,
@@ -98,6 +99,8 @@ Widget _player(
 Finder _seek() =>
     find.byWidgetPredicate((w) => w is AppSlider && w.semanticLabel == 'Seek');
 
+Finder _frame() => find.byKey(const ValueKey('frame'));
+
 Finder _play() => find.byWidgetPredicate(
   (w) => w is AppIconButton && w.semanticLabel == 'Play',
 );
@@ -120,6 +123,37 @@ void main() {
       );
     });
   }
+
+  for (final size in const [Size(390, 700), Size(700, 390)]) {
+    testWidgets('at $size the big play button stays in the middle whether the '
+        'bar shows or not', (tester) async {
+      await tester.pumpWidget(
+        _player(_SeekPlayer(), size.width, null, height: size.height),
+      );
+      final middle = tester.getCenter(_frame());
+
+      expect(_play(), findsNWidgets(2));
+      expect(tester.getCenter(_play().first), middle);
+
+      await tester.tapAt(middle + const Offset(0, -80));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(tester.getCenter(_play().first), middle);
+    });
+  }
+
+  testWidgets('in a frame too low for both, the big play button gives way to '
+      'the bar and is back in the middle without it', (tester) async {
+    await tester.pumpWidget(_player(_SeekPlayer(), 340, null));
+    final middle = tester.getCenter(_frame());
+
+    expect(_play(), findsOneWidget);
+
+    await tester.tapAt(middle + const Offset(0, -80));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.getCenter(_play().first), middle);
+  });
 
   for (final kind in const [
     PointerDeviceKind.touch,

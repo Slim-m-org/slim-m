@@ -320,20 +320,23 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
                 fit: StackFit.expand,
                 children: [
                   if (touch && !_hovered)
-                    Column(
-                      children: [
-                        Expanded(
-                          child: _CenterPlayArea(
-                            show: !_playing,
-                            onPressed: _togglePlay,
+                    LayoutBuilder(
+                      builder: (context, frame) => Column(
+                        children: [
+                          Expanded(
+                            child: _CenterPlayArea(
+                              show: !_playing,
+                              frameHeight: frame.maxHeight,
+                              onPressed: _togglePlay,
+                            ),
                           ),
-                        ),
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: _visible ? 1 : 0,
-                          child: _bar(fade),
-                        ),
-                      ],
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            heightFactor: _visible ? 1 : 0,
+                            child: _bar(fade),
+                          ),
+                        ],
+                      ),
                     )
                   else ...[
                     if (!_playing)
@@ -385,20 +388,37 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
   }
 }
 
-/// The space above the bar, holding the play button while it fits there.
+/// The space above the bar, with the play button in the middle of the whole
+/// frame, or left out where the bar covers that middle: it never moves aside.
 class _CenterPlayArea extends StatelessWidget {
-  const _CenterPlayArea({required this.show, required this.onPressed});
+  const _CenterPlayArea({
+    required this.show,
+    required this.frameHeight,
+    required this.onPressed,
+  });
 
   final bool show;
+  final double frameHeight;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     if (!show) return const SizedBox.shrink();
+    final top = (frameHeight - AppSizes.rowTouch) / 2;
     return LayoutBuilder(
-      builder: (context, box) => box.maxHeight < AppSizes.rowTouch
+      builder: (context, box) =>
+          top < 0 || box.maxHeight < top + AppSizes.rowTouch
           ? const SizedBox.shrink()
-          : Center(child: _CenterPlayButton(onPressed: onPressed)),
+          : Padding(
+              padding: EdgeInsets.only(top: top),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height: AppSizes.rowTouch,
+                  child: Center(child: _CenterPlayButton(onPressed: onPressed)),
+                ),
+              ),
+            ),
     );
   }
 }
