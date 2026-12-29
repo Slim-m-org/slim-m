@@ -441,6 +441,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     if (!_answerIsFresh) {
       final rings = await _rings(ring.channelId);
       if (!mounted || !rings || _outgoing.hasEnded(ring.ringId)) return;
+      if (ring.ringId == _answeredRingId) return;
     }
     final inThatCall =
         _ref.read(voiceControllerProvider).channelId == ring.channelId;
