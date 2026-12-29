@@ -330,6 +330,7 @@ class VoiceScreenShare {
                       !identical(host.room(), room),
                 ),
         includeAudio: audio,
+        soundOff: () => _soundOff,
         quality: quality,
         maxHeight: maxHeight,
         measureSource: _measureAndKeep,
@@ -389,11 +390,22 @@ class VoiceScreenShare {
   bool get audioMuted =>
       shareAudioPublication(host.room()?.localParticipant)?.muted ?? false;
 
+  /// The person's choice for the running share, read by every start of its capture until [forgetSoundOff].
+  bool _soundOff = false;
+
   Future<bool> setAudioMuted(bool muted) => host.reported(
         'switch the shared audio',
         false,
-        () => setShareAudioMuted(host.room()?.localParticipant, muted),
+        () async {
+          final done =
+              await setShareAudioMuted(host.room()?.localParticipant, muted);
+          if (done) _soundOff = muted;
+          return done;
+        },
       );
+
+  /// For a share someone starts anew, which begins with its sound on.
+  void forgetSoundOff() => _soundOff = false;
 
   Widget view(
       String identity, ValueListenable<lk.AdaptiveStreamPixelDensity> density) {

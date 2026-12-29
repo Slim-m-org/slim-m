@@ -89,6 +89,7 @@ class VoiceShareResume {
       sourceId: sourceId,
       includeAudio: settings.screenShareIncludeAudio,
       maxHeight: maxHeight,
+      restart: true,
     );
   }
 }

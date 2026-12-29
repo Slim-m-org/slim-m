@@ -30,6 +30,7 @@ Future<void> publishScreenShare(
   required bool enabled,
   required lk.ScreenShareCaptureOptions? options,
   required bool includeAudio,
+  bool Function()? soundOff,
   required ScreenShareQuality quality,
   int? maxHeight,
   ShareSurface surface = ShareSurface.screen,
@@ -93,7 +94,11 @@ Future<void> publishScreenShare(
           );
         }
       } else if (track is lk.LocalAudioTrack) {
-        await publishScreenShareAudio(participant, track);
+        await publishScreenShareAudio(
+          participant,
+          track,
+          muted: soundOff?.call() ?? false,
+        );
       }
     }
   } catch (_) {

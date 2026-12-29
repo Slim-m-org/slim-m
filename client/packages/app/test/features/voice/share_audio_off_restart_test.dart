@@ -3,8 +3,6 @@
 /// share again by itself, after a quality change or a dropped connection.
 library;
 
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/voice/providers/live_quality_restart.dart';
@@ -27,7 +25,7 @@ const _me = VoiceParticipant(
 );
 
 /// The real session reads both answers off the running share's own sound
-/// track, so a new share has sound when asked for it and is never silenced.
+/// track, and publishes a new one silenced while the person's choice stands.
 class _Session extends FakeSession {
   _Session()
     : super(
@@ -37,6 +35,16 @@ class _Session extends FakeSession {
       );
 
   int joins = 0;
+  bool soundOff = false;
+
+  @override
+  void forgetShareSoundOff() => soundOff = false;
+
+  @override
+  Future<bool> setScreenShareAudioMuted(bool muted) async {
+    soundOff = muted;
+    return super.setScreenShareAudioMuted(muted);
+  }
 
   @override
   Future<ScreenShareOutcome> setScreenShareEnabled(
@@ -47,7 +55,7 @@ class _Session extends FakeSession {
     int? maxHeight,
   }) {
     shareHasAudio = enabled && includeAudio;
-    shareAudioMuted = false;
+    shareAudioMuted = shareHasAudio && soundOff;
     return super.setScreenShareEnabled(
       enabled,
       quality: quality,
@@ -142,6 +150,33 @@ void main() {
     final (controller, session) = await silentShare();
     await changeQuality(session);
     expect(controller.state.screenSharing, isTrue);
+    expect(session.heard, isFalse);
+    await controller.leave();
+  });
+
+  test('a share started anew by hand has its sound again', () async {
+    final (controller, session) = await silentShare();
+    await controller.share.setScreenShare(false);
+    await controller.share.setScreenShare(
+      true,
+      sourceId: _screen.id,
+      source: _screen,
+      includeAudio: true,
+    );
+    expect(session.heard, isTrue);
+    await controller.leave();
+  });
+
+  test('another source for the running share stays silent', () async {
+    final (controller, session) = await silentShare();
+    await controller.share.setScreenShare(false);
+    await controller.share.setScreenShare(
+      true,
+      sourceId: _screen.id,
+      source: _screen,
+      includeAudio: true,
+      keepSound: true,
+    );
     expect(session.heard, isFalse);
     await controller.leave();
   });
