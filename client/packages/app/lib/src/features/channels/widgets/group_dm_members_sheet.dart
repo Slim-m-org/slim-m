@@ -18,7 +18,6 @@ import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../providers/group_dm.dart';
-import 'channel_rail.dart' show channelIdInPath;
 import 'group_dm_people_list.dart';
 
 /// What the row menu asked for, so the sheet opens already on it.
