@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A 429 on a history page is a moment's wait, not a failure: the pane retries
 /// after the time the server names and only shows the persistent error once
-/// that budget is spent. Opening a channel also resolves its authors in one
+/// that budget is spent. The waits named here are longer than the client itself sits through. Opening a channel also resolves its authors in one
 /// request instead of one each.
 library;
 
@@ -31,7 +31,7 @@ void main() {
       serverSeqs: _range(1, 200),
       seededSeqs: _range(151, 200),
       olderPageRateLimits: 2,
-      rateLimitRetryAfter: 3,
+      rateLimitRetryAfter: 6,
     );
     final before = transcriptItemCount(tester);
 
@@ -40,8 +40,8 @@ void main() {
     expect(find.text('Could not load earlier messages.'), findsNothing);
     expect(errorToasts(tester), isEmpty);
     expect(harness.rateLimitWaits, [
-      const Duration(seconds: 3),
-      const Duration(seconds: 3),
+      const Duration(seconds: 6),
+      const Duration(seconds: 6),
     ]);
     expect(
       harness.beforeCursors.take(3).toSet(),
@@ -87,7 +87,7 @@ void main() {
       serverSeqs: _range(1, 200),
       seededSeqs: _range(151, 200),
       olderPageRateLimits: 99,
-      rateLimitRetryAfter: 1,
+      rateLimitRetryAfter: 6,
     );
 
     await scrollToOldest(tester);

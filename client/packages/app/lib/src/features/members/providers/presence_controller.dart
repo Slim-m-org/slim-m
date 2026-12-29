@@ -12,7 +12,6 @@ import '../../../providers/live_events.dart';
 import 'presence_activity.dart';
 import 'presence_devices.dart';
 import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_settling.dart';
 
 /// The most ids `GET /presence` accepts in one request.
 const _presenceBatchLimit = 100;
@@ -96,15 +95,14 @@ class PresenceController extends StateNotifier<Map<String, api.PresenceState>> {
   Future<void> resync() => refresh(_askedAt.keys.toList(growable: false));
 
   /// [refresh] for whichever of [userIds] this connection has not asked about.
-  ///
-  /// While a connection is being made they are only noted: [resync] asks about them once it is live.
-  Future<void> seed(Iterable<String> userIds) async {
-    final wanted = userIds.where((id) => !_seeded.contains(id)).toList();
-    if (!_ref.read(syncSettlingProvider)) return refresh(wanted);
-    for (final id in wanted) {
+  Future<void> seed(Iterable<String> userIds) =>
+      refresh(userIds.where((id) => !_seeded.contains(id)));
+
+  /// Remembers [userIds] for the next [resync], for a caller that waits until the connection is up.
+  void note(Iterable<String> userIds) {
+    for (final id in userIds) {
       _askedAt.putIfAbsent(id, () => 0);
     }
-    unawaited(syncSettled(_ref).then((_) => mounted ? seed(wanted) : null));
   }
 
   /// Batch-fetches presence for [userIds] and merges it into what is already

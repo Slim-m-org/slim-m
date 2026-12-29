@@ -313,6 +313,7 @@ class _RosterPoller {
   bool _askedAgain = false;
   bool _waiting = false;
   Completer<void>? _openedInQueue;
+  final _gone = Completer<void>();
 
   /// A deadline [dispose] can cancel, so a request that never answers leaves no timer behind.
   Future<T> _withDeadline<T>(Future<T> request) {
@@ -331,14 +332,14 @@ class _RosterPoller {
     return result.future.whenComplete(() => _deadline?.cancel());
   }
 
-  /// Reads now for an open page; the rail's rows take turns.
+  /// Reads now for an open page; the rail's rows take turns, and one that left the screen gives its turn back at once.
   Future<void> _pollInTurn() async {
     if (isOpen()) return _poll();
     final turn = railReads.acquire();
     final opened = _openedInQueue = Completer<void>();
-    await Future.any([turn, opened.future]);
+    await Future.any([turn, opened.future, _gone.future]);
     try {
-      if (!_stopped) await _poll();
+      if (!_stopped) await Future.any([_poll(), _gone.future]);
     } finally {
       unawaited(turn.then((_) => railReads.release()));
     }
@@ -488,6 +489,7 @@ class _RosterPoller {
 
   void dispose() {
     _stopped = true;
+    if (!_gone.isCompleted) _gone.complete();
     _timer?.cancel();
     _deadline?.cancel();
   }

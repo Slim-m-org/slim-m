@@ -39,17 +39,23 @@ Future<void> syncSettled(Ref ref) {
   final resyncs = ref.read(syncResyncProvider);
   final settled = Completer<void>();
   late final ProviderSubscription<bool> waiting;
-  late final Timer limit;
+  Timer? limit;
   void stop() {
-    limit.cancel();
+    limit?.cancel();
     waiting.close();
     if (ref.read(syncResyncProvider) == resyncs) settled.complete();
   }
 
-  limit = Timer(syncSettleLimit, stop);
+  void start() => limit = Timer(syncSettleLimit, stop);
+  start();
   waiting = ref.listen(syncSettlingProvider, (_, settling) {
     if (!settling) stop();
   });
-  ref.onDispose(limit.cancel);
+  // A provider nobody watches any more waits without a limit until it is watched again or gone.
+  ref.onCancel(() => limit?.cancel());
+  ref.onResume(() {
+    if (!settled.isCompleted && ref.read(syncSettlingProvider)) start();
+  });
+  ref.onDispose(() => limit?.cancel());
   return settled.future;
 }
