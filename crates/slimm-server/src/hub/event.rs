@@ -17,6 +17,7 @@ mod message;
 mod module_room;
 mod notification_reason;
 mod presence_change;
+mod ring_decline;
 mod role_change;
 mod spoken_confirm;
 
@@ -27,6 +28,7 @@ pub use message::MessageEvent;
 pub use module_room::{ModuleRoomChange, RoomJson};
 pub use notification_reason::{AccountNotificationScope, VoiceRemovalReason};
 pub use presence_change::PresenceChange;
+pub use ring_decline::RingDecline;
 pub use role_change::{RoleChange, RoleLook};
 pub use spoken_confirm::{SpokenAct, SpokenCandidate, SpokenConfirm};
 
@@ -75,9 +77,8 @@ pub enum Event {
     /// deletion, which unlike a removal cannot be undone, so a bot may purge what it holds.
     MemberRemoved { user_id: UserId, deleted: bool },
     /// A removed member was let back in. The mirror of
-    /// [`Event::MemberRemoved`], for the session that watched them vanish:
-    /// without it a remove-then-restore leaves the member invisible in every
-    /// already-open client until an unrelated refetch.
+    /// [`Event::MemberRemoved`]: without it a remove-then-restore leaves the member
+    /// invisible in every already-open client until an unrelated refetch.
     MemberRestored(UserId),
     /// Somebody actually joined the Space: registration, an existing
     /// account spending an invite code (`Store::redeem_invite`), or somebody
@@ -122,9 +123,8 @@ pub enum Event {
         channel_id: ChannelId,
         user_id: UserId,
     },
-    /// A typing state ended, either by lapsing on its own without a refresh
-    /// or an explicit end; the two are indistinguishable on the wire. See
-    /// `crate::typing`.
+    /// A typing state ended, lapsed or ended on purpose, which the wire does not tell apart.
+    /// See `crate::typing`.
     TypingStopped {
         channel_id: ChannelId,
         user_id: UserId,
@@ -350,6 +350,8 @@ pub enum Event {
         ring_id: CallRingId,
         outcome: CallRingOutcome,
     },
+    /// One callee declined; see [`RingDecline`].
+    CallRingDeclined(RingDecline),
     /// A group DM's roster or custom name changed. Carries only the channel
     /// id: a receiving client re-reads its DM list, which already applies
     /// per-viewer nicknames. Reaches the current participants through the

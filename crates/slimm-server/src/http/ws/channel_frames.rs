@@ -376,6 +376,7 @@ pub(super) fn to_frame(
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }

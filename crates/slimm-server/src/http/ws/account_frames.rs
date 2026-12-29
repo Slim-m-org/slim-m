@@ -84,6 +84,14 @@ pub(super) fn authorize(ctx: &SessionContext, event: &Event) -> Option<Authoriza
                 moved_by_name: moved_by_name.clone(),
             },
         ),
+        Event::CallRingDeclined(declined) => (
+            declined.user_id,
+            ServerFrame::CallRingEnded {
+                channel_id: declined.channel_id.to_string(),
+                ring_id: declined.ring_id.to_string(),
+                outcome: crate::voice::CallRingOutcome::Declined.as_str().to_owned(),
+            },
+        ),
         Event::VoiceRemoved {
             user_id,
             channel_id,

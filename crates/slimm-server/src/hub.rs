@@ -65,8 +65,8 @@ pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
     AccountNotificationScope, CallCardNews, CallKeyNews, CanvasEvent, CardChange, CommentChange,
     ConnectorRunRequest, Event, KeyNotice, MessageEvent, ModuleRoomChange, PresenceChange,
-    RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate, SpokenConfirm,
-    VoiceRemovalReason,
+    RingDecline, RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate,
+    SpokenConfirm, VoiceRemovalReason,
 };
 use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};

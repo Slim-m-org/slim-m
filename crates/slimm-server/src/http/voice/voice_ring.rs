@@ -30,7 +30,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, enforce};
 use super::super::messages::parse_uuid;
-use crate::hub::Event;
+use crate::hub::{Event, RingDecline};
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
@@ -362,13 +362,12 @@ async fn decline(
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
 
+    let declined = state.voice.rings().decline(channel_id, ctx.user_id);
     // Only the last callee declining ends the ring; until then it rings on for the others.
-    if let Some(declined) = state
-        .voice
-        .rings()
-        .decline(channel_id, ctx.user_id)
-        .filter(|declined| declined.ended)
-    {
+    if let Some(declined) = declined.as_ref().filter(|declined| !declined.ended) {
+        stop_own_devices(&state, channel_id, declined.ring_id, ctx.user_id);
+    }
+    if let Some(declined) = declined.filter(|declined| declined.ended) {
         let (ring_id, caller_id) = (declined.ring_id, declined.caller_id);
         state.hub.publish(Event::CallRingEnded {
             channel_id,
@@ -393,6 +392,18 @@ async fn decline(
         }
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The ring is over for one callee: their other devices, phones included, stop ringing.
+fn stop_own_devices(state: &AppState, channel_id: ChannelId, ring_id: CallRingId, user_id: UserId) {
+    state.hub.publish(Event::CallRingDeclined(RingDecline {
+        user_id,
+        channel_id,
+        ring_id,
+    }));
+    state
+        .push
+        .notify_ring_declined(state.store.clone(), channel_id, ring_id, user_id);
 }
 
 /// [`crate::voice::record_finished_call`] for a handler holding the whole `AppState`, which also

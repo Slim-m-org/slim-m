@@ -115,6 +115,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
@@ -274,6 +275,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::ThreadMembersChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::VoiceSessionClosed { .. }
         | Event::Park(_) => false,

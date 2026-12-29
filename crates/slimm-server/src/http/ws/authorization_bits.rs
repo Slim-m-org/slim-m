@@ -111,6 +111,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }
