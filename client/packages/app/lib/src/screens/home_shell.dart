@@ -450,10 +450,12 @@ class HomeShell extends ConsumerWidget {
 /// Bridges the 599/600 chrome swap with a short fade, so a resize across
 /// the breakpoint reads as reflow rather than a one-frame interface swap.
 ///
-/// Deliberately [AppFadeIn] keyed on the layout class rather than an
+/// Deliberately [AppFadeIn] keyed on which chrome is drawn rather than an
 /// `AnimatedSwitcher`: a switcher keeps the outgoing scaffold mounted
 /// through the crossfade, and both copies would then hold the shell's one
-/// routed child - a Navigator whose GlobalKeys cannot exist twice.
+/// routed child - a Navigator whose GlobalKeys cannot exist twice. Not keyed
+/// on the layout class: medium and expanded are one tree, and a new key
+/// throws away everything typed or open in it.
 class _LayoutBridge extends StatelessWidget {
   const _LayoutBridge({required this.layout, required this.child});
 
@@ -462,7 +464,7 @@ class _LayoutBridge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppFadeIn(
-    key: ValueKey('shell-${layout.name}'),
+    key: ValueKey(layout.showsBothPanes),
     duration: AppMotion.fast,
     offset: 0,
     child: child,

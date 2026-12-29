@@ -30,6 +30,7 @@ import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import '../providers/transcription_notice.dart';
 import '../../../routing/routes.dart';
+import 'confirmed_join.dart';
 
 /// What opening a voice channel from the rail does: navigate, then rejoin on
 /// a re-click. Kept in one place so a re-click on the open voice channel
@@ -63,6 +64,12 @@ Future<void> _rejoinOrAsk(ProviderContainer container, String channelId) async {
       ? null
       : await container.read(voiceElsewhereCheckProvider)(channelId);
   if (!noticeDue && elsewhere == null) {
+    // A call that came up while this was checking wins over the tap.
+    final voice = container.read(voiceFlagsProvider);
+    if (voice.inCallStageFor(channelId) ||
+        callBusyElsewhere(voice, channelId)) {
+      return;
+    }
     await container.read(voiceControllerProvider.notifier).join(channelId);
     return;
   }

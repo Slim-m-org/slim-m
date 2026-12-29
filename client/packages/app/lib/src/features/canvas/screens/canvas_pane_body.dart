@@ -126,6 +126,8 @@ class CanvasPaneBody extends StatefulWidget {
     this.callDock,
     this.callError,
     this.onRetryCall,
+    this.callRetrying = false,
+    this.onDismissCall,
     this.participantMenuItemsBuilder,
     this.unwatchedTileCard,
     this.onSelectTap,
@@ -325,6 +327,8 @@ class CanvasPaneBody extends StatefulWidget {
   /// Why this device's call in this channel failed or dropped, with the way to join again; null while it is not failed.
   final String? callError;
   final VoidCallback? onRetryCall;
+  final bool callRetrying;
+  final VoidCallback? onDismissCall;
 
   /// Forwarded straight to [CanvasPresenceLayer.participantMenuItemsBuilder]
   /// - see that field's own doc.
@@ -471,6 +475,8 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
             channelId: widget.channelId,
             callError: widget.callError,
             onRetryCall: widget.onRetryCall,
+            callRetrying: widget.callRetrying,
+            onDismissCall: widget.onDismissCall,
             error: widget.error,
             onDismissError: widget.onDismissError,
             onRetryError: widget.onRetryError,
