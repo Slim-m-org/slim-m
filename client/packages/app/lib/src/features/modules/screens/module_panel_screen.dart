@@ -38,9 +38,7 @@ class ModulePanelScreen extends ConsumerWidget {
                 .where((p) => p.moduleId == moduleId && p.command == command)
                 .firstOrNull;
             if (panel == null) {
-              return const AppErrorState(
-                message: 'This panel is not available.',
-              );
+              return const ModulePanelUnavailable();
             }
             return ModulePanelView(
               panel: panel,
