@@ -57,3 +57,28 @@ void followLive(
   });
   ref.onDispose(changes.cancel);
 }
+
+/// Asks again once a connection is up, but only where the read had failed, so a list that answered costs nothing more.
+/// Answers [ref], so a one-line provider can read through it.
+R rereadFailedOnLive<R extends Ref<Object?>>(R ref) {
+  AsyncValue<Object?>? last;
+  var isOwed = false;
+  // ignore: deprecated_member_use, riverpod 2 offers a provider no other way to hear itself.
+  ref.listenSelf((_, next) {
+    if (next is! AsyncValue) return;
+    last = next;
+    if (next.isLoading) return;
+    final isAgain = isOwed && next.hasError;
+    isOwed = false;
+    if (isAgain) ref.invalidateSelf();
+  });
+  ref.listen(syncResyncProvider, (_, _) {
+    final seen = last;
+    if (seen == null || seen.isLoading) {
+      isOwed = true;
+    } else if (seen.hasError) {
+      ref.invalidateSelf();
+    }
+  });
+  return ref;
+}

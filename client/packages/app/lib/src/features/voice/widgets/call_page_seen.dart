@@ -14,7 +14,7 @@ import '../../../routing/router_position.dart';
 import '../providers/voice_text_tab.dart' show voiceChatPaneVisibleProvider;
 
 /// The page's own route knows only what covers it in the shell's navigator; the rest lies in the root one or above both, where an open drawer counts too.
-/// A join that was [pressed] for is taken back only by going elsewhere: the page's own chat, a menu, the open list or somebody else's ring does not.
+/// A join that was [pressed] for is taken back only by going elsewhere or a full view over the page: a sheet, a dialog, a menu, the page's own chat, the open list or somebody else's ring does not.
 /// On a computer the window may be behind another; people look elsewhere while they wait there.
 bool isCallPageSeen(
   BuildContext context,
@@ -24,11 +24,28 @@ bool isCallPageSeen(
 }) {
   final router = GoRouter.maybeOf(context);
   if (router != null && channelOnTop(router) != channelId) return false;
-  if (ModalRoute.of(context)?.isCurrent == false) return false;
-  if (ref.read(overlayCoverProvider).topPageless != null) return false;
   if (ref.read(phonePutAwayProvider)) return false;
-  if (pressed) return !ref.read(appShutProvider);
+  final overlays = ref.read(overlayCoverProvider);
+  if (pressed) {
+    return !_isUnderPage(context) &&
+        !overlays.hasPagelessView &&
+        !ref.read(appShutProvider);
+  }
+  if (ModalRoute.of(context)?.isCurrent == false) return false;
+  if (overlays.topPageless != null) return false;
   if (ref.read(appChromeCoversPageProvider)) return false;
   return !ref.read(voiceChatPaneVisibleProvider) ||
       PaneRoom.sidePaneDocks(context);
+}
+
+/// Whether the page's own navigator has something on top of it that is no sheet, dialog or menu.
+bool _isUnderPage(BuildContext context) {
+  if (ModalRoute.of(context)?.isCurrent != false) return false;
+  Route<dynamic>? top;
+  // Answering true at once pops nothing; it is how a navigator tells its top route.
+  Navigator.of(context).popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top is! PopupRoute;
 }

@@ -8,10 +8,11 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../format.dart';
 import '../../../providers/providers.dart';
 import '../../../role_ladder.dart';
+import '../../../providers/live_events.dart';
 
 /// When each member last posted where the viewer can read, by user id.
 final memberActivityProvider = FutureProvider.autoDispose<Map<String, int>>(
-  (ref) => ref.watch(apiProvider).listMemberActivity(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).listMemberActivity(),
 );
 
 /// The people and bots [role] could be given, newest poster first, then by

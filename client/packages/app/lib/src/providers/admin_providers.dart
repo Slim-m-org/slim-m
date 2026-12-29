@@ -64,7 +64,7 @@ final roleLadderProvider = Provider<RoleLadder>(
 /// names them: `GET /members` deliberately drops them.
 final removedMembersProvider =
     FutureProvider.autoDispose<List<api.SpaceRemoval>>(
-      (ref) => ref.watch(apiProvider).listRemovedMembers(),
+      (ref) => rereadFailedOnLive(ref).watch(apiProvider).listRemovedMembers(),
     );
 
 /// Every bot in the deployment, including revoked ones.
@@ -82,7 +82,7 @@ final botsProvider = FutureProvider.autoDispose<List<api.Bot>>((ref) async {
 
 /// A command prefix no live bot holds, offered when creating a bot.
 final suggestedBotPrefixProvider = FutureProvider.autoDispose<String>(
-  (ref) => ref.watch(apiProvider).suggestedBotPrefix(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).suggestedBotPrefix(),
 );
 
 /// Every webhook in the deployment, newest first.
@@ -94,7 +94,7 @@ final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
 
 /// Every role.
 final rolesProvider = FutureProvider.autoDispose<List<api.Role>>(
-  (ref) => ref.watch(apiProvider).listRoles(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).listRoles(),
 );
 
 /// [rolesProvider]'s list where it carries every role's bits, and null where it has none yet or
@@ -114,52 +114,55 @@ final fullRolesProvider = Provider.autoDispose<List<api.Role>?>((ref) {
 /// this channel.
 final channelOverwritesProvider = FutureProvider.autoDispose
     .family<List<api.ChannelOverwrite>, String>(
-      (ref, channelId) =>
-          ref.watch(apiProvider).getChannelOverwrites(channelId),
+      (ref, channelId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getChannelOverwrites(channelId),
     );
 
 /// A category's own overwrites (decision 0064); requires MANAGE_ROLES.
 final categoryOverwritesProvider = FutureProvider.autoDispose
     .family<List<api.ChannelOverwrite>, String>(
-      (ref, categoryId) =>
-          ref.watch(apiProvider).getCategoryOverwrites(categoryId),
+      (ref, categoryId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getCategoryOverwrites(categoryId),
     );
 
 /// Whether a sub-category's overwrites follow its parent (decision 0120);
 /// null for a top-level category, which follows nothing.
 final categoryOverwritesSyncedProvider = FutureProvider.autoDispose
     .family<bool?, String>(
-      (ref, categoryId) async =>
-          (await ref.watch(apiProvider).getCategoryOverwriteSet(categoryId))
-              .synced,
+      (ref, categoryId) async => (await rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getCategoryOverwriteSet(categoryId)).synced,
     );
 
 /// Whether a channel's overwrites follow its category.
 final channelOverwritesSyncedProvider = FutureProvider.autoDispose
     .family<bool, String>(
-      (ref, channelId) async =>
-          (await ref.watch(apiProvider).getChannelOverwriteSet(channelId))
-              .synced,
+      (ref, channelId) async => (await rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getChannelOverwriteSet(channelId)).synced,
     );
 
 /// The Space usage analytics toggle and, while it is on, its stats. Off by
 /// default; see `docs/decisions/0008-space-analytics.md` and
 /// `screens/admin/analytics_screen.dart`.
 final spaceAnalyticsProvider = FutureProvider.autoDispose<api.SpaceAnalytics>(
-  (ref) => ref.watch(apiProvider).spaceAnalytics(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceAnalytics(),
 );
 
 /// The message retention window in days, `0` meaning keep forever - the
 /// default, and what every deployment keeps until an admin sets one.
 final spaceRetentionProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceMessageRetentionDays(),
+  (ref) =>
+      rereadFailedOnLive(ref).watch(apiProvider).spaceMessageRetentionDays(),
 );
 
 /// The per-channel canvas object cap, applied to every client. The default a
 /// deployment keeps until an admin sets one is 20000; see
 /// `screens/admin/canvas_cap_section.dart`.
 final spaceCanvasCapProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceCanvasObjectCap(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceCanvasObjectCap(),
 );
 
 /// The screen-share resolution ceiling, applied to every client's own
@@ -167,17 +170,18 @@ final spaceCanvasCapProvider = FutureProvider.autoDispose<int>(
 /// default a deployment keeps until an admin sets one is 2160; see
 /// `screens/admin/screen_share_cap_section.dart`.
 final spaceScreenShareCeilingProvider = FutureProvider.autoDispose<int>(
-  (ref) => ref.watch(apiProvider).spaceScreenShareMaxHeight(),
+  (ref) =>
+      rereadFailedOnLive(ref).watch(apiProvider).spaceScreenShareMaxHeight(),
 );
 
 /// The space's codec preference and bitrate cap, `GET /space/video-limits`.
 final spaceAfkProvider = FutureProvider.autoDispose<api.SpaceAfk>(
-  (ref) => ref.watch(apiProvider).spaceAfk(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceAfk(),
 );
 
 final spaceVideoLimitsProvider =
     FutureProvider.autoDispose<api.SpaceVideoLimits>(
-      (ref) => ref.watch(apiProvider).spaceVideoLimits(),
+      (ref) => rereadFailedOnLive(ref).watch(apiProvider).spaceVideoLimits(),
     );
 
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
@@ -191,27 +195,29 @@ final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>((ref) {
 /// `/version`; see `screens/admin/attachment_limit_section.dart`.
 final spaceAttachmentLimitProvider =
     FutureProvider.autoDispose<api.SpaceAttachmentLimit>(
-      (ref) => ref.watch(apiProvider).spaceAttachmentLimit(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).spaceAttachmentLimit(),
     );
 
 /// The photo compression settings, `GET /space/media-compression`.
 final spaceMediaCompressionProvider =
     FutureProvider.autoDispose<api.SpaceMediaCompression>(
-      (ref) => ref.watch(apiProvider).spaceMediaCompression(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).spaceMediaCompression(),
     );
 
 /// Operator-visible storage usage and sweep health, `GET /space/storage`.
 /// Always computed - unlike [spaceAnalyticsProvider] there is no toggle. See
 /// `screens/admin/storage_screen.dart`.
 final spaceStorageProvider = FutureProvider.autoDispose<api.SpaceStorage>(
-  (ref) => ref.watch(apiProvider).fetchSpaceStorage(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).fetchSpaceStorage(),
 );
 
 /// A live `GET /metrics` scrape: request latency by route, request volume by
 /// rate-limit class, SQLite pool occupancy, and resident memory. See
 /// `screens/admin/server_metrics_screen.dart`.
 final serverMetricsProvider = FutureProvider.autoDispose<api.ServerMetrics>(
-  (ref) => ref.watch(apiProvider).fetchServerMetrics(),
+  (ref) => rereadFailedOnLive(ref).watch(apiProvider).fetchServerMetrics(),
 );
 
 /// The module marketplace's index, plus which of those modules (if any) this
@@ -259,6 +265,7 @@ class DockSourceSection {
 final dockCatalogProvider = FutureProvider.autoDispose<DockCatalog>((
   ref,
 ) async {
+  rereadFailedOnLive(ref);
   final client = ref.watch(apiProvider);
   final (entries, installed, sources) = await (
     client.listDockModules(),
@@ -318,15 +325,16 @@ Future<DockSourceSection> _loadSection(
 /// `screens/admin/dock_module_sheet.dart`.
 final dockManifestProvider = FutureProvider.autoDispose
     .family<api.DockManifest, String>(
-      (ref, moduleId) => ref.watch(apiProvider).getDockModule(moduleId),
+      (ref, moduleId) =>
+          rereadFailedOnLive(ref).watch(apiProvider).getDockModule(moduleId),
     );
 
 /// A community source's copy of one module's manifest.
 final dockSourceManifestProvider = FutureProvider.autoDispose
     .family<api.DockManifest, ({String moduleId, String source})>(
-      (ref, key) => ref
-          .watch(apiProvider)
-          .getDockModule(key.moduleId, source: key.source),
+      (ref, key) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getDockModule(key.moduleId, source: key.source),
     );
 
 /// The manifest provider for a module opened from [source], where null is the
@@ -343,7 +351,8 @@ AutoDisposeFutureProvider<api.DockManifest> dockManifestFor(
 /// See `docs/decisions/0021-modules-and-the-dock.md`.
 final modulePermissionsProvider =
     FutureProvider.autoDispose<List<api.ModulePermission>>(
-      (ref) => ref.watch(apiProvider).listModulePermissions(),
+      (ref) =>
+          rereadFailedOnLive(ref).watch(apiProvider).listModulePermissions(),
     );
 
 /// Every role's module permissions, keyed by role id, read in one request.
@@ -352,6 +361,7 @@ final allRoleModulePermissionsProvider =
     FutureProvider.autoDispose<Map<String, List<api.GrantedModulePermission>>>((
       ref,
     ) async {
+      rereadFailedOnLive(ref);
       final client = ref.watch(apiProvider);
       try {
         return await client.listAllRoleModulePermissions();
@@ -368,5 +378,7 @@ final allRoleModulePermissionsProvider =
 /// The module permissions one role currently holds.
 final roleModulePermissionsProvider = FutureProvider.autoDispose
     .family<List<api.GrantedModulePermission>, String>(
-      (ref, roleId) => ref.watch(apiProvider).listRoleModulePermissions(roleId),
+      (ref, roleId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).listRoleModulePermissions(roleId),
     );

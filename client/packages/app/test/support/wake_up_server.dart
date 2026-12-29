@@ -234,6 +234,7 @@ class WakeUpServer {
         {'id': me, 'username': 'me', 'display_name': 'Me', 'created_at': 0},
       ],
       '/space/alerts' => {'alerts': <Object>[]},
+      '/space/rules' => <String, Object>{},
       '/space/setup' => {
         'claimed_by_me': false,
         'completed': true,
