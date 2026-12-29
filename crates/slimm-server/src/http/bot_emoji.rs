@@ -113,7 +113,7 @@ pub(super) fn tell(state: &AppState) {
     state.hub.emoji_changed(false);
 }
 
-/// Refuses a new `:shortcode:` that names neither a shipped emoji nor a live custom one, and any
+/// Refuses a new `:shortcode:` or emoji id that names neither a shipped emoji nor a live custom one, and any
 /// custom emoji of a bot other than `user`. On a message that already carries the latter,
 /// everybody may join in, as on Discord.
 ///
@@ -131,7 +131,7 @@ pub(super) async fn require_usable(
         _ => return Ok(()),
     };
     let is_usable = match (state.store.emoji_owner(key).await?, message) {
-        (None, _) => matches!(key, EmojiKey::Id(_)),
+        (None, _) => false,
         (Some(None), _) => true,
         (Some(Some(bot)), _) if bot == user => true,
         (Some(Some(_)), Some(message)) => state.store.has_reaction(message, text).await?,

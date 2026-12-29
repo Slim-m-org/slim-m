@@ -28,7 +28,7 @@ use crate::media::{self, ImageHeader};
 use crate::permissions::Permissions;
 use crate::store::{NewScreenStamp, SCREEN_STAMP_TTL_MS, ScreenStamp, StampInsert, now_ms};
 use crate::voice::VoiceError;
-use stamp_checks::{Checked, Content, StampRequest, check, custom_emoji_id};
+use stamp_checks::{Checked, Content, StampRequest, check};
 
 pub(in crate::http) mod stamp_access;
 mod stamp_checks;
@@ -79,12 +79,6 @@ async fn place(
     let stamp = check(req).map_err(ApiError::BadRequest)?;
     if let Content::Emoji(key) = &stamp.content {
         super::bot_emoji::require_usable(&state, ctx.user_id, (key, None)).await?;
-    }
-    if let Content::Emoji(key) = &stamp.content
-        && let Some(emoji_id) = custom_emoji_id(key)
-        && state.store.custom_emoji_sha256(emoji_id).await?.is_none()
-    {
-        return Err(ApiError::BadRequest("that custom emoji does not exist"));
     }
     let permissions = ensure_may_mark_screen(&state, ctx.user_id, channel_id).await?;
     let picture = matches!(stamp.content, Content::Picture(_));
