@@ -27,14 +27,13 @@ import '../providers/profile_colour.dart';
 import 'role_color.dart';
 
 /// Avatar with its presence dot, name, handle, the status they typed, and the
-/// join date. Someone whose display name is only their username shows it once.
+/// join date under it. Someone whose display name is only their username shows it once.
 class MemberProfileHeader extends ConsumerWidget {
   const MemberProfileHeader({
     super.key,
     required this.profile,
     required this.isSelf,
     required this.inCallTogether,
-    this.callChannelName,
     this.inviteCode,
   });
 
@@ -44,12 +43,6 @@ class MemberProfileHeader extends ConsumerWidget {
 
   /// The invite they joined with, shown to a moderator in the join date's tooltip.
   final String? inviteCode;
-
-  /// Refines the shared-call line to name the room. Absent where the caller
-  /// does not have the name to hand - the voice screen reads its channel from
-  /// a database stream rather than holding it - and then the line reads "in
-  /// this call with you", which is unambiguous from inside the call anyway.
-  final String? callChannelName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -124,13 +117,18 @@ class MemberProfileHeader extends ConsumerWidget {
       width: _avatarSide,
       child: OverflowBox(
         alignment: Alignment.bottomLeft,
-        minWidth: 0,
-        minHeight: 0,
         maxHeight: _avatarSide,
-        child: _avatar(
-          tokens,
-          timedOut: timedOut,
-          frame: AvatarSubject.of(profile).shape,
+        minHeight: _avatarSide,
+        minWidth: 0,
+        // Centred in its side, so the picture's middle sits on the banner's edge.
+        child: Align(
+          alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          child: _avatar(
+            tokens,
+            timedOut: timedOut,
+            frame: AvatarSubject.of(profile).shape,
+          ),
         ),
       ),
     );
@@ -140,7 +138,7 @@ class MemberProfileHeader extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
-        spacing: 2,
+        spacing: AppSpacing.s4,
         children: [
           // The avatar rises over the banner's lower edge; the name stays below it.
           Row(
@@ -149,24 +147,15 @@ class MemberProfileHeader extends ConsumerWidget {
             children: [
               avatar,
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.s4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      // Room for the handle's reach, which rises over the name.
-                      if (AppTouchTargets.of(context))
-                        const SizedBox(height: AppSpacing.s4),
-                      ...names,
-                    ],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  // A spacer in the column, so the handle's finger reach, which rises over the name, has its room.
+                  children: [const SizedBox(height: 6), ...names],
                 ),
               ),
             ],
           ),
-          if (inCallTogether) _callLine(tokens),
-          const SizedBox(height: 2),
           _statusAndJoined(context, statusText),
         ],
       ),
@@ -216,65 +205,41 @@ class MemberProfileHeader extends ConsumerWidget {
     );
   }
 
-  Widget _callLine(AppTokens tokens) => _belowHandle(
-    Row(
-      children: [
-        Icon(AppIcons.speaker, size: 12, color: tokens.accent),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            callChannelName == null
-                ? 'in this call with you'
-                : 'in $callChannelName with you',
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(color: tokens.accent),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  /// One line while both fit; a longer status takes its own, over the date.
+  /// The status on its own full line, the join date under it, then the gap to
+  /// the next block. All in one column, so your own status, a button, has its
+  /// finger reach inside it.
   Widget _statusAndJoined(BuildContext context, String? statusText) {
-    final statusLine = statusText != null || isSelf
-        ? MemberProfileStatusLine(statusText: statusText, editable: isSelf)
-        : null;
-    // Your own status is a button, so on touch the gap below belongs to its reach.
+    // Your own status is a button, so on touch it takes the date and the gap for its reach.
     final target = isSelf && AppTouchTargets.of(context);
-    return Container(
-      constraints: BoxConstraints(minHeight: target ? AppSpacing.s48 + 2 : 0),
-      padding: EdgeInsets.only(top: 2, bottom: target ? 0 : AppSpacing.s12),
-      child: Wrap(
-        // Your own line ends in the room its hidden pencil keeps.
-        spacing: isSelf && !target ? AppSpacing.s4 : AppSpacing.s12,
-        runSpacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (statusLine != null)
-            AppTouchHitArea(
-              touch: isSelf ? null : false,
-              reach: AppSpacing.s48,
-              alignment: Alignment.topLeft,
-              child: statusLine,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.s4,
+      children: [
+        if (statusText != null || isSelf)
+          AppTouchHitArea(
+            touch: isSelf ? null : false,
+            reach: AppSpacing.s48,
+            alignment: Alignment.topLeft,
+            child: MemberProfileStatusLine(
+              statusText: statusText,
+              editable: isSelf,
             ),
-          if (!profile.isImported)
-            // Lets a press through to your own status line.
-            IgnorePointer(
-              ignoring: target,
-              child: MemberProfileJoined(
-                createdAt: profile.createdAt,
-                inviteCode: inviteCode,
-              ),
+          ),
+        if (!profile.isImported)
+          // Lets a press through to your own status line.
+          IgnorePointer(
+            ignoring: target,
+            child: MemberProfileJoined(
+              createdAt: profile.createdAt,
+              inviteCode: inviteCode,
             ),
-        ],
-      ),
+          ),
+        // With the column's own spacing this is the gap between blocks.
+        const SizedBox(height: AppSpacing.s8),
+      ],
     );
   }
 }
-
-/// The call line sits a little further from the handle than the name block's own spacing.
-Widget _belowHandle(Widget line) =>
-    Padding(padding: const EdgeInsets.only(top: 2), child: line);
 
 /// The account's own name when a nickname hides it everywhere else, or null
 /// when there is no nickname or it only repeats that name.
@@ -295,8 +260,8 @@ const double _avatarGap = 3;
 /// The avatar with its border on both sides.
 const double _avatarSide = AppAvatarSize.s56 + 4 * _avatarGap;
 
-/// How much of the avatar sits below the banner's lower edge.
-const double _avatarSlot = 46;
+/// How much of the avatar sits below the banner's lower edge: half.
+const double _avatarSlot = _avatarSide / 2;
 
 /// The timed-out banner: amber rather than red, because it expires on its own
 /// and the error grammar reserves red for something that needs acting on.

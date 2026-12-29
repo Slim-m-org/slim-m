@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/members/widgets/member_profile_links.dart';
+import 'package:slimm_app/src/features/members/widgets/member_card_chips.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -42,7 +42,9 @@ Future<ProviderContainer> _pump(
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(body: MemberProfileLinks(userId: 'user-maya')),
+        home: const Scaffold(
+          body: MemberCardChips(userId: 'user-maya', showCall: false),
+        ),
       ),
     ),
   );

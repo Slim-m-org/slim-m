@@ -16,12 +16,14 @@ import '../../move_server/widgets/imported_member_section.dart';
 import '../providers/member_presence.dart';
 import '../providers/user_notes.dart';
 import 'member_actions.dart';
+import 'member_card_chips.dart';
 import 'member_card_parts.dart';
 import 'member_moderation_gates.dart';
 import 'member_notify_off_hours_item.dart';
 import 'member_profile_activity.dart';
 import 'member_profile_identity.dart';
 import 'member_profile_note_field.dart';
+import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'module_profile_slots.dart';
 import 'profile_banner.dart';
@@ -30,7 +32,7 @@ import 'member_channel_access_section.dart';
 import 'member_eject.dart';
 import '../../voice/widgets/participant_actions.dart';
 import '../../../widgets/run_guarded.dart';
-import 'member_voice_chip.dart';
+import '../../../widgets/close_hold.dart';
 import 'member_voice_silence_badge.dart';
 
 /// Someone else's card: who they are, then Message, then the rest.
@@ -104,18 +106,19 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
           profile: profile,
           isSelf: false,
           inCallTogether: gates.inCallTogether,
-          callChannelName: widget.callChannelName,
           inviteCode: _inviteCode(ref, profile, gates),
         ),
         if (profile.about case final about? when about.isNotEmpty)
           MemberProfileAbout(about: about),
         MemberProfileActivity(userId: profile.id),
-        MemberProfileVoice(
+        MemberCardChips(
           userId: profile.id,
+          inCallTogether: gates.inCallTogether,
+          callChannelName: widget.callChannelName,
           onOpened: widget.onDone,
           isBot: profile.isBot,
         ),
-        MemberCardLinksAndRoles(
+        MemberProfileRoles(
           profile: profile,
           canManageRoles: gates.canManageRoles && !profile.isImported,
         ),
@@ -166,7 +169,7 @@ class _OtherMemberCardState extends ConsumerState<OtherMemberCard> {
   List<Widget> _callAndCommands() => [
     if (widget.localAudio case final audio?) ...[
       const MemberCardRule(),
-      MemberCardSection([audio]),
+      CloseHoldWhilePressed(child: MemberCardSection([audio])),
     ],
     EjectFromCallRow(
       profile: widget.profile,

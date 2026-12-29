@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The "in #voice" chip on a member's row and card: a glyph and the channel
-/// name, absent unless they are in a call this viewer can see.
+/// name, absent unless they are in a call this viewer can see. A card also
+/// says "with you" on it when the viewer is in that call.
 library;
 
 import 'dart:math' as math;
@@ -14,6 +15,9 @@ import '../../../routing/routes.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/member_voice_channel.dart';
 
+/// A call the viewer is in too. [id] and [name] are null where unknown.
+typedef SharedCall = ({String? id, String? name});
+
 class MemberVoiceChip extends ConsumerWidget {
   const MemberVoiceChip({
     super.key,
@@ -22,7 +26,15 @@ class MemberVoiceChip extends ConsumerWidget {
     this.endGap = false,
     this.enabled = true,
     this.isBot = false,
+    this.height = AppSizes.icon20,
+    this.together,
   });
+
+  /// The call the viewer shares with them, drawn in place of the one looked up.
+  final SharedCall? together;
+
+  /// The drawn pill's least height.
+  final double height;
 
   final String userId;
 
@@ -52,28 +64,35 @@ class MemberVoiceChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final channel = ref.watch(memberVoiceChannelProvider(userId));
-    if (channel == null) return const SizedBox.shrink();
+    final shared = together;
+    final found = shared == null
+        ? ref.watch(memberVoiceChannelProvider(userId))
+        : null;
+    final id = shared == null ? found?.id : shared.id;
+    final name = shared == null ? found?.name : shared.name;
+    if (shared == null && found == null) return const SizedBox.shrink();
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final router = GoRouter.of(context);
+    final router = GoRouter.maybeOf(context);
     final scaffold = Scaffold.maybeOf(context);
     final hears = isBot && ref.watch(memberHearsCallProvider(userId));
     final chip = AppTouchHitArea(
       child: FocusableTapTarget(
         ringRadius: AppRadii.full,
-        enabled: enabled,
+        enabled: enabled && id != null && router != null,
         semanticLabel: [
-          'In ${channel.name}, voice channel',
+          if (name != null) 'In $name, voice channel',
+          if (shared != null)
+            name == null ? 'In this call with you' : 'in this call with you',
           if (hears) kBotHearsLabel.toLowerCase(),
         ].join(', '),
         onTap: () {
           // On a phone the roster is a drawer; leaving it open hides the jump.
           scaffold?.closeEndDrawer();
-          router.go(Routes.channel(channel.id));
+          router!.go(Routes.channel(id!));
           onOpened?.call();
         },
         builder: (context, focused, hovered) => Container(
-          constraints: const BoxConstraints(minHeight: AppSizes.icon20),
+          constraints: BoxConstraints(minHeight: height),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s8),
           decoration: BoxDecoration(
             color: hovered ? tokens.accentSoft : tokens.surfaceRaised,
@@ -89,24 +108,34 @@ class MemberVoiceChip extends ConsumerWidget {
                 size: AppSizes.icon12,
                 color: tokens.accent,
               ),
-              Flexible(
-                child: Text(
-                  channel.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
+              if (name != null)
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
                 ),
-              ),
+              // Apart from the name, so a long one is cut and this never is.
+              if (shared != null)
+                Text(
+                  'with you',
+                  style: AppText.caption.copyWith(color: tokens.accent),
+                ),
             ],
           ),
         ),
       ),
     );
     // The full name for a chip cut short in a narrow pane.
+    final where = name == null
+        ? 'In this call with you'
+        : 'In $name${shared == null ? '' : ' with you'}';
     final named = Tooltip(
-      message: hears
-          ? 'In ${channel.name}. $kBotHearsLabel.'
-          : 'In ${channel.name}',
+      message: hears ? '$where. $kBotHearsLabel.' : where,
       excludeFromSemantics: true,
       child: chip,
     );
@@ -114,58 +143,6 @@ class MemberVoiceChip extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(right: AppSpacing.s4),
       child: named,
-    );
-  }
-}
-
-/// The card's own placement of [MemberVoiceChip], inset like its siblings.
-class MemberProfileVoice extends ConsumerWidget {
-  const MemberProfileVoice({
-    super.key,
-    required this.userId,
-    this.onOpened,
-    this.isBot = false,
-  });
-
-  final String userId;
-  final VoidCallback? onOpened;
-  final bool isBot;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(memberVoiceChannelProvider(userId)) == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.s16,
-        0,
-        AppSpacing.s16,
-        AppSpacing.s12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MemberVoiceChip(userId: userId, onOpened: onOpened, isBot: isBot),
-          if (isBot && ref.watch(memberHearsCallProvider(userId)))
-            // The chip has said it to a screen reader.
-            ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(
-                  left: focusRingGap + focusRingWidth,
-                ),
-                child: Text(
-                  kBotHearsLabel,
-                  style: AppText.caption.copyWith(
-                    color: Theme.of(
-                      context,
-                    ).extension<AppTokens>()!.textSecondary,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

@@ -24,7 +24,7 @@ Removing it returns to the colour.
 - `banner_updated_at` rides on `UserProfile` and `Me`.
   Account deletion removes the file.
 - The client crops a still to 3:1 and shrinks it to fit before upload; a GIF goes up as picked, and is cover-cropped when drawn.
-  Since 0.172 the band is 4.5:1 and draws the middle of the picture.
+  Since 0.172 the band draws the middle of the picture; it was 4.5:1 then and is 4:1 since the owner asked for more overlap with the avatar (2026-12-29), whose lower half now hangs below it.
   The upload stays 3:1, because older apps draw all of it, and the crop frame dims the strips the card leaves out.
   The band sits above the member card header and in the "How others see you" preview.
   A GIF holds still while the window is unfocused or covered, through `AnimationGate`.

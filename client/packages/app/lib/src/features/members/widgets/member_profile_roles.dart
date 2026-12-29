@@ -12,6 +12,8 @@
 /// own card included, so neither offers what the server would refuse.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -20,12 +22,16 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../role_ladder.dart';
 import '../../../widgets/run_guarded.dart';
+import 'member_card_reach.dart';
 import 'member_moderate_roles.dart';
 import 'profile_pill.dart';
 import 'role_color.dart';
 
 /// Dot, cross and "+" glyph share one box, so a hover swap never moves text.
 const double _markSize = AppSizes.icon12;
+
+/// How far the heading's finger target rises into the gap above it.
+const double _reachAbove = 6;
 
 /// The card's menu rows sit this far in from its edge; see `_Section`.
 const double _rowInset = 6;
@@ -38,13 +44,9 @@ class MemberProfileRoles extends ConsumerStatefulWidget {
     super.key,
     required this.profile,
     this.canManageRoles = false,
-    this.leading,
   });
 
   final api.UserProfile profile;
-
-  /// A pill ahead of the roles, such as a linked account's.
-  final Widget? leading;
 
   /// The viewer holds MANAGE_ROLES; [RoleLadder] says which roles that reaches.
   final bool canManageRoles;
@@ -93,8 +95,7 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
     final manage =
         rolesAsync != null &&
         (roles?.any((r) => _lock(ladder, r) == null) ?? true);
-    final leading = widget.leading;
-    if (held.isEmpty && !manage && leading == null) {
+    if (held.isEmpty && !manage) {
       return const SizedBox.shrink();
     }
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -113,12 +114,14 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
         style: AppText.label.copyWith(color: tokens.textSecondary),
       ),
     );
-    Widget toggle({Widget? heading}) => _RolesToggle(
-      open: _editing,
-      semanticLabel: 'Roles for $name',
-      onTap: () => setState(() => _editing = !_editing),
-      heading: heading,
-    );
+    Widget toggle({Widget? heading, EdgeInsets inset = EdgeInsets.zero}) =>
+        _RolesToggle(
+          inset: inset,
+          open: _editing,
+          semanticLabel: 'Roles for $name',
+          onTap: () => setState(() => _editing = !_editing),
+          heading: heading,
+        );
     final section = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: AppSpacing.s4,
@@ -128,7 +131,6 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
           runSpacing: AppSpacing.s4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ?leading,
             for (final role in held)
               _RolePill(
                 name: role.name,
@@ -146,27 +148,52 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
           AppErrorState(message: error, onDismiss: clearActionError),
       ],
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Out at the menu-row inset, so its press tint lines up with the rows below.
-        if (manage && touch)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _rowInset),
-            child: toggle(heading: heading),
-          ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.s16,
-            0,
-            AppSpacing.s16,
-            manage && _editing ? AppSpacing.s4 : AppSpacing.s12,
-          ),
-          child: section,
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+      child: section,
+    );
+    final opened = rolesAsync != null && manage && _editing
+        ? _toggles(rolesAsync, ladder)
+        : null;
+    if (!(manage && touch)) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.s4,
+          children: [body, ?opened],
         ),
-        if (rolesAsync != null && manage && _editing)
-          _toggles(rolesAsync, ladder),
-      ],
+      );
+    }
+    // The heading line is a full finger target; it reaches into the gap above and down over the pills.
+    final mark = _AddMark.heightIn(context);
+    final above = math.min(
+      _reachAbove,
+      math.max(0.0, AppSizes.rowTouch - mark),
+    );
+    final below = math.max(0.0, AppSizes.rowTouch - mark - above);
+    return MemberCardReachBlock(
+      above: above,
+      gap: AppSpacing.s12,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MemberCardReachBlock(
+            below: below,
+            // Out at the menu-row inset, so its press tint lines up with the rows below.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: _rowInset),
+              child: toggle(
+                heading: heading,
+                inset: EdgeInsets.only(top: above, bottom: below),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s4),
+          body,
+          ?opened,
+        ],
+      ),
     );
   }
 
@@ -174,12 +201,7 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
     final roles = rolesAsync.valueOrNull;
     if (roles == null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s16,
-          0,
-          AppSpacing.s16,
-          AppSpacing.s12,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
         child: rolesAsync.hasError
             ? AppErrorState(
                 message: 'Could not load the roles.',
@@ -189,12 +211,7 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        _rowInset,
-        0,
-        _rowInset,
-        AppSpacing.s8,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: _rowInset),
       child: MemberRoleToggles(
         roles: [
           for (final role in roles)
@@ -287,7 +304,11 @@ class _RolesToggle extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     this.heading,
+    this.inset = EdgeInsets.zero,
   });
+
+  /// Where the heading line sits inside its finger target.
+  final EdgeInsets inset;
 
   final bool open;
   final String semanticLabel;
@@ -313,18 +334,17 @@ class _RolesToggle extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadii.control),
         child: heading == null
             ? mark
-            : ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppSpacing.s48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
+            : Padding(
+                padding: inset.add(
+                  const EdgeInsets.symmetric(
                     horizontal: AppSpacing.s16 - _rowInset,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(child: heading),
-                      mark,
-                    ],
-                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: heading),
+                    mark,
+                  ],
                 ),
               ),
       ),
@@ -344,6 +364,13 @@ class _AddMark extends StatelessWidget {
 
   final bool open;
 
+  static double _glyphBoxIn(BuildContext context) => MediaQuery.textScalerOf(
+    context,
+  ).scale(AppText.caption.fontSize! * AppText.caption.height!);
+
+  /// The pill's drawn height: its glyph box, padding and hairline.
+  static double heightIn(BuildContext context) => _glyphBoxIn(context) + 8;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -351,9 +378,7 @@ class _AddMark extends StatelessWidget {
       selected: open,
       // As tall as a role pill's name line, so a line of pills keeps one height.
       mark: SizedBox(
-        height: MediaQuery.textScalerOf(
-          context,
-        ).scale(AppText.caption.fontSize! * AppText.caption.height!),
+        height: _glyphBoxIn(context),
         child: Icon(
           open ? AppIcons.chevronUp : AppIcons.add,
           size: _markSize,

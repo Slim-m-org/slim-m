@@ -14,7 +14,7 @@ import '../providers/profile_colour.dart';
 import 'banner_picture.dart';
 
 /// Width over height of the band on every surface.
-const double kProfileBannerAspect = 4.5;
+const double kProfileBannerAspect = 4;
 
 /// Width over height of the picture a person crops and uploads. Taller than
 /// the band, because apps up to 0.171 draw all of it.
