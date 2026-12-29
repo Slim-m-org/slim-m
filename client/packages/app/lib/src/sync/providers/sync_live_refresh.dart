@@ -17,6 +17,7 @@ import '../../providers/admin_providers.dart';
 import '../../providers/server_info.dart';
 import 'sync_ephemeral_reset.dart';
 import 'sync_failure.dart';
+import 'sync_settling.dart';
 import 'sync_status.dart';
 
 /// Refreshes what a reconnect may have missed, permissions included, clears the failure flags and
@@ -28,6 +29,7 @@ void afterSyncLive(
   required bool Function() isCurrent,
 }) {
   ref.read(syncResyncProvider.notifier).state++;
+  ref.read(syncSettlingProvider.notifier).end();
   refreshAccountNotificationState(ref, reconnect: reconnect);
   if (reconnect) {
     refreshRosterAfterReconnect(ref);

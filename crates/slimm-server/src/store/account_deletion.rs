@@ -384,12 +384,11 @@ impl Store {
         if live.is_none() {
             return Err(DeleteAccountError::UserNotFound);
         }
-        let was_held: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pending_members WHERE user_id = ? AND held = 1)",
-        )
-        .bind(user_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let was_held: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM held_members WHERE user_id = ?)")
+                .bind(user_id)
+                .fetch_one(&mut *tx)
+                .await?;
 
         // Already-revoked sessions are returned too: a quiet revoke leaves its socket open.
         let revoked: Vec<SessionId> = sqlx::query!(
@@ -515,9 +514,9 @@ async fn still_so(
             before,
         ),
         OnlyIf::HeldSince(since) => (
-            "SELECT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = ? AND p.held = 1
-                 AND p.since <= ?
-                 AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id))",
+            "SELECT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = ?
+                 AND h.since <= ?
+                 AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = h.user_id))",
             since,
         ),
     };

@@ -9,7 +9,6 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_data/data.dart' hide Message;
-import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../features/channels/providers/category_nesting.dart';
 import '../features/channels/providers/channel_permissions.dart';
@@ -31,6 +30,7 @@ import '../sync/providers/sync_reconnector.dart';
 import '../sync/providers/sync_live_refresh.dart';
 import '../sync/providers/sync_session_end.dart';
 import '../sync/providers/sync_session_follow.dart';
+import '../sync/providers/sync_settling.dart';
 import '../sync/providers/sync_status.dart';
 
 export '../sync/providers/sync_catch_up.dart'
@@ -76,7 +76,7 @@ class SyncController extends StateNotifier<SyncStatus> {
       generation: () => _generation,
       probe: () => _connection?.probe(),
       failConnect: _failConnect,
-      inCall: _inCall,
+      inCall: () => callUnderWay(_ref.read(voiceFlagsProvider)),
     );
     _catchUp = SyncCatchUp(_ref, (generation) => generation == _generation);
     _applier = SyncEventApplier(
@@ -298,6 +298,7 @@ class SyncController extends StateNotifier<SyncStatus> {
       return;
     }
     state = SyncStatus.connecting;
+    _ref.read(syncSettlingProvider.notifier).begin();
     _applier.unlistedChannels.clear();
     resetEphemeralSessionState(_ref);
     try {
@@ -354,6 +355,7 @@ class SyncController extends StateNotifier<SyncStatus> {
   }
 
   void _failConnect(Object error, StackTrace stack) {
+    _ref.read(syncSettlingProvider.notifier).end();
     if (_hold.takes(error)) return;
     reportFailure(LogTag.sync, 'connect to the server', error, stack);
     // Both show offline and retry with backoff, but the reader is told which: see syncFailureProvider.
@@ -436,13 +438,6 @@ class SyncController extends StateNotifier<SyncStatus> {
     await _applier.apply(generation ?? _generation, api, store, event);
   }
 
-  bool _inCall() {
-    final flags = _ref.read(voiceFlagsProvider);
-    return flags.rejoining ||
-        flags.state == VoiceSessionState.connected ||
-        flags.state == VoiceSessionState.connecting;
-  }
-
   /// A call is starting: bring the socket back even from the background, where retries had stopped.
   void callStarted() => _reconnector.onCallStarted();
 
@@ -485,6 +480,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     // Supersedes any in-flight start(), even one paused mid-catch-up on a network call.
     final generation = ++_generation;
     _wantsConnection = false;
+    _ref.read(syncSettlingProvider.notifier).end();
     _channelRefresher.discardInFlight();
     _reconnector.cancelRetry();
     await _teardown();

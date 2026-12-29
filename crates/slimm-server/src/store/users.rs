@@ -299,7 +299,7 @@ impl Store {
             r#"SELECT COUNT(*) AS "count!: i64" FROM users
                WHERE deleted_at IS NULL AND is_webhook = 0
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
-               AND NOT EXISTS (SELECT 1 FROM pending_members pm WHERE pm.user_id = users.id AND pm.held = 1)"#
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)"#
         )
         .fetch_one(&self.pool)
         .await?;
@@ -325,7 +325,7 @@ impl Store {
             r#"SELECT id AS "id!: UserId" FROM users
                WHERE deleted_at IS NULL AND is_webhook = 0
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
-               AND NOT EXISTS (SELECT 1 FROM pending_members pm WHERE pm.user_id = users.id AND pm.held = 1)"#
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)"#
         )
         .fetch_all(&self.pool)
         .await?;
@@ -357,7 +357,7 @@ impl Store {
                       is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
-               AND NOT EXISTS (SELECT 1 FROM pending_members pm WHERE pm.user_id = users.id AND pm.held = 1)
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)
                ORDER BY id ASC LIMIT ?"#,
             after,
             limit

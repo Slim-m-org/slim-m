@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Guard the two migration mistakes that only surface at deployment startup.
+"""Guard the migration mistakes that only surface once a server is deployed.
 
 `main-builds.yml` moves the `latest` server image on every push to main, and
 the live instance auto-updates from it, so a migration reaching main is a
 migration reaching production within minutes. sqlx records an applied
 migration by version number and validates it by a checksum over the file's
-own bytes, which makes two edits fatal after the fact:
+own bytes, which makes the first two fatal after the fact:
 
 1. Two files claiming the same version. sqlx keys applied migrations by
    version, so the second one is silently never applied on a database that
@@ -20,6 +20,10 @@ own bytes, which makes two edits fatal after the fact:
    instance down for five hours on 2026-08-13, and no test could see it: the
    suite only ever builds fresh databases, where the renumbered file applies
    perfectly.
+
+3. A generated column. The backup copies the database over a read-only
+   connection, where SQLite 3.45 and older refuse a table with one, so it
+   passes on a newer SQLite and breaks every backup on an older.
 
 Duplicates are read off the files on disk. An edit, rename or deletion is
 checked against `migrations.lock.json`, which only ever gains entries, and not
@@ -40,7 +44,7 @@ LOCKFILE = (
 MIGRATIONS = pathlib.Path("crates/slimm-server/migrations")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "lib"))
 
-from migration_files import migration_files, version_of  # noqa: E402
+from migration_files import generated_columns, migration_files, version_of  # noqa: E402
 
 
 def local_migrations() -> dict[int, tuple[str, str]]:
@@ -92,18 +96,30 @@ def published_migrations() -> dict[int, tuple[str, str]] | None:
     return published
 
 
+def has_generated_columns() -> bool:
+    found = False
+    for name, _ in migration_files(MIGRATIONS):
+        for line in generated_columns((MIGRATIONS / name).read_text(encoding="utf-8")):
+            print(
+                f"::error::{MIGRATIONS / name}:{line} declares a generated column, and a backup"
+                " by SQLite 3.45 or older fails on a table with one - use a view instead"
+            )
+            found = True
+    return found
+
+
 def main() -> int:
     if not MIGRATIONS.is_dir():
         print(f"::error::{MIGRATIONS} not found; run this from the repo root")
         return 1
 
     local = local_migrations()
+    failed = has_generated_columns()
     published = published_migrations()
     if published is None:
-        print("migrations.lock.json missing; checked duplicate versions only")
-        return 0
+        print("migrations.lock.json missing; checked duplicate versions and generated columns only")
+        return 1 if failed else 0
 
-    failed = False
     for version, (name, digest) in sorted(published.items()):
         if version not in local:
             print(

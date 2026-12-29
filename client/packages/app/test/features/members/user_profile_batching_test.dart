@@ -171,14 +171,14 @@ void main() {
   test(
     'a rate-limited batch waits the time the server named and succeeds',
     () async {
-      final rig = _rig(refusals: 2, retryAfter: 2);
+      final rig = _rig(refusals: 2, retryAfter: 6);
 
       final profile = await rig.container.read(userProfileProvider('a').future);
 
       expect(profile?.displayName, 'User a');
       expect(rig.waits, [
-        const Duration(seconds: 2),
-        const Duration(seconds: 2),
+        const Duration(seconds: 6),
+        const Duration(seconds: 6),
       ]);
       expect(rig.batches, hasLength(3));
     },
@@ -187,7 +187,7 @@ void main() {
   test(
     'a batch refused past the retry budget fails and is asked again later',
     () async {
-      final rig = _rig(refusals: 99, retryAfter: 1);
+      final rig = _rig(refusals: 99, retryAfter: 6);
 
       await expectLater(
         rig.container.read(userProfileProvider('a').future),

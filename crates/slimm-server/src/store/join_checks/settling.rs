@@ -146,7 +146,7 @@ pub(in crate::store) async fn drop_links_of_waiting(
 ) -> sqlx::Result<()> {
     sqlx::query(
         "DELETE FROM linked_accounts WHERE user_id = ?1 AND provider IN ('discord', 'slack')
-            AND EXISTS (SELECT 1 FROM pending_members WHERE user_id = ?1 AND held = 1)",
+            AND EXISTS (SELECT 1 FROM held_members WHERE user_id = ?1)",
     )
     .bind(user)
     .execute(conn)
@@ -211,21 +211,20 @@ pub(super) async fn is_live(conn: &mut SqliteConnection, user: UserId) -> sqlx::
 impl Store {
     /// Whether `user` waits for more than the rules, and so is nobody to the others yet.
     pub async fn is_held(&self, user: UserId) -> anyhow::Result<bool> {
-        Ok(sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pending_members WHERE user_id = ? AND held = 1)",
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM held_members WHERE user_id = ?)")
+                .bind(user)
+                .fetch_one(&self.pool)
+                .await?,
         )
-        .bind(user)
-        .fetch_one(&self.pool)
-        .await?)
     }
 
     /// Those of `people` whom [`Self::is_held`] is true for.
     pub async fn held_among(&self, people: &[UserId]) -> anyhow::Result<HashSet<UserId>> {
         let mut held = HashSet::new();
         for chunk in people.chunks(MAX_IDS_PER_QUERY) {
-            let mut query = sqlx::QueryBuilder::new(
-                "SELECT user_id FROM pending_members WHERE held = 1 AND user_id IN (",
-            );
+            let mut query =
+                sqlx::QueryBuilder::new("SELECT user_id FROM held_members WHERE user_id IN (");
             let mut list = query.separated(", ");
             for user in chunk {
                 list.push_bind(*user);
@@ -311,12 +310,11 @@ impl Store {
     /// and losing the one that ended it opens the step again. Answers like [`end_steps`].
     pub async fn settle_link_step(&self, user: UserId) -> anyhow::Result<Option<bool>> {
         let mut tx = self.begin_write().await?;
-        let row: Option<(bool, bool)> = sqlx::query_as(
-            "SELECT link_due, link_passed FROM pending_members WHERE user_id = ? AND held = 1",
-        )
-        .bind(user)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let row: Option<(bool, bool)> =
+            sqlx::query_as("SELECT link_due, link_passed FROM held_members WHERE user_id = ?")
+                .bind(user)
+                .fetch_optional(&mut *tx)
+                .await?;
         let settled = match (row, is_known(&mut tx, user).await?) {
             (Some((true, _)), true) => {
                 keep_known(&mut tx, user).await?;

@@ -10,9 +10,11 @@ ALTER TABLE pending_members ADD COLUMN link_due INTEGER NOT NULL DEFAULT 0 CHECK
 -- The link was made while another step was still open, and is looked at again before the last one ends.
 ALTER TABLE pending_members ADD COLUMN link_passed INTEGER NOT NULL DEFAULT 0 CHECK (link_passed IN (0, 1));
 ALTER TABLE pending_members ADD COLUMN email_due INTEGER NOT NULL DEFAULT 0 CHECK (email_due IN (0, 1));
--- Waits for more than the rules, which keeps the account out of the Space altogether.
-ALTER TABLE pending_members ADD COLUMN held INTEGER
-    GENERATED ALWAYS AS (approval_due OR returning_due OR link_due OR email_due) VIRTUAL;
+-- Whoever waits for more than the rules, which keeps the account out of the Space altogether.
+CREATE VIEW held_members AS
+    SELECT user_id, since, rules_due, approval_due, returning_due, link_due, link_passed, email_due
+      FROM pending_members
+     WHERE approval_due OR returning_due OR link_due OR email_due;
 
 ALTER TABLE space_settings ADD COLUMN join_approval INTEGER NOT NULL DEFAULT 0 CHECK (join_approval IN (0, 1));
 ALTER TABLE space_settings ADD COLUMN join_invite_counts INTEGER NOT NULL DEFAULT 0 CHECK (join_invite_counts IN (0, 1));

@@ -20,6 +20,9 @@ import '../../../providers/app_lifecycle.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
+import '../../../semaphore.dart';
+import '../../../sync/providers/sync_settling.dart';
+import '../../channels/providers/mounted_channels.dart';
 
 /// How often an unjoined voice channel's roster is re-fetched. A real round
 /// trip to the server's SFU, not a cheap read, so this stays well clear of a
@@ -44,6 +47,13 @@ const voiceRosterMaxBackoff = Duration(minutes: 2);
 
 /// What a pre-join surface says while the roster is unknown, whether it has not answered yet or is failing.
 const voiceRosterUnknownLine = "Can't see who is here.";
+
+/// How many rosters of channels nobody has open are read at a time, so a rail full of them leaves the page its share of the server.
+const voiceRosterReadsAtOnce = 4;
+
+final _railReadsProvider = Provider<Semaphore>(
+  (ref) => Semaphore(voiceRosterReadsAtOnce),
+);
 
 /// The clock the hidden-time check reads, so a test can move it.
 final voiceRosterClockProvider = Provider<DateTime Function()>(
@@ -170,6 +180,11 @@ final voiceSelfElsewhereProvider =
 /// event's own doc comment - so this is a nudge to re-ask, exactly what a
 /// stray or duplicate frame already costs nothing extra to trigger.
 ///
+/// While the connection is being made or checked ([syncSettlingProvider]) a
+/// first or a waking read waits for it, since going live reads again anyway.
+/// The channel whose page is open does not wait, and does not queue behind
+/// the rail's.
+///
 /// `voice.participant_joined`/`_left`/`screen_share_changed` nudge the same
 /// way, on deployments with LiveKit's webhook configured (see
 /// docs/decisions/0032-voice-participant-webhooks.md); a re-poll rather than
@@ -179,12 +194,16 @@ final voiceRosterProvider = StreamProvider.autoDispose
     .family<List<api.VoiceRosterParticipant>, String>((ref, channelId) {
       final client = ref.watch(apiProvider);
       final controller = StreamController<List<api.VoiceRosterParticipant>>();
+      final openPages = ref.read(openVoiceChannelsProvider);
       final poller = _RosterPoller(
         client,
         channelId,
         controller,
         isLive: () => ref.read(voiceRosterSocketLiveProvider),
         isVisible: () => isWindowVisible(ref.read(appLifecycleProvider)),
+        isSettling: () => ref.read(syncSettlingProvider),
+        isOpen: () => openPages.isOpen(channelId),
+        railReads: ref.read(_railReadsProvider),
         now: ref.read(voiceRosterClockProvider),
         onCallStart: (start) =>
             ref.read(voiceRosterStartProvider(channelId).notifier).state =
@@ -194,8 +213,12 @@ final voiceRosterProvider = StreamProvider.autoDispose
             ref.read(voiceRosterStaleProvider(channelId).notifier).state =
                 stale,
       );
-      unawaited(poller.tick());
+      poller.tickOnceSettled();
+      openPages.addListener(poller.stopWaitingIfOpen);
 
+      ref.listen<bool>(syncSettlingProvider, (_, settling) {
+        if (!settling) poller.stopWaiting();
+      });
       ref.listen<bool>(voiceRosterSocketLiveProvider, (_, _) {
         poller.reschedule();
       });
@@ -222,6 +245,7 @@ final voiceRosterProvider = StreamProvider.autoDispose
       });
 
       ref.onDispose(() {
+        openPages.removeListener(poller.stopWaitingIfOpen);
         poller.dispose();
         unawaited(liveSub.cancel());
         unawaited(controller.close());
@@ -258,6 +282,9 @@ class _RosterPoller {
     this._controller, {
     required this.isLive,
     required this.isVisible,
+    required this.isSettling,
+    required this.isOpen,
+    required this.railReads,
     required this.now,
     required this.onCallStart,
     required this.onSelf,
@@ -269,6 +296,9 @@ class _RosterPoller {
   final StreamController<List<api.VoiceRosterParticipant>> _controller;
   final bool Function() isLive;
   final bool Function() isVisible;
+  final bool Function() isSettling;
+  final bool Function() isOpen;
+  final Semaphore railReads;
   final DateTime Function() now;
   DateTime? _hiddenAt;
   final void Function(DateTime? start) onCallStart;
@@ -281,6 +311,9 @@ class _RosterPoller {
   int _consecutiveFailures = 0;
   bool _inFlight = false;
   bool _askedAgain = false;
+  bool _waiting = false;
+  Completer<void>? _openedInQueue;
+  final _gone = Completer<void>();
 
   /// A deadline [dispose] can cancel, so a request that never answers leaves no timer behind.
   Future<T> _withDeadline<T>(Future<T> request) {
@@ -297,6 +330,19 @@ class _RosterPoller {
       },
     );
     return result.future.whenComplete(() => _deadline?.cancel());
+  }
+
+  /// Reads now for an open page; the rail's rows take turns, and one that left the screen gives its turn back at once.
+  Future<void> _pollInTurn() async {
+    if (isOpen()) return _poll();
+    final turn = railReads.acquire();
+    final opened = _openedInQueue = Completer<void>();
+    await Future.any([turn, opened.future, _gone.future]);
+    try {
+      if (!_stopped) await Future.any([_poll(), _gone.future]);
+    } finally {
+      unawaited(turn.then((_) => railReads.release()));
+    }
   }
 
   Future<void> _poll() async {
@@ -350,6 +396,7 @@ class _RosterPoller {
 
   // Single-flight: a nudge mid-poll re-asks once after it, so answers cannot reorder.
   Future<void> tick() async {
+    _waiting = false;
     _timer?.cancel();
     if (_inFlight) {
       _askedAgain = true;
@@ -357,7 +404,7 @@ class _RosterPoller {
     }
     _inFlight = true;
     try {
-      await _poll();
+      await _pollInTurn();
     } finally {
       _inFlight = false;
     }
@@ -367,6 +414,30 @@ class _RosterPoller {
       return;
     }
     _schedule();
+  }
+
+  /// Ticks now, or once the connection being made has settled.
+  void tickOnceSettled() {
+    if (isSettling() && !isOpen()) {
+      _waiting = true;
+      _timer?.cancel();
+      _timer = Timer(syncSettleLimit, stopWaiting);
+      return;
+    }
+    unawaited(tick());
+  }
+
+  /// Also in a hidden window: a row that appears there is read once, as ever.
+  void stopWaiting() {
+    if (_waiting && !_stopped) unawaited(tick());
+  }
+
+  /// The page was opened: its roster goes ahead of whatever it waited for.
+  void stopWaitingIfOpen() {
+    if (!isOpen()) return;
+    final queued = _openedInQueue;
+    if (queued != null && !queued.isCompleted) queued.complete();
+    stopWaiting();
   }
 
   void _schedule() {
@@ -384,7 +455,7 @@ class _RosterPoller {
 
   /// The next ask re-reads liveness, for a socket that changed since the timer was set.
   void reschedule() {
-    if (!_inFlight) _schedule();
+    if (!_inFlight && !_waiting) _schedule();
   }
 
   /// Marks what is on screen as possibly out of date until the next answer lands.
@@ -403,17 +474,22 @@ class _RosterPoller {
         now().difference(hiddenAt) >= voiceRosterStaleAfterHidden) {
       markStale();
     }
-    unawaited(tick());
+    // After the other listeners of the same change, one of which starts the check of the connection.
+    scheduleMicrotask(() {
+      if (!_stopped && isVisible()) tickOnceSettled();
+    });
   }
 
   /// Stops asking while nothing is in front of the user; focus resumes with a tick.
   void pause() {
     _hiddenAt ??= now();
+    _waiting = false;
     _timer?.cancel();
   }
 
   void dispose() {
     _stopped = true;
+    if (!_gone.isCompleted) _gone.complete();
     _timer?.cancel();
     _deadline?.cancel();
   }

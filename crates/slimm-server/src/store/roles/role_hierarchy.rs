@@ -28,8 +28,8 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT role_id AS "role_id!: RoleId", COUNT(*) AS "count!: i64"
                FROM member_roles mr
-               WHERE NOT EXISTS (SELECT 1 FROM pending_members pm
-                                 WHERE pm.user_id = mr.user_id AND pm.held = 1)
+               WHERE NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = mr.user_id)
                GROUP BY role_id"#
         )
         .fetch_all(&self.pool)
@@ -62,8 +62,8 @@ impl Store {
         }
         let count = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "count!: i64" FROM member_roles mr WHERE role_id = ?
-               AND NOT EXISTS (SELECT 1 FROM pending_members pm
-                                 WHERE pm.user_id = mr.user_id AND pm.held = 1)"#,
+               AND NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = mr.user_id)"#,
             role.id
         )
         .fetch_one(&self.pool)

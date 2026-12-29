@@ -7,4 +7,4 @@ CREATE VIEW barred_members AS
     UNION ALL
     SELECT user_id FROM space_removals
     UNION ALL
-    SELECT user_id FROM pending_members WHERE held = 1;
+    SELECT user_id FROM held_members;

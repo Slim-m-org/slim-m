@@ -95,6 +95,10 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'once it is back.',
       ),
       WhatsNewPoint(
+        'Opening the app after a long break no longer shows errors in voice '
+        'channels, and joining a call works right away.',
+      ),
+      WhatsNewPoint(
         'Joining a call from a canvas always shows the transcription notice '
         'first.',
       ),

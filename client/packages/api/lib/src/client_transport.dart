@@ -10,6 +10,7 @@ import 'bounded_reply.dart';
 import 'exceptions.dart';
 import 'logging/app_log.dart';
 import 'models.dart';
+import 'rate_limit_wait.dart';
 import 'request_fate.dart';
 import 'action_name.dart';
 import 'client.dart';
@@ -62,6 +63,8 @@ extension SlimmApiTransport on SlimmApi {
     bool authenticated = true,
     bool expectNoContent = false,
     bool isRetry = false,
+    // How often this read was already refused for asking too often.
+    int refusals = 0,
     void Function(int status)? onStatus,
     http.Client? over,
     void Function(Map<String, String> headers)? onHeaders,
@@ -77,7 +80,7 @@ extension SlimmApiTransport on SlimmApi {
       final hold = trustGate?.call();
       if (hold != null) await hold;
     }
-    if (authenticated) {
+    if (authenticated && !once) {
       final refreshing = ensureAccessToken();
       if (refreshing != null) await _rotatingBefore(method, refreshing);
     }
@@ -120,6 +123,24 @@ extension SlimmApiTransport on SlimmApi {
       onAction?.call(action, response.statusCode);
     }
 
+    Future<Object?> again({required bool isRetry, required int refusals}) =>
+        send(
+          method,
+          path,
+          body: body,
+          bytes: bytes,
+          query: query,
+          authenticated: authenticated,
+          expectNoContent: expectNoContent,
+          onStatus: onStatus,
+          over: over,
+          onHeaders: onHeaders,
+          deadline: deadline,
+          abort: abort,
+          isRetry: isRetry,
+          refusals: refusals,
+        );
+
     // One automatic rotation, then replay. Only for authenticated calls, and
     // never twice for the same request.
     if (response.statusCode == 401 &&
@@ -134,21 +155,7 @@ extension SlimmApiTransport on SlimmApi {
         if (session.signIns != signIn) {
           throw const UnauthorizedException('signed in again since');
         }
-        return await send(
-          method,
-          path,
-          body: body,
-          bytes: bytes,
-          query: query,
-          authenticated: authenticated,
-          expectNoContent: expectNoContent,
-          onStatus: onStatus,
-          over: over,
-          onHeaders: onHeaders,
-          deadline: deadline,
-          abort: abort,
-          isRetry: true,
-        );
+        return await again(isRetry: true, refusals: refusals);
       } on TransportException catch (e) {
         // What the replay could not send says nothing about the attempt before it.
         final earlier = applied;
@@ -163,7 +170,22 @@ extension SlimmApiTransport on SlimmApi {
       if (response.statusCode == 204 || expectNoContent) return null;
       return decodeJsonReply(response, method, path);
     }
-    throw errorFor(response);
+    final error = errorFor(response);
+    // Only a read: a write says itself when it may be repeated.
+    if (error is RateLimitedException &&
+        method == 'GET' &&
+        authenticated &&
+        !once) {
+      final wait = waitOutRefusal(error, refusals);
+      if (wait != null) {
+        await Future<void>.delayed(wait);
+        if (session.signIns != signIn || !session.isSignedIn) throw error;
+        return again(isRetry: isRetry, refusals: refusals + 1);
+      }
+      throw RateLimitedException(error.message,
+          retryAfter: error.retryAfter, waitedOut: refusals > 0);
+    }
+    throw error;
   }
 
   /// Runs [attempt], and once more when it died on a dropped socket and [method] is safe to repeat.

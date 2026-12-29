@@ -6,8 +6,6 @@
 /// re-reads the list.
 library;
 
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -16,6 +14,7 @@ import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
 import '../../../providers/session_scope.dart';
+import '../../../sync/providers/sync_settling.dart';
 
 final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   ref,
@@ -23,7 +22,9 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   followLive(ref, (event) => event is api.AdminAlertsChanged);
   final me = await ref.watch(meProvider.future);
   if (!me.heldPermissions.hasPermission(Perm.manageServer)) return null;
-  return ref.watch(apiProvider).fetchAdminAlerts();
+  final client = ref.watch(apiProvider);
+  await syncSettled(ref);
+  return client.fetchAdminAlerts();
 });
 
 /// The kind that is answered under Account recovery.

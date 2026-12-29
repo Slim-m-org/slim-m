@@ -17,7 +17,7 @@ CREATE INDEX join_dropped_links_by_person_number
 -- Triggers, because more than one path ends or replaces a link.
 CREATE TRIGGER linked_accounts_dropped AFTER DELETE ON linked_accounts
 WHEN OLD.provider IN ('discord', 'slack')
- AND EXISTS (SELECT 1 FROM pending_members WHERE user_id = OLD.user_id AND held = 1)
+ AND EXISTS (SELECT 1 FROM held_members WHERE user_id = OLD.user_id)
 BEGIN
     INSERT OR REPLACE INTO join_dropped_links (user_id, provider, external_id, person, dropped_at)
     VALUES (OLD.user_id, OLD.provider, OLD.external_id, OLD.person,
@@ -25,7 +25,7 @@ BEGIN
 END;
 CREATE TRIGGER linked_accounts_replaced AFTER UPDATE OF external_id ON linked_accounts
 WHEN OLD.provider IN ('discord', 'slack') AND OLD.external_id != NEW.external_id
- AND EXISTS (SELECT 1 FROM pending_members WHERE user_id = OLD.user_id AND held = 1)
+ AND EXISTS (SELECT 1 FROM held_members WHERE user_id = OLD.user_id)
 BEGIN
     INSERT OR REPLACE INTO join_dropped_links (user_id, provider, external_id, person, dropped_at)
     VALUES (OLD.user_id, OLD.provider, OLD.external_id, OLD.person,

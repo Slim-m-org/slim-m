@@ -294,7 +294,7 @@ void main() {
         if (path == '/read-states') {
           if (answers++ < 2) {
             return http.Response(
-              '{"error":"rate limited","retry_after_seconds":2}',
+              '{"error":"rate limited","retry_after_seconds":7}',
               429,
               headers: {'content-type': 'application/json'},
             );
@@ -318,7 +318,7 @@ void main() {
         wait: (d) async => waits.add(d),
       );
 
-      expect(waits, [const Duration(seconds: 2), const Duration(seconds: 2)]);
+      expect(waits, [const Duration(seconds: 7), const Duration(seconds: 7)]);
       expect(await _marker(store, 'chan-1'), 3);
     },
   );

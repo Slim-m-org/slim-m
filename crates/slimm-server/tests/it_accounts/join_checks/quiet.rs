@@ -339,11 +339,11 @@ async fn a_right_taken_while_the_list_cannot_be_read_still_counts_at_once() {
     let (owner, ann) = (room.space.owner.clone(), room.ann.id.clone());
     // Reading who waits fails from the moment somebody has a timeout.
     sqlx::raw_sql(
-        "ALTER TABLE pending_members RENAME TO pending_members_away;
-         CREATE VIEW pending_members AS
-             SELECT * FROM pending_members_away UNION ALL
-             SELECT user_id, 0, 0, 0, 0, 0, 0, 0, abs(-9223372036854775807 - (until > 0))
-             FROM member_timeouts;",
+        "DROP VIEW held_members;
+         CREATE VIEW held_members AS
+             SELECT * FROM pending_members WHERE approval_due UNION ALL
+             SELECT user_id, 0, 0, 0, 0, 0, 0, 0 FROM member_timeouts
+              WHERE abs(-9223372036854775807 - (until > 0)) > 0;",
     )
     .execute(&room.space.pool)
     .await

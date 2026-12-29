@@ -272,8 +272,8 @@ impl Store {
                       session_id AS "session_id!: SessionId",
                       device_id AS "device_id!: DeviceId",
                       confirms_refresh_hash,
-                      EXISTS (SELECT 1 FROM pending_members p
-                               WHERE p.user_id = access_tokens.user_id AND p.held = 1) AS "held!: bool"
+                      EXISTS (SELECT 1 FROM held_members h
+                               WHERE h.user_id = access_tokens.user_id) AS "held!: bool"
                FROM access_tokens
                WHERE token_hash = ? AND expires_at > ?"#,
             hash,

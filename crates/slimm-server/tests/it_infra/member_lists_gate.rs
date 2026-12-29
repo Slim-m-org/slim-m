@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Whoever waits to be let in is on no list and in no count. A query that goes through all accounts,
-//! or through everybody with a role, leaves them out (`held = 1`) or stands here with the reason why not.
+//! or through everybody with a role, leaves them out (`held_members`) or stands here with the reason why not.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -133,7 +133,10 @@ fn undecided(source: &str) -> Vec<String> {
             let whole = statement(raw, &code, at);
             let of_whom = &whole[at - (whole.as_ptr() as usize - raw.as_ptr() as usize)..];
             let is_of_one = OF_ONE.iter().any(|one| of_whom.contains(one));
-            if !is_of_one && !whole.contains("PENDING_MEMBERS") {
+            let is_decided = ["PENDING_MEMBERS", "HELD_MEMBERS"]
+                .iter()
+                .any(|t| whole.contains(t));
+            if !is_of_one && !is_decided {
                 found.push(whole.split_whitespace().collect::<Vec<_>>().join(" "));
             }
         }
@@ -175,7 +178,7 @@ fn the_check_knows_a_list_from_a_look_at_one() {
     assert_eq!(count("SELECT 1 FROM users_away"), 0);
     assert_eq!(count("select id from users"), 1);
     let decided = "SELECT id FROM users u WHERE NOT EXISTS
-        (SELECT 1 FROM pending_members pm WHERE pm.user_id = u.id AND pm.held = 1)";
+        (SELECT 1 FROM held_members h WHERE h.user_id = u.id)";
     assert_eq!(count(decided), 0);
     assert!(undecided("// SELECT id FROM users\nfn f() {}").is_empty());
 }

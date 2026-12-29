@@ -193,6 +193,12 @@ class VoiceFlags {
   );
 }
 
+/// Whether this device is in a call, or on its way into or back into one.
+bool callUnderWay(VoiceFlags voice) =>
+    voice.rejoining ||
+    voice.state == VoiceSessionState.connected ||
+    voice.state == VoiceSessionState.connecting;
+
 /// Whether [voice] describes a live call somewhere other than [channelId]:
 /// the one case an arrival still has to ask about before joining.
 ///

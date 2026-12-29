@@ -30,11 +30,12 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../../../routing/router.dart';
+import '../../../routing/router_position.dart';
 import '../../accounts/providers/account_providers.dart';
-import '../../../routing/routes.dart';
 import '../../messages/providers/message_alert_policy.dart';
 import 'dm_call.dart';
 import '../../channels/providers/ensure_dm_channel.dart';
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'dm_call_ring_blocks.dart';
@@ -43,6 +44,7 @@ import 'dm_call_ring_outgoing.dart';
 import 'dm_call_ring_reconnect.dart';
 import 'dm_call_ring_state.dart';
 import 'dm_call_ring_system_decline.dart';
+import 'join_press.dart';
 import 'voice_controller.dart';
 import 'voice_flags.dart';
 
@@ -365,8 +367,10 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
     state = state.copyWith(callKit: CallKitPhase.none);
-    await _openCall(ring);
-    if (!mounted) return;
+    await ensureChannelLoaded(ring.channelId);
+    // Hung up or cancelled on the system's screen meanwhile.
+    if (!mounted || _answeredRingId != ring.ringId) return;
+    openDmCall(_ref, ring.channelId);
     await _ref.read(voiceControllerProvider.notifier).join(ring.channelId);
     if (!mounted) return;
     final joined = _ref.read(voiceControllerProvider).channelId;
@@ -508,26 +512,30 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       ensureDmChannelLoaded(_ref, channelId);
 
   /// Accepts an incoming ring and opens its call. In another call it switches at once, as the system call screen does.
-  Future<void> accept(IncomingDmCallRing ring) => _openCall(
-    ring,
-    join: callBusyElsewhere(
-      VoiceFlags.from(_ref.read(voiceControllerProvider)),
-      ring.channelId,
-    ),
-  );
-
-  Future<void> _openCall(IncomingDmCallRing ring, {bool join = false}) async {
+  /// Somebody who went elsewhere while the DM was still loading is rung again instead.
+  Future<void> accept(IncomingDmCallRing ring) async {
+    final (press, router) = (JoinPress(), _ref.read(routerProvider));
+    final from = routerPosition(router);
+    final voice = VoiceFlags.from(_ref.read(voiceControllerProvider));
+    final switching = callBusyElsewhere(voice, ring.channelId);
     dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     if (!mounted) return;
-    _ref.read(dmCallOpenProvider.notifier).state = ring.channelId;
+    final left =
+        routerPosition(router) != from || _ref.read(phonePutAwayProvider);
+    if (!press.isFresh && left) {
+      if (!_outgoing.hasEnded(ring.ringId)) {
+        state = state.copyWith(incoming: ring);
+      }
+      return;
+    }
     // Started right before the page changes, so it finds this call under way instead of asking to switch.
-    if (join) {
+    if (switching) {
       unawaited(
         _ref.read(voiceControllerProvider.notifier).join(ring.channelId),
       );
     }
-    _ref.read(routerProvider).go(Routes.channel(ring.channelId));
+    openDmCall(_ref, ring.channelId);
   }
 
   /// Declines an incoming ring.

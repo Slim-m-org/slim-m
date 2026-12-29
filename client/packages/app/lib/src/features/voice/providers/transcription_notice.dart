@@ -3,10 +3,12 @@
 /// the join flow never talks to REST itself.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
+import '../../../backoff.dart';
 import '../../../providers/providers.dart';
 
 class TranscriptionNoticeActions {
@@ -56,6 +58,51 @@ class TranscriptionNoticeActions {
     }
   }
 }
+
+/// How long a join starts new asks for a notice it could not read.
+/// The waits of the api client inside each ask come on top, so a page can be longer in saying so.
+const noticePatience = Duration(seconds: 4);
+
+const _noticeAgain = Backoff(
+  base: Duration(milliseconds: 600),
+  cap: Duration(seconds: 2),
+  jitterFraction: 0.5,
+);
+
+/// The notice for a join that waits on it: what may pass by itself is asked again within [noticePatience], then thrown.
+///
+/// Stops asking once the join was [dropped]; the caller looks at that itself.
+Future<api.TranscriptionNotice?> noticeForJoin(
+  TranscriptionNoticeActions actions, {
+  required bool Function() dropped,
+}) async {
+  final asking = clock.stopwatch()..start();
+  for (var attempt = 0; ; attempt++) {
+    try {
+      return await actions.dueNotice();
+    } on api.ApiException catch (error, stack) {
+      if (!_mayPass(error) || dropped()) rethrow;
+      final wait = _noticeAgain.delay(attempt);
+      if (asking.elapsed + wait > noticePatience) rethrow;
+      api.AppLog.swallowed(
+        api.LogTag.voice,
+        'Could not check the transcription notice; asking again',
+        error,
+        stack,
+      );
+      await Future<void>.delayed(wait);
+      if (dropped()) rethrow;
+    }
+  }
+}
+
+/// Not a refusal that names a longer wait, nor a server that is away: `JoinWhenBack` waits for that one.
+bool _mayPass(api.ApiException error) => switch (error) {
+  api.RateLimitedException(:final retryAfter) =>
+    (retryAfter ?? Duration.zero) < noticePatience,
+  api.ServerException() => !isServerAway(error),
+  _ => false,
+};
 
 /// Whether the server answers for the notice again, with whatever answer.
 Future<bool> answersForNotice(TranscriptionNoticeActions actions) async {

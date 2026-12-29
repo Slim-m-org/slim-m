@@ -9,7 +9,8 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
@@ -266,3 +267,16 @@ bool isBackgroundedOnPhone(AppLifecycleState state, {required bool mobile}) =>
     (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached);
+
+/// Whether the phone this runs on, as an app or in its browser, is locked or shows another app.
+final phonePutAwayProvider = Provider<bool>(
+  (ref) => isBackgroundedOnPhone(
+    ref.watch(appLifecycleProvider),
+    mobile: ref.watch(mobileLifecycleHostProvider) || _isPhoneBrowser,
+  ),
+);
+
+bool get _isPhoneBrowser =>
+    kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android);
