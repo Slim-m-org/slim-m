@@ -42,7 +42,7 @@ import '../../widgets/admin_token_password.dart';
 import 'dock_module_view.dart';
 import 'dock_host_access_card.dart';
 import 'dock_connector_consent.dart';
-import 'dock_host_run_ask.dart' show dockApproveAll;
+import 'dock_connector_install.dart';
 import 'dock_file_install.dart';
 import 'dock_install_consent.dart';
 
@@ -234,44 +234,27 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     if (!agreed || !mounted) return;
     final tokenSlot = _tokenSlot;
     setState(() => _busy = true);
-    String? token;
     final client = ref.read(apiProvider);
-    var done = false;
-    final phrase = wasInstalled
-        ? 'update ${api.notForLog(manifest.name)}'
-        : 'install ${api.notForLog(manifest.name)}';
+    api.InstalledDockModule? installed;
     final guarded = await guard(
-      whatFailed: phrase,
-      action: () async {
-        done = await runWithAdminPassword(
-          context,
-          needed: holdsAdministrator(manifest.connectorPermissions),
-          title: 'Confirm with your password',
-          description:
-              'A connector with Administrator keeps its power past any password change.',
-          submitLabel: wasInstalled ? 'Update' : 'Install',
-          whatFailed: phrase,
-          run: (password) async {
-            token = (await client.installDockModule(
-              moduleId: manifest.id,
-              version: manifest.version,
-              reviewedDigest: manifest.reviewDigest,
-              source: widget.source,
-              connector: api.ConnectorApproval(
-                permissions: manifest.connectorPermissions,
-                hostRun: dockApproveAll(manifest.hostRun),
-                password: password,
-              ),
-            )).connectorToken;
-          },
-        );
-      },
+      whatFailed: wasInstalled
+          ? 'update ${api.notForLog(manifest.name)}'
+          : 'install ${api.notForLog(manifest.name)}',
+      action: () async => installed = await installDockConnector(
+        context,
+        client: client,
+        manifest: manifest,
+        source: widget.source,
+        isUpdate: wasInstalled,
+        password: DockAdminPassword(),
+        onToken: (token) => tokenSlot.state = token,
+      ),
     );
-    final ok = guarded && done;
-    if (token != null) tokenSlot.state = token;
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok) await _afterInstall(manifest, wasInstalled);
+    if (guarded && installed != null) {
+      await _afterInstall(manifest, wasInstalled);
+    }
   }
 
   Future<void> _newConnectorToken(String name) async {
