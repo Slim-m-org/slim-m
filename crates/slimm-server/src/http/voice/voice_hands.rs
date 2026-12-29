@@ -46,11 +46,11 @@ pub(super) async fn set_own(
         enforce(&state, &parts, Some(&ctx), Class::RaisedHand)?;
         require_not_timed_out(&state, ctx.user_id).await?;
         raise(&state, &ctx, channel_id).await?;
+        tell(&state, channel_id);
     } else {
         let lowered = state.voice.lower_hand(channel_id, ctx.user_id).await;
-        lowered.map_err(unreachable_room)?;
+        tell_if(&state, channel_id, lowered)?;
     }
-    tell(&state, channel_id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -95,8 +95,7 @@ pub(super) async fn lower(
     let target = UserId(parse_uuid(&user_id)?);
     may_lower(&state, &ctx, channel_id).await?;
     let lowered = state.voice.lower_hand(channel_id, target).await;
-    lowered.map_err(unreachable_room)?;
-    tell(&state, channel_id);
+    tell_if(&state, channel_id, lowered)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -109,8 +108,7 @@ pub(super) async fn lower_all(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     may_lower(&state, &ctx, channel_id).await?;
     let lowered = state.voice.lower_all_hands(channel_id).await;
-    lowered.map_err(unreachable_room)?;
-    tell(&state, channel_id);
+    tell_if(&state, channel_id, lowered)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -130,6 +128,18 @@ async fn may_lower(
 fn tell(state: &AppState, channel_id: ChannelId) {
     state.voice.roster_cache().invalidate(channel_id);
     state.hub.nudge_voice_roster(channel_id);
+}
+
+/// Only a hand that was up is news, so nobody outside the call can make a channel read again.
+fn tell_if(
+    state: &AppState,
+    channel_id: ChannelId,
+    lowered: Result<bool, VoiceError>,
+) -> Result<(), ApiError> {
+    if lowered.map_err(unreachable_room)? {
+        tell(state, channel_id);
+    }
+    Ok(())
 }
 
 fn unreachable_room(err: VoiceError) -> ApiError {

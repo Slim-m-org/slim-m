@@ -25,7 +25,8 @@ It is never stored: no table, no history, no audit entry, no notification to any
 - Lowering a hand and leaving the call give the place up.
 - A dropped connection keeps it for 60 seconds after the server last heard from that person.
   The app raises the hand again when it is back, and the server answers with the old time.
-- A hand that somebody else lowered is not raised again by a reconnect.
+- A hand that somebody else lowers while its owner is connected stays down.
+  Lowered while the owner's connection is away, it comes back up at the end of the line, because the app cannot tell a lowered hand from a room that forgot it.
 - The kept places live in the server's memory.
   A server restart keeps every hand the room still shows, because the room holds them, and loses only the place of somebody who is away at that moment.
 - When the media server restarts, everybody comes back at once, each app raises its hand again and the kept times put them in the old order.

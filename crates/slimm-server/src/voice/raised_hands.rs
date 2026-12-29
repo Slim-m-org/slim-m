@@ -80,9 +80,9 @@ impl RaisedHands {
         }
     }
 
-    /// Lowered, or left for good: the next raise goes to the end.
-    pub fn lower(&self, channel_id: ChannelId, user_id: UserId) {
-        self.lock().hands.remove(&(channel_id, user_id));
+    /// Lowered, or left for good: the next raise goes to the end. Returns whether it was known as up.
+    pub fn lower(&self, channel_id: ChannelId, user_id: UserId) -> bool {
+        self.lock().hands.remove(&(channel_id, user_id)).is_some()
     }
 
     pub fn lower_all(&self, channel_id: ChannelId) {

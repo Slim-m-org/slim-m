@@ -115,24 +115,43 @@ impl VoiceService {
             .await
     }
 
+    /// Returns whether the hand was up, asking the room about one this server does not know, as
+    /// after a restart.
     pub async fn lower_hand(
         &self,
         channel_id: ChannelId,
         user_id: UserId,
-    ) -> Result<(), VoiceError> {
-        self.raised_hands.lower(channel_id, user_id);
-        self.set_attribute(channel_id, user_id, HAND_ATTRIBUTE, "")
-            .await
+    ) -> Result<bool, VoiceError> {
+        if !self.raised_hands.lower(channel_id, user_id) {
+            let present = self.list_participants(channel_id).await?;
+            if !present
+                .iter()
+                .any(|p| p.user_id == user_id && p.hand_raised_at.is_some())
+            {
+                return Ok(false);
+            }
+        }
+        self.clear_hand(channel_id, user_id).await?;
+        Ok(true)
     }
 
-    /// Lowers every hand the room shows. One the SFU refuses fails the whole call, which can be repeated.
-    pub async fn lower_all_hands(&self, channel_id: ChannelId) -> Result<(), VoiceError> {
+    /// Lowers every hand the room shows and returns whether there was one. One the SFU refuses
+    /// fails the whole call, which can be repeated.
+    pub async fn lower_all_hands(&self, channel_id: ChannelId) -> Result<bool, VoiceError> {
         self.raised_hands.lower_all(channel_id);
         let present = self.list_participants(channel_id).await?;
         let up = present.iter().filter(|p| p.hand_raised_at.is_some());
-        futures_util::future::try_join_all(up.map(|p| self.lower_hand(channel_id, p.user_id)))
-            .await?;
-        Ok(())
+        let lowered = futures_util::future::try_join_all(up.map(|p| {
+            self.raised_hands.lower(channel_id, p.user_id);
+            self.clear_hand(channel_id, p.user_id)
+        }))
+        .await?;
+        Ok(!lowered.is_empty())
+    }
+
+    async fn clear_hand(&self, channel_id: ChannelId, user_id: UserId) -> Result<(), VoiceError> {
+        self.set_attribute(channel_id, user_id, HAND_ATTRIBUTE, "")
+            .await
     }
 
     /// Sets one attribute of `user_id` in the room; an empty `value` takes it away, and somebody
