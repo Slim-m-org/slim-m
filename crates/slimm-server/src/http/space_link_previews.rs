@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce, require_manage_server};
+use crate::hub::Event;
 use crate::ratelimit::Class;
 
 pub fn routes() -> Router<AppState> {
@@ -42,6 +43,7 @@ async fn update(
     require_manage_server(&state, ctx.user_id).await?;
     state.store.set_link_previews_override(body.enabled).await?;
     state.link_previews.set_override(Some(body.enabled));
+    state.hub.publish(Event::SpaceSettingsChanged);
     Ok(Json(LinkPreviewsDto {
         enabled: state.link_previews.is_enabled(),
     }))

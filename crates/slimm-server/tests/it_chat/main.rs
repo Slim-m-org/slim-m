@@ -33,6 +33,7 @@ mod link_preview_cache;
 mod link_preview_catch_up;
 mod link_preview_image;
 mod link_preview_removal;
+mod link_previews_told;
 mod mark_channels_read;
 mod mark_unread;
 mod marker_with_message;

@@ -21053,6 +21053,9 @@ components:
         join_policy:
           type: string
           enum: [invite, open]
+        link_previews_allowed:
+          type: boolean
+          description: False when the operator has not allowed link previews, so they cannot be turned on.
           description: >
             `invite` means registration requires a valid code, and is the
             default every deployment keeps on upgrade. `open` means anyone
@@ -33160,10 +33163,12 @@ components:
       required: [type]
       description: >
         A Space setting that `/version` shows changed: the name, description
-        or icon, a Space-wide display switch, the default theme, or the
-        per-file attachment limit (`max_attachment_bytes`). Carries no fields;
-        a receiving client re-reads `/version` and `/space/themes`, which
-        every member can read.
+        or icon, a Space-wide display switch, the default theme, the
+        per-file attachment limit (`max_attachment_bytes`), link previews, or
+        the video and screen share limits. Also sent when a module is
+        installed, switched, removed or has its rights changed. Carries no
+        fields; a receiving client re-reads `/version`, `/space/themes` and its
+        module lists, which every member can read.
       properties:
         type:
           type: string

@@ -125,7 +125,7 @@ impl LinkPreviews {
     /// Applies the admin's choice; None goes back to the operator's default.
     /// Unfurling fetches member-supplied URLs, so only the operator can allow it.
     pub fn set_override(&self, choice: Option<bool>) {
-        let on = self.inner.is_some() && self.operator_default && choice.unwrap_or(true);
+        let on = self.is_allowed() && choice.unwrap_or(true);
         self.active.store(on, Ordering::Relaxed);
     }
 
@@ -143,6 +143,11 @@ impl LinkPreviews {
             active: Arc::new(AtomicBool::new(true)),
             operator_default: true,
         }
+    }
+
+    /// Whether the operator lets an admin have previews on at all.
+    pub fn is_allowed(&self) -> bool {
+        self.inner.is_some() && self.operator_default
     }
 
     pub fn is_enabled(&self) -> bool {
