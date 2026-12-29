@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.139.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.138.0...server-v0.139.0) (2026-12-29)
+
+
+### Features
+
+* let a space choose who comes in ([#2755](https://github.com/Slim-m-org/slim-m/issues/2755)) ([07b2917](https://github.com/Slim-m-org/slim-m/commit/07b2917279cc98e4ce5802533ccc7b33b63585b7))
+
 ## [0.138.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.137.0...server-v0.138.0) (2026-12-28)
 
 
