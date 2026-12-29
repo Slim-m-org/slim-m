@@ -15,7 +15,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../features/channels/providers/open_channel_rehydrate.dart';
 import '../../features/members/providers/user_profiles.dart';
 import '../../features/messages/providers/message_extras.dart';
-import '../../providers/providers.dart';
+import '../../providers/session_scope.dart';
 import 'sync_ephemeral_reset.dart';
 import 'sync_live_refresh.dart';
 
@@ -52,7 +52,7 @@ class ImportedPeopleRefresh {
 
 final importedPeopleRefreshProvider = Provider<ImportedPeopleRefresh>((ref) {
   // The next person signed in here is owed nothing from a wait already running.
-  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  followSession(ref);
   final refresh = ImportedPeopleRefresh(ref);
   ref.onDispose(refresh.dispose);
   return refresh;

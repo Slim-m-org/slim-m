@@ -6,11 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Its code, until the shell has answered it.
 final memberInviteProvider = StateProvider<String?>((ref) {
   // The next person signed in here opened nothing.
-  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  followSession(ref);
   return null;
 });
 
