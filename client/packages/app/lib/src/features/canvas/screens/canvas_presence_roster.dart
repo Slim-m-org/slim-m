@@ -37,10 +37,12 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../members/widgets/user_avatar.dart';
 
 /// One entry in the face-pile: a name, an id to key the avatar's colour and
@@ -159,7 +161,7 @@ class _CanvasPresenceRosterState extends State<CanvasPresenceRoster> {
   }
 }
 
-class _FacePile extends StatelessWidget {
+class _FacePile extends ConsumerWidget {
   const _FacePile({required this.present});
 
   final List<_Present> present;
@@ -173,7 +175,7 @@ class _FacePile extends StatelessWidget {
   static const double _stride = _avatarSize - _overlap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final shown = present.take(_maxShown).toList();
     final overflow = present.length - shown.length;
@@ -210,8 +212,9 @@ class _FacePile extends StatelessWidget {
                         Positioned(
                           left: i * _stride,
                           child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
+                            decoration: appAvatarFrame(
+                              watchAvatarShape(ref, shown[i].id),
+                              inset: 2,
                               border: Border.all(
                                 color: tokens.surfaceRaised,
                                 width: 2,

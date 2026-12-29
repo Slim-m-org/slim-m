@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/avatar_subject.dart';
 import '../../../format.dart';
 import '../../move_server/providers/move_server_words.dart';
 import '../providers/status_text.dart';
@@ -126,7 +127,11 @@ class MemberProfileHeader extends ConsumerWidget {
         minWidth: 0,
         minHeight: 0,
         maxHeight: _avatarSide,
-        child: _avatar(tokens, timedOut: timedOut),
+        child: _avatar(
+          tokens,
+          timedOut: timedOut,
+          frame: watchAvatarShape(ref, profile.id),
+        ),
       ),
     );
 
@@ -168,7 +173,11 @@ class MemberProfileHeader extends ConsumerWidget {
     );
   }
 
-  Widget _avatar(AppTokens tokens, {required bool timedOut}) {
+  Widget _avatar(
+    AppTokens tokens, {
+    required bool timedOut,
+    required AppAvatarShape frame,
+  }) {
     // Its own node: on the settings preview the card's texts would otherwise run into the name and repeat it.
     return Semantics(
       container: true,
@@ -177,8 +186,9 @@ class MemberProfileHeader extends ConsumerWidget {
         opacity: timedOut ? 0.7 : 1,
         child: DecoratedBox(
           // Sheet-coloured, so the avatar reads as cut out of the banner it overlaps.
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
+          decoration: appAvatarFrame(
+            frame,
+            inset: _avatarGap * 2,
             border: Border.all(color: tokens.surfaceRaised, width: _avatarGap),
           ),
           child: Padding(
@@ -186,6 +196,7 @@ class MemberProfileHeader extends ConsumerWidget {
             child: UserAvatar.known(
               userId: profile.id,
               avatarUpdatedAt: profile.avatarUpdatedAt,
+              subject: AvatarSubject.of(profile),
               profileColour: profileColourOfUser(profile),
               name: profile.displayName,
               size: AppAvatarSize.s56,

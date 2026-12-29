@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'admin/overwrite_target_picker_sheets.dart';
 import 'package:slimm_data/data.dart' show Channel;
+import '../../members/providers/avatar_subject.dart';
 import '../../channels/widgets/channel_kind_icon.dart' show ChannelGlyphKind;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -75,16 +76,21 @@ class _NotificationScheduleAllowedPeopleState
         const _ListLabel('PEOPLE'),
         for (final id in widget.allowedUserIds)
           AppListRow(
-            leading: UserAvatar.known(
-              name: byId[id]?.displayName ?? 'Former member',
-              userId: id,
-              avatarUpdatedAt: byId[id]?.avatarUpdatedAt,
-              profileColour: switch (byId[id]) {
-                final member? => profileColourOfUser(member),
-                null => null,
-              },
-              size: AppAvatarSize.s28,
-            ),
+            leading: switch (byId[id]) {
+              final member? => UserAvatar.known(
+                name: member.displayName,
+                userId: id,
+                avatarUpdatedAt: member.avatarUpdatedAt,
+                subject: AvatarSubject.of(member),
+                profileColour: profileColourOfUser(member),
+                size: AppAvatarSize.s28,
+              ),
+              null => UserAvatar(
+                name: 'Former member',
+                userId: id,
+                size: AppAvatarSize.s28,
+              ),
+            },
             label: byId[id]?.displayName ?? 'Former member',
             trailing: AppIconButton(
               icon: AppIcons.dismiss,

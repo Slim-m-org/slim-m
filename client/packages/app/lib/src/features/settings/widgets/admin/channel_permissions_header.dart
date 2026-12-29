@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../members/widgets/bot_avatar_placeholder.dart';
 import '../../../members/widgets/user_avatar.dart';
 import 'channel_permissions_grid_rows.dart';
 
@@ -188,12 +187,6 @@ class HeaderCell extends StatelessWidget {
                           name: column.label,
                           userId: column.id,
                           size: AppAvatarSize.s20,
-                          shape: column.isBot
-                              ? AppAvatarShape.square
-                              : AppAvatarShape.circle,
-                          placeholder: column.isBot
-                              ? botAvatarPlaceholder(context, column.label)
-                              : null,
                         ),
                   const SizedBox(height: AppSpacing.s4),
                   Text(

@@ -5,6 +5,7 @@ import 'incoming_call_ring_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
+import '../../members/providers/avatar_subject.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
@@ -50,6 +51,7 @@ class CompactIncomingCall extends ConsumerWidget {
                           name: name,
                           userId: profile?.id,
                           avatarUpdatedAt: profile?.avatarUpdatedAt,
+                          subject: AvatarSubject.of(profile),
                           profileColour: profile == null
                               ? null
                               : profileColourOfUser(profile),

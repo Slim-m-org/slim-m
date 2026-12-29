@@ -97,6 +97,24 @@ const double _tintInkRatio = 5.5;
 /// The picture draws at [FilterQuality.medium]: an avatar is nearly always
 /// minified at paint time (decoded at 3x, painted at 1x), the regime medium's
 /// mipmap exists for, and [FilterQuality.low] made avatars read as soft.
+/// The box around an avatar of [shape] standing [inset] clear of it on every
+/// side, for a ring, a cut-out or a backing: it keeps the corners parallel.
+BoxDecoration appAvatarFrame(
+  AppAvatarShape shape, {
+  double inset = 0,
+  Color? color,
+  BoxBorder? border,
+}) {
+  final round = shape == AppAvatarShape.circle;
+  return BoxDecoration(
+    shape: round ? BoxShape.circle : BoxShape.rectangle,
+    borderRadius:
+        round ? null : BorderRadius.circular(AppRadii.control + inset),
+    color: color,
+    border: border,
+  );
+}
+
 class AppAvatar extends StatelessWidget {
   const AppAvatar({
     super.key,

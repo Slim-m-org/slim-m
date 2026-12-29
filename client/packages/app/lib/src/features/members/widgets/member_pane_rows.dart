@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/avatar_subject.dart';
 import '../../../providers/admin_providers.dart' show roleLadderProvider;
 import '../providers/member_presence.dart';
 import '../providers/module_badges.dart';
@@ -238,6 +239,7 @@ class MemberRow extends ConsumerWidget {
           leading: UserAvatar.known(
             userId: profile.id,
             avatarUpdatedAt: displayed.avatarUpdatedAt,
+            subject: AvatarSubject.of(displayed),
             profileColour: profileColourOfUser(displayed),
             name: displayed.displayName,
             size: AppAvatarSize.s32,

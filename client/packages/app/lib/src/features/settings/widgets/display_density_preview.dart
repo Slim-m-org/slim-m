@@ -8,6 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'package:slimm_api/api.dart' as api;
 
+import '../../members/providers/avatar_subject.dart';
 import '../../messages/widgets/continuation_marker.dart';
 import '../../messages/widgets/reactions_row.dart';
 import '../../members/widgets/user_avatar.dart';
@@ -154,6 +155,7 @@ class _Sample extends StatelessWidget {
                 name: name,
                 userId: 'density-preview-$name',
                 avatarUpdatedAt: null,
+                subject: AvatarSubject.person,
                 size: avatar,
               ),
               const SizedBox(width: AppSpacing.s12),

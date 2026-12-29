@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../members/widgets/bot_avatar_placeholder.dart';
+import '../../../members/providers/avatar_subject.dart';
 import '../../../members/widgets/profile_colour.dart';
 import '../../../members/widgets/user_avatar.dart';
 
@@ -19,10 +19,7 @@ Widget roleHolderAvatar(
   name: member.displayName,
   userId: member.id,
   avatarUpdatedAt: member.avatarUpdatedAt,
+  subject: AvatarSubject.of(member),
   profileColour: profileColourOfUser(member),
   size: size,
-  shape: member.isBot ? AppAvatarShape.square : AppAvatarShape.circle,
-  placeholder: member.isBot
-      ? botAvatarPlaceholder(context, member.displayName)
-      : null,
 );
