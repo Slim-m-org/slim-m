@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../composer/providers/composer_attachment_drop.dart';
+import '../../composer/widgets/attachment_intake.dart';
 import '../../composer/widgets/composer_attachments.dart'
     show kMaxStagedAttachments;
 import '../providers/incoming_share.dart';
@@ -28,27 +29,23 @@ String tooLargeNotice(int count) => count == 1
     ? 'One shared item is too large, so it is left out.'
     : '$count shared items are too large, so they are left out.';
 
-/// Stages [share]'s files through [target]. A refusal from the staging itself
-/// (a file over the server's limit) shows beside the notes set up front.
+/// Stages [share]'s files through [target], with everything left out or
+/// refused told in the composer's one notice.
 Future<void> stageShare(
   ComposerAttachmentDropTarget target,
   IncomingShare share,
-) async {
-  final files = share.files;
-  if (files.length > kMaxSharedFiles) {
-    target.setError(
-      'Only the first $kMaxSharedFiles files fit in one message.',
-    );
-  } else if (share.tooLarge > 0) {
-    target.setError(tooLargeNotice(share.tooLarge));
-  } else if (share.unreadable > 0) {
-    target.setError(unreadableNotice(share.unreadable));
-  } else {
-    target.setError(null);
-  }
-  for (final file in files.take(kMaxSharedFiles)) {
-    await target.stageFile(sharedFileSource(file));
-  }
+) {
+  target.setError(null);
+  return stageAll(
+    target.staging,
+    share.files.take(kMaxSharedFiles).map(sharedFileSource),
+    notes: [
+      if (share.files.length > kMaxSharedFiles)
+        'Only the first $kMaxSharedFiles files fit in one message.',
+      if (share.tooLarge > 0) tooLargeNotice(share.tooLarge),
+      if (share.unreadable > 0) unreadableNotice(share.unreadable),
+    ],
+  );
 }
 
 /// Wraps a conversation so a share handed to [channelId] is staged into its

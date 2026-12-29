@@ -14,11 +14,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/server_info.dart';
+import 'attachment_limit.dart';
+import 'composer_attachment_server.dart';
 import 'photo_library.dart';
 import '../providers/composer_panel.dart';
 import 'composer_panel_frame.dart';
-import 'photo_size_note.dart';
 import 'photo_strip_tiles.dart';
 import 'staged_attachment_model.dart';
 import 'package:slimm_api/api.dart' show LogTag, reportFailure;
@@ -157,7 +157,8 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
   }
 
   Future<void> _readAndAttach(RecentPhoto photo) async {
-    final tooBig = oversizeNote(photo.bytes, await _uploadLimit());
+    final limit = await ref.read(attachmentLimitProvider)();
+    final tooBig = oversizeRefusal('That file', photo.bytes, limit);
     if (!mounted) return;
     if (tooBig != null) {
       setState(() => _problem = tooBig);
@@ -178,24 +179,6 @@ class _ComposerPhotoStripState extends ConsumerState<ComposerPhotoStrip> {
     }
     setState(() => _problem = null);
     await widget.onAttach(original);
-  }
-
-  /// The server's per-file ceiling, or null when it cannot be learned quickly.
-  Future<int?> _uploadLimit() async {
-    try {
-      final version = await ref
-          .read(serverInfoProvider.future)
-          .timeout(const Duration(seconds: 3));
-      return version.maxAttachmentBytes;
-    } on Object catch (error, stack) {
-      reportFailure(
-        LogTag.media,
-        "read the server's attachment limit",
-        error,
-        stack,
-      );
-      return null;
-    }
   }
 
   @override

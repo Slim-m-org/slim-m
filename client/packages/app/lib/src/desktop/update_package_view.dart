@@ -10,7 +10,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
@@ -18,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../providers/toasts.dart';
 import 'update_check.dart';
+import '../widgets/copy_with_notice.dart';
 
 /// Opens a release page; a provider so a test can see the url without a
 /// platform channel.
@@ -190,10 +190,13 @@ class _CommandRow extends ConsumerWidget {
             semanticLabel: 'Copy command',
             size: AppIconButtonSize.sm,
             onPressed: () {
-              unawaited(Clipboard.setData(ClipboardData(text: command)));
-              ref
-                  .read(toastsProvider.notifier)
-                  .show('Command copied.', severity: AppToastSeverity.success);
+              unawaited(
+                copyWithNotice(
+                  ref.read(toastsProvider.notifier),
+                  command,
+                  'Command copied.',
+                ),
+              );
             },
           ),
         ],

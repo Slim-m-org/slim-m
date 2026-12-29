@@ -5,7 +5,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' show ImportOrigin;
@@ -23,6 +22,7 @@ import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/claim_requests.dart';
 import '../providers/move_server_words.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Long enough for people who rarely look there.
 const _inviteLifetime = Duration(days: 30);
@@ -79,10 +79,9 @@ class _MoveServerReadyState extends ConsumerState<MoveServerReady>
   }
 
   void _copy(String text) {
-    unawaited(Clipboard.setData(ClipboardData(text: text)));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Invite copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(ref.read(toastsProvider.notifier), text, 'Invite copied.'),
+    );
   }
 
   @override

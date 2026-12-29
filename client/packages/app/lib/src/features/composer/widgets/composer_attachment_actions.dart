@@ -11,8 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/channel_permissions.dart';
 import '../../messages/widgets/attachment_picker.dart';
+import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
+import 'attachment_intake.dart';
 import 'composer_gif_command.dart' show ComposerPickerController;
 import '../../modules/widgets/app_launcher_sheet.dart';
 import 'composer_attachments.dart';
@@ -59,26 +62,35 @@ class ComposerAttachmentActions {
       if (hadKeyboard) focus.requestFocus();
       action();
     });
+    final files = ref.read(mayAttachProvider(channelId));
     unawaited(
       showComposerActionsSheet(
         context,
-        onPhotoLibrary: whenMounted(() {
-          if (attachments().refuseIfHeld()) return;
-          openPhotoStripOr(
-            context,
-            ref,
-            channelId,
-            fallback: keepKeyboard(
-              () => unawaited(pickAttachment(AttachmentSource.mediaLibrary)),
-            ),
-          );
-        }),
-        onBrowseFiles: keepKeyboard(
-          () => unawaited(pickAttachment(AttachmentSource.fileBrowser)),
-        ),
-        canPasteImage: composerClipboardPasteAvailable(
-          platform: Theme.of(context).platform,
-        ),
+        onPhotoLibrary: !files
+            ? null
+            : whenMounted(() {
+                if (attachments().refuseIfHeld()) return;
+                openPhotoStripOr(
+                  context,
+                  ref,
+                  channelId,
+                  fallback: keepKeyboard(
+                    () => unawaited(
+                      pickAttachment(AttachmentSource.mediaLibrary),
+                    ),
+                  ),
+                );
+              }),
+        onBrowseFiles: !files
+            ? null
+            : keepKeyboard(
+                () => unawaited(pickAttachment(AttachmentSource.fileBrowser)),
+              ),
+        canPasteImage: !files
+            ? Future.value(false)
+            : composerClipboardPasteAvailable(
+                platform: Theme.of(context).platform,
+              ),
         onPasteImage: keepKeyboard(() {
           final target = attachments();
           unawaited(pasteClipboardImage(target.stage, setError));
@@ -153,11 +165,8 @@ class ComposerAttachmentActions {
       focus: focus,
       isMounted: isMounted,
       onPickerFailed: () => setError('Could not open the file picker.'),
-      stage: target.stageFile,
+      stageAll: (files) => stageAll(target, files),
       tempFiles: ref.read(pickerTempFilesProvider),
-      onStageFailed: (name) {
-        if (isMounted()) setError('Could not read $name.');
-      },
     );
   }
 
@@ -170,14 +179,14 @@ class ComposerAttachmentActions {
   /// which the staging itself then says.
   Future<void> stageFile(FileSource file) => attachments().stageFile(file);
 
-  /// Pasted files stage under their own names, each through the picker's path.
-  void handlePastedFiles(List<DropItem> files) {
-    setError(null);
-    final target = attachments();
-    for (final file in files) {
-      unawaited(target.stageFile(dropFileSource(file)));
-    }
-  }
+  /// Pasted files stage under their own names, as dropped ones do.
+  void handlePastedFiles(List<DropItem> files) => unawaited(
+    stageDropped(
+      ComposerAttachmentDropTarget(staging: attachments(), setError: setError),
+      files,
+      verb: 'paste',
+    ),
+  );
 
   /// A pasted image takes the same staging path as a picked file.
   void handlePastedImage(Uint8List bytes, String filename) =>

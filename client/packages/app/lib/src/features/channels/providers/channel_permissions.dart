@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
+import '../../../permissions.dart';
 import '../../../providers/providers.dart';
 
 /// The caller's raw effective bitmask in [channelId], fetched fresh on every
@@ -64,6 +65,30 @@ final myChannelPermissionsProvider = Provider.family<int, String>(
   (ref, channelId) =>
       ref.watch(channelPermissionsProvider(channelId)).valueOrNull ?? 0,
 );
+
+/// Whether the server would take a file from the caller in this channel.
+///
+/// This and [mayReactProvider] answer no only on a known no: while the rights
+/// load, or failed to, the action stays and the server decides.
+final mayAttachProvider = Provider.autoDispose.family<bool, String>(
+  (ref, channelId) =>
+      _may(ref, channelId, Perm.sendMessages) &&
+      _may(ref, channelId, Perm.attachFiles),
+);
+
+/// Whether the server would take a reaction from the caller in this channel,
+/// a first one or one more of an emoji already there; see [mayAttachProvider].
+final mayReactProvider = Provider.autoDispose.family<bool, String>(
+  (ref, channelId) => _may(ref, channelId, Perm.addReactions),
+);
+
+bool _may(Ref ref, String channelId, int needed) {
+  final bits = ref.watch(channelPermissionsProvider(channelId)).valueOrNull;
+  return bits == null || bits.hasPermission(needed);
+}
+
+/// Said when a file reaches a channel where the caller may not attach one.
+const noFilesHereNotice = 'You cannot send files here.';
 
 /// Every channel the caller can currently see, each carrying its own
 /// [Channel.permissions] - the list-wide sibling of

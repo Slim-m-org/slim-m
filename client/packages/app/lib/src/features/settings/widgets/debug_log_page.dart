@@ -7,7 +7,6 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -18,17 +17,18 @@ import 'debug_log_entry.dart';
 import 'debug_log_toolbar.dart';
 import 'memory_diagnostics.dart';
 import 'settings_section_header.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Puts what the filter lets through on the clipboard, redacted, and says so.
 Future<void> copyDebugLog(BuildContext context, WidgetRef ref) async {
   final report = ref
       .read(debugLogProvider.notifier)
       .asReport(ref.read(shownDebugLogProvider));
-  await Clipboard.setData(ClipboardData(text: report));
-  if (!context.mounted) return;
-  ref
-      .read(toastsProvider.notifier)
-      .show('Debug log copied', severity: AppToastSeverity.success);
+  await copyWithNotice(
+    ref.read(toastsProvider.notifier),
+    report,
+    'Debug log copied',
+  );
 }
 
 class DebugLogPage extends ConsumerWidget {

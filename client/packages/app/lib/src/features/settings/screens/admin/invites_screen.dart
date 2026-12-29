@@ -3,6 +3,8 @@
 /// Requires CREATE_INVITE.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +36,7 @@ import 'member_invites_section.dart';
 import '../../../members/widgets/invite_friend.dart' show watchCanInviteFriend;
 import '../../../../action_labels.dart';
 import '../../../../widgets/load_error_block.dart';
+import '../../../../widgets/copy_with_notice.dart';
 
 const _expiryOptions = <(String, Duration?)>[
   ('Never', null),
@@ -314,23 +317,26 @@ class _CreateInviteCardState extends ConsumerState<_CreateInviteCard> {
 /// Copies the whole invite - server and code in one https link - which is what
 /// somebody being invited actually needs.
 void _copyInviteLink(WidgetRef ref, String code) {
-  Clipboard.setData(
-    ClipboardData(
-      text: buildInviteLink(server: ref.read(serverUrlProvider), code: code),
+  final link = buildInviteLink(server: ref.read(serverUrlProvider), code: code);
+  unawaited(
+    copyWithNotice(
+      ref.read(toastsProvider.notifier),
+      link,
+      'Invite link copied.',
     ),
   );
-  ref
-      .read(toastsProvider.notifier)
-      .show('Invite link copied.', severity: AppToastSeverity.success);
 }
 
 /// Copies the bare code, still worth keeping: reading six characters down a
 /// phone is sometimes the right move, and a link is unreadable aloud.
 void _copyInviteCode(WidgetRef ref, String code) {
-  Clipboard.setData(ClipboardData(text: code));
-  ref
-      .read(toastsProvider.notifier)
-      .show('Invite code copied.', severity: AppToastSeverity.success);
+  unawaited(
+    copyWithNotice(
+      ref.read(toastsProvider.notifier),
+      code,
+      'Invite code copied.',
+    ),
+  );
 }
 
 class _CreatedInviteCallout extends ConsumerWidget {

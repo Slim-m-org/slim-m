@@ -72,12 +72,13 @@ class MessageHoverToolbar extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  RovingStop(
-                    builder: (_, node) => EmojiPickerButton(
-                      focusNode: node,
-                      onSelect: onPickReaction,
+                  if (actions.canReact)
+                    RovingStop(
+                      builder: (_, node) => EmojiPickerButton(
+                        focusNode: node,
+                        onSelect: onPickReaction,
+                      ),
                     ),
-                  ),
                   if (actions.canReply)
                     _slot(replyKey, AppIcons.reply, 'Reply', actions.onReply),
                   if (actions.canOpenThread)

@@ -63,6 +63,7 @@ class ReactionsRow extends StatefulWidget {
     super.key,
     required this.reactions,
     required this.onReactionTap,
+    this.canReact = true,
     this.messageId,
     this.customEmoji = const {},
     this.scale = 1,
@@ -75,6 +76,9 @@ class ReactionsRow extends StatefulWidget {
 
   final List<api.ReactionSummary> reactions;
   final ValueChanged<api.ReactionSummary> onReactionTap;
+
+  /// Without it only the caller's own reaction can be tapped, which takes it off.
+  final bool canReact;
 
   /// The deployment's custom emoji, lower-cased name to id. Empty while the
   /// set is loading or unfetchable, which leaves a shortcode reaction as the
@@ -153,7 +157,9 @@ class _ReactionsRowState extends State<ReactionsRow> {
       scale: widget.scale,
       glyph: glyph,
       spoken: spoken,
-      onTap: exiting ? null : () => widget.onReactionTap(reaction),
+      onTap: exiting || !(widget.canReact || reaction.reacted)
+          ? null
+          : () => widget.onReactionTap(reaction),
     );
     Widget pictured(Widget Function(WidgetRef ref, double size) build) =>
         Consumer(

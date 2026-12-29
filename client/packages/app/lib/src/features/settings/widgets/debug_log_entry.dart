@@ -9,12 +9,12 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../diagnostics/debug_log.dart';
 import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 const double _timeWidth = 56;
 const double _areaWidth = 60;
@@ -50,13 +50,11 @@ class _DebugLogEntryState extends ConsumerState<DebugLogEntry> {
     DiagnosticSeverity.debug => 'Debug',
   };
 
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.entry.toString()));
-    if (!mounted) return;
-    ref
-        .read(toastsProvider.notifier)
-        .show('Entry copied', severity: AppToastSeverity.success);
-  }
+  Future<void> _copy() => copyWithNotice(
+    ref.read(toastsProvider.notifier),
+    widget.entry.toString(),
+    'Entry copied',
+  );
 
   @override
   Widget build(BuildContext context) {

@@ -17,8 +17,9 @@ import 'package:flutter/foundation.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
-import '../../../format.dart';
 import '../../../widgets/transfer_meter.dart';
+import '../../../format.dart';
+import 'attachment_limit.dart';
 import 'picker_temp_files.dart';
 import 'staged_attachment_model.dart';
 import 'unload_guard.dart';
@@ -124,9 +125,9 @@ class AttachmentStagingController extends ChangeNotifier {
   final int _instance = _nextInstance++;
   static int _nextInstance = 0;
 
-  /// The server's per-attachment limit, or null when it is unknown, in which
-  /// case the server is left to refuse an oversize upload itself.
-  final Future<int?> Function()? maxBytes;
+  /// The caller's per-file limit, or null when it is unknown, in which case
+  /// the server is left to refuse an oversize upload itself.
+  final Future<AttachmentLimit?> Function()? maxBytes;
 
   /// Uploads [body], reporting bytes sent through the callback, and answers
   /// the stored attachment, or throws [api.ApiException] on failure.
@@ -281,10 +282,17 @@ class AttachmentStagingController extends ChangeNotifier {
   /// this starts has any chance to resolve - a caller awaiting this sees the
   /// pending entry, never a gap where nothing is staged at all. Answers the
   /// refusal sentence once [isFull], else null.
-  Future<String?> stage(Uint8List bytes, String filename) =>
-      stageBody(AttachmentBody.memory(bytes), filename);
+  Future<String?> stage(Uint8List bytes, String filename) {
+    Future<String?> enter([String? tooBig]) async =>
+        tooBig ?? await stageBody(AttachmentBody.memory(bytes), filename);
+    // With no limit to ask for, the tile is in [items] before this returns.
+    return maxBytes == null
+        ? enter()
+        : _refuseOversize(filename, bytes.length).then(enter);
+  }
 
-  /// Stages [file], first refusing it when it is over the server's limit.
+  /// Stages [file], first refusing it when it is over the caller's limit, and
+  /// naming it when it cannot be read.
   ///
   /// The tile is shown before the content is read, so a large pick appears at
   /// once. Answers the refusal sentence, or null when it was staged.
@@ -299,6 +307,14 @@ class AttachmentStagingController extends ChangeNotifier {
     _syncReading();
     try {
       return await _stageChecked(file);
+    } on Object catch (error, stack) {
+      api.reportFailure(
+        api.LogTag.media,
+        'read a file to attach',
+        error,
+        stack,
+      );
+      return refuse('Could not read ${file.name}.');
     } finally {
       _staging -= 1;
       _syncReading();
@@ -307,20 +323,11 @@ class AttachmentStagingController extends ChangeNotifier {
 
   Future<String?> _stageChecked(FileSource file) async {
     final length = await file.length();
-    final limit = await maxBytes?.call();
-    if (limit != null && length > limit) {
-      final message =
-          '${file.name} is ${formatByteSize(length)}, over this server\'s '
-          'limit of ${formatByteSize(limit)} per file.';
-      onFailure?.call(
-        file.name,
-        'a file of ${formatByteSize(length)} is over the limit of '
-        '${formatByteSize(limit)}',
-      );
-      return refuse(message);
-    }
+    final tooBig = await _refuseOversize(file.name, length);
+    if (tooBig != null) return tooBig;
     if (length <= kInMemoryAttachmentBytes) {
-      return stage(await file.readAll(), file.name);
+      final bytes = await file.readAll();
+      return stageBody(AttachmentBody.memory(bytes), file.name);
     }
     return stageBody(
       AttachmentBody.stream(
@@ -330,6 +337,18 @@ class AttachmentStagingController extends ChangeNotifier {
       ),
       file.name,
     );
+  }
+
+  Future<String?> _refuseOversize(String name, int length) async {
+    final limit = await maxBytes?.call();
+    final sentence = oversizeRefusal(name, length, limit);
+    if (sentence == null) return null;
+    onFailure?.call(
+      name,
+      'a file of ${formatByteSize(length)} is over the limit of '
+      '${formatByteSize(limit!.bytes)}',
+    );
+    return refuse(sentence);
   }
 
   /// [stage] for any [AttachmentBody], including a streamed one.

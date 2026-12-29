@@ -12,12 +12,14 @@
 /// sheet around it too, so what the copy does is say plainly what closing costs.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 class TotpRecoveryCodesView extends ConsumerWidget {
   const TotpRecoveryCodesView({
@@ -36,10 +38,13 @@ class TotpRecoveryCodesView extends ConsumerWidget {
   String get _asText => codes.join('\n');
 
   void _copy(WidgetRef ref) {
-    Clipboard.setData(ClipboardData(text: _asText));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Recovery codes copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(
+        ref.read(toastsProvider.notifier),
+        _asText,
+        'Recovery codes copied.',
+      ),
+    );
   }
 
   @override
