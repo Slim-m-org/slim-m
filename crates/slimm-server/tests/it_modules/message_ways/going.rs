@@ -3,6 +3,7 @@
 //! another thread and one copy that has words of its own.
 
 use serde_json::{Value, json};
+use slimm_server::hub::{Event, MessageEvent};
 use slimm_server::ids::{ChannelId, MessageId};
 use slimm_server::media::Media;
 
@@ -146,4 +147,29 @@ async fn it_grows_too_old() {
     going.all_gone().await;
     let left = store.list_messages(going.copies, None, 10).await.unwrap();
     assert_eq!(left.len(), 1, "the copy with words of its own stays");
+}
+
+/// A client that gets a number out of turn asks for the whole stretch again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_and_its_copies_go_in_the_order_of_their_numbers() {
+    let mut all = ways("slimm-ways-order").await;
+    let path = format!("/channels/{}/messages", all.general);
+    let original = all.post(&path, message("to be removed")).await;
+    for note in ["", "my own words", ""] {
+        let mut forward = message(note);
+        forward["forwarded_from_id"] = original["id"].clone();
+        all.post(&path, forward).await;
+    }
+    all.told();
+    let path = format!("{path}/{}", original["id"].as_str().unwrap());
+    let (status, _) = all.w.call_json("DELETE", &path, Value::Null).await;
+    assert_eq!(status, 204);
+    let numbers: Vec<i64> = std::iter::from_fn(|| all.events.try_recv().ok())
+        .filter_map(|event| match event {
+            Event::Message(MessageEvent::Deleted { op_seq, .. }) => op_seq,
+            Event::Message(MessageEvent::Edited { op_seq, .. }) => Some(op_seq),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(numbers, [1, 2, 3, 4]);
 }

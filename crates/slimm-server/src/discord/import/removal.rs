@@ -10,6 +10,7 @@ use slimm_discord::ids::Kind;
 use super::{Imports, Refusal};
 use crate::hub::Event;
 use crate::ids::{EmojiId, UserId};
+use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::discord_import::{Cleared, Copied, Removal, Removed};
 
@@ -178,10 +179,9 @@ async fn threads_out(
 async fn cleared(state: &AppState, cleared: Cleared, done: &mut Removed) -> anyhow::Result<()> {
     done.messages += cleared.messages as i64;
     state.hub.wait_for_publish_headroom().await;
-    crate::http::publish_cascaded(state, cleared.cascade).await;
-    for hex in cleared.freed {
-        crate::blobs::release(&state.store, &state.media, &hex).await;
-    }
+    RemovedMessages::out_of_sight(cleared.freed, cleared.cascade)
+        .announce(&state.store, &state.hub, &state.media)
+        .await;
     state.store.note_discord_removal(done).await
 }
 
@@ -218,7 +218,9 @@ async fn empty(state: &AppState, channel: &Copied, done: &mut Removed) -> anyhow
             }
             state.hub.wait_for_publish_headroom().await;
             let gone = store.erase_discord_message(channel.id, id).await?;
-            crate::http::announce_deletion(state, (channel.id, id), gone).await;
+            RemovedMessages::one((channel.id, id), gone)
+                .announce(store, &state.hub, &state.media)
+                .await;
             done.messages += 1;
         }
         store.note_discord_removal(done).await?;

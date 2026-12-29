@@ -357,8 +357,8 @@ pub(super) async fn send(
                 mention_only,
             },
         );
-        // A no-op for an ordinary channel; see `threads::notify_reply`.
-        super::super::threads::notify_reply(&state, channel_id).await;
+        // A no-op for an ordinary channel; see `thread_events::notify_reply`.
+        crate::thread_events::notify_reply(&state.store, &state.hub, channel_id).await;
     }
 
     let mut dto: MessageDto = sent.message.into();

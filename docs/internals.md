@@ -236,6 +236,52 @@ It goes by the method alone: a `GET` that writes, such as the return from linkin
 A handler that calls out must still have a time limit of its own for that call.
 A handler that waits for a turn before it writes anything needs a limit too, and gives up when `caller_left` says so (`http/surface_lock.rs`).
 
+## What a message sets off
+
+`crates/slimm-server/src/message_removed.rs`, `crates/slimm-server/tests/it_modules/message_ways.rs`
+
+Everything that follows once a message is stored or gone, for each way that can happen.
+Each row is held by a test: a new way in or out gets a row here and one there.
+
+### Ways in
+
+| Way | Author's read marker | Module hooks | Mentions stored | `message.created` | Push | Reply count |
+|---|---|---|---|---|---|---|
+| Somebody or a bot sends it | yes | yes | yes, a person's retry too | yes | yes | yes |
+| Poll | yes | yes | yes | yes | yes | yes |
+| App or game started | yes | yes | yes | yes | yes | yes |
+| Webhook | no, its account reads nothing | yes | yes, a retry too | yes | yes | yes |
+| A module's post or the answer to its command | yes | yes | yes | yes | yes | yes |
+| Welcome | no | no | yes, the joiner | yes | no | no, never in a thread |
+| Record of a finished call | yes | no | no | yes | only a missed call | no, never in a thread |
+| Typed command | no | yes | no | no, only its bot is told | no | no |
+| Copied from Discord or Slack | no | no | as copied | no, clients sync | no | once, when a thread appears |
+
+A retry of a stored message tells nobody and pushes nothing.
+The read marker is announced before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
+Everything a client reads together with the message (name, picture, layout, mentions) is stored before `message.created` goes out.
+A failure there is logged and never keeps the announcement back, because a retry would not send it either.
+What the Discord-compatible API posts goes through the same routes.
+
+### Ways out
+
+| Way | `message.deleted` | `message.unpinned` | Forwarded copies | Reply count | Files freed | Audit entry |
+|---|---|---|---|---|---|---|
+| Its author | yes | yes | yes | yes | yes | no |
+| A moderator, one | yes | yes | yes | yes | yes | yes |
+| A moderator, several, or all of a removed member | yes, naming the batch | yes | yes | yes, once | yes | one for each author |
+| Too old | yes | yes | yes | yes | yes | no |
+| Message of an app nobody is in | yes | a pinned one stays | yes | yes | yes | no |
+| Deleted on Discord, or its author wants the copies gone | yes | yes | yes | yes | yes | no |
+| Channel deleted | no, `channel.deleted` | no | with the next retention pass | no | with the next retention pass | no |
+| Copied channel taken out | no, `channel.deleted` | no | yes | of the copies | yes | no |
+| Account deleted | the messages stay | | | | | |
+
+A forwarded copy without words or files of its own goes too; one with either loses only what it forwarded and is told of as `message.edited`.
+Changes go out in the order of their numbers, because a client that gets a number out of turn asks for the whole stretch again.
+A big removal nobody waits for (too old) is told no faster than open clients take it in.
+Copies whose original went before copies followed it are dealt with at the start, before anybody is connected, so nothing is published for them.
+
 ## Code runner broker
 
 `crates/slimm-server/src/code_runner.rs`

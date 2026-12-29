@@ -7,9 +7,9 @@ use std::time::Duration;
 use slimm_discord::ids::Snowflake;
 
 use crate::forward_events::publish_detached;
-use crate::http::announce_deletion;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
+use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::Turn;
 use crate::store::discord_import::Claim;
@@ -130,7 +130,9 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
                 // Forwards of their words by others go along, as with any deleted message.
                 state.hub.wait_for_publish_headroom().await;
                 let gone = store.erase_discord_message(channel_id, message_id).await?;
-                announce_deletion(state, (channel_id, message_id), gone).await;
+                RemovedMessages::one((channel_id, message_id), gone)
+                    .announce(store, &state.hub, &state.media)
+                    .await;
             }
         }
         store.empty_deleted_messages_of(user).await?;

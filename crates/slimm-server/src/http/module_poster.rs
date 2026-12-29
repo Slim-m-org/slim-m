@@ -311,7 +311,7 @@ impl ChannelPoster {
                 mention_only: None,
             },
         );
-        super::threads::notify_reply(state, message.channel_id).await;
+        crate::thread_events::notify_reply(&state.store, &state.hub, message.channel_id).await;
     }
 
     fn charge_rate_limits(&self) -> Result<(), PostRefused> {

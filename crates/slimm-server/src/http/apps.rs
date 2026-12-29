@@ -282,7 +282,7 @@ async fn create(
                 mention_only: None,
             },
         );
-        super::threads::notify_reply(&state, channel_id).await;
+        crate::thread_events::notify_reply(&state.store, &state.hub, channel_id).await;
     }
 
     Ok(Json(dto))
