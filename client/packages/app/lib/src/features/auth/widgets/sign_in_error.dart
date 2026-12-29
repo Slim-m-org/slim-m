@@ -52,6 +52,9 @@ enum SignInErrorField { server, invite, username, password, credentials, form }
     SignInErrorField.form,
     'Too many attempts just now. Wait a moment and try again.',
   ),
+  TransportException(fate: RequestFate.maybeApplied) => _answerLost(
+    'No answer from this Space.',
+  ),
   ServerNotAnsweringException() => _unreachable,
   UnavailableException() => (
     SignInErrorField.form,
@@ -75,6 +78,13 @@ const _unreachable = (
   SignInErrorField.server,
   'Could not reach this Space. Check the address, or try again if it is '
       'restarting. Nothing was sent.',
+);
+
+/// The request had left and only the answer is missing, so nothing may be promised about it.
+(SignInErrorField, String) _answerLost(String what) => (
+  SignInErrorField.form,
+  '$what It may have received this. If you were creating an account, try '
+      'signing in.',
 );
 
 const _offline = (
@@ -109,7 +119,7 @@ const _offline = (
 const _blockedByBrowser = (
   SignInErrorField.server,
   'This Space is up, but the browser blocked the connection. Whoever runs '
-      "it has to allow this web app's address (CORS). Nothing was sent.",
+      "it has to allow this web app's address (CORS).",
 );
 
 /// [signInErrorFor], except a failed connection that [reach] still answers is
@@ -122,10 +132,16 @@ Future<(SignInErrorField, String)> explainSignInFailure(
   required Future<bool> Function(Uri server) knownSpace,
   bool offline = false,
 }) async {
-  if (e is TransportException && offline) return _offline;
-  if (e is! TransportException || server == null) return signInErrorFor(e);
-  if (await reach(server) != true) return _unreachable;
-  return await knownSpace(server) ? _blockedByBrowser : _unreachable;
+  if (e is! TransportException) return signInErrorFor(e);
+  final lost = e.fate == RequestFate.maybeApplied;
+  if (offline) {
+    return lost ? _answerLost('This device is offline.') : _offline;
+  }
+  if (server == null) return signInErrorFor(e);
+  if (await reach(server) == true && await knownSpace(server)) {
+    return _blockedByBrowser;
+  }
+  return lost ? signInErrorFor(e) : _unreachable;
 }
 
 /// Which field a 400 belongs to.
