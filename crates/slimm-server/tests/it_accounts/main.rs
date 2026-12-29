@@ -93,6 +93,7 @@ mod refresh_dropped;
 mod refresh_refusals;
 mod register_display_name_optional;
 mod registration_gate;
+mod review_srvcalls;
 mod saved_messages;
 mod session_cap;
 mod slack_link;
