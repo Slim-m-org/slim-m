@@ -11,6 +11,7 @@ use crate::store::{DetachedForward, Handoff};
 
 use super::super::AppState;
 use super::super::channels::restricted_after_write;
+use super::super::joining::profile_changed;
 
 /// Newest messages announced per kind; anything older refreshes when it is next read.
 const MAX_ANNOUNCED_MESSAGES: usize = 200;
@@ -59,8 +60,8 @@ async fn announce_closed_account(
     crate::forward_events::publish_detached(&state.store, &state.hub, live).await;
     super::announce_member_gone(state, user_id, true).await;
     // An evicted profile re-resolves to the tombstone, so cached author labels stop naming them.
-    state.hub.publish(Event::ProfileChanged(user_id));
-    super::super::space_owner::announce_handoff(state, handoff);
+    profile_changed(state, user_id).await;
+    super::super::space_owner::announce_handoff(state, handoff).await;
 }
 
 /// Announces a finished deletion: the member gone, their profile changed, and

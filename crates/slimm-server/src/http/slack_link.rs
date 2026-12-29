@@ -170,7 +170,7 @@ async fn complete(
         .store
         .link_slack_account(ctx.user_id, &account, identity);
     if let Some(claim) = linked.await.map_err(|err| link_error(SLACK, err))? {
-        import::announce_claim(&state, ctx.user_id, claim);
+        import::announce_claim(&state, ctx.user_id, claim).await;
     }
     super::joining::links_changed(&state, &ctx).await?;
     Ok(Json(account.into()))

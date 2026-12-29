@@ -108,9 +108,9 @@ class Network(unittest.TestCase):
         self.assertEqual(broken, [f"{at}/gone: answered 404 (on /)", f"{at}/page#none: the page has no section #none (on /)"])
         self.assertEqual(refused, [f"{at}/robots: answered 403 (on /)"])
 
-    def test_the_server_s_own_addresses_are_asked_and_other_pages_are_not(self) -> None:
+    def test_the_server_s_own_addresses_are_asked_and_other_pages_and_mail_are_not(self) -> None:
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(site_link_check, "ask", return_value=("", False)) as ask:
-            site_link_check.outside(written(folder, '<a href="/get/linux"></a><a href="/app/"></a><a href="/host/"></a>'))
+            site_link_check.outside(written(folder, '<a href="/get/linux"></a><a href="/app/"></a><a href="/host/"></a><a href="mailto:a@b.example"></a>'))
         self.assertEqual({call.args[0] for call in ask.call_args_list}, {"https://slim-m.space/get/linux", "https://slim-m.space/app/"})
 
 

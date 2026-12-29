@@ -11,6 +11,7 @@ use super::refused;
 use crate::discord::ids::Ids;
 use crate::http::AppState;
 use crate::http::error::ApiError;
+use crate::http::joining::is_shown;
 use crate::ids::{ChannelId, RoleId, UserId};
 use crate::permissions::Permissions;
 
@@ -63,6 +64,7 @@ async fn by_id(
     let (store, ids) = (&state.store, Ids(&state.store));
     if matches!(kind, option::USER | option::MENTIONABLE)
         && store.user_profile(UserId(id)).await?.is_some()
+        && is_shown(state, person, UserId(id)).await?
     {
         return Ok(Some(ids.user(UserId(id)).await?));
     }
