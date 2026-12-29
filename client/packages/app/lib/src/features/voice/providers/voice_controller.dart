@@ -113,7 +113,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       access: access,
       callGeneration: () => _callGeneration,
     );
-    _rejoin = VoiceRejoin(access, _autoRejoin, _callClock, _ref, join);
+    _rejoin = VoiceRejoin(access, _autoRejoin, _callClock, _ref, join, _now);
     _sfu = VoiceSfuConnect(
       _session,
       _ref,
@@ -297,8 +297,8 @@ class VoiceController extends StateNotifier<VoiceState> {
 
   bool _keepMicNextJoin = false;
 
-  /// The server ended this device's call in [channelId] for one on another device.
-  void noteMovedAway(String channelId) => _rejoin.noteMovedAway(channelId);
+  /// Where the server's word on why it ended a call goes.
+  VoiceRejoin get serverWord => _rejoin;
 
   /// A channel switch (or a [leave]) mid-join starts or ends a newer call on
   /// this same instance, so every write below is guarded by [superseded]:

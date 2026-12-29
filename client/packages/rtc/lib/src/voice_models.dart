@@ -54,6 +54,10 @@ enum VoiceDisconnect {
   /// on another device; the app layer reclassifies the SFU's own reason into this.
   movedToOtherDevice,
 
+  /// A moderator timed this account out, which takes it out of the call; the app layer
+  /// reclassifies [removed] into this from the server's own word.
+  timedOut,
+
   /// The connection dropped and reconnecting did not recover it.
   connectionLost,
 
@@ -66,6 +70,7 @@ enum VoiceDisconnect {
           'You joined this call from another device, so this one left it.',
         removed => "You're no longer in this call.",
         movedToOtherDevice => 'Your call moved to another device.',
+        timedOut => 'A moderator timed you out, so you left the call.',
         heartbeatLagEviction =>
           'The call dropped for a moment. Reconnecting...',
         connectionLost => 'The call disconnected and could not reconnect.',

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
+import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../../routing/router.dart';
 import '../../../routing/router_position.dart';
@@ -25,10 +26,16 @@ class VoiceMoveFollower {
   final Ref _ref;
 
   void _onEvent(api.ServerEvent event) {
+    if (event is api.MemberTimeoutChanged &&
+        event.userId == _ref.read(sessionProvider).tokens?.userId) {
+      final voice = _ref.read(voiceControllerProvider.notifier);
+      voice.serverWord.noteTimeout(event.until);
+    }
     if (event is api.VoiceRemoved &&
         event.reason == api.VoiceRemovalReason.otherDevice) {
       _ref
           .read(voiceControllerProvider.notifier)
+          .serverWord
           .noteMovedAway(event.channelId);
     }
     if (event is api.VoiceRemoved &&
@@ -57,7 +64,7 @@ class VoiceMoveFollower {
   void _onAfkDisconnect(String channelId) {
     final controller = _ref.read(voiceControllerProvider.notifier);
     if (_ref.read(voiceControllerProvider).channelId != channelId) return;
-    controller.noteMovedAway(channelId);
+    controller.serverWord.noteMovedAway(channelId);
     _ref
         .read(toastsProvider.notifier)
         .show('You were disconnected for being silent too long.');
