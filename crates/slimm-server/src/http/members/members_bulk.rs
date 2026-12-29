@@ -35,6 +35,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::escalation::escalation_guard;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::joining::tell_all;
 use super::super::messages::parse_uuid;
 use super::super::role_ladder::Ladder;
 use super::super::safety::validate_reason;
@@ -118,11 +119,12 @@ async fn bulk_remove(
 
     for target in &targets {
         session_revocation::account_sessions_revoked(&state, *target, None);
-        state.hub.publish(Event::MemberRemoved {
-            user_id: *target,
-            deleted: false,
-        });
     }
+    let gone = targets.iter().map(|target| Event::MemberRemoved {
+        user_id: *target,
+        deleted: false,
+    });
+    tell_all(&state, gone.collect()).await;
     crate::http::bot_emoji::removed(&state, &targets).await;
     for ended in invites {
         state.hub.publish(ended);
@@ -167,12 +169,11 @@ async fn bulk_timeout(
         .bulk_timeout_members_in(turn, &targets, until, reason.as_deref(), ctx.user_id)
         .await?;
 
-    for target in &changed {
-        state.hub.publish(Event::MemberTimeoutChanged {
-            user_id: *target,
-            until: Some(until),
-        });
-    }
+    let news = changed.iter().map(|target| Event::MemberTimeoutChanged {
+        user_id: *target,
+        until: Some(until),
+    });
+    tell_all(&state, news.collect()).await;
     evict_all_from_voice(&state, &changed).await;
     Ok(StatusCode::NO_CONTENT)
 }

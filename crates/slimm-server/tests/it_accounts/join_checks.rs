@@ -9,6 +9,7 @@ mod held;
 mod known_account;
 mod limits;
 mod notice_times;
+mod quiet;
 mod returning;
 mod waiting_too_long;
 

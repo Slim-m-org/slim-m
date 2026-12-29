@@ -52,7 +52,11 @@ A 401 there means the account is gone: turned down, or 30 days are over. The two
 
 Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
 Whoever may let people in gets `join_requests.changed` and reads the list again.
-Nobody else is told anything about an account that waits: no `profile.changed`, no `member.removed`, and `/users/{user_id}` answers as if it did not exist.
+Nobody else is told anything about an account that waits, bots and modules included: `/users/{user_id}` answers as if it did not exist, and whatever is done to it or by it sends no event with its id.
+That goes for a name, a nickname, a timeout, being silenced in calls, a role, accepted rules, a kick or a ban and its end, one by one or several people together.
+Each of those sends `join_requests.changed` instead.
+The server decides that in one place, `tell` in `http/joining.rs`, and a test keeps every other file from publishing such an event itself.
+What is recorded is a separate matter: whoever holds VIEW_MODERATION_HISTORY reads there, and hears live from the Discord-compatible gateway, what moderators did to an account that waits.
 
 Two pushes go with this, both as the relay's kind `admin_alert`, which every app shows by its title and body.
 Whoever is let in by somebody else, or by a changed setting, gets "You're in" on their devices.

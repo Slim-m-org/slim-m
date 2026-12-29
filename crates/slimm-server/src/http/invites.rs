@@ -30,6 +30,7 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
     require_manage_roles,
 };
+use super::joining::tell;
 use super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{RoleId, UserId};
@@ -329,7 +330,7 @@ async fn redeem(
         Ok(redemption) => {
             if redemption.fresh {
                 announce_spent(&state, &code).await;
-                state.hub.publish(Event::MemberJoined(ctx.user_id));
+                tell(&state, Event::MemberJoined(ctx.user_id)).await;
                 if let Some(role_id) = redemption.granted {
                     announce_role_granted(&state, ctx.user_id, role_id).await;
                 }
@@ -353,12 +354,13 @@ async fn announce_role_granted(state: &AppState, user_id: UserId, role_id: RoleI
             None
         }
     };
-    state.hub.publish(Event::MemberRoleChanged {
+    let news = Event::MemberRoleChanged {
         user_id,
         role_id,
         granted: true,
         role_name,
-    });
+    };
+    tell(state, news).await;
 }
 
 /// Says that `code` is over when the person who just came in took its last use. Before their

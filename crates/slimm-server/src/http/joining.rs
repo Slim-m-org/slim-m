@@ -1,34 +1,62 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! What the others are told when an account comes in, which for one that waits is only then.
+//! What the others are told about an account, which for one that waits is nothing until it is in.
 
 use std::collections::HashSet;
 
 use super::AppState;
 use super::error::ApiError;
-use crate::hub::Event;
+use crate::hub::{Event, news_about};
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::store::SessionContext;
 
-/// Somebody signed in for the first time, or came back after a kick or a ban.
-pub(super) async fn arrived(state: &AppState, user: UserId) -> anyhow::Result<()> {
-    if state.store.is_held(user).await? {
-        state.hub.publish(Event::JoinRequestsChanged);
-        return Ok(());
-    }
-    state.hub.publish(Event::MemberJoined(user));
-    crate::discord::import::claim_waiting(state, user, &[]).await;
-    Ok(())
+/// Tells everybody what happened to an account, once it is stored. Every event that
+/// [`news_about`] knows somebody for goes this way and no other, which a test holds the sources to.
+pub(super) async fn tell(state: &AppState, news: Event) {
+    tell_all(state, vec![news]).await;
 }
 
-/// A new account exists. One that has to wait is announced to those who let people in.
-pub(super) async fn registered(state: &AppState, user: UserId, is_held: bool) {
-    if is_held {
-        state.hub.publish(Event::JoinRequestsChanged);
-        return;
+/// [`tell`] for several events, answering whom of them nobody was told about: while an account
+/// waits, those who let people in hear that their list changed, and nobody hears who it was.
+pub(super) async fn tell_all(state: &AppState, news: Vec<Event>) -> HashSet<UserId> {
+    // Before the read below, or a right that was taken would still count during it.
+    for event in &news {
+        state.hub.outdate_answers(event);
     }
-    state.hub.publish(Event::MemberJoined(user));
-    super::welcome::post_welcome(state, user).await;
+    let people: Vec<UserId> = news.iter().filter_map(news_about).collect();
+    let waiting = match state.store.held_among(&people).await {
+        Ok(waiting) => waiting,
+        Err(err) => {
+            tracing::warn!(error = %err, "could not tell who waits, so nobody was named");
+            state.hub.publish(Event::JoinRequestsChanged);
+            return HashSet::new();
+        }
+    };
+    for event in news {
+        if news_about(&event).is_none_or(|user| !waiting.contains(&user)) {
+            state.hub.publish(event);
+        }
+    }
+    if !waiting.is_empty() {
+        state.hub.publish(Event::JoinRequestsChanged);
+    }
+    waiting
+}
+
+/// Somebody signed in for the first time, or came back after a kick or a ban.
+pub(super) async fn arrived(state: &AppState, user: UserId) {
+    let waiting = tell_all(state, vec![Event::MemberJoined(user)]).await;
+    if waiting.is_empty() {
+        crate::discord::import::claim_waiting(state, user, &[]).await;
+    }
+}
+
+/// A new account exists. One that has to wait is greeted when it is let in.
+pub(super) async fn registered(state: &AppState, user: UserId, is_held: bool) {
+    tell(state, Event::MemberJoined(user)).await;
+    if !is_held {
+        super::welcome::post_welcome(state, user).await;
+    }
 }
 
 /// `ctx` linked or unlinked an account, which may end the step that asks for one or open it again.
@@ -43,14 +71,9 @@ pub(super) async fn links_changed(state: &AppState, ctx: &SessionContext) -> any
     Ok(())
 }
 
-/// `user` changed their profile, or somebody else did. While they wait only those who let people
-/// in are told, and not who it was.
-pub(super) async fn profile_changed(state: &AppState, user: UserId) {
-    match state.store.is_held(user).await {
-        Ok(false) => state.hub.publish(Event::ProfileChanged(user)),
-        Ok(true) => state.hub.publish(Event::JoinRequestsChanged),
-        Err(err) => tracing::warn!(error = %err, "could not announce a changed profile"),
-    }
+/// `user` changed their profile, or somebody else did.
+pub(crate) async fn profile_changed(state: &AppState, user: UserId) {
+    tell(state, Event::ProfileChanged(user)).await;
 }
 
 /// Those of `people` whom `caller` must not learn of: somebody who waits is shown to nobody but
@@ -105,9 +128,9 @@ pub(super) async fn let_in_together(state: &AppState, users: &[UserId]) {
 }
 
 async fn announce(state: &AppState, user: UserId) {
-    state.hub.publish(Event::JoinGateChanged {
+    let gate = Event::JoinGateChanged {
         user_id: Some(user),
-    });
-    state.hub.publish(Event::MemberJoined(user));
+    };
+    tell_all(state, vec![gate, Event::MemberJoined(user)]).await;
     crate::discord::import::claim_waiting(state, user, &[]).await;
 }
