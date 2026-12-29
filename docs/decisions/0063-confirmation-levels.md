@@ -34,6 +34,7 @@ Three did not match the rule: shortening the message retention window deleted hi
 | Loosen or turn off retention | None | deletes nothing |
 | Delete a channel, category, role, custom emoji | Confirm | settings and admin screens |
 | Delete a message, several messages, a reported message | Confirm | message actions, report card |
+| Delete a canvas comment, your own or as a moderator | Confirm | canvas comments panel |
 | Remove a member, bulk remove, time out, eject from a call | Confirm | member actions |
 | Delete a removed member's account | Confirm | removed members screen |
 | Revoke a bot, a webhook, an invite; rotate a webhook | Confirm | admin screens |
