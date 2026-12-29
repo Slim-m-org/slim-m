@@ -16,6 +16,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../permissions.dart';
 import 'channel_permissions_grid_rows.dart';
 import 'channel_permissions_header.dart';
+import 'channel_permissions_row_sizes.dart';
 import '../viewport_pin.dart';
 
 class PermissionGridView extends StatefulWidget {
@@ -103,11 +104,26 @@ class _PermissionGridViewState extends State<PermissionGridView> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final names = GridNameMeasure.of(context);
       final metrics = GridMetrics.forWidth(
         box.maxWidth,
         columnCount: widget.columns.length,
         touch: AppTouchTargets.of(context),
+        nameWidth: names.columnWidthFor([
+          for (final group in offeredPermGroups(0))
+            for (final spec in group.permissions) spec.label,
+        ]),
       );
+      final groups = _visibleGroups();
+      final heights = {
+        for (final group in groups)
+          for (final spec in group.permissions)
+            spec.bit: names.rowHeight(
+              spec.label,
+              width: metrics.labelWidth,
+              floor: metrics.rowHeight,
+            ),
+      };
       final headerHeight = headerBandHeight(
         context,
         widget.columns,
@@ -115,7 +131,10 @@ class _PermissionGridViewState extends State<PermissionGridView> {
       );
       final rows = Stack(
         children: [
-          _rows(metrics, box.maxWidth),
+          if (groups.isEmpty)
+            const _NoMatches()
+          else
+            _rows(metrics, groups, heights, box.maxWidth),
           if (metrics.scrolls)
             Positioned(
               left: metrics.labelWidth,
@@ -125,7 +144,9 @@ class _PermissionGridViewState extends State<PermissionGridView> {
               child: IgnorePointer(
                 child: _EdgeHints(
                   controller: _body,
-                  rowHeight: metrics.rowHeight,
+                  rowHeight: groups.isEmpty || !_isOpen(groups.first)
+                      ? metrics.rowHeight
+                      : heights[groups.first.permissions.first.bit]!,
                 ),
               ),
             ),
@@ -176,13 +197,12 @@ class _PermissionGridViewState extends State<PermissionGridView> {
     },
   );
 
-  Widget _rows(GridMetrics metrics, double width) {
-    final groups = _visibleGroups();
-    if (groups.isEmpty) return const _NoMatches();
-    return _rowsFor(metrics, groups, width);
-  }
-
-  Widget _rowsFor(GridMetrics metrics, List<PermGroup> groups, double width) {
+  Widget _rows(
+    GridMetrics metrics,
+    List<PermGroup> groups,
+    Map<int, double> heights,
+    double width,
+  ) {
     final table = Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s16),
       child: Row(
@@ -212,7 +232,7 @@ class _PermissionGridViewState extends State<PermissionGridView> {
                     for (final spec in group.permissions)
                       GridLabelRow(
                         label: spec.label,
-                        height: metrics.rowHeight,
+                        height: heights[spec.bit]!,
                         bit: spec.bit,
                         hovered: _hovered,
                       ),
@@ -233,6 +253,8 @@ class _PermissionGridViewState extends State<PermissionGridView> {
                       // Under the title's overflow, so a tap there still opens or closes the group.
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
+                        // The heading is the named button; this only widens where a pointer reaches it.
+                        excludeFromSemantics: true,
                         onTap: () => _toggle(group),
                         child: const SizedBox(
                           height: GridMetrics.groupHeaderHeight,
@@ -244,6 +266,7 @@ class _PermissionGridViewState extends State<PermissionGridView> {
                           GridRow(
                             columns: widget.columns,
                             metrics: metrics,
+                            height: heights[spec.bit]!,
                             bit: spec.bit,
                             hovered: _hovered,
                             cellBuilder: (column) =>
