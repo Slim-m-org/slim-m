@@ -45,6 +45,7 @@ pub mod http;
 pub mod hub;
 pub mod identity;
 pub mod ids;
+mod ignored_settings;
 mod jobs;
 pub mod join_notice;
 mod lazy_client;
@@ -186,6 +187,7 @@ pub async fn run() -> anyhow::Result<()> {
         return one_task::check(&config).await;
     }
     let logging = logging::install(&logging::LogSettings::from_config(&config))?;
+    ignored_settings::warn();
     let served = match task {
         Some(_) => one_task::migrate(&config).await,
         None => serve(config, logging).await,
