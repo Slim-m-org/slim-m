@@ -4,9 +4,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/voice/screens/voice_idle/call_history_rows.dart';
 
 import '../../support/call_details_fixture.dart';
+import 'package:slimm_app/src/format.dart';
 
 void main() {
   test('the yesterday call is labelled yesterday at 00:05', () {

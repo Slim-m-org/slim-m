@@ -12,7 +12,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../routing/breakpoints.dart';
 import '../../../routing/routes.dart';
-import '../../../widgets/voice_waveform.dart' show formatVoiceDuration;
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../channels/providers/threads.dart';
 import '../../channels/widgets/channel_rail.dart' show routedChannelId;
@@ -20,6 +19,7 @@ import '../../channels/widgets/channel_label.dart';
 import '../../channels/widgets/rail_footer_press_target.dart';
 import '../../voice/widgets/call_strip_press_area.dart';
 import '../providers/voice_recording.dart';
+import '../../../format.dart';
 
 /// The marker's root in either place.
 const voiceRecordingMarkerKey = Key('voice_recording_marker');
@@ -265,7 +265,7 @@ class _Clock extends ConsumerWidget {
       voiceRecorderProvider(channelId).select((s) => s.elapsed.inSeconds),
     );
     return Text(
-      formatVoiceDuration(Duration(seconds: seconds)),
+      formatPlaybackTime(Duration(seconds: seconds)),
       style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
   }

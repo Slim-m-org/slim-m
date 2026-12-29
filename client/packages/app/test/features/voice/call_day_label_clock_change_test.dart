@@ -4,7 +4,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/voice/screens/voice_idle/call_history_rows.dart';
+import 'package:slimm_app/src/format.dart';
 
 /// The first day of 2026 this machine's time zone makes shorter than 24 hours.
 DateTime? _shortDay() {
@@ -18,6 +18,20 @@ DateTime? _shortDay() {
 
 void main() {
   final short = _shortDay();
+
+  // Runs wherever CI does: days are counted from dates, never from elapsed hours.
+  test('two dates 23 hours apart are a day apart', () {
+    final from = DateTime.utc(2026, 3, 29);
+    final to = from.add(const Duration(hours: 23, minutes: 59));
+    expect(calendarDaysBetween(from, to), 0);
+    expect(
+      calendarDaysBetween(
+        DateTime.utc(2026, 3, 29, 1),
+        DateTime.utc(2026, 3, 30),
+      ),
+      1,
+    );
+  });
 
   test('the day after the clocks go forward, the call was yesterday', () {
     final call = DateTime(short!.year, short.month, short.day, 20);

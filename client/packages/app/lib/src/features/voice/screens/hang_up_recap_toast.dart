@@ -15,8 +15,8 @@ import '../../../providers/toasts.dart';
 import '../providers/call_recap.dart' show callCompanyLabel;
 import '../providers/voice_flags.dart';
 import '../../../routing/breakpoints.dart';
-import '../widgets/call_recap_card.dart' show formatCallDuration;
 import 'dm_call_pane.dart' show dmCallOpenProvider;
+import '../../../format.dart';
 
 /// Toasts the recap of a call that just ended, unless the recap card already
 /// says it: a wide layout with the call's own surface on screen, which for a
@@ -44,10 +44,10 @@ void listenForHangUpRecap(
         .read(toastsProvider.notifier)
         .show(
           recap.callEnded
-              ? 'Call ended - ${formatCallDuration(recap.duration)}'
+              ? 'Call ended - ${formatCallRecapLength(recap.duration)}'
                     '${company.isEmpty ? '' : ' with $company'}.'
               : 'You left the call - in for '
-                    '${formatCallDuration(recap.yourDuration)}.',
+                    '${formatCallRecapLength(recap.yourDuration)}.',
           severity: AppToastSeverity.success,
         );
   });

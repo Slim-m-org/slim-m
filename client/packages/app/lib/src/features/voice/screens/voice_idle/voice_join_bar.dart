@@ -15,7 +15,7 @@ import '../../../members/providers/member_presence.dart';
 import '../../../members/providers/presence_view.dart';
 import '../../../../providers/providers.dart';
 import '../../providers/voice_roster.dart';
-import 'call_history_rows.dart' show callDayLabel;
+import '../../../../format.dart';
 
 /// Below this two join buttons beside the names squeeze the names to a sliver.
 const double _twoButtonsWidth = 520;

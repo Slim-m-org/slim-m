@@ -11,6 +11,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
+import '../../../format.dart';
 
 /// What a call record says to whoever is reading it.
 ///
@@ -24,7 +25,7 @@ String callRecordLabel({
   int? durationMs,
 }) => switch (outcome) {
   api.CallOutcome.answered =>
-    durationMs == null ? 'Call' : 'Call · ${formatCallDuration(durationMs)}',
+    durationMs == null ? 'Call' : 'Call · ${formatCallLength(durationMs)}',
   api.CallOutcome.timedOut => viewerIsCaller ? 'No answer' : 'Missed call',
   api.CallOutcome.canceled => viewerIsCaller ? 'Call cancelled' : 'Missed call',
   api.CallOutcome.declined =>
@@ -32,13 +33,6 @@ String callRecordLabel({
   // An unknown outcome still happened; never leave the body empty.
   null => 'Call',
 };
-
-/// `4m 12s`, or `12s` under a minute. Never `0m 12s`, which reads as a bug.
-String formatCallDuration(int durationMs) {
-  final seconds = durationMs ~/ 1000;
-  final minutes = seconds ~/ 60;
-  return minutes == 0 ? '${seconds}s' : '${minutes}m ${seconds % 60}s';
-}
 
 /// A call, rendered in place of the empty body its message stores.
 class CallRecordView extends StatelessWidget {

@@ -89,11 +89,7 @@ String inviteSummary(
   final expiresAt = invite.expiresAt;
   if (expiresAt == null) return 'Works for $who, until you revoke it.';
   final end = DateTime.fromMillisecondsSinceEpoch(expiresAt);
-  final days = DateTime.utc(
-    end.year,
-    end.month,
-    end.day,
-  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  final days = calendarDaysBetween(now, end);
   final until = switch (days) {
     <= 0 => formatClock(end, use24Hour: use24Hour),
     1 => 'tomorrow',

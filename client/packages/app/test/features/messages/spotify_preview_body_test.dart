@@ -20,6 +20,7 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
+import 'package:slimm_app/src/format.dart';
 
 const _url = 'https://open.spotify.com/track/3ccGTp44b5m3TwTCrolFjw?si=x';
 const _id = '3ccGTp44b5m3TwTCrolFjw';
@@ -236,9 +237,15 @@ void main() {
   });
 
   test('lengths read as m:ss, or h:mm:ss past an hour', () {
-    expect(formatSpotifyDuration(336000), '5:36');
-    expect(formatSpotifyDuration(59999), '0:59');
-    expect(formatSpotifyDuration(10235000), '2:50:35');
-    expect(formatSpotifyDuration(3600000), '1:00:00');
+    expect(formatPlaybackTime(const Duration(milliseconds: 336000)), '5:36');
+    expect(formatPlaybackTime(const Duration(milliseconds: 59999)), '0:59');
+    expect(
+      formatPlaybackTime(const Duration(milliseconds: 10235000)),
+      '2:50:35',
+    );
+    expect(
+      formatPlaybackTime(const Duration(milliseconds: 3600000)),
+      '1:00:00',
+    );
   });
 }
