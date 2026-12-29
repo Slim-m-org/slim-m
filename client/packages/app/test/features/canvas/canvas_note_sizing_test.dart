@@ -143,4 +143,10 @@ void main() {
       reason: 'an undisposed painter holds a native paragraph',
     );
   });
+
+  test('a note narrower than its own padding still gets a box', () {
+    final box = noteBoxFor('edited', width: 6, minHeight: 20);
+    expect(box.width, 6);
+    expect(box.height, greaterThanOrEqualTo(20));
+  });
 }
