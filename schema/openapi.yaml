@@ -15753,8 +15753,9 @@ paths:
       tags: [space]
       summary: Turn link previews on or off for the whole space.
       description: >
-        Overrides the operator's default. Off, the unfurl route answers as if
-        previews were not configured; links already posted keep their text.
+        Limited by the operator's setting: on takes effect only where the
+        operator allows previews. Off, the unfurl route answers as if previews
+        were not configured; links already posted keep their text.
       requestBody:
         required: true
         content:
