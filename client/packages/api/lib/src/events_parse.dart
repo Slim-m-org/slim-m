@@ -13,6 +13,7 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'category.changed' => const CategoryChanged(),
     'space.settings_changed' => const SpaceSettingsChanged(),
     'modules.changed' => const ModulesChanged(),
+    'imported_people.changed' => const ImportedPeopleChanged(),
     'space.themes_changed' => const SpaceThemesChanged(),
     'emoji.changed' => const EmojiChanged(),
     'reports.changed' => const ReportsChanged(),

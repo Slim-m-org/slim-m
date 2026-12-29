@@ -147,6 +147,12 @@ class BatchProfilesController
   /// Drops [id] after this client changed it, so the next ask is fresh.
   void forget(String id) => _evict(id);
 
+  /// Re-asks for everybody held, for a change that names nobody.
+  void rereadHeld() {
+    _changedInFlight.addAll(_waiting.keys.where(_isInFlight));
+    _refresh(state.keys.toList(growable: false));
+  }
+
   /// Re-asks for [ids] already held, keeping each entry until its answer lands.
   void _refresh(Iterable<String> ids) {
     final queued = <String>{};

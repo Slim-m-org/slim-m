@@ -12,6 +12,7 @@ import '../../features/auth/providers/account_state_refresh.dart';
 import '../../features/channels/providers/arrival_readers.dart';
 import '../../features/channels/providers/channel_notification_overrides_controller.dart';
 import '../../features/channels/providers/channel_refresher.dart';
+import 'imported_people_refresh.dart';
 import '../../features/channels/providers/last_text_channel.dart';
 import '../../features/channels/providers/open_channel_rehydrate.dart';
 import '../../features/members/providers/blocks_controller.dart';
@@ -144,6 +145,15 @@ class SyncEventApplier {
           store,
           isCurrent: isCurrent,
         );
+      case ImportedPeopleChanged():
+        _ref.read(importedPeopleRefreshProvider).heard(() async {
+          if (!isCurrent()) return;
+          await _channelRefresher.refreshAfterChange(
+            api,
+            store,
+            isCurrent: isCurrent,
+          );
+        });
       case SpaceSettingsChanged():
         unawaited(rehydrateIfTranscriptsTurnedOn(_ref));
         _refetchSpaceThemes();

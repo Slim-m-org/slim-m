@@ -178,6 +178,7 @@ export 'src/events.dart'
         CategoryMuteChanged,
         SpaceSettingsChanged,
         ModulesChanged,
+        ImportedPeopleChanged,
         SpaceThemesChanged,
         EmojiChanged,
         DmChanged,
