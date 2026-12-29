@@ -16,11 +16,12 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../../../providers/media_disk_caches.dart';
 import 'emoji_image_cache.dart';
 import '../../../providers/cache_for.dart';
 import '../../../providers/providers.dart';
+import 'emoji_fetch_failure.dart';
+import 'emoji_list.dart';
 
 /// Emoji name (already lower-case, the server normalises it) to emoji id, for
 /// resolving a `:shortcode:` while rendering a message.
@@ -66,8 +67,9 @@ final unknownBotEmojiProvider = Provider<String>((ref) {
 
 const removedEmojiWords = 'removed emoji';
 
-/// How many [customEmojiImageProvider] fetches may be in flight at once,
-/// across every family member.
+/// How many [customEmojiImageProvider] fetches may be in flight at once in one
+/// Space, across every family member. Each Space has its own, so one that hangs
+/// holds up no other.
 ///
 /// `Class::Asset` (`ratelimit/class.rs`) buckets attachment, avatar and emoji
 /// reads together with a burst of 150 and a refill of 25/second; its own doc
@@ -125,7 +127,9 @@ class _Semaphore {
   }
 }
 
-final _emojiImageFetchLimiter = _Semaphore(emojiImageFetchConcurrencyCap);
+final _emojiImageFetchLimiterProvider = Provider<_Semaphore>(
+  (ref) => _Semaphore(emojiImageFetchConcurrencyCap),
+);
 
 /// The disk cache behind [customEmojiImageProvider], as its own provider so
 /// a test can hand it an in-memory fake rather than touch a real filesystem.
@@ -170,6 +174,8 @@ var emojiImageSettleDelay = const Duration(milliseconds: 100);
 class _Pause {
   Future<void>? _over;
 
+  bool get isHeld => _over != null;
+
   Future<void> over() async {
     while (_over != null) {
       await _over;
@@ -182,6 +188,16 @@ class _Pause {
 }
 
 final _emojiImagePauseProvider = Provider<_Pause>((ref) => _Pause());
+
+/// A slot taken once no pause is on, so that waiting one out holds none.
+Future<void> _takeSlot(_Semaphore slots, _Pause pause) async {
+  while (true) {
+    await pause.over();
+    await slots.acquire();
+    if (!pause.isHeld) return;
+    slots.release();
+  }
+}
 
 /// The most recently used emoji images whose bytes stay in memory unwatched.
 final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
@@ -207,7 +223,7 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// concurrency cap below only bounds what a genuine cache miss can do, which
 /// is largest exactly once, the first time a deployment's catalog is seen.
 ///
-/// A network fetch waits on [_emojiImageFetchLimiter] before it ever reaches
+/// A network fetch waits for one of its Space's slots before it ever reaches
 /// the network, so no more than [emojiImageFetchConcurrencyCap] of these are
 /// ever outstanding at once no matter how many cells mount together - the
 /// picker grid does that on first paint, and the emoji settings screen used
@@ -223,7 +239,7 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// loop's fixed schedule. If every retry still fails, [_healAfterCooldown]
 /// schedules one more attempt after [emojiImageTombstoneCooldown] rather than
 /// leaving this emoji's answer permanently broken for a cell still on screen.
-/// The same holds for a dropped connection or a 5xx, see [_isTransient].
+/// The same holds for a dropped connection or a 5xx, see [isPassingEmojiFailure].
 final customEmojiImageProvider = FutureProvider.autoDispose
     .family<Uint8List, String>((ref, emojiId) async {
       final recent = ref.read(_recentEmojiImagesProvider);
@@ -258,23 +274,23 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
 
   final api = ref.watch(apiProvider);
   final pause = ref.read(_emojiImagePauseProvider);
+  final slots = ref.read(_emojiImageFetchLimiterProvider);
   var delay = emojiImageRetryDelay;
   for (var attempt = 0; ; attempt++) {
-    await _emojiImageFetchLimiter.acquire();
+    await _takeSlot(slots, pause);
     Uint8List? bytes;
     try {
-      await pause.over();
       if (unwatched) throw const _Unwanted();
       bytes = (await api.fetchCustomEmojiImage(emojiId)).bytes;
     } on ApiException catch (e) {
       // Only a rate limit is retried in place; any other failure goes straight to the cooldown.
       if (e is! RateLimitedException || attempt >= 3) {
-        if (_isTransient(e)) _healAfterCooldown(ref);
+        if (isPassingEmojiFailure(e)) _healAfterCooldown(ref);
         rethrow;
       }
       pause.hold(e.retryAfter ?? delay);
     } finally {
-      _emojiImageFetchLimiter.release();
+      slots.release();
     }
     if (bytes != null) {
       await cache.write(cacheKey, bytes);
@@ -283,16 +299,6 @@ Future<Uint8List> _loadEmojiImage(Ref ref, String emojiId) async {
     delay *= 2;
   }
 }
-
-/// Whether [e] is the kind of failure that passes by itself: a rate limit, a
-/// dropped connection or a server that is briefly down. A refusal, a missing
-/// emoji or a bad request would only fail the same way again, so it is left
-/// as the answer rather than retried every cooldown for as long as a cell is
-/// on screen.
-bool _isTransient(ApiException e) =>
-    e is RateLimitedException ||
-    e is TransportException ||
-    e is UnavailableException;
 
 /// Schedules a self-invalidation of the currently-building
 /// [customEmojiImageProvider] entry, so a rate limit that outlasted every
@@ -309,7 +315,7 @@ void _healAfterCooldown(Ref ref) {
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.media,
-        'Could not refresh the emoji list after the cooldown',
+        'Could not ask for an emoji picture again',
         error,
         stack,
       );
