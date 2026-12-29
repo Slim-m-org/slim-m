@@ -79,6 +79,8 @@ import '../../../providers/providers.dart';
 import '../../voice/providers/share_watch.dart';
 import '../../voice/providers/video_interest_relay.dart';
 import '../../voice/providers/voice_controller.dart';
+import '../../voice/providers/voice_elsewhere.dart'
+    show voiceRejoinRequestProvider;
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/participant_call_menu.dart';
 import '../../voice/widgets/unwatched_feed.dart';
@@ -300,6 +302,11 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
       objectPreviewGlideDuration,
     );
     ref.listen(voiceFlagsProvider, _closeWhenCallEnds);
+    ref.listen(voiceRejoinRequestProvider, (_, request) {
+      final (channelId, press) = (request?.channelId, request?.press);
+      if (channelId != widget.channelId) return;
+      unawaited(joinCanvasCall(context, ref, widget.channelId, press: press));
+    });
     // The fitted board sits above the floating dock, so its foot is never hidden at fit.
     ref.listen(
       bottomDockReservationProvider,

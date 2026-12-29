@@ -98,6 +98,13 @@ class PresenceController extends StateNotifier<Map<String, api.PresenceState>> {
   Future<void> seed(Iterable<String> userIds) =>
       refresh(userIds.where((id) => !_seeded.contains(id)));
 
+  /// Remembers [userIds] for the next [resync], for a caller that waits until the connection is up.
+  void note(Iterable<String> userIds) {
+    for (final id in userIds) {
+      _askedAt.putIfAbsent(id, () => 0);
+    }
+  }
+
   /// Batch-fetches presence for [userIds] and merges it into what is already
   /// known, a request per [_presenceBatchLimit] ids because the server refuses
   /// a longer list outright and one refusal used to leave a large roster all

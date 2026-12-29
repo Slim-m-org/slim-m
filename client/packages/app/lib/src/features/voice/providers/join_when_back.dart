@@ -8,11 +8,14 @@ import 'package:clock/clock.dart';
 
 import '../../../backoff.dart';
 
-/// Why a join did not start: the transcription notice could not be checked, so nothing joins unannounced.
+/// Why a join did not start: nothing joins unannounced, nor behind anybody's back.
 enum JoinHold {
   /// The server was away when the join was tried.
   serverAway("The server couldn't be reached."),
-  noticeUnread('Could not check the transcription notice.');
+  noticeUnread("Couldn't check whether this call is written down."),
+
+  /// The checks took a while, and by then the person no longer had the page before them.
+  leftPage('You left this page before the call started.');
 
   const JoinHold(this.message);
 

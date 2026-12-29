@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
+import '../../../sync/providers/sync_settling.dart';
 import '../../../sync/providers/sync_status.dart';
 import 'move_server.dart' show removalGoesOn;
 
@@ -102,8 +103,10 @@ final latestImportOverviewProvider =
       }
 
       final last = ref.state.valueOrNull;
+      final client = ref.watch(apiProvider);
+      await syncSettled(ref);
       try {
-        final overview = await ref.watch(apiProvider).getDiscordImport();
+        final overview = await client.getDiscordImport();
         final import = overview.import;
         if (import?.state == DiscordImportState.running) {
           askAgain();

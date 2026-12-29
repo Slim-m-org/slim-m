@@ -30,6 +30,7 @@ import '../sync/providers/sync_reconnector.dart';
 import '../sync/providers/sync_live_refresh.dart';
 import '../sync/providers/sync_session_end.dart';
 import '../sync/providers/sync_session_follow.dart';
+import '../sync/providers/sync_settling.dart';
 import '../sync/providers/sync_status.dart';
 
 export '../sync/providers/sync_catch_up.dart'
@@ -295,6 +296,7 @@ class SyncController extends StateNotifier<SyncStatus> {
       return;
     }
     state = SyncStatus.connecting;
+    _ref.read(syncSettlingProvider.notifier).begin();
     _applier.unlistedChannels.clear();
     resetEphemeralSessionState(_ref);
     try {
@@ -351,6 +353,7 @@ class SyncController extends StateNotifier<SyncStatus> {
   }
 
   void _failConnect(Object error, StackTrace stack) {
+    _ref.read(syncSettlingProvider.notifier).end();
     if (_hold.takes(error)) return;
     reportFailure(LogTag.sync, 'connect to the server', error, stack);
     // Both show offline and retry with backoff, but the reader is told which: see syncFailureProvider.
@@ -482,6 +485,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     // Supersedes any in-flight start(), even one paused mid-catch-up on a network call.
     final generation = ++_generation;
     _wantsConnection = false;
+    _ref.read(syncSettlingProvider.notifier).end();
     _channelRefresher.discardInFlight();
     _reconnector.cancelRetry();
     await _teardown();

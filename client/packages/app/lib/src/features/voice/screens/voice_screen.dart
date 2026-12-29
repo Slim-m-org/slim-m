@@ -29,7 +29,9 @@ import 'package:go_router/go_router.dart';
 import '../../../widgets/bottom_surface.dart';
 import '../widgets/voice_strip_indicator.dart';
 import '../../channels/providers/last_text_channel.dart';
+import '../../channels/providers/mounted_channels.dart';
 import '../providers/dm_call_ring_controller.dart';
+import '../providers/join_press.dart';
 import '../providers/join_when_back.dart';
 import '../providers/transcription_notice.dart';
 import '../providers/voice_call_history.dart';
@@ -101,6 +103,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   VoidCallback? _confirmedJoin;
   bool _checking = false;
 
+  /// Whether the check under way is the switch prompt's own, which then shows it.
+  bool _switching = false;
+
   /// Why nothing joined yet: the transcription notice could not be checked.
   late final _hold = JoinWhenBack(
     isBack: () =>
@@ -117,15 +122,24 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// Bumped by each pre-join check, a Cancel and an arrival, so a check that answers late knows it was dropped.
   int _check = 0;
 
+  /// Read once: dispose may no longer use ref.
+  late final _open = ref.read(openVoiceChannelsProvider);
+
   @override
   void initState() {
     super.initState();
+    _open.register(widget.channelId);
     _arrive();
   }
 
   @override
   void didUpdateWidget(covariant VoiceScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.channelId != widget.channelId) {
+      _open
+        ..register(widget.channelId)
+        ..unregister(oldWidget.channelId);
+    }
     if (oldWidget.channelId != widget.channelId ||
         oldWidget.openChat != widget.openChat ||
         oldWidget.openDetails != widget.openDetails) {
@@ -136,6 +150,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   @override
   void dispose() {
     _hold.cancel();
+    _open.unregister(widget.channelId);
     super.dispose();
   }
 
@@ -189,13 +204,15 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// Runs [join] now, after the one-time transcription notice, or after "Join here" when it would move a call open on another device.
   /// A call that came up meanwhile, here or elsewhere, wins over the join.
   /// A [switching] join already left the other call's decision to the switch prompt, so it only owes the notice.
-  /// With [until] nobody pressed for it now: it is the join of a wait that ends then, made only while the page is seen.
+  /// With [until] nobody pressed for it now: it is the join of a wait that ends then. [press] is given for one made earlier than now.
   Future<void> _joinConfirmed(
     Future<void> Function() join, {
     bool switching = false,
     DateTime? until,
+    JoinPress? press,
   }) {
     final check = ++_check;
+    _switching = switching;
     final channelId = widget.channelId;
     return runConfirmedJoin(
       context,
@@ -203,13 +220,20 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
       channelId: channelId,
       isDm: widget.isDm,
       switching: switching,
-      join: () async {
-        if (until == null || _isSeen()) return join();
-        setState(() => _hold.set(JoinHold.serverAway));
-      },
+      press: until == null ? press ?? JoinPress() : JoinPress.none(),
+      join: join,
       host: ConfirmedJoinHost(
         dropped: () => !mounted || check != _check,
         checking: (checking) => setState(() => _checking = checking),
+        isSeen: _isSeen,
+        leftUnseen: () {
+          _autoJoinedFor = channelId;
+          setState(
+            () => _hold.set(
+              until == null ? JoinHold.leftPage : JoinHold.serverAway,
+            ),
+          );
+        },
         askJoinHere: (elsewhere, _) => setState(() {
           _elsewhere = elsewhere;
           _confirmedJoin = () => unawaited(join());
@@ -273,7 +297,13 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   }
 
   /// Back to the page a press on its Join came from, still in the other call.
-  void _cancelSwitch() => setState(() => _switchJoin = null);
+  void _cancelSwitch() {
+    _check++;
+    setState(() {
+      _checking = false;
+      _switchJoin = null;
+    });
+  }
 
   /// The idle pane's join: muted unless [withMic], marked as attempted like a
   /// rejoin. In another call it asks first, since joining leaves that call.
@@ -375,6 +405,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         'switch' => VoiceSwitchPrompt(
           onSwitch: () => _switchNow(controller),
           errorMessage: _hold.message,
+          busy: _checking && _switching,
           onCancel: _switchJoin == null ? null : _cancelSwitch,
         ),
         _ => VoiceLeftPage(
@@ -405,7 +436,12 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     ref.listen(voiceRejoinRequestProvider, (_, request) {
       if (request?.channelId != widget.channelId) return;
       final controller = ref.read(voiceControllerProvider.notifier);
-      unawaited(_joinConfirmed(() => controller.join(widget.channelId)));
+      unawaited(
+        _joinConfirmed(
+          () => controller.join(widget.channelId),
+          press: request!.press,
+        ),
+      );
     });
     ref.listen(callDetailsRequestProvider, (_, request) {
       if (request?.channelId != widget.channelId) return;

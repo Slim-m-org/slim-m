@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
+import '../../../sync/providers/sync_settling.dart';
 import '../../../sync/providers/sync_status.dart';
 
 const _pageSize = 50;
@@ -28,10 +29,12 @@ class JoinRequestsNotifier extends AutoDisposeAsyncNotifier<api.JoinRequests?> {
     ref.onDispose(() => unawaited(subscription.cancel()));
     // As many as were loaded, so a frame does not fold the list up again.
     final loaded = state.valueOrNull?.requests.length ?? 0;
+    final client = ref.watch(apiProvider);
+    await syncSettled(ref);
     try {
-      return await ref
-          .watch(apiProvider)
-          .joinRequests(limit: loaded.clamp(_pageSize, _mostAtOnce));
+      return await client.joinRequests(
+        limit: loaded.clamp(_pageSize, _mostAtOnce),
+      );
     } on api.NotFoundException {
       // A server from before the checks has nobody waiting.
       return const api.JoinRequests(requests: [], total: 0);

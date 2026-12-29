@@ -2,7 +2,6 @@
 /// Whether a call page may open its microphone without a press: the person still has it before them.
 library;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,27 +14,26 @@ import '../../channels/widgets/channel_rail.dart' show channelIdInPath;
 import '../providers/voice_text_tab.dart' show voiceChatPaneVisibleProvider;
 
 /// The page's own route knows only what covers it in the shell's navigator; the rest lies in the root one or above both, where an open drawer counts too.
+/// A [board] has its chat beside it or as a sheet over it, never in its place.
 /// On a computer the window may be behind another; people look elsewhere while they wait there.
-bool isCallPageSeen(BuildContext context, WidgetRef ref, String channelId) {
+bool isCallPageSeen(
+  BuildContext context,
+  WidgetRef ref,
+  String channelId, {
+  bool board = false,
+}) {
   final router = GoRouter.maybeOf(context);
   if (router != null && !_showsChannel(router, channelId)) return false;
   if (ModalRoute.of(context)?.isCurrent == false) return false;
   if (ref.read(overlayCoverProvider).topPageless != null) return false;
   if (ref.read(appChromeCoversPageProvider)) return false;
-  if (ref.read(voiceChatPaneVisibleProvider) &&
+  if (!board &&
+      ref.read(voiceChatPaneVisibleProvider) &&
       !PaneRoom.sidePaneDocks(context)) {
     return false;
   }
-  return !isBackgroundedOnPhone(
-    ref.read(appLifecycleProvider),
-    mobile: ref.read(mobileLifecycleHostProvider) || _isPhoneBrowser,
-  );
+  return !ref.read(phonePutAwayProvider);
 }
-
-bool get _isPhoneBrowser =>
-    kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.android);
 
 /// A pushed page such as Settings leaves the router's own uri at the channel under it, so the page on top is asked for its address.
 bool _showsChannel(GoRouter router, String channelId) {

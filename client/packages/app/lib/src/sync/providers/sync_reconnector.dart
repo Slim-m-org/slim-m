@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/app_lifecycle.dart';
 import 'reconnect_backoff.dart';
 import 'sync_frame_queue.dart';
+import 'sync_settling.dart';
 import 'sync_status.dart';
 
 class SyncReconnector {
@@ -94,14 +95,18 @@ class SyncReconnector {
     if (isDisposed() || !wantsConnection()) return;
     if (status() == SyncStatus.connecting) return;
     final at = generation();
+    final settling = _ref.read(syncSettlingProvider.notifier)..begin();
     if (status() == SyncStatus.live) {
       final alive = probe();
-      if (alive != null &&
-          (await alive || at != generation() || isDisposed())) {
-        return;
+      if (alive != null) {
+        final answers = await alive;
+        if (at != generation() || isDisposed()) return;
+        if (answers) return settling.end();
       }
     }
     await start();
+    // A start that was held back left without connecting.
+    if (status() != SyncStatus.connecting && !isDisposed()) settling.end();
   }
 
   /// A busy stream on a healthy connection resyncs soon with no failure status, a few times; then it is a failure.

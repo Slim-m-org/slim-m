@@ -12,10 +12,12 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/confirm_dialog.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
+import '../../voice/providers/join_press.dart';
 import '../../voice/providers/join_when_back.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/providers/voice_roster.dart';
+import '../../voice/widgets/call_page_seen.dart';
 import '../../voice/widgets/confirmed_join.dart';
 
 /// Whether [channelId] is a canvas channel hosting a call this device is not in, so its bar offers to join it.
@@ -58,18 +60,20 @@ final canvasJoinBusyProvider = StateProvider.autoDispose.family<bool, String>(
 
 /// Every join the board makes, Join call and Rejoin alike, one at a time: the
 /// confirmed join, after the switch prompt when it would leave another call.
+/// [press] is given for one made earlier than now.
 Future<void> joinCanvasCall(
   BuildContext context,
   WidgetRef ref,
-  String channelId,
-) async {
+  String channelId, {
+  JoinPress? press,
+}) async {
   // What follows an await reads the container: the widget and its ref can be gone.
   final container = ProviderScope.containerOf(context, listen: false);
   final busy = canvasJoinBusyProvider(channelId);
   if (container.read(busy)) return;
   container.read(busy.notifier).state = true;
   try {
-    await _join(context, ref, container, channelId);
+    await _join(context, ref, container, channelId, press ?? JoinPress());
   } finally {
     container.read(busy.notifier).state = false;
   }
@@ -80,7 +84,9 @@ Future<void> _join(
   WidgetRef ref,
   ProviderContainer container,
   String channelId,
+  JoinPress press,
 ) async {
+  final hold = canvasJoinHoldProvider(channelId);
   final switching = callBusyElsewhere(ref.read(voiceFlagsProvider), channelId);
   if (switching) {
     final confirmed = await confirmChoice(
@@ -90,6 +96,7 @@ Future<void> _join(
       confirmLabel: switchCallConfirm,
     );
     if (!confirmed || !context.mounted) return;
+    press.renew();
   }
   await runConfirmedJoin(
     context,
@@ -97,6 +104,7 @@ Future<void> _join(
     channelId: channelId,
     isDm: false,
     switching: switching,
+    press: press,
     join: () async {
       await container.read(voiceControllerProvider.notifier).join(channelId);
       if (context.mounted) _announceJoined(context, container, channelId);
@@ -106,9 +114,11 @@ Future<void> _join(
       checking: (_) {},
       askJoinHere: (elsewhere, proceed) =>
           unawaited(_askJoinHere(context, ref, elsewhere, proceed)),
-      noticeFailed: (hold) =>
-          container.read(canvasJoinHoldProvider(channelId).notifier).state =
-              hold,
+      isSeen: () =>
+          context.mounted &&
+          isCallPageSeen(context, ref, channelId, board: true),
+      leftUnseen: () => container.read(hold.notifier).state = JoinHold.leftPage,
+      noticeFailed: (why) => container.read(hold.notifier).state = why,
     ),
   );
 }
