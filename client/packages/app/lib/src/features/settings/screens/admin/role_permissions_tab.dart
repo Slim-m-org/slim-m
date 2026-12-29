@@ -6,6 +6,7 @@
 /// disabled rather than silently refused later.
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -13,11 +14,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
 import '../../../../providers/providers.dart';
-import '../../../composer/providers/slash_command.dart';
 import '../../../../widgets/load_error_block.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../widgets/settings_empty.dart';
@@ -112,10 +109,7 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
   void _refetch() {
     ref.invalidate(rolesProvider);
     ref.invalidate(roleModulePermissionsProvider(widget.role.id));
-    ref.invalidate(codeBlockRunnerProvider);
-    ref.invalidate(slashCommandProvider);
-    ref.invalidate(appLaunchProvider);
-    ref.invalidate(modulePanelsProvider);
+    refreshModuleOffers(ProviderScope.containerOf(context, listen: false));
   }
 
   Future<void> _applyAll() async {

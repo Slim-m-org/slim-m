@@ -12,6 +12,7 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'hello' => HelloEvent(protocol: decoded['protocol'] as int? ?? 0),
     'category.changed' => const CategoryChanged(),
     'space.settings_changed' => const SpaceSettingsChanged(),
+    'modules.changed' => const ModulesChanged(),
     'space.themes_changed' => const SpaceThemesChanged(),
     'emoji.changed' => const EmojiChanged(),
     'reports.changed' => const ReportsChanged(),

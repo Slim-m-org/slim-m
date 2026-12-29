@@ -368,6 +368,11 @@ class SpaceSettingsChanged extends ServerEvent {
   const SpaceSettingsChanged();
 }
 
+/// A module was installed, updated, switched on or off or removed; a receiver reads the module lists again.
+class ModulesChanged extends ServerEvent {
+  const ModulesChanged();
+}
+
 /// A theme was published to or removed from the Space store; a receiver re-reads `/space/themes`.
 class SpaceThemesChanged extends ServerEvent {
   const SpaceThemesChanged();

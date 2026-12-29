@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../features/channels/providers/channel_permissions.dart';
+import '../features/modules/providers/module_offers.dart';
 import '../permissions.dart';
 import 'emoji_news.dart';
 import '../role_ladder.dart';
@@ -173,6 +174,8 @@ final roleChangeWatcherProvider = Provider.autoDispose<void>((ref) {
 void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   if (event is api.RoleChanged || event is api.MemberRoleChanged) {
     _onRoleChanged(ref, event);
+  } else if (event is api.ModulesChanged) {
+    refreshModuleOffers(ref.container);
   } else if (_movesOwnPermissions(event, selfId)) {
     ref.invalidate(meProvider);
     ref.invalidate(channelPermissionsProvider);
@@ -199,6 +202,7 @@ void refreshPermissionsAfterReconnect(Ref ref) {
   ref.invalidate(meProvider);
   ref.invalidate(channelPermissionsProvider);
   _refreshVisibleChannels(ref);
+  refreshModuleOffers(ref.container);
   if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
 }
 
@@ -241,6 +245,7 @@ void _onRoleChanged(Ref ref, Object event) {
   ref.invalidate(channelPermissionsProvider);
   _refreshVisibleChannels(ref);
   // A module-permission grant/revoke publishes RoleChanged too.
+  refreshModuleOffers(ref.container);
   if (event is api.RoleChanged &&
       ref.exists(roleModulePermissionsProvider(event.roleId))) {
     ref.invalidate(roleModulePermissionsProvider(event.roleId));
