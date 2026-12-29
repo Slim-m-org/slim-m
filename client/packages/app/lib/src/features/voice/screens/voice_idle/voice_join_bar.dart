@@ -29,6 +29,7 @@ class VoiceJoinBar extends ConsumerWidget {
     required this.now,
     required this.onJoin,
     this.onJoinWithMic,
+    this.onStopWaiting,
     this.errorMessage,
     this.canRetry = true,
     this.rejoin = false,
@@ -47,6 +48,9 @@ class VoiceJoinBar extends ConsumerWidget {
 
   /// Joins with the mic as the person left it; null offers only [onJoin].
   final VoidCallback? onJoinWithMic;
+
+  /// Ends the wait for a server that is away; null while nothing waits.
+  final VoidCallback? onStopWaiting;
   final String? errorMessage;
   final bool canRetry;
 
@@ -100,7 +104,8 @@ class VoiceJoinBar extends ConsumerWidget {
         buttons: buttons,
         // Two buttons beside the names leave a narrow bar's title a few letters, so they take their own row there.
         stacked:
-            withMic != null && (compact || box.maxWidth < _twoButtonsWidth),
+            (withMic != null || onStopWaiting != null) &&
+            (compact || box.maxWidth < _twoButtonsWidth),
       ),
     );
   }
@@ -190,6 +195,21 @@ class VoiceJoinBar extends ConsumerWidget {
       variant: AppButtonVariant.primary,
       onPressed: onJoin,
     );
+    if (onStopWaiting != null) {
+      return Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s8,
+        children: [
+          AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.secondary,
+            onPressed: onStopWaiting,
+          ),
+          muted,
+        ],
+      );
+    }
     if (withMic == null) return muted;
     return Row(
       mainAxisSize: MainAxisSize.min,

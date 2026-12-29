@@ -4,12 +4,14 @@ library;
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 import '../../../backoff.dart';
 
 /// Why a join did not start: the transcription notice could not be checked, so nothing joins unannounced.
 enum JoinHold {
-  /// The server is away; the join may be made once it is back.
-  serverAway("The server can't be reached."),
+  /// The server was away when the join was tried.
+  serverAway("The server couldn't be reached."),
   noticeUnread('Could not check the transcription notice.');
 
   const JoinHold(this.message);
@@ -17,9 +19,13 @@ enum JoinHold {
   final String message;
 }
 
-/// Keeps the [hold] of a screen's join and, when the server is only away, makes that join later.
+/// Keeps the [JoinHold] of a screen's join and, when the server is only away, makes that join later.
 class JoinWhenBack {
-  JoinWhenBack({required this.isBack, required this.onGivenUp});
+  JoinWhenBack({
+    required this.isBack,
+    required this.isLookedAt,
+    required this.onGivenUp,
+  });
 
   /// Bounded, so that nobody's microphone opens long after they walked away.
   static const patience = Duration(minutes: 2);
@@ -34,32 +40,44 @@ class JoinWhenBack {
   /// Asks the server for something small.
   final Future<bool> Function() isBack;
 
-  /// Called once [patience] is over; from then on only the person can try again.
+  /// Whether the person still has the waiting page before them; without that nothing joins.
+  final bool Function() isLookedAt;
+
+  /// Called when the wait ends without a join; from then on only the person can try again.
   final void Function() onGivenUp;
 
   JoinHold? _hold;
-  void Function()? _join;
+  void Function(DateTime until)? _join;
+
+  /// By the wall clock: a computer's sleep stops every timer.
+  DateTime? _until;
   Timer? _next;
   Timer? _end;
   int _asked = 0;
 
+  bool get waiting => _join != null;
+
   /// What the person reads, null while nothing holds the join.
-  String? get message => switch (_hold) {
-    final hold? when _join != null =>
-      "${hold.message} You'll join when it's back.",
-    final hold => hold?.message,
-  };
+  String? get message => waiting
+      ? "The server can't be reached. You'll join when it's back."
+      : _hold?.message;
 
   /// With a [join], it is made once the server answers.
-  void set(JoinHold hold, {void Function()? join}) {
+  /// It is handed the end of the wait, which it gives back as [until] when it fails too, so that a server that comes and goes does not prolong it.
+  void set(
+    JoinHold hold, {
+    void Function(DateTime until)? join,
+    DateTime? until,
+  }) {
     clear();
     _hold = hold;
     if (join == null) return;
+    final end = until ?? clock.now().add(patience);
+    final left = end.difference(clock.now());
+    if (left <= Duration.zero) return;
     _join = join;
-    _end = Timer(patience, () {
-      cancel();
-      onGivenUp();
-    });
+    _until = end;
+    _end = Timer(left, _giveUp);
     _schedule();
   }
 
@@ -70,13 +88,20 @@ class JoinWhenBack {
 
   /// Asks at once, for whoever learns that the server may be back.
   Future<void> askNow() async {
-    final join = _join;
-    if (join == null) return;
+    final (join, until) = (_join, _until);
+    if (join == null || until == null) return;
     final back = await isBack();
     if (!identical(join, _join)) return;
+    if (!clock.now().isBefore(until)) return _giveUp();
     if (!back) return _schedule();
+    if (!isLookedAt()) return _giveUp();
     cancel();
-    join();
+    join(until);
+  }
+
+  void _giveUp() {
+    cancel();
+    onGivenUp();
   }
 
   /// Forgets the join; what the person reads says no more that it will come.
@@ -84,6 +109,7 @@ class JoinWhenBack {
     _next?.cancel();
     _end?.cancel();
     _join = null;
+    _until = null;
     _asked = 0;
   }
 

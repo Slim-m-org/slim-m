@@ -22,6 +22,7 @@ class VoiceChannelEmpty extends ConsumerWidget {
     required this.onJoinMuted,
     this.onJoin,
     this.onRetry,
+    this.onStopWaiting,
     this.rejoin = false,
     this.errorMessage,
     this.canRetry = true,
@@ -35,6 +36,9 @@ class VoiceChannelEmpty extends ConsumerWidget {
 
   /// Repeats the join that failed, in the mic mode it used; null retries muted.
   final VoidCallback? onRetry;
+
+  /// Ends the wait for a server that is away; null while nothing waits.
+  final VoidCallback? onStopWaiting;
 
   /// The person just left this call, so the buttons say Rejoin.
   final bool rejoin;
@@ -115,10 +119,23 @@ class VoiceChannelEmpty extends ConsumerWidget {
   Widget _actions({required bool joinsMuted}) {
     final verb = rejoin ? 'Rejoin' : 'Join';
     if (errorMessage != null) {
-      return AppButton(
-        label: 'Try again',
-        variant: AppButtonVariant.primary,
-        onPressed: onRetry ?? onJoinMuted,
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s8,
+        children: [
+          AppButton(
+            label: 'Try again',
+            variant: AppButtonVariant.primary,
+            onPressed: onRetry ?? onJoinMuted,
+          ),
+          if (onStopWaiting != null)
+            AppButton(
+              label: 'Cancel',
+              variant: AppButtonVariant.secondary,
+              onPressed: onStopWaiting,
+            ),
+        ],
       );
     }
     final muted = AppButton(
