@@ -7,9 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
 
-import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/menu_outcome.dart';
@@ -37,16 +35,10 @@ class MemberInviteGate extends ConsumerWidget {
     final code = container.read(memberInviteProvider);
     if (code == null) return;
     container.read(memberInviteProvider.notifier).state = null;
-    final client = container.read(apiProvider);
     String? role;
     final unread = await runGuarded(
       whatFailed: 'read that invite',
-      action: () async {
-        final check = await client.checkInviteAsMember(code);
-        if (check case api.InviteUsable(:final community)) {
-          role = community.roleName;
-        }
-      },
+      action: () async => role = await inviteRoleFor(container, code),
     );
     if (unread != null) {
       if (context.mounted) showMenuFailure(context, unread);
@@ -70,7 +62,7 @@ class MemberInviteGate extends ConsumerWidget {
     if (!wanted) return;
     final failure = await runGuarded(
       whatFailed: 'get the role',
-      action: () => client.takeInviteRole(code),
+      action: () => takeInviteRole(container, code),
     );
     if (!context.mounted) return;
     showMenuOutcome(

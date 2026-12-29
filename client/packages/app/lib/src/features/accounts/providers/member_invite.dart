@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
 
@@ -12,3 +13,12 @@ final memberInviteProvider = StateProvider<String?>((ref) {
   ref.watch(sessionProvider.select((s) => s.tokens?.userId));
   return null;
 });
+
+/// The role [code] would give the signed-in member, or null when it names none, as an older server never does.
+Future<String?> inviteRoleFor(ProviderContainer container, String code) async {
+  final check = await container.read(apiProvider).checkInviteAsMember(code);
+  return check is api.InviteUsable ? check.community.roleName : null;
+}
+
+Future<void> takeInviteRole(ProviderContainer container, String code) =>
+    container.read(apiProvider).takeInviteRole(code);
