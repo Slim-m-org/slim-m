@@ -212,6 +212,7 @@ void main() {
       final showHideId = items.first['id'] as int;
 
       await _simulateMenuItemClick(showHideId);
+      await pumpEventQueue();
 
       expect(port.hideCalls, 1);
     },
