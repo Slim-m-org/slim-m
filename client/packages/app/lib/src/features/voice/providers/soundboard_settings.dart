@@ -7,32 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../providers/providers.dart';
+import '../../../providers/preference_controller.dart';
 
 const soundboardSoundsEnabledKey = 'slimm.voice.soundboard_sounds';
 const soundboardVolumeKey = 'slimm.voice.soundboard_volume';
 
-class SoundboardSoundsController extends Notifier<bool> {
-  var _disposed = false;
-
-  @override
-  bool build() {
-    ref.onDispose(() => _disposed = true);
-    final loaded = ref.read(preferencesProvider).valueOrNull;
-    if (loaded == null) _load();
-    return loaded?.getBool(soundboardSoundsEnabledKey) ?? true;
-  }
-
-  Future<void> _load() async {
-    final prefs = await ref.read(preferencesProvider.future);
-    if (_disposed) return;
-    state = prefs.getBool(soundboardSoundsEnabledKey) ?? true;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    state = enabled;
-    final prefs = await ref.read(preferencesProvider.future);
-    await prefs.setBool(soundboardSoundsEnabledKey, enabled);
-  }
+class SoundboardSoundsController extends BoolPreferenceController {
+  SoundboardSoundsController()
+    : super(storageKey: soundboardSoundsEnabledKey, fallback: true);
 }
 
 final soundboardSoundsProvider =

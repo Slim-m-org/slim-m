@@ -44,7 +44,7 @@ void main() {
           .runtimeFor(_b)!
           .container
           .read(closeToTrayProvider.notifier)
-          .set(false);
+          .select(false);
       await h.host.switchTo(_b);
 
       await shell.windowController!.requestClose();
@@ -60,7 +60,7 @@ void main() {
           .runtimeFor(_b)!
           .container
           .read(closeToTrayProvider.notifier)
-          .set(false);
+          .select(false);
 
       await shell.windowController!.requestClose();
 
@@ -74,7 +74,7 @@ void main() {
         .runtimeFor(_b)!
         .container
         .read(closeToTrayProvider.notifier)
-        .set(false);
+        .select(false);
     final first = h.host.runtimeFor(_a)!.container;
 
     await resyncSharedPreferences(first);

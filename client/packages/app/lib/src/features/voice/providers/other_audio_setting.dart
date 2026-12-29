@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart' show isAndroidHost, isIOSHost;
 
 import '../../../providers/providers.dart';
+import '../../../providers/preference_controller.dart';
 
 const letOtherAudioPlayKey = 'slimm.voice.let_other_audio_play';
 
@@ -22,28 +23,9 @@ Future<bool> loadLetOtherAudioPlay(Ref ref) async {
   return prefs.getBool(letOtherAudioPlayKey) ?? true;
 }
 
-class LetOtherAudioPlayController extends Notifier<bool> {
-  var _disposed = false;
-
-  @override
-  bool build() {
-    ref.onDispose(() => _disposed = true);
-    final loaded = ref.read(preferencesProvider).valueOrNull;
-    if (loaded == null) _load();
-    return loaded?.getBool(letOtherAudioPlayKey) ?? true;
-  }
-
-  Future<void> _load() async {
-    final prefs = await ref.read(preferencesProvider.future);
-    if (_disposed) return;
-    state = prefs.getBool(letOtherAudioPlayKey) ?? true;
-  }
-
-  Future<void> set(bool enabled) async {
-    state = enabled;
-    final prefs = await ref.read(preferencesProvider.future);
-    await prefs.setBool(letOtherAudioPlayKey, enabled);
-  }
+class LetOtherAudioPlayController extends BoolPreferenceController {
+  LetOtherAudioPlayController()
+    : super(storageKey: letOtherAudioPlayKey, fallback: true);
 }
 
 final letOtherAudioPlayProvider =

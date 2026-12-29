@@ -7,30 +7,16 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../providers/providers.dart';
+import '../../providers/preference_controller.dart';
 
 const desktopMessageTextKey = 'slimm.notifications.desktop_message_text';
 
-class DesktopMessageTextController extends StateNotifier<bool> {
-  DesktopMessageTextController(this._ref) : super(true) {
-    _load();
-  }
-
-  final Ref _ref;
-
-  Future<void> _load() async {
-    final prefs = await _ref.read(preferencesProvider.future);
-    state = prefs.getBool(desktopMessageTextKey) ?? true;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    state = enabled;
-    final prefs = await _ref.read(preferencesProvider.future);
-    await prefs.setBool(desktopMessageTextKey, enabled);
-  }
+class DesktopMessageTextController extends BoolPreferenceController {
+  DesktopMessageTextController()
+    : super(storageKey: desktopMessageTextKey, fallback: true);
 }
 
 final desktopMessageTextProvider =
-    StateNotifierProvider<DesktopMessageTextController, bool>(
+    NotifierProvider<DesktopMessageTextController, bool>(
       DesktopMessageTextController.new,
     );

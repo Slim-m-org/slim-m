@@ -73,7 +73,7 @@ void main() {
       await container.read(preferencesProvider.future);
 
       expect(container.read(letOtherAudioPlayProvider), isTrue);
-      await container.read(letOtherAudioPlayProvider.notifier).set(false);
+      await container.read(letOtherAudioPlayProvider.notifier).select(false);
 
       expect(container.read(letOtherAudioPlayProvider), isFalse);
       expect(

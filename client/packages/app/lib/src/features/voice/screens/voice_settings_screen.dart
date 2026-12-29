@@ -233,7 +233,7 @@ class _SpeakerSection extends ConsumerWidget {
           description: 'Hear clips people play in a call.',
           value: sounds,
           onChanged: (value) =>
-              ref.read(soundboardSoundsProvider.notifier).setEnabled(value),
+              ref.read(soundboardSoundsProvider.notifier).select(value),
           semanticLabel: 'Hear soundboard clips played in a call',
         ),
         if (sounds)
@@ -254,7 +254,7 @@ class _SpeakerSection extends ConsumerWidget {
             description: 'Music gets quieter in a voice channel, not stopped.',
             value: ref.watch(letOtherAudioPlayProvider),
             semanticLabel: 'Keep other audio playing in voice channels',
-            onChanged: ref.read(letOtherAudioPlayProvider.notifier).set,
+            onChanged: ref.read(letOtherAudioPlayProvider.notifier).select,
           ),
         if (!ref.watch(listenerLeftOutProvider))
           SettingsToggleRow(

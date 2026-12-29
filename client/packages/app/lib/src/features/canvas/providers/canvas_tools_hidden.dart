@@ -9,8 +9,9 @@ import '../../../providers/preference_controller.dart';
 const canvasToolsHiddenKey = 'slimm.canvas.tools_hidden';
 
 class CanvasToolsHidden extends BoolPreferenceController {
-  CanvasToolsHidden(super.ref) : super(storageKey: canvasToolsHiddenKey);
+  CanvasToolsHidden() : super(storageKey: canvasToolsHiddenKey);
 }
 
-final canvasToolsHiddenProvider =
-    StateNotifierProvider<CanvasToolsHidden, bool>(CanvasToolsHidden.new);
+final canvasToolsHiddenProvider = NotifierProvider<CanvasToolsHidden, bool>(
+  CanvasToolsHidden.new,
+);

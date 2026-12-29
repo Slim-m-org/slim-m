@@ -99,9 +99,8 @@ class NotificationsSection extends ConsumerWidget {
             SettingsToggleRow(
               label: 'Message, mention and error sounds',
               value: soundsEnabled,
-              onChanged: (value) => ref
-                  .read(messageSoundSettingsProvider.notifier)
-                  .setEnabled(value),
+              onChanged: (value) =>
+                  ref.read(messageSoundSettingsProvider.notifier).select(value),
               semanticLabel: 'Play a sound for messages, mentions and errors',
             ),
             SettingsToggleRow(
@@ -109,7 +108,7 @@ class NotificationsSection extends ConsumerWidget {
               description: 'Soft cues for sending, joining and muting.',
               value: uiSoundsEnabled,
               onChanged: (value) =>
-                  ref.read(uiSoundSettingsProvider.notifier).setEnabled(value),
+                  ref.read(uiSoundSettingsProvider.notifier).select(value),
               semanticLabel: 'Play soft sounds for sending, joining and muting',
             ),
             if (isPhoneHaptics)
@@ -117,18 +116,16 @@ class NotificationsSection extends ConsumerWidget {
                 label: 'Haptics',
                 description: 'Vibrate for taps, holds and alerts.',
                 value: hapticsEnabled,
-                onChanged: (value) => ref
-                    .read(hapticsSettingsProvider.notifier)
-                    .setEnabled(value),
+                onChanged: (value) =>
+                    ref.read(hapticsSettingsProvider.notifier).select(value),
                 semanticLabel: 'Vibrate for taps, holds and alerts',
               ),
             SettingsToggleRow(
               label: 'Dock module sounds',
               description: 'Lets modules play short sounds.',
               value: moduleSoundsEnabled,
-              onChanged: (value) => ref
-                  .read(moduleSoundSettingsProvider.notifier)
-                  .setEnabled(value),
+              onChanged: (value) =>
+                  ref.read(moduleSoundSettingsProvider.notifier).select(value),
               semanticLabel: 'Let modules play sound effects',
             ),
           ],
@@ -151,7 +148,7 @@ class _DesktopMessageTextRow extends ConsumerWidget {
       value: ref.watch(desktopMessageTextProvider),
       semanticLabel: 'Show message text in notifications',
       onChanged: (value) =>
-          ref.read(desktopMessageTextProvider.notifier).setEnabled(value),
+          ref.read(desktopMessageTextProvider.notifier).select(value),
     );
   }
 }
