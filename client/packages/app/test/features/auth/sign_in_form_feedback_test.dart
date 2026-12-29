@@ -185,7 +185,7 @@ void main() {
     });
   }
 
-  testWidgets('a long host on a phone stays one whole line while the Space '
+  testWidgets('a long host on a phone is shown in full while the Space '
       'is probed', (tester) async {
     const host = 'slimm.my-family-homeserver.duckdns.org';
     final answer = Completer<void>();
@@ -205,7 +205,15 @@ void main() {
 
 /// Whether [text] is painted at its full laid-out height rather than cut off.
 bool _unclipped(WidgetTester tester, String text) {
-  final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+  final paragraph = tester.renderObject<RenderParagraph>(
+    // Too long for one line, the address goes under the words before it.
+    find.byWidgetPredicate(
+      (w) =>
+          w is RichText &&
+          w.text.toPlainText().replaceAll(RegExp(r'\s'), '') ==
+              text.replaceAll(' ', ''),
+    ),
+  );
   final full = paragraph.getMinIntrinsicHeight(paragraph.size.width);
   return paragraph.size.height >= full;
 }

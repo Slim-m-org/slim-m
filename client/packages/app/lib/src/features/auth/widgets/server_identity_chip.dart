@@ -104,7 +104,7 @@ class ServerIdentityChip extends StatelessWidget {
                     _IdentityStatusGlyph(status: status),
                   ],
                 ),
-                Text(host, style: hostStyle(tokens)),
+                _AddressText(host, style: hostStyle(tokens)),
               ],
             ),
           ),
@@ -112,6 +112,54 @@ class ServerIdentityChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// An address, after [lead] if given. Too long for one line, it goes under
+/// [lead] and breaks before a dot rather than at a hyphen inside a name.
+class _AddressText extends StatelessWidget {
+  const _AddressText(this.host, {this.lead, required this.style});
+
+  final String host;
+  final String? lead;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      );
+      final shown = DefaultTextStyle.of(context).style.merge(style);
+      bool fits(String line) {
+        painter
+          ..text = TextSpan(text: line, style: shown)
+          ..layout();
+        return painter.width <= constraints.maxWidth;
+      }
+
+      final whole = lead == null ? host : '$lead $host';
+      final lines = <String>[];
+      if (fits(whole)) {
+        lines.add(whole);
+      } else {
+        for (final part in host.split(RegExp(r'(?=\.)'))) {
+          if (lines.isNotEmpty && fits(lines.last + part)) {
+            lines.last += part;
+          } else {
+            lines.add(part);
+          }
+        }
+        if (lead case final lead?) lines.insert(0, lead);
+      }
+      painter.dispose();
+      return Text(
+        lines.join('\n'),
+        style: style,
+        semanticsLabel: lines.length > 1 ? whole : null,
+      );
+    },
+  );
 }
 
 /// What stands where the chip will be until the server answers, as tall as the
@@ -147,7 +195,10 @@ class ServerIdentityPlaceholder extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(' ', style: ServerIdentityChip._nameStyle(tokens)),
-                  Text(host, style: ServerIdentityChip.hostStyle(tokens)),
+                  _AddressText(
+                    host,
+                    style: ServerIdentityChip.hostStyle(tokens),
+                  ),
                 ],
               ),
             ),
@@ -163,8 +214,9 @@ class ServerIdentityPlaceholder extends StatelessWidget {
               ),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  'Connecting to $host',
+                child: _AddressText(
+                  host,
+                  lead: 'Connecting to',
                   style: ServerIdentityChip.hostStyle(tokens),
                 ),
               ),

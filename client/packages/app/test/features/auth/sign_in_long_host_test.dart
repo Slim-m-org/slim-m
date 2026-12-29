@@ -40,9 +40,20 @@ void main() {
           ),
         ),
       );
-      final line = tester.renderObject<RenderParagraph>(
-        // The unseen copy that holds the row's height comes first.
-        find.textContaining(_host).last,
+      final shown = find.byWidgetPredicate(
+        // Broken into lines of its own, so the breaks are taken out again.
+        (w) =>
+            w is RichText &&
+            w.text.toPlainText().replaceAll('\n', '').contains(_host),
+      );
+      // The unseen copy that holds the row's height comes first.
+      final line = tester.renderObject<RenderParagraph>(shown.last);
+      final lines = line.text.toPlainText().split('\n');
+      final address = lines.skipWhile((l) => !l.startsWith('harbour')).toList();
+      expect(
+        address.skip(1),
+        everyElement(startsWith('.')),
+        reason: 'a line of the address starts before a dot: $lines',
       );
       expect(line.didExceedMaxLines, isFalse);
       expect(line.overflow, isNot(TextOverflow.ellipsis));
