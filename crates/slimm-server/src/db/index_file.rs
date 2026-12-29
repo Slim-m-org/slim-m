@@ -2,6 +2,7 @@
 //! SQLite maps the index of its write-ahead log (`-shm`) into memory. On btrfs every change of a mapped page takes new
 //! room on the disk, and a process that gets none there is ended by the kernel. So the file is made in place first.
 
+#[cfg(target_os = "linux")]
 use std::io;
 use std::path::Path;
 
