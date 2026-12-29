@@ -19,6 +19,7 @@ import '../../../modules/providers/app_launch.dart';
 import '../../../modules/providers/module_panels.dart';
 import '../../../modules/providers/code_block_runner.dart';
 import '../../providers/dock_connector_token.dart';
+import '../../widgets/admin_token_password.dart';
 import 'dock_connector_consent.dart';
 import 'dock_connector_install.dart';
 import 'dock_host_access_card.dart';
@@ -58,10 +59,18 @@ _UpdateAsk _updateAsk(
 enum _Outcome { updated, skipped, needsPassword, failed }
 
 class _Turn {
-  const _Turn(this.outcome, {this.failure, this.declined = const []});
+  const _Turn(
+    this.outcome, {
+    this.failure,
+    this.declined = const [],
+    this.newToken = false,
+  });
 
   final _Outcome outcome;
   final String? failure;
+
+  /// The connector is offline until it is given the token the update made.
+  final bool newToken;
 
   /// Access the server withdrew after the update that the admin did not give back.
   final List<String> declined;
@@ -85,6 +94,7 @@ Future<DockUpdateReport?> updateAllDockModules({
   final skipped = <api.DockIndexEntry>[];
   final needPassword = <api.DockIndexEntry>[];
   final password = DockAdminPassword();
+  final newTokens = <api.DockIndexEntry>[];
   final failures = <String>[];
   final withoutAccess = <DockLeftBare>[];
   for (final item in outdated) {
@@ -99,6 +109,7 @@ Future<DockUpdateReport?> updateAllDockModules({
         failures.add(turn.failure!);
       case _Outcome.updated:
         updated++;
+        if (turn.newToken) newTokens.add(item.entry);
         if (turn.failure case final note?) failures.add(note);
         if (turn.declined.isNotEmpty) {
           withoutAccess.add((entry: item.entry, lost: turn.declined));
@@ -111,6 +122,7 @@ Future<DockUpdateReport?> updateAllDockModules({
     updated: updated,
     skipped: skipped,
     needPassword: needPassword,
+    newTokens: newTokens,
     failures: failures,
     withoutAccess: withoutAccess,
   );
@@ -237,6 +249,10 @@ Future<_Turn?> _updateConnector(
   DockAdminPassword password,
 ) async {
   final client = ref.read(apiProvider);
+  // No consent is asked for an install the closed password prompt already ruled out.
+  if (password.dismissed && holdsAdministrator(manifest.connectorPermissions)) {
+    return const _Turn(_Outcome.needsPassword);
+  }
   final asks = await dockConnectorAsksForMore(client, manifest, current);
   if (!context.mounted) return null;
   if (asks) {
@@ -256,6 +272,7 @@ Future<_Turn?> _updateConnector(
   final tokenSlot = ref.read(
     dockConnectorTokenProvider(item.entry.id).notifier,
   );
+  var newToken = false;
   try {
     final installed = await installDockConnector(
       context,
@@ -264,9 +281,17 @@ Future<_Turn?> _updateConnector(
       source: item.source,
       isUpdate: true,
       password: password,
-      onToken: (token) => tokenSlot.state = token,
+      onToken: (token) {
+        tokenSlot.state = token;
+        newToken = true;
+      },
     );
-    return _Turn(installed == null ? _Outcome.needsPassword : _Outcome.updated);
+    if (installed != null) return _Turn(_Outcome.updated, newToken: newToken);
+    // Thrown on, so it reads as this connector's failure and not as a password nobody gave.
+    if (password.failure case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    return const _Turn(_Outcome.needsPassword);
   } finally {
     if (context.mounted) _refreshAfterInstall(ref);
   }

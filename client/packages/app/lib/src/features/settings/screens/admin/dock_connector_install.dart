@@ -16,6 +16,10 @@ class DockAdminPassword {
 
   /// Set once the prompt is closed, so the same run does not ask again.
   bool dismissed = false;
+
+  /// What the last connector's install failed with behind the prompt, when the
+  /// password was not the reason.
+  (Object, StackTrace)? failure;
 }
 
 /// Installs [manifest]'s connector, asking for the admin's password when its
@@ -31,6 +35,7 @@ Future<api.InstalledDockModule?> installDockConnector(
   required void Function(String token) onToken,
 }) async {
   final needed = holdsAdministrator(manifest.connectorPermissions);
+  password.failure = null;
   api.InstalledDockModule? installed;
   Future<void> send(String? typed) async {
     installed = await client.installDockModule(
@@ -63,9 +68,22 @@ Future<api.InstalledDockModule?> installDockConnector(
     whatFailed: isUpdate
         ? 'update ${api.notForLog(manifest.name)}'
         : 'install ${api.notForLog(manifest.name)}',
-    run: send,
+    run: (typed) async {
+      try {
+        await send(typed);
+        password.failure = null;
+      } on api.ForbiddenException {
+        password.failure = null;
+        rethrow;
+      } on api.ApiException catch (error, stack) {
+        password.failure = (error, stack);
+        // The server checks the password before it looks for its connector runner.
+        if (error is api.UnavailableException) password.value = typed;
+        rethrow;
+      }
+    },
   );
-  if (!done) password.dismissed = true;
+  if (!done && password.failure == null) password.dismissed = true;
   return installed;
 }
 
