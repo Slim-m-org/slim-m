@@ -2,7 +2,9 @@
 //! The first half of a deletion, in one short transaction: sessions and credentials gone, the
 //! user row tombstoned, ownership passed on and the clean-up recorded as pending.
 
-use super::{CloseAudit, ClosedAccount, DeleteAccountError, OnlyIf, personal, welcome};
+use super::{
+    CloseAudit, ClosedAccount, DELETED_PERSON, DeleteAccountError, OnlyIf, personal, welcome,
+};
 use crate::ids::{SessionId, UserId};
 use crate::store::moderation_audit::{ModerationAudit, record_moderation_audit};
 use crate::store::{Store, Turn, now_ms};
@@ -163,7 +165,7 @@ impl Store {
         sqlx::query!(
             "UPDATE users
              SET deleted_at = ?, is_anonymized = 1, password_hash = NULL,
-                 username = ?, display_name = 'Deleted User',
+                 username = ?, display_name = ?,
                  status_text = NULL, pronouns = NULL, about = NULL,
                  profile_color = NULL, profile_color_rgb = NULL,
                  profile_ring = NULL, call_tile = NULL, call_tile_rgb = NULL,
@@ -171,6 +173,7 @@ impl Store {
              WHERE id = ?",
             now,
             tombstone,
+            DELETED_PERSON,
             user_id
         )
         .execute(&mut *tx)

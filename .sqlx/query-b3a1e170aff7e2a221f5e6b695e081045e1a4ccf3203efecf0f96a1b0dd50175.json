@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users\n             SET deleted_at = ?, is_anonymized = 1, password_hash = NULL,\n                 username = ?, display_name = ?,\n                 status_text = NULL, pronouns = NULL, about = NULL,\n                 profile_color = NULL, profile_color_rgb = NULL,\n                 profile_ring = NULL, call_tile = NULL, call_tile_rgb = NULL,\n                 avatar_updated_at = NULL, banner_updated_at = NULL, last_online_at = NULL\n             WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "b3a1e170aff7e2a221f5e6b695e081045e1a4ccf3203efecf0f96a1b0dd50175"
+}

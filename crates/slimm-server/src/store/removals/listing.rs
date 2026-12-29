@@ -2,7 +2,7 @@
 //! The removals in force, as the screen that lifts them shows them.
 
 use crate::ids::UserId;
-use crate::store::Store;
+use crate::store::{DELETED_PERSON, Store};
 
 /// A removal in force, for the administration screen that reverses it.
 #[derive(Debug, Clone)]
@@ -34,7 +34,8 @@ impl Store {
             r#"SELECT r.user_id AS "user_id!: UserId",
                       COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username
                                                 ELSE 'deleted' END) AS "username!: String",
-                      COALESCE(c.display_name, u.display_name) AS "display_name!: String",
+                      COALESCE(c.display_name, CASE WHEN u.deleted_at IS NULL THEN u.display_name
+                                                    ELSE ? END) AS "display_name!: String",
                       r.reason, r.removed_by AS "removed_by?: UserId", r.removed_at,
                       r.may_return AS "may_return!: bool",
                       u.deleted_at IS NOT NULL AS "account_deleted!: bool"
@@ -49,7 +50,9 @@ impl Store {
                       AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)
                            OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)
                            OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))
-               ORDER BY r.removed_at DESC"#
+               ORDER BY r.removed_at DESC"#,
+            // Not the stored name, which accounts deleted earlier spell differently.
+            DELETED_PERSON
         )
         .fetch_all(&self.pool)
         .await?;

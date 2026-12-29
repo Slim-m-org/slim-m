@@ -141,7 +141,16 @@ async fn a_ban_on_a_deleted_account_is_listed_without_anything_it_erased() {
         .unwrap();
     w.removal("PUT", w.ada, None).await;
     w.goes(Gone::Deleted).await;
-    assert_eq!(w.listed(w.ada).await.as_deref(), Some("Deleted User"));
+    assert_eq!(w.listed(w.ada).await.as_deref(), Some("Deleted user"));
+    let stored = "SELECT COUNT(*) FROM users WHERE display_name = 'Deleted user'";
+    assert_eq!(w.count(stored).await, 1);
+    // An account deleted by an earlier version keeps the name it was given then.
+    sqlx::query("UPDATE users SET display_name = 'Deleted User' WHERE id = ?")
+        .bind(w.ada)
+        .execute(&w.space.pool)
+        .await
+        .unwrap();
+    assert_eq!(w.listed(w.ada).await.as_deref(), Some("Deleted user"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
