@@ -44,6 +44,7 @@ import 'dm_call_ring_reconnect.dart';
 import 'dm_call_ring_state.dart';
 import 'dm_call_ring_system_decline.dart';
 import 'voice_controller.dart';
+import 'voice_flags.dart';
 
 export 'dm_call_ring_state.dart';
 
@@ -364,7 +365,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
     state = state.copyWith(callKit: CallKitPhase.none);
-    await accept(ring);
+    await _openCall(ring);
     if (!mounted) return;
     await _ref.read(voiceControllerProvider.notifier).join(ring.channelId);
     if (!mounted) return;
@@ -505,12 +506,26 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   Future<void> ensureChannelLoaded(String channelId) =>
       ensureDmChannelLoaded(_ref, channelId);
 
-  /// Accepts an incoming ring: opens the DM's call pane and navigates there.
-  Future<void> accept(IncomingDmCallRing ring) async {
+  /// Accepts an incoming ring and opens its call. In another call it switches at once, as the system call screen does.
+  Future<void> accept(IncomingDmCallRing ring) => _openCall(
+    ring,
+    join: callBusyElsewhere(
+      VoiceFlags.from(_ref.read(voiceControllerProvider)),
+      ring.channelId,
+    ),
+  );
+
+  Future<void> _openCall(IncomingDmCallRing ring, {bool join = false}) async {
     dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     if (!mounted) return;
     _ref.read(dmCallOpenProvider.notifier).state = ring.channelId;
+    // Started right before the page changes, so it finds this call under way instead of asking to switch.
+    if (join) {
+      unawaited(
+        _ref.read(voiceControllerProvider.notifier).join(ring.channelId),
+      );
+    }
     _ref.read(routerProvider).go(Routes.channel(ring.channelId));
   }
 

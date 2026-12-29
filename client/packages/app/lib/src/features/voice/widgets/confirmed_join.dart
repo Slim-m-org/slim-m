@@ -7,29 +7,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show ApiException;
-import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../providers/join_when_back.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import 'transcription_notice.dart';
-
-/// Whether [voice] describes a live call somewhere other than [channelId]:
-/// the one case an arrival still has to ask about before joining.
-///
-/// `voice.joining` covers the window a join has already claimed
-/// [VoiceState.channelId] but has not yet moved [VoiceState.state] off
-/// whatever it was before (the token round trip in
-/// [VoiceController.join] carries no state transition of its own) - without
-/// it, an arrival during that window read the controller as idle and
-/// auto-joined a second call with no switch prompt at all.
-bool callBusyElsewhere(VoiceFlags voice, String channelId) =>
-    voice.channelId != null &&
-    voice.channelId != channelId &&
-    (voice.state == VoiceSessionState.connected ||
-        voice.state == VoiceSessionState.connecting ||
-        voice.joining);
 
 /// How the screen that asked for a join shows its progress and its one question.
 class ConfirmedJoinHost {
