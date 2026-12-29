@@ -113,7 +113,7 @@ class VoiceController extends StateNotifier<VoiceState> {
       access: access,
       callGeneration: () => _callGeneration,
     );
-    _rejoin = VoiceRejoin(access, _autoRejoin, _callClock, _ref, join, _now);
+    _rejoin = VoiceRejoin(access, _autoRejoin, _callClock, _ref, join);
     _sfu = VoiceSfuConnect(
       _session,
       _ref,

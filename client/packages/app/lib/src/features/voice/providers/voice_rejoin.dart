@@ -24,7 +24,6 @@ class VoiceRejoin {
     this._callClock,
     this._ref,
     this._join,
-    this._now,
   );
 
   final VoiceStateAccess _access;
@@ -32,17 +31,15 @@ class VoiceRejoin {
   final VoiceCallClock _callClock;
   final Ref _ref;
   final Future<void> Function(String channelId) _join;
-  final DateTime Function() _now;
 
-  /// When this account's timeout ends, so a removal inside it is read as that timeout.
-  DateTime? _timedOutUntil;
-  bool get timedOut => _timedOutUntil?.isAfter(_now()) ?? false;
+  /// Whether a timeout of this account is on, so a removal is read as that timeout. A connected
+  /// call ends it, since the server lets nobody timed out connect; the device's clock has no say.
+  bool get timedOut => _timedOut;
+  bool _timedOut = false;
 
   /// The server's word on this account's timeout; it can land after the drop is already shown.
   void noteTimeout(int? until) {
-    _timedOutUntil = until == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(until);
+    _timedOut = until != null;
     final shown = _current.error;
     final bare =
         shown == VoiceDisconnect.removed.message || shown == _checkingMessage;
@@ -85,6 +82,7 @@ class VoiceRejoin {
     _blamedOnOtherDevice = null;
     _heldElsewhere = null;
     _movedAway = null;
+    _timedOut = false;
   }
 
   /// The server refused this device's own comeback to [channelId]: the account's call is elsewhere by now.

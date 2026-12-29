@@ -484,7 +484,9 @@ class AccountHost extends ChangeNotifier {
     await withoutRemoved;
     if (_active == runtime) {
       if (others.isNotEmpty) {
-        await _activate(others.first);
+        await _activate(
+          others.firstWhere((r) => r.signedIn, orElse: () => others.first),
+        );
       } else {
         await beginFresh();
       }
