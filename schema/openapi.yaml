@@ -4742,11 +4742,16 @@ paths:
     get:
       operationId: listRoles
       tags: [roles]
-      summary: List every role. Requires MANAGE_ROLES or VIEW_MODERATION_HISTORY.
+      summary: >
+        List every role. Requires MANAGE_ROLES (in the Space or in one channel)
+        or VIEW_MODERATION_HISTORY.
       description: >
         VIEW_MODERATION_HISTORY is the read-only bit for moderation history; it
         lets a log bot read a role's permission bits without being able to
-        change any role.
+        change any role. A caller who holds neither bit Space-wide, but holds
+        MANAGE_ROLES by an overwrite in a channel they can view, is answered for
+        that channel's permission grid: `permissions` keeps only the
+        ADMINISTRATOR bit and `member_count` reads 0.
       responses:
         "200":
           description: All roles.
