@@ -38,6 +38,7 @@ void main() {
         mockApiOverride((request) async {
           asked.add('${request.method} ${request.url.path}');
           if (request.method == 'POST') return http.Response('', 204);
+          final member = request.headers['authorization'] == 'Bearer access';
           return http.Response(
             jsonEncode({
               'usable': true,
@@ -47,7 +48,7 @@ void main() {
                 'invited_by': null,
                 'uses_remaining': null,
                 'expires_at': null,
-                'role_name': ?role,
+                'role_name': ?(member ? role : null),
               },
             }),
             200,
