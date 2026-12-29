@@ -3,6 +3,16 @@
 
 /// Method, path and what the handler calls to ask.
 pub(super) const ASKS: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/channels/{channel_id}/module-rooms/{module_id}/inputs",
+        "new_account::",
+    ),
+    (
+        "POST",
+        "/channels/{channel_id}/canvas/objects/{object_id}/scene",
+        "ask_to_press(",
+    ),
     ("POST", "/attachments", "may_attach("),
     ("POST", "/attachments/uploads", "may_attach("),
     (
@@ -194,10 +204,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
         "PUT",
         "/channels/{channel_id}/canvas/objects/{object_id}/lock",
     ),
-    (
-        "POST",
-        "/channels/{channel_id}/canvas/objects/{object_id}/scene",
-    ),
     ("POST", "/channels/{channel_id}/messages/bulk-delete"),
     (
         "POST",
@@ -207,10 +213,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
     (
         "POST",
         "/channels/{channel_id}/messages/{message_id}/thread",
-    ),
-    (
-        "POST",
-        "/channels/{channel_id}/module-rooms/{module_id}/inputs",
     ),
     ("PUT", "/channels/{channel_id}/overwrites"),
     ("POST", "/channels/{channel_id}/overwrites/sync"),

@@ -146,9 +146,7 @@ async fn run(
     // A surface's input is the module's own; a plain message runs only its own stored block, never the caller's claim of it.
     let code = match surface {
         Some(_) => {
-            // Without the `state` it may carry, which is dropped below and is not the presser's words.
-            let typed = with_held_state(&req.input, None);
-            new_account::ask_to_type(&state, ctx.user_id, &typed).await?;
+            new_account::ask_to_press(&state, ctx.user_id, &req.input).await?;
             held_input(&state, message_id, &req.input).await?
         }
         None => usize::try_from(block_index)

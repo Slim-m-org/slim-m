@@ -15,6 +15,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::surface_state::with_held_state;
 use crate::code_fences::prose_with_every_link;
 use crate::hidden_chars::strip_reading_rewrites;
 use crate::hub::Event;
@@ -209,6 +210,16 @@ pub(crate) async fn ask_to_type(
     let raw = input.replace("\\/", "/");
     shown.push(&raw);
     ask(state, user_id, Act::Show(&shown)).await
+}
+
+/// [`ask_to_type`] for a press on a shared frame. The `state` it may carry gives way to the
+/// host's own, so it is not the presser's words.
+pub(crate) async fn ask_to_press(
+    state: &AppState,
+    user_id: UserId,
+    input: &str,
+) -> Result<(), ApiError> {
+    ask_to_type(state, user_id, &with_held_state(input, None)).await
 }
 
 /// Every text in `json`, unescaped as the module reads it.
