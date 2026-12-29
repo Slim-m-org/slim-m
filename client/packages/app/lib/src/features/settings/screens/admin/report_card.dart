@@ -36,6 +36,7 @@ import '../../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../messages/widgets/message_jump.dart';
 import '../../../messages/widgets/message_text.dart';
+import '../../../members/widgets/member_moderation_gates.dart';
 import '../../../members/widgets/moderation_unavailable_caption.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../../../canvas/widgets/stamp_view.dart';
@@ -176,8 +177,14 @@ class _ReportCardState extends ConsumerState<ReportCard>
     final profiles = ref.watch(batchProfilesControllerProvider);
     // A reconnect clears the cache and a rename evicts an id; ask again for what went missing.
     ref.listen(batchProfilesControllerProvider, (_, _) => _requestProfiles());
+    // The same gates as the member card, so no act is offered that it would hide.
+    final targetId = _ReportFacts.targetUserIdOf(report);
+    final target = targetId == null ? null : profiles[targetId];
     final facts = _ReportFacts(
       report: report,
+      target: target == null
+          ? null
+          : memberModerationGates(ref, profile: target),
       profiles: profiles,
       meId: ref.watch(meProvider).valueOrNull?.id,
       permissions: ref.watch(myPermissionsProvider),
@@ -354,6 +361,7 @@ class _ReportCardState extends ConsumerState<ReportCard>
 class _ReportFacts {
   _ReportFacts({
     required this.report,
+    required this.target,
     required this.profiles,
     required this.meId,
     required this.permissions,
@@ -361,6 +369,9 @@ class _ReportFacts {
   });
 
   final api.Report report;
+
+  /// Null while the reported person's profile is unread or gone.
+  final MemberModerationGates? target;
   final Map<String, api.UserProfile?> profiles;
   final String? meId;
   final int permissions;
@@ -371,8 +382,15 @@ class _ReportFacts {
       report.subjectKind == api.ReportSubject.ephemeralMessage;
   bool get _hasAuthor => isMessageReport || isPrivateBotReport;
 
-  String? get targetUserId =>
-      _hasAuthor ? report.subjectAuthorId : report.subjectId;
+  static String? targetUserIdOf(api.Report report) =>
+      switch (report.subjectKind) {
+        api.ReportSubject.message ||
+        api.ReportSubject.ephemeralMessage => report.subjectAuthorId,
+        api.ReportSubject.user ||
+        api.ReportSubject.screenStamp => report.subjectId,
+      };
+
+  String? get targetUserId => targetUserIdOf(report);
 
   String get targetName => _hasAuthor
       ? authorHeadline(report.subjectAuthorId, profiles)
@@ -393,11 +411,8 @@ class _ReportFacts {
       isMessageReport &&
       (report.channelPermissions?.hasPermission(Perm.manageMessages) ?? false);
 
-  bool get _canActOnTarget => targetUserId != null && !isSelf;
-  bool get canTimeOut =>
-      _canActOnTarget && permissions.hasPermission(Perm.kickMembers);
-  bool get canRemove =>
-      _canActOnTarget && permissions.hasPermission(Perm.banMembers);
+  bool get canTimeOut => target?.canOfferTimeoutChips ?? false;
+  bool get canRemove => target?.canRemove ?? false;
   bool get canModerateAnyone =>
       permissions.hasPermission(Perm.kickMembers) ||
       permissions.hasPermission(Perm.banMembers);

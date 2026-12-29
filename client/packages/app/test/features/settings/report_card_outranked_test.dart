@@ -39,6 +39,13 @@ void main() {
     await _pump(tester, topPosition: 3);
     expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
     expect(find.text('Time out for...'), findsWidgets);
+
+    // The one ban confirm, so a report says what the member card says.
+    await tester.tap(find.text(ActionLabels.banFromSpace));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('lose their private threads'), findsOneWidget);
   });
 
   testWidgets('a member not ranked below is not offered a ban or a timeout', (

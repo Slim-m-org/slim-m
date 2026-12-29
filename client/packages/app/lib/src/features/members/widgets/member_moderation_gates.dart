@@ -122,7 +122,7 @@ MemberModerationGates memberModerationGates(
       participants.any((p) => p.identity == profile.id && !p.isLocal);
 
   final aboveOnLadder = !get(roleLadderProvider).outranks(profile);
-  final outranked = !isSelf && (aboveOnLadder || _outranks(profile, mine, get));
+  final outranked = !isSelf && _beyondReach(profile, mine, get);
   final canTimeOut =
       !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
   final canRemove =
@@ -160,6 +160,18 @@ MemberModerationGates memberModerationGates(
     canEject: canEject,
   );
 }
+
+/// [MemberModerationGates.outranked] on its own, for a list that asks it per
+/// row. Watches, so only call it from a build.
+bool memberOutranked(WidgetRef ref, api.UserProfile profile) =>
+    _beyondReach(profile, ref.watch(myPermissionsProvider), ref.watch);
+
+bool _beyondReach(
+  api.UserProfile profile,
+  int mine,
+  T Function<T>(ProviderListenable<T>) get,
+) =>
+    !get(roleLadderProvider).outranks(profile) || _outranks(profile, mine, get);
 
 /// Whether the viewer may disconnect [profile] from [channelId]'s call, in that call or not.
 bool mayEjectFrom(WidgetRef ref, api.UserProfile profile, String channelId) =>
