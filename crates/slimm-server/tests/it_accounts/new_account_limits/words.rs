@@ -286,3 +286,27 @@ async fn what_is_typed_inside_an_app_is_held_like_a_message() {
     let state = r#"{"action":"say","text":"hi","state":"https://a.io"}"#;
     passed(t.member("POST", &press, Some(typed(state))).await);
 }
+
+/// A module may read more kinds of text than plain JSON.
+#[tokio::test]
+async fn input_that_is_not_json_is_read_with_its_escapes_too() {
+    let t = Limited::start().await;
+    install_board_that(&t, echo_request_wasm()).await;
+    let id = Uuid::now_v7();
+    let uri = format!("{}/apps", t.messages());
+    let launch = json!({ "id": id, "module_id": "board", "command": "run" });
+    passed(t.member("POST", &uri, Some(launch)).await);
+    let press = format!("/messages/{id}/blocks/0/run");
+    let typed = |input: &str| json!({ "module_id": "board", "command": "run", "input": input });
+    let named = |count: usize| {
+        let names: Vec<String> = (0..count).map(|n| format!("\\u0040person{n}")).collect();
+        format!("say {}", names.join(" "))
+    };
+    let trailing_comma = r#"{"action":"say","text":"\u0068ttps:\/\/a.io",}"#;
+    for input in ["say https\\u003a//a.io", trailing_comma, named(9).as_str()] {
+        refused(t.member("POST", &press, Some(typed(input))).await);
+    }
+    for input in ["say C:\\users\\u00", "\\ud83d\\u", named(8).as_str()] {
+        passed(t.member("POST", &press, Some(typed(input))).await);
+    }
+}

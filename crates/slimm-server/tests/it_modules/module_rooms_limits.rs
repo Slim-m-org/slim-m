@@ -8,6 +8,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::{Value, json};
 use slimm_server::permissions::Permissions;
+use slimm_server::store::JoinPolicy;
 use tower::ServiceExt;
 
 use crate::support;
@@ -92,4 +93,35 @@ async fn admin_post(r: &RoomWorld, action: &str) -> StatusCode {
         .body(Body::empty())
         .unwrap();
     r.w.router.clone().oneshot(request).await.unwrap().status()
+}
+
+/// The game's own traffic passes at once; only a text that a message could not hold is refused.
+#[tokio::test]
+async fn a_new_member_plays_in_a_room_and_posts_no_link_there() {
+    let r = room_world(
+        "slimm-rooms-new-member",
+        "counter",
+        canned_room_wasm(&counter_state()),
+    )
+    .await;
+    r.w.store.set_join_policy(JoinPolicy::Open).await.unwrap();
+    let ava = r.player("ava").await;
+    r.join_call(&ava);
+    let left = r.w.store.new_account_seconds_left(ava.id).await.unwrap();
+    assert!(left.is_some(), "this member has to be a new one");
+    let digits = "0123456789".repeat(100);
+    for input in [
+        "4",
+        "",
+        r#"{"x":12.5,"y":-3e2,"keys":["w","a"],"fire":true}"#,
+        r#"{"action":"place:4,7"}"#,
+        "eJyrVkrOT0lVslIyMDCoBQAhWQQm==",
+        digits.as_str(),
+    ] {
+        let (status, body) = r.input(&ava, input).await;
+        assert_eq!(status, StatusCode::OK, "{input}: {body}");
+    }
+    let (status, body) = r.input(&ava, r#"{"say":"https://a.io"}"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "new_account", "{body}");
 }
