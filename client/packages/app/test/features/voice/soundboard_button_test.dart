@@ -184,6 +184,48 @@ void main() {
     },
   );
 
+  testWidgets('a Space that switched it off offers it to nobody', (
+    tester,
+  ) async {
+    for (final (on, offered) in const [
+      (false, false),
+      (true, true),
+      (null, true),
+    ]) {
+      var shown = !offered;
+      await pumpInApp(
+        tester,
+        Consumer(
+          builder: (context, ref, _) {
+            shown = canUseSoundboard(ref, 'c-1');
+            return const SizedBox.shrink();
+          },
+        ),
+        overrides: [
+          sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          myChannelPermissionsProvider.overrideWith((ref, _) => -1),
+          mockApiOverride(
+            (request) async => http.Response(
+              jsonEncode({
+                'name': 'slim-m',
+                'version': '0.0.0',
+                'protocol': 1,
+                'soundboard_enabled': ?on,
+              }),
+              200,
+              headers: _json,
+            ),
+          ),
+        ],
+        settle: false,
+      );
+      await pumpFrames(tester);
+      expect(shown, offered, reason: 'soundboard_enabled: $on');
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('48 clips scroll inside the popover', (tester) async {
     await _pump(tester, _Wire(clips: _numbered(48)));
     await _open(tester);

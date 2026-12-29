@@ -23,6 +23,7 @@ class SettingsCatalogCard extends StatelessWidget {
     this.above = const [],
     this.listKey,
     this.bounded = true,
+    this.belowSection = false,
   });
 
   final String title;
@@ -42,6 +43,9 @@ class SettingsCatalogCard extends StatelessWidget {
   /// Marks the list's bounding box, for a test that measures it.
   final Key? listKey;
 
+  /// Whether another section stands above it on the page, so it keeps the usual gap on a phone too.
+  final bool belowSection;
+
   /// False lays out every row, for a catalog with a small hard cap, so the
   /// card never stops short of the page with a row cut in half.
   final bool bounded;
@@ -54,7 +58,7 @@ class SettingsCatalogCard extends StatelessWidget {
     return SettingsSectionCard(
       title: title,
       // The first section under a phone's app bar, as the compact settings list's first group is.
-      topGap: compact ? AppSpacing.s8 : kSettingsSectionTopGap,
+      topGap: compact && !belowSection ? AppSpacing.s8 : kSettingsSectionTopGap,
       trailing: count == null
           ? null
           : Text(

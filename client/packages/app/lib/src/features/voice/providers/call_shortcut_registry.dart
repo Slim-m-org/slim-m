@@ -18,6 +18,7 @@ class CallShortcutHandlers {
     required this.toggleDeafen,
     required this.toggleCamera,
     required this.toggleShare,
+    required this.toggleHand,
     required this.leave,
   });
 
@@ -25,6 +26,7 @@ class CallShortcutHandlers {
   final VoidCallback toggleDeafen;
   final VoidCallback toggleCamera;
   final VoidCallback toggleShare;
+  final VoidCallback toggleHand;
   final VoidCallback leave;
 }
 

@@ -30,6 +30,7 @@ pub struct SpaceSettingsPatch<'a> {
     pub welcome: Option<&'a super::SpaceWelcome>,
     /// `Some(None)` goes back to following the join policy.
     pub new_account_limit_seconds: Option<Option<i64>>,
+    pub soundboard_enabled: Option<bool>,
 }
 
 impl Store {
@@ -69,6 +70,7 @@ impl Store {
                  trial_accounts = COALESCE(?20, trial_accounts),
                  new_account_limit_seconds =
                      CASE WHEN ?21 THEN ?22 ELSE new_account_limit_seconds END,
+                 soundboard_enabled = COALESCE(?23, soundboard_enabled),
                  updated_at = ?19
              WHERE id = 1",
         )
@@ -94,6 +96,7 @@ impl Store {
         .bind(patch.trial_accounts)
         .bind(patch.new_account_limit_seconds.is_some())
         .bind(patch.new_account_limit_seconds.flatten())
+        .bind(patch.soundboard_enabled)
         .execute(&mut *tx)
         .await
         .context("apply space settings")?;

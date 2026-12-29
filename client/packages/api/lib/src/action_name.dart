@@ -147,6 +147,8 @@ const fixedPathSegments = {
   'gifs',
   'gone',
   'groups',
+  'hand',
+  'hands',
   'healthz',
   'heartbeat',
   'hidden-channels',

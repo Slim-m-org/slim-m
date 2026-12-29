@@ -17,6 +17,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/dock_reservation.dart';
 import '../../../widgets/status_banner.dart';
 import '../../../widgets/status_pill.dart';
+import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/raised_hand_notices.dart';
 import '../providers/canvas_open.dart';
 import '../providers/canvas_spectating.dart';
 import 'canvas_forbidden_message.dart';
@@ -139,7 +141,19 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
               },
       );
     }
-    return _spectatorNotice();
+    return _handNotice() ?? _spectatorNotice();
+  }
+
+  /// About one's own raised hand in the call on this board, which has no other place for it.
+  Widget? _handNotice() {
+    final callHere = ref.watch(
+      voiceFlagsProvider.select((v) => v.channelId == widget.channelId),
+    );
+    if (!callHere) return null;
+    final notice = ownHandNotice(ref);
+    return notice == null
+        ? null
+        : KeyedSubtree(key: ValueKey(notice.id), child: notice.child);
   }
 
   /// A canvas channel's viewer who may not draw, told once in the dock's place that the board is theirs to watch.

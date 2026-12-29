@@ -56,6 +56,7 @@ class SpaceSettings {
     this.voiceCommandPhrase = 'hey space',
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled = true,
     this.linkPreviewsAllowed = true,
   });
 
@@ -133,6 +134,9 @@ class SpaceSettings {
   /// Nothing was chosen, so the limit follows who may join.
   final bool newAccountLimitAutomatic;
 
+  /// Whether anybody can play clips into a call; the clips stay either way.
+  final bool soundboardEnabled;
+
   /// False when whoever runs the server has not allowed link previews.
   final bool linkPreviewsAllowed;
 
@@ -180,6 +184,7 @@ class SpaceSettings {
         newAccountLimitSeconds: json['new_account_limit_seconds'] as int?,
         newAccountLimitAutomatic:
             json['new_account_limit_automatic'] as bool? ?? false,
+        soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
         linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
@@ -209,6 +214,7 @@ class SpaceSettingsUpdate {
     this.voiceCommandPhrase,
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled,
   });
 
   final String? name;
@@ -236,4 +242,5 @@ class SpaceSettingsUpdate {
 
   /// Sends null for the limit, which goes back to following who may join.
   final bool newAccountLimitAutomatic;
+  final bool? soundboardEnabled;
 }

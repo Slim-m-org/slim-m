@@ -53,6 +53,9 @@ enum AppAction {
   /// Start or stop sharing a screen during a call.
   toggleShareCall,
 
+  /// Raise or lower one's own hand during a call.
+  toggleHandCall,
+
   /// Leave the call currently connected.
   leaveCall,
 
@@ -77,6 +80,7 @@ enum AppAction {
         AppAction.toggleDeafenCall => 'Deafen or undeafen (in a call)',
         AppAction.toggleCameraCall => 'Turn camera on or off (in a call)',
         AppAction.toggleShareCall => 'Start or stop screen share (in a call)',
+        AppAction.toggleHandCall => 'Raise or lower your hand (in a call)',
         AppAction.leaveCall => 'Leave the call',
         AppAction.toggleCallOverlay => 'Toggle call overlay',
         AppAction.markCallMoment => 'Mark the moment (in a transcribed call)',
@@ -167,6 +171,8 @@ Map<ShortcutActivator, AppAction> defaultBindings({bool forWeb = kIsWeb}) => {
       _primary(LogicalKeyboardKey.keyV, shift: true):
           AppAction.toggleCameraCall,
       _primary(LogicalKeyboardKey.keyS, shift: true): AppAction.toggleShareCall,
+      // Free in this app and passed on by browsers, unlike H, which hangs up here.
+      _primary(LogicalKeyboardKey.keyY, shift: true): AppAction.toggleHandCall,
       _primary(LogicalKeyboardKey.keyH, shift: true): AppAction.leaveCall,
       _primary(LogicalKeyboardKey.keyO, shift: true):
           AppAction.toggleCallOverlay,

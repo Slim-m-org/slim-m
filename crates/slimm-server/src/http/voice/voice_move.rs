@@ -13,6 +13,7 @@ use super::super::in_process::FromInside;
 use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
+use super::super::write_refusal;
 use super::voice_held;
 use super::voice_sent::{Asked, Askers, Sent, turned_away};
 use super::voice_take_out::take_out_or_fail;
@@ -136,7 +137,8 @@ async fn may_move(state: &AppState, wanted: Wanted) -> Result<Ready, ApiError> {
     for id in [from_id, to_id] {
         mover_held = state.store.permissions_in_channel(mover, id).await?;
         if !mover_held.contains(needed) {
-            return Err(ApiError::Forbidden);
+            let missing = needed.remove(mover_held);
+            return Err(write_refusal::refusal(state, mover, id, missing).await?);
         }
     }
     if state.store.is_bot(target).await? {

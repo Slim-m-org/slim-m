@@ -98,6 +98,36 @@ impl RecordingRoomService {
             .insert(room.to_owned(), participants);
     }
 
+    /// Later listings carry the attributes set here, and an empty value takes one away.
+    fn apply_attributes(&self, update: &Value) {
+        let Some(set) = update["attributes"].as_object() else {
+            return;
+        };
+        let mut rooms = self.rooms.lock().unwrap();
+        let mut everywhere = self.roster.lock().unwrap();
+        let present = match rooms.get_mut(update["room"].as_str().unwrap_or_default()) {
+            Some(seated) => seated,
+            None => &mut *everywhere,
+        };
+        for person in present
+            .iter_mut()
+            .filter(|p| p["identity"] == update["identity"])
+        {
+            for (name, value) in set {
+                match value.as_str() {
+                    Some("") | None => {
+                        if let Some(held) =
+                            person.get_mut("attributes").and_then(Value::as_object_mut)
+                        {
+                            held.remove(name);
+                        }
+                    }
+                    Some(_) => person["attributes"][name] = value.clone(),
+                }
+            }
+        }
+    }
+
     /// Makes every later `ListParticipants` answer only after `delay`, as a slow SFU would.
     pub fn delay_listing(&self, delay: Duration) {
         *self.listing_delay.lock().unwrap() = delay;
@@ -192,6 +222,7 @@ async fn update_participant(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> StatusCode {
+    recorder.apply_attributes(&body);
     recorder.updates.lock().unwrap().push(body);
     let delay = *recorder.update_delay.lock().unwrap();
     tokio::time::sleep(delay).await;

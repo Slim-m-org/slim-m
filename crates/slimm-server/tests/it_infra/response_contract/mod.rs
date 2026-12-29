@@ -201,6 +201,24 @@ const UNCOVERED: &[(&str, &str)] = &[
          success, the permission gate and the unconfigured 501.",
     ),
     (
+        "setHandRaised",
+        "its 204 needs a reachable LiveKit room service, which this harness has none \
+         of, and its 204 has no body to check; tests/it_voice/raised_hands.rs drives it \
+         against a fake room service.",
+    ),
+    (
+        "lowerHand",
+        "its 204 needs a reachable LiveKit room service, which this harness has none \
+         of, and its 204 has no body to check; tests/it_voice/raised_hands.rs drives it \
+         against a fake room service.",
+    ),
+    (
+        "lowerAllHands",
+        "its 204 needs a reachable LiveKit room service, which this harness has none \
+         of, and its 204 has no body to check; tests/it_voice/raised_hands.rs drives it \
+         against a fake room service.",
+    ),
+    (
         "playSoundboardClip",
         "its 204 needs a reachable LiveKit room service to list who is in the call, which this \
          harness has none of, and has no body to check; tests/it_voice/soundboard.rs drives \

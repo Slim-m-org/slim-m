@@ -98,6 +98,8 @@ pub(crate) struct Version {
     /// Whether members' microphones default to the stronger noise
     /// suppression, on `/version` for the reason `screen_share_max_height` is.
     strong_noise_suppression: bool,
+    /// Whether calls have a soundboard, on `/version` so that every member's app hides the button.
+    soundboard_enabled: bool,
     /// Whether any member may create invites, on `/version` so a member's
     /// client can offer the action without reading admin settings.
     members_can_invite: bool,
@@ -324,6 +326,7 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
         video_codec_preference: video_limits.codec.as_str(),
         video_max_bitrate_kbps: video_limits.max_bitrate_kbps,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
+        soundboard_enabled: state.store.soundboard_enabled().await?,
         members_can_invite: state.store.members_can_invite().await?,
         trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,

@@ -5607,9 +5607,9 @@ paths:
       tags: [moderation]
       summary: Time a member out. Requires KICK_MEMBERS.
       description: >
-        A timeout takes away sending, reacting, attaching, and joining or
-        speaking in voice, and takes away nothing else: the member keeps
-        reading. It lapses on its own at `until` with nothing needing to run.
+        A timeout takes away sending, reacting, attaching, joining or
+        speaking in voice, and moving others between calls, and takes away
+        nothing else: the member keeps reading. It lapses on its own at `until` with nothing needing to run.
         Re-issuing replaces any timeout already in force, which is also how
         one is shortened. Refused on yourself, and on a member whose granted
         permissions the caller's own do not contain. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`.
@@ -12071,6 +12071,137 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /channels/{channelId}/voice/hand:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setHandRaised
+      tags: [voice]
+      summary: Raise or lower the caller's hand in the call they are in.
+      description: >
+        Sets or clears the `hand_raised_at` attribute everyone in the call
+        reads, in unix milliseconds of the server's clock, which is the order
+        the hands went up in. Raising again keeps the place, and so does
+        coming back within a minute after a connection dropped and raising
+        again. Needs VIEW_CHANNEL and CONNECT, never SPEAK. Leaving the call
+        lowers it. Nothing is stored. A raise has its own limit, three at once
+        and then one every two seconds. Refused with `not_in_call` (409) for a
+        caller who is not in the call, with 409 in a direct message between
+        two people, and with 403 in the AFK channel or on a timeout. Served
+        where `/version` lists `raised_hands`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [raised]
+              properties:
+                raised:
+                  type: boolean
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerAllHands
+      tags: [voice]
+      summary: Lower every raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands/{userId}:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerHand
+      tags: [voice]
+      summary: Lower one member's raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others. Rank does not count, since it takes nothing away.
+        Idempotent.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /channels/{channelId}/voice/deafened:
     parameters:
       - name: channelId
@@ -17830,6 +17961,8 @@ paths:
         `soundboard.played` frame and plays its own cached copy; nobody outside
         the call receives it. One play per caller every 3 seconds; a faster
         caller gets 429 with `retry_after_seconds`.
+        Refused with `soundboard_off` (403) for everyone, whatever their
+        rights, while the Space has switched the soundboard off.
       responses:
         "204":
           description: The call has been told.
@@ -19951,6 +20084,12 @@ components:
             client caps its own capture parameters before starting a share,
             not only one with MANAGE_SERVER. Absent on servers older than
             this field, which a client must treat as no ceiling.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether calls have a soundboard. When false nobody can play a
+            clip, while the clips and their management stay. Absent on older
+            servers, where every call has one.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -20085,7 +20224,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, raised_hands, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -21044,6 +21183,11 @@ components:
           type: [integer, "null"]
           format: int64
           description: When the icon was set, or null for none.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether clips can be played into calls; see the same field on
+            `/version`.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -21449,6 +21593,8 @@ components:
         description:
           type: string
           description: At most 280 characters, no control or invisible characters.
+        soundboard_enabled:
+          type: boolean
         strong_noise_suppression:
           type: boolean
         new_account_limit_seconds:
@@ -29325,6 +29471,11 @@ components:
             Whether this token grants publishing audio, mirroring the SPEAK
             grant inside it, so the UI can show a listen-only state up front
             instead of after the SFU refuses a track.
+        is_afk_channel:
+          type: boolean
+          description: >-
+            Set for the Space's AFK channel, where nobody speaks or raises a
+            hand. Absent everywhere else.
         call:
           $ref: "#/components/schemas/CallMode"
     CallMode:
@@ -29633,6 +29784,12 @@ components:
           description: >-
             Whether this participant has deafened themselves
             (setVoiceDeafened).
+        hand_raised_at:
+          type: integer
+          format: int64
+          description: >-
+            When this participant raised their hand (setHandRaised), in unix
+            milliseconds of the server's clock. Absent while it is down.
         this_device:
           type: boolean
           description: >-

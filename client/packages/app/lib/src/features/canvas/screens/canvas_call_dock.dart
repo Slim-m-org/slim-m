@@ -181,6 +181,7 @@ class CanvasCallDock extends ConsumerWidget {
         width: 0,
         controller: call.controller,
         voice: call.voice,
+        handInRow: false,
         toggle: toggle,
       ),
     );
@@ -203,6 +204,7 @@ class CanvasCallDock extends ConsumerWidget {
                 width: width,
                 controller: call.controller,
                 voice: call.voice,
+                handInRow: false,
                 toggle: toggle,
               ),
               extras: dockExtras(
@@ -277,6 +279,7 @@ class CanvasCallDock extends ConsumerWidget {
             width: width,
             controller: call.controller,
             voice: call.voice,
+            handInRow: false,
             toggle: _toggle(
               canvas,
               ref.read(canvasToggleRefocusProvider.notifier),
@@ -295,6 +298,7 @@ class CanvasCallDock extends ConsumerWidget {
           width: width,
           controller: call.controller,
           voice: call.voice,
+          handInRow: false,
           hints: false,
         ),
       ),

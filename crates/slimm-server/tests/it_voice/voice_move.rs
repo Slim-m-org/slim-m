@@ -226,6 +226,32 @@ async fn moving_needs_the_permission_in_both_channels() {
 }
 
 #[tokio::test]
+async fn a_timeout_takes_the_right_to_move_people_away() {
+    let w = world().await;
+    let store = &w.state.store;
+    let actor = store.authenticate(&w.admin).await.unwrap().unwrap().user_id;
+    let far = std::time::UNIX_EPOCH.elapsed().unwrap() + Duration::from_secs(60);
+    let until = far.as_millis() as i64;
+    store
+        .set_member_timeout(w.mover.0, until, None, actor)
+        .await
+        .unwrap();
+    let uri = format!("/channels/{}/voice/participants/{}/move", w.lobby, w.bob.0);
+    let body = json!({ "to_channel_id": w.games.to_string() });
+    let response = http::router(w.state.clone())
+        .oneshot(request_json("POST", &uri, &w.mover.1, body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(response).await["code"], "timed_out");
+    assert_eq!(w.present(w.lobby).len(), 2, "nobody moved");
+
+    store.clear_member_timeout(w.mover.0, actor).await.unwrap();
+    let status = w.move_to(&w.mover.1, w.lobby, w.bob.0, w.games).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn an_administrator_can_move_and_a_bot_can_hold_the_permission() {
     let w = world().await;
     assert_eq!(

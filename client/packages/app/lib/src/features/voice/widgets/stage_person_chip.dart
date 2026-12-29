@@ -8,6 +8,8 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
+import 'call_facts.dart';
+import 'raised_hand_pill.dart';
 import 'stream_watch_marks.dart';
 import 'stream_watch_sheet.dart';
 
@@ -52,7 +54,12 @@ class StagePersonChip extends StatelessWidget {
     final chip = Semantics(
       container: true,
       button: onTap != null,
-      label: person == null ? '$overflowCount more in the call' : person.name,
+      label: switch (person) {
+        null => '$overflowCount more in the call',
+        VoiceParticipant(handRaised: true, :final name) =>
+          '$name, ${CallFact.handRaised.word.toLowerCase()}',
+        VoiceParticipant(:final name) => name,
+      },
       onTap: onTap == null ? null : () => onTap!(context),
       child: ExcludeSemantics(
         child: GestureDetector(
@@ -89,6 +96,13 @@ class StagePersonChip extends StatelessWidget {
                       size: AppAvatarSize.s20,
                     ),
                     const SizedBox(width: AppSpacing.s8),
+                  ],
+                  if (person != null && person.handRaised) ...[
+                    RaisedHandPill(
+                      identity: person.identity,
+                      height: AppSizes.icon16,
+                    ),
+                    const SizedBox(width: AppSpacing.s4),
                   ],
                   Flexible(
                     child: Text(

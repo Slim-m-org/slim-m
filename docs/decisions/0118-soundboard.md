@@ -2,6 +2,7 @@
 
 Status: accepted, 2026-11-13.
 Reverses the recorded decline in `docs/BACKLOG.md` and `docs/PRODUCT.md`.
+Since decision 0173 a Space can switch it off for everybody.
 
 ## The ask
 

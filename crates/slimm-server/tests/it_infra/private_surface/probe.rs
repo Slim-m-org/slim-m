@@ -218,7 +218,7 @@ fn loaded_body(private: &Private, template: &str, channel: &str, message: &str) 
             "id": Uuid::now_v7().to_string(),
             "content": "hello", "name": "hello", "label": "hello", "reason": "hello",
             "kind": "text", "emoji": "\u{1F44D}", "seq": 1, "allow": 0, "deny": 0,
-            "muted": true, "deafened": true, "enabled": true, "preference": "nothing",
+            "muted": true, "deafened": true, "raised": true, "enabled": true, "preference": "nothing",
             "joins": "every", "streams": true, "position": 0, "limit": 1, "permissions": 0,
             "question": "hello", "options": ["one", "two"], "retention_days": 1,
         }),

@@ -131,6 +131,17 @@ impl Store {
         read_screen_share_max_height(&self.pool).await
     }
 
+    /// Whether clips can be played into calls; their management is open either way.
+    pub async fn soundboard_enabled(&self) -> anyhow::Result<bool> {
+        let enabled = sqlx::query_scalar!(
+            r#"SELECT soundboard_enabled AS "v!: bool" FROM space_settings WHERE id = 1"#
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("read whether the soundboard is on")?;
+        Ok(enabled.unwrap_or(true))
+    }
+
     /// Whether members' microphones default to the stronger noise
     /// suppression; applied on each member's own device.
     pub async fn strong_noise_suppression(&self) -> anyhow::Result<bool> {

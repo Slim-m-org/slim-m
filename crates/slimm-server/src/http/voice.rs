@@ -8,7 +8,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +35,7 @@ pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
 pub(super) mod voice_encryption;
 pub(super) mod voice_grants;
+mod voice_hands;
 mod voice_heartbeat;
 mod voice_held;
 pub(super) mod voice_join_gates;
@@ -108,6 +109,18 @@ pub fn routes() -> Router<AppState> {
             put(voice_self_state::set_deafened),
         )
         .route(
+            "/channels/{channel_id}/voice/hand",
+            put(voice_hands::set_own),
+        )
+        .route(
+            "/channels/{channel_id}/voice/hands",
+            delete(voice_hands::lower_all),
+        )
+        .route(
+            "/channels/{channel_id}/voice/hands/{user_id}",
+            delete(voice_hands::lower),
+        )
+        .route(
             "/channels/{channel_id}/voice/speaking",
             post(voice_afk::report_speaking),
         )
@@ -133,6 +146,9 @@ struct TokenResponse {
     token: String,
     expires_at: i64,
     can_publish: bool,
+    /// Set for the AFK channel, where nobody speaks or raises a hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_afk_channel: bool,
     /// What the call is; absent where encrypted calls are switched off.
     #[serde(skip_serializing_if = "Option::is_none")]
     call: Option<voice_encryption::CallModeDto>,
@@ -146,6 +162,7 @@ impl TokenResponse {
             token: t.token,
             expires_at: t.expires_at,
             can_publish: t.can_publish,
+            is_afk_channel: false,
             call: call.map(Into::into),
         }
     }
@@ -260,7 +277,10 @@ async fn token(
                 .voice
                 .asked_calls()
                 .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
-            Ok(Json(TokenResponse::new(token, call)))
+            Ok(Json(TokenResponse {
+                is_afk_channel: voice_grants::is_afk_channel(&state, channel_id).await,
+                ..TokenResponse::new(token, call)
+            }))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.
         Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
@@ -333,6 +353,9 @@ struct RosterParticipantDto {
     has_video: bool,
     is_muted: bool,
     is_deafened: bool,
+    /// When their raised hand went up, in unix milliseconds; absent while it is down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hand_raised_at: Option<i64>,
     /// Whether this is the caller's own connection from the device asking, so a leftover of it never reads as another device.
     this_device: bool,
 }
@@ -410,6 +433,7 @@ async fn roster(
             has_video: participant.has_video,
             is_muted: participant.is_muted,
             is_deafened: participant.is_deafened,
+            hand_raised_at: participant.hand_raised_at,
         });
     }
 

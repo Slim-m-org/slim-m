@@ -121,6 +121,7 @@ async fn participants_are_mapped_back_to_the_user_id_that_joined() {
             is_active: false,
             is_muted: true,
             is_deafened: false,
+            hand_raised_at: None,
         }]
     );
 }
@@ -188,6 +189,7 @@ async fn a_screen_share_track_is_no_camera() {
             // An unmuted screen-share audio track counts, as it does for a client in the call.
             is_muted: false,
             is_deafened: false,
+            hand_raised_at: None,
         }]
     );
 }

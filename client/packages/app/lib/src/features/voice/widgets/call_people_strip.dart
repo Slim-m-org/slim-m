@@ -11,6 +11,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
 import '../providers/call_arrivals.dart';
+import '../providers/hand_news.dart';
 import '../providers/voice_flags.dart';
 import 'call_arrivals_notice.dart';
 import 'call_facts.dart';
@@ -42,11 +43,12 @@ class FullscreenHeaderTitle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final speaking =
         noticeInline &&
-        ref.watch(
-          callArrivalsProvider.select(
-            (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
-          ),
-        );
+        (ref.watch(
+              callArrivalsProvider.select(
+                (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
+              ),
+            ) ||
+            ref.watch(handNewsProvider.select((n) => n.people.isNotEmpty)));
     final pictures = ref.watch(
       voiceSilentRosterProvider.select(
         (roster) => roster.where((p) => !p.isSpeechSynth).length,

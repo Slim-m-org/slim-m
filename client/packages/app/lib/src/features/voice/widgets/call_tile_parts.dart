@@ -248,7 +248,8 @@ class CallTileMarks extends StatelessWidget {
         ),
       );
     }
-    final belowBadge = poorConnection && !participant.isLocal;
+    final belowBadge =
+        participant.handRaised || (poorConnection && !participant.isLocal);
     return Positioned(
       left: AppSpacing.s4,
       top: belowBadge ? AppSpacing.s8 * 2 + AppSpacing.s24 : AppSpacing.s8,

@@ -84,9 +84,25 @@ class RailParticipantList extends StatelessWidget {
               channelId: channelId,
             ),
           if (overflow > 0)
-            Text(
-              '+$overflow more',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            Row(
+              spacing: AppSpacing.s4,
+              children: [
+                Flexible(
+                  child: Text(
+                    '+$overflow more',
+                    style: AppText.caption.copyWith(
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ),
+                if (participants.skip(shown.length).any((p) => p.handRaised))
+                  Icon(
+                    AppIcons.raiseHand,
+                    size: _glyphSize,
+                    color: tokens.textSecondary,
+                    semanticLabel: 'a hand is raised among them',
+                  ),
+              ],
             ),
         ],
       ),

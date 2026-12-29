@@ -34,6 +34,7 @@ import '../../members/providers/presence_activity_reporter.dart';
 import '../../screen_overlay/providers/screen_overlay_controller.dart';
 import '../../voice/providers/call_restore.dart';
 import '../../voice/providers/soundboard_player.dart';
+import '../../voice/providers/own_hand.dart';
 import '../../voice/providers/voice_move_follower.dart';
 import '../../voice/providers/voice_server_presence.dart';
 import '../../voice/providers/voice_notice_controller.dart';
@@ -69,6 +70,7 @@ void startAccountServices(ProviderContainer container) {
   container.listen(activityPublisherProvider, (_, _) {});
   container.listen(voiceMoveFollowerProvider, (_, _) {});
   container.listen(voiceServerPresenceProvider, (_, _) {});
+  container.listen(ownHandProvider, (_, _) {});
   container.listen(soundboardPlayerProvider, (_, _) {});
   container.listen(voiceNoticeProvider, (_, _) {});
   container.listen(voiceNotificationProvider, (_, _) {});

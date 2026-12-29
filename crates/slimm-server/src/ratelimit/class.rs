@@ -449,6 +449,10 @@ classes! {
     /// Two at once, then one every five seconds: a line is up to 300 characters, about twenty
     /// seconds of one voice in everyone's ears, so the limit is about the room, not the server.
     Tts,
+    /// Raising a hand in a call (decision 0173), charged per account.
+    ///
+    /// Three at once, then one every two seconds: each one is a notice for everybody in the call.
+    RaisedHand,
     /// Placing a stamp on someone's shared screen (decision 0121), charged per sender.
     ///
     /// Three at once, then one every two seconds: a person has at most three live stamps on a

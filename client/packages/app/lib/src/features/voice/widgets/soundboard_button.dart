@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
+import '../../../providers/server_info.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/hover_reveal.dart';
 import '../../channels/providers/channel_permissions.dart';
@@ -21,6 +22,7 @@ import 'soundboard_picker.dart';
 /// member cannot, matching the server.
 bool canUseSoundboard(WidgetRef ref, String? channelId) =>
     channelId != null &&
+    ref.watch(soundboardEnabledProvider) &&
     ref
         .watch(myChannelPermissionsProvider(channelId))
         .hasPermission(Perm.speak | Perm.useSoundboard);

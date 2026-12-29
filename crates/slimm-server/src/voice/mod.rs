@@ -54,6 +54,7 @@ mod mint;
 mod move_permits;
 mod notice_windows;
 mod open_calls;
+mod raised_hands;
 mod recent_joins;
 mod ring;
 mod room_admin;
@@ -84,6 +85,7 @@ pub use live_state::RoomLiveState;
 pub use move_permits::MovePermits;
 pub use notice_windows::{NOTICE_WINDOW_MS, NoticeWindows};
 pub use open_calls::{OpenCall, OpenCalls};
+use raised_hands::RaisedHands;
 pub use recent_joins::RecentJoins;
 pub use ring::{CallRingOutcome, CallRings, Canceled, Declined, RING_TIMEOUT, StaleRing};
 pub use roster::{RoomParticipant, RosterCache};
@@ -154,6 +156,9 @@ pub const SPEAKER_IDENTITY_PREFIX: &str = "tts-";
 pub const DEAFENED_ATTRIBUTE: &str = "deafened";
 const DEAFENED_ATTRIBUTE_ON: &str = "true";
 
+/// The participant attribute carrying when a raised hand went up, in unix milliseconds.
+pub const HAND_ATTRIBUTE: &str = "hand_raised_at";
+
 /// An attribute no participant ever carries, cleared to make the SFU announce someone at once;
 /// see [`VoiceService::announce_participant`].
 pub const ANNOUNCE_ATTRIBUTE: &str = "announce";
@@ -190,6 +195,7 @@ pub struct VoiceService {
     afk: AfkTracker,
     /// Ephemeral like its siblings; see `voice::recent_joins`'s own doc.
     recent_joins: RecentJoins,
+    raised_hands: RaisedHands,
     /// Ephemeral like its siblings; see `voice::open_calls`'s own doc.
     open_calls: OpenCalls,
     /// What each running call is and who holds a card in it; see `voice::encrypted_calls`.
@@ -230,6 +236,7 @@ impl VoiceService {
             move_permits: MovePermits::default(),
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
+            raised_hands: RaisedHands::default(),
             open_calls: OpenCalls::default(),
             encrypted_calls: EncryptedCallRegistry::default(),
             access_pass: std::sync::Arc::default(),
@@ -419,6 +426,7 @@ impl VoiceService {
     /// both publish [`crate::hub::Event::VoiceActivityChanged`]. See
     /// [`CallHeartbeats`] for what refreshing this staves off.
     pub fn record_heartbeat_reporting_new(&self, user_id: UserId, channel_id: ChannelId) -> bool {
+        self.raised_hands.seen(channel_id, user_id);
         self.heartbeats.record_reporting_new(user_id, channel_id)
     }
 
@@ -447,6 +455,7 @@ impl VoiceService {
     /// token stays good: a late goodbye may come after the one they or their other device took since.
     pub fn say_goodbye(&self, user_id: UserId, channel_id: ChannelId) -> bool {
         self.move_permits.end(user_id, channel_id);
+        self.raised_hands.lower(channel_id, user_id);
         let removed = self
             .heartbeats
             .forget_reporting_removed(user_id, channel_id);
