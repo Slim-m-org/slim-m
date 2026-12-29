@@ -14,12 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart'
-    show
-        PortalMonitor,
-        VoiceSessionState,
-        localShareCapturedSize,
-        localShareSurface,
-        portalSharedMonitor;
+    show VoiceSessionState, localShareCapturedSize, localShareSurface;
 
 import '../../../providers/sync_controller.dart';
 import '../../../providers/toasts.dart';
@@ -36,60 +31,11 @@ import 'screen_annotation_consent.dart';
 import 'screen_annotation_mapping.dart';
 import 'screen_annotation_call.dart';
 import 'screen_overlay_frame.dart';
+import 'screen_overlay_state.dart';
 import 'stamp_images.dart';
 
 export 'overlay_marks.dart' show overlayFrameInterval;
-
-/// The native overlay behind its seam; a test supplies a fake.
-final screenOverlayProvider = Provider<ScreenOverlay>(
-  (ref) => const ChannelScreenOverlay(),
-);
-
-/// What this desktop can host, asked once; unsupported anywhere but a Linux or Windows desktop.
-final screenOverlaySupportProvider = FutureProvider<OverlaySupport>((
-  ref,
-) async {
-  if (!isLinuxHost && !isWindowsHost) return const OverlaySupport.unsupported();
-  return ref.watch(screenOverlayProvider).support();
-});
-
-/// Whether the setting is worth offering here.
-final screenOverlaySupportedProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(screenOverlaySupportProvider).valueOrNull?.supported ?? false,
-);
-
-class ScreenOverlayState {
-  const ScreenOverlayState({
-    this.active = false,
-    this.consenting = false,
-    this.aspect,
-  });
-
-  /// Whether the overlay window is on the sharer's screen.
-  final bool active;
-
-  /// Whether viewers are told they may draw, which also shows their marks on the sharer's own preview.
-  final bool consenting;
-
-  /// The shared screen's width over its height, when known.
-  final double? aspect;
-
-  ScreenOverlayState copyWith({bool? active, double? Function()? aspect}) =>
-      ScreenOverlayState(
-        active: active ?? this.active,
-        consenting: consenting,
-        aspect: aspect == null ? this.aspect : aspect(),
-      );
-}
-
-/// Whether this host is Windows, where the overlay windows are excluded from capture; a provider so a test can switch it.
-final overlayHostIsWindowsProvider = Provider<bool>((ref) => isWindowsHost);
-
-/// Asks the Linux portal which monitor its chooser picked; a provider so a test can answer.
-final portalSharedMonitorProvider = Provider<Future<PortalMonitor?> Function()>(
-  (ref) => portalSharedMonitor,
-);
+export 'screen_overlay_state.dart';
 
 class ScreenOverlayController extends StateNotifier<ScreenOverlayState> {
   ScreenOverlayController(this._ref, {DateTime Function()? clock})
