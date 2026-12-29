@@ -85,6 +85,9 @@ class _Sharer extends SessionMe {
   /// Whether the sound was on as each share's audio was published.
   final publishedHeard = <bool>[];
 
+  /// Whether the captured track itself still carried sound as it was published, whatever the app calls it.
+  final publishedLive = <bool>[];
+
   @override
   List<lk.LocalTrackPublication<lk.LocalVideoTrack>>
       get videoTrackPublications => [if (video != null) video!];
@@ -110,6 +113,9 @@ class _Sharer extends SessionMe {
     lk.AudioPublishOptions? publishOptions,
   }) async {
     publishedHeard.add(!track.muted);
+    publishedLive.add(track.mediaStreamTrack.enabled);
+    // The real publish starts the track, and only a started one can be enabled again.
+    await track.start();
     return audio = _Audio(track);
   }
 
@@ -219,6 +225,22 @@ void main() {
     await sharing.watch.restart();
     expect(me.publishedHeard, [true, false]);
     expect(sharing.audioMuted, isTrue);
+  });
+
+  test('the capture itself is silent when a switched-off share starts again',
+      () async {
+    await sharing.setEnabled(true, _request);
+    await sharing.setAudioMuted(true);
+    await sharing.watch.restart();
+    expect(me.publishedLive, [true, false]);
+  });
+
+  test('switching the sound back on enables the capture again', () async {
+    await sharing.setEnabled(true, _request);
+    await sharing.setAudioMuted(true);
+    await sharing.watch.restart();
+    await sharing.setAudioMuted(false);
+    expect(me.audio!.track.mediaStreamTrack.enabled, isTrue);
   });
 
   test('a share started anew has its sound again', () async {

@@ -65,14 +65,18 @@ Iterable<T> voiceSourced<T>(
     items.where((item) => sourceOf(item) == lk.TrackSource.microphone);
 
 /// Publishes the captured share audio with its own options.
-/// A [muted] one is silenced before it is published, so nothing of it is heard first.
+/// A [muted] one captures no sound from the start.
 Future<void> publishScreenShareAudio(
   lk.LocalParticipant participant,
   lk.LocalAudioTrack track, {
   bool muted = false,
 }) async {
   await unprocessShareAudio(track.mediaStreamTrack);
-  if (muted) await track.mute(stopOnMute: false);
+  if (muted) {
+    // livekit's mute disables only a started track, and publishing is what starts this one.
+    track.mediaStreamTrack.enabled = false;
+    await track.mute(stopOnMute: false);
+  }
   await participant.publishAudioTrack(
     track,
     publishOptions: screenShareAudioPublishOptions(),
