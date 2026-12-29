@@ -10,10 +10,8 @@ import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import 'dm_call.dart';
-import 'mic_button.dart';
 import 'voice_call_lifecycle_report.dart' show CallMuteBridge;
 import 'voice_controller.dart' show VoiceController;
-import 'voice_flags.dart';
 import 'voice_settings_controller.dart';
 import 'voice_state.dart';
 
@@ -155,11 +153,8 @@ void Function() attachSystemCallBridges(
           ref.read(voiceSettingsControllerProvider).speakerPreferred,
       isSystemCall: (id) => isDirectCall(ref, id),
       watchTitle: (id, onTitle) => watchCallTitle(ref, id, onTitle),
-      // The lock screen's mute is a tap too, so a dead microphone is tried again.
-      toggleMicrophone: () => MicButtonFacts.of(
-        VoiceFlags.from(state()),
-        status: controller.devices.micStatus,
-      ).press(controller),
+      // Only ever mutes: this surface cannot show a microphone's trouble, so it never restarts one.
+      toggleMicrophone: controller.toggleMicrophone,
       setSpeaker: (on) => ref
           .read(voiceSettingsControllerProvider.notifier)
           .setSpeakerPreferred(on, fromCallControls: true),

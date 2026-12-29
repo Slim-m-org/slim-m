@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What every button that mutes shows and does, so the dock, strip, keyboard
-/// pill, pop-out, rail, tray and lock screen agree. Each keeps its own shape.
+/// pill, pop-out, rail and tray agree. Each keeps its own shape.
+///
+/// A control that cannot show the trouble (the lock screen, a headset, a
+/// shortcut) calls the controller's toggle instead, so it only ever mutes.
 library;
 
 import 'package:flutter/widgets.dart' show IconData, immutable;

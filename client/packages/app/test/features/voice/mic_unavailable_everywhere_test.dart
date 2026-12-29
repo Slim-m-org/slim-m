@@ -149,6 +149,10 @@ ProviderContainer _containerOf(VoiceController controller) =>
 /// The tray's menu as last set, over [container]'s call.
 Future<List<Map<Object?, Object?>>> _trayItems(
   ProviderContainer container,
+) async => (await _trayMenus(container))();
+
+Future<List<Map<Object?, Object?>> Function()> _trayMenus(
+  ProviderContainer container,
 ) async {
   final menus = <List<Object?>>[];
   final messenger =
@@ -168,7 +172,7 @@ Future<List<Map<Object?, Object?>>> _trayItems(
     tray.dispose();
     messenger.setMockMethodCallHandler(_tray, null);
   });
-  return menus.last.cast();
+  return () => menus.last.cast<Map<Object?, Object?>>();
 }
 
 Future<void> _fromPlatform(
@@ -220,9 +224,7 @@ void main() {
     });
   }
 
-  testWidgets('the tray and the lock screen retry a dead microphone', (
-    tester,
-  ) async {
+  testWidgets('the tray entry that says retry retries', (tester) async {
     await tester.runAsync(() async {
       final session = FakeSession()..micStatus = MicStatus.unavailable;
       final controller = await _joined(session);
@@ -233,9 +235,42 @@ void main() {
 
       await _fromPlatform(_tray, 'onTrayMenuItemClick', {'id': mute['id']!});
       expect(session.microphoneResets, 1);
+    });
+  });
+
+  testWidgets('the lock screen, which cannot show the trouble, only mutes', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final session = FakeSession()..micStatus = MicStatus.unavailable;
+      final container = _containerOf(await _joined(session));
+
       await _fromPlatform(_lockScreen, 'callControl', {'action': 'toggleMute'});
       await Future<void>.delayed(Duration.zero);
-      expect(session.microphoneResets, 2);
+
+      expect(session.microphoneResets, 0);
+      expect(
+        container.read(voiceControllerProvider).microphoneEnabled,
+        isFalse,
+      );
+    });
+  });
+
+  testWidgets('the tray entry follows the right to speak', (tester) async {
+    await tester.runAsync(() async {
+      final session = FakeSession();
+      final container = _containerOf(await _joined(session));
+      List<Object?> labels(List<Map<Object?, Object?>> items) => [
+        for (final item in items) item['label'],
+      ];
+      final menu = await _trayMenus(container);
+
+      session.publishPermissions.add(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(labels(menu()), contains(_noRight));
+      session.publishPermissions.add(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(labels(menu()), isNot(contains(_noRight)));
     });
   });
 
