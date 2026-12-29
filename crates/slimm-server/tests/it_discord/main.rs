@@ -73,6 +73,7 @@ mod private_thread_room;
 mod private_threads;
 mod put_out;
 mod renumbered;
+mod refused_first_edit;
 mod role_edit;
 mod shared;
 mod silent;
