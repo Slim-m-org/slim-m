@@ -13336,7 +13336,8 @@ paths:
         `VIEW_CHANNEL`, must not be a bot, and the message must be a live bot
         message carrying an enabled, non-link button with that `custom_id`.
         Every refusal that depends on the message or the button is the same
-        404. The `id` is chosen by the caller, so a retry is the same press;
+        404. A bot written for Discord that has no session is refused with 409
+        and the code `bot_away`, and nothing is recorded. The `id` is chosen by the caller, so a retry is the same press;
         an id already used by another account is a 409. Charged to its own
         per-caller rate limit class.
       requestBody:
@@ -13518,7 +13519,9 @@ paths:
         `interaction.created` of kind `form_submit`; nothing but the short-lived
         interaction row is stored. The `id` is chosen by the caller, so a retry
         with the same answers is the same submission. A press accepts one
-        submission; any other gets 409. Charged to the same rate limit class as a press.
+        submission; any other gets 409. A bot written for Discord that has no
+        session is refused with 409 and the code `bot_away`, and the submission
+        is not used up. Charged to the same rate limit class as a press.
       requestBody:
         required: true
         content:
