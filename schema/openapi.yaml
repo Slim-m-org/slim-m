@@ -8976,7 +8976,9 @@ paths:
       tags: [push]
       summary: Choose whether to hear when this voice channel's call starts, grows or goes live.
       description: >
-        Off by default. `joins` is `first` for the join that starts a call in an empty channel
+        Off by default. Each field is written on its own, and an absent one is left as it is.
+        The caller's other devices get `notifications.changed` with scope `voice`.
+        `joins` is `first` for the join that starts a call in an empty channel
         and `every` for each join; `streams` asks to hear when someone starts sharing their
         screen. Off with no streaming clears the choice. A notice reaches the caller as a
         `voice.notice` frame and as a push, at most once per channel per ten minutes, and never
@@ -30479,7 +30481,7 @@ components:
 
     VoiceNotificationRequest:
       type: object
-      required: [joins, streams]
+      description: An absent field is left as it is, so one device cannot wipe what another set.
       properties:
         joins:
           type: string
@@ -33268,8 +33270,8 @@ components:
       type: object
       required: [type, scope]
       description: >
-        This account's notification schedule, snooze, allow-lists or account
-        default changed on one of its devices. Delivered only to the account's
+        This account's notification schedule, snooze, allow-lists, account
+        default or voice channel notices changed on one of its devices. Delivered only to the account's
         own connections; refetch the named state.
       properties:
         type:
@@ -33277,7 +33279,7 @@ components:
           enum: [account_notifications.changed]
         scope:
           type: string
-          description: "`schedule` or `preference`; ignore any other value."
+          description: "`schedule`, `preference` or `voice`; ignore any other value."
 
     CategoryMuteChanged:
       type: object

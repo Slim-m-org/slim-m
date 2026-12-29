@@ -26,6 +26,8 @@ pub enum AccountNotificationScope {
     Schedule,
     /// The account-wide `everything` / `mentions` / `nothing` default.
     Preference,
+    /// Which voice channels tell this account about their calls.
+    Voice,
 }
 
 impl AccountNotificationScope {
@@ -33,6 +35,7 @@ impl AccountNotificationScope {
         match self {
             Self::Schedule => "schedule",
             Self::Preference => "preference",
+            Self::Voice => "voice",
         }
     }
 }
