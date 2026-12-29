@@ -52,9 +52,7 @@ enum SignInErrorField { server, invite, username, password, credentials, form }
     SignInErrorField.form,
     'Too many attempts just now. Wait a moment and try again.',
   ),
-  TransportException(fate: RequestFate.maybeApplied) => _answerLost(
-    'No answer from this Space.',
-  ),
+  TransportException(fate: RequestFate.maybeApplied) => _answerLost,
   ServerNotAnsweringException() => _unreachable,
   UnavailableException() => (
     SignInErrorField.form,
@@ -81,10 +79,16 @@ const _unreachable = (
 );
 
 /// The request had left and only the answer is missing, so nothing may be promised about it.
-(SignInErrorField, String) _answerLost(String what) => (
+const _answerLost = (
+  SignInErrorField.server,
+  'No answer from this Space. Check the address. If you were creating an '
+      'account, it may exist now, so try signing in.',
+);
+
+const _offlineAnswerLost = (
   SignInErrorField.form,
-  '$what It may have received this. If you were creating an account, try '
-      'signing in.',
+  'This device is offline. If you were creating an account, it may exist '
+      'now, so try signing in when you are back online.',
 );
 
 const _offline = (
@@ -135,7 +139,7 @@ Future<(SignInErrorField, String)> explainSignInFailure(
   if (e is! TransportException) return signInErrorFor(e);
   final lost = e.fate == RequestFate.maybeApplied;
   if (offline) {
-    return lost ? _answerLost('This device is offline.') : _offline;
+    return lost ? _offlineAnswerLost : _offline;
   }
   if (server == null) return signInErrorFor(e);
   if (await reach(server) == true && await knownSpace(server)) {

@@ -109,7 +109,7 @@ void main() {
         pinned: false,
       );
 
-      expect(find.textContaining('Could not reach this Space'), findsOne);
+      expect(find.textContaining('No answer from this Space.'), findsOne);
       expect(find.textContaining('browser blocked'), findsNothing);
     },
   );
