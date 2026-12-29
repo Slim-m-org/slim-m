@@ -24,7 +24,12 @@ class FavoritesController extends AsyncNotifier<List<api.Favorite>> {
 
   @override
   Future<List<api.Favorite>> build() {
-    followSession(ref);
+    _resyncWaiting = false;
+    // Emptied first: a reload goes on showing the last list until the new one is in.
+    onPersonChange(ref, (_) {
+      state = const AsyncData([]);
+      ref.invalidateSelf();
+    });
     ref.listen(syncResyncProvider, (_, _) => _resync());
     return ref.watch(apiProvider).listFavorites();
   }

@@ -20,7 +20,9 @@ final _declared = RegExp(
   r'^final\s+(\w+)\s*=\s*(?:Notifier|AsyncNotifier|StateNotifier|ChangeNotifier|State)Provider\b(?!\.autoDispose)',
   multiLine: true,
 );
-final _follows = RegExp(r'\b(?:followSession|onSessionChange)\s*\(');
+final _follows = RegExp(
+  r'\b(?:followSession|onSessionChange|onPersonChange|refetchForSession)\s*\(',
+);
 
 /// From [open], a bracket in comment-free [code], to just past the one closing it.
 int _closing(String code, int open) {

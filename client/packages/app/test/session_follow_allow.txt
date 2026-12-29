@@ -71,7 +71,6 @@ emojiAddOpenProvider
 filedReportsProvider
 firstContactServersProvider
 firstRunControllerProvider
-firstRunInviterProvider
 firstRunTrayNoticeCloseActionProvider
 fullscreenVideoActiveProvider
 gameBarReserveProvider
@@ -120,7 +119,6 @@ overlayCoverProvider
 pageCoversProvider
 pendingInviteCommunityProvider
 pendingInviteProvider
-pendingShareProvider
 pendingTrialChoiceProvider
 personalMemberBadgesProvider
 personalProfileSectionsProvider
@@ -141,7 +139,6 @@ selfUpdateFailureProvider
 selfUpdateInstallingProvider
 serverIdentityChangeProvider
 sessionRestoreNoteProvider
-shareHandoffProvider
 shareSettingsPendingProvider
 shortcutOverridesProvider
 soundClipCreatingProvider
@@ -171,7 +168,6 @@ uploadActivityProvider
 voiceChatPaneVisibleProvider
 voiceLinkProvider
 voiceNoticeProvider
-voiceNotificationProvider
 voicePingProvider
 voiceProcessingProvider
 voiceRejoinRequestProvider

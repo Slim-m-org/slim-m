@@ -155,5 +155,6 @@ final uploadKeepAliveProvider = Provider<UploadKeepAlive>((ref) {
   );
 });
 
+/// Not followed by the session: it counts transfers still running, and each takes itself off as it ends.
 final uploadActivityProvider =
     NotifierProvider<UploadActivity, UploadActivitySummary>(UploadActivity.new);
