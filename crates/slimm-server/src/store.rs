@@ -136,6 +136,7 @@ pub use read_state::{SeqHeads, UNREAD_COUNT_CAP};
 mod dropped_refresh;
 mod recovery;
 mod refresh_rotation;
+mod report_copy;
 mod removals;
 mod reports;
 mod roles;
