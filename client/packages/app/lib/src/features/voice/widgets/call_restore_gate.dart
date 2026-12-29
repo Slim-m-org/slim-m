@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' show ApiException;
 
 import '../../../widgets/confirm_dialog.dart';
 import '../providers/call_restore.dart';
+import '../providers/join_when_back.dart';
 import '../providers/voice_flags.dart';
 import 'transcription_notice.dart';
 
@@ -56,7 +57,7 @@ class _CallRestoreGateState extends ConsumerState<CallRestoreGate> {
         final retry = await confirmChoice(
           context,
           title: 'Could not rejoin the call',
-          message: 'slim-m could not check the transcription notice.',
+          message: JoinHold.noticeUnread.message,
           confirmLabel: 'Try again',
           cancelLabel: 'Not now',
         );

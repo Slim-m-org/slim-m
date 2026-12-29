@@ -6,7 +6,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show ApiException;
+import 'package:slimm_api/api.dart' show ApiException, TranscriptionNotice;
 
 import '../../../widgets/confirm_dialog.dart';
 import '../providers/transcription_notice.dart';
@@ -21,9 +21,21 @@ Future<bool> confirmTranscriptionNotice(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final actions = ref.read(transcriptionNoticeActionsProvider);
-  final notice = await actions.dueNotice();
+  final notice = await noticeForJoin(
+    ref.read(transcriptionNoticeActionsProvider),
+    dropped: () => !context.mounted,
+  );
   if (notice == null || !context.mounted) return true;
+  return askTranscriptionNotice(context, ref, notice);
+}
+
+/// Shows a due [notice]: true when the member chose Join, which records the acknowledgement first.
+Future<bool> askTranscriptionNotice(
+  BuildContext context,
+  WidgetRef ref,
+  TranscriptionNotice notice,
+) async {
+  final actions = ref.read(transcriptionNoticeActionsProvider);
   final joined = await confirmChoice(
     context,
     title: 'Calls in this Space are transcribed',

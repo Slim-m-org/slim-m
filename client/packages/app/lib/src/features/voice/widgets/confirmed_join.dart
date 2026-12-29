@@ -6,11 +6,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show ApiException;
+import 'package:slimm_api/api.dart' show ApiException, TranscriptionNotice;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../providers/join_when_back.dart';
+import '../providers/transcription_notice.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
 import 'transcription_notice.dart';
@@ -66,17 +67,7 @@ Future<void> runConfirmedJoin(
   bool switching = false,
 }) async {
   host.noticeFailed?.call(null);
-  try {
-    if (!isDm && !await confirmTranscriptionNotice(context, ref)) return;
-  } on ApiException catch (error) {
-    final noticeFailed = host.noticeFailed;
-    if (noticeFailed == null) rethrow;
-    if (host.dropped()) return;
-    noticeFailed(
-      isServerAway(error) ? JoinHold.serverAway : JoinHold.noticeUnread,
-    );
-    return;
-  }
+  if (!isDm && !await _passesNotice(context, ref, host)) return;
   if (!context.mounted || host.dropped()) return;
   if (switching) return join();
   host.checking(true);
@@ -92,6 +83,34 @@ Future<void> runConfirmedJoin(
   if (callBusyElsewhere(voice, channelId)) return;
   if (elsewhere == null) return join();
   host.askJoinHere(elsewhere, () => unawaited(join()));
+}
+
+/// Whether the join may go on: no notice is owed, or the member read it and chose Join.
+Future<bool> _passesNotice(
+  BuildContext context,
+  WidgetRef ref,
+  ConfirmedJoinHost host,
+) async {
+  final TranscriptionNotice? notice;
+  host.checking(true);
+  try {
+    notice = await noticeForJoin(
+      ref.read(transcriptionNoticeActionsProvider),
+      dropped: host.dropped,
+    );
+  } on ApiException catch (error) {
+    final noticeFailed = host.noticeFailed;
+    if (noticeFailed == null) rethrow;
+    if (host.dropped()) return false;
+    noticeFailed(
+      isServerAway(error) ? JoinHold.serverAway : JoinHold.noticeUnread,
+    );
+    return false;
+  } finally {
+    if (!host.dropped()) host.checking(false);
+  }
+  if (!context.mounted || host.dropped()) return false;
+  return notice == null || await askTranscriptionNotice(context, ref, notice);
 }
 
 /// The words of the two questions a join can ask, shared by the voice screen's prompts and the canvas bar's dialogs.

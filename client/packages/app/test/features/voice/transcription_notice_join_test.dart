@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_app/src/features/voice/providers/join_when_back.dart';
+import 'package:slimm_app/src/features/voice/providers/transcription_notice.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
@@ -198,13 +199,11 @@ void main() {
   ) async {
     final notice = _Notice(mode: 'always', acknowledged: false)..failing = 500;
     final controller = await open(tester, notice);
+    await tester.pump(noticePatience);
     await settle(tester);
 
     expect(controller.state.channelId, isNull);
-    expect(
-      find.text('Could not check the transcription notice.'),
-      findsOneWidget,
-    );
+    expect(find.text(JoinHold.noticeUnread.message), findsOneWidget);
     expect(find.text(_title), findsNothing);
 
     notice.failing = null;
@@ -217,6 +216,40 @@ void main() {
     await settle(tester);
     await settle(tester);
     expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  testWidgets('a notice refused for a moment holds the join, not the member', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'on_request', acknowledged: false)
+      ..failing = 429;
+    final controller = await open(tester, notice);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Connecting'), findsOneWidget);
+    expect(controller.state.channelId, isNull);
+
+    notice.failing = null;
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.text(JoinHold.noticeUnread.message), findsNothing);
+    expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  testWidgets('Cancel while the notice is asked for again joins nothing', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'on_request', acknowledged: false)
+      ..failing = 429;
+    final controller = await open(tester, notice);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Cancel'));
+    notice.failing = null;
+    await tester.pump(noticePatience);
+    await settle(tester);
+    expect(controller.state.channelId, isNull);
+    expect(find.text(JoinHold.noticeUnread.message), findsNothing);
     await unmount(tester);
   });
 

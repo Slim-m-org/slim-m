@@ -12,7 +12,7 @@ import '../../../backoff.dart';
 enum JoinHold {
   /// The server was away when the join was tried.
   serverAway("The server couldn't be reached."),
-  noticeUnread('Could not check the transcription notice.');
+  noticeUnread("Couldn't check whether this call is written down.");
 
   const JoinHold(this.message);
 
