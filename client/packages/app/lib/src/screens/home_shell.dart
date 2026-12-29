@@ -72,6 +72,7 @@ import '../features/voice/widgets/strip_edge.dart';
 import '../features/voice/widgets/voice_strip_indicator.dart';
 import '../widgets/whats_new_gate.dart';
 import '../features/messages/widgets/bot_form_gate.dart';
+import '../features/accounts/widgets/member_invite_gate.dart';
 import '../features/canvas/screens/canvas_fullscreen.dart';
 import '../features/canvas/screens/canvas_pane.dart';
 import '../features/voice/screens/hang_up_recap_toast.dart';
@@ -129,32 +130,34 @@ class HomeShell extends ConsumerWidget {
     final shell = WhatsNewGate(
       child: CallRestoreGate(
         child: BotFormGate(
-          child: PushToTalkListener(
-            child: CallbackShortcuts(
-              bindings: shellShortcutBindings(
-                context,
-                ref,
-                previewing: preview != null,
-              ),
-              child: ShellFocusAnchor(
-                child: _LayoutBridge(
-                  layout: layout,
-                  child: ReadOnlyBannerHost(
-                    child: AppLockNoticeBannerHost(
-                      child: TrialBannerHost(
-                        child: NewDeviceBannerHost(
-                          child: VoiceNoticeBannerHost(
-                            child: AdminAlertBannerHost(
-                              child: JoinRequestsBannerHost(
-                                child: MoveServerNewsHost(
-                                  child: OldMessagesHintHost(
-                                    child: RulesGateBannerHost(
-                                      child: UpdateBannerHost(
-                                        child: WebUpdateBannerHost(
-                                          child: DownloadFailureHost(
-                                            child: DatabaseResetNotice(
-                                              child: AppBackgroundHost(
-                                                child: scaffold,
+          child: MemberInviteGate(
+            child: PushToTalkListener(
+              child: CallbackShortcuts(
+                bindings: shellShortcutBindings(
+                  context,
+                  ref,
+                  previewing: preview != null,
+                ),
+                child: ShellFocusAnchor(
+                  child: _LayoutBridge(
+                    layout: layout,
+                    child: ReadOnlyBannerHost(
+                      child: AppLockNoticeBannerHost(
+                        child: TrialBannerHost(
+                          child: NewDeviceBannerHost(
+                            child: VoiceNoticeBannerHost(
+                              child: AdminAlertBannerHost(
+                                child: JoinRequestsBannerHost(
+                                  child: MoveServerNewsHost(
+                                    child: OldMessagesHintHost(
+                                      child: RulesGateBannerHost(
+                                        child: UpdateBannerHost(
+                                          child: WebUpdateBannerHost(
+                                            child: DownloadFailureHost(
+                                              child: DatabaseResetNotice(
+                                                child: AppBackgroundHost(
+                                                  child: scaffold,
+                                                ),
                                               ),
                                             ),
                                           ),
