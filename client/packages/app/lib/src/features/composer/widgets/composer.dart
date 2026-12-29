@@ -18,7 +18,6 @@ import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 import '../../messages/providers/typing_controller.dart';
-import '../providers/command_refused.dart';
 import '../../messages/widgets/attachment_picker.dart';
 import '../../../providers/server_info.dart';
 import 'attachment_intake.dart';
@@ -35,8 +34,6 @@ import 'composer_channel_text.dart';
 import 'composer_clipboard_image.dart';
 import 'composer_clipboard_paste.dart';
 import 'composer_code_blocks.dart';
-import '../../settings/providers/ui_sound_settings.dart'
-    show messageSentSignalProvider;
 import 'composer_send_focus.dart';
 import '../providers/new_account.dart';
 import 'composer_send_gate.dart';
@@ -51,7 +48,7 @@ import 'composer_offers.dart';
 import 'composer_text_stats.dart';
 import '../../emoji/widgets/emoji_picker.dart';
 import 'composer_gif_command.dart';
-import 'composer_command_run.dart';
+import 'composer_send_flow.dart';
 import '../../../widgets/text_insert.dart';
 import '../../messages/widgets/typing_indicator.dart';
 
@@ -175,10 +172,31 @@ class _ComposerState extends ConsumerState<Composer> {
 
   final _mentionHelp = ComposerMentionHelp();
   String? _commandError;
-  final _commands = ComposerCommandRun();
+  late final _sending = ComposerSendFlow(
+    ComposerSendHost(
+      ref: ref,
+      channelId: () => widget.channelId,
+      controller: () => widget.controller,
+      replyToId: () => widget.replyToId,
+      onSend: () => widget.onSend,
+      onQueueSend: () => widget.onQueueSend,
+      onTakeLine: () => widget.onTakeLine,
+      onCommandPosted: () => widget.onCommandPosted,
+      attachments: () => _attachments,
+      gate: () => _gate,
+      offers: () => _offers,
+      gifSearchEnabled: () => _gifSearchEnabled,
+      isMounted: () => mounted,
+      rebuild: ([change]) => setState(() => change?.call()),
+      commandError: _reportCommandError,
+      clearMentionHelp: _mentionHelp.clear,
+      openGif: _openGifSearch,
+      openAppCommand: _openAppCommand,
+    ),
+  );
 
   ComposerSendGate get _gate => ComposerSendGate(
-    commandRunning: _commands.running,
+    commandRunning: _sending.commands.running,
     stats: _stats,
     attachments: _attachments,
     slowModeRemaining: _slowModeRemaining,
@@ -186,47 +204,18 @@ class _ComposerState extends ConsumerState<Composer> {
     text: widget.controller.text,
   );
 
-  /// Takes the text and reply at Send, so the clip goes to the channel it was recorded in even after a switch.
-  Future<void> Function(StagedSend)? _takeVoiceSend() {
-    final canTake =
-        widget.onQueueSend != null &&
-        !_commands.running &&
-        _stats.overBy == null &&
-        _slowModeRemaining <= 0 &&
-        !widget.controller.text.trimLeft().startsWith('/');
-    return canTake ? widget.onQueueSend!() : null;
-  }
-
-  /// Without a taken send it goes out only from the channel it was recorded in; after a switch it waits there.
-  void _sendVoice(
-    AttachmentStagingController staging,
-    Future<void> Function(StagedSend)? taken,
-  ) {
-    if (taken != null) {
-      staging.queueSend(taken);
-      if (mounted) {
-        if (identical(staging, _attachments)) {
-          ref.read(messageSentSignalProvider.notifier).state++;
-        }
-        setState(() {});
-      }
-    } else if (mounted && identical(staging, _attachments)) {
-      unawaited(_send());
-    }
-  }
-
   @override
   void initState() {
     super.initState();
-    _autocomplete.addListener(_handleAutocompleteChange);
+    _autocomplete.addListener(_rebuildIfMounted);
     _attachments = ref.read(attachmentStagingProvider(widget.channelId))
-      ..addListener(_handleAttachmentsChange);
+      ..addListener(_rebuildIfMounted);
     _stats = ComposerTextStats.of(widget.controller.text);
     widget.controller.addListener(_handleChange);
     _focus.addListener(_handleFocusChange);
     _focusRegistration.bind(ref, _focus, isMounted: () => mounted);
     _rebindDropTarget();
-    _commands.watchFailures(ref, widget.channelId, _reportCommandError);
+    _sending.commands.watchFailures(ref, widget.channelId, _reportCommandError);
   }
 
   @override
@@ -234,9 +223,9 @@ class _ComposerState extends ConsumerState<Composer> {
     super.didUpdateWidget(oldWidget);
     // Each channel keeps its own staging; see attachmentStagingProvider.
     if (oldWidget.channelId != widget.channelId) {
-      _attachments.removeListener(_handleAttachmentsChange);
+      _attachments.removeListener(_rebuildIfMounted);
       _attachments = ref.read(attachmentStagingProvider(widget.channelId))
-        ..addListener(_handleAttachmentsChange);
+        ..addListener(_rebuildIfMounted);
       setState(() {
         _attachmentError = null;
         _commandError = null;
@@ -244,7 +233,11 @@ class _ComposerState extends ConsumerState<Composer> {
       });
       _autocomplete.resetSelection();
       _rebindDropTarget();
-      _commands.watchFailures(ref, widget.channelId, _reportCommandError);
+      _sending.commands.watchFailures(
+        ref,
+        widget.channelId,
+        _reportCommandError,
+      );
     }
   }
 
@@ -262,7 +255,7 @@ class _ComposerState extends ConsumerState<Composer> {
   void dispose() {
     _focusRegistration.release(_focus);
     _drop.release();
-    _commands.dispose();
+    _sending.commands.dispose();
     widget.controller.removeListener(_handleChange);
     _focus.removeListener(_handleFocusChange);
     widget.clipboardPasteStop(_actions.handlePastedImage);
@@ -270,19 +263,13 @@ class _ComposerState extends ConsumerState<Composer> {
     _focus.dispose();
     _pickerController.dispose();
     _codePaste.dispose();
-    _attachments.removeListener(_handleAttachmentsChange);
+    _attachments.removeListener(_rebuildIfMounted);
     super.dispose();
   }
 
-  /// Every staging change (a pick appearing, an upload settling, a retry or
-  /// a removal) rebuilds through here rather than a `setState` at each call
-  /// site, so a state the controller reaches on its own (an upload finally
-  /// resolving) repaints exactly like one a tap caused directly.
-  void _handleAttachmentsChange() {
-    if (mounted) setState(() {});
-  }
-
-  void _handleAutocompleteChange() {
+  /// Every staging and autocomplete change rebuilds through here, so a state
+  /// reached on its own (an upload resolving) repaints like one a tap caused.
+  void _rebuildIfMounted() {
     if (mounted) setState(() {});
   }
 
@@ -378,7 +365,7 @@ class _ComposerState extends ConsumerState<Composer> {
   /// what the field's own submit action does.
   void _sendFromButton() {
     reattachFieldAfterButtonSend(context, _focus);
-    unawaited(_send());
+    unawaited(_sending.send());
   }
 
   /// Clearing it up front, before a pick or a drop, also clears the last refusal.
@@ -398,59 +385,12 @@ class _ComposerState extends ConsumerState<Composer> {
       .read(typingControllerProvider(widget.channelId).notifier)
       .notifyTyping();
 
-  void _reportCommandError(String message) {
+  void _reportCommandError(String? message) {
     if (mounted) setState(() => _commandError = message);
   }
 
   void _openGifSearch(String query) =>
       _actions.openGifSearch(widget.channelId, query, _pickerController);
-
-  bool get _queuesSend =>
-      widget.onQueueSend != null &&
-      _gate.canQueue &&
-      !widget.controller.text.trimLeft().startsWith('/');
-
-  Future<void> _send() async {
-    if (_queuesSend) {
-      _attachments.queueSend(widget.onQueueSend!());
-      setState(() {});
-      return;
-    }
-    if (!_gate.canSend) return;
-    final staging = _attachments;
-    final channelId = widget.channelId;
-    final done = _commands.run(
-      ref: ref,
-      channelId: channelId,
-      controller: widget.controller,
-      apps: _offers.apps,
-      commands: _offers.slashCommands,
-      hasStagedFile: !_attachments.isEmpty,
-      gifSearchEnabled: _gifSearchEnabled,
-      isMounted: () => mounted && widget.channelId == channelId,
-      takeLine: widget.onTakeLine,
-      openGif: _openGifSearch,
-      clearError: () => setState(() => _commandError = null),
-      onPosted: () => widget.onCommandPosted?.call(),
-      replyToId: widget.replyToId,
-      appCommand: _offers.appCommandIn(widget.controller.text),
-      openAppCommand: _openAppCommand,
-      fail: _reportCommandError,
-    );
-    setState(() {});
-    final handled = await done;
-    if (mounted) setState(() => _commandError = handled ? _commandError : null);
-    if (handled) return;
-    try {
-      await staging.sendReady(_commands.takeLineSend() ?? widget.onSend);
-    } on CommandRefused catch (refused) {
-      return _reportCommandError(refused.reason);
-    }
-    if (mounted) {
-      ref.read(messageSentSignalProvider.notifier).state++;
-      setState(_mentionHelp.clear);
-    }
-  }
 
   void _dismissMentionHelp(String username) =>
       setState(() => _mentionHelp.dismiss(username));
@@ -531,13 +471,13 @@ class _ComposerState extends ConsumerState<Composer> {
         channelId: widget.channelId,
         channelName: widget.channelName,
         hasText: _stats.hasText,
-        canSend: _gate.canSend || _queuesSend,
+        canSend: _gate.canSend || _sending.queuesSend,
         sendBlockedReason: attachmentSendBlockReason(_attachments),
         // A recording is a file, so a new account has no mic either.
         canRecord: _gate.canRecord && ref.read(newAccountUntilProvider) == null,
-        onVoiceSent: _sendVoice,
-        onVoiceTake: _takeVoiceSend,
-        onSend: _send,
+        onVoiceSent: _sending.sendVoice,
+        onVoiceTake: _sending.takeVoiceSend,
+        onSend: _sending.send,
         onTyping: _onTyping,
         onOpenActions: _openActions,
         onLaunchApps: _offers.canLaunch
