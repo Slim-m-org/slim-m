@@ -8,6 +8,10 @@ import 'package:slimm_design_system/design_system.dart';
 /// The pill itself, for tests to find.
 const videoLabelPillKey = ValueKey('video-label-pill');
 
+/// The pill's own colour: enough of the base surface to read [AppTokens.textPrimary] on over any frame.
+Color videoLabelPillColour(AppTokens tokens) =>
+    tokens.surfaceBase.withValues(alpha: 0.74);
+
 /// Backs [child] with the same pill `MediaLabelChip` uses, so white or dark
 /// text stays legible over any frame, light or dark.
 class VideoLabelPill extends StatelessWidget {
@@ -21,7 +25,7 @@ class VideoLabelPill extends StatelessWidget {
     return DecoratedBox(
       key: videoLabelPillKey,
       decoration: BoxDecoration(
-        color: tokens.surfaceBase.withValues(alpha: 0.72),
+        color: videoLabelPillColour(tokens),
         borderRadius: BorderRadius.circular(AppRadii.full),
       ),
       child: Padding(

@@ -36,8 +36,10 @@ Color personColour(String userId, ({int? index, int? rgb})? key) =>
     defaultProfileColour(userId);
 
 /// The member card's avatar ring, moved just far enough from [surface] to
-/// stay visible when a custom colour sits too close to it.
+/// stay visible when a custom colour sits too close to it; null when its
+/// owner switched it off.
 Color? profileRingColour(api.UserProfile profile, Color surface) {
+  if (!profile.profileRing) return null;
   final colour = profileColourOfUser(profile);
   return colour == null ? null : nudgeForContrast(colour, surface);
 }

@@ -37,6 +37,9 @@ class UserProfile {
     this.about,
     this.profileColor,
     this.profileColorRgb,
+    this.profileRing = true,
+    this.callTile,
+    this.callTileRgb,
     this.isBot = false,
     this.isWebhook = false,
     this.inviteCode,
@@ -146,6 +149,18 @@ class UserProfile {
   /// the preset (and on a server older than this field).
   final int? profileColorRgb;
 
+  /// Whether their card draws a ring in their colour around the picture. True
+  /// on a server older than this field, which always drew one.
+  final bool profileRing;
+
+  /// What their call tile stands on, or null on a server older than this
+  /// field, where it is their colour at full strength.
+  final CallTileGround? callTile;
+
+  /// The colour of [CallTileGround.color] as 0xRRGGBB, or null for the
+  /// profile colour itself.
+  final int? callTileRgb;
+
   /// Whether this account is a bot rather than a person, which the interface
   /// draws a badge from. False on a server older than this field: an older
   /// deployment has no bots to mistake anyone for, so reading absent as "not a
@@ -200,6 +215,9 @@ class UserProfile {
         about: _capped(json['about']),
         profileColor: json['profile_color'] as int?,
         profileColorRgb: json['profile_color_rgb'] as int?,
+        profileRing: json['profile_ring'] as bool? ?? true,
+        callTile: CallTileGround.fromWire(json['call_tile']),
+        callTileRgb: json['call_tile_rgb'] as int?,
         isBot: json['is_bot'] as bool? ?? false,
         isWebhook: json['is_webhook'] as bool? ?? false,
         inviteCode: json['invite_code'] as String?,
@@ -237,6 +255,9 @@ class UserProfile {
           about == other.about &&
           profileColor == other.profileColor &&
           profileColorRgb == other.profileColorRgb &&
+          profileRing == other.profileRing &&
+          callTile == other.callTile &&
+          callTileRgb == other.callTileRgb &&
           inviteCode == other.inviteCode &&
           _listEquals(roles, other.roles) &&
           _listEquals(roleIds, other.roleIds) &&
@@ -273,6 +294,9 @@ class UserProfile {
           accountDisplayName,
           isBot,
           isWebhook,
+          profileRing,
+          callTile,
+          callTileRgb,
         ),
       );
 }
@@ -287,6 +311,23 @@ bool _listEquals<T>(List<T> a, List<T> b) {
     if (a[i] != b[i]) return false;
   }
   return true;
+}
+
+/// What a member's call tile stands on, their own choice and the same for
+/// everybody in the call.
+enum CallTileGround {
+  /// Their banner: the picture, else the soft wash of their colour a card has.
+  banner,
+
+  /// One full colour.
+  color,
+
+  /// The theme's own surface.
+  plain;
+
+  /// Null when absent; a value from a newer server reads as [banner], the default.
+  static CallTileGround? fromWire(Object? wire) =>
+      wire == null ? null : values.asNameMap()[wire] ?? CallTileGround.banner;
 }
 
 /// The caller's own profile plus their effective base (deployment-level)
@@ -311,6 +352,9 @@ class Me {
     this.about,
     this.profileColor,
     this.profileColorRgb,
+    this.profileRing = true,
+    this.callTile,
+    this.callTileRgb,
     this.presenceVisibility,
     this.isOwner = false,
     this.trial = false,
@@ -372,6 +416,15 @@ class Me {
   /// Same meaning as [UserProfile.profileColorRgb].
   final int? profileColorRgb;
 
+  /// Same meaning as [UserProfile.profileRing].
+  final bool profileRing;
+
+  /// Same meaning as [UserProfile.callTile]; null means the server cannot keep one.
+  final CallTileGround? callTile;
+
+  /// Same meaning as [UserProfile.callTileRgb].
+  final int? callTileRgb;
+
   /// The caller's own stored presence choice: online, away, dnd or hidden.
   /// Null from a server that predates the field. Self-view only.
   final String? presenceVisibility;
@@ -409,6 +462,9 @@ class Me {
         about: _capped(json['about']),
         profileColor: json['profile_color'] as int?,
         profileColorRgb: json['profile_color_rgb'] as int?,
+        profileRing: json['profile_ring'] as bool? ?? true,
+        callTile: CallTileGround.fromWire(json['call_tile']),
+        callTileRgb: json['call_tile_rgb'] as int?,
         presenceVisibility: json['presence_visibility'] as String?,
         isOwner: json['is_owner'] as bool? ?? false,
         trial: json['trial'] as bool? ?? false,

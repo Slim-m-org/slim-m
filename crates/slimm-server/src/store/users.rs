@@ -10,6 +10,7 @@ use sqlx::QueryBuilder;
 use uuid::Uuid;
 
 use super::models::Imported;
+use super::profile_look::ProfileLook;
 use super::{Store, Turn, User, now_ms};
 use crate::ids::{ChannelId, UserId};
 
@@ -33,6 +34,7 @@ pub struct ProfileUpdate<'a> {
     pub profile_color: Option<i64>,
     /// `Some(None)` drops a custom colour back to the preset, `Some(Some(rgb))` sets one.
     pub profile_color_rgb: Option<Option<i64>>,
+    pub look: ProfileLook,
 }
 
 /// One `users` row as every public-profile read selects it; the one place the
@@ -50,6 +52,9 @@ struct UserRow {
     about: Option<String>,
     profile_color: Option<i64>,
     profile_color_rgb: Option<i64>,
+    profile_ring: Option<i64>,
+    call_tile: Option<String>,
+    call_tile_rgb: Option<i64>,
     is_bot: i64,
     is_webhook: i64,
     imported: Option<i64>,
@@ -69,6 +74,11 @@ impl From<UserRow> for User {
             about: r.about,
             profile_color: r.profile_color,
             profile_color_rgb: r.profile_color_rgb,
+            look: ProfileLook::from_columns(
+                r.profile_ring,
+                r.call_tile.as_deref(),
+                r.call_tile_rgb,
+            ),
             is_bot: r.is_bot != 0,
             is_webhook: r.is_webhook != 0,
             imported: Imported::from_column(r.imported.filter(|_| r.is_webhook != 0)),
@@ -103,6 +113,7 @@ impl Store {
             about: None,
             profile_color: None,
             profile_color_rgb: None,
+            look: ProfileLook::default(),
             is_bot: false,
             is_webhook: false,
             imported: None,
@@ -122,7 +133,8 @@ impl Store {
             r#"SELECT id AS "id!: UserId", username AS "username!",
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
-                      profile_color, profile_color_rgb, is_bot AS "is_bot!",
+                      profile_color, profile_color_rgb, profile_ring, call_tile, call_tile_rgb,
+                      is_bot AS "is_bot!",
                       is_webhook AS "is_webhook!",
                       (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p
                         WHERE p.user_id = users.id) AS "imported: i64"
@@ -147,7 +159,8 @@ impl Store {
             // length and SQLite has no array binding.
             let mut builder = QueryBuilder::new(
                 "SELECT id, username, display_name, created_at, avatar_updated_at, banner_updated_at, \
-                 status_text, pronouns, about, profile_color, profile_color_rgb, is_bot, is_webhook, \
+                 status_text, pronouns, about, profile_color, profile_color_rgb, profile_ring, \
+                 call_tile, call_tile_rgb, is_bot, is_webhook, \
                  (SELECT 1 + p.is_bot + 2 * p.is_webhook FROM imported_people p WHERE p.user_id = users.id) AS imported \
                  FROM users \
                  WHERE deleted_at IS NULL AND id IN (",
@@ -252,6 +265,7 @@ impl Store {
             sets.push("profile_color_rgb = ").push_bind_unseparated(rgb);
             touched = true;
         }
+        touched |= update.look.push_sets(&mut sets);
 
         let affected = if touched {
             builder.push(" WHERE id = ");
@@ -338,7 +352,8 @@ impl Store {
             r#"SELECT id AS "id!: UserId", username AS "username!",
                       display_name AS "display_name!", created_at AS "created_at!",
                       avatar_updated_at, banner_updated_at, status_text, pronouns, about,
-                      profile_color, profile_color_rgb, is_bot AS "is_bot!",
+                      profile_color, profile_color_rgb, profile_ring, call_tile, call_tile_rgb,
+                      is_bot AS "is_bot!",
                       is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)

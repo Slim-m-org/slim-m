@@ -9,7 +9,9 @@ use super::export_scope::{live_channel, parent_joins};
 use crate::ids::UserId;
 
 const PROFILE: &str = "SELECT id, username, display_name, pronouns, about, status_text,
-        profile_color_rgb, created_at, avatar_updated_at, banner_updated_at,
+        profile_color_rgb,
+        CASE profile_ring WHEN 0 THEN 'false' ELSE 'true' END AS profile_ring_json,
+        COALESCE(call_tile, 'banner') AS call_tile, call_tile_rgb, created_at, avatar_updated_at, banner_updated_at,
         (SELECT nickname FROM member_nicknames WHERE user_id = ?1) AS nickname,
         (SELECT json_group_array(json_object('id', lower(hex(r.id)), 'name', r.name))
            FROM member_roles mr JOIN roles r ON r.id = mr.role_id

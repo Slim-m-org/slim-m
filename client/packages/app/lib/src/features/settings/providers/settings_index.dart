@@ -92,6 +92,18 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     'profile',
+    'Ring around your picture',
+    description: 'On your profile card, in your colour.',
+    keywords: ['profile colour', 'avatar ring'],
+  ),
+  SettingsEntry(
+    'profile',
+    'Your tile in calls',
+    description: 'Everyone in the call sees it.',
+    keywords: ['call tile', 'background', 'banner', 'colour', 'color'],
+  ),
+  SettingsEntry(
+    'profile',
     'About you',
     keywords: ['bio', 'pronouns', 'profile colour', 'color'],
   ),

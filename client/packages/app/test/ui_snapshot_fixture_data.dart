@@ -252,6 +252,8 @@ Future<http.Response> fixtureResponse(http.Request request) async {
       'display_name': 'Nick',
       'created_at': 0,
       'permissions': -1,
+      'profile_ring': true,
+      'call_tile': 'banner',
     },
     // The batch profile fetch a report card resolves its names through.
     '/users' => _fixtureMemberMaps,
