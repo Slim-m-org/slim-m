@@ -361,7 +361,7 @@ void main() {
         }
         if (path == '/modules/code-exec/commands/run' &&
             request.method == 'POST') {
-          return _json({'error': 'forbidden'}, 403);
+          return _json({'error': 'insufficient permissions'}, 403);
         }
         throw StateError(
           'unexpected request: ${request.method} ${request.url}',
