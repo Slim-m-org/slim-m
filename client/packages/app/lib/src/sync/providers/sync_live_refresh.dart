@@ -33,7 +33,7 @@ void afterSyncLive(
     refreshRosterAfterReconnect(ref);
     refreshPermissionsAfterReconnect(ref);
     rehydrateOpenChannels(ref.read);
-    _rereadOpenPins(ref);
+    rereadOpenPins(ref);
   }
   refreshPresenceOnLive(ref);
   refreshDmCallsOnLive(ref);
@@ -51,7 +51,7 @@ void afterSyncLive(
 }
 
 /// Pin frames are never replayed, so a channel that stayed open rereads its pins.
-void _rereadOpenPins(Ref ref) {
+void rereadOpenPins(Ref ref) {
   for (final id in ref.read(mountedChannelsProvider).openChannelIds) {
     final pins = pinsControllerProvider(id);
     if (ref.exists(pins)) unawaited(ref.read(pins.notifier).refresh());

@@ -3,8 +3,9 @@
 /// only its hash, so closing this without copying means issuing a new one.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -12,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../format.dart';
 import '../../../providers/toasts.dart';
 import '../../settings/providers/display_preferences.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// [whenSpent] is what using the code does. With [lastsDays] the code's end is
 /// a weekday, which says more than a time of day once it is days away.
@@ -45,10 +47,13 @@ class _OneTimeCodeSheet extends ConsumerWidget {
   final bool lastsDays;
 
   void _copy(WidgetRef ref) {
-    Clipboard.setData(ClipboardData(text: issued.code));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Code copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(
+        ref.read(toastsProvider.notifier),
+        issued.code,
+        'Code copied.',
+      ),
+    );
   }
 
   @override

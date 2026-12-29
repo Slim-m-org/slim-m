@@ -21,6 +21,15 @@ const _screens = [
   ScreenShareSource(id: 'screen-2', name: 'Screen 2'),
 ];
 
+/// Waits until [calls] holds a stop and a start, then long enough for a second restart to show.
+Future<void> _restarted(Iterable<Object?> Function() calls) async {
+  final waited = Stopwatch()..start();
+  while (calls().length < 2 && waited.elapsed < const Duration(seconds: 20)) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+  await Future<void>.delayed(_settle);
+}
+
 Future<void> _takeSpeakAndGiveItBack(FakeSession session) async {
   session.publishPermissions.add(false);
   await pumpEventQueue();
@@ -68,7 +77,7 @@ void main() {
     test('restarts once with the new options on the same source', () async {
       final (controller, settings, session) = await sharing(desktop());
       await settings.setScreenShareFps(ScreenShareFps.fps60);
-      await Future<void>.delayed(_settle);
+      await _restarted(() => session.shareCalls);
 
       expect(session.shareCalls.map((c) => c.enabled), [false, true]);
       final start = session.shareCalls.last;
@@ -108,7 +117,7 @@ void main() {
       await settings.setScreenShareResolution(ScreenShareResolution.p1440);
       await settings.setScreenShareResolution(ScreenShareResolution.p1080);
       await settings.setScreenShareFps(ScreenShareFps.fps15);
-      await Future<void>.delayed(_settle);
+      await _restarted(() => session.shareCalls);
 
       expect(session.shareCalls.map((c) => c.enabled), [false, true]);
       expect(
@@ -173,7 +182,7 @@ void main() {
     test('restarts when share audio is toggled', () async {
       final (controller, settings, session) = await sharing(desktop());
       await settings.setScreenShareIncludeAudio(true);
-      await Future<void>.delayed(_settle);
+      await _restarted(() => session.shareCalls);
 
       expect(session.shareCalls.map((c) => c.enabled), [false, true]);
       expect(session.shareCalls.last.includeAudio, isTrue);
@@ -184,7 +193,7 @@ void main() {
       addTearDown(() => shareCursorVisible.value = true);
       final (controller, settings, session) = await sharing(desktop());
       await settings.setScreenShareShowCursor(false);
-      await Future<void>.delayed(_settle);
+      await _restarted(() => session.shareCalls);
 
       expect(session.shareCalls.map((c) => c.enabled), [false, true]);
       expect(shareCursorVisible.value, isFalse);
@@ -340,7 +349,7 @@ void main() {
 
       await settings.setCameraQuality(CameraQuality.dataSaver);
       await settings.setCameraQuality(CameraQuality.high);
-      await Future<void>.delayed(_settle);
+      await _restarted(() => session.cameraToggles);
 
       expect(session.cameraToggles, [false, true]);
       expect(session.lastCameraQuality, CameraQuality.high);

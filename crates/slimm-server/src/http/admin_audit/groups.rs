@@ -68,7 +68,12 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "invites",
-        &["invite.create", "invite.revoke", "invite.revoke_members"],
+        &[
+            "invite.create",
+            "invite.revoke",
+            "invite.revoke_members",
+            "invite.role",
+        ],
     ),
     (
         "emoji",

@@ -31,6 +31,7 @@ use super::new_account::Act;
 use super::post_commit::after_commit;
 use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
+use crate::message_removed::RemovedMessages;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::Edited;
@@ -50,6 +51,7 @@ pub(super) mod message_history;
 mod message_kind;
 pub(super) mod message_layouts;
 pub(super) mod message_mentions;
+pub(super) mod message_press;
 mod message_reposts;
 pub(super) mod message_requests;
 mod message_send;
@@ -168,36 +170,11 @@ async fn delete(
     }
 
     let outcome = state.store.delete_message(message_id, ctx.user_id).await?;
-    if outcome.deleted {
-        announce_deletion(&state, (channel_id, message_id), outcome).await;
-    }
+    let removed = RemovedMessages::one((channel_id, message_id), outcome);
+    removed
+        .announce(&state.store, &state.hub, &state.media)
+        .await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Tells live clients about a deleted message and reclaims its files, best-effort.
-pub(crate) async fn announce_deletion(
-    state: &AppState,
-    (channel_id, message_id): (ChannelId, MessageId),
-    outcome: crate::store::MessageDeletion,
-) {
-    self::message_forwards::publish_cascaded(state, outcome.cascade).await;
-    state.hub.publish(Event::Message(MessageEvent::Deleted {
-        op_seq: outcome.op_seq,
-        channel_id,
-        message_id,
-        batch: None,
-    }));
-    // The DB trigger already dropped the pin row; tell live clients too.
-    if outcome.was_pinned {
-        state.hub.publish(Event::Message(MessageEvent::Unpinned {
-            channel_id,
-            message_id,
-        }));
-    }
-    super::threads::notify_reply(state, channel_id).await;
-    for hex in outcome.freed_attachments {
-        crate::blobs::release(&state.store, &state.media, &hex).await;
-    }
 }
 
 /// Mirrors `ForbiddenException.notAuthorCode` in the client.

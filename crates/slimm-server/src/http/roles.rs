@@ -42,7 +42,9 @@ use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::require_manage_roles;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
+use super::joining::tell;
 use super::messages::parse_uuid;
+use super::names::validate_name;
 use super::role_list::list;
 use super::space::present;
 use crate::hub::{Event, RoleChange};
@@ -51,7 +53,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{ROLE_COLOR_COUNT, Role, RoleChanges, RoleGuardError, RoleWithCount};
 pub(super) use role_names::ROLE_NAME_TAKEN;
-use role_names::{require_distinct_role_name, validate_role_name};
+use role_names::require_distinct_role_name;
 
 mod role_names;
 pub(super) mod role_preview;
@@ -182,7 +184,7 @@ async fn create(
     // A new role starts at the bottom; a caller must be able to manage it once it exists.
     Ladder::of(&judging, ctx.user_id).await?.reach_role(0)?;
 
-    let name = validate_role_name(&req.name)?;
+    let name = validate_name(&req.name)?;
     let permissions = grantable(caller_permissions, req.permissions)?;
     let id = req
         .id
@@ -239,7 +241,7 @@ async fn update(
     let caller_permissions = require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
 
-    let name = req.name.as_deref().map(validate_role_name).transpose()?;
+    let name = req.name.as_deref().map(validate_name).transpose()?;
     if let Some(name) = name {
         require_distinct_role_name(&judging, name, role_id).await?;
     }
@@ -386,12 +388,13 @@ async fn assign(
         .mark_role_given_by_hand(user_id, role_id, ctx.user_id)
         .await?;
     if added || trusted {
-        state.hub.publish(Event::MemberRoleChanged {
+        let news = Event::MemberRoleChanged {
             user_id,
             role_id,
             granted: true,
             role_name: Some(role.name.clone()),
-        });
+        };
+        tell(&state, news).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -432,12 +435,13 @@ async fn unassign(
     match state.store.unassign_role_in(turn, user_id, role_id).await {
         Ok(removed) => {
             if removed {
-                state.hub.publish(Event::MemberRoleChanged {
+                let news = Event::MemberRoleChanged {
                     user_id,
                     role_id,
                     granted: false,
                     role_name: role.map(|r| r.name),
-                });
+                };
+                tell(&state, news).await;
             }
             Ok(StatusCode::NO_CONTENT)
         }

@@ -18,6 +18,8 @@ import '../providers/voice_playback.dart';
 import '../providers/voice_transcripts.dart';
 import 'voice_transcript_line.dart';
 import '../../../format.dart';
+import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Wide enough for a minute of speech to read, narrow enough to stay a chip.
 const double kVoicePlayerMaxWidth = 320;
@@ -153,7 +155,13 @@ class VoiceMessagePlayer extends ConsumerWidget {
           leading: AppIcons.copy,
           onTap: () {
             close();
-            unawaited(Clipboard.setData(ClipboardData(text: words)));
+            unawaited(
+              copyWithNotice(
+                ref.read(toastsProvider.notifier),
+                words,
+                'Transcript copied.',
+              ),
+            );
           },
         ),
       AppMenuItem(

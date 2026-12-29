@@ -19,6 +19,7 @@ import '../providers/desktop_video.dart';
 import '../providers/desktop_video_player.dart';
 import '../providers/embedded_video_player.dart';
 import 'desktop_video_view.dart';
+import 'video_failure_state.dart';
 
 enum DockedVideoLayout { side, strip }
 
@@ -27,8 +28,6 @@ const double kMinPlayerHeight = 200;
 
 /// The widest a strip's player grows, so a wide conversation keeps its room.
 const double kStripPlayerMaxWidth = 640;
-
-const _openOnYoutube = 'Open on YouTube';
 
 /// A strip leaves most of a short window to the conversation it sits above.
 double _stripMaxHeight(double windowHeight) =>
@@ -155,8 +154,8 @@ class _VideoHeader extends StatelessWidget {
           ),
           AppIconButton(
             icon: AppIcons.externalLink,
-            semanticLabel: _openOnYoutube,
-            tooltip: _openOnYoutube,
+            semanticLabel: openOnYoutubeLabel,
+            tooltip: openOnYoutubeLabel,
             iconSize: AppSizes.icon16,
             onPressed: () => unawaited(openExternalHttpUrl(video.url)),
           ),
@@ -227,13 +226,7 @@ class _PlayerBodyState extends State<_PlayerBody> {
         : Center(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.s12),
-              child: AppErrorState(
-                message: failure.embeddingRefused
-                    ? 'This video can only be watched on YouTube.'
-                    : 'This video could not be played here.',
-                retryLabel: _openOnYoutube,
-                onRetry: () => unawaited(openExternalHttpUrl(widget.video.url)),
-              ),
+              child: VideoFailureState(failure: failure, url: widget.video.url),
             ),
           );
     return LayoutBuilder(

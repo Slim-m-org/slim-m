@@ -2,14 +2,17 @@
 //! The AFK timeout sweep: members of a call who have not spoken for the space's timeout are
 //! moved to its AFK channel or disconnected, as the admin chose.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::spawn_while_busy;
+use crate::http::voice_sent::{Askers, Sent, turned_away};
 use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AfkAction, AfkSettings, Channel, Store};
-use crate::voice::{VoiceService, finish_answered_call};
+use crate::state::AppState;
+use crate::store::{AfkAction, AfkSettings, Store};
+use crate::voice::{RoomParticipant, VoiceService, finish_answered_call};
 
 /// How often silent members are looked for; a timeout is honoured to within this much.
 const AFK_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
@@ -17,22 +20,42 @@ const AFK_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 /// What a move toast calls the mover, since nobody moved the member by hand.
 const AFK_MOVER_NAME: &str = "The AFK timeout";
 
-pub(crate) fn spawn_afk_sweep(store: Store, voice: VoiceService, hub: Hub) {
-    let alarm = voice.afk().alarm().clone();
-    let tracked = voice.clone();
+pub(crate) fn spawn_afk_sweep(state: AppState) {
+    let alarm = state.voice.afk().alarm().clone();
+    let tracked = state.voice.clone();
     spawn_while_busy(
         AFK_SWEEP_INTERVAL,
         alarm,
         move || !tracked.afk().is_empty(),
         move || {
-            let (store, voice, hub) = (store.clone(), voice.clone(), hub.clone());
-            async move { afk_pass_at(&store, &voice, &hub, Instant::now()).await }
+            let state = state.clone();
+            async move { afk_pass_for(&state, Instant::now()).await }
         },
     );
 }
 
+/// [`afk_pass_at`] with the server's modules asked as well.
+pub async fn afk_pass_for(state: &AppState, now: Instant) {
+    let askers = Askers {
+        store: &state.store,
+        voice: &state.voice,
+        modules: Some(state),
+    };
+    pass(askers, &state.hub, now).await;
+}
+
 /// One pass of the AFK sweep as of `now`.
 pub async fn afk_pass_at(store: &Store, voice: &VoiceService, hub: &Hub, now: Instant) {
+    let askers = Askers {
+        store,
+        voice,
+        modules: None,
+    };
+    pass(askers, hub, now).await;
+}
+
+async fn pass(askers: Askers<'_>, hub: &Hub, now: Instant) {
+    let Askers { store, voice, .. } = askers;
     let settings = match store.afk_settings().await {
         Ok(settings) => settings,
         Err(err) => {
@@ -53,12 +76,13 @@ pub async fn afk_pass_at(store: &Store, voice: &VoiceService, hub: &Hub, now: In
         return;
     }
     let timeout = Duration::from_secs(settings.timeout_minutes as u64 * 60);
+    let mut calls = Calls::new(voice);
     for (user, channel) in voice.afk().overdue_at(timeout, now) {
-        match still_silent(voice, user, channel).await {
+        match calls.silence(user, channel).await {
             Silence::Unknown => {}
             Silence::Excused => voice.afk().touch_at(user, channel, now),
             Silence::Gone => voice.afk().forget(user, channel),
-            Silence::Idle => act(store, voice, hub, settings, user, channel).await,
+            Silence::Idle => act(askers, hub, &mut calls, settings, user, channel).await,
         }
     }
 }
@@ -73,28 +97,69 @@ enum Silence {
     Idle,
 }
 
-async fn still_silent(voice: &VoiceService, user: UserId, channel: ChannelId) -> Silence {
-    let Ok(listing) = voice.list_participants(channel).await else {
-        return Silence::Unknown;
-    };
-    match listing.into_iter().find(|p| p.user_id == user) {
-        None => Silence::Gone,
-        Some(p) if p.is_sharing_screen || p.has_video => Silence::Excused,
-        Some(_) => Silence::Idle,
+/// Who is in which call, asked of the SFU once a pass for each call.
+struct Calls<'a> {
+    voice: &'a VoiceService,
+    /// `None` for a call the SFU gave no answer about.
+    listed: HashMap<ChannelId, Option<Vec<RoomParticipant>>>,
+    /// Sent to the AFK channel in this pass, so the SFU does not list them there yet.
+    sent: Vec<UserId>,
+}
+
+impl<'a> Calls<'a> {
+    fn new(voice: &'a VoiceService) -> Self {
+        Self {
+            voice,
+            listed: HashMap::new(),
+            sent: Vec::new(),
+        }
+    }
+
+    async fn list(&mut self, channel: ChannelId) -> Option<&[RoomParticipant]> {
+        if !self.listed.contains_key(&channel) {
+            let answer = self.voice.list_participants(channel).await.ok();
+            self.listed.insert(channel, answer);
+        }
+        self.listed.get(&channel)?.as_deref()
+    }
+
+    async fn silence(&mut self, user: UserId, channel: ChannelId) -> Silence {
+        let Some(list) = self.list(channel).await else {
+            return Silence::Unknown;
+        };
+        match list.iter().find(|p| p.user_id == user) {
+            None => Silence::Gone,
+            Some(p) if p.is_sharing_screen || p.has_video => Silence::Excused,
+            Some(_) => Silence::Idle,
+        }
+    }
+
+    /// Everybody in the AFK channel, those on their way from this pass included.
+    async fn in_afk_channel(&mut self, channel: ChannelId) -> Option<Vec<UserId>> {
+        let listed = self.list(channel).await?;
+        let mut people: Vec<UserId> = listed.iter().map(|p| p.user_id).collect();
+        people.extend(&self.sent);
+        Some(people)
     }
 }
 
 async fn act(
-    store: &Store,
-    voice: &VoiceService,
+    askers: Askers<'_>,
     hub: &Hub,
+    calls: &mut Calls<'_>,
     settings: AfkSettings,
     user: UserId,
     from: ChannelId,
 ) {
+    let Askers { store, voice, .. } = askers;
     let destination = match settings.action {
-        AfkAction::Move => move_destination(store, voice, user, from).await,
-        AfkAction::Disconnect => None,
+        AfkAction::Move => move_destination(askers, calls, user, from).await,
+        AfkAction::Disconnect => Destination::None,
+    };
+    let destination = match destination {
+        Destination::Channel(id, name) => Some((id, name)),
+        Destination::None => None,
+        Destination::NoRoomNow => return,
     };
     // Tracking stays until the SFU lets them go, so the next pass tries again.
     if let Err(err) = voice.remove_from_room(from, user).await {
@@ -106,12 +171,15 @@ async fn act(
         hub.publish(Event::VoiceActivityChanged { channel_id: from });
     }
     let moved = destination.is_some();
+    if moved {
+        calls.sent.push(user);
+    }
     match destination {
-        Some(to) => hub.publish(Event::VoiceMoved {
+        Some((id, name)) => hub.publish(Event::VoiceMoved {
             user_id: user,
             from_channel_id: from,
-            to_channel_id: to.id,
-            to_channel_name: to.name,
+            to_channel_id: id,
+            to_channel_name: name,
             moved_by_id: user,
             moved_by_name: AFK_MOVER_NAME.to_owned(),
         }),
@@ -126,21 +194,51 @@ async fn act(
     finish_answered_call(store, hub, voice, from).await;
 }
 
-/// The AFK channel when this member may be put there now; otherwise they are disconnected.
+/// Where a silent member goes.
+enum Destination {
+    Channel(ChannelId, String),
+    /// There is no AFK channel for them, so their call ends.
+    None,
+    /// The AFK channel would turn them away now. They stay where they are and the next pass asks again.
+    NoRoomNow,
+}
+
 async fn move_destination(
-    store: &Store,
-    voice: &VoiceService,
+    askers: Askers<'_>,
+    calls: &mut Calls<'_>,
     user: UserId,
     from: ChannelId,
-) -> Option<Channel> {
-    let to = store.afk_channel().await.ok().flatten()?;
+) -> Destination {
+    let store = askers.store;
+    let Ok(Some(to)) = store.afk_channel().await else {
+        return Destination::None;
+    };
     if to.id == from {
-        return None;
+        return Destination::None;
     }
-    let held = store.permissions_in_channel(user, to.id).await.ok()?;
+    let Ok(held) = store.permissions_in_channel(user, to.id).await else {
+        return Destination::None;
+    };
     if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
-        return None;
+        return Destination::None;
     }
-    let seated = voice.list_participants(to.id).await.ok()?.len() as i64;
-    (to.room.user_limit == 0 || seated < to.room.user_limit).then_some(to)
+    let coming = calls.sent.len();
+    let Some(present) = calls.in_afk_channel(to.id).await else {
+        return Destination::NoRoomNow;
+    };
+    let sent = Sent {
+        user,
+        from,
+        to: &to,
+        coming,
+    };
+    match turned_away(askers, sent, &present).await {
+        Ok(None) => Destination::Channel(to.id, to.name),
+        Ok(Some(_)) => Destination::NoRoomNow,
+        // What went wrong was logged where it became an `ApiError`.
+        Err(_) => {
+            tracing::warn!(%from, "could not ask whether the afk channel has room");
+            Destination::NoRoomNow
+        }
+    }
 }

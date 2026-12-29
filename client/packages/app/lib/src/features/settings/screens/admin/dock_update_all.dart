@@ -7,6 +7,7 @@
 /// (docs/design/desktop-vs-mobile.md, rule 4: a short task with a submit).
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -14,10 +15,6 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../../api_failure.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
-import '../../../composer/providers/slash_command.dart';
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
 import '../../providers/dock_connector_token.dart';
 import '../../widgets/admin_token_password.dart';
 import 'dock_connector_consent.dart';
@@ -132,10 +129,7 @@ Future<DockUpdateReport?> updateAllDockModules({
 void _refreshAfterInstall(WidgetRef ref) {
   ref.invalidate(dockCatalogProvider);
   ref.invalidate(modulePermissionsProvider);
-  ref.invalidate(codeBlockRunnerProvider);
-  ref.invalidate(slashCommandProvider);
-  ref.invalidate(appLaunchProvider);
-  ref.invalidate(modulePanelsProvider);
+  refreshModuleOffers(ProviderScope.containerOf(ref.context, listen: false));
 }
 
 /// The record the server holds for [moduleId] now, or null once it is gone.

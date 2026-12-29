@@ -47,6 +47,7 @@ use super::messages::parse_uuid;
 use super::module_commands::{
     CODE_RUNNER_MODULE_ID, CommandOutcome, execute_code_runner, execute_command,
 };
+use super::new_account;
 use super::participant::Participant;
 use super::surface_lock::surface_turn;
 use super::surface_state::with_held_state;
@@ -144,7 +145,10 @@ async fn run(
     let block_index = if on_surface { 0 } else { block_index };
     // A surface's input is the module's own; a plain message runs only its own stored block, never the caller's claim of it.
     let code = match surface {
-        Some(_) => held_input(&state, message_id, &req.input).await?,
+        Some(_) => {
+            new_account::ask_to_press(&state, ctx.user_id, &req.input).await?;
+            held_input(&state, message_id, &req.input).await?
+        }
         None => usize::try_from(block_index)
             .ok()
             .and_then(|index| code_block(&message.content, index))

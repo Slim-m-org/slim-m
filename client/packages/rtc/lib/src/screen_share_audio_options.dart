@@ -65,11 +65,14 @@ Iterable<T> voiceSourced<T>(
     items.where((item) => sourceOf(item) == lk.TrackSource.microphone);
 
 /// Publishes the captured share audio with its own options.
+/// A [muted] one is silenced before it is published, so nothing of it is heard first.
 Future<void> publishScreenShareAudio(
   lk.LocalParticipant participant,
-  lk.LocalAudioTrack track,
-) async {
+  lk.LocalAudioTrack track, {
+  bool muted = false,
+}) async {
   await unprocessShareAudio(track.mediaStreamTrack);
+  if (muted) await track.mute(stopOnMute: false);
   await participant.publishAudioTrack(
     track,
     publishOptions: screenShareAudioPublishOptions(),

@@ -9,24 +9,19 @@
 /// was actually dropped over, not whichever mounted last.
 library;
 
-import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../widgets/composer_attachments.dart';
 
-/// The staging entry points a drop needs from the composer that owns a
-/// channel: the same `stage`/`setError` its own picker and clipboard paste
-/// already call, so a drop never invents a second attachment path.
+/// The staging a drop or a share needs from the composer that owns a channel,
+/// and where it says what went wrong before reaching it.
 class ComposerAttachmentDropTarget {
   const ComposerAttachmentDropTarget({
-    required this.stage,
-    required this.stageFile,
+    required this.staging,
     required this.setError,
   });
 
-  final Future<void> Function(Uint8List bytes, String filename) stage;
-  final Future<void> Function(FileSource file) stageFile;
+  final AttachmentStagingController staging;
   final void Function(String? message) setError;
 }
 

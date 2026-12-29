@@ -2,7 +2,6 @@
 //! Posting what a module says: its own `message.post` calls and the output of
 //! a slash command, both through the checks a member's message gets.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::runtime::Handle;
@@ -11,17 +10,19 @@ use uuid::Uuid;
 use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
+use super::message_mentions::resolve_and_store;
 use super::messages::validate_content;
 use super::module_hooks::{Draft, HookPoint, Intercepted, guard_module_post};
 use super::module_host::hides_text;
 use super::module_output_fit::fit;
+use super::post_commit::after_commit;
 use crate::hidden_chars::strip_reading_rewrites;
-use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_stored::{Reach, Shown, announce};
 use crate::module_runtime::{HOOK_QUEUE_WAIT, MessagePoster, PostRefused};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{InstalledModule, ModuleStamp, NewMessage, SendRules, Wake};
+use crate::store::{InstalledModule, Message, ModuleStamp, NewMessage, SendRules, Wake};
 
 /// Charged against the module as a whole for every post; see [`Class::ModulePost`].
 const MODULE_WIDE_POST_COST: f64 = 0.25;
@@ -157,7 +158,12 @@ impl ChannelPoster {
 
         intercepted.save_annotations(state, id).await;
         // Committed with its attribution; nothing below may fail the call, or a retry duplicates it.
-        self.fan_out(&sent, &checked.tokened, mass_authority).await;
+        let reach = Reach {
+            mass_authority,
+            named: checked.tokened,
+            ..Reach::of(self.user_id)
+        };
+        self.fan_out(sent.message, reach).await;
         Ok(id)
     }
 
@@ -256,14 +262,8 @@ impl ChannelPoster {
     }
 
     /// Best-effort delivery of a message that is already stored and attributed.
-    async fn fan_out(
-        &self,
-        sent: &crate::store::Sent,
-        tokened: &[UserId],
-        mass_authority: Option<UserId>,
-    ) {
+    async fn fan_out(&self, message: Message, reach: Reach) {
         let state = &self.state;
-        let message = &sent.message;
         let id = message.id;
         let embeds = match super::embeds::stored_embeds_of(state, &[id]).await {
             Ok(rows) => rows.into_iter().next().map(|(_, e)| e).unwrap_or_default(),
@@ -272,46 +272,16 @@ impl ChannelPoster {
                 Vec::new()
             }
         };
-        if let Err(err) = super::message_mentions::resolve_and_store_under(
-            state,
-            message.channel_id,
-            (self.user_id, mass_authority),
-            id,
-            &message.content,
-            (None, tokened),
-            None,
-        )
-        .await
-        {
-            tracing::warn!(%err, "module post: mention resolution failed");
-        }
-        state.hub.publish(Event::Message(MessageEvent::Created {
-            message: Arc::new(message.clone()),
-            attachments: Arc::new(Vec::new()),
-            forwarded: None,
-            app_surface: None,
-            code_run: None,
-            poll: None,
-            embeds: Arc::new(embeds),
-            call: None,
-            components: Arc::new(Vec::new()),
-            lookups: Default::default(),
-        }));
-        state.push.notify_message(
-            state.store.clone(),
-            crate::push::SentMessage {
-                channel_id: message.channel_id,
-                author_id: self.user_id,
-                message_id: id,
-                seq: message.seq,
-                content: message.content.clone(),
-                presence: state.hub.presence(),
-                reply_ping: None,
-                mass_authority,
-                mention_only: None,
-            },
+        after_commit(
+            "its mentions",
+            resolve_and_store(state, &message, &reach).await,
         );
-        super::threads::notify_reply(state, message.channel_id).await;
+        let shown = Shown {
+            embeds,
+            ..Shown::default()
+        };
+        let told = (&state.store, &state.hub, &state.push);
+        announce(told, message, shown, reach).await;
     }
 
     fn charge_rate_limits(&self) -> Result<(), PostRefused> {

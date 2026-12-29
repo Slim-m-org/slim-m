@@ -25,6 +25,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../support/toast_host.dart';
 
 const _tokens = TokenPair(
   userId: 'self',
@@ -169,6 +170,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(copied, '@nc1107');
+    expect(toastMessages(tester), ['Username copied.']);
+    await expireToasts(tester);
   });
 
   testWidgets('every activity switch flips its own stored preference', (

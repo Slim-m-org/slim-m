@@ -13,10 +13,10 @@ use serde::Deserialize;
 use super::AppState;
 use super::channels::channel_dto::ChannelDto;
 use super::channels::channel_slow_mode::validate_slow_mode_seconds;
-use super::channels::channel_validation::validate_channel_name;
 use super::error::ApiError;
 use super::extract::{Json, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::names::validate_name;
 use super::new_account::{self, Act};
 use super::participant::Participant;
 use super::space_owner::turn_for;
@@ -76,7 +76,7 @@ async fn start(
     let new = NewPrivateThread {
         id: ChannelId(parse_uuid(&req.id)?),
         under,
-        name: validate_channel_name(&req.name)?,
+        name: validate_name(&req.name)?,
         slow_mode_seconds: validate_slow_mode_seconds(req.slow_mode_seconds)?,
         by: ctx.user_id,
         invitable: req.invitable,
@@ -154,7 +154,7 @@ pub(super) fn too_many(whose: Whose) -> ApiError {
 
 /// What naming one takes, for a change that comes through no route.
 pub(crate) fn may_be_called(name: &str) -> bool {
-    validate_channel_name(name).is_ok()
+    validate_name(name).is_ok()
 }
 
 async fn holds(

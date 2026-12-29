@@ -15,7 +15,7 @@ use slimm_server::bot_ui::{UiEntry, UiRegistration};
 use slimm_server::hub::CreatedLookups;
 use slimm_server::ids::{ChannelId, MessageId, UserId};
 use slimm_server::permissions::Permissions;
-use slimm_server::store::{BotCommand, NewMessage, Store};
+use slimm_server::store::{BotCommand, JoinPolicy, NewMessage, Store};
 use tower::ServiceExt;
 use tracing::Subscriber;
 use tracing::field::{Field, Visit};
@@ -23,6 +23,8 @@ use tracing_subscriber::Registry;
 use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use crate::support;
+use support::room_world::{canned_room_wasm, room_world};
+
 type Log = Arc<Mutex<Vec<String>>>;
 
 struct RecordStatements(Log);
@@ -57,6 +59,30 @@ impl<S: Subscriber> Layer<S> for RecordStatements {
         }
         self.0.lock().unwrap().push(sql.to_owned());
     }
+}
+
+/// A game sends many small inputs, so what a new member may write is only looked up when one
+/// holds something that could be refused.
+async fn a_room_input_reads_nothing_about_its_sender(log: &Log) {
+    let counter = canned_room_wasm(&json!({ "$slim": "room/1", "state": { "n": 1 } }));
+    let r = room_world("slimm-input-costs", "counter", counter).await;
+    r.w.store.set_join_policy(JoinPolicy::Open).await.unwrap();
+    let ava = r.player("ava").await;
+    r.join_call(&ava);
+    let looks = |ran: &[String]| {
+        let limit = |sql: &&String| sql.contains("new_account");
+        ran.iter().filter(limit).count()
+    };
+    let moves = r#"{"x":12.5,"y":-3,"keys":["w","a"]}"#;
+    for input in ["4", moves, r#"{"say":"hello @ben"}"#] {
+        let (ran, (status, body)) = statements_of(log, r.input(&ava, input)).await;
+        assert_eq!(status, 200, "{input}: {body}");
+        assert_eq!(looks(&ran), 0, "{input}: {ran:?}");
+    }
+    let link = r.input(&ava, "https://a.io");
+    let (ran, (status, _)) = statements_of(log, link).await;
+    assert_eq!(status, 400);
+    assert!(looks(&ran) > 0, "the look itself has to be seen: {ran:?}");
 }
 
 /// The statements `work` ran, in order.
@@ -262,6 +288,8 @@ async fn hot_reads_and_writes_cost_a_flat_number_of_statements() {
             .count();
         assert_eq!(parsed, probes, "search for {q:?} ran {ran:?}");
     }
+
+    a_room_input_reads_nothing_about_its_sender(&log).await;
 }
 
 /// Words from an app have no layout, webhook picture or command, and no read asks for one, neither

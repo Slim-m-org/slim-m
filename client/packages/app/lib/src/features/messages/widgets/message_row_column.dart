@@ -341,6 +341,7 @@ class MessageRowColumn extends ConsumerWidget {
         messageId: message.id,
         reactions: extras.reactions,
         onReactionTap: callbacks.onReactionTap,
+        canReact: actions.canReact,
         customEmoji: customEmoji,
         scale: reactionScale,
       ),

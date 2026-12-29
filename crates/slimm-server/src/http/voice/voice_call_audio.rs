@@ -17,6 +17,7 @@ use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
 use super::super::module_host::call_audio_approved;
+use super::super::write_refusal;
 use crate::call_audio::session::{Consumer, Refused, Subject};
 use crate::call_audio::{CallAudioView, Outcome, RequestError, runtime};
 use crate::ids::{ChannelId, UserId};
@@ -89,14 +90,7 @@ pub(super) async fn voice_channel(
 ) -> Result<ChannelId, ApiError> {
     let id = ChannelId(parse_uuid(raw)?);
     let wanted = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    if !state
-        .store
-        .permissions_in_channel(user, id)
-        .await?
-        .contains(wanted)
-    {
-        return Err(ApiError::Forbidden);
-    }
+    write_refusal::require(state, user, id, wanted).await?;
     let is_voice = state
         .store
         .channel(id)

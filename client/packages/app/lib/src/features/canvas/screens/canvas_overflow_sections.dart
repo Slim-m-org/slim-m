@@ -9,9 +9,9 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../providers/canvas_rights.dart';
 import '../widgets/canvas_clear_scope.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_export_entry.dart';
 import 'canvas_shape_icons.dart';
-import 'canvas_tools_row.dart' show CanvasHiddenTile;
 
 /// Menu rows that depend on the tool, the selection and the viewer's rights.
 class CanvasOverflowSections {

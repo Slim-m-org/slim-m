@@ -3,7 +3,6 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show Channel;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
@@ -30,18 +29,17 @@ final channelsManagedByOverwriteProvider = Provider.autoDispose<Set<String>>((
   if (ref.watch(myPermissionsProvider).hasPermission(Perm.manageRoles)) {
     return const {};
   }
-  final channels = ref.watch(myVisibleChannelsProvider).valueOrNull;
+  final listed = ref.watch(listedChannelRightsProvider) ?? const {};
   final ids = {
-    for (final channel in channels ?? const <Channel>[])
-      if ((channel.permissions ?? 0).hasPermission(Perm.manageRoles))
-        channel.id,
+    for (final MapEntry(key: id, value: bits) in listed.entries)
+      if (bits.hasPermission(Perm.manageRoles)) id,
   };
-  if (ids.isEmpty || !ref.watch(rolesProvider).hasValue) return const {};
-  return ids;
+  if (ids.isEmpty) return const {};
+  final roles = ref.watch(rolesProvider);
+  return roles.hasValue && !roles.hasError ? ids : const {};
 });
 
-/// Whether this person has any pane there. The channel list is only asked
-/// for when the deployment-wide bits do not already answer.
+/// Whether this person has any pane there.
 final spaceSettingsReachableProvider = Provider.autoDispose<bool>(
   (ref) =>
       spaceSettingsReachable(ref.watch(myPermissionsProvider)) ||

@@ -126,7 +126,14 @@ class VoiceSfuConnect {
       failJoin(superseded, 'This Space has no voice configured.');
     } on api.ForbiddenException catch (error, stack) {
       api.reportFailure(api.LogTag.voice, _joinCallTask, error, stack);
-      failJoin(superseded, 'You do not have permission to join this channel.');
+      // An older server sends a bare refusal here; a newer one says why.
+      final unsaid = error.reason == null && error.code == null;
+      failJoin(
+        superseded,
+        unsaid
+            ? 'You do not have permission to join this channel.'
+            : describeApiFailure(_joinCallTask, error),
+      );
     } on api.ApiException catch (e, stack) {
       if (e is api.ConflictException && e.isOnCallElsewhere) {
         return _yieldComeback(channelId, superseded);

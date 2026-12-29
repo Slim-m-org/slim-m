@@ -4,6 +4,7 @@
 /// the server, and goes through the same consent sheet as any unreviewed source.
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -18,10 +19,6 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../routing/routes.dart';
 import '../../../../widgets/run_guarded.dart';
-import '../../../composer/providers/slash_command.dart';
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
 import 'dock_install_consent.dart';
 import '../../../../picker_extensions.dart';
 
@@ -127,10 +124,7 @@ Future<void> installDockModuleFromFile(
           );
       container.invalidate(dockCatalogProvider);
       container.invalidate(modulePermissionsProvider);
-      container.invalidate(codeBlockRunnerProvider);
-      container.invalidate(slashCommandProvider);
-      container.invalidate(appLaunchProvider);
-      container.invalidate(modulePanelsProvider);
+      refreshModuleOffers(container);
     },
   );
   if (!installed || !context.mounted) return;

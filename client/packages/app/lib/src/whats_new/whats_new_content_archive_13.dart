@@ -94,6 +94,16 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'If the server is away when you join a call, the app joins by itself '
         'once it is back.',
       ),
+      WhatsNewPoint(
+        'Joining a call from a canvas always shows the transcription notice '
+        'first.',
+      ),
+      WhatsNewPoint(
+        'A picture sent behind a spoiler stays hidden in replies and forwards.',
+      ),
+      WhatsNewPoint(
+        "A video's play button stays in the middle when the controls show.",
+      ),
       WhatsNewPoint('You are told when a reaction could not be changed.'),
       WhatsNewPoint(
         'A thread stays open, and a settings search keeps its words, when you '

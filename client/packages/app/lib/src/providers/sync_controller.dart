@@ -12,6 +12,7 @@ import 'package:slimm_data/data.dart' hide Message;
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../features/channels/providers/category_nesting.dart';
+import '../features/channels/providers/channel_permissions.dart';
 import '../features/channels/providers/channel_refresher.dart';
 import '../features/channels/providers/last_text_channel.dart';
 import '../features/join_wait/providers/join_wait_controller.dart';
@@ -132,6 +133,8 @@ class SyncController extends StateNotifier<SyncStatus> {
         _ref.read(categoriesNestProvider.notifier).state = nests,
     onDmCalls: (ids) =>
         _ref.read(dmCallActivityProvider.notifier).listedInCall(ids),
+    onRights: (rights) =>
+        _ref.read(listedChannelRightsProvider.notifier).state = rights,
   );
 
   /// Whether this controller has been live before, which tells a reconnect from

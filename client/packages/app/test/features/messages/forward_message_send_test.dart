@@ -115,7 +115,10 @@ class _Harness {
               throw http.ClientException('connection closed');
             }
             if (sendStatus != 200) {
-              return http.Response('{"error":"nope"}', sendStatus);
+              return http.Response(
+                '{"error":"insufficient permissions"}',
+                sendStatus,
+              );
             }
             return http.Response(
               jsonEncode({

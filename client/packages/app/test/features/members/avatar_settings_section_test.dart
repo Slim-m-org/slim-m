@@ -298,4 +298,39 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('copying the username says so', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        systemPhotoPickerAvailableProvider.overrideWithValue(false),
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+        mockApiOverride(
+          (request) async => jsonHttpResponse(_meJson(null), 200),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(_harness(container));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.tap(find.bySemanticsLabel('Copy username'));
+    await tester.pump();
+
+    expect(toastMessages(tester), ['Username copied.']);
+    await expireToasts(tester);
+  });
 }

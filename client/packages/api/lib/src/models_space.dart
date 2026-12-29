@@ -24,16 +24,6 @@ enum JoinPolicy {
       value == 'open' ? JoinPolicy.open : JoinPolicy.invite;
 }
 
-/// What a Space is for, which picks the values its settings start with.
-enum SpacePurpose {
-  friends,
-  work;
-
-  /// Null for a Space never asked, or an answer this build does not know.
-  static SpacePurpose? parse(String? value) =>
-      values.where((purpose) => purpose.name == value).firstOrNull;
-}
-
 /// Deployment-wide settings, as `/space/settings` reports them.
 ///
 /// Declared here rather than in `models_totp.dart` because [JoinPolicy] is
@@ -67,7 +57,7 @@ class SpaceSettings {
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
     this.soundboardEnabled = true,
-    this.purpose,
+    this.linkPreviewsAllowed = true,
   });
 
   /// The Space's name, shown in the channel list header and on invites.
@@ -147,8 +137,8 @@ class SpaceSettings {
   /// Whether anybody can play clips into a call; the clips stay either way.
   final bool soundboardEnabled;
 
-  /// What the owner said the Space is for; null when never asked.
-  final SpacePurpose? purpose;
+  /// False when whoever runs the server has not allowed link previews.
+  final bool linkPreviewsAllowed;
 
   /// `totp_policy` is absent from a server older than decision 0048, which
   /// reads as [TotpPolicy.optional] rather than failing the whole settings load
@@ -195,7 +185,7 @@ class SpaceSettings {
         newAccountLimitAutomatic:
             json['new_account_limit_automatic'] as bool? ?? false,
         soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
-        purpose: SpacePurpose.parse(json['purpose'] as String?),
+        linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
 
@@ -225,7 +215,6 @@ class SpaceSettingsUpdate {
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
     this.soundboardEnabled,
-    this.purpose,
   });
 
   final String? name;
@@ -254,5 +243,4 @@ class SpaceSettingsUpdate {
   /// Sends null for the limit, which goes back to following who may join.
   final bool newAccountLimitAutomatic;
   final bool? soundboardEnabled;
-  final SpacePurpose? purpose;
 }

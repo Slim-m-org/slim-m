@@ -18,6 +18,7 @@ import '../../../providers/admin_providers.dart'
         myPermissionsProvider,
         ownProfileKnownProvider,
         roleLadderProvider,
+        fullRolesProvider,
         rolesProvider;
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
@@ -259,7 +260,7 @@ class MemberChannelAccessSection extends ConsumerWidget {
     final lacks = await _lacksConnect(
       container,
       channel,
-      byName ? container.read(rolesProvider).valueOrNull : null,
+      byName ? container.read(fullRolesProvider) : null,
     );
     if (!lacks || !host.mounted) return;
     final join = await confirmChoice(

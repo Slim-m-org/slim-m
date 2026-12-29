@@ -149,7 +149,11 @@ impl Store {
                     .await
                     .map_err(ReportError::Internal)?
                     .ok_or(ReportError::NotFound)?;
-                (Some(message.channel_id), Some(message.content))
+                let copy = self
+                    .report_copy(message_id, message.content)
+                    .await
+                    .map_err(ReportError::Internal)?;
+                (Some(message.channel_id), Some(copy))
             }
             ReportSubject::User(_) => (None, None),
         };

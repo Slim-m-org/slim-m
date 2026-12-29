@@ -2,7 +2,7 @@
 //! What a channel's name, topic and `join_muted` and default notification level may be, on create and update.
 
 use super::super::error::ApiError;
-use super::super::hidden_chars::{draws_nothing, is_hidden_char};
+use super::super::hidden_chars::is_hidden_char;
 use crate::notifications::NotificationPreference;
 use crate::store::{CANVAS_CHANNEL_KIND, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND};
 
@@ -110,20 +110,4 @@ pub(in crate::http) fn validate_user_limit(limit: i64) -> Result<i64, ApiError> 
         return Err(ApiError::BadRequest("user_limit must be 0 to 99"));
     }
     Ok(limit)
-}
-
-pub(in crate::http) fn validate_channel_name(name: &str) -> Result<&str, ApiError> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > crate::limits::MAX_NAME_CHARS {
-        return Err(ApiError::BadRequest("name must be 1 to 64 characters"));
-    }
-    if trimmed.chars().any(is_hidden_char) {
-        return Err(ApiError::BadRequest(
-            "name must not contain control or invisible characters",
-        ));
-    }
-    if draws_nothing(trimmed) {
-        return Err(ApiError::BadRequest("name must not be blank"));
-    }
-    Ok(trimmed)
 }

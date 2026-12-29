@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
+use super::super::joining::tell;
 use super::super::messages::parse_uuid;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
@@ -233,11 +234,8 @@ async fn restore_member(
     let lifted = state.store.lift_removal_in(turn, target, ctx.user_id);
     let lifted = lifted.await?;
     match lifted.as_ref().map(|lifted| lifted.is_kick) {
-        Some(_) if state.store.is_held(target).await? => {
-            state.hub.publish(Event::JoinRequestsChanged);
-        }
-        Some(false) => state.hub.publish(Event::MemberRestored(target)),
-        Some(true) => state.hub.publish(Event::MemberJoined(target)),
+        Some(false) => tell(&state, Event::MemberRestored(target)).await,
+        Some(true) => tell(&state, Event::MemberJoined(target)).await,
         None => {}
     }
     let people = lifted.map_or_else(Vec::new, |lifted| lifted.people);

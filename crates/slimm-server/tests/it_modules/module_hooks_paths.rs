@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use crate::support;
 /// The store calls that write a message's words, and the http helpers that store embeds and buttons for their caller.
-const WRITES: [&str; 18] = [
+const WRITES: [&str; 19] = [
     ".send_message(",
     ".send_message_with(",
     ".send_message_with_slow_mode(",
@@ -29,12 +29,31 @@ const WRITES: [&str; 18] = [
     ".set_message_layout(",
     "message_layouts::store_and_reload(",
     "message_layouts::replace(",
+    "webhook_pictures::keep_face(",
 ];
 
 const GUARD: &str = "guard_write(";
 
+/// Files that store nothing themselves but call [`GUARD`] for one that does.
+const GUARDS_FOR_ANOTHER: [&str; 1] = ["http/messages/message_send/prepare.rs"];
+
 /// Files that write without [`GUARD`], the call they must still make, and why.
-const EXEMPT: [(&str, Option<&str>, &str); 4] = [
+const EXEMPT: [(&str, Option<&str>, &str); 7] = [
+    (
+        "http/messages/message_send.rs",
+        Some("prepare::ready("),
+        "the hooks read it in message_send/prepare.rs, which is checked here",
+    ),
+    (
+        "http/messages/message_send/side_rows.rs",
+        None,
+        "it stores what message_send.rs had the hooks read",
+    ),
+    (
+        "http/webhook_pictures.rs",
+        None,
+        "it stores a name its callers already guarded, and every caller is checked here",
+    ),
     (
         "http/welcome.rs",
         None,
@@ -108,6 +127,10 @@ fn every_path_that_stores_message_text_is_guarded_or_says_why_not() {
         unguarded.is_empty(),
         "these files store message text without module_hooks::guard_write: {unguarded:?}"
     );
+    for file in GUARDS_FOR_ANOTHER {
+        let code = support::code_only(&std::fs::read_to_string(src.join(file)).unwrap());
+        assert!(code.contains(GUARD), "{file} no longer calls the hooks");
+    }
     for (file, _, reason) in EXEMPT {
         assert!(
             found_exempt.iter().any(|f| f == file),

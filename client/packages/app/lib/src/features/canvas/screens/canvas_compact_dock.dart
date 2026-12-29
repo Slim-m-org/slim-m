@@ -22,9 +22,9 @@ import '../../voice/widgets/call_leave_button.dart';
 import '../../voice/widgets/dock_solo_controls.dart';
 import '../widgets/canvas_join_call.dart';
 import 'canvas_call_dock.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_dock_group.dart';
 import 'canvas_dock_toggle.dart';
-import 'canvas_dock_tools.dart';
 import 'canvas_tools_row.dart';
 
 class CanvasCompactDock extends StatelessWidget {
@@ -48,8 +48,8 @@ class CanvasCompactDock extends StatelessWidget {
             FloatingDockCard(
               rows: [
                 if (showTools)
-                  CanvasDockToolsRow(
-                    canvas: canvas,
+                  CanvasToolsRow(
+                    data: canvas,
                     part: CanvasToolsRowPart.toolsOnly,
                   ),
                 // The header that holds undo, the overflow and the way out is gone in fullscreen, so they move here.
@@ -57,8 +57,8 @@ class CanvasCompactDock extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      CanvasDockToolsRow(
-                        canvas: canvas,
+                      CanvasToolsRow(
+                        data: canvas,
                         part: CanvasToolsRowPart.editOnly,
                       ),
                       const CanvasDockGroupDivider(),
@@ -123,8 +123,8 @@ class CanvasCompactEditGroup extends StatelessWidget {
       children: [
         if (joinChannelId case final id?)
           CanvasJoinCall(channelId: id, compact: true),
-        CanvasDockToolsRow(
-          canvas: canvas,
+        CanvasToolsRow(
+          data: canvas,
           part: CanvasToolsRowPart.editOnly,
           overflowOpensBelow: true,
           chatChannelId: chatChannelId,

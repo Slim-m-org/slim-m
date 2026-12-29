@@ -183,6 +183,8 @@ String sweepLabel(String name) => switch (name) {
   'canvas_ops' => 'Canvas history',
   'message_retention' => 'Message retention',
   'call_transcripts' => 'Call transcript retention',
+  'call_history' => 'Call history',
+  'voice_sessions' => 'Call times',
   _ => name,
 };
 
@@ -200,6 +202,7 @@ String sweepSummary(api.SweepStatus sweep) {
     'canvas_ops' => 'row(s) compacted',
     'message_retention' => 'message(s) pruned',
     'call_transcripts' => 'transcript(s) removed',
+    'call_history' || 'voice_sessions' => 'row(s) removed',
     _ => 'reclaimed',
   };
   return '$ago, ${sweep.lastReclaimed} $unit';

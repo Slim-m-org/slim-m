@@ -36,6 +36,8 @@ mixin VideoQualityRecorder {
     return true;
   }
 
+  void forgetShareSoundOff() {}
+
   ReceiveVideoQuality? lastReceiveVideoQuality;
   CameraQuality? lastCameraQuality;
 

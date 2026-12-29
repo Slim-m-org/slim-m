@@ -11,7 +11,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../../api_failure.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'dms.dart';
@@ -57,14 +56,6 @@ api.Channel channelFromGroupDm(
     dmMemberIds: [for (final m in group.members) m.id],
   );
 }
-
-/// A refused group action says the server's own reason (a block, the rules
-/// not accepted, a removal) instead of the generic "not allowed"; a timeout
-/// keeps its own wording, with the time left.
-String describeGroupDmFailure(String whatFailed, api.ForbiddenException e) =>
-    e.code == api.ForbiddenException.timedOutCode
-    ? describeApiFailure(whatFailed, e)
-    : 'Could not $whatFailed. ${sentenceCase(e.message)}';
 
 Future<void> _store(
   ProviderContainer container,

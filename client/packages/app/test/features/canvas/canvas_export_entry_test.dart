@@ -24,6 +24,8 @@ import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
 import '../../ui_snapshot_support.dart' show teardownFixture;
 
+import '../../support/canvas_tools_row_fixtures.dart';
+
 const _tokens = api.TokenPair(
   userId: 'alice',
   accessToken: 'access-alice',
@@ -57,25 +59,27 @@ Future<void> _openMenu(
     ]),
   );
   Widget menu() => CanvasOverflowMenu(
-    canDraw: true,
-    onToggleFullscreen: () {},
-    canManage: canManage,
-    onClear: () async {},
-    selection: ValueNotifier(null),
-    onBringToFront: (_) {},
-    onSendToBack: (_) {},
-    onDeleteSelected: (_) {},
-    activityLogOpen: false,
-    onToggleActivityLog: () {},
-    tool: CanvasTool.pan,
-    shapeKind: CanvasShapeKind.rectangle,
-    onShapeKindChanged: (_) {},
-    hasSelfBubble: false,
-    selfBubbleHidden: false,
-    onToggleSelfBubbleHidden: () {},
-    hiddenTiles: const [],
-    onShowTile: (_) {},
-    readOnly: readOnly,
+    data: buildToolsRowData(
+      canDraw: true,
+      onToggleFullscreen: () {},
+      canManage: canManage,
+      onClear: () async {},
+      selection: ValueNotifier(null),
+      onBringToFront: (_) {},
+      onSendToBack: (_) {},
+      onDeleteSelected: (_) {},
+      activityLogOpen: false,
+      onToggleActivityLog: () {},
+      tool: CanvasTool.pan,
+      shapeKind: CanvasShapeKind.rectangle,
+      onShapeKindChanged: (_) {},
+      hasSelfBubble: false,
+      selfBubbleHidden: false,
+      onToggleSelfBubbleHidden: () {},
+      hiddenTiles: const [],
+      onShowTile: (_) {},
+      readOnly: readOnly,
+    ),
   );
   final container = ProviderContainer(
     overrides: [

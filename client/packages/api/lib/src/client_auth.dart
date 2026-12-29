@@ -57,6 +57,10 @@ extension SlimmApiAuth on SlimmApi {
 
   /// Creates a passwordless trial account through an invite that allows one,
   /// and signs in. Gate it on [Version.trialAccounts] and the invite's `allowTrial`.
+  ///
+  /// [signupKey] is a secret the caller made for this sign-up. Sent again with
+  /// the same name and code within a few minutes, it gets back into the account
+  /// whose answer was lost.
   Future<TokenPair> createTrialAccount({
     required String inviteCode,
     required String username,
@@ -65,6 +69,7 @@ extension SlimmApiAuth on SlimmApi {
     String? clientKind,
     String? clientVersion,
     String? installId,
+    String? signupKey,
   }) async {
     final json = await send(
       'POST',
@@ -78,6 +83,7 @@ extension SlimmApiAuth on SlimmApi {
         if (clientKind != null) 'client_kind': clientKind,
         if (clientVersion != null) 'client_version': clientVersion,
         if (installId != null) 'install_id': installId,
+        if (signupKey != null) 'signup_key': signupKey,
       },
     );
     final tokens = TokenPair.fromJson(json as Map<String, dynamic>);

@@ -188,7 +188,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             channel_id: channel,
             user_id: bob,
         },
-        Event::WatchTick {
+        Event::WatchTick(slimm_server::hub::WatchTickNews {
             channel_id: channel,
             bot_user_id: bob,
             ended: false,
@@ -198,7 +198,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             sampled_at_ms: 1_700_000_000_004,
             epoch: 2,
             revision: 3,
-        },
+        }),
         Event::VoiceScreenShareChanged {
             channel_id: channel,
             user_id: bob,

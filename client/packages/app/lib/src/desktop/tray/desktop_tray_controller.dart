@@ -316,15 +316,16 @@ class DesktopTrayController with TrayListener {
   }
 
   Future<void> _toggleVisibility() async {
-    if (await port.isVisible()) {
+    // A minimised window answers "visible" on Windows and Linux, so that alone would hide it.
+    if (await port.isVisible() && !await port.isMinimized()) {
       await (requestHide ?? port.hide)();
     } else {
-      await port.show();
+      await _raiseWindow();
     }
   }
 
   Future<void> _openSettings() async {
-    await port.show();
+    await _raiseWindow();
     unawaited(
       _screenContainer.read(routerProvider).push(Routes.personalSettings),
     );

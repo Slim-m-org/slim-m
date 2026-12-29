@@ -8,7 +8,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/effective_me.dart';
 import '../../../providers/server_info.dart';
+import 'attachment_limit.dart';
 
 /// The server's `/version` from the cache the rest of the app shares, or null
 /// when it cannot be learned quickly, so a flaky link never holds a pick up.
@@ -41,11 +43,23 @@ Future<List<String>?> serverUploadCapabilities(Ref ref, int length) async {
   return version?.capabilities;
 }
 
-/// The server's per-file ceiling, or null when it cannot be learned quickly.
-Future<int?> serverAttachmentLimit(Ref ref) async {
+/// The one lookup of the caller's per-file ceiling: the server's, lowered for a
+/// trial account. Null when neither can be learned quickly.
+final attachmentLimitProvider = Provider<Future<AttachmentLimit?> Function()>(
+  (ref) =>
+      () => _attachmentLimit(ref),
+);
+
+Future<AttachmentLimit?> _attachmentLimit(Ref ref) async {
   final version = await serverVersionQuickly(
     ref,
     "read the server's attachment size limit",
   );
-  return version?.maxAttachmentBytes;
+  final server = version?.maxAttachmentBytes;
+  const trialMax = api.InputLimits.trialAttachmentBytes;
+  final trial = ref.read(effectiveMeProvider)?.trial ?? false;
+  if (trial && (server == null || server >= trialMax)) {
+    return (bytes: trialMax, trial: true);
+  }
+  return server == null ? null : (bytes: server, trial: false);
 }

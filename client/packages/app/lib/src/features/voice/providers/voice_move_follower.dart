@@ -11,6 +11,9 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/toasts.dart';
+import '../../../routing/router.dart';
+import '../../../routing/router_position.dart';
+import '../../../routing/routes.dart';
 import 'voice_controller.dart';
 
 class VoiceMoveFollower {
@@ -38,7 +41,13 @@ class VoiceMoveFollower {
     if (_ref.read(voiceControllerProvider).channelId != event.fromChannelId) {
       return;
     }
+    // Joined first, so the new call's page finds its call under way instead of asking to switch.
     unawaited(controller.joinMoved(event.toChannelId));
+    // Whoever looks at something else stays there.
+    final router = _ref.read(routerProvider);
+    if (showsChannel(router, event.fromChannelId)) {
+      router.go(Routes.channel(event.toChannelId));
+    }
     _ref
         .read(toastsProvider.notifier)
         .show('${event.movedByName} moved you to ${event.toChannelName}.');

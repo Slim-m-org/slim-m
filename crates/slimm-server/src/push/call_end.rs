@@ -45,6 +45,17 @@ pub(super) async fn deliver(
             return;
         }
     };
+    tell(enabled, store, channel_id, ring_id, callees).await;
+}
+
+/// Sends a `call_end` for `ring_id` to the devices of `callees`.
+pub(super) async fn tell(
+    enabled: Arc<Enabled>,
+    store: Store,
+    channel_id: ChannelId,
+    ring_id: CallRingId,
+    callees: Vec<UserId>,
+) {
     let preferences = match store
         .channel_notification_preferences(channel_id, None, &callees)
         .await

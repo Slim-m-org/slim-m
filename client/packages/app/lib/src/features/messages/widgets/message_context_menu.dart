@@ -22,6 +22,7 @@ import 'message_row_roving.dart';
 class MessageActions {
   const MessageActions({
     required this.canReply,
+    this.canReact = true,
     required this.onReply,
     required this.canEdit,
     required this.onEdit,
@@ -83,6 +84,9 @@ class MessageActions {
   /// replying is a new send, not an act on a message you already authored.
   final bool canReply;
   final VoidCallback onReply;
+
+  /// False only where reacting is known to be refused; see `mayReactProvider`.
+  final bool canReact;
 
   final bool canEdit;
   final VoidCallback onEdit;

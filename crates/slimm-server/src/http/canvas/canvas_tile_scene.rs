@@ -20,6 +20,7 @@ use super::super::error::ApiError;
 use super::super::extract::{AUTHED_READ, AuthedLimited, Json, MODULE};
 use super::super::messages::parse_uuid;
 use super::super::module_commands::execute_on_canvas;
+use super::super::new_account::ask_to_press;
 use super::super::participant::Participant;
 use super::super::scene_refresh::requested_ms;
 use super::super::surface_lock::{canvas_tile_turn, lock_canvas_tile};
@@ -140,6 +141,7 @@ async fn press(
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
     let tile = live_tile(&state, channel_id, object_id).await?;
     let (module, command) = runnable_tile(&state, &tile).await?;
+    ask_to_press(&state, ctx.user_id, &req.input).await?;
 
     let _turn = canvas_tile_turn(object_id, ctx.user_id).await?;
     let (ok, payload) = run_once(

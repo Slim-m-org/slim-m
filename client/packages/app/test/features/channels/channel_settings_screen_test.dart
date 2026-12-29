@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/widgets/admin/channel_permissions_grid.dart';
@@ -74,6 +75,8 @@ Widget _harness(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+      // A signed-in app has listed its channels before anybody gets here.
+      listedChannelRightsProvider.overrideWith((ref) => const {}),
       meProvider.overrideWith(
         (ref) async => api.Me(
           id: 'user-1',

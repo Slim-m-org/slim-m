@@ -8,6 +8,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/features/members/providers/member_moderation_error.dart';
 import 'package:slimm_app/src/permissions.dart';
@@ -430,6 +431,35 @@ void main() {
     await _tap(tester, 'Give access back');
     await _tap(tester, 'Let them in');
     expect(_written(rig)['allow'], Perm.viewChannel);
+  });
+
+  // The server narrows the role list to a grid's columns for such a person, every Connect bit gone.
+  testWidgets('a narrowed role list is not read as who may connect', (
+    tester,
+  ) async {
+    final rig = MemberCardRig(
+      permissions: _manager,
+      spacePermissions: 0,
+      overwrite: (allow: 0, deny: Perm.viewChannel),
+      roles: const [
+        api.Role(
+          id: 'role-everyone',
+          name: 'everyone',
+          permissions: 0,
+          isEveryone: true,
+          createdAt: 0,
+        ),
+      ],
+      seenByServer: const [false, true],
+    );
+    await rig.pumpCard(tester);
+    // The shell's Space button holds the list for such a person, so it is loaded by now.
+    rig.container.listen(rolesProvider, (_, _) {});
+    await _moderate(rig, tester);
+    await _tap(tester, 'Give access back');
+    await _tap(tester, 'Let them in');
+    expect(_written(rig)['allow'], Perm.viewChannel);
+    expect(find.text('Let them join'), findsNothing);
   });
 
   testWidgets('one role\'s deny of Connect outweighs another\'s allow', (

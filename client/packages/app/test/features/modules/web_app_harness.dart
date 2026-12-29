@@ -102,7 +102,9 @@ class WebAppServer {
     if (request.url.path.endsWith('/sessions')) {
       sessions++;
       if (sessionStatus != 200) {
-        return jsonHttpResponse({'error': 'no'}, sessionStatus);
+        return jsonHttpResponse({
+          'error': 'insufficient permissions',
+        }, sessionStatus);
       }
       return jsonHttpResponse({
         'page_path': '/web-apps/arena/abc',

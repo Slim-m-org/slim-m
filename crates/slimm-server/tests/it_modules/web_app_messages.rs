@@ -337,3 +337,33 @@ async fn discovery_says_which_apps_carry_a_web_app() {
     assert_eq!(body[0]["module_id"], "arena");
     assert_eq!(body[0]["web_app"], true);
 }
+
+#[tokio::test]
+async fn a_message_that_goes_from_a_thread_moves_the_reply_count() {
+    let (mut a, ann) = launcher("slimm-wam-thread").await;
+    let root = MessageId(Uuid::now_v7());
+    let plain = NewMessage::plain(a.channel, ann.user, root, "root");
+    a.w.store.send_message(plain).await.unwrap();
+    let uri = format!("/channels/{}/messages/{root}/thread", a.channel);
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("authorization", format!("Bearer {}", ann.token))
+        .body(Body::empty())
+        .unwrap();
+    let opened = a.w.router.clone().oneshot(request).await.unwrap();
+    let thread = json_body(opened).await["id"].as_str().unwrap().to_owned();
+    a.channel = slimm_server::ids::ChannelId(thread.parse().unwrap());
+    let id = id_of(&launch(&a, &ann).await);
+
+    let mut events = a.w.hub.subscribe();
+    assert_eq!(sweep(&a, PAST).await, 1);
+    assert!(!alive(&a, id).await);
+    let mut told = None;
+    while let Ok(event) = events.try_recv() {
+        if let Event::Message(MessageEvent::ThreadUpdated { reply_count, .. }) = event {
+            told = Some(reply_count);
+        }
+    }
+    assert_eq!(told, Some(0), "open clients keep the old reply count");
+}

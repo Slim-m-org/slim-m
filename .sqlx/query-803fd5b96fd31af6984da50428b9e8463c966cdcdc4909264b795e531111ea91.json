@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT role_id AS \"role_id!: RoleId\", COUNT(*) AS \"count!: i64\"\n               FROM member_roles mr\n               WHERE NOT EXISTS (SELECT 1 FROM pending_members pm\n                                 WHERE pm.user_id = mr.user_id AND pm.held = 1)\n               GROUP BY role_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "role_id!: RoleId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "member_roles",
+            "name": "role_id"
+          }
+        }
+      },
+      {
+        "name": "count!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "803fd5b96fd31af6984da50428b9e8463c966cdcdc4909264b795e531111ea91"
+}

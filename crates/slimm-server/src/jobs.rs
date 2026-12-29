@@ -15,6 +15,7 @@ use crate::{
 /// Retention, erasure and expiry: a promise to members, so read only does not stop them.
 pub(crate) fn spawn_promised_deletions(state: &AppState) {
     let store = &state.store;
+    sweeps::spawn_token_sweep(state.clone());
     sweeps::spawn_message_retention_sweep(store.clone(), state.media.clone(), state.hub.clone());
     sweeps::spawn_attachment_sweep(store.clone(), state.media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());
@@ -35,7 +36,7 @@ pub(crate) fn spawn_unless_read_only(
     }
     let (store, hub, voice) = (&state.store, &state.hub, &state.voice);
     soundboard::starter::spawn_seed(store.clone(), state.media.clone());
-    sweeps::spawn_afk_sweep(store.clone(), voice.clone(), hub.clone());
+    sweeps::spawn_afk_sweep(state.clone());
     sweeps::spawn_room_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_ring_sweep(
         voice.clone(),

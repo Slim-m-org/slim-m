@@ -18,6 +18,7 @@ use super::escalation::escalation_guard;
 use super::extract::{Authed, Query, enforce};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
+use super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -45,6 +46,8 @@ pub(super) mod voice_one_call;
 pub(super) mod voice_ring;
 pub(super) mod voice_rooms;
 pub(super) mod voice_self_state;
+pub(crate) mod voice_sent;
+pub(super) mod voice_take_out;
 pub(super) mod voice_transcript_marks;
 pub(super) mod voice_transcription;
 pub(super) mod voice_transcripts;
@@ -168,7 +171,8 @@ async fn join_rights(
     let permissions = voice_held::to_enter(state, user_id, channel_id).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
+        let missing = needed.remove(permissions);
+        return Err(write_refusal::refusal(state, user_id, channel_id, missing).await?);
     }
     let channel = callable_channel(state, channel_id).await?;
     // The draw grant follows the board, so a closed one hands out no data channel.
@@ -255,7 +259,7 @@ async fn token(
             state
                 .voice
                 .asked_calls()
-                .note(ctx.user_id, channel_id, grants);
+                .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
             Ok(Json(TokenResponse::new(token, call)))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.
@@ -462,24 +466,12 @@ async fn kick(
             .await?;
     }
 
-    match state.voice.remove_participant(channel_id, target).await {
-        Ok(()) => {
-            if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await
-            {
-                tracing::warn!(
-                    ?err,
-                    "voice kick done, but its history entry was not written"
-                );
-            }
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
-            "this server has no voice configured",
-        )),
-        // Unreachable SFU is a 503, not a 500; see the note on this function.
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not evict a voice participant");
-            Err(ApiError::Unavailable)
-        }
+    voice_take_out::take_out_or_fail(&state, channel_id, target).await?;
+    if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await {
+        tracing::warn!(
+            ?err,
+            "voice kick done, but its history entry was not written"
+        );
     }
+    Ok(StatusCode::NO_CONTENT)
 }

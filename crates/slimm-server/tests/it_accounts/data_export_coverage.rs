@@ -352,7 +352,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     (
         "voice_sessions",
         "user_id",
-        Fate::Excluded("the same joins and leaves as call_events.jsonl, kept for modules"),
+        Fate::Exported("call_times.jsonl"),
     ),
     ("watch_sessions", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     (

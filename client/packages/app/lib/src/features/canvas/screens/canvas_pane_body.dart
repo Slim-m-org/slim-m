@@ -25,6 +25,7 @@ import 'canvas_activity_log.dart';
 import 'canvas_activity_panel.dart';
 import 'canvas_bar.dart';
 import 'canvas_call_dock.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_compact_dock.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_hidden_tiles.dart';

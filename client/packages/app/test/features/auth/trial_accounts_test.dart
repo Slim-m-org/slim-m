@@ -9,9 +9,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/accounts/widgets/sign_out_confirm.dart';
+import 'package:slimm_app/src/features/auth/providers/sign_in_identity.dart';
+import 'package:slimm_app/src/features/auth/providers/signup_keys.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_join_steps.dart';
+import 'package:slimm_app/src/features/auth/screens/sign_in_register.dart';
 import 'package:slimm_app/src/features/auth/widgets/trial_banner_host.dart';
 import 'package:slimm_app/src/features/first_run/providers/first_run_controller.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_landing_card.dart';
@@ -402,4 +406,42 @@ void main() {
       expect(created.single['allow_trial'], isTrue);
     });
   });
+
+  test(
+    'pressing again sends the same sign-up key, another name a new one',
+    () async {
+      final sent = <String>[];
+      final client = api.SlimmApi(
+        baseUrl: Uri.parse('https://chat.example'),
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          sent.add(body['signup_key'] as String);
+          throw http.ClientException('connection closed');
+        }),
+      );
+      addTearDown(client.close);
+      final keys = SignupKeys();
+      for (final name in ['visitor', 'visitor', 'other']) {
+        await expectLater(
+          registerTrialAccount(
+            client,
+            const SignInIdentity(
+              deviceName: 'phone',
+              clientKind: 'android',
+              clientVersion: null,
+              installId: null,
+            ),
+            justRegistered: StateController(false),
+            username: name,
+            invite: 'CODE',
+            signupKeys: keys,
+          ),
+          throwsA(isA<api.TransportException>()),
+        );
+      }
+      expect(sent[0], sent[1]);
+      expect(sent[2], isNot(sent[0]));
+      expect(sent[0].length, greaterThanOrEqualTo(32));
+    },
+  );
 }

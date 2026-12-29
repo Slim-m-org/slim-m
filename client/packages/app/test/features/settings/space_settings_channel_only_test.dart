@@ -4,6 +4,7 @@
 /// only when the server also shows them the role list its grid is built from.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -20,6 +21,7 @@ import 'package:slimm_app/src/features/channels/widgets/space_menu_button.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_data/data.dart' as data;
@@ -114,7 +116,8 @@ Future<void> _pump(
   WidgetTester tester,
   Widget home, {
   bool keepsRoles = false,
-  Duration channelsAfter = Duration.zero,
+  Stream<api.ServerEvent>? events,
+  List<String>? asked,
 }) async {
   tester.view.physicalSize = const Size(1100, 1200);
   tester.view.devicePixelRatio = 1.0;
@@ -124,14 +127,17 @@ Future<void> _pump(
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       myPermissionsProvider.overrideWithValue(Perm.viewChannel),
-      myVisibleChannelsProvider.overrideWith((ref) async {
-        await Future<void>.delayed(channelsAfter);
-        return const [_channel];
-      }),
+      listedChannelRightsProvider.overrideWith(
+        (ref) => {_channel.id: _channel.permissions!},
+      ),
+      liveEventsProvider.overrideWithValue(events ?? const Stream.empty()),
       channelPermissionsProvider.overrideWith(
         (ref, id) async => _channel.permissions!,
       ),
-      mockApiOverride((request) => _server(request, keepsRoles: keepsRoles)),
+      mockApiOverride((request) {
+        asked?.add(request.url.path);
+        return _server(request, keepsRoles: keepsRoles);
+      }),
     ],
   );
   addTearDown(container.dispose);
@@ -211,15 +217,46 @@ void main() {
   testWidgets('the Space menu has every entry from its first frame', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      _menu,
-      channelsAfter: const Duration(milliseconds: 500),
-    );
+    await _pump(tester, _menu);
     await tester.tap(find.bySemanticsLabel(RegExp('Space menu')).first);
     await tester.pump();
     expect(find.text('Space settings'), findsOneWidget);
     expect(find.text('My invites'), findsOneWidget);
+  });
+
+  testWidgets('menu and rows ask for no channel list of their own', (
+    tester,
+  ) async {
+    final events = StreamController<api.ServerEvent>.broadcast();
+    addTearDown(events.close);
+    final asked = <String>[];
+    await _pump(
+      tester,
+      Scaffold(
+        body: Column(
+          children: [
+            const SpaceMenuButton(),
+            ManagedChannelRow(
+              canManage: false,
+              reorderable: false,
+              channel: _row,
+              row: (kebab) => const Text('row'),
+            ),
+          ],
+        ),
+      ),
+      events: events.stream,
+      asked: asked,
+    );
+    ProviderScope.containerOf(
+      tester.element(find.bySemanticsLabel(RegExp('Space menu')).first),
+    ).listen(roleChangeWatcherProvider, (_, _) {});
+    events
+      ..add(const api.RoleChanged(roleId: 'everyone'))
+      ..add(const api.OverwriteChanged(channelId: 'c1'));
+    await _frames(tester);
+    expect(asked, contains('/roles'));
+    expect(asked.where((path) => path == '/channels'), isEmpty);
   });
 
   group('a server that keeps the role list opens no way in', () {

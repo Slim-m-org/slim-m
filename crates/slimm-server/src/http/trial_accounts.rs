@@ -29,7 +29,9 @@ pub(super) async fn attachment_max_for(state: &AppState, user: UserId) -> Result
     Ok(max)
 }
 
-/// One pass of the idle sweep at `now`: deletes every trial account unseen for a week, answering how many.
+/// One pass of the sweep at `now`: deletes every trial account unseen for a week and every account
+/// that waited too long to be let in, answering how many trial accounts went. A run with a failure
+/// is not recorded, so admins hear of one that keeps failing.
 pub async fn run_sweep_pass(state: &AppState, now: i64) -> usize {
     let idle = match state.store.idle_trial_accounts(now).await {
         Ok(idle) => idle,
@@ -38,7 +40,7 @@ pub async fn run_sweep_pass(state: &AppState, now: i64) -> usize {
             return 0;
         }
     };
-    let mut removed = 0;
+    let (mut removed, mut all_gone) = (0, true);
     for user_id in idle {
         match state.store.close_idle_trial_account(user_id, now).await {
             Ok(None) => {}
@@ -47,13 +49,19 @@ pub async fn run_sweep_pass(state: &AppState, now: i64) -> usize {
                     .await;
                 removed += 1;
             }
-            Err(err) => tracing::warn!(?err, %user_id, "could not delete an idle trial account"),
+            Err(err) => {
+                all_gone = false;
+                tracing::warn!(?err, %user_id, "could not delete an idle trial account");
+            }
         }
     }
-    if let Err(err) = state
-        .store
-        .record_sweep_run("trial_accounts", removed as i64)
-        .await
+    let (_, none_waits) = super::join_requests::close_each_overdue(state, now).await;
+    if all_gone
+        && none_waits
+        && let Err(err) = state
+            .store
+            .record_sweep_run("trial_accounts", removed as i64)
+            .await
     {
         tracing::warn!(error = %err, "failed to record the trial account sweep");
     }
@@ -70,9 +78,7 @@ pub fn spawn_sweep(state: AppState) {
         move || {
             let state = state.clone();
             async move {
-                let now = crate::store::now_ms();
-                run_sweep_pass(&state, now).await;
-                super::join_requests::close_overdue(&state, now).await;
+                run_sweep_pass(&state, crate::store::now_ms()).await;
             }
         },
     );

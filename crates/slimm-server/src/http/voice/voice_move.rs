@@ -14,6 +14,8 @@ use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
 use super::voice_held;
+use super::voice_sent::{Askers, Sent, turned_away};
+use super::voice_take_out::take_out_or_fail;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -98,23 +100,25 @@ pub(super) async fn move_participant(
     if to.room.user_limit > 0 && on_destination.len() as i64 >= to.room.user_limit {
         return Err(ApiError::Conflict("that call is full"));
     }
-    super::voice_rooms::check_join(&state, &to, target).await?;
+    let askers = Askers {
+        store: &state.store,
+        voice: &state.voice,
+        modules: Some(&state),
+    };
+    let sent = Sent {
+        user: target,
+        from: from_id,
+        to: &to,
+        coming: 0,
+    };
+    if let Some(why) = turned_away(askers, sent, &on_destination).await? {
+        return Err(why);
+    }
 
     let mover = state.store.user_profile(ctx.user_id).await?;
     let moved_by_name = mover.map(|u| u.display_name).unwrap_or_default();
 
-    match state.voice.remove_participant(from_id, target).await {
-        Ok(()) => {}
-        Err(VoiceError::Unavailable) => {
-            return Err(ApiError::NotConfigured(
-                "this server has no voice configured",
-            ));
-        }
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not take a moved participant out of their call");
-            return Err(ApiError::Unavailable);
-        }
-    }
+    take_out_or_fail(&state, from_id, target).await?;
 
     // After the removal, which ends the person's earlier permit, and before their app hears of it.
     if is_lent {

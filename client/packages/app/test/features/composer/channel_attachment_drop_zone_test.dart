@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Unit coverage for the composer's drop-target wiring: what counts as
-/// "attachments allowed here", and what a raw drop list turns into once
-/// [ComposerAttachmentDropTarget] is reached.
-///
-/// Kept independent of any widget tree - both functions here are plain, so a
-/// permission matrix or a folder-in-the-drop case never needs a real drag
-/// event to exercise.
+/// What a raw drop list turns into once [ComposerAttachmentDropTarget] is
+/// reached, with no widget tree and no real drag event.
 library;
 
 import 'dart:io';
@@ -13,57 +8,40 @@ import 'dart:typed_data';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/composer/widgets/composer_attachments.dart';
 import 'package:slimm_app/src/features/composer/providers/composer_attachment_drop.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_attachment_drop_zone.dart';
 
-/// Records every stage call and the last error set, standing in for the real
-/// composer's own [ComposerAttachmentDropTarget.stage]/`setError`.
+/// A real staging behind the target, so what is staged and what is said are the composer's own.
 class _FakeTarget {
-  final List<String> staged = [];
-  String? lastError;
+  _FakeTarget() {
+    addTearDown(staging.dispose);
+  }
+
+  final staging = AttachmentStagingController(
+    upload: (_, filename, _) async => api.Attachment(
+      id: filename,
+      filename: filename,
+      contentType: 'x',
+      size: 1,
+    ),
+  );
+  String? _error;
+
+  List<String> get staged => [for (final a in staging.items) a.filename];
+  String? get lastError => _error ?? staging.refusal;
 
   ComposerAttachmentDropTarget get value => ComposerAttachmentDropTarget(
-    stage: (bytes, filename) async => staged.add(filename),
-    stageFile: (file) async {
-      await file.length();
-      staged.add(file.name);
+    staging: staging,
+    setError: (message) {
+      if (message == null) staging.dismissRefusal();
+      _error = message;
     },
-    setError: (message) => lastError = message,
   );
 }
 
 void main() {
-  group('canDropAttachments', () {
-    const both = Perm.sendMessages | Perm.attachFiles;
-
-    test('both bits and no block allows it', () {
-      expect(canDropAttachments(permissions: both, blockedDm: false), isTrue);
-    });
-
-    test('a blocked DM refuses it even with both bits', () {
-      expect(canDropAttachments(permissions: both, blockedDm: true), isFalse);
-    });
-
-    test('attachFiles alone is not enough', () {
-      expect(
-        canDropAttachments(permissions: Perm.sendMessages, blockedDm: false),
-        isFalse,
-      );
-    });
-
-    test('sendMessages alone is not enough', () {
-      expect(
-        canDropAttachments(permissions: Perm.attachFiles, blockedDm: false),
-        isFalse,
-      );
-    });
-
-    test('no permissions at all refuses it', () {
-      expect(canDropAttachments(permissions: 0, blockedDm: false), isFalse);
-    });
-  });
-
   group('handleComposerDrop', () {
     test('a null target (no composer mounted) is a no-op', () async {
       await handleComposerDrop([], null);

@@ -241,3 +241,44 @@ async fn editing_the_original_leaves_the_copy_as_forwarded() {
     assert_eq!(copy["forwarded"]["content"], "as it was");
     assert_eq!(copy["forwarded"]["removed"], false);
 }
+
+/// A reply goes by age only after the message its thread hangs on, but a bare copy goes with its
+/// original, from a thread whose own message is new and stays.
+#[tokio::test]
+async fn a_copy_retention_takes_out_of_a_thread_moves_the_reply_count() {
+    let (store, pool, _guard) = new_store_with_pool().await;
+    let (channel, token) = open_deployment(&store).await;
+    let app = app(store.clone());
+    let general = channel.to_string();
+    let original = send(&app, &general, &token, "years ago").await;
+    let root = send(&app, &general, &token, "root").await;
+    let root_id = root["id"].as_str().unwrap();
+    let uri = format!("/channels/{general}/messages/{root_id}/thread");
+    let opened = request("POST", &uri, &token, None);
+    let thread = json_body(app.clone().oneshot(opened).await.unwrap()).await;
+    let thread = thread["id"].as_str().unwrap();
+    let copied = post(&app, thread, &token, forward_body("", &original)).await;
+    assert_eq!(copied.status(), StatusCode::OK);
+    store.set_message_retention_days(1).await.unwrap();
+    sqlx::query("UPDATE messages SET created_at = 1000 WHERE id = ?")
+        .bind(message_id(&original))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let hub = slimm_server::hub::Hub::new();
+    let mut events = hub.subscribe();
+    let media = slimm_server::media::Media::for_tests();
+    slimm_server::run_message_retention_sweep_pass(&store, &media, &hub).await;
+
+    let page = listed(&app, &general, &token).await;
+    let shown = page.iter().find(|m| m["id"] == root["id"]).unwrap();
+    assert_eq!(shown["thread_reply_count"], 0, "the root stays: {shown}");
+    let mut told = None;
+    while let Ok(event) = events.try_recv() {
+        if let Event::Message(MessageEvent::ThreadUpdated { reply_count, .. }) = event {
+            told = Some(reply_count);
+        }
+    }
+    assert_eq!(told, Some(0), "open clients keep the old reply count");
+}

@@ -14,6 +14,7 @@ use super::AppState;
 use super::asset_response::serve;
 use super::error::ApiError;
 use super::extract::{ASSET, AuthedLimited};
+use super::joining::is_shown;
 use super::messages::parse_uuid;
 use super::new_account::{self, Act};
 use super::user_avatars::unreadable;
@@ -71,11 +72,14 @@ pub(super) fn is_path_safe(id: &str, hash: &str) -> bool {
 }
 
 pub(super) async fn get_discord_avatar(
-    AuthedLimited(_ctx): AuthedLimited<ASSET>,
+    AuthedLimited(ctx): AuthedLimited<ASSET>,
     Path(user_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
+    if !is_shown(&state, ctx.user_id, user_id).await? {
+        return Err(ApiError::NotFound("no linked picture"));
+    }
     // A borrowed picture is a picture all the same.
     new_account::ask(&state, user_id, Act::Attach)
         .await

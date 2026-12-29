@@ -49,14 +49,15 @@ use crate::typing::TypingTracker;
 
 mod channel_news;
 mod created_lookups;
-mod emoji_news;
 mod event;
 mod event_class;
 mod event_util;
 mod handshake;
 mod listening_bots;
+mod member_news;
 mod memory_guard;
 mod moderation_seq;
+mod paced_news;
 mod renumbering;
 mod screen_annotation;
 mod screen_consent;
@@ -65,8 +66,8 @@ pub use created_lookups::{CreatedFacts, CreatedLookups};
 pub use event::{
     AccountNotificationScope, CallCardNews, CallKeyNews, CanvasEvent, CardChange, CommentChange,
     ConnectorRunRequest, Event, KeyNotice, MessageEvent, ModuleRoomChange, PresenceChange,
-    RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate, SpokenConfirm,
-    VoiceRemovalReason,
+    RingDecline, RoleChange, RoleLook, RoomJson, SealedFor, SpokenAct, SpokenCandidate,
+    SpokenConfirm, VoiceRemovalReason, WatchTickNews,
 };
 use event_class::{is_ephemeral, sender_of};
 pub(crate) use event_class::{moves_permissions, moves_places};
@@ -74,6 +75,7 @@ pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
 pub(crate) use listening_bots::AWAY;
 pub use listening_bots::{Listening, ListeningBots};
+pub(crate) use member_news::news_about;
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};
 use moderation_seq::{ModerationClock, is_moderation};
@@ -136,7 +138,7 @@ pub struct Hub {
     read_only: Arc<AtomicBool>,
     renumbering: renumbering::Renumbering,
     channel_news: channel_news::ChannelNews,
-    emoji_news: emoji_news::EmojiNews,
+    paced_news: paced_news::PacedNews,
     permissions_epoch: Arc<AtomicU64>,
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -187,7 +189,7 @@ impl Hub {
             read_only: Arc::default(),
             renumbering: renumbering::Renumbering::default(),
             channel_news: channel_news::ChannelNews::default(),
-            emoji_news: emoji_news::EmojiNews::default(),
+            paced_news: paced_news::PacedNews::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),
@@ -278,11 +280,9 @@ impl Hub {
             event
         };
         // Bumped before the send, so no subscriber can act on a stale answer.
-        if may_move_permissions && moves_permissions(&event) {
-            self.permissions_epoch.fetch_add(1, Ordering::Release);
-        }
-        if moves_places(&event) {
-            self.places_epoch.fetch_add(1, Ordering::Release);
+        match may_move_permissions {
+            true => self.outdate_answers(&event),
+            false => self.outdate_places(&event),
         }
         let sender = sender_of(&event);
         if is_ephemeral(&event) {
@@ -370,7 +370,7 @@ impl Hub {
     /// `publish`, before the send, makes the invalidation immediate and global
     /// instead, and leaves only the gap between a handler's commit and its
     /// publish call - which carries no await in any handler that publishes one
-    /// of these.
+    /// of these, or bumps it before the wait ([`Self::outdate_answers`]).
     pub fn permissions_epoch(&self) -> u64 {
         self.permissions_epoch.load(Ordering::Acquire)
     }

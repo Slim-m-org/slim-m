@@ -184,6 +184,22 @@ void main() {
     expect(h.requests.last['id'], h.requests.first['id']);
   });
 
+  testWidgets('a bot that is away keeps the form and what was typed', (
+    tester,
+  ) async {
+    final h = await pumpBotForm(tester, status: 409, code: 'bot_away');
+    await openBotForm(tester, h);
+    await tester.enterText(find.bySubtype<TextField>().first, 'water them');
+    await tester.tap(find.widgetWithText(AppButton, 'Set reminder'));
+    await _settle(tester);
+    expect(
+      find.textContaining('That bot is offline right now'),
+      findsOneWidget,
+    );
+    expect(find.text('water them'), findsOneWidget);
+    expect(submitButton(tester).disabled, isFalse);
+  });
+
   testWidgets('a form that was sent before says so', (tester) async {
     final h = await pumpBotForm(tester, status: 409);
     await openBotForm(tester, h);

@@ -240,7 +240,7 @@ void main() {
     () async {
       final uploaded = <String>[];
       final controller = AttachmentStagingController(
-        maxBytes: () async => 1024,
+        maxBytes: () async => (bytes: 1024, trial: false),
         upload: (_, name, _) async {
           uploaded.add(name);
           return _attachment(id: name, filename: name);

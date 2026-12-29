@@ -26,6 +26,7 @@ use sqlx::SqliteConnection;
 mod live_sessions;
 mod registration;
 mod token_sweep;
+pub(in crate::store) use live_sessions::revoke_all_live;
 pub use registration::{Account, RegisterError};
 pub use token_sweep::SweptTokens;
 

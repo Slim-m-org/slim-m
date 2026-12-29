@@ -76,6 +76,7 @@ impl Bot<'_> {
                 "id": id, "content": body["content"], "question": poll.question,
                 "options": shown, "close_at": now_ms() + poll.open_ms,
                 "multiple": poll.allows_several, "reply_to_id": reply, "mention_reply": ping,
+                "interaction_id": body["interaction_id"],
             });
             extras.poll = poll.options;
         }

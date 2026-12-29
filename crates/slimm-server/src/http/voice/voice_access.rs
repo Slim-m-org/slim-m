@@ -10,6 +10,7 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::task::JoinHandle;
 
 use super::super::AppState;
+use super::voice_take_out::take_out;
 use super::{voice_grants, voice_held, voice_join_gates};
 use crate::hub::{Event, moves_permissions};
 use crate::ids::{ChannelId, DeviceId, UserId};
@@ -100,9 +101,9 @@ pub(in crate::http) async fn evict_refused_heartbeat(
     user_id: UserId,
     channel_id: ChannelId,
 ) {
-    forget_call(state, user_id, channel_id);
-    remove_from_room(state, user_id, channel_id).await;
-    super::voice_ring::finish_call(state, channel_id).await;
+    if take_out(state, channel_id, user_id, "they lost access").await {
+        tracing::info!(%channel_id, "removed a voice participant who lost access");
+    }
 }
 
 /// Removes someone the SFU just let in who holds no View and Connect in the channel, whose
@@ -231,30 +232,5 @@ fn held_by_live_device(
             .any(|device| state.voice.holder_tag(channel_id, *device).as_deref() == Some(holder)),
         // A token from before holder tags names no device, so only a wholly signed-out account is refused.
         None => !live.is_empty(),
-    }
-}
-
-/// Forgets the call's heartbeat, telling the channel when there was one.
-fn forget_call(state: &AppState, user_id: UserId, channel_id: ChannelId) -> bool {
-    let forgotten = state
-        .voice
-        .forget_heartbeat_reporting_removed(user_id, channel_id);
-    if forgotten {
-        state
-            .hub
-            .publish(Event::VoiceActivityChanged { channel_id });
-    }
-    forgotten
-}
-
-async fn remove_from_room(state: &AppState, user_id: UserId, channel_id: ChannelId) {
-    match state.voice.remove_participant(channel_id, user_id).await {
-        Ok(()) => {
-            tracing::info!(%channel_id, "removed a voice participant who lost access")
-        }
-        Err(VoiceError::Unavailable) => {}
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not remove a voice participant who lost access");
-        }
     }
 }

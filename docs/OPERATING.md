@@ -603,7 +603,8 @@ The server refuses with status 400 and `code: new_account`, so an older app show
 A link means `http://` or `https://` outside code.
 While limited, one message may also name at most 8 different people or roles.
 The options of a bot's slash command are not checked, since only the bot reads them.
-What is typed into a bot's form or a module's own inputs is not checked.
+What is given to a module, as a command, inside its app, in a shared room or on a canvas tile, is held like a message, since the module may post it again.
+What is typed into a bot's form is not checked.
 
 ## Push previews
 

@@ -55,6 +55,7 @@ List<Override> _overrides(int permissions) => [
   sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
   myPermissionsProvider.overrideWithValue(permissions),
   myVisibleChannelsProvider.overrideWith((ref) async => const []),
+  listedChannelRightsProvider.overrideWith((ref) => const {}),
   mockApiOverride((request) async => _respond(request)),
 ];
 
@@ -238,16 +239,8 @@ void main() {
         tester,
         permissions: Perm.createInvite,
         extraOverrides: [
-          myVisibleChannelsProvider.overrideWith(
-            (ref) async => const [
-              api.Channel(
-                id: 'c1',
-                name: 'general',
-                kind: 'text',
-                createdAt: 0,
-                permissions: Perm.manageRoles,
-              ),
-            ],
+          listedChannelRightsProvider.overrideWith(
+            (ref) => const {'c1': Perm.manageRoles},
           ),
         ],
       );

@@ -211,6 +211,9 @@ class MessageExtrasController
   /// Forgets which seqs of [channelId] a page covered, once its rows were dropped.
   void forgetPages(String channelId) => _hydrated.remove(channelId);
 
+  /// Forgets every channel's, so each is read again from the server when next shown.
+  void forgetAllPages() => _hydrated.clear();
+
   /// The highest seq at or above [floor] no page covered; see [HydratedRanges].
   int? highestUnhydrated(String channelId, int floor) =>
       (_hydrated[channelId] ?? HydratedRanges()).highestGap(floor);

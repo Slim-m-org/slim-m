@@ -100,7 +100,7 @@ void main() {
   test('a refused pick clears its copy', () async {
     final limited = AttachmentStagingController(
       upload: (_, _, _) => gate.future,
-      maxBytes: () async => 2,
+      maxBytes: () async => (bytes: 2, trial: false),
       tempFiles: tempFiles,
     );
     addTearDown(limited.dispose);
