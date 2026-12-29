@@ -75,3 +75,9 @@ final myChannelPermissionsProvider = Provider.family<int, String>(
 final myVisibleChannelsProvider = FutureProvider.autoDispose<List<Channel>>(
   (ref) => ref.watch(apiProvider).listChannels(),
 );
+
+/// This person's own rights in each channel, as the last listing the app fetched for the channel
+/// rail carried them. The local store keeps none; null until a listing has landed.
+final listedChannelRightsProvider = StateProvider<Map<String, int>?>(
+  (ref) => null,
+);

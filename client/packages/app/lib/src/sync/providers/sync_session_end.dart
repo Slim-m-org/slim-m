@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_data/data.dart';
 
+import '../../features/channels/providers/channel_permissions.dart';
 import '../../features/channels/providers/channel_history.dart';
 import '../../features/channels/providers/category_nesting.dart';
 import '../../features/channels/providers/last_text_channel.dart';
@@ -87,6 +88,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.invalidate(threadsFromPageProvider);
   ref.invalidate(slowModeLastSentProvider);
   ref.invalidate(categoriesNestProvider);
+  ref.invalidate(listedChannelRightsProvider);
   unawaited(
     ref
         .read(spaceDefaultSlotProvider.notifier)
