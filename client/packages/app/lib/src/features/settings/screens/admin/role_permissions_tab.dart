@@ -119,14 +119,16 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
   }
 
   Future<void> _applyAll() async {
-    await _applyBits();
+    // Read once: the screen may be left mid-save, and every change must still be sent.
+    final client = ref.read(apiProvider);
+    await _applyBits(client);
     for (final entry in _moduleOverrides.entries.toList()) {
-      await _applyModule(entry.key, entry.value);
+      await _applyModule(client, entry.key, entry.value);
       if (mounted) setState(() => _moduleOverrides.remove(entry.key));
     }
   }
 
-  Future<void> _applyBits() async {
+  Future<void> _applyBits(api.SlimmApi client) async {
     var permissions = widget.role.permissions;
     for (final entry in _bitOverrides.entries) {
       permissions = entry.value
@@ -134,17 +136,14 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
           : (permissions & ~entry.key);
     }
     if (permissions == widget.role.permissions) return;
-    await ref
-        .read(apiProvider)
-        .updateRole(roleId: widget.role.id, permissions: permissions);
+    await client.updateRole(roleId: widget.role.id, permissions: permissions);
     if (mounted) setState(_bitOverrides.clear);
   }
 
-  Future<void> _applyModule(String key, bool granted) {
+  Future<void> _applyModule(api.SlimmApi client, String key, bool granted) {
     final parts = key.split(':');
     final moduleId = parts[0];
     final permKey = parts.sublist(1).join(':');
-    final client = ref.read(apiProvider);
     return granted
         ? client.grantModulePermission(
             roleId: widget.role.id,
@@ -167,7 +166,7 @@ class _RolePermissionsTabState extends ConsumerState<RolePermissionsTab>
 
   @override
   Widget build(BuildContext context) {
-    widget.draft?.reportAfterFrame(() => _pendingCount > 0);
+    widget.draft?.reportAfterFrame(() => !_saving && _pendingCount > 0);
     final grantedAsync = ref.watch(
       roleModulePermissionsProvider(widget.role.id),
     );

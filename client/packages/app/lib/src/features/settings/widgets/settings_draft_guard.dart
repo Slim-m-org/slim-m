@@ -114,11 +114,18 @@ class _RouteDrafts {
 }
 
 /// Guards a draft behind a Save button: in a settings pane it is one of the
-/// pane's guards, anywhere else a back or dismiss asks first while [dirty].
+/// pane's guards, anywhere else a back or dismiss asks first while [dirty] and
+/// not [saving], since what is on its way to the server is not being discarded.
 class DraftLeaveScope extends StatefulWidget {
-  const DraftLeaveScope({super.key, required this.dirty, required this.child});
+  const DraftLeaveScope({
+    super.key,
+    required this.dirty,
+    required this.saving,
+    required this.child,
+  });
 
   final bool dirty;
+  final bool saving;
   final Widget child;
 
   @override
@@ -171,7 +178,7 @@ class _DraftLeaveScopeState extends State<DraftLeaveScope> {
 
   @override
   Widget build(BuildContext context) {
-    _draft.reportAfterFrame(() => widget.dirty);
+    _draft.reportAfterFrame(() => widget.dirty && !widget.saving);
     if (_unguarded || _pane != null) return widget.child;
     return ListenableBuilder(
       listenable: _draft,

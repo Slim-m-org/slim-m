@@ -39,6 +39,7 @@ import '../../../../routing/routes.dart';
 import '../../../../widgets/run_guarded.dart';
 import '../settings_screen_scaffold.dart';
 import '../../widgets/admin_token_password.dart';
+import 'dock_access_draft.dart';
 import 'dock_module_view.dart';
 import 'dock_host_access_card.dart';
 import 'dock_connector_consent.dart';
@@ -62,6 +63,7 @@ class DockModuleScreen extends ConsumerStatefulWidget {
 class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     with GuardedActionState<DockModuleScreen> {
   bool _busy = false;
+  bool _installing = false;
 
   StateController<String?> get _tokenSlot =>
       ref.read(dockConnectorTokenProvider(widget.moduleId).notifier);
@@ -69,64 +71,14 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
   /// Set by a first install, so the role switches open at once.
   bool _rolesOpen = false;
 
-  /// The switches the admin has flipped, or null to show what is installed.
-  Set<String>? _hostApproved;
-
-  /// What the switches show: the admin's edits, else what this space approved,
-  /// limited to what [manifest] declares and the host can grant.
-  Set<String> _approvedFor(
-    api.DockManifest manifest,
-    api.InstalledDockModule? installed,
-  ) {
-    final grantable = grantableHostCapabilities(manifest.capabilities);
-    final carried = installed?.approvedHostCapabilities ?? const <String>[];
-    final chosen = _hostApproved ?? carried;
-    return {
-      for (final capability in grantable)
-        if (chosen.contains(capability) &&
-            (_hostApproved != null ||
-                !dockNeedsReapproval(capability, manifest, installed)))
-          capability,
-    };
-  }
-
-  /// The second yes for the local network, null until the admin flips it.
-  bool? _localNetwork;
-
-  /// Whether the local network switch is on: only under an approved
-  /// `net.fetch` on a manifest that asks, and never inherited by new hosts.
-  bool _localFor(
-    api.DockManifest manifest,
-    api.InstalledDockModule? installed,
-    Set<String> approved,
-  ) {
-    if (!(manifest.network?.local ?? false) ||
-        !approved.contains(api.kNetFetchCapability)) {
-      return false;
-    }
-    return _localNetwork ??
-        dockLocalNetworkCarries(manifest, installed, approved);
-  }
-
-  List<String> _reapprovalsFor(
-    api.DockManifest manifest,
-    api.InstalledDockModule? installed,
-  ) => [
-    if (_hostApproved == null && installed != null)
-      for (final c in installed.approvedHostCapabilities)
-        if (dockNeedsReapproval(c, manifest, installed)) c,
-  ];
+  final _access = DockAccessDraft();
 
   /// Approves what this version asks again and installs it, the explicit way out of the notice.
   void _approveAgain(
     api.DockManifest manifest,
     api.InstalledDockModule installed,
   ) {
-    final next = {
-      ..._approvedFor(manifest, installed),
-      ..._reapprovalsFor(manifest, installed),
-    };
-    setState(() => _hostApproved = next);
+    setState(() => _access.approveAgain(manifest, installed));
     unawaited(_install(manifest, wasInstalled: true));
   }
 
@@ -139,12 +91,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
         .read(dockManifestFor(widget.moduleId, widget.source))
         .valueOrNull;
     if (manifest == null) return;
-    setState(() {
-      final next = {..._approvedFor(manifest, installed)};
-      approved ? next.add(capability) : next.remove(capability);
-      if (capability == api.kNetFetchCapability) _localNetwork = false;
-      _hostApproved = next;
-    });
+    setState(() => _access.toggle(manifest, installed, capability, approved));
   }
 
   /// Installs, or updates: the same call either way.
@@ -169,28 +116,25 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     var consented = false;
     if (!wasInstalled &&
         grantableHostCapabilities(manifest.capabilities).isNotEmpty) {
-      final initial = _approvedFor(manifest, current);
+      final initial = _access.approvedFor(manifest, current);
       final choice = await showDockInstallChoice(
         context,
         manifest: manifest,
         verified: dockIsVerified(widget.source),
         approved: initial,
-        localNetwork: _localFor(manifest, current, initial),
+        localNetwork: _access.localFor(manifest, current, initial),
         withdrawnReason: _withdrawnReason(manifest),
       );
       if (choice == null || !mounted) return;
       consented = true;
-      setState(() {
-        _hostApproved = choice.approved;
-        _localNetwork = choice.localNetwork;
-      });
+      setState(() => _access.choose(choice.approved, choice.localNetwork));
     }
-    final approved = _approvedFor(manifest, current);
+    final approved = _access.approvedFor(manifest, current);
     if (!consented &&
         !await _consented(manifest, current, approved, wasInstalled)) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() => _busy = _installing = true);
     final ok = await guard(
       whatFailed: wasInstalled
           ? 'update ${api.notForLog(manifest.name)}'
@@ -203,18 +147,15 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
             approvedHostCapabilities: approved.toList()..sort(),
             approveLocalNetwork: manifest.network == null
                 ? null
-                : _localFor(manifest, current, approved),
+                : _access.localFor(manifest, current, approved),
             reviewedDigest: manifest.reviewDigest,
             source: widget.source,
           ),
     );
     if (!mounted) return;
     setState(() {
-      _busy = false;
-      if (ok) {
-        _hostApproved = null;
-        _localNetwork = null;
-      }
+      _busy = _installing = false;
+      if (ok) _access.discard();
     });
     if (ok) await _afterInstall(manifest, wasInstalled);
   }
@@ -343,7 +284,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       verified: verified,
       isUpdate: wasInstalled,
       installed: current,
-      localNetwork: _localFor(manifest, current, approved),
+      localNetwork: _access.localFor(manifest, current, approved),
       changes: dockConsentChanges(manifest, current),
       withdrawnReason: _withdrawnReason(manifest),
     );
@@ -509,17 +450,18 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
           verified: dockIsVerified(widget.source),
           installed: installed,
           withdrawnReason: _withdrawnReason(m),
-          approvedHostCapabilities: _approvedFor(m, installed),
-          reapprove: _reapprovalsFor(m, installed),
+          approvedHostCapabilities: _access.approvedFor(m, installed),
+          reapprove: _access.reapprovalsFor(m, installed),
           onApproveAgain: installed == null
               ? null
               : () => _approveAgain(m, installed),
-          localNetworkApproved: _localFor(
+          localNetworkApproved: _access.localFor(
             m,
             installed,
-            _approvedFor(m, installed),
+            _access.approvedFor(m, installed),
           ),
-          onLocalNetworkChanged: (v) => setState(() => _localNetwork = v),
+          onLocalNetworkChanged: (v) =>
+              setState(() => _access.localNetwork = v),
           scheduleChannels: textChannels,
           onScheduleChannel: _setScheduleChannel,
           onClearStorage: () => _clearStorage(m.name),
@@ -530,13 +472,11 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
           serverUrl: ref.read(serverUrlProvider),
           onDismissConnectorToken: () => _tokenSlot.state = null,
           onNewConnectorToken: () => _newConnectorToken(m.name),
-          onDiscardAccess: () => setState(() {
-            _hostApproved = null;
-            _localNetwork = null;
-          }),
+          onDiscardAccess: () => setState(_access.discard),
           onExport: installed == null ? null : () => _export(m),
           onToggleHostCapability: _toggleHostCapability,
           busy: _busy,
+          installing: _installing,
           error: actionError,
           onErrorDismiss: clearActionError,
           onInstall: () => _install(m, wasInstalled: installed != null),

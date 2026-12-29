@@ -137,7 +137,11 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
       for (final c in channels.where((c) => c.kind == 'text'))
         SettingsChoice(value: c.id, label: '#${c.name}'),
     ];
-    return DraftLeaveScope(dirty: _dirty, child: _card(choices));
+    return DraftLeaveScope(
+      dirty: _dirty,
+      saving: _saving,
+      child: _card(choices),
+    );
   }
 
   Widget _card(List<SettingsChoice<String>> choices) {

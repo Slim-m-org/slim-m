@@ -88,6 +88,7 @@ class _EmojiLimitSectionState extends ConsumerState<EmojiLimitSection>
 
     return DraftLeaveScope(
       dirty: served != null && _typed != served && _typed != _sent,
+      saving: _saving,
       child: _card(limit, count),
     );
   }

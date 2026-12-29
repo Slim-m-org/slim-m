@@ -286,6 +286,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
 
     return DraftLeaveScope(
       dirty: on && possible && _phrase.text.trim() != _savedPhrase,
+      saving: _savingPhrase,
       child: _card(on: on, possible: possible, phrase: phrase),
     );
   }

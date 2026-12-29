@@ -71,6 +71,9 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
   bool _seeded = false;
   bool _busy = false;
 
+  /// Apart from [_busy], which a picture upload sets while typed text is still unsent.
+  bool _savingProfile = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -115,6 +118,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
     }
     final nameChanged = _nameChanged;
     final container = ProviderScope.containerOf(context, listen: false);
+    setState(() => _savingProfile = true);
     await _run('save the Space profile', () async {
       final updated = await container
           .read(settingsActionsProvider)
@@ -133,6 +137,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       _saved = updated.description;
       _description.text = updated.description;
     });
+    if (mounted) setState(() => _savingProfile = false);
   }
 
   Future<void> _chooseBanner() async {
@@ -248,7 +253,11 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       );
     }
     _seed(loaded);
-    return DraftLeaveScope(dirty: _changeCount > 0, child: _form(loaded));
+    return DraftLeaveScope(
+      dirty: _changeCount > 0,
+      saving: _savingProfile,
+      child: _form(loaded),
+    );
   }
 
   Widget _form(api.SpaceSettings loaded) {

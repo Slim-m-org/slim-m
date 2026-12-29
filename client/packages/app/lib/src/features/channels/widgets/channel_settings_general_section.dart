@@ -128,7 +128,7 @@ class _ChannelGeneralSectionState extends ConsumerState<ChannelGeneralSection> {
       channelByIdProvider(widget.channel.id),
       (_, next) => _followStored(next.valueOrNull),
     );
-    return DraftLeaveScope(dirty: _dirty, child: _card());
+    return DraftLeaveScope(dirty: _dirty, saving: _saving, child: _card());
   }
 
   Widget _card() {

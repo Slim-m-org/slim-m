@@ -116,7 +116,11 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
       for (final c in textChannels)
         SettingsChoice(value: c.id, label: '#${c.name}'),
     ];
-    return DraftLeaveScope(dirty: _dirty, child: _card(choices));
+    return DraftLeaveScope(
+      dirty: _dirty,
+      saving: _saving,
+      child: _card(choices),
+    );
   }
 
   Widget _card(List<SettingsChoice<String>> choices) {

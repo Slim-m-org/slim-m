@@ -36,6 +36,7 @@ class DockManifestView extends StatelessWidget {
     required this.manifest,
     required this.installed,
     required this.busy,
+    this.installing = false,
     required this.error,
     required this.onErrorDismiss,
     required this.onInstall,
@@ -113,6 +114,9 @@ class DockManifestView extends StatelessWidget {
   /// Puts the switches back to what this space approved.
   final VoidCallback onDiscardAccess;
   final bool busy;
+
+  /// The part of [busy] that sends the access switches.
+  final bool installing;
   final String? error;
   final VoidCallback onErrorDismiss;
   final VoidCallback onInstall;
@@ -175,7 +179,11 @@ class DockManifestView extends StatelessWidget {
       busy: busy,
       onPressed: onInstall,
     );
-    return DraftLeaveScope(dirty: _accessChanges > 0, child: _page(primary));
+    return DraftLeaveScope(
+      dirty: _accessChanges > 0,
+      saving: installing,
+      child: _page(primary),
+    );
   }
 
   Widget _page(DockPrimaryAction primary) {
