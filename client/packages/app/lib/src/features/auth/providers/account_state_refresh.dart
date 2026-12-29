@@ -66,7 +66,7 @@ void refreshAccountNotificationState(Ref ref, {required bool reconnect}) {
 }
 
 /// Refetches what another of this account's devices just changed: the notification
-/// schedule and snooze, or the account default. A scope this client does not know is ignored.
+/// schedule and snooze, the account default or the voice channel notices. A scope this client does not know is ignored.
 void refreshAccountNotificationScope(Ref ref, String scope) {
   switch (scope) {
     case 'schedule':
@@ -76,6 +76,10 @@ void refreshAccountNotificationScope(Ref ref, String scope) {
     case 'preference':
       if (ref.exists(notificationPreferenceProvider)) {
         ref.invalidate(notificationPreferenceProvider);
+      }
+    case 'voice':
+      if (ref.exists(voiceNotificationProvider)) {
+        unawaited(ref.read(voiceNotificationProvider.notifier).refresh());
       }
   }
 }
