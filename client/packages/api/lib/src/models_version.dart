@@ -49,6 +49,7 @@ class Version {
     this.screenShareMaxHeight,
     this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
+    this.soundboardEnabled = true,
     this.membersCanInvite = false,
     this.trialAccounts = false,
     this.hideBotsInMemberList = false,
@@ -160,6 +161,9 @@ class Version {
   /// than this field.
   final bool strongNoiseSuppression;
 
+  /// Whether calls here have a soundboard; true from a server older than the switch.
+  final bool soundboardEnabled;
+
   /// Whether any member may create invites; absent on older servers.
   final bool membersCanInvite;
 
@@ -247,6 +251,14 @@ class Version {
   bool get supportsScreenStamps =>
       capabilities?.contains('screen_stamps') ?? false;
 
+  /// Whether people in a call can raise a hand. False on older servers.
+  bool get supportsRaisedHands =>
+      capabilities?.contains('raised_hands') ?? false;
+
+  /// Whether a Space can say what it is for. False on older servers.
+  bool get supportsSpacePurpose =>
+      capabilities?.contains('space_purpose') ?? false;
+
   /// Whether the server reports who is viewing a board. False on older servers.
   bool get supportsCanvasViewers =>
       capabilities?.contains('canvas_viewers') ?? false;
@@ -318,6 +330,7 @@ class Version {
         ),
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
+        soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,
         trialAccounts: json['trial_accounts'] as bool? ?? false,
         hideBotsInMemberList:

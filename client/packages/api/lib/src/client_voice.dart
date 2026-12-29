@@ -66,6 +66,28 @@ extension SlimmApiVoice on SlimmApi {
         expectNoContent: true,
       );
 
+  /// Raises or lowers the caller's own hand in the call; the server keeps when it went up.
+  Future<void> setHandRaised(String channelId, {required bool raised}) => send(
+        'PUT',
+        '/channels/$channelId/voice/hand',
+        body: {'raised': raised},
+        expectNoContent: true,
+      );
+
+  /// Lowers [userId]'s hand. Needs the right to mute others.
+  Future<void> lowerHand(String channelId, String userId) => send(
+        'DELETE',
+        '/channels/$channelId/voice/hands/$userId',
+        expectNoContent: true,
+      );
+
+  /// Lowers every hand in the call. Needs the right to mute others.
+  Future<void> lowerAllHands(String channelId) => send(
+        'DELETE',
+        '/channels/$channelId/voice/hands',
+        expectNoContent: true,
+      );
+
   /// Tells everyone watching [channelId] that this client muted or unmuted,
   /// so a roster outside the call shows it; the SFU carries the mute itself.
   Future<void> setVoiceMuted(String channelId, {required bool muted}) => send(

@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+/// Whose hands are up, first raised first, and the chip in the call's header that opens the list.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_rtc/rtc.dart';
+
+import '../../../widgets/anchored_popover_or_sheet.dart';
+import '../../members/widgets/user_avatar.dart';
+import '../providers/raised_hands.dart';
+
+const _title = 'Raised hands';
+const _popoverWidth = 300.0;
+
+/// The header's chip, for tests to find.
+const raisedHandsChipKey = ValueKey('raised-hands-chip');
+
+/// Hidden while every hand is down.
+class RaisedHandsChip extends ConsumerWidget {
+  const RaisedHandsChip({super.key, required this.channelId});
+
+  final String channelId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(raisedHandOrderProvider.select((o) => o.count));
+    if (count == 0) return const SizedBox.shrink();
+    return Builder(
+      builder: (anchor) => FocusableTapTarget(
+        key: raisedHandsChipKey,
+        ringRadius: AppRadii.full,
+        semanticLabel: count == 1
+            ? '1 raised hand, show who'
+            : '$count raised hands, show the order',
+        onTap: () => unawaited(showRaisedHands(anchor, channelId)),
+        builder: (context, _, hovered) => _ChipFace(count, hovered: hovered),
+      ),
+    );
+  }
+}
+
+class _ChipFace extends StatelessWidget {
+  const _ChipFace(this.count, {required this.hovered});
+
+  final int count;
+  final bool hovered;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Container(
+      constraints: const BoxConstraints(minHeight: AppSizes.rowPointer - 4),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+      decoration: BoxDecoration(
+        color: tokens.accentSoft,
+        borderRadius: BorderRadius.circular(AppRadii.full),
+        border: Border.all(color: hovered ? tokens.accent : tokens.accentRing),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.s4,
+        children: [
+          Icon(AppIcons.raiseHand, size: AppSizes.icon16, color: tokens.accent),
+          Text(
+            '$count',
+            style: AppText.ui.copyWith(
+              color: tokens.accent,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> showRaisedHands(BuildContext anchor, String channelId) =>
+    showAnchoredPopoverOrSheet<void>(
+      anchor,
+      sheetScrolls: true,
+      semanticLabel: _title,
+      popoverBuilder: (_) => AppMenu(
+        width: _popoverWidth,
+        children: [
+          const AppMenuLabel(_title),
+          RaisedHandsList(channelId: channelId),
+        ],
+      ),
+      sheetBuilder: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AppSheetHeader(_title),
+          RaisedHandsList(channelId: channelId),
+        ],
+      ),
+    );
+
+/// Closes the surface it sits in once the last hand is down.
+class RaisedHandsList extends ConsumerWidget {
+  const RaisedHandsList({super.key, required this.channelId});
+
+  final String channelId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(raisedHandOrderProvider.select((o) => o.count), (_, count) {
+      if (count == 0) unawaited(Navigator.of(context).maybePop());
+    });
+    final hands = ref.watch(raisedHandsProvider);
+    final mayLower = ref.watch(mayLowerHandsProvider(channelId));
+    final actions = ref.watch(raisedHandActionsProvider);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, person) in hands.indexed)
+          _HandRow(
+            key: ValueKey(person.identity),
+            place: index + 1,
+            person: person,
+            onLower: person.isLocal
+                ? () => unawaited(actions.setOwn(channelId, raised: false))
+                : mayLower
+                ? () => unawaited(actions.lower(channelId, person.identity))
+                : null,
+          ),
+        if (mayLower && hands.length > 1) ...[
+          const AppMenuDivider(),
+          AppMenuItem(
+            label: 'Lower all hands',
+            onTap: () => unawaited(actions.lowerAll(channelId)),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _HandRow extends StatelessWidget {
+  const _HandRow({
+    super.key,
+    required this.place,
+    required this.person,
+    required this.onLower,
+  });
+
+  final int place;
+  final VoiceParticipant person;
+
+  /// Null for somebody else's hand without the right to lower it.
+  final VoidCallback? onLower;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final name = person.isLocal ? '${person.name} (you)' : person.name;
+    return AppListRow(
+      label: name,
+      labelColor: tokens.textPrimary,
+      semanticLabel: '$place, $name',
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacing.s8,
+        children: [
+          SizedBox(
+            width: AppSpacing.s16,
+            child: Text(
+              '$place',
+              textAlign: TextAlign.center,
+              style: AppText.caption.copyWith(
+                color: tokens.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          UserAvatar(
+            name: person.name,
+            userId: person.userId,
+            size: AppAvatarSize.s24,
+          ),
+        ],
+      ),
+      trailing: onLower == null
+          ? null
+          : AppButton(
+              label: 'Lower',
+              variant: AppButtonVariant.ghost,
+              size: AppButtonSize.sm,
+              semanticLabel: person.isLocal
+                  ? 'Lower your hand'
+                  : "Lower ${person.name}'s hand",
+              onPressed: onLower,
+            ),
+    );
+  }
+}

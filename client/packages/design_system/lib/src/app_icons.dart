@@ -27,12 +27,10 @@ abstract final class AppIcons {
   /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked].
   static const IconData restrictedChannel = LucideIcons.lock300;
 
-  /// A performance settings pane, personal or the Space's: a gauge, distinct
-  /// from [settings]'s gear.
+  /// A performance settings pane, personal or the Space's; never [settings]'s gear.
   static const IconData performance = LucideIcons.gauge300;
 
-  /// The operator storage view: disk usage and sweep health. Distinct from
-  /// [performance]'s gauge - this is what is on disk, not how fast it runs.
+  /// The operator storage view: what is on disk, where [performance] is how fast it runs.
   static const IconData storage = LucideIcons.hardDrive300;
 
   /// The server metrics screen: a pulse for traffic over time, distinct from
@@ -293,6 +291,8 @@ abstract final class AppIcons {
 
   /// The canvas's pan tool; a hand, because the four-way arrows read as "move this object".
   static const IconData pan = LucideIcons.hand300;
+  static const IconData raiseHand = pan;
+  static const IconData work = LucideIcons.briefcase300;
 
   /// The canvas's z-order actions, for a selected image overlapping another.
   static const IconData bringToFront = LucideIcons.bringToFront300;

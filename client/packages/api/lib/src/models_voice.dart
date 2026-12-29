@@ -65,6 +65,7 @@ class VoiceRosterParticipant {
     this.hasVideo = false,
     this.isMuted = false,
     this.isDeafened = false,
+    this.handRaisedAt,
     this.thisDevice,
   });
 
@@ -78,6 +79,9 @@ class VoiceRosterParticipant {
 
   final bool isDeafened;
 
+  /// When their hand went up, in the server's milliseconds; null while it is down or from a server without raised hands.
+  final int? handRaisedAt;
+
   /// The caller's own connection from this device, which a reload or crash can leave behind; never another device's call. Null from a server that predates the field and so cannot say.
   final bool? thisDevice;
 
@@ -89,6 +93,7 @@ class VoiceRosterParticipant {
         hasVideo: json['has_video'] as bool? ?? false,
         isMuted: json['is_muted'] as bool? ?? false,
         isDeafened: json['is_deafened'] as bool? ?? false,
+        handRaisedAt: json['hand_raised_at'] as int?,
         thisDevice: json['this_device'] as bool?,
       );
 }

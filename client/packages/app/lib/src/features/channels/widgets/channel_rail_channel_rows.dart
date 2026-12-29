@@ -370,4 +370,5 @@ VoiceParticipant voiceRosterAsParticipant(api.VoiceRosterParticipant p) =>
       isScreenSharing: p.isSharingScreen,
       isCameraOn: p.hasVideo,
       isDeafened: p.isDeafened,
+      handRaisedAt: p.handRaisedAt,
     );

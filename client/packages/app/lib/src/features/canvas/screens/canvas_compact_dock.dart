@@ -84,6 +84,7 @@ class CanvasCompactDock extends StatelessWidget {
                           MediaQuery.sizeOf(context).width - 2 * AppSpacing.s12,
                       controller: call.controller,
                       voice: call.voice,
+                      handInRow: false,
                       toggle: botCallItemFor(ref, call.channelId),
                       hints: false,
                     ),

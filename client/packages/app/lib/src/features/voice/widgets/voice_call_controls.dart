@@ -31,6 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
+import 'raise_hand_button.dart';
 import 'mic_call_button.dart';
 import 'muted_talk_watcher.dart';
 import 'mic_options_menu.dart';
@@ -90,6 +91,7 @@ class CallControls extends ConsumerStatefulWidget {
     this.extras = const [],
     this.fit = DockFit.pinned,
     this.pinRoom = true,
+    this.hand = HandSlot.more,
     this.hints = true,
     this.ownsShortcuts = true,
   });
@@ -104,6 +106,9 @@ class CallControls extends ConsumerStatefulWidget {
 
   /// False when pinning one more control would not fit the row, so "Show in dock" is not offered.
   final bool pinRoom;
+
+  /// Where the row carries the raised hand.
+  final HandSlot hand;
 
   /// False in a dock with tools directly above, which a hint bubble would cover.
   final bool hints;
@@ -208,6 +213,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
             ? _switchCameraButton(context)
             : const SizedBox.shrink(),
         switchCamera: () => unawaited(_switchCamera(context)),
+        hand: widget.hand,
       ),
       pinned: ref.watch(
         voiceSettingsControllerProvider.select((s) => s.dockPinned),
@@ -222,7 +228,10 @@ class _CallControlsState extends ConsumerState<CallControls> {
         _micGroup(voice, listenOnly, micCaret: micCaret),
         SizedBox(width: gap),
         _deafenButton(voice),
-        if (showCamera) ...[
+        if (widget.hand == HandSlot.camera) ...[
+          SizedBox(width: gap),
+          RaiseHandButton(channelId: voice.channelId!),
+        ] else if (showCamera) ...[
           SizedBox(width: gap),
           CameraOptionsMenu(
             controller: widget.controller,

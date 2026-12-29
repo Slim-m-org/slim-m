@@ -10,7 +10,8 @@ enum CallFact {
   connecting('Connecting'),
   reconnecting('Reconnecting'),
   muted('Muted', icon: AppIcons.micOff),
-  deafened('Deafened', icon: AppIcons.headphonesOff);
+  deafened('Deafened', icon: AppIcons.headphonesOff),
+  handRaised('Hand raised', icon: AppIcons.raiseHand);
 
   const CallFact(this.word, {this.icon});
 
@@ -29,6 +30,7 @@ extension CallFacts on VoiceParticipant {
       if (presence == CallPresence.unconfirmed) CallFact.reconnecting,
       if (isMuted) CallFact.muted,
       if (isDeafened) CallFact.deafened,
+      if (handRaised) CallFact.handRaised,
     ],
   };
 
@@ -41,7 +43,7 @@ extension CallFacts on VoiceParticipant {
     CallPresence.unconfirmed => CallFact.reconnecting.word,
   };
 
-  /// The one picture for a surface with room for one; deafened outranks the mute it implies.
+  /// The one picture for a surface with room for one; a raised hand outranks the rest, and deafened the mute it implies.
   IconData? get callGlyph =>
       callFacts.map((fact) => fact.icon).nonNulls.lastOrNull;
 }

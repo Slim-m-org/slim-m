@@ -14,6 +14,7 @@ import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
 import 'call_tile_parts.dart';
+import 'raised_hand_pill.dart';
 import 'stream_watch_marks.dart';
 import '../providers/video_pause.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -239,6 +240,7 @@ class CallParticipantTile extends StatelessWidget {
       :labelBand,
     ) = layout;
     final caption = nameFits ? _stateCaption(onFace, feed: feed) : null;
+    final handRoom = participant.handRaised ? raisedHandRoom : 0.0;
     final captionTop = caption == null || captionInLabel ? 0.0 : captionRow;
     return Stack(
       children: [
@@ -268,9 +270,9 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (caption != null && !captionInLabel)
           Positioned(
-            left: AppSpacing.s8,
+            left: AppSpacing.s8 + handRoom,
             top: AppSpacing.s8,
-            width: width - 4 * AppSpacing.s8 - AppSpacing.s16,
+            width: width - 4 * AppSpacing.s8 - AppSpacing.s16 - handRoom,
             child: caption,
           ),
         if (nameFits)

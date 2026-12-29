@@ -56,6 +56,7 @@ class SpeakingHold {
           isCameraOn: p.isCameraOn,
           audioLevel: p.audioLevel,
           isDeafened: p.isDeafened,
+          handRaisedAt: p.handRaisedAt,
         ),
       );
       if (recheck == null || left < recheck) recheck = left;
