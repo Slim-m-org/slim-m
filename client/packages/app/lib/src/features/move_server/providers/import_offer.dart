@@ -4,8 +4,12 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show UserProfile;
 
 import '../../members/providers/member_presence.dart';
+
+bool isNewSpace(List<UserProfile> members) =>
+    members.where((m) => !m.isBot && !m.isImported).length <= 1;
 
 /// New means no person but the owner is a member, whatever was written; bots
 /// and copied people are not counted. Null until the members are known.
@@ -13,8 +17,7 @@ final spaceIsNewProvider = Provider.autoDispose<bool?>(
   (ref) => ref.watch(
     membersProvider.select(
       (members) => switch (members.valueOrNull) {
-        final known? =>
-          known.where((m) => !m.isBot && !m.isImported).length <= 1,
+        final known? => isNewSpace(known),
         null => null,
       },
     ),

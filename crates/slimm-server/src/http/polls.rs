@@ -26,16 +26,18 @@ use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, WRITE};
 use super::in_process::SentAs;
-use super::message_mentions::reply_ping_target;
+use super::message_mentions::{reply_ping_target, resolve_and_store};
 use super::message_validation::validate_content;
-use super::messages::{MessageDto, parse_uuid};
+use super::messages::{MessageDto, message_press, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::new_account::{self, Act};
 use super::post_commit::after_commit;
 use super::viewable_message::viewable_message;
+use super::webhook_pictures;
 use super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use crate::hub::{CastBallot, CreatedLookups, Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_stored::{Reach, Shown, announce};
 use crate::permissions::Permissions;
 use crate::store::{
     Ballot, MAX_OPTION_CHARS, MAX_QUESTION_CHARS, NewPoll, Poll as StorePoll, PollKind, Runoff,
@@ -240,6 +242,9 @@ struct CreatePollMessageRequest {
     /// On a reply, whether to ping the author it answers, as on an ordinary send.
     #[serde(default)]
     mention_reply: bool,
+    /// The press or command this poll of a bot answers, as on an ordinary send.
+    #[serde(default)]
+    interaction_id: Option<String>,
 }
 
 /// Exactly one of the three: `option` on an ordinary poll, `ranking` on a
@@ -297,6 +302,8 @@ async fn create(
     let id = MessageId(parse_uuid(&req.id)?);
     let reply_to_id = req.reply_to_id.as_deref().map(parse_uuid).transpose()?;
     let reply_to_id = reply_to_id.map(MessageId);
+    let place = (ctx.user_id, channel_id);
+    let press = message_press::answered(&state, place, req.interaction_id.as_deref()).await?;
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     if !stored_already {
@@ -367,6 +374,9 @@ async fn create(
 
     // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
     crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
+    if let Some(removed) = MessageDto::of_removed(&state.store, &sent).await? {
+        return Ok(Json(removed));
+    }
 
     let poll = after_commit(
         "its poll",
@@ -379,16 +389,13 @@ async fn create(
         dto.poll = Some(poll.into());
     }
 
+    if let Some(press) = &press {
+        message_press::name_cause(&state, &sent.message, press).await;
+    }
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
-        if let Some(name) = &under {
-            let stored = state.store.set_webhook_message_username(id, name).await;
-            after_commit("its name", stored);
-        }
-        if let Some(url) = &picture {
-            let stored = state.store.set_webhook_message_picture(id, url).await;
-            after_commit("its picture", stored);
-        }
+        let (name, picture) = (under.as_deref(), picture.as_deref());
+        webhook_pictures::keep_face(&state.store, id, name, picture).await;
         super::thread_care::bring_in(&state, ctx.user_id, channel_id, &sent_as.mentioned).await;
         let reply_ping = match reply_to_id.filter(|_| req.mention_reply) {
             Some(parent) => after_commit(
@@ -397,19 +404,15 @@ async fn create(
             ),
             None => None,
         };
+        let reach = Reach {
+            reply_ping,
+            only: mention_only,
+            ..Reach::of(ctx.user_id)
+        };
         // A poll's caption can carry a mention exactly like an ordinary message's content.
         after_commit(
             "its mentions",
-            super::message_mentions::resolve_and_store_under(
-                &state,
-                channel_id,
-                (ctx.user_id, Some(ctx.user_id)),
-                sent.message.id,
-                &sent.message.content,
-                (reply_ping, &[]),
-                mention_only.as_deref(),
-            )
-            .await,
+            resolve_and_store(&state, &sent.message, &reach).await,
         );
 
         // Nobody can have voted before this, the poll's own creation.
@@ -419,41 +422,22 @@ async fn create(
             poll.voted_options = None;
             poll
         });
-        state.hub.publish(Event::Message(MessageEvent::Created {
-            message: Arc::new(sent.message.clone()),
-            // A poll message carries no attachment, and forwards nothing.
-            attachments: Arc::new(Vec::new()),
-            forwarded: None,
-            app_surface: None,
-            code_run: None,
-            poll: poll_for_event.map(Arc::new),
-            embeds: Arc::new(Vec::new()),
-            call: None,
-            components: std::sync::Arc::new(Vec::new()),
-            lookups: Arc::new(
-                CreatedLookups::of_new(sent_as.hides_previews).silenced(sent_as.is_silent),
-            ),
-        }));
-        state.push.notify_message(
-            state.store.clone(),
-            crate::push::SentMessage {
-                channel_id,
-                author_id: ctx.user_id,
-                message_id: sent.message.id,
-                seq: sent.message.seq,
-                content: sent.message.content.clone(),
-                presence: state.hub.presence(),
-                reply_ping,
-                mass_authority: Some(ctx.user_id),
-                mention_only,
-            },
-        );
-        super::threads::notify_reply(&state, channel_id).await;
+        let lookups = CreatedLookups::of_new(sent_as.hides_previews);
+        let shown = Shown {
+            poll: poll_for_event,
+            lookups: lookups.silenced(sent_as.is_silent),
+            ..Shown::default()
+        };
+        let told = (&state.store, &state.hub, &state.push);
+        announce(told, sent.message, shown, reach).await;
     }
 
     dto.webhook_username = under;
     dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
     dto.link_previews_removed = sent_as.hides_previews;
+    if let Some(press) = &press {
+        message_press::settle(&state, press).await;
+    }
     Ok(Json(dto))
 }
 

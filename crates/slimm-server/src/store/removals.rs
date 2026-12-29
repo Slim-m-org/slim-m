@@ -19,7 +19,7 @@ use super::bot_emoji::drop_emoji_of_bot;
 use super::discord::rights::{DiscordRights, keep_discord_rights};
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
 use super::roles::administrator_count;
-use super::sessions::revoke_session_rows;
+use super::sessions::revoke_all_live;
 use super::{Store, now_ms};
 use crate::ids::{SessionId, UserId};
 
@@ -468,19 +468,7 @@ pub(super) async fn remove_one(
         return Err(RemoveMemberError::LastAdministrator);
     }
 
-    let mut revoked: Vec<SessionId> = sqlx::query!(
-        r#"SELECT id AS "id!: SessionId" FROM sessions
-           WHERE user_id = ? AND revoked_at IS NULL"#,
-        user_id
-    )
-    .fetch_all(&mut *tx)
-    .await?
-    .into_iter()
-    .map(|row| row.id)
-    .collect();
-    for session_id in &revoked {
-        revoke_session_rows(tx, *session_id, now).await?;
-    }
+    let mut revoked = revoke_all_live(tx, user_id, None, now).await?;
 
     drop_private_threads(tx, user_id).await?;
     if removal.may_return {

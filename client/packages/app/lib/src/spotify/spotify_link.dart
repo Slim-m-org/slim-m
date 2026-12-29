@@ -31,6 +31,7 @@ import 'spotify_pkce.dart';
 import 'spotify_source.dart';
 import 'spotify_token_store.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
+import '../providers/session_scope.dart';
 
 const _linkSpotifyTask = 'link Spotify';
 
@@ -355,6 +356,6 @@ class SpotifySwitchController extends ActivitySwitchController {
 
 final shareSpotifyProvider =
     StateNotifierProvider<SpotifySwitchController, bool>((ref) {
-      ref.watch(sessionProvider);
+      followSession(ref);
       return SpotifySwitchController(ref);
     });

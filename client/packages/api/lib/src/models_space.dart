@@ -56,6 +56,8 @@ class SpaceSettings {
     this.voiceCommandPhrase = 'hey space',
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled = true,
+    this.linkPreviewsAllowed = true,
   });
 
   /// The Space's name, shown in the channel list header and on invites.
@@ -132,6 +134,12 @@ class SpaceSettings {
   /// Nothing was chosen, so the limit follows who may join.
   final bool newAccountLimitAutomatic;
 
+  /// Whether anybody can play clips into a call; the clips stay either way.
+  final bool soundboardEnabled;
+
+  /// False when whoever runs the server has not allowed link previews.
+  final bool linkPreviewsAllowed;
+
   /// `totp_policy` is absent from a server older than decision 0048, which
   /// reads as [TotpPolicy.optional] rather than failing the whole settings load
   /// over a field the rest of the screen does not need.
@@ -176,6 +184,8 @@ class SpaceSettings {
         newAccountLimitSeconds: json['new_account_limit_seconds'] as int?,
         newAccountLimitAutomatic:
             json['new_account_limit_automatic'] as bool? ?? false,
+        soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
+        linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
 
@@ -204,6 +214,7 @@ class SpaceSettingsUpdate {
     this.voiceCommandPhrase,
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled,
   });
 
   final String? name;
@@ -231,4 +242,5 @@ class SpaceSettingsUpdate {
 
   /// Sends null for the limit, which goes back to following who may join.
   final bool newAccountLimitAutomatic;
+  final bool? soundboardEnabled;
 }

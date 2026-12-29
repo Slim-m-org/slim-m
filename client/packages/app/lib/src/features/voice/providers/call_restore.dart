@@ -198,6 +198,13 @@ final callRestoreProvider = FutureProvider<CallRestore>(
   (ref) async => CallRestore(await ref.watch(preferencesProvider.future)),
 );
 
+/// Drops the signed-in account's record: its call ended for a reason no restart should undo.
+Future<void> forgetCallToRestore(Ref ref) async {
+  final userId = ref.read(apiProvider).session.tokens?.userId;
+  if (userId == null) return;
+  await (await ref.read(callRestoreProvider.future)).forget(userId);
+}
+
 /// Keeps the record current while a call is connected, and forgets it when the call is left.
 final callRestoreWatchProvider = Provider<void>((ref) {
   Timer? refresh;

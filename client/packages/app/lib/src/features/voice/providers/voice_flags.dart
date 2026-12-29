@@ -193,6 +193,28 @@ class VoiceFlags {
   );
 }
 
+/// Whether this device is in a call, or on its way into or back into one.
+bool callUnderWay(VoiceFlags voice) =>
+    voice.rejoining ||
+    voice.state == VoiceSessionState.connected ||
+    voice.state == VoiceSessionState.connecting;
+
+/// Whether [voice] describes a live call somewhere other than [channelId]:
+/// the one case an arrival still has to ask about before joining.
+///
+/// `voice.joining` covers the window a join has already claimed
+/// [VoiceState.channelId] but has not yet moved [VoiceState.state] off
+/// whatever it was before (the token round trip in
+/// [VoiceController.join] carries no state transition of its own) - without
+/// it, an arrival during that window read the controller as idle and
+/// auto-joined a second call with no switch prompt at all.
+bool callBusyElsewhere(VoiceFlags voice, String channelId) =>
+    voice.channelId != null &&
+    voice.channelId != channelId &&
+    (voice.state == VoiceSessionState.connected ||
+        voice.state == VoiceSessionState.connecting ||
+        voice.joining);
+
 /// The low-churn slice of [voiceControllerProvider]: mic, camera, deafen,
 /// share, error and the rest of [VoiceState] minus the roster. A watcher only
 /// rebuilds when one of these fields actually changes, so a join, leave,

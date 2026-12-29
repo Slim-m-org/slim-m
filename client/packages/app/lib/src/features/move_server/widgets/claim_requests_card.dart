@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../../format.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
@@ -273,6 +274,7 @@ class _RequestRow extends StatelessWidget {
         userId: request.memberId,
         name: request.memberName,
         avatarUpdatedAt: request.memberAvatarUpdatedAt,
+        subject: AvatarSubject.person,
         size: AppAvatarSize.s32,
       ),
       title: '$member was ${_named(person)}?',

@@ -26,7 +26,7 @@ import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_section_header.dart';
 import 'paged_first_load.dart';
 import 'report_history_row.dart';
-import 'reports_load_more_row.dart';
+import 'paged_load_more_row.dart';
 
 /// [resolveAuthorProfiles] is called here for the whole page already on
 /// screen, the same shape `pinned_messages_sheet.dart` uses, rather than per
@@ -76,7 +76,7 @@ class ReportHistoryPane extends ConsumerWidget {
           ),
           // One trailing row when the last page came back full; see the controller.
           if (history.more || history.error != null)
-            ReportsLoadMoreRow(
+            PagedLoadMoreRow(
               loading: history.loading,
               error: history.error,
               onTap: controller.loadMore,

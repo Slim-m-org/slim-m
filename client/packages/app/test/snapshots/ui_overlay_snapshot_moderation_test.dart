@@ -320,7 +320,7 @@ void main() {
         membersProvider.overrideWith((ref) async => [_other]),
         mockApiOverride((request) async {
           if (request.url.path.endsWith('/timeout')) {
-            return http.Response('{"error":"forbidden"}', 403);
+            return http.Response('{"error":"insufficient permissions"}', 403);
           }
           return http.Response('{}', 200);
         }),

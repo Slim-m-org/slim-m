@@ -175,14 +175,10 @@ class _CanvasExportSheetState extends ConsumerState<_CanvasExportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const AppSheetHeader(
               'Export canvas',
-              style: AppText.heading.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              padding: EdgeInsets.only(bottom: AppSpacing.s16),
             ),
-            const SizedBox(height: AppSpacing.s16),
             if (!canManage)
               ..._noPermission()
             else if (source != null)

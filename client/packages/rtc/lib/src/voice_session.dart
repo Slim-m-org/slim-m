@@ -424,6 +424,9 @@ class VoiceSession {
   Future<bool> setScreenShareAudioMuted(bool muted) =>
       _core.share.setAudioMuted(muted);
 
+  /// Forgets that the last share was silenced, for one someone starts anew.
+  void forgetShareSoundOff() => _core.share.forgetSoundOff();
+
   /// The widget that renders [identity]'s shared screen; a plain [Widget] so no LiveKit type crosses the package seam.
   Widget screenShareViewFor(String identity) =>
       _core.share.view(identity, _core.video.density);

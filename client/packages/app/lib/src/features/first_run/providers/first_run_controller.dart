@@ -16,10 +16,17 @@ import '../../move_server/providers/claim_requests.dart';
 import '../../move_server/providers/old_places.dart';
 import '../../settings/providers/linked_accounts.dart';
 import 'first_run_rules.dart';
+import '../../../providers/session_scope.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, Me;
 
 /// Who invited this account, when the invite they signed up with said so.
-final firstRunInviterProvider = StateProvider<String?>((ref) => null);
+final firstRunInviterProvider = StateProvider<String?>((ref) {
+  // Written while signing up, so only somebody leaving drops it.
+  onPersonChange(ref, (signedIn) {
+    if (!signedIn) ref.controller.state = null;
+  });
+  return null;
+});
 
 /// Injectable so a test can put an account on either side of the one-day window.
 final firstRunClockProvider = Provider<DateTime Function()>(

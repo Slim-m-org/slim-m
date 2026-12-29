@@ -79,54 +79,71 @@ class _StreamWatchList extends ConsumerWidget {
       for (final p in ref.watch(voiceParticipantsProvider)) p.identity: p,
     };
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.s16),
+      padding: const EdgeInsets.only(bottom: AppSpacing.s16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final identity in identities)
-            if (present[identity] case final person?)
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppSizes.rowTouch),
-                child: Row(
-                  spacing: AppSpacing.s8,
-                  children: [
-                    UserAvatar(
-                      name: person.name,
-                      userId: person.identity,
-                      size: AppAvatarSize.s32,
-                    ),
-                    // The buttons drop under the name where the two do not fit a line.
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+          const AppSheetHeader('People in the call'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final identity in identities)
+                  if (present[identity] case final person?)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSizes.rowTouch,
+                      ),
+                      child: Row(
                         spacing: AppSpacing.s8,
-                        runSpacing: AppSpacing.s16,
                         children: [
-                          Text(
-                            person.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.body.copyWith(
-                              color: tokens.textPrimary,
-                            ),
+                          UserAvatar(
+                            name: person.name,
+                            userId: person.identity,
+                            size: AppAvatarSize.s32,
                           ),
-                          Wrap(
-                            spacing: AppSpacing.s8,
-                            runSpacing: AppSpacing.s16,
-                            children: [
-                              // Closes first: the stream that was asked for is behind this sheet.
-                              for (final mark in streamWatchMarks(ref, person))
-                                mark.after(() => Navigator.of(context).pop()),
-                            ],
+                          // The buttons drop under the name where the two do not fit a line.
+                          Expanded(
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: AppSpacing.s8,
+                              runSpacing: AppSpacing.s16,
+                              children: [
+                                Text(
+                                  person.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.body.copyWith(
+                                    color: tokens.textPrimary,
+                                  ),
+                                ),
+                                Wrap(
+                                  spacing: AppSpacing.s8,
+                                  runSpacing: AppSpacing.s16,
+                                  children: [
+                                    // Closes first: the stream that was asked for is behind this sheet.
+                                    for (final mark in streamWatchMarks(
+                                      ref,
+                                      person,
+                                    ))
+                                      mark.after(
+                                        () => Navigator.of(context).pop(),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
+              ],
+            ),
+          ),
         ],
       ),
     );

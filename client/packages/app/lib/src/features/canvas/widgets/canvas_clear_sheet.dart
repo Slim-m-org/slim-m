@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import 'canvas_clear_scope.dart';
@@ -48,8 +49,8 @@ class _CanvasClearSheet extends ConsumerWidget {
 
     final sortedAuthorIds = authorIds.toList()
       ..sort((a, b) {
-        final nameA = profiles[a]?.displayName ?? profiles[a]?.username ?? a;
-        final nameB = profiles[b]?.displayName ?? profiles[b]?.username ?? b;
+        final nameA = personName(a, authorResolution(profiles, a));
+        final nameB = personName(b, authorResolution(profiles, b));
         return nameA.toLowerCase().compareTo(nameB.toLowerCase());
       });
 
@@ -114,8 +115,7 @@ class _AuthorRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider(authorId)).valueOrNull;
-    final name = profile?.displayName ?? profile?.username ?? 'Unknown member';
+    final name = watchPersonName(ref, authorId);
     return AppMenuItem(
       label: '$name\'s content',
       tone: AppMenuItemTone.danger,

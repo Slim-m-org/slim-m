@@ -53,6 +53,7 @@ JOBS=(
   "voice-notify|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_voice_notify_test.dart"
   "call-header|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_header_test.dart"
   "call-marks|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_marks_test.dart"
+  "call-tile-ground|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_tile_ground_test.dart"
   "call-stage-fit|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/ui_snapshot_call_stage_fit_test.dart"
   "voice-rail|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_voice_rail_test.dart"
   "share-paused|screens|client/packages/app|SLIMM_UI_SNAPSHOTS|build/ui-snapshots|test/snapshots/ui_snapshot_share_paused_test.dart"

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: SessionId\" FROM sessions\n           WHERE user_id = ?1 AND revoked_at IS NULL AND id IS NOT ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: SessionId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6a6475ea02c025a512f32a5ff3a2caea90c7ebb7e3f03180c277ac3e7b6284fa"
+}

@@ -23,10 +23,13 @@ pub struct RecordingRoomService {
     pub updates: Arc<Mutex<Vec<Value>>>,
     pub deleted: Arc<Mutex<Vec<Value>>>,
     pub bearers: Arc<Mutex<Vec<String>>>,
+    /// The room each `ListParticipants` asked about.
+    pub listed: Arc<Mutex<Vec<String>>>,
     roster: Arc<Mutex<Vec<Value>>>,
     rooms: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     listing_delay: Arc<Mutex<Duration>>,
     update_delay: Arc<Mutex<Duration>>,
+    removal_delay: Arc<Mutex<Option<Duration>>>,
     failing_listings: Arc<AtomicBool>,
     failing_removals: Arc<AtomicBool>,
     failing_updates: Arc<AtomicBool>,
@@ -95,6 +98,36 @@ impl RecordingRoomService {
             .insert(room.to_owned(), participants);
     }
 
+    /// Later listings carry the attributes set here, and an empty value takes one away.
+    fn apply_attributes(&self, update: &Value) {
+        let Some(set) = update["attributes"].as_object() else {
+            return;
+        };
+        let mut rooms = self.rooms.lock().unwrap();
+        let mut everywhere = self.roster.lock().unwrap();
+        let present = match rooms.get_mut(update["room"].as_str().unwrap_or_default()) {
+            Some(seated) => seated,
+            None => &mut *everywhere,
+        };
+        for person in present
+            .iter_mut()
+            .filter(|p| p["identity"] == update["identity"])
+        {
+            for (name, value) in set {
+                match value.as_str() {
+                    Some("") | None => {
+                        if let Some(held) =
+                            person.get_mut("attributes").and_then(Value::as_object_mut)
+                        {
+                            held.remove(name);
+                        }
+                    }
+                    Some(_) => person["attributes"][name] = value.clone(),
+                }
+            }
+        }
+    }
+
     /// Makes every later `ListParticipants` answer only after `delay`, as a slow SFU would.
     pub fn delay_listing(&self, delay: Duration) {
         *self.listing_delay.lock().unwrap() = delay;
@@ -103,6 +136,21 @@ impl RecordingRoomService {
     /// Makes every later `UpdateParticipant` answer only `delay` after it was recorded.
     pub fn delay_updates(&self, delay: Duration) {
         *self.update_delay.lock().unwrap() = delay;
+    }
+
+    /// Makes every later `RemoveParticipant` answer only after `delay`, the person listed until then
+    /// and gone from the listing afterwards.
+    pub fn delay_removals(&self, delay: Duration) {
+        *self.removal_delay.lock().unwrap() = Some(delay);
+    }
+
+    fn unseat(&self, body: &Value) {
+        let stays = |person: &Value| person["identity"] != body["identity"];
+        let room = body["room"].as_str().unwrap_or_default();
+        match self.rooms.lock().unwrap().get_mut(room) {
+            Some(seated) => seated.retain(stays),
+            None => self.roster.lock().unwrap().retain(stays),
+        }
     }
 
     /// Like [`Self::seat`], with `sharers` publishing a screen share.
@@ -142,12 +190,13 @@ async fn list_participants(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, StatusCode> {
+    let room = body["room"].as_str().unwrap_or_default();
+    recorder.listed.lock().unwrap().push(room.to_owned());
     let delay = *recorder.listing_delay.lock().unwrap();
     tokio::time::sleep(delay).await;
     if recorder.failing_listings.load(Ordering::SeqCst) {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
-    let room = body["room"].as_str().unwrap_or_default();
     let seated = recorder.rooms.lock().unwrap().get(room).cloned();
     let present = seated.unwrap_or_else(|| recorder.roster.lock().unwrap().clone());
     Ok(Json(json!({ "participants": present })))
@@ -160,6 +209,11 @@ async fn remove_participant(
     if recorder.failing_removals.load(Ordering::SeqCst) {
         return StatusCode::INTERNAL_SERVER_ERROR;
     }
+    let delay = *recorder.removal_delay.lock().unwrap();
+    if let Some(delay) = delay {
+        tokio::time::sleep(delay).await;
+        recorder.unseat(&body);
+    }
     recorder.removed.lock().unwrap().push(body);
     StatusCode::OK
 }
@@ -168,6 +222,7 @@ async fn update_participant(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> StatusCode {
+    recorder.apply_attributes(&body);
     recorder.updates.lock().unwrap().push(body);
     let delay = *recorder.update_delay.lock().unwrap();
     tokio::time::sleep(delay).await;

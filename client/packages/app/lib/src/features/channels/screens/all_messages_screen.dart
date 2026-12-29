@@ -261,9 +261,10 @@ class _ConversationsState extends ConsumerState<_Conversations> {
 
   /// Name, nickname or group name, and the peer's username where the roster knows it.
   bool _matches(Channel channel, String query, Map<String, String> usernames) =>
-      query.isEmpty ||
-      api.foldMarks(channel.name).contains(query) ||
-      (usernames[channel.dmParticipantId]?.contains(query) ?? false);
+      api.nameMatches(query, [
+        channel.name,
+        usernames[channel.dmParticipantId],
+      ]);
 
   @override
   Widget build(BuildContext context) {
@@ -280,12 +281,12 @@ class _ConversationsState extends ConsumerState<_Conversations> {
     final unread = widget.unreadOnly
         ? unreadDmIds(sorted, overrides.overrideFor)
         : const <String>{};
-    final query = api.foldMarks(widget.query.trim());
+    final query = widget.query.trim();
     final usernames = {
       for (final m
           in ref.watch(membersProvider).valueOrNull ??
               const <api.UserProfile>[])
-        m.id: m.username.toLowerCase(),
+        m.id: m.username,
     };
     final matches = [
       for (final c in sorted)

@@ -59,8 +59,9 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
 
-    final semanticLabel =
-        '${spoken ?? emoji ?? ''} reaction, $count, ${active ? 'you reacted' : 'tap to react'}';
+    final hint =
+        active ? ', you reacted' : (onTap == null ? '' : ', tap to react');
+    final semanticLabel = '${spoken ?? emoji ?? ''} reaction, $count$hint';
 
     return FocusableTapTarget(
       onTap: onTap,

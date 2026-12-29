@@ -37,9 +37,7 @@ class PersonalModuleToggle extends ConsumerWidget {
       description: allowed ? null : 'Turned off for this Space.',
       value: allowed && ref.watch(personal),
       semanticLabel: display.label,
-      onChanged: allowed
-          ? (v) => ref.read(personal.notifier).setShown(v)
-          : null,
+      onChanged: allowed ? (v) => ref.read(personal.notifier).select(v) : null,
     );
   }
 }

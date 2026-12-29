@@ -11,7 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 import '../providers/lounge_canvas_glow.dart';
 
 /// How many people's colours the aurora uses; more reads as noise.

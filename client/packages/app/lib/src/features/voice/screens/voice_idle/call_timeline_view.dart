@@ -13,7 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../format.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../../../providers/providers.dart';
-import '../../../members/providers/user_profiles.dart';
+import '../../../members/providers/person_name.dart';
 import '../../../members/widgets/user_avatar.dart';
 import 'call_timeline_model.dart';
 
@@ -175,9 +175,7 @@ class _LaneRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final name =
-        ref.watch(userProfileProvider(lane.userId)).valueOrNull?.displayName ??
-        '';
+    final name = watchPersonName(ref, lane.userId);
     final avatar = UserAvatar(
       name: name,
       userId: lane.userId,

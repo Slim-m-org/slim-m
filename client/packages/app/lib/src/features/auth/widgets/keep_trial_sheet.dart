@@ -76,7 +76,6 @@ class _KeepTrialSheetState extends State<_KeepTrialSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -89,19 +88,11 @@ class _KeepTrialSheetState extends State<_KeepTrialSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const AppSheetHeader(
               'Keep this account',
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption: 'A password makes it a normal account that stays.',
+              padding: EdgeInsets.only(bottom: AppSpacing.s12),
             ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              'A password makes it a normal account that stays.',
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s12),
             _field(
               label: 'Password',
               helper: passwordRule,

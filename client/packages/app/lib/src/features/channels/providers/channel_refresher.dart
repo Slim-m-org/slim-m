@@ -20,10 +20,18 @@ import '../../../providers/rate_limit_retry.dart';
 /// their read markers, deduplicating a concurrent caller into the refresh
 /// already running rather than starting a second.
 class ChannelRefresher {
-  ChannelRefresher({this.onLost, this.onCategoriesNest, this.onDmCalls});
+  ChannelRefresher({
+    this.onLost,
+    this.onCategoriesNest,
+    this.onDmCalls,
+    this.onRights,
+  });
 
   /// Told the channels a refresh dropped because the server stopped listing them, by id with their name.
   final void Function(Map<String, String> lost)? onLost;
+
+  /// Told this person's rights in every channel a listing carried.
+  final void Function(Map<String, int> rights)? onRights;
 
   /// Told whether a non-empty category listing came from a server that nests them.
   final void Function(bool nests)? onCategoriesNest;
@@ -83,6 +91,7 @@ class ChannelRefresher {
     final channels = await channelsFuture;
     final categories = await categoriesFuture;
     final dms = await dmsFuture;
+    onRights?.call({for (final c in channels) c.id: c.permissions ?? 0});
     final selfId = api.session.tokens?.userId;
     final all = [
       ...channels,

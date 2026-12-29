@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT soundboard_enabled AS \"v!: bool\" FROM space_settings WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "v!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "soundboard_enabled"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "352152b56d6b2c6ddd30d0e28b3de1180777078722ea6e37217110d15e6dac6e"
+}

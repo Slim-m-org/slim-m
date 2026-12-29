@@ -3,6 +3,16 @@
 
 /// Method, path and what the handler calls to ask.
 pub(super) const ASKS: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/channels/{channel_id}/module-rooms/{module_id}/inputs",
+        "new_account::",
+    ),
+    (
+        "POST",
+        "/channels/{channel_id}/canvas/objects/{object_id}/scene",
+        "ask_to_press(",
+    ),
     ("POST", "/attachments", "may_attach("),
     ("POST", "/attachments/uploads", "may_attach("),
     (
@@ -11,6 +21,11 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
         "may_attach(",
     ),
     ("POST", "/auth/register", "new_account::"),
+    (
+        "POST",
+        "/messages/{message_id}/blocks/{block_index}/run",
+        "new_account::",
+    ),
     ("POST", "/auth/trial", "trial::"),
     ("PATCH", "/channels/{channel_id}", "new_account::"),
     (
@@ -39,11 +54,7 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/canvas/ops/batch",
         "new_account::",
     ),
-    (
-        "POST",
-        "/channels/{channel_id}/messages",
-        "new_account::ask_to_send",
-    ),
+    ("POST", "/channels/{channel_id}/messages", "prepare::ready("),
     (
         "POST",
         "/channels/{channel_id}/messages/apps",
@@ -193,10 +204,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
         "PUT",
         "/channels/{channel_id}/canvas/objects/{object_id}/lock",
     ),
-    (
-        "POST",
-        "/channels/{channel_id}/canvas/objects/{object_id}/scene",
-    ),
     ("POST", "/channels/{channel_id}/messages/bulk-delete"),
     (
         "POST",
@@ -206,10 +213,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
     (
         "POST",
         "/channels/{channel_id}/messages/{message_id}/thread",
-    ),
-    (
-        "POST",
-        "/channels/{channel_id}/module-rooms/{module_id}/inputs",
     ),
     ("PUT", "/channels/{channel_id}/overwrites"),
     ("POST", "/channels/{channel_id}/overwrites/sync"),
@@ -222,6 +225,7 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("PUT", "/channels/{channel_id}/voice/call-audio/consent"),
     ("PUT", "/channels/{channel_id}/voice/card"),
     ("PUT", "/channels/{channel_id}/voice/deafened"),
+    ("PUT", "/channels/{channel_id}/voice/hand"),
     ("POST", "/channels/{channel_id}/voice/heartbeat"),
     ("POST", "/channels/{channel_id}/voice/keys"),
     ("POST", "/channels/{channel_id}/voice/keys/wanted"),
@@ -276,6 +280,7 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("POST", "/identity/proof"),
     ("POST", "/invites"),
     ("POST", "/invites/{code}/redeem"),
+    ("POST", "/invites/{code}/role"),
     ("POST", "/links/portal/callback"),
     ("POST", "/me/claim-request"),
     ("POST", "/me/discord-claim"),
@@ -294,7 +299,6 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("PUT", "/members/{user_id}/roles/{role_id}"),
     ("PUT", "/members/{user_id}/timeout"),
     ("PUT", "/members/{user_id}/voice-silence"),
-    ("POST", "/messages/{message_id}/blocks/{block_index}/run"),
     ("POST", "/messages/{message_id}/polls/end"),
     ("PUT", "/messages/{message_id}/polls/vote"),
     ("PUT", "/messages/{message_id}/reactions/{emoji}"),

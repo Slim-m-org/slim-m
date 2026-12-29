@@ -168,7 +168,7 @@ void main() {
     await pumpEventQueue();
     await setup.container
         .read(messageSoundSettingsProvider.notifier)
-        .setEnabled(false);
+        .select(false);
     setup.events.add(
       api.MessageCreated(
         _message(

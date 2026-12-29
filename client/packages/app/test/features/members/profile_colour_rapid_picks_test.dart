@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/members/widgets/profile_colour_field.dart';
+import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -90,7 +90,7 @@ Future<_Server> _pump(WidgetTester tester) async {
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(body: ProfileColourField()),
+        home: const Scaffold(body: ProfileColourRow()),
       ),
     ),
   );

@@ -107,6 +107,13 @@ export const L = {
   "MIC_ON": "microphone on",
   "RECONNECTING_CALL": "Reconnecting to the call",
   "LEAVE_CALL": "Leave call",
+  "RAISE_HAND": "Raise hand",
+  "LOWER_HAND": "Lower hand",
+  "ONE_HAND_UP": "1 raised hand, show who",
+  "HAND_ORDER": "raised hands, show the order",
+  "LOWER_ALL_HANDS": "Lower all hands",
+  "LOWERING_HAND": "Lowering your hand.",
+  "KEEP_HAND_UP": "Keep it up",
   "HIDE_STREAM": "Hide stream",
   "SHOW_STREAM": "Watch stream",
   "STAGE_WATCH": {

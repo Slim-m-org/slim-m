@@ -41,11 +41,13 @@ use super::channel_slow_mode::enforce_slow_mode;
 use super::embeds;
 use super::error::ApiError;
 use super::extract::{Json, Query, RateLimited, WEBHOOK};
+use super::message_mentions::resolve_and_store;
 use super::messages::{parse_uuid, validate_content};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::post_commit::after_commit;
-use crate::hub::{CreatedLookups, Event, MessageEvent};
+use crate::hub::CreatedLookups;
 use crate::ids::{MessageId, UserId, WebhookId};
+use crate::message_stored::{Reach, Shown, announce};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{DM_CHANNEL_KIND, NewMessage, SendRules, Wake, WebhookContext};
@@ -342,72 +344,30 @@ async fn deliver(
         intercepted.save_annotations(&state, id).await;
     }
 
-    if let Some(username) = username.as_deref() {
-        after_commit(
-            "its username",
-            state
-                .store
-                .set_webhook_message_username(sent.message.id, username)
-                .await,
-        );
-    }
-    if let Some(url) = picture.as_deref() {
-        after_commit(
-            "its picture",
-            state
-                .store
-                .set_webhook_message_picture(sent.message.id, url)
-                .await,
-        );
-    }
+    let (name, picture) = (username.as_deref(), picture.as_deref());
+    super::webhook_pictures::keep_face(&state.store, id, name, picture).await;
     let stored_embeds = after_commit(
         "its embeds",
         embeds::store_and_reload(&state, sent.message.id, sent.fresh, &embeds).await,
     );
+    let is_silent = mention_only.as_ref().is_some_and(Vec::is_empty);
+    let reach = Reach {
+        only: mention_only,
+        ..Reach::of(context.principal_id)
+    };
+    // Also on a retry, which repairs what its first attempt failed to store.
     after_commit(
         "its mentions",
-        super::message_mentions::resolve_and_store_under(
-            &state,
-            channel_id,
-            (context.principal_id, Some(context.principal_id)),
-            sent.message.id,
-            &sent.message.content,
-            (None, &[]),
-            mention_only.as_deref(),
-        )
-        .await,
+        resolve_and_store(&state, &sent.message, &reach).await,
     );
     if sent.fresh {
-        state.hub.publish(Event::Message(MessageEvent::Created {
-            message: std::sync::Arc::new(sent.message.clone()),
-            attachments: std::sync::Arc::new(Vec::new()),
-            forwarded: None,
-            app_surface: None,
-            code_run: None,
-            poll: None,
-            embeds: std::sync::Arc::new(stored_embeds),
-            call: None,
-            components: std::sync::Arc::new(Vec::new()),
-            lookups: std::sync::Arc::new(
-                CreatedLookups::default()
-                    .silenced(mention_only.as_ref().is_some_and(Vec::is_empty)),
-            ),
-        }));
-        state.push.notify_message(
-            state.store.clone(),
-            crate::push::SentMessage {
-                channel_id,
-                author_id: context.principal_id,
-                message_id: sent.message.id,
-                seq: sent.message.seq,
-                content: sent.message.content.clone(),
-                presence: state.hub.presence(),
-                reply_ping: None,
-                mass_authority: Some(context.principal_id),
-                mention_only,
-            },
-        );
-        super::threads::notify_reply(&state, channel_id).await;
+        let shown = Shown {
+            embeds: stored_embeds,
+            lookups: CreatedLookups::default().silenced(is_silent),
+            ..Shown::default()
+        };
+        let told = (&state.store, &state.hub, &state.push);
+        announce(told, sent.message.clone(), shown, reach).await;
     }
 
     after_commit(

@@ -153,6 +153,12 @@ class _Describer {
     return 'changed the custom emoji limit from ${said(was)} to ${said(now)}';
   }
 
+  String _tookRole() {
+    final role = _role(change.param('role_id'));
+    final code = _target == null ? 'an invite' : 'invite $_target';
+    return 'took $role with $code';
+  }
+
   String _closedPoll() {
     final author = names.users[change.detail['author_id']];
     final channel = names.channels[change.detail['channel_id']];
@@ -297,6 +303,7 @@ class _Describer {
     ),
     'category.reorder' => 'reordered categories',
     'invite.create' => 'created an invite',
+    'invite.role' => _tookRole(),
     'invite.revoke' =>
       _target == null ? 'revoked an invite' : 'revoked invite $_target',
     'emoji.create' => 'added ${_emoji()}',

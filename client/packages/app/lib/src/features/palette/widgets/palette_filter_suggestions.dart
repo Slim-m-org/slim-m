@@ -10,9 +10,10 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../messages/providers/message_search_query.dart';
 import '../../messages/providers/message_search_request.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../move_server/providers/move_server_words.dart'
     show originOf, usernameElsewhere;
@@ -251,20 +252,16 @@ PaletteResultItem _item(
 );
 
 Iterable<api.UserProfile> _people(List<api.UserProfile> members, String typed) {
-  final q = api.foldMarks(typed.startsWith('@') ? typed.substring(1) : typed);
-  return members.where(
-    (m) =>
-        api.foldMarks(m.displayName).contains(q) ||
-        m.username.toLowerCase().contains(q),
-  );
+  final query = typed.startsWith('@') ? typed.substring(1) : typed;
+  return members.where((m) => api.personMatches(query, m));
 }
 
 Iterable<Channel> _channels(List<Channel> channels, String typed) {
-  final q = api.foldMarks(typed.startsWith('#') ? typed.substring(1) : typed);
+  final query = typed.startsWith('#') ? typed.substring(1) : typed;
   return channels.where(
     (c) =>
         (c.kind == 'text' || c.kind == 'voice' || c.isCanvasChannel) &&
-        api.foldMarks(c.name).contains(q),
+        api.nameMatches(query, [c.name]),
   );
 }
 
@@ -333,6 +330,7 @@ class PaletteFilterRowBody extends StatelessWidget {
           UserAvatar.known(
             userId: member.id,
             avatarUpdatedAt: member.avatarUpdatedAt,
+            subject: AvatarSubject.of(member),
             profileColour: profileColourOfUser(member),
             name: member.displayName,
             size: AppAvatarSize.s28,

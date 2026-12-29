@@ -16,6 +16,8 @@
 /// 32 characters is what that person actually does.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +30,9 @@ import '../../auth/widgets/reauth_sheet.dart';
 import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
+import '../providers/totp_codes_unseen.dart';
 import '../providers/totp_status.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Opens the enrolment flow: the password first, since a session token alone
 /// cannot turn the factor on (decision 0048), then the setup sheet. Resolves
@@ -104,6 +108,10 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
     final container = ProviderScope.containerOf(context, listen: false);
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = ModalRoute.of(context);
+    final unseen = container.read(totpCodesUnseenProvider.notifier);
+    final wasUnseen = container.read(totpCodesUnseenProvider);
+    // Before the request: an answer that never arrives must still be remembered.
+    await unseen.mark(true);
     try {
       final codes = await container
           .read(settingsActionsProvider)
@@ -117,6 +125,7 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
       setState(() => _recoveryCodes = codes);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, _confirmWhat, e, stack);
+      if (!mayHaveIssuedCodes(e)) await unseen.mark(wasUnseen);
       if (!mounted) return;
       setState(() {
         _codeError = _confirmFailure(e);
@@ -146,10 +155,13 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
   };
 
   void _copySecret(String secret) {
-    Clipboard.setData(ClipboardData(text: secret));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Setup key copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(
+        ref.read(toastsProvider.notifier),
+        secret,
+        'Setup key copied.',
+      ),
+    );
   }
 
   @override
@@ -174,27 +186,19 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
   }
 
   Widget _setup(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final enrolment = widget.enrolment;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        const AppSheetHeader(
           'Set up two-factor authentication',
-          style: AppText.body.copyWith(
-            color: tokens.textPrimary,
-            fontWeight: AppWeights.semi,
-          ),
+          caption:
+              'Scan this with an authenticator app, or type the key in by hand. '
+              'Then enter the code it shows, so nothing is switched on until we '
+              'know it works.',
+          padding: EdgeInsets.only(bottom: AppSpacing.s12),
         ),
-        const SizedBox(height: AppSpacing.s4),
-        Text(
-          'Scan this with an authenticator app, or type the key in by hand. '
-          'Then enter the code it shows, so nothing is switched on until we '
-          'know it works.',
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
-        const SizedBox(height: AppSpacing.s12),
         _Qr(uri: enrolment.provisioningUri),
         const SizedBox(height: AppSpacing.s12),
         _SecretBlock(

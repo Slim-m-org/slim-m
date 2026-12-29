@@ -169,9 +169,19 @@ async fn somebody_who_waits_can_leave() {
     assert_eq!(space.count("SELECT COUNT(*) FROM pending_members").await, 0);
 }
 
+/// Has everybody who comes in greeted in the general channel.
+async fn greet(space: &Space) {
+    let general = general_channel_id(&space.store).await;
+    let greeting = json!({"welcome_enabled": true, "welcome_channel_id": general});
+    let route = ("PATCH", "/space/settings");
+    let (status, why) = space.ask(&space.owner, route, Some(greeting)).await;
+    assert_eq!(status, StatusCode::OK, "{why}");
+}
+
 #[tokio::test]
 async fn the_welcome_message_comes_when_somebody_is_let_in() {
     let (space, robin) = held("held-welcome").await;
+    greet(&space).await;
     let greetings = "SELECT COUNT(*) FROM messages";
     let before = space.count(greetings).await;
     space.accept(&robin).await;
@@ -183,7 +193,44 @@ async fn the_welcome_message_comes_when_somebody_is_let_in() {
         "nobody is greeted while they wait"
     );
     space.accept(&sam).await;
-    assert_eq!(space.count(greetings).await - after, after - before);
+    assert_eq!(after - before, 1);
+    assert_eq!(space.count(greetings).await - after, 1);
+}
+
+/// A bot that hears of the member first would send its lists back without the rows on them.
+#[tokio::test]
+async fn letting_in_tells_of_the_rows_then_the_member_then_the_greeting() {
+    let (mut space, robin) = held("held-order").await;
+    greet(&space).await;
+    let general = general_channel_id(&space.store).await;
+    let hub = Hub::new();
+    space.app = app::builder(space.store.clone()).hub(hub.clone()).router();
+    let rooms = Some(json!({"name": "Rooms"}));
+    let made = space.ask(&space.owner, ("POST", "/categories"), rooms);
+    let rooms = made.await.1["id"].as_str().unwrap().to_owned();
+    let row = json!({"kind": "member", "id": robin.id, "allow": 0, "deny": 1024});
+    for place in [
+        format!("/channels/{general}/overwrites"),
+        format!("/categories/{rooms}/overwrites"),
+    ] {
+        let rows = Some(json!({"overwrites": [row]}));
+        let (status, why) = space.ask(&space.owner, ("PUT", &place), rows).await;
+        assert!(status.is_success(), "{status} {why}");
+    }
+    let mut events = hub.subscribe();
+    assert_eq!(space.accept(&robin).await, StatusCode::NO_CONTENT);
+    let order = [
+        "OverwriteChanged",
+        "CategoryChanged",
+        "MemberJoined",
+        "Created",
+    ];
+    let mut told = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        let event = format!("{event:?}");
+        told.extend(order.into_iter().filter(|kind| event.contains(kind)));
+    }
+    assert_eq!(told, order);
 }
 
 async fn turn_gate(space: &Space, channel: &str, is_on: bool) {

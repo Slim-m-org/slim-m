@@ -14,6 +14,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import 'bluetooth_permission_provider.dart';
 import 'call_connect_failure.dart';
 import 'call_owner.dart';
@@ -57,6 +58,12 @@ VoiceSession callSession(
       AppLog.at(level, LogTag.voice, line),
   mayConfigureInputGate: () => !otherAccountInCall(ref),
 );
+
+/// The channel of the call this device joined last if that is the Space's AFK channel, as its join token said.
+final afkCallProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 class VoiceSfuConnect {
   VoiceSfuConnect(
@@ -126,7 +133,14 @@ class VoiceSfuConnect {
       failJoin(superseded, 'This Space has no voice configured.');
     } on api.ForbiddenException catch (error, stack) {
       api.reportFailure(api.LogTag.voice, _joinCallTask, error, stack);
-      failJoin(superseded, 'You do not have permission to join this channel.');
+      // An older server sends a bare refusal here; a newer one says why.
+      final unsaid = error.reason == null && error.code == null;
+      failJoin(
+        superseded,
+        unsaid
+            ? 'You do not have permission to join this channel.'
+            : describeApiFailure(_joinCallTask, error),
+      );
     } on api.ApiException catch (e, stack) {
       if (e is api.ConflictException && e.isOnCallElsewhere) {
         return _yieldComeback(channelId, superseded);
@@ -188,6 +202,9 @@ class VoiceSfuConnect {
       return;
     }
     _applyPublishRight(token.canPublish);
+    _ref.read(afkCallProvider.notifier).state = token.isAfkChannel
+        ? channelId
+        : null;
     if (mutedByChannel || mutedByCaller) {
       _access.state = _joinMuted.showMuted(_current);
     }

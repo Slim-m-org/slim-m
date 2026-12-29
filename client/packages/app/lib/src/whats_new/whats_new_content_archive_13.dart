@@ -118,4 +118,60 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.174.0',
+    headline: 'Raise a hand, and make your call tile yours',
+    points: [
+      WhatsNewPoint(
+        'You can raise a hand in a call. Everyone sees who was first, and it '
+        'goes down by itself after you have talked for a while.',
+      ),
+      WhatsNewPoint(
+        'Your tile in calls can show your banner, a colour, or nothing. '
+        'Everyone in the call sees it.',
+      ),
+      WhatsNewPoint('You can switch off the ring around your picture.'),
+      WhatsNewPoint(
+        'Admins can switch the soundboard off for the whole Space.',
+      ),
+      WhatsNewPoint('A new Space asks once whether it is for friends or work.'),
+      WhatsNewPoint('Invite a friend from the top of the member list.'),
+      WhatsNewPoint(
+        "Reactions copied from Discord or Slack now show the emoji's picture "
+        'and count together with yours.',
+      ),
+      WhatsNewPoint(
+        'Custom emoji appear as soon as the app starts, even if the server is '
+        'slow or away. A slow Space no longer holds up the others.',
+      ),
+      WhatsNewPoint('Copying text now keeps custom emoji whole, as :name:.'),
+      WhatsNewPoint(
+        'If the app starts while your Space is away, reactions, pictures and '
+        'polls now appear once it is back.',
+      ),
+      WhatsNewPoint(
+        'Opening an invite to a Space you are already in now asks whether you '
+        'want the role it gives.',
+      ),
+      WhatsNewPoint(
+        'Tapping a notification for a thread or a new conversation opens the '
+        'right Space.',
+      ),
+      WhatsNewPoint(
+        'A conversation set to Nothing no longer rings. Declining a group call '
+        'stops the ringing on your other devices too.',
+      ),
+      WhatsNewPoint(
+        'The AFK timeout no longer takes you out of a call when the AFK '
+        'channel is full or cannot be joined.',
+      ),
+      WhatsNewPoint('Many buttons now say why something was refused.'),
+      WhatsNewPoint(
+        'Settings switches change at once and say when they are saved. Forms '
+        'ask before dropping your changes.',
+      ),
+      WhatsNewPoint("A Space's address is shown in full when you sign in."),
+      WhatsNewPoint('On Linux, the loading screen has clean round corners.'),
+    ],
+  ),
 ];

@@ -7,9 +7,10 @@ use std::time::Duration;
 use slimm_discord::ids::Snowflake;
 
 use crate::forward_events::publish_detached;
-use crate::http::{announce_deletion, profile_changed};
+use crate::http::profile_changed;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
+use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::Turn;
 use crate::store::discord_import::Claim;
@@ -58,13 +59,23 @@ pub(crate) async fn announce_claim(state: &AppState, member: UserId, claim: Clai
     if claim.renumbered {
         state.discord_renumbered(Renumbered::Person);
     }
-    let store = state.store.clone();
+    let background = state.clone();
     crate::sleep::work::spawn("discord_import", async move {
-        if let Err(err) = store.move_claimed_messages().await {
+        if let Err(err) = move_claimed(&background).await {
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
     });
     claim.held_back.into_iter().map(|(_, name)| name).collect()
+}
+
+/// Moves what claimed accounts wrote, and tells open apps to read it again once that is done.
+async fn move_claimed(state: &AppState) -> anyhow::Result<()> {
+    let moved = state.store.move_claimed_messages().await;
+    // A move that failed part way has moved some of them already.
+    if !matches!(moved, Ok(0)) {
+        state.hub.imported_people_changed();
+    }
+    moved.map(drop)
 }
 
 /// Removes an imported person with everything they wrote, for good. False when the account
@@ -117,7 +128,7 @@ async fn forget_mentions(state: &AppState, user: UserId) -> anyhow::Result<()> {
 /// not heard of one yet may have added to it, so this runs at the end of each copy as well.
 pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
     let store = &state.store;
-    store.move_claimed_messages().await?;
+    move_claimed(state).await?;
     for user in store.blocked_imported_accounts().await? {
         loop {
             let some = store.some_messages_of(user).await?;
@@ -130,7 +141,9 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
                 // Forwards of their words by others go along, as with any deleted message.
                 state.hub.wait_for_publish_headroom().await;
                 let gone = store.erase_discord_message(channel_id, message_id).await?;
-                announce_deletion(state, (channel_id, message_id), gone).await;
+                RemovedMessages::one((channel_id, message_id), gone)
+                    .announce(store, &state.hub, &state.media)
+                    .await;
             }
         }
         store.empty_deleted_messages_of(user).await?;

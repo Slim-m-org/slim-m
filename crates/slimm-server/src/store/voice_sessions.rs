@@ -3,13 +3,16 @@
 //! Opened by the LiveKit join webhook and closed by its leave, so a missed
 //! leave is closed by a finished room, a stale heartbeat or a restart instead.
 
-use super::{Store, now_ms};
+use super::{CALL_HISTORY_RETENTION_DAYS, Store, now_ms};
 use crate::ids::{ChannelId, UserId};
 
 mod encrypted_calls;
 
-/// How long a closed session is kept.
-pub const VOICE_SESSION_RETENTION_DAYS: i64 = 90;
+/// How long a closed session is kept: as long as the call history, which the privacy page promises.
+pub const VOICE_SESSION_RETENTION_DAYS: i64 = CALL_HISTORY_RETENTION_DAYS;
+
+/// How many rows one delete takes, so that a long backlog lets other writers in between.
+const CALL_TIMES_PORTION: u64 = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoiceSession {
@@ -260,13 +263,34 @@ impl Store {
     /// Deletes closed sessions past retention; the sweep calls this.
     pub async fn sweep_voice_sessions(&self) -> anyhow::Result<u64> {
         let before = now_ms() - VOICE_SESSION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-        Ok(sqlx::query!(
-            "DELETE FROM voice_sessions WHERE left_at IS NOT NULL AND left_at < ?",
-            before
+        self.delete_in_portions(
+            "DELETE FROM voice_sessions WHERE id IN (SELECT id FROM voice_sessions
+              WHERE left_at IS NOT NULL AND left_at < ?1 LIMIT ?2)",
+            before,
         )
-        .execute(&self.writer)
-        .await?
-        .rows_affected())
+        .await
+    }
+
+    /// Runs `sql`, which deletes at most `?2` rows older than `?1`, until none are left.
+    pub(super) async fn delete_in_portions(
+        &self,
+        sql: &'static str,
+        before: i64,
+    ) -> anyhow::Result<u64> {
+        let mut deleted = 0;
+        loop {
+            let gone = sqlx::query(sql)
+                .bind(before)
+                .bind(CALL_TIMES_PORTION as i64)
+                .execute(&self.writer)
+                .await?
+                .rows_affected();
+            deleted += gone;
+            if gone < CALL_TIMES_PORTION {
+                return Ok(deleted);
+            }
+            tokio::task::yield_now().await;
+        }
     }
 }
 

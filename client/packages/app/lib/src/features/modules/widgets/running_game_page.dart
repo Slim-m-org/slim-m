@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../api_failure.dart';
 import '../../../external_link.dart';
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/providers.dart';
@@ -225,7 +226,8 @@ class _RunningGamePageState extends ConsumerState<RunningGamePage> {
   }
 
   static String _sessionFailure(api.ApiException e) => switch (e) {
-    api.ForbiddenException() => 'You cannot open this app here.',
+    api.ForbiddenException(reason: null) => 'You cannot open this app here.',
+    api.ForbiddenException() => describeApiFailure('open this app', e),
     api.NotFoundException() => 'This app is not available in this channel.',
     _ => 'Could not open this app.',
   };

@@ -12,6 +12,8 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/widgets/user_avatar.dart';
 import '../providers/call_arrivals.dart';
+import '../providers/hand_news.dart';
+import 'raised_hand_notices.dart';
 
 const double _maxWidth = 280;
 
@@ -84,7 +86,7 @@ class CallArrivalsNotice extends ConsumerStatefulWidget {
 
   final Widget idle;
 
-  /// In a header row there is height for one pill only, and a join wins it.
+  /// In a header row there is height for one pill only: a join wins it, then a raised hand.
   final bool inline;
 
   @override
@@ -121,18 +123,32 @@ class _CallArrivalsNoticeState extends ConsumerState<CallArrivalsNotice> {
     final arrivals = ref.watch(callArrivalsProvider);
     final joined = arrivals.joined;
     final left = arrivals.left;
-    final showsLeft = left.isNotEmpty && !(widget.inline && joined.isNotEmpty);
+    final hands = ref.watch(handNewsProvider.select((news) => news.people));
+    final showsHands =
+        hands.isNotEmpty && !(widget.inline && joined.isNotEmpty);
+    final showsLeft =
+        left.isNotEmpty &&
+        !(widget.inline && (joined.isNotEmpty || showsHands));
     final pills = [
       if (joined.isNotEmpty)
         _Pill(
           key: const Key('call-joined-notice'),
           people: joined,
+          verb: 'joined',
+          inline: widget.inline,
+        ),
+      if (showsHands)
+        _Pill(
+          key: const Key('call-hand-notice'),
+          people: hands,
+          verb: handRaisedVerb,
           inline: widget.inline,
         ),
       if (showsLeft)
         _Pill(
           key: const Key('call-left-notice'),
           people: left,
+          verb: 'left',
           quiet: true,
           inline: widget.inline,
         ),
@@ -147,7 +163,7 @@ class _CallArrivalsNoticeState extends ConsumerState<CallArrivalsNotice> {
       child: pills.isEmpty
           ? widget.idle
           : Column(
-              key: ValueKey((joined.isNotEmpty, showsLeft)),
+              key: ValueKey((joined.isNotEmpty, showsHands, showsLeft)),
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: AppSpacing.s4,
@@ -161,11 +177,15 @@ class _Pill extends StatelessWidget {
   const _Pill({
     super.key,
     required this.people,
+    required this.verb,
     required this.inline,
     this.quiet = false,
   });
 
   final List<CallPerson> people;
+
+  /// What they did.
+  final String verb;
   final bool quiet;
 
   /// A header row has one line; over the picture there is room for more.
@@ -181,7 +201,6 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final verb = quiet ? 'left' : 'joined';
     var style = DefaultTextStyle.of(context).style.merge(
       (quiet ? AppText.caption : AppText.ui).copyWith(
         color: quiet ? tokens.textSecondary : tokens.textPrimary,

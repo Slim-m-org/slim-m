@@ -50,6 +50,7 @@ use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
 use super::super::messages::parse_uuid;
 use super::super::new_account::{self, Act};
+use super::super::participant::require_not_timed_out;
 use super::CanvasObjectDto;
 use crate::hub::{CanvasEvent, Event};
 use crate::ids::{CanvasObjectId, ChannelId};
@@ -306,9 +307,7 @@ pub(in crate::http) async fn ensure_may_draw(
     channel_id: ChannelId,
 ) -> Result<Permissions, ApiError> {
     let permissions = canvas_access(state, user_id, channel_id).await?;
-    if state.store.timed_out_until(user_id).await?.is_some() {
-        return Err(ApiError::Forbidden);
-    }
+    require_not_timed_out(state, user_id).await?;
     Ok(permissions)
 }
 
@@ -330,9 +329,7 @@ pub(in crate::http) async fn ensure_may_mark_screen(
     if !permissions.contains(Permissions::USE_CANVAS) {
         return Err(ApiError::Lacks(Permissions::USE_CANVAS));
     }
-    if state.store.timed_out_until(user_id).await?.is_some() {
-        return Err(ApiError::Forbidden);
-    }
+    require_not_timed_out(state, user_id).await?;
     Ok(permissions)
 }
 

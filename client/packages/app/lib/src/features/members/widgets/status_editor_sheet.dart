@@ -104,8 +104,6 @@ class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -118,14 +116,10 @@ class _StatusEditorSheetState extends ConsumerState<_StatusEditorSheet>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const AppSheetHeader(
               'Set a status',
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              padding: EdgeInsets.only(bottom: AppSpacing.s12),
             ),
-            const SizedBox(height: AppSpacing.s12),
             AppInput(
               counterMax: InputLimits.statusText,
               controller: _controller,

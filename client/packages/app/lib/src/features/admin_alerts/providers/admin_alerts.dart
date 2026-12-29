@@ -6,8 +6,6 @@
 /// re-reads the list.
 library;
 
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
@@ -15,19 +13,15 @@ import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
+import '../../../providers/session_scope.dart';
 import '../../../sync/providers/sync_settling.dart';
-import '../../../sync/providers/sync_status.dart';
 
 final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   ref,
 ) async {
-  ref.watch(syncResyncProvider);
+  followLive(ref, (event) => event is api.AdminAlertsChanged);
   final me = await ref.watch(meProvider.future);
   if (!me.heldPermissions.hasPermission(Perm.manageServer)) return null;
-  final subscription = ref.watch(liveEventsProvider).listen((event) {
-    if (event is api.AdminAlertsChanged) ref.invalidateSelf();
-  });
-  ref.onDispose(() => unawaited(subscription.cancel()));
   final client = ref.watch(apiProvider);
   await syncSettled(ref);
   return client.fetchAdminAlerts();
@@ -37,7 +31,10 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
 const claimRequestsAlert = 'claim_requests';
 
 /// Alerts the admin hid from the banner this session, by kind and subject.
-final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) => {});
+final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) {
+  followSession(ref);
+  return {};
+});
 
 /// Where an alert is dealt with; the ones without a page of their own are listed in Storage.
 String adminAlertPlace(api.AdminAlert alert) => alert.kind == claimRequestsAlert

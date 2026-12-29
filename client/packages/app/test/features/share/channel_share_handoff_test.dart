@@ -141,9 +141,13 @@ void main() {
     expect(find.text('b.pdf'), findsOneWidget);
     expect(containerOf().read(shareHandoffProvider), isNull);
     expect(sends.count, 0);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    // A tile is shown before its file is read, so the upload follows it.
+    for (var i = 0; i < 400 && uploads.length < 2; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump();
+    }
     expect(uploads, containsAll(['a.jpg', 'b.pdf']));
   });
 

@@ -368,6 +368,14 @@ impl PresenceTracker {
         lock(&self.state).contains_key(&user_id)
     }
 
+    /// Whether a WebSocket of this server's own is open for them; a heartbeat alone is not one.
+    pub fn has_socket(&self, user_id: UserId) -> bool {
+        let state = lock(&self.state);
+        state
+            .get(&user_id)
+            .is_some_and(|entry| entry.connections > u32::from(entry.beat.is_some()))
+    }
+
     /// How long ago a connected user was last active.
     pub(crate) fn inactive_for(&self, user_id: UserId) -> Option<Duration> {
         let state = lock(&self.state);

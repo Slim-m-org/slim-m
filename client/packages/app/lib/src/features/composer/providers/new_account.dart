@@ -17,12 +17,15 @@ import '../../../providers/providers.dart';
 /// Counted from the server's seconds left, so a wrong device clock only
 /// shifts the time shown.
 final newAccountUntilProvider = Provider<DateTime?>((ref) {
-  final left = ref.watch(meProvider).valueOrNull?.newAccountSecondsLeft;
-  if (left == null || left <= 0) return null;
-  final wait = Duration(seconds: left);
-  final expiry = Timer(wait, () => ref.invalidate(meProvider));
+  final me = ref.watch(meProvider).valueOrNull;
+  final left = me?.newAccountSecondsLeft;
+  if (me == null || left == null || left <= 0) return null;
+  final now = DateTime.now();
+  final until = (meAnsweredAt[me] ?? now).add(Duration(seconds: left));
+  if (!until.isAfter(now)) return null;
+  final expiry = Timer(until.difference(now), () => ref.invalidate(meProvider));
   ref.onDispose(expiry.cancel);
-  return DateTime.now().add(wait);
+  return until;
 });
 
 final _link = RegExp('https?://', caseSensitive: false);

@@ -110,6 +110,7 @@ class AccountHarness {
       signOutRuntime: (r, {deleteTrial = false}) async {
         if (deleteTrial) deletedTrials.add(r.account!.origin);
         r.container.read(sessionProvider).clear();
+        return true;
       },
     );
   }

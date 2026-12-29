@@ -149,7 +149,7 @@ class CarryOverDevice {
       },
       onActivate: (r) => resyncSharedPreferences(r.container),
       readSession: (r) => restoreAccountSession(_store, r),
-      signOutRuntime: (r, {deleteTrial = false}) async {},
+      signOutRuntime: (r, {deleteTrial = false}) async => true,
     );
     _host = host;
     final first = host.createFirst();

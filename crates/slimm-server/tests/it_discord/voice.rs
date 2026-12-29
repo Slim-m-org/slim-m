@@ -279,6 +279,30 @@ async fn plays(name: &str, is_inside: bool) -> (StatusCode, Value) {
     (played.status, played.body["code"].clone())
 }
 
+/// Said in words, because no right the bot could be given would help.
+#[tokio::test]
+async fn a_bot_is_told_when_the_soundboard_is_switched_off() {
+    let call = Call::start("sound-off", IN_CALLS | Permissions::MANAGE_SERVER.bits()).await;
+    let world = &call.world;
+    let sound = format!("data:audio/wav;base64,{}", STANDARD.encode(wav(1600)));
+    let shelf = format!("/guilds/{}/soundboard-sounds", world.guild);
+    let made = world.call("POST", &shelf, json!({"name": "Horn", "sound": sound}));
+    let made = made.await.body;
+    let bot = UserId(world.bot_uuid.parse().unwrap());
+    call.report("participant_joined", bot).await;
+    let off = json!({"soundboard_enabled": false});
+    let owner = &world.app.admin.token;
+    world.native(owner, "PATCH", "/space/settings", off).await;
+
+    let play = format!("/channels/{}/send-soundboard-sound", number(&call.lounge));
+    let refused = world
+        .call("POST", &play, json!({"sound_id": made["sound_id"]}))
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    let said = refused.body["errors"]["sound_id"]["_errors"][0]["message"].as_str();
+    assert_eq!(said, Some("the soundboard is switched off in this Space"));
+}
+
 #[tokio::test]
 async fn a_bot_plays_a_sound_only_from_inside_the_call() {
     assert_eq!(plays("sound-inside", true).await.0, StatusCode::NO_CONTENT);

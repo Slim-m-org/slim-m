@@ -349,6 +349,12 @@ pub const AUDITED_ROUTES: &[AuditedRoute] = &[
     route(Method::PUT, "/categories/order", "category.reorder", None),
     route(Method::POST, "/invites", "invite.create", None),
     route(
+        Method::POST,
+        "/invites/{code}/role",
+        "invite.role",
+        Some("code"),
+    ),
+    route(
         Method::DELETE,
         "/invites/{code}",
         "invite.revoke",

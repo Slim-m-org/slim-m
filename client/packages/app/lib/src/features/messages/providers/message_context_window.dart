@@ -13,6 +13,7 @@ import 'package:slimm_data/data.dart' show Message;
 import '../../../providers/providers.dart';
 import 'local_message_of.dart';
 import 'message_extras.dart';
+import '../../../providers/session_scope.dart';
 
 /// Rows asked for around the target: the server clamps to its own maximum.
 const int contextWindowRows = 100;
@@ -35,7 +36,7 @@ class MessageContextController
   /// Closed for whoever signs in next: these rows are not in the store that is cleared for them.
   @override
   MessageContextWindow? build(String channelId) {
-    ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+    followSession(ref);
     _ticket++;
     _pinned = const [];
     return null;

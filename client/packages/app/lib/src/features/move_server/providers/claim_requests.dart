@@ -12,7 +12,6 @@ import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../providers/toasts.dart';
-import '../../../sync/providers/sync_status.dart' show syncResyncProvider;
 import 'move_server.dart';
 import 'move_server_words.dart';
 
@@ -43,16 +42,14 @@ class OwnClaims extends AutoDisposeAsyncNotifier<MyClaims?> {
   @override
   Future<MyClaims?> build() async {
     if (!ref.watch(claimRequestsOfferedProvider)) return null;
-    ref.watch(syncResyncProvider);
     final self = ref.watch(sessionProvider).tokens?.userId;
-    final subscription = ref.watch(liveEventsProvider).listen((event) {
-      // A finished copy or removal changes who is left to claim.
-      if (event is SpaceSettingsChanged ||
-          event is ProfileChanged && event.userId == self) {
-        ref.invalidateSelf();
-      }
-    });
-    ref.onDispose(() => unawaited(subscription.cancel()));
+    // A finished copy or removal changes who is left to claim.
+    followLive(
+      ref,
+      (event) =>
+          event is SpaceSettingsChanged ||
+          event is ProfileChanged && event.userId == self,
+    );
     listenSelf((previous, next) {
       if (previous?.valueOrNull?.request?.state != ClaimRequestState.waiting) {
         return;

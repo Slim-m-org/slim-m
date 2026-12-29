@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../providers/call_transcript.dart';
@@ -150,9 +151,7 @@ class _CaptionsState extends ConsumerState<_Captions> {
     setState(() => _shown.removeWhere(hidden));
   }
 
-  String _name(String userId) =>
-      ref.read(userProfileProvider(userId)).valueOrNull?.displayName ??
-      'Someone';
+  String _name(String userId) => readPersonName(ref, userId);
 
   void _announce(api.TranscriptLine line) {
     if (!MediaQuery.supportsAnnounceOf(context)) return;

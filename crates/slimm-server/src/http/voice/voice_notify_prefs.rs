@@ -12,6 +12,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::super::messages::parse_uuid;
+use crate::hub::{AccountNotificationScope, Event};
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
 use crate::voice_notify::{JoinMode, VoiceNotifyChoice};
@@ -35,8 +36,9 @@ struct ChoiceDto {
 
 #[derive(Deserialize)]
 struct SetRequest {
-    joins: String,
-    streams: bool,
+    /// An absent field is left as it is.
+    joins: Option<String>,
+    streams: Option<bool>,
 }
 
 /// Every channel the caller switched something on for; a channel left off carries no entry.
@@ -52,7 +54,7 @@ async fn list(
     ))
 }
 
-/// Replaces the caller's choice for one voice channel; off with no streaming clears it.
+/// Changes the caller's choice for one voice channel; off with no streaming clears it.
 /// Needs `VIEW_CHANNEL`, the same bar the call's own roster sets.
 async fn set(
     AuthedLimited(ctx): AuthedLimited<WRITE>,
@@ -61,8 +63,10 @@ async fn set(
     Json(req): Json<SetRequest>,
 ) -> Result<Json<ChoiceDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let joins = JoinMode::parse(&req.joins)
-        .ok_or(ApiError::BadRequest("joins must be off, first or every"))?;
+    let joins = req.joins.as_deref().map(|joins| {
+        JoinMode::parse(joins).ok_or(ApiError::BadRequest("joins must be off, first or every"))
+    });
+    let joins = joins.transpose()?;
     if !state
         .store
         .has_permission(ctx.user_id, channel_id, Permissions::VIEW_CHANNEL)
@@ -78,14 +82,14 @@ async fn set(
     if !is_voice {
         return Err(ApiError::BadRequest("that is not a voice channel"));
     }
-    let choice = VoiceNotifyChoice {
-        joins,
-        streams: req.streams,
-    };
-    state
+    let choice = state
         .store
-        .set_voice_notify_choice(ctx.user_id, channel_id, choice)
+        .change_voice_notify_choice(ctx.user_id, channel_id, (joins, req.streams))
         .await?;
+    state.hub.publish(Event::AccountNotificationsChanged {
+        user_id: ctx.user_id,
+        scope: AccountNotificationScope::Voice,
+    });
     Ok(Json(dto(channel_id, choice)))
 }
 

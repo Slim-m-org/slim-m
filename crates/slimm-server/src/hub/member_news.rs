@@ -47,7 +47,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::VoiceCommandConfirm(_)
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
-        | Event::WatchTick { .. }
+        | Event::WatchTick(_)
         | Event::CallAudioChanged { .. }
         | Event::CallTranscriptChanged { .. }
         | Event::CallTranscriptLine { .. }
@@ -73,6 +73,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
         | Event::AccountNotificationsChanged { .. }
+        | Event::CallRingDeclined(_)
         // Names nobody.
         | Event::RoleChanged { .. }
         | Event::OverwriteChanged { .. }
@@ -84,6 +85,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ReportsChanged

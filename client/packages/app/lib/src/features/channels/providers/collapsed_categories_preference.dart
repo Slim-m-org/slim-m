@@ -34,28 +34,30 @@ class CollapsedCategoriesController extends StateNotifier<Set<String>> {
     if (mounted) state = loadCollapsedCategories(prefs);
   }
 
-  Future<void> toggle(String categoryId) async {
-    await _loaded;
-    if (!mounted) return;
-    final next = {...state};
-    if (!next.remove(categoryId)) next.add(categoryId);
-    await _save(next);
-  }
+  Future<void> toggle(String categoryId) => _change((folded) {
+    if (!folded.remove(categoryId)) folded.add(categoryId);
+  });
 
   /// Folds or unfolds a category as its chevron reads: one under a folded
   /// parent reads folded, so unfolding it opens the parent too, in one write.
-  Future<void> toggleShown(String categoryId, {String? parentId}) async {
-    await _loaded;
-    if (!mounted) return;
-    if (parentId == null || !state.contains(parentId)) {
-      return toggle(categoryId);
-    }
-    await _save(state.difference({parentId, categoryId}));
-  }
+  Future<void> toggleShown(String categoryId, {String? parentId}) =>
+      _change((folded) {
+        if (parentId != null && folded.contains(parentId)) {
+          folded.removeAll([parentId, categoryId]);
+        } else if (!folded.remove(categoryId)) {
+          folded.add(categoryId);
+        }
+      });
 
-  Future<void> _save(Set<String> next) async {
-    state = next;
+  /// Changes the stored set, not this account's copy: one list covers every
+  /// Space, and another account may have written to it since this one read it.
+  Future<void> _change(void Function(Set<String> folded) edit) async {
+    await _loaded;
     final prefs = await _ref.read(preferencesProvider.future);
+    if (!mounted) return;
+    final next = {...loadCollapsedCategories(prefs)};
+    edit(next);
+    state = next;
     await prefs.setStringList(collapsedCategoriesKey, next.toList());
   }
 }

@@ -257,6 +257,9 @@ pub(super) enum ServerFrame {
     /// See [`crate::hub::Event::WebhooksChanged`].
     #[serde(rename = "webhooks.changed")]
     WebhooksChanged { channel_id: String },
+    /// See [`crate::hub::Event::ImportedPeopleChanged`].
+    #[serde(rename = "imported_people.changed")]
+    ImportedPeopleChanged,
     #[serde(rename = "category.changed")]
     CategoryChanged,
     #[serde(rename = "space.settings_changed")]

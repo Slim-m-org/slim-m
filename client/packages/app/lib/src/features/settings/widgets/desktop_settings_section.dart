@@ -44,7 +44,7 @@ class _CloseToTrayRow extends ConsumerWidget {
       semanticLabel: 'Close to tray',
       value: ref.watch(closeToTrayProvider),
       onChanged: (on) =>
-          unawaited(ref.read(closeToTrayProvider.notifier).set(on)),
+          unawaited(ref.read(closeToTrayProvider.notifier).select(on)),
     );
   }
 }

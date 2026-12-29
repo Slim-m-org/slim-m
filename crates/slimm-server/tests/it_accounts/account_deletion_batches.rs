@@ -88,7 +88,8 @@ async fn an_interrupted_deletion_is_finished_by_the_sweep() {
         .await
         .unwrap();
 
-    assert_eq!(store.finish_interrupted_account_purges(0).await.unwrap(), 1);
+    let purges = store.finish_interrupted_account_purges(0).await.unwrap();
+    assert_eq!((purges.cleared.len(), purges.failed), (1, 0));
 
     let authored = count(
         &pool,
@@ -126,5 +127,44 @@ async fn a_deletion_still_running_is_left_to_itself() {
         .await
         .unwrap();
 
-    assert_eq!(finished, 0);
+    assert_eq!(finished.cleared.len(), 0);
+}
+
+/// One account that cannot be cleared stays pending; the ones after it are still finished.
+#[tokio::test]
+async fn a_deletion_that_fails_does_not_hold_back_the_others() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-deletion-stuck").await;
+    let stuck = member_with_history(&store, 1).await;
+    let next = store.create_account("cal", "Cal", "x").await.unwrap().id;
+    let blocked = format!(
+        "CREATE TRIGGER stuck_reactions BEFORE DELETE ON reactions WHEN OLD.user_id = x'{}'
+         BEGIN SELECT RAISE(ABORT, 'stuck'); END",
+        stuck.0.simple()
+    );
+    sqlx::query(sqlx::AssertSqlSafe(blocked))
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (user, started) in [(stuck, 1), (next, 2)] {
+        sqlx::query("UPDATE users SET deleted_at = 1, is_anonymized = 1 WHERE id = ?")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO account_purges (user_id, started_at) VALUES (?, ?)")
+            .bind(user)
+            .bind(started)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let purges = store.finish_interrupted_account_purges(0).await.unwrap();
+
+    assert_eq!((purges.cleared.len(), purges.failed), (1, 1));
+    let left: Vec<UserId> = sqlx::query_scalar("SELECT user_id FROM account_purges")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [stuck]);
 }

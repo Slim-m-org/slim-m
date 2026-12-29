@@ -10,9 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/chrome_cover.dart';
 import '../../../providers/overlay_cover.dart';
-import '../../../providers/providers.dart';
 import '../../accounts/providers/account_providers.dart';
 import '../../auth/providers/server_identity_recheck.dart';
+import '../../../providers/session_scope.dart';
 
 enum GameSize { full, small }
 
@@ -45,16 +45,12 @@ class RunningGameController extends Notifier<RunningGame?> {
 
   @override
   RunningGame? build() {
+    // The instance outlives a rebuild, so what its end turned off is set up again.
+    _alive = true;
+    live = false;
     ref.onDispose(() => _alive = false);
     // A game belongs to one signed-in session on one server.
-    final session = ref.read(sessionProvider);
-    var player = session.tokens?.userId;
-    final ended = session.changes.listen((tokens) {
-      if (tokens?.userId == player) return;
-      player = tokens?.userId;
-      leave();
-    });
-    ref.onDispose(ended.cancel);
+    followSession(ref);
     // An account that is not on screen keeps no game running, and none restarts when it comes back.
     final host = ref.read(accountHostProvider);
     if (host != null) {
@@ -66,7 +62,6 @@ class RunningGameController extends Notifier<RunningGame?> {
       host.addListener(checkActive);
       ref.onDispose(() => host.removeListener(checkActive));
     }
-    ref.listen(serverUrlProvider, (_, _) => leave());
     ref.listen(serverIdentityChangeProvider, (_, next) {
       if (next.valueOrNull != null) leave();
     });

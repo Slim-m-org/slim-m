@@ -26,16 +26,12 @@ Future<void> saveJoinChecks(
   api.ReturningCheck? returning,
   bool? knownAccount,
   bool? email,
-}) async {
-  await container
-      .read(apiProvider)
-      .updateJoinChecks(
-        approval: approval,
-        inviteCounts: inviteCounts,
-        returning: returning,
-        knownAccount: knownAccount,
-        email: email,
-      );
-  container.invalidate(joinChecksProvider);
-  await container.read(joinChecksProvider.future);
-}
+}) => container
+    .read(apiProvider)
+    .updateJoinChecks(
+      approval: approval,
+      inviteCounts: inviteCounts,
+      returning: returning,
+      knownAccount: knownAccount,
+      email: email,
+    );

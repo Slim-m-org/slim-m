@@ -6,12 +6,11 @@ import 'dart:math' show min;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:slimm_api/api.dart' show AppCommand;
+import 'package:slimm_api/api.dart' as api;
 
 import 'channel_links.dart';
 import 'composer_autocomplete_items.dart';
 import 'composer_autocomplete_query.dart';
-import 'mention_match.dart';
 import 'composer_text_controller.dart';
 
 class ComposerAutocompleteController extends ChangeNotifier {
@@ -74,7 +73,7 @@ class ComposerAutocompleteController extends ChangeNotifier {
     return term.isEmpty ||
         term == name ||
         looksLikeNumberOrColour(term) ||
-        !foldForMatch(name).startsWith(foldForMatch(term));
+        !api.foldMarks(name).startsWith(api.foldMarks(term));
   }
 
   /// Replaces the trigger span with the choice and closes the list; a `/gif`
@@ -84,7 +83,7 @@ class ComposerAutocompleteController extends ChangeNotifier {
     AutocompleteSuggestion suggestion,
     TextEditingController text, {
     required VoidCallback onGif,
-    ValueChanged<AppCommand>? onAppCommand,
+    ValueChanged<api.AppCommand>? onAppCommand,
     required VoidCallback onInserted,
   }) {
     final query = _query;

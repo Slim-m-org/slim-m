@@ -52,6 +52,9 @@ class _Rig {
   /// The server takes the next poll but its reply never arrives.
   bool dropNextReply = true;
 
+  /// Somebody deleted the poll before the retry reached the server.
+  bool deletedSince = false;
+
   /// While set, the poll is received but not answered.
   Completer<void>? hold;
 
@@ -77,6 +80,7 @@ class _Rig {
         'seq': 1,
         'content': '',
         'created_at': 1000,
+        if (deletedSince) 'deleted': true,
       }),
       200,
       headers: {'content-type': 'application/json'},
@@ -146,6 +150,22 @@ void main() {
     expect(rig.ids, hasLength(2));
     expect(rig.ids[1], rig.ids[0], reason: 'the server replays the first poll');
     expect(find.text('Send poll'), findsNothing, reason: 'the sheet closed');
+  });
+
+  testWidgets('a retry of a poll deleted since leaves nothing on screen', (
+    tester,
+  ) async {
+    final rig = _Rig()..deletedSince = true;
+    addTearDown(rig.dispose);
+    await _open(tester, rig);
+
+    await _send(tester, rig);
+    await _send(tester, rig);
+    await waitUntil(tester, () => find.text('Send poll').evaluate().isEmpty);
+
+    final store = data.MessageStore(rig.db);
+    final id = rig.posts.first['id'] as String;
+    expect(await tester.runAsync(() => store.hasMessage('c1', id)), isFalse);
   });
 
   testWidgets('an option edited after a failure is a new poll', (tester) async {

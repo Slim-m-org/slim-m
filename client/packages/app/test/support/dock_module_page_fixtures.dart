@@ -15,10 +15,12 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../ui_snapshot_support.dart';
+import 'fake_sync.dart';
 
 final _sha = 'a' * 64;
 final _now = DateTime(2026, 11, 3).millisecondsSinceEpoch;
@@ -333,6 +335,7 @@ Future<List<http.Request>> pumpDockModulePage(
   final container = ProviderContainer(
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      syncControllerProvider.overrideWith(NoopSyncController.new),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
       apiProvider.overrideWith((ref) {
         final built = api.SlimmApi(

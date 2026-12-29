@@ -10,8 +10,8 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import '../../../sync/providers/sync_settling.dart';
-import '../../../sync/providers/sync_status.dart';
 
 const _pageSize = 50;
 const _mostAtOnce = 100;
@@ -20,13 +20,9 @@ const _mostAtOnce = 100;
 class JoinRequestsNotifier extends AutoDisposeAsyncNotifier<api.JoinRequests?> {
   @override
   Future<api.JoinRequests?> build() async {
-    ref.watch(syncResyncProvider);
+    followLive(ref, (event) => event is api.JoinRequestsChanged);
     final me = await ref.watch(meProvider.future);
     if (!me.heldPermissions.hasPermission(Perm.kickMembers)) return null;
-    final subscription = ref.watch(liveEventsProvider).listen((event) {
-      if (event is api.JoinRequestsChanged) ref.invalidateSelf();
-    });
-    ref.onDispose(() => unawaited(subscription.cancel()));
     // As many as were loaded, so a frame does not fold the list up again.
     final loaded = state.valueOrNull?.requests.length ?? 0;
     final client = ref.watch(apiProvider);
@@ -97,4 +93,7 @@ final joinRequestCountProvider = Provider.autoDispose<int>(
 );
 
 /// The newest request when the banner was dismissed; only a later one brings it back.
-final dismissedJoinRequestProvider = StateProvider<int>((ref) => 0);
+final dismissedJoinRequestProvider = StateProvider<int>((ref) {
+  followSession(ref);
+  return 0;
+});

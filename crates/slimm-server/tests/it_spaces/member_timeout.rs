@@ -30,8 +30,7 @@ const VIEW: Permissions = Permissions::VIEW_CHANNEL;
 const SEND: Permissions = Permissions::SEND_MESSAGES;
 const NONE: Permissions = Permissions::NONE;
 
-/// Everything an ordinary member gets, which is also everything a timeout has
-/// anything to say about.
+/// Everything an ordinary member gets.
 const MEMBER: Permissions = VIEW
     .union(SEND)
     .union(Permissions::ADD_REACTIONS)
@@ -54,7 +53,8 @@ fn now() -> i64 {
 #[tokio::test]
 async fn a_timeout_removes_expression_and_leaves_reading() {
     let (s, _guard) = store().await;
-    s.create_role("everyone", MEMBER, true).await.unwrap();
+    let held = MEMBER.union(Permissions::MOVE_MEMBERS);
+    s.create_role("everyone", held, true).await.unwrap();
     let user = s.create_user("nia", "Nia").await.unwrap();
     let channel = s.create_channel("general", "text").await.unwrap();
 
@@ -76,6 +76,7 @@ async fn a_timeout_removes_expression_and_leaves_reading() {
         Permissions::ATTACH_FILES,
         Permissions::CONNECT,
         Permissions::SPEAK,
+        Permissions::MOVE_MEMBERS,
     ] {
         assert!(!after.intersects(gone), "{gone:?} should be gone");
     }

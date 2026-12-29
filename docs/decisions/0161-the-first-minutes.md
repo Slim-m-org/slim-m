@@ -18,6 +18,10 @@ Walking them as a new owner and as an invited friend showed where they did:
 ### An invite link says who it is for
 
 The button opens a sheet with a link already in it.
+
+Changed on 2026-12-29: that button is the one at the top of the member list, and the Space menu entry is gone, because the owner found two of them.
+"My invites" stays in the menu.
+Opening the sheet copies nothing; copying is a press inside it.
 Under the link stands who it lets in and until when, and both can be changed there.
 
 - With `CREATE_INVITE` it starts on everybody for seven days.

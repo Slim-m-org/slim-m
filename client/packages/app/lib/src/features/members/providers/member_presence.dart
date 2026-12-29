@@ -18,6 +18,7 @@ import '../../../providers/rate_limit_retry.dart';
 import 'presence_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
+import '../../../providers/session_scope.dart';
 import '../../../sync/providers/sync_settling.dart';
 
 /// The server's own per-page ceiling (`MEMBERS_MAX_LIMIT` in
@@ -453,7 +454,10 @@ final memberProfileOverridesProvider =
     StateNotifierProvider<
       MemberProfileOverridesController,
       Map<String, api.UserProfile>
-    >((ref) => MemberProfileOverridesController(ref));
+    >((ref) {
+      followSession(ref);
+      return MemberProfileOverridesController(ref);
+    });
 
 /// A stable, order-independent summary of who currently reads as reachable
 /// (online/away/dnd), meant for `presenceControllerProvider.select`. `Map`

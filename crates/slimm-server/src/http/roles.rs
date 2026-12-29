@@ -41,9 +41,11 @@ use super::AppState;
 use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::require_manage_roles;
-use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::joining::tell;
 use super::messages::parse_uuid;
+use super::names::validate_name;
+use super::role_list::list;
 use super::space::present;
 use crate::hub::{Event, RoleChange};
 use crate::ids::{RoleId, UserId};
@@ -51,7 +53,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{ROLE_COLOR_COUNT, Role, RoleChanges, RoleGuardError, RoleWithCount};
 pub(super) use role_names::ROLE_NAME_TAKEN;
-use role_names::{require_distinct_role_name, validate_role_name};
+use role_names::require_distinct_role_name;
 
 mod role_names;
 pub(super) mod role_preview;
@@ -127,6 +129,13 @@ impl RoleDto {
             member_count,
         }
     }
+
+    /// The name and place of the role, keeping of its bits only the one no overwrite can deny.
+    pub(super) fn into_grid_column(mut self) -> Self {
+        self.permissions &= Permissions::ADMINISTRATOR.bits();
+        self.member_count = 0;
+        self
+    }
 }
 
 impl From<RoleWithCount> for RoleDto {
@@ -160,21 +169,6 @@ struct UpdateRoleRequest {
 
 // --- Handlers: role CRUD ---
 
-/// Readable by `MANAGE_ROLES`, or by the read-only `VIEW_MODERATION_HISTORY` so a log bot can show what a role change did.
-async fn list(
-    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
-    State(state): State<AppState>,
-) -> Result<Json<Vec<RoleDto>>, ApiError> {
-    let base = state.store.base_permissions(ctx.user_id).await?;
-    if base.contains(Permissions::MANAGE_ROLES) {
-        require_manage_roles(&state, ctx.user_id).await?;
-    } else if !base.contains(Permissions::VIEW_MODERATION_HISTORY) {
-        return Err(ApiError::Forbidden);
-    }
-    let roles = state.store.list_roles_with_member_counts().await?;
-    Ok(Json(roles.into_iter().map(RoleDto::from).collect()))
-}
-
 /// Creates a role. `mentionable` always starts false at the store layer
 /// (`Store::create_role_with_id` takes no such parameter); when the request
 /// asks for `true` on a genuinely fresh create, this makes a second write to
@@ -190,7 +184,7 @@ async fn create(
     // A new role starts at the bottom; a caller must be able to manage it once it exists.
     Ladder::of(&judging, ctx.user_id).await?.reach_role(0)?;
 
-    let name = validate_role_name(&req.name)?;
+    let name = validate_name(&req.name)?;
     let permissions = grantable(caller_permissions, req.permissions)?;
     let id = req
         .id
@@ -247,7 +241,7 @@ async fn update(
     let caller_permissions = require_manage_roles(&judging, ctx.user_id).await?;
     let role_id = RoleId(parse_uuid(&role_id)?);
 
-    let name = req.name.as_deref().map(validate_role_name).transpose()?;
+    let name = req.name.as_deref().map(validate_name).transpose()?;
     if let Some(name) = name {
         require_distinct_role_name(&judging, name, role_id).await?;
     }

@@ -417,6 +417,23 @@ impl PushSender {
         );
     }
 
+    /// [`Self::notify_call_end`] for one callee of a ring that goes on for the others.
+    pub fn notify_ring_declined(
+        &self,
+        store: Store,
+        channel_id: ChannelId,
+        ring_id: CallRingId,
+        callee_id: UserId,
+    ) {
+        let Some(enabled) = self.ready() else {
+            return;
+        };
+        work::spawn(
+            "pushes",
+            call_end::tell(enabled, store, channel_id, ring_id, vec![callee_id]),
+        );
+    }
+
     /// Wakes the devices of members who asked to hear that a voice call started, grew or went live.
     /// Returns the members the relay delivered to.
     pub async fn notify_voice_activity(

@@ -10,6 +10,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/voice/widgets/call_record_view.dart';
+import 'package:slimm_app/src/format.dart';
 
 String labelFor(api.CallOutcome? outcome, {required bool caller, int? ms}) =>
     callRecordLabel(outcome: outcome, viewerIsCaller: caller, durationMs: ms);
@@ -64,12 +65,12 @@ void main() {
 
   group('duration', () {
     test('drops the minutes rather than showing a zero', () {
-      expect(formatCallDuration(12000), '12s');
+      expect(formatCallLength(12000), '12s');
     });
 
     test('keeps seconds alongside minutes', () {
-      expect(formatCallDuration(61000), '1m 1s');
-      expect(formatCallDuration(600000), '10m 0s');
+      expect(formatCallLength(61000), '1m 1s');
+      expect(formatCallLength(600000), '10m 0s');
     });
   });
 

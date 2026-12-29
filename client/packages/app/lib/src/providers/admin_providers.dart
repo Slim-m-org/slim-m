@@ -22,15 +22,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../features/channels/providers/channel_permissions.dart';
+import '../features/modules/providers/module_offers.dart';
 import '../permissions.dart';
-import 'emoji_news.dart';
 import '../role_ladder.dart';
 import '../features/settings/providers/join_gate_providers.dart';
 import 'live_events.dart';
 import '../features/members/providers/member_presence.dart'
     show channelMembersProvider;
 import 'providers.dart';
-import '../sync/providers/sync_status.dart';
+
+export '../features/emoji/providers/emoji_list.dart' show customEmojiProvider;
 
 export 'invites_provider.dart';
 
@@ -75,12 +76,10 @@ final removedMembersProvider =
 final botsProvider = FutureProvider.autoDispose<List<api.Bot>>((ref) async {
   final botIds = <String>{};
   // A bot connecting or dropping flips its Online state, so the list refetches.
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is api.PresenceChanged && botIds.contains(event.userId)) {
-      ref.invalidateSelf();
-    }
-  });
-  ref.onDispose(changes.cancel);
+  followLive(
+    ref,
+    (event) => event is api.PresenceChanged && botIds.contains(event.userId),
+  );
   final bots = await ref.watch(apiProvider).listBots();
   botIds.addAll(bots.map((b) => b.userId));
   return bots;
@@ -94,10 +93,7 @@ final suggestedBotPrefixProvider = FutureProvider.autoDispose<String>(
 /// Every webhook in the deployment, newest first.
 final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
   // A bot can make and revoke webhooks too, while this list is open.
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is api.WebhooksChanged) ref.invalidateSelf();
-  });
-  ref.onDispose(changes.cancel);
+  followLive(ref, (event) => event is api.WebhooksChanged);
   return ref.watch(apiProvider).listWebhooks();
 });
 
@@ -105,6 +101,17 @@ final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
 final rolesProvider = FutureProvider.autoDispose<List<api.Role>>(
   (ref) => ref.watch(apiProvider).listRoles(),
 );
+
+/// [rolesProvider]'s list where it carries every role's bits, and null where it has none yet or
+/// the server narrowed it to the columns of a channel's permission grid.
+final fullRolesProvider = Provider.autoDispose<List<api.Role>?>((ref) {
+  final mine = ref.watch(myPermissionsProvider);
+  if (!mine.hasPermission(Perm.manageRoles) &&
+      !mine.hasPermission(Perm.viewModerationHistory)) {
+    return null;
+  }
+  return ref.watch(rolesProvider).valueOrNull;
+});
 
 /// Every permission overwrite currently set on one channel: what the
 /// permissions grid renders as tri-state cells. Invalidated below alongside
@@ -178,10 +185,13 @@ final roleChangeWatcherProvider = Provider.autoDispose<void>((ref) {
 void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   if (event is api.RoleChanged || event is api.MemberRoleChanged) {
     _onRoleChanged(ref, event);
-  } else if (_movesOwnPermissions(event, selfId)) {
+  } else if (event is api.SpaceSettingsChanged) {
+    refreshModuleOffers(ref.container);
+  } else if (movesOwnPermissions(event, selfId)) {
     ref.invalidate(meProvider);
     ref.invalidate(channelPermissionsProvider);
     _refreshVisibleChannels(ref);
+    if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
   } else if (event is api.JoinGateChanged &&
       (event.userId == null || event.userId == selfId)) {
     ref.invalidate(channelPermissionsProvider);
@@ -192,7 +202,8 @@ void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   }
 }
 
-bool _movesOwnPermissions(Object event, String? selfId) => switch (event) {
+/// Whether [event] moves what [selfId] may do without any role or overwrite changing.
+bool movesOwnPermissions(Object event, String? selfId) => switch (event) {
   api.MemberTimeoutChanged(:final userId) ||
   api.OwnerChanged(:final userId) => userId == selfId,
   _ => false,
@@ -204,6 +215,7 @@ void refreshPermissionsAfterReconnect(Ref ref) {
   ref.invalidate(meProvider);
   ref.invalidate(channelPermissionsProvider);
   _refreshVisibleChannels(ref);
+  refreshModuleOffers(ref.container);
   if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
 }
 
@@ -246,6 +258,7 @@ void _onRoleChanged(Ref ref, Object event) {
   ref.invalidate(channelPermissionsProvider);
   _refreshVisibleChannels(ref);
   // A module-permission grant/revoke publishes RoleChanged too.
+  refreshModuleOffers(ref.container);
   if (event is api.RoleChanged &&
       ref.exists(roleModulePermissionsProvider(event.roleId))) {
     ref.invalidate(roleModulePermissionsProvider(event.roleId));
@@ -270,24 +283,6 @@ void _onOverwriteChanged(Ref ref, api.OverwriteChanged event) {
   }
   _refreshVisibleChannels(ref);
 }
-
-/// Every custom emoji in the deployment, oldest first.
-///
-/// The one list, not the administration screen's own: `customEmojiIndexProvider`
-/// in `emoji_catalog_provider.dart` reads it too, so uploading or removing one
-/// here is what makes the next message render (or stop rendering) it. Two
-/// providers over `GET /emoji` would leave a freshly uploaded emoji
-/// unrenderable until relaunch.
-final customEmojiProvider = FutureProvider.autoDispose<List<api.CustomEmoji>>((
-  ref,
-) {
-  ref.watch(syncResyncProvider);
-  // Another manager or a bot can change the set at any time.
-  ref.watch(emojiNewsProvider);
-  final read = ref.watch(apiProvider).listCustomEmoji();
-  ref.read(emojiNewsProvider.notifier).reading(read);
-  return read;
-});
 
 /// The Space usage analytics toggle and, while it is on, its stats. Off by
 /// default; see `docs/decisions/0008-space-analytics.md` and
@@ -328,9 +323,10 @@ final spaceVideoLimitsProvider =
     );
 
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
-final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>(
-  (ref) => ref.watch(apiProvider).spaceLinkPreviews(),
-);
+final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>((ref) {
+  followLive(ref, (event) => event is api.SpaceSettingsChanged);
+  return ref.watch(apiProvider).spaceLinkPreviews();
+});
 
 /// The admin's attachment size limit beside the operator's ceiling,
 /// `GET /space/attachment-limit`. Members read the limit in force from

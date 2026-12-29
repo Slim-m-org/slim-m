@@ -229,7 +229,7 @@ Per-job `startedAt` minus run `createdAt` includes time spent waiting for `needs
 
 ### The UI snapshot capture is its own leg
 
-`client tests (ui-snapshots)` runs the UI snapshot tests in capture mode (`SLIMM_UI_SNAPSHOTS=1`), and `client tests (other-packages)` runs every package except app.
+`client tests (ui-snapshots-1)` and `(ui-snapshots-2)` each run half of the UI snapshot files in capture mode (`SLIMM_UI_SNAPSHOTS=1`; one leg came to 7 to 10 minutes against a limit of 10), and `client tests (other-packages)` runs every package except app.
 Until 2026-11-17 one leg ran both, one after the other.
 Over 30 successful pull request runs that leg took a median 10.9 minutes (p90 13.6): 4.8 for the capture and 5.5 for the other packages.
 It was the last real job to finish in 21 of those 30 runs, while an app shard took about 5.

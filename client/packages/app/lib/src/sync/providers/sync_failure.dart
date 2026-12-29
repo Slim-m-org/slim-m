@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../providers/sync_controller.dart';
+import '../../providers/session_scope.dart';
 
 /// The kinds of sync failure worth telling apart on screen.
 enum SyncFailure {
@@ -44,7 +45,10 @@ SyncFailure syncFailureFor(Object error) => switch (error) {
 };
 
 /// Why sync is not live right now, or null while it is (or has not failed yet).
-final syncFailureProvider = StateProvider<SyncFailure?>((ref) => null);
+final syncFailureProvider = StateProvider<SyncFailure?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// The accessible label for the connection, given the status actually shown
 /// ([displaySyncStatus]) and the reason behind it.

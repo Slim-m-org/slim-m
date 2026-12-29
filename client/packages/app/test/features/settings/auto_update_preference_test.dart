@@ -52,7 +52,7 @@ void main() {
 
   test('setting it persists and shows up in the provider', () async {
     final c = container();
-    await c.read(autoUpdateProvider.notifier).set(true);
+    await c.read(autoUpdateProvider.notifier).select(true);
 
     expect(c.read(autoUpdateProvider), isTrue);
     expect(
@@ -72,7 +72,7 @@ void main() {
   test('turning it back off persists too', () async {
     SharedPreferences.setMockInitialValues({autoUpdateKey: true});
     final c = container();
-    await c.read(autoUpdateProvider.notifier).set(false);
+    await c.read(autoUpdateProvider.notifier).select(false);
 
     expect(c.read(autoUpdateProvider), isFalse);
     expect(

@@ -7,7 +7,11 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../providers/session_scope.dart';
 
 /// Null when nothing is wrong; cleared by the host's dismiss control and at
 /// the start of the next moderation write.
-final memberModerationErrorProvider = StateProvider<String?>((ref) => null);
+final memberModerationErrorProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});

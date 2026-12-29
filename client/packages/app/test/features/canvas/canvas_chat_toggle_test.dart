@@ -20,6 +20,8 @@ import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 import '../../support/async_wait.dart';
 
+import '../../support/canvas_tools_row_fixtures.dart';
+
 Channel _channel({
   String kind = 'voice',
   int cursor = 0,
@@ -197,26 +199,28 @@ void main() {
               body: Align(
                 alignment: Alignment.topRight,
                 child: CanvasOverflowMenu(
-                  canDraw: true,
-                  onToggleFullscreen: () {},
-                  canManage: false,
-                  onClear: () async {},
-                  selection: ValueNotifier(null),
-                  onBringToFront: (_) {},
-                  onSendToBack: (_) {},
-                  onDeleteSelected: (_) {},
-                  activityLogOpen: false,
-                  onToggleActivityLog: () {},
-                  tool: CanvasTool.pan,
-                  shapeKind: CanvasShapeKind.rectangle,
-                  onShapeKindChanged: (_) {},
-                  hasSelfBubble: false,
-                  selfBubbleHidden: false,
-                  onToggleSelfBubbleHidden: () {},
-                  hiddenTiles: const [],
-                  onShowTile: (_) {},
                   opensBelow: true,
                   chatChannelId: chatChannelId,
+                  data: buildToolsRowData(
+                    canDraw: true,
+                    onToggleFullscreen: () {},
+                    canManage: false,
+                    onClear: () async {},
+                    selection: ValueNotifier(null),
+                    onBringToFront: (_) {},
+                    onSendToBack: (_) {},
+                    onDeleteSelected: (_) {},
+                    activityLogOpen: false,
+                    onToggleActivityLog: () {},
+                    tool: CanvasTool.pan,
+                    shapeKind: CanvasShapeKind.rectangle,
+                    onShapeKindChanged: (_) {},
+                    hasSelfBubble: false,
+                    selfBubbleHidden: false,
+                    onToggleSelfBubbleHidden: () {},
+                    hiddenTiles: const [],
+                    onShowTile: (_) {},
+                  ),
                 ),
               ),
             ),

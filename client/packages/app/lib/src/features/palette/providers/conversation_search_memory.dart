@@ -6,8 +6,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../providers/providers.dart';
 import '../../messages/providers/message_search_query.dart';
+import '../../../providers/session_scope.dart';
 
 /// A conversation's last search: its text and every chip, its own `in:` first.
 typedef RememberedSearch = ({String text, List<SearchFilter> filters});
@@ -36,8 +36,6 @@ class ConversationSearchMemory {
 final conversationSearchMemoryProvider = Provider<ConversationSearchMemory>((
   ref,
 ) {
-  ref
-    ..watch(sessionProvider)
-    ..watch(serverUrlProvider);
+  followSession(ref);
   return ConversationSearchMemory();
 });

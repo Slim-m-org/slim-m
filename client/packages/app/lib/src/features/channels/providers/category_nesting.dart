@@ -3,7 +3,11 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../providers/session_scope.dart';
 
 /// True once a category listing carried `parent_id`. An older server never
 /// does, and must not be asked for a sub-category it would make top-level.
-final categoriesNestProvider = StateProvider<bool>((ref) => false);
+final categoriesNestProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});

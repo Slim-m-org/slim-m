@@ -7,18 +7,12 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
-import '../../../providers/sync_controller.dart';
 
 /// Asks again when the server says that [threadId] changed.
-void _followThread(Ref ref, String threadId) {
-  ref.watch(syncResyncProvider);
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is OverwriteChanged && event.channelId == threadId) {
-      ref.invalidateSelf();
-    }
-  });
-  ref.onDispose(changes.cancel);
-}
+void _followThread(Ref ref, String threadId) => followLive(
+  ref,
+  (event) => event is OverwriteChanged && event.channelId == threadId,
+);
 
 final threadLockProvider = FutureProvider.autoDispose
     .family<ThreadLock, String>((ref, threadId) {

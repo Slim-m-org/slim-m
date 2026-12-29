@@ -14,6 +14,7 @@ import '../../../widgets/app_drop_zone.dart';
 import '../../../widgets/labeled_field.dart';
 import '../../channels/widgets/channel_attachment_drop_zone.dart';
 import '../../composer/providers/composer_attachment_drop.dart';
+import '../../composer/widgets/attachment_intake.dart';
 import '../../composer/widgets/composer_attachments.dart';
 import '../../composer/widgets/staged_attachment_tile.dart';
 import 'attachment_picker.dart';
@@ -24,8 +25,7 @@ import 'bot_form_labels.dart';
 ComposerAttachmentDropTarget botFormFileTarget(
   AttachmentStagingController files,
 ) => ComposerAttachmentDropTarget(
-  stage: files.stage,
-  stageFile: files.stageFile,
+  staging: files,
   setError: (message) =>
       message == null ? files.dismissRefusal() : files.refuse(message),
 );
@@ -63,12 +63,13 @@ class _BotFormFilesFieldState extends ConsumerState<BotFormFilesField> {
 
   Future<void> _pick(AttachmentSource source) {
     final target = _target..setError(null);
+    if (widget.files.refuseIfHeld()) return Future.value();
     return runAttachmentPick(
       pick: ref.read(attachmentBatchPickerProvider(source)),
       focus: _button,
       isMounted: () => mounted,
       onPickerFailed: () => target.setError('Could not open the file picker.'),
-      stage: target.stageFile,
+      stageAll: (picked) => stageAll(target.staging, picked),
     );
   }
 

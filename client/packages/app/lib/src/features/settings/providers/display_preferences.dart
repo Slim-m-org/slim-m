@@ -76,11 +76,8 @@ const highContrastPreferenceKey = 'slimm.appearance.high_contrast';
 /// deliberate change to how quiet the app reads, not a correction, so
 /// nothing changes for an install that has never opened the control.
 class HighContrastController extends BoolPreferenceController {
-  HighContrastController(super.ref)
-    : super(storageKey: highContrastPreferenceKey);
+  HighContrastController() : super(storageKey: highContrastPreferenceKey);
 }
 
 final highContrastControllerProvider =
-    StateNotifierProvider<HighContrastController, bool>(
-      HighContrastController.new,
-    );
+    NotifierProvider<HighContrastController, bool>(HighContrastController.new);

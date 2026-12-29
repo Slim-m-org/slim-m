@@ -377,3 +377,48 @@ async fn playing_a_clip_that_does_not_exist_is_a_404() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// Off holds for everybody, the clips stay, and `/version` tells every app.
+#[tokio::test]
+async fn a_switched_off_soundboard_refuses_even_the_owner_and_keeps_the_clips() {
+    let rig = rig().await;
+    rig.room.seat(&[rig.admin.id]);
+    let clip = rig.clip("Horn").await;
+    let switch = |on: bool| json!({"soundboard_enabled": on});
+    let settings = "/space/settings";
+
+    let (_, version) = rig.send("GET", "/version", &rig.admin.token, None).await;
+    assert_eq!(
+        version["soundboard_enabled"], true,
+        "a Space starts with it"
+    );
+    let member = rig.member("member").await;
+    let refused = rig
+        .send("PATCH", settings, &member.token, Some(switch(false)))
+        .await;
+    assert_eq!(refused.0, StatusCode::FORBIDDEN);
+    let (status, body) = rig
+        .send("PATCH", settings, &rig.admin.token, Some(switch(false)))
+        .await;
+    assert_eq!(
+        (status, &body["soundboard_enabled"]),
+        (StatusCode::OK, &json!(false))
+    );
+    let (_, version) = rig.send("GET", "/version", &member.token, None).await;
+    assert_eq!(version["soundboard_enabled"], false);
+
+    let (status, body) = rig.play(&rig.admin.token, &clip).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "soundboard_off");
+    let (_, clips) = rig.send("GET", "/soundboard", &rig.admin.token, None).await;
+    assert_eq!(clips.as_array().unwrap().len(), 1);
+    let renamed = rig
+        .send(
+            "PATCH",
+            &format!("/soundboard/{clip}"),
+            &rig.admin.token,
+            Some(json!({"name": "Honk"})),
+        )
+        .await;
+    assert_eq!(renamed.0, StatusCode::OK, "its management stays open");
+}

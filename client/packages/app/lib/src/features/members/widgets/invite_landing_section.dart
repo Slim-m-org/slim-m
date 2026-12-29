@@ -29,6 +29,7 @@ import '../../settings/widgets/settings_field.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../../widgets/space_icon.dart';
 import '../../settings/widgets/settings_save_bar.dart';
+import '../../settings/widgets/settings_draft_guard.dart';
 import '../providers/member_actions.dart';
 import '../../settings/providers/settings_actions.dart';
 
@@ -69,6 +70,9 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
   String _saved = '';
   bool _seeded = false;
   bool _busy = false;
+
+  /// Apart from [_busy], which a picture upload sets while typed text is still unsent.
+  bool _savingProfile = false;
 
   @override
   void dispose() {
@@ -114,6 +118,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
     }
     final nameChanged = _nameChanged;
     final container = ProviderScope.containerOf(context, listen: false);
+    setState(() => _savingProfile = true);
     await _run('save the Space profile', () async {
       final updated = await container
           .read(settingsActionsProvider)
@@ -132,6 +137,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       _saved = updated.description;
       _description.text = updated.description;
     });
+    if (mounted) setState(() => _savingProfile = false);
   }
 
   Future<void> _chooseBanner() async {
@@ -247,6 +253,14 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       );
     }
     _seed(loaded);
+    return DraftLeaveScope(
+      dirty: _changeCount > 0,
+      saving: _savingProfile,
+      child: _form(loaded),
+    );
+  }
+
+  Widget _form(api.SpaceSettings loaded) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

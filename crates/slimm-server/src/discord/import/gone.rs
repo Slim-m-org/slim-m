@@ -10,6 +10,7 @@ use super::job::{Job, Stop};
 use super::problem::{EMPTIED, Problem};
 use super::{Imports, Refusal};
 use crate::ids::{ChannelId, MessageId};
+use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::discord_import::{ChannelRow, Going, Gone, Note, Settled};
 
@@ -137,7 +138,9 @@ async fn delete(
         state.hub.wait_for_publish_headroom().await;
         let gone = state.store.delete_discord_message(key, channel, id).await?;
         deleted += usize::from(gone.deleted);
-        crate::http::announce_deletion(state, (channel, id), gone).await;
+        RemovedMessages::one((channel, id), gone)
+            .announce(&state.store, &state.hub, &state.media)
+            .await;
     }
     Ok(deleted)
 }

@@ -443,13 +443,13 @@ void main() {
       await _finish(tester, 'submit-server-unavailable-desktop');
     });
 
-    testWidgets('unreachable: nothing was sent', (tester) async {
+    testWidgets('no answer to a sent request', (tester) async {
       await _pumpSignIn(
         tester,
         authResponder: (r) => throw Exception('connection refused'),
       );
       await submitSignIn(tester);
-      expect(find.textContaining('Could not reach this Space'), findsOneWidget);
+      expect(find.textContaining('No answer from this Space.'), findsOneWidget);
       await _finish(tester, 'submit-unreachable-desktop');
     });
 

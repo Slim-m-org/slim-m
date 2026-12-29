@@ -17,6 +17,7 @@ use super::pages::PlacedMessage;
 use super::parts::insert_cards;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::message_ops::insert_message_op;
+use crate::store::report_copy::report_copy;
 use crate::store::{DetachedForward, Store, now_ms};
 
 /// The keys under which the texts of a message stay as Discord sent them, where they changed.
@@ -231,8 +232,62 @@ impl Store {
     }
 }
 
+/// What a report of `id` would keep now, when one was filed at all.
+async fn reported_copy(
+    conn: &mut SqliteConnection,
+    id: MessageId,
+) -> anyhow::Result<Option<String>> {
+    let content: Option<String> = sqlx::query_scalar(
+        "SELECT content FROM messages WHERE id = ?1 AND EXISTS
+           (SELECT 1 FROM reports WHERE subject_kind = 'message' AND subject_id = ?1)",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(match content {
+        Some(content) => Some(report_copy(conn, id, content).await?),
+        None => None,
+    })
+}
+
+/// Gives every report that still holds `before`, the copy of `id` from before it changed, the new one.
+async fn renew_report_copy(
+    conn: &mut SqliteConnection,
+    id: MessageId,
+    before: Option<String>,
+) -> anyhow::Result<()> {
+    let Some(before) = before else {
+        return Ok(());
+    };
+    let Some(after) = reported_copy(conn, id).await? else {
+        return Ok(());
+    };
+    sqlx::query(
+        "UPDATE reports SET snapshot = ? WHERE subject_kind = 'message' AND subject_id = ? AND snapshot = ?",
+    )
+    .bind(after)
+    .bind(id)
+    .bind(before)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// True when they are mentioned in it and it cannot be told where.
 async fn forget_in_message(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: MessageId,
+    erased: &Erased,
+    edited: &mut Vec<DetachedForward>,
+) -> anyhow::Result<bool> {
+    let before = reported_copy(tx, id).await?;
+    let is_lost = forget_in_texts(tx, id, erased, edited).await?;
+    renew_report_copy(tx, id, before).await?;
+    Ok(is_lost)
+}
+
+/// [`forget_in_message`] for its text, its cards and what it forwards.
+async fn forget_in_texts(
     tx: &mut Transaction<'_, Sqlite>,
     id: MessageId,
     erased: &Erased,
@@ -366,11 +421,13 @@ async fn change_forward(
     text: &str,
     now: i64,
 ) -> anyhow::Result<DetachedForward> {
+    let before = reported_copy(tx, message_id).await?;
     sqlx::query("UPDATE message_forwards SET origin_content = ? WHERE message_id = ?")
         .bind(text)
         .bind(message_id)
         .execute(&mut **tx)
         .await?;
+    renew_report_copy(tx, message_id, before).await?;
     let op_seq = insert_message_op(tx, channel_id, message_id, "edit", None, now).await?;
     Ok(DetachedForward {
         channel_id,

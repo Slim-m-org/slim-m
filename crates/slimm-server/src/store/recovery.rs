@@ -17,7 +17,7 @@ use crate::ids::{SessionId, UserId};
 use crate::store::Turn;
 
 use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
-use super::sessions::revoke_session_rows;
+use super::sessions::revoke_all_live;
 use super::totp::discard_challenges;
 use super::{Store, now_ms};
 
@@ -227,19 +227,7 @@ impl Store {
 
         retire_password_proofs(&mut tx, claimed.user_id, now).await?;
 
-        let live_sessions: Vec<SessionId> = sqlx::query!(
-            r#"SELECT id AS "id!: SessionId" FROM sessions
-               WHERE user_id = ? AND revoked_at IS NULL"#,
-            claimed.user_id
-        )
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .map(|r| r.id)
-        .collect();
-        for session_id in &live_sessions {
-            revoke_session_rows(&mut tx, *session_id, now).await?;
-        }
+        let live_sessions = revoke_all_live(&mut tx, claimed.user_id, None, now).await?;
         tx.commit().await?;
         Ok(ResetConsumed {
             user_id: claimed.user_id,
@@ -268,20 +256,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         retire_password_proofs(&mut tx, user_id, now).await?;
-        let others: Vec<SessionId> = sqlx::query!(
-            r#"SELECT id AS "id!: SessionId" FROM sessions
-               WHERE user_id = ? AND revoked_at IS NULL AND id != ?"#,
-            user_id,
-            keep
-        )
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .map(|r| r.id)
-        .collect();
-        for session_id in &others {
-            revoke_session_rows(&mut tx, *session_id, now).await?;
-        }
+        let others = revoke_all_live(&mut tx, user_id, Some(keep), now).await?;
         tx.commit().await?;
         Ok(others)
     }

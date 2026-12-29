@@ -28,7 +28,7 @@ use crate::permissions::Permissions;
 pub const MAX_TIMEOUT_MS: i64 = 28 * 24 * 60 * 60 * 1000;
 
 /// What a timeout takes away: everything that puts something into the Space,
-/// plus the two voice bits.
+/// plus the two voice bits and moving others between calls.
 ///
 /// `VIEW_CHANNEL` survives, so a timed-out member reads the conversation they
 /// are being kept out of - that is the entire difference between this and a
@@ -41,7 +41,8 @@ pub(crate) const TIMEOUT_DENY: Permissions = Permissions::SEND_MESSAGES
     .union(Permissions::ADD_REACTIONS)
     .union(Permissions::ATTACH_FILES)
     .union(Permissions::CONNECT)
-    .union(Permissions::SPEAK);
+    .union(Permissions::SPEAK)
+    .union(Permissions::MOVE_MEMBERS);
 
 /// Why a timeout was refused.
 #[derive(Debug)]

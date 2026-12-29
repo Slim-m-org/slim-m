@@ -19,6 +19,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../providers/media_preferences.dart';
 import 'inline_embed_frame.dart';
 import 'link_preview_thumbnail.dart';
+import '../../../format.dart';
 
 /// Spotify's own embed snippet asks for exactly these.
 const _embedAllow =
@@ -171,7 +172,7 @@ class SpotifyPreviewBody extends ConsumerWidget {
                   ),
                   if (duration != null && duration > 0)
                     Text(
-                      formatSpotifyDuration(duration),
+                      formatPlaybackTime(Duration(milliseconds: duration)),
                       style: AppText.caption.copyWith(
                         color: tokens.textSecondary,
                       ),
@@ -215,16 +216,6 @@ String spotifySubtitle(SpotifyKind kind, String? description) {
   final summary = description?.trim() ?? '';
   if (kind != SpotifyKind.playlist) return summary;
   return summary.isEmpty ? 'Playlist' : 'Playlist · $summary';
-}
-
-/// `5:36` or `2:50:35`.
-String formatSpotifyDuration(int milliseconds) {
-  final total = milliseconds ~/ 1000;
-  final hours = total ~/ 3600;
-  final minutes = (total % 3600) ~/ 60;
-  final seconds = (total % 60).toString().padLeft(2, '0');
-  if (hours == 0) return '$minutes:$seconds';
-  return '$hours:${minutes.toString().padLeft(2, '0')}:$seconds';
 }
 
 /// The cover's place while manual auto-download holds it back.

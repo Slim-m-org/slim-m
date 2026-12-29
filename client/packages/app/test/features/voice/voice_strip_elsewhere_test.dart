@@ -38,7 +38,7 @@ class _RecordingHost extends AccountHost {
         startServices: (_) async {},
         onActivate: (_) async {},
         readSession: (_) async => false,
-        signOutRuntime: (_, {deleteTrial = false}) async {},
+        signOutRuntime: (_, {deleteTrial = false}) async => true,
       );
 
   final switched = <String>[];

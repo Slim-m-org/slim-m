@@ -80,6 +80,7 @@ mod member_gate;
 mod members_bulk;
 mod messages;
 mod profile_files;
+mod profile_look;
 mod reseal;
 mod sealed_blobs;
 pub(crate) use sealed_blobs::PlacedBlob;
@@ -90,6 +91,7 @@ pub use second_files::SecondFile;
 pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
+mod trial_signup_retry;
 use messages::{
     message_command_causes, message_embeds, message_forwards, message_history,
     message_module_origins, message_ops, message_retention, message_search, message_search_filters,
@@ -126,6 +128,7 @@ mod pool_access;
 mod presence;
 mod push;
 mod push_outbox;
+mod reaction_keys;
 mod reaction_moves;
 mod reactions;
 mod read_markers;
@@ -137,6 +140,7 @@ mod dropped_refresh;
 mod recovery;
 mod refresh_rotation;
 mod removals;
+mod report_copy;
 mod reports;
 mod roles;
 use roles::{role_hierarchy, role_reorder, role_update};
@@ -197,7 +201,9 @@ mod webhooks;
 mod write_refusal;
 
 pub(crate) use account_deletion::DELETED_PERSON;
-pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
+pub use account_deletion::{
+    Cleared, ClosedAccount, DeleteAccountError, DeletedAccount, FinishedPurges,
+};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
 pub use admin_audit_search::{
@@ -303,7 +309,7 @@ pub use interactions::{
 };
 pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
-    Redemption,
+    Redemption, TakeRoleError,
 };
 pub use join_checks::{
     Arrival, Asked, Confirmed, Declined, JoinChecks, JoinCode, JoinReason, JoinRequest, LetIn,
@@ -366,6 +372,7 @@ pub use polls::{
 pub use pool_access::{PoolStats, Turn, is_busy};
 pub use private_thread_room::{NoPlaceToReopen, ThreadPatch, Whose};
 pub use private_threads::{NewPrivateThread, PrivateThread, PrivateThreadError};
+pub use profile_look::{CallTile, ProfileLook};
 pub use push::{PushError, PushRegistration, PushTarget};
 pub use push_outbox::{PUSH_LIFE_MS, Resumed, WaitingPush, Wake};
 pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor};
@@ -426,6 +433,7 @@ pub use totp_verify::{ChallengeError, TotpChallenge, TotpProof, TotpSignIn};
 pub use trial_accounts::{
     MAX_LIVE_TRIAL_ACCOUNTS, TRIAL_IDLE_MS, TRIAL_SEEN_STEP_MS, TrialSignupError,
 };
+pub use trial_signup_retry::RepeatedSignup;
 pub use uplink_tests::{UPLINK_HISTORY_LEN, UplinkTest};
 pub use user_notes::UserNote;
 pub use users::ProfileUpdate;

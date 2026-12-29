@@ -4,6 +4,8 @@
 /// applies a choice before it persists it.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'providers.dart';
@@ -59,23 +61,40 @@ abstract class EnumPreferenceController<T extends Enum> extends StateNotifier<T>
   }
 }
 
-/// An on/off preference, off unless stored otherwise.
-abstract class BoolPreferenceController extends StateNotifier<bool>
+/// An on/off preference kept on this device, [fallback] unless stored otherwise.
+///
+/// It loads itself when first read, and a choice made while a load is still in
+/// flight is the newer truth, so the load never lands on top of it.
+abstract class BoolPreferenceController extends Notifier<bool>
     implements RestorablePreference {
-  BoolPreferenceController(this.ref, {required this.storageKey}) : super(false);
+  BoolPreferenceController({required this.storageKey, this.fallback = false});
 
-  final Ref ref;
   final String storageKey;
+  final bool fallback;
+
+  var _choices = 0;
+  var _disposed = false;
+
+  @override
+  bool build() {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    final loaded = ref.read(preferencesProvider).valueOrNull?.get(storageKey);
+    unawaited(restore());
+    return loaded is bool ? loaded : fallback;
+  }
 
   @override
   Future<void> restore() async {
+    final choicesBefore = _choices;
     try {
       final prefs = await ref.read(preferencesProvider.future);
-      state = prefs.getBool(storageKey) ?? false;
+      if (_disposed || _choices != choicesBefore) return;
+      state = prefs.getBool(storageKey) ?? fallback;
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
-        'Could not read a saved setting; leaving it off',
+        'Could not read a saved setting; using its default',
         error,
         stack,
       );
@@ -83,6 +102,7 @@ abstract class BoolPreferenceController extends StateNotifier<bool>
   }
 
   Future<void> select(bool enabled) async {
+    _choices++;
     state = enabled;
     final prefs = await ref.read(preferencesProvider.future);
     await prefs.setBool(storageKey, enabled);

@@ -16,6 +16,7 @@ import '../../../audio/hold_music_player.dart' show holdMusicAvailableProvider;
 import '../providers/call_solo.dart';
 import '../providers/camera_switch.dart';
 import '../providers/hold_music_actions.dart';
+import '../providers/raised_hands.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart';
@@ -24,6 +25,8 @@ import 'dock_item.dart';
 import 'dock_items.dart';
 import 'voice_call_controls.dart';
 import 'hold_music_dock_toggle.dart';
+import 'raise_hand_button.dart';
+import 'call_availability.dart';
 
 /// Whether the music button belongs in the dock: alone in the call and too narrow for the floating badge.
 bool soloMusicInDock(BuildContext context, WidgetRef ref) {
@@ -72,6 +75,7 @@ class CallRowOptions {
     this.toggle,
     this.hints = true,
     this.ownsShortcuts = true,
+    this.handInRow = true,
   });
 
   final double width;
@@ -86,6 +90,9 @@ class CallRowOptions {
 
   /// See [CallControls.ownsShortcuts].
   final bool ownsShortcuts;
+
+  /// False beside a canvas's tools, whose pan tool is the same picture of a hand.
+  final bool handInRow;
 }
 
 /// The card rows for a call: one call row, with the optional controls inline
@@ -108,6 +115,7 @@ List<Widget> callRowsWithExtras(
       extras: extras,
       fit: callRowFitFor(context, ref, options, extras: extras),
       pinRoom: callRowPinRoom(context, ref, options, extras: extras),
+      hand: callRowHandSlot(context, ref, options, extras: extras),
       hints: options.hints,
       ownsShortcuts: options.ownsShortcuts,
     ),
@@ -126,6 +134,33 @@ bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
     shareCaret: shareCaret,
     musicCaret: split.inline.any((i) => i.id == 'music'),
   );
+}
+
+/// The hand is a button of its own while the row holds it with everything the person pinned; it never pushes one of those out.
+HandSlot callRowHandSlot(
+  BuildContext context,
+  WidgetRef ref,
+  CallRowOptions options, {
+  required List<DockItem> extras,
+}) {
+  final channelId = options.voice.channelId;
+  if (!options.handInRow ||
+      channelId == null ||
+      !ref.watch(handsOfferedProvider(channelId))) {
+    return HandSlot.more;
+  }
+  final items = _itemsFor(context, ref, options, extras, hand: HandSlot.row);
+  final split = splitDockItems(
+    items,
+    pinned: ref.watch(
+      voiceSettingsControllerProvider.select((s) => s.dockPinned),
+    ),
+    inlineAllowed: true,
+  );
+  if (_rowFits(context, options, split)) return HandSlot.row;
+  return listenOnlyReason(ref, options.voice) == null
+      ? HandSlot.more
+      : HandSlot.camera;
 }
 
 /// The widest form of the row for [options] that fits.
@@ -187,8 +222,9 @@ List<DockItem> _itemsFor(
   BuildContext context,
   WidgetRef ref,
   CallRowOptions options,
-  List<DockItem> extras,
-) => buildDockItems(
+  List<DockItem> extras, {
+  HandSlot? hand,
+}) => buildDockItems(
   context,
   ref,
   voice: options.voice,
@@ -197,6 +233,7 @@ List<DockItem> _itemsFor(
       options.voice.cameraEnabled && canSwitchCamera(ref, options.controller),
   switchCameraButton: const SizedBox.shrink(),
   switchCamera: () {},
+  hand: hand ?? callRowHandSlot(context, ref, options, extras: extras),
 );
 
 /// How many optional buttons (More included) the pinned form of [options] draws, and whether the music one carries a caret.

@@ -155,7 +155,7 @@ void main() {
                   onPressed: () {
                     final item = buildActionItems(
                       '',
-                      Perm.manageServer,
+                      true,
                     ).firstWhere((i) => i.label == 'Open personal settings');
                     item.onSelect(context, ref);
                   },

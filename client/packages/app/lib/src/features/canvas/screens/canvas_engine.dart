@@ -17,6 +17,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../members/providers/blocks_controller.dart';
+import '../../emoji/providers/emoji_fetch_failure.dart';
 import '../../screen_overlay/providers/stamp_content.dart';
 import '../../screen_overlay/providers/stamp_images.dart';
 import '../providers/canvas_edge_inputs.dart';
@@ -257,6 +258,8 @@ class CanvasEngine extends StateNotifier<CanvasEngineState> {
     try {
       await stamps.load(emoji);
     } on Object catch (error, stack) {
+      // Thrown on, so the board asks again for what may work later.
+      if (error is api.ApiException && isPassingEmojiFailure(error)) rethrow;
       api.AppLog.swallowed(
         api.LogTag.media,
         'An emoji stamp on the board would not bake; it shows a placeholder',

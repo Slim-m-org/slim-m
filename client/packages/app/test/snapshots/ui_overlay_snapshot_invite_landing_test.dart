@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_frame.dart';
@@ -204,6 +205,7 @@ void main() {
         overrides: [
           keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
           sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          liveEventsProvider.overrideWithValue(const Stream.empty()),
           apiProvider.overrideWith(
             (ref) => api.SlimmApi(
               baseUrl: Uri.parse('http://localhost:8080'),
@@ -270,6 +272,7 @@ void main() {
         overrides: [
           keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
           sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+          liveEventsProvider.overrideWithValue(const Stream.empty()),
           syncControllerProvider.overrideWith((ref) => StubSyncController(ref)),
           apiProvider.overrideWith(
             (ref) => api.SlimmApi(

@@ -18,6 +18,7 @@ import '../../../providers/admin_providers.dart'
 import '../../../providers/providers.dart' show meProvider;
 import '../../../widgets/run_guarded.dart';
 import '../../voice/providers/voice_actions.dart';
+import '../../../providers/session_scope.dart';
 
 /// Who is being carried, and from where.
 class ParticipantDragData {
@@ -33,7 +34,10 @@ class ParticipantDragData {
 }
 
 /// The last drop that the server refused, shown over the rail until dismissed.
-final railMoveFailureProvider = StateProvider<String?>((ref) => null);
+final railMoveFailureProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// Moves [data]'s person to [toChannelId], recording a refusal for the rail.
 ///

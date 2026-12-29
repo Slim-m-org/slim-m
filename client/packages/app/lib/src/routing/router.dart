@@ -492,6 +492,7 @@ class _ThreadDockRedirect extends ConsumerWidget {
     return ref
         .watch(threadParentProvider(threadId))
         .when(
+          skipError: true,
           loading: () => const _RedirectSpinner(),
           error: (_, _) => ThreadScreen(channelId: threadId),
           data: (parent) {

@@ -33,7 +33,7 @@ void main() {
     final provider = personalMemberBadgesProvider;
     container.listen(provider, (_, _) {});
 
-    final saving = container.read(provider.notifier).setShown(false);
+    final saving = container.read(provider.notifier).select(false);
     loading.complete(await SharedPreferences.getInstance());
     await saving;
 
@@ -51,7 +51,7 @@ void main() {
 
     final saving = container
         .read(moduleSoundSettingsProvider.notifier)
-        .setEnabled(false);
+        .select(false);
     loading.complete(await SharedPreferences.getInstance());
     await saving;
 

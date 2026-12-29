@@ -22,6 +22,9 @@ use crate::support;
 use support::app::{json_body, request_authed as request};
 use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 
+mod encrypted;
+mod plan;
+
 struct World {
     store: Store,
     voice: VoiceService,

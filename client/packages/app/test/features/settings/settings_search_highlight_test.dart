@@ -35,7 +35,7 @@ class _DraftPaneState extends State<_DraftPane> {
   @override
   void initState() {
     super.initState();
-    SettingsSubPages.of(context).setPaneGuard(widget.guard);
+    SettingsSubPages.of(context).addPaneGuard(widget.guard);
   }
 
   @override

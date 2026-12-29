@@ -13,7 +13,10 @@ use super::super::in_process::FromInside;
 use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
+use super::super::write_refusal;
 use super::voice_held;
+use super::voice_sent::{Asked, Askers, Sent, turned_away};
+use super::voice_take_out::take_out_or_fail;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -50,71 +53,32 @@ pub(super) async fn move_participant(
         ));
     }
 
-    let needed = Permissions::VIEW_CHANNEL.union(Permissions::MOVE_MEMBERS);
-    let mut mover_held = Permissions::NONE;
-    for id in [from_id, to_id] {
-        mover_held = state.store.permissions_in_channel(ctx.user_id, id).await?;
-        if !mover_held.contains(needed) {
-            return Err(ApiError::Forbidden);
+    let wanted = Wanted {
+        mover: ctx.user_id,
+        target,
+        from_id,
+        to_id,
+        is_inside,
+    };
+    let mut ready = may_move(&state, wanted).await?;
+    let asked = ask_the_call(&state, wanted, &ready, Some(&state)).await?;
+    if let Some(why) = asked.why {
+        return Err(why);
+    }
+    if asked.was_slow {
+        ready = may_move(&state, wanted).await?;
+        if let Some(why) = ask_the_call(&state, wanted, &ready, None).await?.why {
+            return Err(why);
         }
     }
-    if state.store.is_bot(target).await? {
-        return Err(ApiError::Conflict(
-            "bots cannot be moved, ask it to join the other call",
-        ));
-    }
-    if ctx.user_id != target && !is_inside {
-        let caller_granted = state
-            .store
-            .granted_permissions_in_channel(ctx.user_id, from_id)
-            .await?;
-        let target_granted = state
-            .store
-            .granted_permissions_in_channel(target, from_id)
-            .await?;
-        escalation_guard(caller_granted, target_granted)?;
-        Ladder::of(&state, ctx.user_id)
-            .await?
-            .reach_member(&state, target)
-            .await?;
-    }
-    let from = voice_channel(&state, from_id).await?;
-    let to = voice_channel(&state, to_id).await?;
-
-    let reachable = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    let target_held = state.store.permissions_in_channel(target, to_id).await?;
-    let is_lent = is_inside
-        && mover_held.contains(Permissions::CONNECT)
-        && voice_held::may_be_lent(&state, target, target_held).await?;
-    if !is_lent && !target_held.contains(reachable) {
-        return Err(ApiError::Conflict("that person cannot join that channel"));
-    }
-
-    let on_source = participants(&state, from_id).await?;
-    if !on_source.contains(&target) {
-        return Err(ApiError::Conflict("that person is not in this call"));
-    }
-    let on_destination = participants(&state, to_id).await?;
-    if to.room.user_limit > 0 && on_destination.len() as i64 >= to.room.user_limit {
-        return Err(ApiError::Conflict("that call is full"));
-    }
-    super::voice_rooms::check_join(&state, &to, target).await?;
 
     let mover = state.store.user_profile(ctx.user_id).await?;
     let moved_by_name = mover.map(|u| u.display_name).unwrap_or_default();
 
-    match state.voice.remove_participant(from_id, target).await {
-        Ok(()) => {}
-        Err(VoiceError::Unavailable) => {
-            return Err(ApiError::NotConfigured(
-                "this server has no voice configured",
-            ));
-        }
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not take a moved participant out of their call");
-            return Err(ApiError::Unavailable);
-        }
-    }
+    let Ready {
+        from, to, is_lent, ..
+    } = ready;
+    take_out_or_fail(&state, from_id, target).await?;
 
     // After the removal, which ends the person's earlier permit, and before their app hears of it.
     if is_lent {
@@ -139,6 +103,110 @@ pub(super) async fn move_participant(
         moved_by_name,
     });
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// One move a moderator asked for.
+#[derive(Clone, Copy)]
+struct Wanted {
+    mover: UserId,
+    target: UserId,
+    from_id: ChannelId,
+    to_id: ChannelId,
+    is_inside: bool,
+}
+
+/// What [`may_move`] found, good until something slow is waited for.
+struct Ready {
+    from: Channel,
+    to: Channel,
+    is_lent: bool,
+    on_destination: Vec<UserId>,
+}
+
+/// Every condition of a move that can change while it waits.
+async fn may_move(state: &AppState, wanted: Wanted) -> Result<Ready, ApiError> {
+    let Wanted {
+        mover,
+        target,
+        from_id,
+        to_id,
+        is_inside,
+    } = wanted;
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::MOVE_MEMBERS);
+    let mut mover_held = Permissions::NONE;
+    for id in [from_id, to_id] {
+        mover_held = state.store.permissions_in_channel(mover, id).await?;
+        if !mover_held.contains(needed) {
+            let missing = needed.remove(mover_held);
+            return Err(write_refusal::refusal(state, mover, id, missing).await?);
+        }
+    }
+    if state.store.is_bot(target).await? {
+        return Err(ApiError::Conflict(
+            "bots cannot be moved, ask it to join the other call",
+        ));
+    }
+    if mover != target && !is_inside {
+        let caller_granted = state
+            .store
+            .granted_permissions_in_channel(mover, from_id)
+            .await?;
+        let target_granted = state
+            .store
+            .granted_permissions_in_channel(target, from_id)
+            .await?;
+        escalation_guard(caller_granted, target_granted)?;
+        Ladder::of(state, mover)
+            .await?
+            .reach_member(state, target)
+            .await?;
+    }
+    let from = voice_channel(state, from_id).await?;
+    let to = voice_channel(state, to_id).await?;
+
+    let reachable = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
+    let target_held = state.store.permissions_in_channel(target, to_id).await?;
+    let is_lent = is_inside
+        && mover_held.contains(Permissions::CONNECT)
+        && voice_held::may_be_lent(state, target, target_held).await?;
+    if !is_lent && !target_held.contains(reachable) {
+        return Err(ApiError::Conflict("that person cannot join that channel"));
+    }
+
+    let on_source = participants(state, from_id).await?;
+    if !on_source.contains(&target) {
+        return Err(ApiError::Conflict("that person is not in this call"));
+    }
+    let on_destination = participants(state, to_id).await?;
+    if to.room.user_limit > 0 && on_destination.len() as i64 >= to.room.user_limit {
+        return Err(ApiError::Conflict("that call is full"));
+    }
+    Ok(Ready {
+        from,
+        to,
+        is_lent,
+        on_destination,
+    })
+}
+
+async fn ask_the_call(
+    state: &AppState,
+    wanted: Wanted,
+    ready: &Ready,
+    modules: Option<&AppState>,
+) -> Result<Asked, ApiError> {
+    let askers = Askers {
+        store: &state.store,
+        voice: &state.voice,
+        modules,
+    };
+    let sent = Sent {
+        user: wanted.target,
+        from: wanted.from_id,
+        to: &ready.to,
+        coming: 0,
+    };
+    turned_away(askers, sent, &ready.on_destination).await
 }
 
 async fn voice_channel(state: &AppState, id: ChannelId) -> Result<Channel, ApiError> {

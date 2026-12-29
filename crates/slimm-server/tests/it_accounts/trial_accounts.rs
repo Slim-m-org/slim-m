@@ -394,10 +394,23 @@ async fn a_space_holds_a_bounded_number_of_trial_accounts() {
     for n in 0..slimm_server::store::MAX_LIVE_TRIAL_ACCOUNTS {
         let name = format!("t{n}");
         w.store
-            .register_trial_account(&name, &name, &code, &Default::default())
+            .register_trial_account(&name, &name, &code, &Default::default(), None)
             .await
             .unwrap_or_else(|_| panic!("trial {n} fits"));
     }
     let (status, body) = w.signup(&code, "one-too-many").await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}
+
+/// A guest has no password to confirm a data download with, so the refusal says what to do.
+#[tokio::test]
+async fn a_guest_asking_for_their_data_is_told_to_set_a_password() {
+    let w = world(true).await;
+    let (token, _) = w.trial("visitor").await;
+    let (status, answer) = call(&w.router, "POST", "/exports/member", Some(&token), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+    assert_eq!(
+        answer["error"],
+        "set a password first, then ask for your data"
+    );
 }

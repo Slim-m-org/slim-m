@@ -12,6 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_overlay_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/own_hand.dart';
+import 'package:slimm_app/src/features/voice/providers/raised_hands.dart';
 import 'package:slimm_app/src/features/voice/providers/shortcut_overrides.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
@@ -65,6 +67,7 @@ _pump(
   bool overlayHosted = false,
   bool keybinds = true,
   bool keybindsOptIn = true,
+  List<Override> extra = const [],
 }) async {
   final session = InertSession();
   final s = setup(
@@ -76,6 +79,7 @@ _pump(
       ),
       screenOverlaySupportedProvider.overrideWithValue(overlayHosted),
       callKeybindsOptInProvider.overrideWithValue(keybindsOptIn),
+      ...extra,
     ],
   );
   tester.view.physicalSize = const Size(1400, 900);
@@ -105,6 +109,22 @@ Future<void> _ctrlShift(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await tester.pump();
+}
+
+final _handUp = StateProvider((ref) => false);
+
+/// Keeps what it was asked instead of asking the server.
+class _Hand extends OwnHandController {
+  final asked = <(String, bool)>[];
+
+  @override
+  OwnHand build() => (lowering: false, failure: null);
+
+  @override
+  Future<void> set(String channelId, {required bool raised}) async {
+    asked.add((channelId, raised));
+    ref.read(_handUp.notifier).state = raised;
+  }
 }
 
 void main() {
@@ -172,6 +192,33 @@ void main() {
     expect(p.session.leaveCalls, 1);
     await teardown(tester, p.container, p.db);
   });
+
+  testWidgets(
+    'Ctrl+Shift+Y raises the hand from the composer, then lowers it',
+    (tester) async {
+      final hand = _Hand();
+      final p = await _pump(
+        tester,
+        extra: [
+          ownHandProvider.overrideWith(() => hand),
+          handsOfferedProvider.overrideWith((ref, _) => true),
+          ownHandRaisedProvider.overrideWith((ref) => ref.watch(_handUp)),
+          voiceFlagsProvider.overrideWithValue(
+            const VoiceFlags(
+              state: VoiceSessionState.connected,
+              channelId: 'c1',
+            ),
+          ),
+        ],
+      );
+      await tester.tap(find.byKey(const Key('composer')));
+      await tester.pump();
+      await _ctrlShift(tester, LogicalKeyboardKey.keyY);
+      await _ctrlShift(tester, LogicalKeyboardKey.keyY);
+      expect(hand.asked, [('c1', true), ('c1', false)]);
+      await teardown(tester, p.container, p.db);
+    },
+  );
 
   testWidgets('with no call row on screen the shortcuts do nothing', (
     tester,

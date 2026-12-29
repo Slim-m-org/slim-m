@@ -81,14 +81,14 @@ async fn a_tick_rides_the_ephemeral_channel_only_and_moves_the_durable_position(
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     match ephemeral.try_recv().unwrap() {
-        Event::WatchTick {
+        Event::WatchTick(slimm_server::hub::WatchTickNews {
             channel_id,
             position_ms,
             playing,
             epoch,
             ended,
             ..
-        } => {
+        }) => {
             assert_eq!(channel_id, w.voice);
             assert_eq!(position_ms, 6_000);
             assert!(playing);
@@ -205,7 +205,7 @@ async fn next_frame(ws: &mut Client) -> Value {
 }
 
 fn tick_for(channel_id: ChannelId) -> Event {
-    Event::WatchTick {
+    Event::WatchTick(slimm_server::hub::WatchTickNews {
         channel_id,
         bot_user_id: slimm_server::ids::UserId::generate(),
         ended: false,
@@ -215,7 +215,7 @@ fn tick_for(channel_id: ChannelId) -> Event {
         sampled_at_ms: 1,
         epoch: 1,
         revision: 1,
-    }
+    })
 }
 
 #[tokio::test]

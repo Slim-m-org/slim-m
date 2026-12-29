@@ -108,6 +108,27 @@ void main() {
     });
   }
 
+  test('a self OwnerChanged re-reads the role list', () async {
+    var reads = 0;
+    final events = StreamController<api.ServerEvent>.broadcast();
+    addTearDown(events.close);
+    final container = _containerWith(
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/roles') reads++;
+        return http.Response(jsonEncode(<Object>[]), 200);
+      }),
+      liveEvents: events.stream,
+    );
+    container.listen(roleChangeWatcherProvider, (_, __) {});
+    container.listen(rolesProvider, (_, __) {});
+    await container.read(rolesProvider.future);
+
+    events.add(const api.OwnerChanged(userId: 'self'));
+    await Future<void>.delayed(Duration.zero);
+    await container.read(rolesProvider.future);
+    expect(reads, 2);
+  });
+
   for (final (name, event) in [
     (
       'a MemberTimeoutChanged',

@@ -32,15 +32,15 @@ use super::joining::{tell, tell_all};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
-use super::voice::voice_ring::finish_call;
+use super::voice::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{Channel, DeleteAccountError, MAX_TIMEOUT_MS, TimeoutError, now_ms};
-use crate::voice::VoiceError;
 
 pub(super) mod deleted_account;
+pub(crate) use deleted_account::announce_cleared_account;
 pub(super) mod member_activity;
 pub(super) mod member_last_online;
 pub(super) mod member_nicknames;
@@ -98,6 +98,18 @@ impl From<TimeoutError> for ApiError {
 
 // --- Handlers ---
 
+/// When a timeout of `duration_seconds` starting now ends; every way of giving one ends up here.
+fn timeout_until(duration_seconds: i64) -> Result<i64, ApiError> {
+    if duration_seconds <= 0 {
+        return Err(ApiError::BadRequest("duration must be positive"));
+    }
+    let duration_ms = duration_seconds
+        .checked_mul(1000)
+        .filter(|ms| *ms <= MAX_TIMEOUT_MS)
+        .ok_or(ApiError::BadRequest("duration is longer than 28 days"))?;
+    Ok(now_ms() + duration_ms)
+}
+
 /// Times a member out for `duration_seconds`, replacing any timeout already
 /// on them. Requires KICK_MEMBERS.
 ///
@@ -119,15 +131,7 @@ async fn apply_timeout(
     let (judging, turn) = turn_for(&state, &ctx).await?;
     authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
-    if req.duration_seconds <= 0 {
-        return Err(ApiError::BadRequest("duration must be positive"));
-    }
-    let duration_ms = req
-        .duration_seconds
-        .checked_mul(1000)
-        .filter(|ms| *ms <= MAX_TIMEOUT_MS)
-        .ok_or(ApiError::BadRequest("duration is longer than 28 days"))?;
-    let until = now_ms() + duration_ms;
+    let until = timeout_until(req.duration_seconds)?;
 
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let applied = state
@@ -368,14 +372,7 @@ pub(super) async fn evict_from_rooms(state: &AppState, target: UserId, voice_roo
     let rooms = voice_rooms.iter().copied().chain(dm_channel_ids);
     stream::iter(rooms)
         .for_each_concurrent(ROOM_EVICT_CONCURRENCY, |channel_id| async move {
-            match state.voice.remove_participant(channel_id, target).await {
-                Ok(()) => finish_call(state, channel_id).await,
-                // No SFU configured at all: there is no call to evict anyone from.
-                Err(VoiceError::Unavailable) => {}
-                Err(VoiceError::Internal(err)) => {
-                    tracing::warn!(%err, "could not evict a moderated member from voice");
-                }
-            }
+            take_out(state, channel_id, target, "they were moderated").await;
         })
         .await;
 }

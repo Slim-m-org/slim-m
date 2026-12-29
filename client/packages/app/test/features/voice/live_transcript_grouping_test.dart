@@ -136,7 +136,7 @@ void main() {
     await _pump(tester);
 
     bool hasHeader(int seq) =>
-        _inLine(seq, find.text('Someone')).evaluate().isNotEmpty;
+        _inLine(seq, find.text('Deleted user')).evaluate().isNotEmpty;
     expect(
       [for (var s = 1; s <= 6; s++) hasHeader(s)],
       [true, false, false, true, true, true],
@@ -151,7 +151,7 @@ void main() {
   ) async {
     await _pump(tester);
 
-    final head = tester.getTopLeft(_inLine(1, find.text('Someone')));
+    final head = tester.getTopLeft(_inLine(1, find.text('Deleted user')));
     final body = tester.getTopLeft(find.text('said 2'));
     expect(body.dx, head.dx);
     final chip = find.byKey(transcriptMarkChipKey('m1'));
@@ -214,11 +214,11 @@ void main() {
 
     for (final seq in [1, 2, 4]) {
       expect(
-        find.bySemanticsLabel(RegExp('^Someone, .*: said $seq\$')),
+        find.bySemanticsLabel(RegExp('^Deleted user, .*: said $seq\$')),
         findsOneWidget,
       );
     }
-    expect(find.bySemanticsLabel('Someone'), findsNothing);
+    expect(find.bySemanticsLabel('Deleted user'), findsNothing);
     handle.dispose();
   });
 
@@ -240,7 +240,7 @@ void main() {
       );
 
       expect(find.text('we went out and came back'), findsOneWidget);
-      expect(find.text('Someone'), findsOneWidget);
+      expect(find.text('Deleted user'), findsOneWidget);
       expect(find.byKey(transcriptLineKey(2)), findsNothing);
       expect(
         find.byTooltip(RegExp('we went out\\n.*and came back')),

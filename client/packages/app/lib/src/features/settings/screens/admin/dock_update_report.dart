@@ -21,6 +21,7 @@ class DockUpdateReport {
     required this.skipped,
     required this.failures,
     this.needPassword = const [],
+    this.newTokens = const [],
     this.withoutAccess = const [],
   });
 
@@ -32,6 +33,9 @@ class DockUpdateReport {
 
   /// Administrator connectors left behind because the password prompt was dismissed.
   final List<api.DockIndexEntry> needPassword;
+
+  /// Connectors that were given a new token and are offline until they have it.
+  final List<api.DockIndexEntry> newTokens;
 
   /// One sentence per install that failed, with the reason.
   final List<String> failures;
@@ -60,6 +64,7 @@ class DockUpdateReport {
     if (skippedNow.isEmpty &&
         passwordNow.isEmpty &&
         bareNow.isEmpty &&
+        newTokens.isEmpty &&
         failures.isEmpty) {
       return null;
     }
@@ -68,6 +73,8 @@ class DockUpdateReport {
       if (skippedNow.isNotEmpty) 'Skipped ${skippedNow.join(', ')}.',
       if (passwordNow.isNotEmpty) _needPasswordSentence(passwordNow),
       if (bareNow.isNotEmpty) _withoutAccessSentence(bareNow),
+      if (newTokens.isNotEmpty)
+        _newTokenSentence([for (final entry in newTokens) entry.name]),
     ].join(' ');
   }
 }
@@ -83,3 +90,9 @@ String _needPasswordSentence(List<String> names) => names.length == 1
 String _withoutAccessSentence(List<String> names) => names.length == 1
     ? '${names.single} was updated without the access it had.'
     : '${names.join(', ')} were updated without the access they had.';
+
+String _newTokenSentence(List<String> names) => names.length == 1
+    ? '${names.single} needs its new token to come back online. '
+          'Copy it from its page.'
+    : '${names.join(', ')} need their new tokens to come back online. '
+          'Copy each from its page.';

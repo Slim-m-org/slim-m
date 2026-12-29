@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Whether a live message should alert on this device, shared by the chime and the desktop banner so they cannot drift.
+/// Whether a live message should alert on this device, shared by the chime and the desktop banner so they cannot drift; [MessageAlertPolicy.callRings] is the same answer for a call.
 /// Follows the server's push gate in order: own, blocked or deleted senders never alert; a lobby never does; a private thread alerts only those in it or mentioned; then the channel override, else the parent's for a thread, else a category mute, else the stricter of the channel's own default and the account's; the notification schedule has the last word.
 library;
 
@@ -171,6 +171,17 @@ class MessageAlertPolicy {
       mentionsSelf: mentionsSelf,
       isThread: parentId != null && privateUnder == null,
     );
+  }
+
+  /// Whether a call in [channelId] may ring here: not when this account chose "Nothing" for the conversation, or for everything.
+  /// The notification schedule does not narrow a call (decision 0033), and Do not disturb rings are never sent.
+  Future<bool> callRings(String channelId) async {
+    final preference =
+        _ref
+            .read(channelNotificationOverridesProvider)
+            .overrideFor(channelId) ??
+        await _accountPreference();
+    return preference != api.NotificationPreference.nothing;
   }
 
   /// A channel's own default, or its parent's for a thread: a thread has none

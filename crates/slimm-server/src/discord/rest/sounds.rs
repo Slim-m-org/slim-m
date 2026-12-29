@@ -20,7 +20,7 @@ use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::{Refusal, segment};
 use crate::discord::view::native_reaction;
-use crate::http::soundboard::NOT_IN_CALL;
+use crate::http::soundboard::{NOT_IN_CALL, SOUNDBOARD_OFF};
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 
@@ -212,6 +212,10 @@ async fn play(caller: Caller, At(channel): At<Snowflake>, request: Request) -> A
     let path = format!("/channels/{channel}/voice/soundboard/{}/play", clip.id);
     let done = caller.native.done(Method::POST, &path, None::<&()>).await;
     done.map_err(|refusal| {
+        // Not a missing permission: no right a bot could be given would help.
+        if refusal.code.as_deref() == Some(SOUNDBOARD_OFF) {
+            return FieldErrors::one("sound_id", "BASE_TYPE_BAD_VALUE", refusal.error).into();
+        }
         // Without voice set up there is no call to be in.
         let is_outside =
             refusal.error == NOT_IN_CALL || refusal.status == StatusCode::NOT_IMPLEMENTED;

@@ -17,6 +17,7 @@ import '../../voice/providers/call_captions.dart';
 import '../../voice/widgets/call_captions_strip.dart';
 import '../../voice/widgets/hold_music_badge.dart';
 import 'canvas_call_dock.dart';
+import 'canvas_dock_data.dart';
 import '../../../widgets/dock_collapse.dart';
 import 'canvas_hidden_tiles.dart';
 import 'canvas_follow_status.dart';

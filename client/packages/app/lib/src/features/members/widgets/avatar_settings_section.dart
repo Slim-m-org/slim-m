@@ -5,7 +5,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -16,6 +15,9 @@ import 'banner_settings_row.dart';
 import 'edit_display_name_sheet.dart';
 import 'identity_row.dart';
 import 'profile_colour_row.dart';
+import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
+import 'profile_look_rows.dart';
 
 class AvatarSettingsSection extends ConsumerWidget {
   const AvatarSettingsSection({super.key});
@@ -32,6 +34,8 @@ class AvatarSettingsSection extends ConsumerWidget {
           picture,
           const BannerSettingsRow(),
           const ProfileColourRow(),
+          // A server that cannot keep them sends no tile.
+          if (me?.callTile != null) ...const [ProfileRingRow(), CallTileRow()],
           IdentityRow(
             caption: 'Display name',
             title: me?.displayName ?? '',
@@ -60,8 +64,10 @@ class AvatarSettingsSection extends ConsumerWidget {
                 onPressed: me == null
                     ? null
                     : () => unawaited(
-                        Clipboard.setData(
-                          ClipboardData(text: '@${me.username}'),
+                        copyWithNotice(
+                          ref.read(toastsProvider.notifier),
+                          '@${me.username}',
+                          'Username copied.',
                         ),
                       ),
               ),

@@ -6,10 +6,13 @@
 use super::Store;
 use super::export_rows::RowStream;
 use super::export_scope::{live_channel, parent_joins};
+use super::reaction_keys::{emoji_by_id, shown_key};
 use crate::ids::UserId;
 
 const PROFILE: &str = "SELECT id, username, display_name, pronouns, about, status_text,
-        profile_color_rgb, created_at, avatar_updated_at, banner_updated_at,
+        profile_color_rgb,
+        CASE profile_ring WHEN 0 THEN 'false' ELSE 'true' END AS profile_ring_json,
+        COALESCE(call_tile, 'banner') AS call_tile, call_tile_rgb, created_at, avatar_updated_at, banner_updated_at,
         (SELECT nickname FROM member_nicknames WHERE user_id = ?1) AS nickname,
         (SELECT json_group_array(json_object('id', lower(hex(r.id)), 'name', r.name))
            FROM member_roles mr JOIN roles r ON r.id = mr.role_id
@@ -87,14 +90,17 @@ const MESSAGES_COUNT: &str = concat!(
 );
 
 const REACTIONS: &str = concat!(
-    "SELECT r.message_id, m.channel_id, r.emoji, r.created_at
+    "SELECT r.message_id, m.channel_id, ",
+    shown_key!(),
+    " AS emoji, MIN(r.created_at) AS created_at
      FROM reactions r
      JOIN messages m ON m.id = r.message_id
      JOIN channels c ON c.id = m.channel_id ",
+    emoji_by_id!(),
     parent_joins!(),
     " WHERE r.user_id = ?1 AND m.deleted_at IS NULL AND ",
     live_channel!(),
-    " ORDER BY r.message_id, r.emoji"
+    " GROUP BY 1, 3 ORDER BY 1, 3"
 );
 
 // A saved message carries its text only when the member wrote it.
@@ -146,6 +152,16 @@ const CALL_EVENTS: &str = concat!(
     " WHERE e.user_id = ?1 AND ",
     live_channel!(),
     " ORDER BY e.at"
+);
+
+// Every time the member was in a call, from the table modules read.
+const CALL_TIMES: &str = concat!(
+    "SELECT s.channel_id, s.joined_at, s.left_at, s.alone_ms FROM voice_sessions s
+     JOIN channels c ON c.id = s.channel_id ",
+    parent_joins!(),
+    " WHERE s.user_id = ?1 AND ",
+    live_channel!(),
+    " ORDER BY s.joined_at, s.id"
 );
 
 // What the member said on calls, with the call's channel, the line's times and its language.
@@ -255,6 +271,10 @@ impl Store {
 
     pub fn export_member_call_events(&self, user: UserId) -> RowStream {
         self.stream_rows(CALL_EVENTS, user.0)
+    }
+
+    pub fn export_member_call_times(&self, user: UserId) -> RowStream {
+        self.stream_rows(CALL_TIMES, user.0)
     }
 
     pub fn export_member_transcript_lines(&self, user: UserId) -> RowStream {

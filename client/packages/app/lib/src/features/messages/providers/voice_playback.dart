@@ -18,6 +18,7 @@ import '../../../audio/sound_output_router.dart';
 import '../../accounts/providers/account_slot.dart';
 import '../../voice/providers/voice_flags.dart';
 import 'attachment_bytes.dart';
+import '../../../providers/session_scope.dart';
 
 /// The speeds the player cycles through.
 const kVoiceSpeeds = [1.0, 1.5, 2.0];
@@ -147,6 +148,11 @@ class VoicePlayback extends Notifier<VoicePlaybackState> {
     }
     // The yields are shared by every community, so a call joined in another one pauses this message too.
     ref.onDispose(ref.read(callStartYieldsProvider).add(_pauseForCall));
+    // Nobody is left to stop it once the session it was played in is over.
+    onSessionChange(ref, () {
+      unawaited(_backend?.stop());
+      state = VoicePlaybackState(speed: state.speed);
+    });
     ref.listen(accountActiveProvider, (_, onScreen) {
       if (!onScreen) unawaited(_pauseForCall());
     });

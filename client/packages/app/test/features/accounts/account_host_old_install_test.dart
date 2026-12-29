@@ -78,8 +78,10 @@ void main() {
       startServices: (_) async {},
       onActivate: (_) async {},
       readSession: (r) => restoreAccountSession(store, r),
-      signOutRuntime: (r, {deleteTrial = false}) async =>
-          r.container.read(sessionProvider).clear(),
+      signOutRuntime: (r, {deleteTrial = false}) async {
+        r.container.read(sessionProvider).clear();
+        return true;
+      },
     );
   }
 

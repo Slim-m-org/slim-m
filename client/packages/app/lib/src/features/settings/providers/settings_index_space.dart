@@ -307,6 +307,12 @@ const spaceSettingsIndex = <SettingsEntry>[
     keywords: ['sound', 'clips', 'audio', 'sfx'],
     conditional: true,
   ),
+  SettingsEntry(
+    'soundboard',
+    'Soundboard in calls',
+    description: 'When off, the clips stay but nobody can play them.',
+    conditional: true,
+  ),
   SettingsEntry('soundboard', 'Clips', conditional: true),
   SettingsEntry(
     _voicePage,

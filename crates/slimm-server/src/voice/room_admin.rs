@@ -9,7 +9,7 @@ use sha2::Sha256;
 use super::token::{Claims, VideoGrant, unix_secs};
 use super::{
     ADMIN_TOKEN_TTL_SECS, ANNOUNCE_ATTRIBUTE, DEAFENED_ATTRIBUTE, DEAFENED_ATTRIBUTE_ON, Enabled,
-    Grants, VoiceError, VoiceService, room_for_channel,
+    Grants, HAND_ATTRIBUTE, VoiceError, VoiceService, room_for_channel,
 };
 use crate::ids::{ChannelId, UserId};
 
@@ -28,6 +28,7 @@ impl VoiceService {
     ) -> Result<(), VoiceError> {
         // Ended on purpose, so a later sweep must not rediscover and re-call it.
         self.heartbeats.forget(user_id, channel_id);
+        self.raised_hands.lower(channel_id, user_id);
         self.take_back_card(channel_id, user_id);
         self.remove_from_room(channel_id, user_id).await
     }
@@ -69,20 +70,22 @@ impl VoiceService {
         user_id: UserId,
     ) -> Result<(), VoiceError> {
         self.move_permits.end(user_id, channel_id);
-        self.roster_cache.invalidate(channel_id);
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
         let room = room_for_channel(channel_id);
         // Kicking someone not in the room is the ordinary case, not an error.
-        self.room_service_call(
-            enabled,
-            "RemoveParticipant",
-            &room,
-            serde_json::json!({ "room": room, "identity": user_id.to_string() }),
-        )
-        .await?;
-        Ok(())
+        let answer = self
+            .room_service_call(
+                enabled,
+                "RemoveParticipant",
+                &room,
+                serde_json::json!({ "room": room, "identity": user_id.to_string() }),
+            )
+            .await;
+        // Only now: a roster read while the SFU was still at it lists them.
+        self.roster_cache.invalidate(channel_id);
+        answer.map(|_| ())
     }
 
     /// Publishes whether `user_id` has deafened themselves, as a participant
@@ -95,12 +98,77 @@ impl VoiceService {
         user_id: UserId,
         deafened: bool,
     ) -> Result<(), VoiceError> {
+        let value = if deafened { DEAFENED_ATTRIBUTE_ON } else { "" };
+        self.set_attribute(channel_id, user_id, DEAFENED_ATTRIBUTE, value)
+            .await
+    }
+
+    /// Puts `user_id`'s hand up in the room for everyone in it. `shown` is the time the room
+    /// already shows for them, which a server that restarted during the call no longer knows.
+    pub async fn raise_hand(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+        shown: Option<i64>,
+    ) -> Result<(), VoiceError> {
+        let now = crate::store::now_ms();
+        let raised_at = self.raised_hands.raise(channel_id, user_id, shown, now);
+        self.set_attribute(channel_id, user_id, HAND_ATTRIBUTE, &raised_at.to_string())
+            .await
+    }
+
+    /// Returns whether the hand was up, asking the room about one this server does not know, as
+    /// after a restart.
+    pub async fn lower_hand(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+    ) -> Result<bool, VoiceError> {
+        if !self.raised_hands.lower(channel_id, user_id) {
+            let present = self.list_participants(channel_id).await?;
+            if !present
+                .iter()
+                .any(|p| p.user_id == user_id && p.hand_raised_at.is_some())
+            {
+                return Ok(false);
+            }
+        }
+        self.clear_hand(channel_id, user_id).await?;
+        Ok(true)
+    }
+
+    /// Lowers every hand the room shows and returns whether there was one. One the SFU refuses
+    /// fails the whole call, which can be repeated.
+    pub async fn lower_all_hands(&self, channel_id: ChannelId) -> Result<bool, VoiceError> {
+        self.raised_hands.lower_all(channel_id);
+        let present = self.list_participants(channel_id).await?;
+        let up = present.iter().filter(|p| p.hand_raised_at.is_some());
+        let lowered = futures_util::future::try_join_all(up.map(|p| {
+            self.raised_hands.lower(channel_id, p.user_id);
+            self.clear_hand(channel_id, p.user_id)
+        }))
+        .await?;
+        Ok(!lowered.is_empty())
+    }
+
+    async fn clear_hand(&self, channel_id: ChannelId, user_id: UserId) -> Result<(), VoiceError> {
+        self.set_attribute(channel_id, user_id, HAND_ATTRIBUTE, "")
+            .await
+    }
+
+    /// Sets one attribute of `user_id` in the room; an empty `value` takes it away, and somebody
+    /// who is not there is left alone.
+    async fn set_attribute(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+        attribute: &str,
+        value: &str,
+    ) -> Result<(), VoiceError> {
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
         let room = room_for_channel(channel_id);
-        // LiveKit drops an attribute set to the empty string.
-        let value = if deafened { DEAFENED_ATTRIBUTE_ON } else { "" };
         self.room_service_call(
             enabled,
             "UpdateParticipant",
@@ -108,7 +176,7 @@ impl VoiceService {
             serde_json::json!({
                 "room": room,
                 "identity": user_id.to_string(),
-                "attributes": { (DEAFENED_ATTRIBUTE): value },
+                "attributes": { (attribute): value },
             }),
         )
         .await?;

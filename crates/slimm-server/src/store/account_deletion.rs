@@ -129,6 +129,14 @@ impl From<anyhow::Error> for DeleteAccountError {
         DeleteAccountError::Internal(err)
     }
 }
+/// What one go at the interrupted deletions did.
+#[derive(Debug, Default)]
+pub struct FinishedPurges {
+    /// One for each account that is finished now, for open apps to hear of.
+    pub cleared: Vec<Cleared>,
+    pub failed: usize,
+}
+
 impl Store {
     /// Deletes an account end to end. Personal data (devices, sessions, tokens,
     /// reactions, read state, role memberships, member channel overwrites, reset
@@ -239,19 +247,31 @@ impl Store {
         }
     }
 
-    /// Finishes every purge a stopped server left part way, once it has sat for `stale_ms`.
-    pub async fn finish_interrupted_account_purges(&self, stale_ms: i64) -> anyhow::Result<usize> {
+    /// Finishes every purge a stopped server left part way, once it has sat for `stale_ms`, the
+    /// oldest first. One that fails is logged and does not hold back the others.
+    pub async fn finish_interrupted_account_purges(
+        &self,
+        stale_ms: i64,
+    ) -> anyhow::Result<FinishedPurges> {
         let before = now_ms() - stale_ms;
         let pending = sqlx::query_scalar!(
-            r#"SELECT user_id AS "user_id!: UserId" FROM account_purges WHERE started_at <= ?"#,
+            r#"SELECT user_id AS "user_id!: UserId" FROM account_purges
+               WHERE started_at <= ? ORDER BY started_at"#,
             before
         )
         .fetch_all(&self.pool)
         .await?;
-        for user_id in &pending {
-            self.clear_closed_account(*user_id).await?;
+        let mut purges = FinishedPurges::default();
+        for user_id in pending {
+            match self.clear_closed_account(user_id).await {
+                Ok(cleared) => purges.cleared.push(cleared),
+                Err(err) => {
+                    purges.failed += 1;
+                    tracing::warn!(error = %err, %user_id, "could not finish an account deletion");
+                }
+            }
         }
-        Ok(pending.len())
+        Ok(purges)
     }
 
     /// Members whose module data has not been purged yet.
@@ -415,6 +435,7 @@ impl Store {
                  username = ?, display_name = 'Deleted User',
                  status_text = NULL, pronouns = NULL, about = NULL,
                  profile_color = NULL, profile_color_rgb = NULL,
+                 profile_ring = NULL, call_tile = NULL, call_tile_rgb = NULL,
                  avatar_updated_at = NULL, banner_updated_at = NULL, last_online_at = NULL
              WHERE id = ?",
             now,

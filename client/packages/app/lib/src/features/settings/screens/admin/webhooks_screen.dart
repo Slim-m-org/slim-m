@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../members/providers/avatar_subject.dart';
 import '../../../../format.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
@@ -288,6 +289,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
       action,
       onError: setActionError,
       title: 'Crop the picture',
+      circular: false,
     );
     final isRemoval = action == AvatarPhotoAction.remove;
     if (!mounted || (bytes == null && !isRemoval)) return;
@@ -315,6 +317,7 @@ class _WebhookRowState extends ConsumerState<_WebhookRow>
               userId: webhook.userId,
               name: webhook.label,
               avatarUpdatedAt: webhook.avatarUpdatedAt,
+              subject: AvatarSubject.webhook,
               size: AppAvatarSize.s32,
             ),
       title: webhook.label,

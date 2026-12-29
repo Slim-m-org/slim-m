@@ -18,6 +18,7 @@ import 'message_context_window.dart';
 import 'message_page_size.dart';
 import 'retention_policy.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// What a jump is doing right now.
 sealed class MessageJumpState {
@@ -293,9 +294,10 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
 }
 
 final messageJumpProvider =
-    StateNotifierProvider<MessageJumpController, MessageJumpState>(
-      (ref) => MessageJumpController(ref),
-    );
+    StateNotifierProvider<MessageJumpController, MessageJumpState>((ref) {
+      followSession(ref);
+      return MessageJumpController(ref);
+    });
 
 /// The highlight target for [channelId] right now: non-null only while a
 /// jump has landed there and is still waiting for the transcript to consume

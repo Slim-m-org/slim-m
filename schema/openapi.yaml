@@ -3588,6 +3588,35 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /invites/{code}/role:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: The invite code.
+        schema:
+          type: string
+    post:
+      operationId: takeInviteRole
+      tags: [invites]
+      summary: Take the role of a valid invite, as somebody who is already a member.
+      description: >
+        Counts as a use of the invite and nothing else: no join, no welcome message. Refused for
+        bots, trial accounts, members waiting to be let in and members who are timed out. The
+        invite must still be usable and both its maker and the caller must pass the checks a
+        sign-up with the role makes. A caller who already holds the role gets 204 without a use.
+      responses:
+        "204":
+          description: The caller holds the role.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels:
     get:
       operationId: listChannels
@@ -4742,11 +4771,16 @@ paths:
     get:
       operationId: listRoles
       tags: [roles]
-      summary: List every role. Requires MANAGE_ROLES or VIEW_MODERATION_HISTORY.
+      summary: >
+        List every role. Requires MANAGE_ROLES (in the Space or in one channel)
+        or VIEW_MODERATION_HISTORY.
       description: >
         VIEW_MODERATION_HISTORY is the read-only bit for moderation history; it
         lets a log bot read a role's permission bits without being able to
-        change any role.
+        change any role. A caller who holds neither bit Space-wide, but holds
+        MANAGE_ROLES by an overwrite in a channel they can view, is answered for
+        that channel's permission grid: `permissions` keeps only the
+        ADMINISTRATOR bit and `member_count` reads 0.
       responses:
         "200":
           description: All roles.
@@ -5573,9 +5607,9 @@ paths:
       tags: [moderation]
       summary: Time a member out. Requires KICK_MEMBERS.
       description: >
-        A timeout takes away sending, reacting, attaching, and joining or
-        speaking in voice, and takes away nothing else: the member keeps
-        reading. It lapses on its own at `until` with nothing needing to run.
+        A timeout takes away sending, reacting, attaching, joining or
+        speaking in voice, and moving others between calls, and takes away
+        nothing else: the member keeps reading. It lapses on its own at `until` with nothing needing to run.
         Re-issuing replaces any timeout already in force, which is also how
         one is shortened. Refused on yourself, and on a member whose granted
         permissions the caller's own do not contain. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`.
@@ -7334,6 +7368,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
@@ -8350,8 +8386,10 @@ paths:
         required: true
         description: >
           The reaction, URL-encoded: one emoji, the `:shortcode:` of a custom
-          emoji, or a custom emoji's id. Anything else is refused with 400 when
-          adding; removing is not checked, so an old reaction can always go.
+          emoji, or a custom emoji's id, which is the same reaction as its
+          name. Anything else, and a name or id of an emoji that is not here,
+          is refused with 400 when adding; removing is not checked, so an old
+          reaction can always go.
           An emoji is stored in the form the app's picker uses whether or not
           it was sent with U+FE0F, so U+2764 and U+2764 U+FE0F are one
           reaction keyed `\u2764\ufe0f`, on add, remove and this list alike.
@@ -8974,7 +9012,9 @@ paths:
       tags: [push]
       summary: Choose whether to hear when this voice channel's call starts, grows or goes live.
       description: >
-        Off by default. `joins` is `first` for the join that starts a call in an empty channel
+        Off by default. Each field is written on its own, and an absent one is left as it is.
+        The caller's other devices get `notifications.changed` with scope `voice`.
+        `joins` is `first` for the join that starts a call in an empty channel
         and `every` for each join; `streams` asks to hear when someone starts sharing their
         screen. Off with no streaming clears the choice. A notice reaches the caller as a
         `voice.notice` frame and as a push, at most once per channel per ten minutes, and never
@@ -12033,6 +12073,137 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /channels/{channelId}/voice/hand:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setHandRaised
+      tags: [voice]
+      summary: Raise or lower the caller's hand in the call they are in.
+      description: >
+        Sets or clears the `hand_raised_at` attribute everyone in the call
+        reads, in unix milliseconds of the server's clock, which is the order
+        the hands went up in. Raising again keeps the place, and so does
+        coming back within a minute after a connection dropped and raising
+        again. Needs VIEW_CHANNEL and CONNECT, never SPEAK. Leaving the call
+        lowers it. Nothing is stored. A raise has its own limit, three at once
+        and then one every two seconds. Refused with `not_in_call` (409) for a
+        caller who is not in the call, with 409 in a direct message between
+        two people, and with 403 in the AFK channel or on a timeout. Served
+        where `/version` lists `raised_hands`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [raised]
+              properties:
+                raised:
+                  type: boolean
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerAllHands
+      tags: [voice]
+      summary: Lower every raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands/{userId}:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerHand
+      tags: [voice]
+      summary: Lower one member's raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others. Rank does not count, since it takes nothing away.
+        Idempotent.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /channels/{channelId}/voice/deafened:
     parameters:
       - name: channelId
@@ -13334,7 +13505,8 @@ paths:
         `VIEW_CHANNEL`, must not be a bot, and the message must be a live bot
         message carrying an enabled, non-link button with that `custom_id`.
         Every refusal that depends on the message or the button is the same
-        404. The `id` is chosen by the caller, so a retry is the same press;
+        404. A bot written for Discord that has no session is refused with 409
+        and the code `bot_away`, and nothing is recorded. The `id` is chosen by the caller, so a retry is the same press;
         an id already used by another account is a 409. Charged to its own
         per-caller rate limit class.
       requestBody:
@@ -13516,7 +13688,9 @@ paths:
         `interaction.created` of kind `form_submit`; nothing but the short-lived
         interaction row is stored. The `id` is chosen by the caller, so a retry
         with the same answers is the same submission. A press accepts one
-        submission; any other gets 409. Charged to the same rate limit class as a press.
+        submission; any other gets 409. A bot written for Discord that has no
+        session is refused with 409 and the code `bot_away`, and the submission
+        is not used up. Charged to the same rate limit class as a press.
       requestBody:
         required: true
         content:
@@ -15420,7 +15594,8 @@ paths:
         A timeout above 240 minutes, an action other than disconnect or move,
         or a channel that is not a voice channel is refused rather than
         clamped. A move with no channel set, or whose channel has since been
-        deleted, disconnects instead. Members in the AFK channel are muted
+        deleted, disconnects instead. While the AFK channel's call is full,
+        silent members stay in theirs. Members in the AFK channel are muted
         there.
       requestBody:
         required: true
@@ -15716,8 +15891,9 @@ paths:
       tags: [space]
       summary: Turn link previews on or off for the whole space.
       description: >
-        Overrides the operator's default. Off, the unfurl route answers as if
-        previews were not configured; links already posted keep their text.
+        Limited by the operator's setting: on takes effect only where the
+        operator allows previews. Off, the unfurl route answers as if previews
+        were not configured; links already posted keep their text.
       requestBody:
         required: true
         content:
@@ -17787,6 +17963,8 @@ paths:
         `soundboard.played` frame and plays its own cached copy; nobody outside
         the call receives it. One play per caller every 3 seconds; a faster
         caller gets 429 with `retry_after_seconds`.
+        Refused with `soundboard_off` (403) for everyone, whatever their
+        rights, while the Space has switched the soundboard off.
       responses:
         "204":
           description: The call has been told.
@@ -19722,7 +19900,8 @@ components:
             caller's own highest role, or the member is the Space owner.
             `role_follows_bot` on a 409 from granting or revoking by hand a role
             a bot holds by being a bot. On a 403 from sending, editing,
-            reacting or making a poll in a channel the caller can see:
+            reacting, making a poll, launching an app, drawing, joining or
+            ringing a call or playing a clip in it, in a channel the caller can see:
             `timed_out` (with `timed_out_until` and `timeout_reason`),
             `blocked` in a direct message where either side blocked the other,
             and `left_group` for a group the caller posted in and is no longer
@@ -19907,6 +20086,12 @@ components:
             client caps its own capture parameters before starting a share,
             not only one with MANAGE_SERVER. Absent on servers older than
             this field, which a client must treat as no ceiling.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether calls have a soundboard. When false nobody can play a
+            clip, while the clips and their management stay. Absent on older
+            servers, where every call has one.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -20041,7 +20226,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, raised_hands, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -20493,6 +20678,29 @@ components:
             A custom colour as 0xRRGGBB (0 to 16777215) that wins over
             `profile_color`, or null for the preset. `profile_color` then holds
             the nearest preset, for a client older than this field.
+        profile_ring:
+          type: boolean
+          description: >
+            Whether the profile card draws a ring in the member's colour around
+            their picture. True for an account that never chose. Absent on
+            servers older than this field, which reads as true.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            What the member's tile stands on in a call, the same for everybody
+            in it. `banner` is their banner picture, or a soft wash of their
+            colour without one; `color` is one full colour, `call_tile_rgb`;
+            `plain` is the theme's own surface. `banner` for an account that
+            never chose. Absent on servers older than this field, where the
+            tile is the profile colour. Read an unknown value as `banner`.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The colour of a `color` tile as 0xRRGGBB (0 to 16777215), or null
+            for the profile colour. Kept while `call_tile` is something else.
         is_bot:
           type: boolean
           description: >
@@ -20712,6 +20920,20 @@ components:
           format: int64
           nullable: true
           description: The caller's own custom colour, or null; see `UserProfile.profile_color_rgb`.
+        profile_ring:
+          type: boolean
+          description: The caller's own ring; see `UserProfile.profile_ring`.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            The caller's own call tile; see `UserProfile.call_tile`. Absent on
+            servers that cannot keep it or the ring.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          nullable: true
+          description: The colour of the caller's own `color` tile, or null; see `UserProfile.call_tile_rgb`.
         presence_visibility:
           type: string
           enum: [online, away, dnd, hidden]
@@ -20793,6 +21015,21 @@ components:
             A custom colour as 0xRRGGBB (0 to 16777215; outside it is a 400).
             A `profile_color` sent without this drops any custom colour back to
             that preset, which is also how an older client clears it.
+        profile_ring:
+          type: boolean
+          description: Whether the profile card draws the ring; see `UserProfile.profile_ring`.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            What the call tile stands on; see `UserProfile.call_tile`. Any other
+            word is a 400.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          description: >
+            The colour of a `color` tile as 0xRRGGBB (0 to 16777215; outside it
+            is a 400). Sending `call_tile` without it keeps the colour held.
 
     TotpChallenge:
       type: object
@@ -20948,6 +21185,11 @@ components:
           type: [integer, "null"]
           format: int64
           description: When the icon was set, or null for none.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether clips can be played into calls; see the same field on
+            `/version`.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -21016,6 +21258,9 @@ components:
         call_transcription_available:
           type: boolean
           description: False when the call audio listener is not configured, so transcription cannot be turned on.
+        link_previews_allowed:
+          type: boolean
+          description: False when the operator has not allowed link previews, so they cannot be turned on.
         transcribe_voice_messages:
           type: boolean
           description: Whether the server turns voice messages into text; off by default.
@@ -21350,6 +21595,8 @@ components:
         description:
           type: string
           description: At most 280 characters, no control or invisible characters.
+        soundboard_enabled:
+          type: boolean
         strong_noise_suppression:
           type: boolean
         new_account_limit_seconds:
@@ -22103,7 +22350,8 @@ components:
           enum: [disconnect, move]
           description: >
             disconnect ends the call; move puts the member in the AFK channel,
-            muted, and falls back to disconnect when none is usable.
+            muted, and falls back to disconnect for whom there is none. While
+            its call is full, they stay where they are.
         channel_id:
           type: [string, "null"]
           format: uuid
@@ -24256,6 +24504,11 @@ components:
               description: >-
                 Whether this code may create a trial account; the space's
                 `trial_accounts` on `/version` must also be on.
+            role_name:
+              type: string
+              description: >-
+                The role `takeInviteRole` would give. Present only when the request carried
+                the token of a member who does not hold it and may take it.
 
     TrialRequest:
       type: object
@@ -24289,6 +24542,14 @@ components:
           type: string
           nullable: true
           description: See `RegisterRequest.install_id`.
+        signup_key:
+          type: string
+          nullable: true
+          description: >
+            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
+            request with the same key, username and invite code, within ten minutes and before a
+            password is set, gets a new session for the account already made, without spending
+            the invite again. Only its hash is stored.
 
     KeepAccountRequest:
       type: object
@@ -27786,7 +28047,7 @@ components:
         deleted:
           type: boolean
           description: >-
-            Only on the answer to `sendMessage`, and left out when false: nobody
+            Only on the answer to a send, and left out when false: nobody
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.
@@ -29212,6 +29473,11 @@ components:
             Whether this token grants publishing audio, mirroring the SPEAK
             grant inside it, so the UI can show a listen-only state up front
             instead of after the SFU refuses a track.
+        is_afk_channel:
+          type: boolean
+          description: >-
+            Set for the Space's AFK channel, where nobody speaks or raises a
+            hand. Absent everywhere else.
         call:
           $ref: "#/components/schemas/CallMode"
     CallMode:
@@ -29520,6 +29786,12 @@ components:
           description: >-
             Whether this participant has deafened themselves
             (setVoiceDeafened).
+        hand_raised_at:
+          type: integer
+          format: int64
+          description: >-
+            When this participant raised their hand (setHandRaised), in unix
+            milliseconds of the server's clock. Absent while it is down.
         this_device:
           type: boolean
           description: >-
@@ -29535,7 +29807,9 @@ components:
       properties:
         emoji:
           type: string
-          description: The reaction emoji itself. User content, never chrome.
+          description: >-
+            The reaction emoji itself, a custom one as its `:shortcode:`. User
+            content, never chrome.
         count:
           type: integer
           format: int64
@@ -29703,6 +29977,13 @@ components:
           description: >-
             On a reply, ping the replied-to author, as `sendMessage` does.
             Ignored without reply_to_id. Defaults to false.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this poll of a bot answers, by the rule of
+            `sendMessage`. One that is not this bot's, or is in another
+            channel, is a 404.
 
     LaunchAppRequest:
       type: object
@@ -30454,7 +30735,7 @@ components:
 
     VoiceNotificationRequest:
       type: object
-      required: [joins, streams]
+      description: An absent field is left as it is, so one device cannot wipe what another set.
       properties:
         joins:
           type: string
@@ -31340,6 +31621,7 @@ components:
         - $ref: "#/components/schemas/CanvasCommentChanged"
         - $ref: "#/components/schemas/CanvasTileSceneChanged"
         - $ref: "#/components/schemas/CanvasViewerChanged"
+        - $ref: "#/components/schemas/ImportedPeopleChanged"
         - $ref: "#/components/schemas/ReportsChanged"
         - $ref: "#/components/schemas/AdminAlertsChanged"
         - $ref: "#/components/schemas/ReadStateChanged"
@@ -33138,10 +33420,12 @@ components:
       required: [type]
       description: >
         A Space setting that `/version` shows changed: the name, description
-        or icon, a Space-wide display switch, the default theme, or the
-        per-file attachment limit (`max_attachment_bytes`). Carries no fields;
-        a receiving client re-reads `/version` and `/space/themes`, which
-        every member can read.
+        or icon, a Space-wide display switch, the default theme, the
+        per-file attachment limit (`max_attachment_bytes`), link previews, or
+        the video and screen share limits. Also sent when a module is
+        installed, switched, removed or has its rights changed. Carries no
+        fields; a receiving client re-reads `/version`, `/space/themes` and its
+        module lists, which every member can read.
       properties:
         type:
           type: string
@@ -33171,6 +33455,19 @@ components:
         type:
           type: string
           enum: [emoji.changed]
+
+    ImportedPeopleChanged:
+      type: object
+      required: [type]
+      description: >
+        People copied from Discord or Slack changed in bulk: their names were
+        hidden or shown again, or claimed messages have another author now.
+        Carries no fields; a client reads profiles and message history again.
+        Several changes within a few seconds are told as one.
+      properties:
+        type:
+          type: string
+          enum: [imported_people.changed]
 
     ReportsChanged:
       type: object
@@ -33241,8 +33538,8 @@ components:
       type: object
       required: [type, scope]
       description: >
-        This account's notification schedule, snooze, allow-lists or account
-        default changed on one of its devices. Delivered only to the account's
+        This account's notification schedule, snooze, allow-lists, account
+        default or voice channel notices changed on one of its devices. Delivered only to the account's
         own connections; refetch the named state.
       properties:
         type:
@@ -33250,7 +33547,7 @@ components:
           enum: [account_notifications.changed]
         scope:
           type: string
-          description: "`schedule` or `preference`; ignore any other value."
+          description: "`schedule`, `preference` or `voice`; ignore any other value."
 
     CategoryMuteChanged:
       type: object

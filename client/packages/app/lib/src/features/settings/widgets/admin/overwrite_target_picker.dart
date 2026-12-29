@@ -9,10 +9,11 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
 import '../../../members/providers/member_presence.dart' show membersProvider;
-import '../../../members/widgets/bot_avatar_placeholder.dart';
+import '../../../members/providers/avatar_subject.dart';
 import '../../../members/widgets/user_avatar.dart';
 import '../../../palette/widgets/command_palette_items.dart'
     show memberMatchesQuery;
+import '../../../members/widgets/member_picker.dart' show nothingMatches;
 
 const _listMaxHeightFraction = 0.6;
 
@@ -38,13 +39,13 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
     super.dispose();
   }
 
-  String get _query => _search.text.trim().toLowerCase();
+  String get _query => _search.text;
 
   List<api.Role> _roles(List<api.Role> all) => [
     for (final r in all)
       if (!r.isEveryone &&
           !widget.taken.contains('role:${r.id}') &&
-          r.name.toLowerCase().contains(_query))
+          api.nameMatches(_query, [r.name]))
         r,
   ];
 
@@ -133,7 +134,7 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
                 ? const Padding(
                     key: Key('target-picker-empty'),
                     padding: EdgeInsets.all(AppSpacing.s16),
-                    child: Text('Nothing matches.'),
+                    child: Text(nothingMatches),
                   )
                 : ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: maxHeight),
@@ -179,11 +180,8 @@ class _State extends ConsumerState<OverwriteTargetPicker> {
     leading: UserAvatar(
       name: m.displayName,
       userId: m.id,
+      subject: AvatarSubject.of(m),
       size: AppAvatarSize.s20,
-      shape: m.isBot ? AppAvatarShape.square : AppAvatarShape.circle,
-      placeholder: m.isBot
-          ? botAvatarPlaceholder(context, m.displayName)
-          : null,
     ),
     label: m.displayName,
     trailing: m.isBot

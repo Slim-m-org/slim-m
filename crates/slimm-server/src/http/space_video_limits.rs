@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce, require_manage_server};
+use crate::hub::Event;
 use crate::ratelimit::Class;
 use crate::store::{VideoCodecPreference, VideoLimits, bitrate_in_range};
 
@@ -66,5 +67,6 @@ async fn update(
         max_bitrate_kbps: body.max_bitrate_kbps,
     };
     state.store.set_video_limits(limits).await?;
+    state.hub.publish(Event::SpaceSettingsChanged);
     Ok(Json(limits.into()))
 }

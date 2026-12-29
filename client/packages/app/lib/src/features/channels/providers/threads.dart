@@ -13,8 +13,8 @@ import 'package:slimm_data/data.dart' show Channel, railChannelsUnchanged;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_status.dart';
 import 'last_text_channel.dart';
+import '../../../providers/session_scope.dart';
 
 /// The local channel row's `name` for a thread: empty, mirroring the
 /// server's own `Store::open_thread`, which inserts `''` for the identical
@@ -42,7 +42,10 @@ typedef DockedThreads = Map<String?, String>;
 /// or reload, the `/thread/:id` route and its modal are used instead - so this
 /// is deliberately not URL-backed, and a reload closes a docked thread back to
 /// its channel rather than restoring the pane.
-final dockedThreadsProvider = StateProvider<DockedThreads>((ref) => const {});
+final dockedThreadsProvider = StateProvider<DockedThreads>((ref) {
+  followSession(ref);
+  return const {};
+});
 
 /// The thread docked beside [channelId], or null.
 String? dockedThreadBeside(DockedThreads docked, String? channelId) =>
@@ -60,7 +63,10 @@ final threadComposerFocusRequestProvider = StateProvider<int>((ref) => 0);
 
 /// Threads docked out of the `/thread/:id` page, which go back to being a page
 /// when the window narrows past the pane rather than dropping out of sight.
-final threadsFromPageProvider = StateProvider<Set<String>>((ref) => const {});
+final threadsFromPageProvider = StateProvider<Set<String>>((ref) {
+  followSession(ref);
+  return const {};
+});
 
 /// Docks [threadId] in the side pane beside [besideChannelId]. Asking for the
 /// thread already open there moves the caret back into its composer instead.
@@ -93,19 +99,15 @@ void dockThread(
 /// the parent again. The parent channel's own name is left to the next open.
 final threadParentProvider = FutureProvider.autoDispose
     .family<api.ThreadParent, String>((ref, channelId) async {
-      ref.watch(syncResyncProvider);
       String? parentId;
       // Subscribed before the fetch: a provider disposed during it takes no new listener.
-      final changes = ref
-          .watch(liveEventsProvider)
-          .where(
-            (e) =>
-                parentId != null &&
-                ((e is api.MessageDeleted && e.messageId == parentId) ||
-                    (e is api.MessageEdited && e.message.id == parentId)),
-          )
-          .listen((_) => ref.invalidateSelf());
-      ref.onDispose(changes.cancel);
+      followLive(
+        ref,
+        (e) =>
+            parentId != null &&
+            ((e is api.MessageDeleted && e.messageId == parentId) ||
+                (e is api.MessageEdited && e.message.id == parentId)),
+      );
       final parent = await ref.watch(apiProvider).getThreadParent(channelId);
       parentId = parent.parentMessageId;
       return parent;
@@ -141,16 +143,18 @@ final threadAccessProvider = FutureProvider.autoDispose.family<void, String>((
 /// before this, the only way to find a thread was from the message it hangs
 /// off.
 ///
-/// `autoDispose`, fetched fresh whenever the threads sheet opens. No live
-/// event wires into this, deliberately: unlike the message transcript this
+/// `autoDispose`, fetched fresh whenever the threads sheet opens, and again
+/// once a connection is up, so a list that failed while it was away comes back.
+/// No live event wires into this, deliberately: unlike the message transcript this
 /// is a low-traffic, occasionally-opened surface, so a plain re-fetch on
 /// reopen (or `ref.invalidate` from a Retry button) is simpler than
 /// teaching `ThreadUpdated` to also patch a list nobody is usually looking
 /// at while it fires.
 final threadsListProvider = FutureProvider.autoDispose
-    .family<List<api.ThreadListItem>, String>(
-      (ref, channelId) => ref.watch(apiProvider).listThreads(channelId),
-    );
+    .family<List<api.ThreadListItem>, String>((ref, channelId) {
+      followLive(ref, (_) => false);
+      return ref.watch(apiProvider).listThreads(channelId);
+    });
 
 /// The private threads of [channelId] this account sees, newest first. They
 /// come with the channel list, so the rail can leave them to their channel.

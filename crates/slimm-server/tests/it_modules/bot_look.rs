@@ -114,6 +114,13 @@ async fn a_bot_sets_replaces_and_removes_its_own_picture_and_banner_and_others_h
         profile(&app, &root, &bot).await["profile_color_rgb"],
         0x0012_3456
     );
+
+    let look = json!({ "profile_ring": false, "call_tile": "plain" });
+    ok(&app, "PATCH", "/me", &token, Some(look)).await;
+    profile_changed(&mut watcher, &bot).await;
+    let seen = profile(&app, &root, &bot).await;
+    assert_eq!(seen["profile_ring"], false);
+    assert_eq!(seen["call_tile"], "plain");
 }
 
 #[tokio::test]

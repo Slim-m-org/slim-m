@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../permissions.dart';
 import 'channel_by_id_provider.dart';
 import 'channel_permissions.dart';
+import '../../../providers/session_scope.dart';
 
 /// Seconds remaining before slow mode allows another send, given the
 /// channel's interval and when this device last had one accepted here.
@@ -41,7 +42,10 @@ int slowModeRemainingSeconds({
 /// own next accepted send, same as a second device that was never told.
 class SlowModeLastSent extends Notifier<Map<String, DateTime>> {
   @override
-  Map<String, DateTime> build() => const {};
+  Map<String, DateTime> build() {
+    followSession(ref);
+    return const {};
+  }
 
   /// Recorded at the device's own time on a successful send (see
   /// `sendOptimistically`), because the countdown compares it against the

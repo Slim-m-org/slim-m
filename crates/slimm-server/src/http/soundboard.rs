@@ -202,16 +202,13 @@ async fn play(
     let channel_id = ChannelId(parse_id_uuid(&channel_id)?);
     let clip_id = parse_id(&clip_id)?;
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
     let needed = Permissions::VIEW_CHANNEL
         .union(Permissions::CONNECT)
         .union(Permissions::SPEAK)
         .union(Permissions::USE_SOUNDBOARD);
-    if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
+    super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
+    if !state.store.soundboard_enabled().await? {
+        return Err(SWITCHED_OFF);
     }
     super::voice::voice_grants::refuse_in_afk(&state, channel_id).await?;
     super::voice::voice_grants::refuse_if_muted(&state, ctx.user_id).await?;
@@ -248,6 +245,13 @@ async fn play(
 
 /// Also how the Discord-shaped API knows this refusal.
 pub(crate) const NOT_IN_CALL: &str = "join the call to play a clip";
+/// The [`SWITCHED_OFF`] refusal's code, which the Discord-shaped API answers in its own words.
+pub(crate) const SOUNDBOARD_OFF: &str = "soundboard_off";
+const SWITCHED_OFF: ApiError = ApiError::Coded {
+    status: StatusCode::FORBIDDEN,
+    message: "the soundboard is switched off in this Space",
+    code: SOUNDBOARD_OFF,
+};
 const UNUSABLE_NAME: ApiError = ApiError::Coded {
     status: StatusCode::BAD_REQUEST,
     message: "clip name must be 1 to 32 characters",

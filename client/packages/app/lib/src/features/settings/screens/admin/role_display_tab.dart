@@ -161,7 +161,7 @@ class _RoleDisplayTabState extends ConsumerState<RoleDisplayTab>
 
   @override
   Widget build(BuildContext context) {
-    widget.draft?.reportAfterFrame(() => _pendingCount > 0);
+    widget.draft?.reportAfterFrame(() => !_saving && _pendingCount > 0);
     final role = widget.role;
     final locked = widget.locked;
     final color = _color == null ? chosenRoleIndex(role.color) : _color!.index;

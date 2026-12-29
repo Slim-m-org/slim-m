@@ -24,6 +24,7 @@ import 'call_stage_header.dart';
 import 'local_screen_share_banner.dart';
 import 'mic_failure_banner.dart';
 import 'poor_connection_banner.dart';
+import 'raised_hand_notices.dart';
 import 'share_paused_notice.dart';
 import 'voice_reconnect_banner.dart';
 
@@ -80,8 +81,10 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       ?sharePausedNotice(ref, voice, _close),
       ?nothingWasSharedNotice(ref, voice),
       ?micSwitchedNotice(ref),
+      ?ownHandNotice(ref),
       if (channelId != null && !widget.isDm)
         ?callAudioEndedNotice(ref, channelId),
+      ?handNewsNotice(ref),
       ?pendingPeersNotice(gap.connecting, _close),
       ?poorConnectionNotice(ref, _close),
     ];

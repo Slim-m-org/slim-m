@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// The caller's current preference, fetched once and kept for the session.
 ///
@@ -24,6 +25,7 @@ import '../../../providers/providers.dart';
 /// request that would only 404 again; see `personal_status_sections.dart`'s
 /// `_NotificationPreferenceRow`.
 final notificationPreferenceProvider =
-    FutureProvider<api.NotificationPreference>(
-      (ref) => ref.watch(apiProvider).notificationPreference(),
-    );
+    FutureProvider<api.NotificationPreference>((ref) {
+      refetchForSession(ref, api.NotificationPreference.everything);
+      return ref.watch(apiProvider).notificationPreference();
+    });

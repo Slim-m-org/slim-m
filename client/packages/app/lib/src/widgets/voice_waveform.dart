@@ -7,13 +7,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// `3:07`-style length of a voice message.
-String formatVoiceDuration(Duration d) {
-  final seconds = d.inSeconds;
-  final rest = (seconds % 60).toString().padLeft(2, '0');
-  return '${seconds ~/ 60}:$rest';
-}
-
 /// Loudness bars, the part before [progress] drawn in [playedColor].
 class VoiceWaveform extends StatelessWidget {
   const VoiceWaveform({

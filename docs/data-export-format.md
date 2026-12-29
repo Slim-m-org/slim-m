@@ -58,7 +58,7 @@ Deleted messages are never exported.
 
 | File | Rows |
 | --- | --- |
-| `profile.json` | `id`, `username`, `display_name`, `pronouns`, `about`, `status_text`, `profile_color_rgb`, `created_at`, `avatar_updated_at`, `banner_updated_at`, `nickname`, `roles` (`id`, `name`). |
+| `profile.json` | `id`, `username`, `display_name`, `pronouns`, `about`, `status_text`, `profile_color_rgb`, `profile_ring` (boolean), `call_tile` (`banner`, `color` or `plain`), `call_tile_rgb`, `created_at`, `avatar_updated_at`, `banner_updated_at`, `nickname`, `roles` (`id`, `name`). |
 | `settings.json` | `presence_visibility`, `notification_preference`, `has_push_content`, `channel_preferences`, `category_mutes`, `voice_notifications`, `web_app_saves` (what a module's page remembers for the member: `module_id`, `value`, `updated_at`), `web_app_store` (the member's own entries in a module page's store: `module_id`, `shared`, `key`, `value`, `updated_at`), `notification_schedule` (timezone, off-hours mode, snooze, days, allowed members and channels). |
 | `linked_accounts.jsonl` | `provider`, `external_id`, `username`, `display_name`, `linked_at`, `share_activity` (boolean: whether the member shows what they play there). |
 | `messages.jsonl` | The member's own messages, with `channel_id`, `channel_kind` (`text`, `voice` or `dm`), `channel_name` (null for a direct message), `thread_of_message_id`, and `forwarded_from` (ids and time only, no text). |
@@ -69,6 +69,7 @@ Deleted messages are never exported.
 | `blocks.jsonl` | `blocked_id`, `blocked_username`, `created_at`. |
 | `poll_votes.jsonl` | `message_id`, `channel_id`, `position`, `voted_at`, and for a ranked poll `ranking`, the option positions in the order the member ranked them; where a poll takes several votes `ranking` holds every option the member picked. |
 | `call_events.jsonl` | `channel_id`, `at`, `kind` (`joined`, `left`, `share_started`, `share_stopped`). |
+| `call_times.jsonl` | One row per call the member was in: `channel_id`, `joined_at`, `left_at` (null while the call is on), `alone_ms`. |
 | `transcript_lines.jsonl` | What the member said on transcribed calls: `transcript_id`, `channel_id`, `seq`, `at`, `end_at`, `language`, `text`. `end_at` and `language` are null on lines from before they were recorded. |
 | `profile/avatar`, `profile/banner` | The member's own images, when set. |
 

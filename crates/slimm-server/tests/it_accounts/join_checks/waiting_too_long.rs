@@ -105,3 +105,32 @@ async fn a_banned_account_is_not_cleaned_up_and_waits_anew_after_the_ban() {
     );
     assert_eq!(space.reasons(&robin).await, json!(["approval"]));
 }
+
+/// Review: the hourly pass may not skip whoever waited too long because the idle guests cannot be listed.
+#[tokio::test]
+async fn whoever_waited_too_long_goes_although_idle_guests_cannot_be_listed() {
+    for broken in [false, true] {
+        let space = space("join-overdue-beside").await;
+        space.checks(json!({"approval": true})).await;
+        let old = space.join("old", From::default()).await;
+        sqlx::query("UPDATE pending_members SET since = 1")
+            .execute(&space.pool)
+            .await
+            .unwrap();
+        long_ago(&space).await;
+        if broken {
+            sqlx::query("DROP VIEW sweepable_trials")
+                .execute(&space.pool)
+                .await
+                .unwrap();
+        }
+        let state = app::state(space.store.clone());
+        slimm_server::http::trial_accounts::run_sweep_pass(&state, now_ms()).await;
+        let (status, _) = space.ask(&old.token, ("GET", "/join/status"), None).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "guests unlisted: {broken}"
+        );
+    }
+}

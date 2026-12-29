@@ -93,7 +93,9 @@ Future<void> signOutOfThisSpace(BuildContext context, AccountHost host) async {
   final runtime = host.active;
   final origin = runtime?.account?.origin;
   if (runtime == null || origin == null) return;
-  final choice = await askSignOut(context, runtime.container.read);
-  if (choice == SignOutChoice.cancel) return;
-  await host.signOut(origin, deleteTrial: choice == SignOutChoice.deleteTrial);
+  await askAndSignOut(
+    context,
+    runtime.container.read,
+    ({required deleteTrial}) => host.signOut(origin, deleteTrial: deleteTrial),
+  );
 }

@@ -15,7 +15,7 @@ import '../providers/media_preferences.dart';
 import '../../../message_preview.dart';
 import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/animation_gate.dart';
-import 'cover_resize_image.dart';
+import '../../../widgets/cover_resize_image.dart';
 import 'attachment_view.dart' show isInlineImage, isVideo;
 import 'message_inline.dart' show rewriteMentions;
 import '../../../widgets/image_decode.dart';

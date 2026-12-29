@@ -95,7 +95,21 @@ class ForbiddenException extends ApiException {
     this.code,
     this.timedOutUntil,
     this.timeoutReason,
+    this.unexplained = false,
   });
+
+  /// No slim-m error body came with it, so [message] is the app's own word for it.
+  final bool unexplained;
+
+  /// The server's own sentence for why, or null when it gave none worth showing.
+  String? get reason =>
+      unexplained || _bareRefusals.contains(message) ? null : message;
+
+  /// Mirrors the two 403 sentences in the server's `http/error.rs` that name no reason.
+  static const _bareRefusals = {
+    'insufficient permissions',
+    'cannot grant a permission you do not hold',
+  };
 
   /// The permission bits the server says the caller lacked, when it names any
   /// (a channel overwrite write that would grant more than the caller holds).
@@ -167,6 +181,9 @@ class ConflictException extends ApiException {
 
   /// The server's stable reason, such as [onCallElsewhereCode], when it names one.
   final String? code;
+
+  /// A press or a form for a bot that has no session with the server.
+  static const botAwayCode = 'bot_away';
 
   /// An automatic rejoin refused: the account is on a call elsewhere by now.
   bool get isOnCallElsewhere => code == onCallElsewhereCode;

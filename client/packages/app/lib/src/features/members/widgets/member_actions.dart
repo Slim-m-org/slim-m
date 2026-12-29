@@ -25,6 +25,7 @@ import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/menu_outcome.dart';
 import '../../../widgets/confirm_dialog.dart';
+import 'ban_confirm.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../voice/providers/dm_call_start.dart';
 import 'safety_actions.dart';
@@ -158,18 +159,7 @@ Future<void> banMemberFromSpace(
   api.UserProfile profile,
 ) async {
   final name = profile.displayName;
-  final reason = await confirmDangerousActionWithReason(
-    host,
-    title: 'Ban $name from this Space?',
-    message:
-        'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. They lose their private '
-        'threads. Everything they wrote stays, '
-        'still shown as theirs. You can let them back in later. '
-        'This does not stop them making a new account and rejoining, '
-        'especially if this Space is open to anyone with a link.',
-    confirmLabel: 'Ban',
-  );
+  final reason = await confirmBan(host, name);
   if (reason == null) return;
   await _putOut(
     container,

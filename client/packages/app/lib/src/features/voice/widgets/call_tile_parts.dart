@@ -197,6 +197,10 @@ class CallTileFrame extends StatelessWidget {
       child: ClipRRect(
         borderRadius: radius,
         child: DecoratedBox(
+          // Over the child when lit: every ground fills the tile to its edge and would hide it.
+          position: ringed
+              ? DecorationPosition.foreground
+              : DecorationPosition.background,
           decoration: BoxDecoration(
             border: ringed
                 ? Border.all(color: tokens.accent, width: 2)
@@ -244,7 +248,8 @@ class CallTileMarks extends StatelessWidget {
         ),
       );
     }
-    final belowBadge = poorConnection && !participant.isLocal;
+    final belowBadge =
+        participant.handRaised || (poorConnection && !participant.isLocal);
     return Positioned(
       left: AppSpacing.s4,
       top: belowBadge ? AppSpacing.s8 * 2 + AppSpacing.s24 : AppSpacing.s8,

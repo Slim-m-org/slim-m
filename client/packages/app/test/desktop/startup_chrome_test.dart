@@ -38,18 +38,6 @@ void main() {
     expect(port.destroyCalls, 0);
   });
 
-  testWidgets('the splash clips to rounded corners only when asked', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const StartupApp(rounded: true));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ClipRRect), findsOneWidget);
-
-    await tester.pumpWidget(const StartupApp());
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ClipRRect), findsNothing);
-  });
-
   testWidgets('without a window port the splash draws no chrome', (
     tester,
   ) async {

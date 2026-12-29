@@ -100,7 +100,7 @@ class _RoleMembersTabState extends ConsumerState<RoleMembersTab>
       for (final m in list)
         // Nobody carries `@everyone` in their own list; they all hold it.
         if ((role.isEveryone || m.roleIds.contains(role.id)) &&
-            matchesMember(m, _query))
+            api.personMatches(_query, m))
           m,
     ];
     final bots = holders.where((m) => m.isBot).toList();
@@ -145,7 +145,7 @@ class _RoleMembersTabState extends ConsumerState<RoleMembersTab>
               if (nothingMatches)
                 const SettingsEmptyState(
                   icon: AppIcons.search,
-                  title: 'No one matches',
+                  title: 'Nobody matches',
                   detail: 'Try another name.',
                 ),
               if (ordering || candidates.isNotEmpty)

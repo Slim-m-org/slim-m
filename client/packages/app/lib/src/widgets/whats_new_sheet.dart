@@ -125,21 +125,16 @@ class _NotesSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  AppIcons.highlight,
-                  size: AppSizes.icon20,
-                  color: tokens.accent,
-                ),
-                const SizedBox(width: AppSpacing.s8),
-                Flexible(
-                  child: Text(
-                    title,
-                    style: AppText.heading.copyWith(color: tokens.textPrimary),
-                  ),
-                ),
-              ],
+            AppSheetHeader(
+              title,
+              padding: EdgeInsets.zero,
+              leading: Icon(
+                AppIcons.highlight,
+                size: AppSizes.icon20,
+                color: tokens.accent,
+              ),
+              // The button at the foot is the way out.
+              trailing: const SizedBox.shrink(),
             ),
             const SizedBox(height: AppSpacing.s16),
             Flexible(

@@ -493,6 +493,7 @@ extension SlimmApiTransport on SlimmApi {
           code: code,
           timedOutUntil: timedOutUntil,
           timeoutReason: timeoutReason,
+          unexplained: !explained,
         ),
       404 => NotFoundException(reason, unexplained: !explained),
       409 => ConflictException(reason, item: item, items: items, code: code),

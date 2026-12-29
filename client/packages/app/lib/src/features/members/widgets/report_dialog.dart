@@ -49,7 +49,6 @@ class _ReportReasonSheetState extends State<_ReportReasonSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -61,30 +60,22 @@ class _ReportReasonSheetState extends State<_ReportReasonSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          AppSheetHeader(
             'Report ${widget.subjectLabel}',
-            style: AppText.body.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.semi,
-            ),
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
           ),
-          const SizedBox(height: AppSpacing.s12),
-          TextField(
+          AppInput(
             controller: _controller,
             autofocus: true,
+            minLines: 3,
             maxLines: 3,
             // The server's unit: Flutter's own maxLength counts graphemes.
             inputFormatters: [
               CodePointLengthLimit(api.InputLimits.reportReason),
             ],
-            style: AppText.body.copyWith(color: tokens.textPrimary),
-            cursorColor: tokens.accent,
-            decoration: InputDecoration(
-              hintText: 'What is wrong with it?',
-              counterText:
-                  '${inputCharCount(_controller.text)}/'
-                  '${api.InputLimits.reportReason}',
-            ),
+            counterMax: api.InputLimits.reportReason,
+            placeholder: 'What is wrong with it?',
+            semanticLabel: 'Reason',
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: AppSpacing.s8),

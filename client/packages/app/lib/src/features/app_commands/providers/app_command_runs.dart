@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../messages/providers/pending_interactions.dart';
+import '../../../providers/session_scope.dart';
 
 /// How long a run waits for its bot. A bot has 3 seconds to say it is on it.
 const Duration appCommandTimeout = Duration(seconds: 5);
@@ -110,7 +111,10 @@ class AppCommandRunsController extends PendingInteractions<AppCommandRun> {
 /// Not `autoDispose`: a run is waited for while its channel is off screen.
 final appCommandRunsProvider =
     StateNotifierProvider<AppCommandRunsController, Map<String, AppCommandRun>>(
-      (ref) => AppCommandRunsController(ref),
+      (ref) {
+        followSession(ref);
+        return AppCommandRunsController(ref);
+      },
     );
 
 /// How many names are kept; a private answer follows its command closely.
@@ -119,7 +123,10 @@ const int _keptNames = 50;
 /// The shown name of each command this client sent, by the id an answer to it names.
 class UsedCommandNames extends Notifier<Map<String, String>> {
   @override
-  Map<String, String> build() => const {};
+  Map<String, String> build() {
+    followSession(ref);
+    return const {};
+  }
 
   void remember(String id, String name) {
     final kept = {...state, id: name};

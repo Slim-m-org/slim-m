@@ -12,6 +12,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
+import '../../../members/providers/person_name.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 const _loadingLabel = 'Loading...';
@@ -60,11 +61,14 @@ class ReportLabeledValue extends StatelessWidget {
 /// for reads as still loading, the same "Loading..." wording [subjectHeadline]
 /// and [authorHeadline] use for the identical not-yet-fetched state, so a
 /// card does not describe one unresolved id two different ways.
-String reporterLabel(String? id, Map<String, api.UserProfile?> profiles) {
-  if (id == null) return 'a deleted account';
-  if (!profiles.containsKey(id)) return _loadingLabel;
-  return profiles[id]?.displayName ?? 'a deleted account';
-}
+String reporterLabel(String? id, Map<String, api.UserProfile?> profiles) =>
+    _reported(id, profiles);
+
+String _reported(String? id, Map<String, api.UserProfile?> profiles) =>
+    personName(id, (
+      present: profiles.containsKey(id),
+      profile: profiles[id],
+    ), unanswered: _loadingLabel);
 
 /// The reported user's name for a user report's headline: the same three
 /// states as [reporterLabel], worded to stand alone rather than complete a
@@ -74,10 +78,8 @@ String reporterLabel(String? id, Map<String, api.UserProfile?> profiles) {
 /// `AppButton(label: 'Resolve')` and a "Resolve this report?" dialog cannot
 /// share that verb, or a moderator reads it as the report already being
 /// resolved.
-String subjectHeadline(String id, Map<String, api.UserProfile?> profiles) {
-  if (!profiles.containsKey(id)) return _loadingLabel;
-  return profiles[id]?.displayName ?? 'Deleted account';
-}
+String subjectHeadline(String id, Map<String, api.UserProfile?> profiles) =>
+    _reported(id, profiles);
 
 /// Who wrote the reported message, for the headline of a message report.
 ///
@@ -88,6 +90,5 @@ String subjectHeadline(String id, Map<String, api.UserProfile?> profiles) {
 /// rather than "Resolving...".
 String authorHeadline(String? id, Map<String, api.UserProfile?> profiles) {
   if (id == null) return 'Author no longer on this Space';
-  if (!profiles.containsKey(id)) return _loadingLabel;
-  return profiles[id]?.displayName ?? 'Deleted account';
+  return _reported(id, profiles);
 }

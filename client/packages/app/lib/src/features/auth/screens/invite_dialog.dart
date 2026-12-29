@@ -263,14 +263,10 @@ class InviteDialogState extends ConsumerState<InviteDialog> {
     final fields = [
       // A full-screen page carries the title in its app bar instead.
       if (!widget.fullScreen) ...[
-        Text(
+        const AppSheetHeader(
           'Redeem an invite',
-          style: AppText.body.copyWith(
-            color: tokens.textPrimary,
-            fontWeight: AppWeights.semi,
-          ),
+          padding: EdgeInsets.only(bottom: AppSpacing.s12),
         ),
-        const SizedBox(height: AppSpacing.s12),
       ],
       if (_serverFromLink) ...[
         Text(

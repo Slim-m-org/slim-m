@@ -13,11 +13,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// `null` means never configured - see
 /// `store/notification_schedule.rs`'s own doc comment for why that is
 /// distinct from a schedule with every weekday empty.
 final notificationScheduleProvider =
-    FutureProvider.autoDispose<api.NotificationSchedule?>(
-      (ref) => ref.watch(apiProvider).notificationSchedule(),
-    );
+    FutureProvider.autoDispose<api.NotificationSchedule?>((ref) {
+      refetchForSession(ref, null);
+      return ref.watch(apiProvider).notificationSchedule();
+    });

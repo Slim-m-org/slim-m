@@ -19,6 +19,7 @@ use super::extract::{Authed, AuthedLimited, Json, MODULE, enforce};
 use super::messages::parse_uuid;
 use super::module_commands::CommandOutcome;
 use super::module_host::effective_capabilities;
+use super::new_account;
 use crate::hub::RoomJson;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -33,7 +34,7 @@ mod turn;
 
 pub(crate) use self::contract::RoomKind;
 pub use self::lifecycle::end_idle;
-pub(crate) use self::lifecycle::{end_call, end_channel, end_module, spawn_sweep};
+pub(crate) use self::lifecycle::{end_call, end_channel, module_went_off, spawn_sweep};
 pub(crate) use self::registry::{KeptRoom, Rooms};
 use self::turn::{Outcome, Place};
 
@@ -216,6 +217,7 @@ async fn send_input(
     if !module.enabled {
         return Err(ApiError::Conflict("module is not enabled"));
     }
+    new_account::ask_to_type(&state, ctx.user_id, &req.input).await?;
     let outcome = turn::take(&state, &module, place, ctx.user_id, &req.input).await?;
     Ok(Json(result_of(outcome)))
 }

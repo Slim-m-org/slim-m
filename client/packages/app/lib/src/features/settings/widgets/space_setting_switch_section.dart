@@ -26,6 +26,7 @@ class SpaceSettingSwitchSection extends ConsumerStatefulWidget {
     required this.semanticLabel,
     required this.whatFailed,
     this.cardDescription,
+    this.topGap = kSettingsSectionTopGap,
     required this.read,
     required this.update,
     this.unavailableReason,
@@ -36,6 +37,9 @@ class SpaceSettingSwitchSection extends ConsumerStatefulWidget {
 
   /// Said under the card's title, above the switch.
   final String? cardDescription;
+
+  /// See [SettingsSectionCard.topGap].
+  final double topGap;
   final String label;
   final String description;
   final String semanticLabel;
@@ -89,6 +93,7 @@ class _SpaceSettingSwitchSectionState
         SettingsSectionCard(
           title: widget.title,
           description: widget.cardDescription,
+          topGap: widget.topGap,
           children: [
             SettingsToggleRow(
               label: widget.label,

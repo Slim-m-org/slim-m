@@ -18,7 +18,7 @@ import '../../widgets/settings_section_header.dart';
 import '../settings_screen_scaffold.dart';
 import 'paged_first_load.dart';
 import 'debug_log_row.dart';
-import 'reports_load_more_row.dart';
+import 'paged_load_more_row.dart';
 import 'server_logging_section.dart';
 
 class DebugLogsScreen extends StatelessWidget {
@@ -81,7 +81,7 @@ class DebugLogsPane extends ConsumerWidget {
                 ],
               ),
               if (list.isNotEmpty && (logs.more || logs.error != null))
-                ReportsLoadMoreRow(
+                PagedLoadMoreRow(
                   loading: logs.loading,
                   error: logs.error,
                   onTap: controller.loadMore,

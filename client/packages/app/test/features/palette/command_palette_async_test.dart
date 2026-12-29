@@ -48,7 +48,10 @@ MockClientHandler _server({
     dmPosts?.add(request.url.path);
     await dmGate?.future;
     if (dmStatus != 200) {
-      return http.Response(jsonEncode({'error': 'denied'}), dmStatus);
+      return http.Response(
+        jsonEncode({'error': 'insufficient permissions'}),
+        dmStatus,
+      );
     }
     return http.Response(
       jsonEncode({

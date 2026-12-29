@@ -42,6 +42,7 @@ api.SlimmApi _refusingApi(api.SessionStore session) => testApi((request) async {
       200,
     );
   }
+  if (request.url.path == '/emoji') return http.Response('[]', 200);
   return http.Response('boom', 500);
 }, session: session);
 

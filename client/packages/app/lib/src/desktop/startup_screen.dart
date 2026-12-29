@@ -31,6 +31,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
 import 'desktop_window_port.dart';
+import 'rounded_window_corners.dart';
 import 'startup_lattice.dart';
 import 'startup_steps.dart';
 import 'startup_window_chrome.dart';
@@ -342,10 +343,7 @@ class _StartupScreenState extends State<StartupScreen>
       ),
     );
     if (!widget.rounded) return scaffold;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadii.window),
-      child: scaffold,
-    );
+    return RoundedWindowCorners(radius: AppRadii.window, child: scaffold);
   }
 }
 

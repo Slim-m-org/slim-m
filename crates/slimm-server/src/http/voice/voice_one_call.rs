@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 
 use super::super::AppState;
 use super::super::error::ApiError;
+use super::voice_take_out::take_out;
 use crate::hub::{Event, VoiceRemovalReason};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::voice::{RoomParticipant, VoiceDevice, VoiceError};
@@ -140,30 +141,15 @@ async fn joined_before(
 }
 
 async fn end_call(state: &AppState, user_id: UserId, channel_id: ChannelId) {
-    if state
-        .voice
-        .forget_heartbeat_reporting_removed(user_id, channel_id)
-    {
-        state
-            .hub
-            .publish(Event::VoiceActivityChanged { channel_id });
+    if take_out(state, channel_id, user_id, "they joined another call").await {
+        tracing::info!(
+            %channel_id,
+            "ended a member's older call after they joined another"
+        );
+        state.hub.publish(Event::VoiceRemoved {
+            user_id,
+            channel_id,
+            reason: VoiceRemovalReason::OtherDevice,
+        });
     }
-    match state.voice.remove_participant(channel_id, user_id).await {
-        Ok(()) => {
-            tracing::info!(
-                %channel_id,
-                "ended a member's older call after they joined another"
-            );
-            state.hub.publish(Event::VoiceRemoved {
-                user_id,
-                channel_id,
-                reason: VoiceRemovalReason::OtherDevice,
-            });
-        }
-        Err(VoiceError::Unavailable) => {}
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, %channel_id, "could not end a member's older call");
-        }
-    }
-    super::voice_ring::finish_call(state, channel_id).await;
 }

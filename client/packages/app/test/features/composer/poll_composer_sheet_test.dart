@@ -51,6 +51,10 @@ AppButton _primaryButton(WidgetTester tester) => tester.widget<AppButton>(
   ),
 );
 
+/// The sheet's own close button shares the icon, so the rows' are found by name.
+Finder _removeButtons() =>
+    find.bySemanticsLabel(RegExp(r'^Remove option \d+$'));
+
 void main() {
   group('the option list', () {
     testWidgets('starts with exactly the two required fields', (tester) async {
@@ -60,7 +64,7 @@ void main() {
       expect(_optionField(2), findsOneWidget);
       expect(_optionField(3), findsNothing);
       expect(
-        find.byIcon(AppIcons.dismiss),
+        _removeButtons(),
         findsNothing,
         reason: 'the two required fields carry no remove affordance',
       );
@@ -76,9 +80,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(_optionField(3), findsOneWidget);
-        expect(find.byIcon(AppIcons.dismiss), findsOneWidget);
+        expect(_removeButtons(), findsOneWidget);
 
-        await tester.tap(find.byIcon(AppIcons.dismiss));
+        await tester.tap(_removeButtons());
         await tester.pumpAndSettle();
 
         expect(
@@ -86,7 +90,7 @@ void main() {
           findsNothing,
           reason: 'removing the third field returns to the required two',
         );
-        expect(find.byIcon(AppIcons.dismiss), findsNothing);
+        expect(_removeButtons(), findsNothing);
       },
     );
 

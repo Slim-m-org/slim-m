@@ -61,11 +61,23 @@ class SoundboardCreateButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(soundClipsProvider).valueOrNull?.length;
+    final disabled = count == null || count >= maxSoundClips;
+    void create() => unawaited(createSoundClip(context, ref));
+    // Large text on a phone leaves no room for the words beside the title.
+    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5 &&
+        MediaQuery.sizeOf(context).width < kCompactWidth) {
+      return AppIconButton(
+        icon: AppIcons.add,
+        semanticLabel: ActionLabels.createClip,
+        tooltip: ActionLabels.createClip,
+        onPressed: disabled ? null : create,
+      );
+    }
     return AppButton(
       label: ActionLabels.createClip,
       icon: AppIcons.add,
-      disabled: count == null || count >= maxSoundClips,
-      onPressed: () => unawaited(createSoundClip(context, ref)),
+      disabled: disabled,
+      onPressed: create,
     );
   }
 }

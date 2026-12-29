@@ -11,7 +11,6 @@
 /// every other surface built on top of it.
 library;
 
-import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
@@ -22,10 +21,9 @@ import '../../channels/providers/channel_permissions.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../providers/timeout_active.dart';
 
-/// Whether a timeout ending at [until] (Unix milliseconds) still holds.
-bool timeoutActive(int? until) =>
-    until != null && until > clock.now().millisecondsSinceEpoch;
+export '../providers/timeout_active.dart' show timeoutActive;
 
 /// One viewer's rights over one [profile], and whether they share a call
 /// with them right now.
@@ -122,7 +120,7 @@ MemberModerationGates memberModerationGates(
       participants.any((p) => p.identity == profile.id && !p.isLocal);
 
   final aboveOnLadder = !get(roleLadderProvider).outranks(profile);
-  final outranked = !isSelf && (aboveOnLadder || _outranks(profile, mine, get));
+  final outranked = !isSelf && _beyondReach(profile, mine, get);
   final canTimeOut =
       !isSelf && !outranked && mine.hasPermission(Perm.kickMembers);
   final canRemove =
@@ -161,6 +159,18 @@ MemberModerationGates memberModerationGates(
   );
 }
 
+/// [MemberModerationGates.outranked] on its own, for a list that asks it per
+/// row. Watches, so only call it from a build.
+bool memberOutranked(WidgetRef ref, api.UserProfile profile) =>
+    _beyondReach(profile, ref.watch(myPermissionsProvider), ref.watch);
+
+bool _beyondReach(
+  api.UserProfile profile,
+  int mine,
+  T Function<T>(ProviderListenable<T>) get,
+) =>
+    !get(roleLadderProvider).outranks(profile) || _outranks(profile, mine, get);
+
 /// Whether the viewer may disconnect [profile] from [channelId]'s call, in that call or not.
 bool mayEjectFrom(WidgetRef ref, api.UserProfile profile, String channelId) =>
     _mayEject(profile, channelId, ref.watch);
@@ -195,7 +205,7 @@ bool _outranks(
       !mine.hasPermission(Perm.manageRoles)) {
     return false;
   }
-  final roles = get(rolesProvider).valueOrNull;
+  final roles = get(fullRolesProvider);
   if (roles == null) return false;
   var granted = 0;
   for (final role in roles) {

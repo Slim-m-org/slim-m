@@ -436,6 +436,15 @@ class SlimmApi {
   Future<Uint8List> fetchInviteBanner(String code, {required int maxBytes}) =>
       fetchPublicBytes('/invites/$code/banner', maxBytes: maxBytes);
 
+  /// [checkInvite] asked with this session, which a newer server answers with
+  /// the name of the role the invite gives.
+  Future<InviteCheck> checkInviteAsMember(String code) async {
+    // The check takes a lapsed token for a stranger and never says 401, so renew it on a call that does.
+    await send('GET', '/me');
+    return InviteCheck.fromJson(
+        await send('GET', '/invites/$code/check') as Map<String, dynamic>);
+  }
+
   /// The landing card's icon for [code], without a session, refused past [maxBytes].
   Future<Uint8List> fetchInviteIcon(String code, {required int maxBytes}) =>
       fetchPublicBytes('/invites/$code/icon', maxBytes: maxBytes);
@@ -443,6 +452,11 @@ class SlimmApi {
   /// Spends an invite for the signed-in account.
   Future<void> redeemInvite(String code) =>
       send('POST', '/invites/$code/redeem', expectNoContent: true);
+
+  /// Gives a signed-in member the role [code] grants, without the join that
+  /// [redeemInvite] announces.
+  Future<void> takeInviteRole(String code) =>
+      send('POST', '/invites/$code/role', expectNoContent: true);
 
   /// Files a report for a human to review. [id] is the client-minted UUIDv7
   /// that lets a retry replay the same report instead of colliding with it.

@@ -162,6 +162,7 @@ Owner, 2026-11-04: "validate the overlay setup, maybe it would be nice to do lik
   He chose avatars with mute icons, a toggle keybind, and a smaller, fainter panel, and added "show voice activity rings also, kindve just want to align with discord for this but simple".
   So rows are 28px tall with 11px text and 8/6 padding, the surface is 60% opaque and the text 90%.
 - Avatars are baked in Dart, once per person and picture: the cached avatar (or the tinted initials disc, as `AppAvatar` draws it) is cropped to a 48px circle and encoded as a PNG.
+  A bot or webhook is cropped to a square with the control radius instead, the shape it has everywhere else.
   A row carries its user `id`, and an `avatar` PNG only the first time that picture is sent.
   The runner decodes it into a cache keyed by user id (cairo on Linux, GDI+ on Windows) and draws that, so a speaking flicker never resends bytes.
   The cache lives as long as the window: Dart forgets what it sent whenever the window is shown or hidden, and the runner empties its cache on `hide`.

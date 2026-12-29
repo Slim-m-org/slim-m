@@ -14,7 +14,7 @@ use super::message_forwards::ForwardedDto;
 use super::message_layouts::PieceDto;
 use crate::store::{
     AttachmentSummary, CallRecord as StoreCallRecord, CommandCause, Message, MessageRevision,
-    ModuleOrigin,
+    ModuleOrigin, Sent, Store,
 };
 
 /// Which module posted a message; see [`MessageDto::via_module`].
@@ -227,6 +227,15 @@ impl MessageDto {
             deleted: true,
             ..message.into()
         }
+    }
+
+    /// [`Self::deleted`] for the retry of a send whose message was removed since.
+    pub(in crate::http) async fn of_removed(
+        store: &Store,
+        sent: &Sent,
+    ) -> anyhow::Result<Option<Self>> {
+        let is_gone = !sent.fresh && store.message_is_deleted(sent.message.id).await?;
+        Ok(is_gone.then(|| Self::deleted(sent.message.clone())))
     }
 }
 

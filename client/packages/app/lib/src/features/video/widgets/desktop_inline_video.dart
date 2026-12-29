@@ -11,12 +11,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
 import '../providers/desktop_video.dart';
 import '../providers/desktop_video_player.dart';
 import '../providers/embedded_video_player.dart';
 import 'desktop_video_view.dart';
 import 'inline_video_box.dart';
+import 'video_failure_state.dart';
 
 class DesktopInlineVideo extends ConsumerStatefulWidget {
   const DesktopInlineVideo({
@@ -111,13 +111,7 @@ class _DesktopInlineVideoState extends ConsumerState<DesktopInlineVideo> {
         child: failure == null && player != null
             ? DesktopVideoView(player: player)
             : Center(
-                child: AppErrorState(
-                  message: failure?.embeddingRefused ?? false
-                      ? 'This video can only be watched on YouTube.'
-                      : 'This video could not be played here.',
-                  retryLabel: 'Open on YouTube',
-                  onRetry: () => unawaited(openExternalHttpUrl(widget.url)),
-                ),
+                child: VideoFailureState(failure: failure, url: widget.url),
               ),
       ),
     );

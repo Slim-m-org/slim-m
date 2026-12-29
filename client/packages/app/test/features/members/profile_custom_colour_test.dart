@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/members/widgets/profile_colour_field.dart';
+import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/widgets/color_swatch_row.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -86,7 +86,7 @@ Future<_Harness> _pump(
           body: ValueListenableBuilder<bool>(
             valueListenable: shown ?? ValueNotifier(true),
             builder: (context, on, _) => on
-                ? const SingleChildScrollView(child: ProfileColourField())
+                ? const SingleChildScrollView(child: ProfileColourRow())
                 : const SizedBox(),
           ),
         ),

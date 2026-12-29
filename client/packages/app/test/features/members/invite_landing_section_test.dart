@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/messages/widgets/system_photo_picker.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_picker.dart';
 import 'package:slimm_app/src/features/messages/widgets/image_drop_zone.dart';
@@ -124,6 +125,7 @@ Future<void> _pump(
   final container = ProviderContainer(
     overrides: [
       systemPhotoPickerAvailableProvider.overrideWithValue(false),
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       attachmentPickerProvider.overrideWith(

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -41,6 +42,7 @@ Future<List<String>> _pumpAvatar(WidgetTester tester, int? updatedAt) async {
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: UserAvatar.known(
+            subject: AvatarSubject.person,
             name: 'Dana',
             userId: 'u2',
             avatarUpdatedAt: updatedAt,

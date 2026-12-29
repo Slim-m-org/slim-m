@@ -71,7 +71,9 @@ void main() {
         .recordSent('channel-a', DateTime(2026));
     container.read(categoriesNestProvider.notifier).state = true;
 
+    container.read(sessionProvider).clear();
     await clearSessionState(container.read(_refProvider));
+    await pumpEventQueue();
 
     expect(container.read(dockedThreadsProvider), isEmpty);
     expect(container.read(removedRoomsProvider), isEmpty);

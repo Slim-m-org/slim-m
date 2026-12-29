@@ -15,7 +15,7 @@ import '../../../routing/modal_page.dart' show kScrimColor;
 import '../../../widgets/short_file_name.dart';
 import 'attachment_tap_target.dart';
 import '../../../providers/bounded_image_decode.dart';
-import 'cover_resize_image.dart';
+import '../../../widgets/cover_resize_image.dart';
 import 'message_row_parts.dart' show AttachmentPlaceholder;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 

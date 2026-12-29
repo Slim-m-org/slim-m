@@ -138,7 +138,7 @@ void main() {
   test('the palette lists apps with the same icon and words', () {
     final items = buildActionItems(
       'arena',
-      0,
+      false,
       apps: const [_app],
       appChannelId: 'c1',
     );
@@ -149,7 +149,7 @@ void main() {
   });
 
   test('the palette offers no app where there is no channel to open it in', () {
-    final items = buildActionItems('arena', 0, apps: const [_app]);
+    final items = buildActionItems('arena', false, apps: const [_app]);
     expect(items, isEmpty);
   });
 

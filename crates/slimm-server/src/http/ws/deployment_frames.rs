@@ -257,6 +257,7 @@ fn broadcast_frame(event: Event) -> Result<ServerFrame, Box<Event>> {
         Event::SpaceSettingsChanged => ServerFrame::SpaceSettingsChanged,
         Event::SpaceThemesChanged => ServerFrame::SpaceThemesChanged,
         Event::EmojiChanged { .. } => ServerFrame::EmojiChanged,
+        Event::ImportedPeopleChanged => ServerFrame::ImportedPeopleChanged,
         other => return Err(Box::new(other)),
     })
 }

@@ -99,6 +99,7 @@ class BotFormHarness {
 Future<BotFormHarness> pumpBotForm(
   WidgetTester tester, {
   int status = 200,
+  String? code,
   FutureOr<http.Response> Function(http.Request)? other,
   double width = 1280,
   Future<void>? hold,
@@ -118,6 +119,7 @@ Future<BotFormHarness> pumpBotForm(
       apiProvider.overrideWith((ref) {
         final client = testApi(
           (request) async {
+            if (request.url.path == '/emoji') return http.Response('[]', 200);
             if (other != null && !request.url.path.endsWith('/submit')) {
               return other(request);
             }
@@ -125,7 +127,15 @@ Future<BotFormHarness> pumpBotForm(
             requests.add(jsonDecode(request.body) as Map<String, dynamic>);
             await hold;
             return http.Response(
-              jsonEncode({'id': requests.last['id'], 'created_at': 1}),
+              jsonEncode({
+                'id': requests.last['id'],
+                'created_at': 1,
+                if (status >= 400)
+                  'error': status == 403
+                      ? 'insufficient permissions'
+                      : 'refused',
+                'code': ?code,
+              }),
               status,
               headers: {'content-type': 'application/json'},
             );

@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/features/settings/screens/personal_settings_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
@@ -59,8 +60,14 @@ ProviderContainer _container(int permissions) {
     overrides: [
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: tokens)),
+      // A signed-in app has listed its channels before anybody gets here.
+      listedChannelRightsProvider.overrideWith((ref) => const {}),
       mockApiOverride((request) async {
-        if (request.url.path == '/devices' || request.url.path == '/blocks') {
+        if (const {
+          '/devices',
+          '/blocks',
+          '/channels',
+        }.contains(request.url.path)) {
           return http.Response(
             '[]',
             200,

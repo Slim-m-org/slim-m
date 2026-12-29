@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Bakes one person's round picture for the call panel, as a PNG the runner draws as is (decision 0096).
+/// Bakes one person's picture, round or square as their avatar is, for the call panel, as a PNG the runner draws as is (decision 0096).
 library;
 
 import 'dart:typed_data';
@@ -10,8 +10,9 @@ import 'package:slimm_design_system/design_system.dart'
     show
         AppAvatarGeometry,
         AppFonts,
+        AppRadii,
         AppWeights,
-        avatarTintFor,
+        avatarTintFromColour,
         avatarTintInk,
         initialsFor;
 
@@ -21,34 +22,42 @@ const callOverlayAvatarEdge = 48;
 /// Largest side the source picture is decoded at before it is scaled into the disc.
 const _decodeEdge = callOverlayAvatarEdge * 2;
 
-/// A circle PNG of [picture] centre-cropped, or a tinted disc with [name]'s initials when there is none or it will not decode.
+/// A PNG of [picture] centre-cropped to a circle or a [square], or a tinted one with [name]'s initials when there is none or it will not decode.
 Future<Uint8List> renderOverlayAvatar({
   required String name,
-  required String tintKey,
+  required ui.Color colour,
   Uint8List? picture,
+  bool square = false,
 }) async {
   final photo = picture == null ? null : await _decode(picture);
   try {
-    return await _bake(photo, name, tintKey);
+    return await _bake(photo, name, colour, square);
   } finally {
     photo?.dispose();
   }
 }
 
-Future<Uint8List> _bake(ui.Image? photo, String name, String tintKey) async {
+Future<Uint8List> _bake(
+  ui.Image? photo,
+  String name,
+  ui.Color colour,
+  bool square,
+) async {
   const side = callOverlayAvatarEdge * 1.0;
+  // Twice the control radius, as the picture is baked at twice its drawn size.
+  final radius = square ? AppRadii.control * 2 : side / 2;
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder)
     ..clipRRect(
       ui.RRect.fromRectAndRadius(
         const ui.Rect.fromLTWH(0, 0, side, side),
-        const ui.Radius.circular(side / 2),
+        ui.Radius.circular(radius),
       ),
     );
   if (photo != null) {
     _paintPhoto(canvas, photo);
   } else {
-    _paintInitials(canvas, name, tintKey);
+    _paintInitials(canvas, name, colour);
   }
   final recorded = recorder.endRecording();
   final ui.Image baked;
@@ -110,9 +119,9 @@ void _paintPhoto(ui.Canvas canvas, ui.Image photo) {
   );
 }
 
-void _paintInitials(ui.Canvas canvas, String name, String tintKey) {
+void _paintInitials(ui.Canvas canvas, String name, ui.Color colour) {
   const side = callOverlayAvatarEdge * 1.0;
-  canvas.drawColor(avatarTintFor(tintKey), ui.BlendMode.src);
+  canvas.drawColor(avatarTintFromColour(colour), ui.BlendMode.src);
   final initials = initialsFor(name);
   if (initials.isEmpty) return;
   const geometry = AppAvatarGeometry(side);

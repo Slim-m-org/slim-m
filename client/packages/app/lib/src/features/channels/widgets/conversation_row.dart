@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../format.dart';
 import '../../../message_preview.dart';
 import '../../../providers/providers.dart' show sessionProvider;
@@ -19,7 +20,6 @@ import '../../../widgets/count_pill.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/providers/presence_view.dart';
-import '../../members/providers/user_profiles.dart';
 import '../../messages/providers/author_is_bot.dart';
 import '../../messages/providers/repost_blocks.dart';
 import '../../messages/widgets/preview_emoji_text.dart';
@@ -208,11 +208,11 @@ class _ConversationBody extends ConsumerWidget {
   }
 
   String _authorName(WidgetRef ref, Message message) {
-    final id = message.authorId;
-    final known = id == null
-        ? null
-        : ref.watch(userProfileProvider(id)).valueOrNull?.displayName;
-    return known ?? message.authorDisplayName ?? 'Deleted user';
+    return watchPersonName(
+      ref,
+      message.authorId,
+      cached: message.authorDisplayName,
+    );
   }
 }
 

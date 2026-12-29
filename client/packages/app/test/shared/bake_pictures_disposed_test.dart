@@ -54,7 +54,10 @@ void main() {
 
   test('a call panel avatar', () async {
     final left = await _leftBy(
-      () => renderOverlayAvatar(name: 'Riley', tintKey: 'u-7'),
+      () => renderOverlayAvatar(
+        name: 'Riley',
+        colour: const ui.Color(0xFF3FA9C9),
+      ),
     );
     expect(left, isEmpty);
   });

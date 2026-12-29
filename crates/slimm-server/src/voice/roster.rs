@@ -49,6 +49,8 @@ pub struct RoomParticipant {
     pub is_muted: bool,
     /// Whether the server published this participant's deafened attribute.
     pub is_deafened: bool,
+    /// When this participant's raised hand went up, in unix milliseconds; `None` while it is down.
+    pub hand_raised_at: Option<i64>,
 }
 
 /// How long a roster read is reused. Webhook events drop it sooner, so this only bounds a missed webhook.
@@ -278,6 +280,10 @@ impl VoiceService {
                         .get(super::DEAFENED_ATTRIBUTE)
                         .map(String::as_str)
                         == Some(super::DEAFENED_ATTRIBUTE_ON),
+                    hand_raised_at: p
+                        .attributes
+                        .get(super::HAND_ATTRIBUTE)
+                        .and_then(|at| at.parse().ok()),
                 })
             })
             .collect())

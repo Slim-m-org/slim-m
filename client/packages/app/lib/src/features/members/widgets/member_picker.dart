@@ -23,6 +23,12 @@ import '../providers/member_presence.dart' show membersProvider;
 
 const _listMaxHeightFraction = 0.6;
 
+/// What every list of people says when a search finds none.
+const nobodyMatches = 'Nobody matches.';
+
+/// For a search that answers with roles as well as people.
+const nothingMatches = 'Nothing matches.';
+
 /// Opens the picker and resolves to the chosen member, or null if dismissed.
 ///
 /// Whoever is in [without] is not offered. [source] is asked for people by a
@@ -222,7 +228,7 @@ class _MemberPickerState extends ConsumerState<MemberPicker> {
     if (_shown.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.s16),
-        child: Text('Nobody matches.'),
+        child: Text(nobodyMatches),
       );
     }
     _highlighted = _highlighted.clamp(0, _shown.length - 1);

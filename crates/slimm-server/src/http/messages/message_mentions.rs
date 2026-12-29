@@ -10,83 +10,63 @@ use std::collections::HashSet;
 
 use super::super::AppState;
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_stored::Reach;
 use crate::push::recipients::directly_named;
+use crate::store::Message;
 
-/// Resolves who `content` (written by `author_id` in `channel_id`) mentions
-/// and stores the result against `message_id`, replacing whatever was there
-/// before. Called before the caller's own `hub.publish`, so a connection the
+/// Resolves who `message` mentions and stores the result, replacing whatever was there
+/// before. Called before the message is announced, so a connection the
 /// live frame reaches can already answer `is_mentioned` for it; see
 /// `store::message_mentions` and `http::ws::message_frames`.
 ///
-/// `reply_ping` is the replied-to author a reply chose to ping (see
-/// [`reply_ping_target`]); they join the mention set like a written `@name`.
+/// Whom it pings as a reply (see [`reply_ping_target`]) joins the mention set like a written `@name`.
 pub(crate) async fn resolve_and_store(
     state: &AppState,
-    channel_id: ChannelId,
-    author_id: UserId,
-    message_id: MessageId,
-    content: &str,
-    reply_ping: Option<UserId>,
+    message: &Message,
+    reach: &Reach,
 ) -> anyhow::Result<()> {
-    let under = (author_id, Some(author_id));
-    let pings = (reply_ping, &[][..]);
-    resolve_and_store_under(state, channel_id, under, message_id, content, pings, None).await
-}
-
-/// [`resolve_and_store`] for text `author_id` did not write, where `mass_authority` decides how far
-/// `@everyone`, `@here` and role mentions reach; `None` gives them none.
-/// `pings` is the reply ping and the members the text named without a mention a reader could parse.
-/// `only`, when set, narrows who may end up mentioned to those members; it never adds anyone.
-pub(crate) async fn resolve_and_store_under(
-    state: &AppState,
-    channel_id: ChannelId,
-    under: (UserId, Option<UserId>),
-    message_id: MessageId,
-    content: &str,
-    (reply_ping, named): (Option<UserId>, &[UserId]),
-    only: Option<&[UserId]>,
-) -> anyhow::Result<()> {
+    let (channel_id, content, author) = (message.channel_id, &message.content, reach.author);
     let mut mentioned = crate::mentions::mentioned_viewers_under(
         &state.store,
         channel_id,
-        under,
+        (author, reach.mass_authority),
         content,
         &state.hub.presence(),
     )
     .await?;
-    if let Some(pinged) = reply_ping
+    if let Some(pinged) = reach.reply_ping
         && !mentioned.contains(&pinged)
     {
         mentioned.push(pinged);
     }
-    for user in named {
-        if *user != under.0 && !mentioned.contains(user) {
+    for user in &reach.named {
+        if *user != author && !mentioned.contains(user) {
             mentioned.push(*user);
         }
     }
     for user in
-        crate::mentions::thread_participants_reached(&state.store, channel_id, under.0).await?
+        crate::mentions::thread_participants_reached(&state.store, channel_id, author).await?
     {
         if !mentioned.contains(&user) {
             mentioned.push(user);
         }
     }
-    crate::mentions::drop_blockers(&state.store, under.0, &mut mentioned).await?;
+    crate::mentions::drop_blockers(&state.store, author, &mut mentioned).await?;
     let written = directly_named(content);
     let mut direct = state.store.user_ids_for_usernames(&written).await?;
-    for user in named {
+    for user in &reach.named {
         if !direct.contains(user) {
             direct.push(*user);
         }
     }
-    if let Some(only) = only {
+    if let Some(only) = &reach.only {
         mentioned.retain(|user| only.contains(user));
         direct.retain(|user| only.contains(user));
     }
-    crate::mentions::drop_blockers(&state.store, under.0, &mut direct).await?;
+    crate::mentions::drop_blockers(&state.store, author, &mut direct).await?;
     state
         .store
-        .set_message_mentions(message_id, &mentioned, reply_ping, &direct)
+        .set_message_mentions(message.id, &mentioned, reach.reply_ping, &direct)
         .await
 }
 
@@ -111,7 +91,7 @@ pub(crate) async fn refresh_after_edit(
     channel_id: ChannelId,
     author: UserId,
     before: &str,
-    message: &crate::store::Message,
+    message: &Message,
 ) -> anyhow::Result<()> {
     let reply_ping = kept_reply_ping(state, channel_id, author, message.id).await?;
     let mut may: HashSet<UserId> = state.store.mentioned_user_ids(message.id).await?;
@@ -131,17 +111,12 @@ pub(crate) async fn refresh_after_edit(
         added.retain(|user| !already.contains(user) || new.contains(user));
         may.extend(added);
     }
-    let may: Vec<UserId> = may.into_iter().collect();
-    resolve_and_store_under(
-        state,
-        channel_id,
-        (author, Some(author)),
-        message.id,
-        &message.content,
-        (reply_ping, &[]),
-        Some(&may),
-    )
-    .await
+    let reach = Reach {
+        reply_ping,
+        only: Some(may.into_iter().collect()),
+        ..Reach::of(author)
+    };
+    resolve_and_store(state, message, &reach).await
 }
 
 /// The ping an edit of `message_id` keeps: the one its send stored, if that

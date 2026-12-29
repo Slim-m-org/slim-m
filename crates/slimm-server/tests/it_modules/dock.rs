@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use slimm_server::config::Config;
 use slimm_server::db;
 use slimm_server::http::dock::Dock;
+use slimm_server::hub::{Event, Hub};
 use slimm_server::permissions::Permissions;
 use slimm_server::store::{Store, User};
 use tokio::net::TcpListener;
@@ -467,4 +468,40 @@ async fn an_uninstall_after_a_reinstall_is_audited_again() {
         .iter()
         .filter(|e| e["action"] == "module.uninstall");
     assert_eq!(uninstalls.count(), 3, "{entries:?}");
+}
+
+/// Everybody online reads their module lists again on this.
+#[tokio::test]
+async fn installing_switching_and_removing_a_module_is_announced() {
+    let (s, _guard) = store("slimm-dock-announced").await;
+    let (admin, _member) = deployment(&s).await;
+    let session = s.open_session(admin.id, "laptop").await.unwrap();
+    let token = session.access_token.as_str();
+    let hub = Hub::new();
+    let router = support::app::builder(s.clone())
+        .hub(hub.clone())
+        .dock(Dock::for_test(&fake_registry().await))
+        .router();
+    let mut events = hub.subscribe();
+    let base = "/space/dock/modules/code-exec";
+    let steps = [
+        req_json(
+            "POST",
+            &format!("{base}/install"),
+            token,
+            json!({ "version": "0.1.0" }),
+        ),
+        req("POST", &format!("{base}/enable"), token),
+        req("POST", &format!("{base}/disable"), token),
+        req("DELETE", &format!("{base}/install"), token),
+    ];
+    for step in steps {
+        let asked = format!("{} {}", step.method(), step.uri());
+        let status = router.clone().oneshot(step).await.unwrap().status();
+        assert!(status.is_success(), "{asked}: {status}");
+        let heard = std::iter::from_fn(|| events.try_recv().ok())
+            .filter(|event| matches!(event, Event::SpaceSettingsChanged))
+            .count();
+        assert_eq!(heard, 1, "{asked}");
+    }
 }

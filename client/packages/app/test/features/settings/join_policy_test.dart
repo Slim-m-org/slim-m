@@ -130,7 +130,8 @@ void main() {
 
     await tester.tap(find.text('Who can join'));
     await frames();
-    expect(find.text('Anyone with the address'), findsNothing);
+    // The row already shows the pick, so an open menu is told by the others.
+    expect(find.text('People with an invite'), findsNothing);
 
     saved.complete(answer);
     await frames();

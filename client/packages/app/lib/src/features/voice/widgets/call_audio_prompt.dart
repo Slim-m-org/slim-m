@@ -18,8 +18,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../members/providers/presence_controller.dart';
-import '../../members/providers/user_profiles.dart';
 import '../providers/call_audio.dart';
 import '../providers/call_audio_ask.dart';
 import 'overlay_escape.dart';
@@ -124,7 +124,6 @@ class _PromptBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final asker = ref.watch(userProfileProvider(session.askedBy)).valueOrNull;
     final hidden =
         ref.watch(ownVisibilityProvider) == api.PresenceVisibility.hidden;
     final controller = ref.read(callAudioProvider(channelId).notifier);
@@ -159,7 +158,7 @@ class _PromptBody extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.s8),
             Text(
-              '${asker?.displayName ?? 'Someone'} asked. '
+              '${watchPersonName(ref, session.askedBy)} asked. '
               '${session.isServerTranscript ? 'The server writes it down.' : 'These are the module\'s own words.'}',
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),

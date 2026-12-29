@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show GroupDmChannel;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../providers/call_recap.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../providers/dm_call.dart';
@@ -141,7 +142,7 @@ class VoiceConnecting extends ConsumerWidget {
 
 /// Who is already in the call, overlapped, or one empty seat when nobody is:
 /// the lane always runs toward the room.
-class _RoomSeats extends StatelessWidget {
+class _RoomSeats extends ConsumerWidget {
   const _RoomSeats({required this.room, required this.tokens});
 
   final List<api.VoiceRosterParticipant> room;
@@ -154,7 +155,7 @@ class _RoomSeats extends StatelessWidget {
   static const double _ring = 2;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (room.isEmpty) {
       return Container(
         width: AppAvatarSize.s32,
@@ -166,6 +167,9 @@ class _RoomSeats extends StatelessWidget {
       );
     }
     final shown = room.take(_shown).toList(growable: false);
+    final shapes = [
+      for (final person in shown) watchAvatarShape(ref, person.userId),
+    ];
     const step = AppAvatarSize.s32 - _overlap;
     return Semantics(
       label: '${room.length} in the call',
@@ -181,8 +185,9 @@ class _RoomSeats extends StatelessWidget {
                 top: i == 0 ? 0 : -_ring,
                 child: Container(
                   padding: EdgeInsets.all(i == 0 ? 0 : _ring),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+                  decoration: appAvatarFrame(
+                    shapes[i],
+                    inset: _ring,
                     color: tokens.surfaceBase,
                   ),
                   child: UserAvatar(

@@ -12,11 +12,11 @@ use serde::{Deserialize, Serialize};
 
 use super::super::AppState;
 use super::super::category_sight::CategorySight;
-use super::super::channels::channel_validation::validate_channel_name;
 use super::super::channels::{ChannelDto, require_manager_who_sees, restricted_after_write};
 use super::super::error::ApiError;
 use super::super::extract::{CANVAS_EXPORT, Json};
 use super::super::messages::parse_uuid;
+use super::super::names::validate_name;
 use super::super::participant::Participant;
 use super::canvas_ops_write::publish;
 use super::canvas_write::ensure_may_draw;
@@ -172,7 +172,7 @@ async fn export(
     let id = ChannelId(parse_uuid(&body.id)?);
     let clear_source = body.clear_source == Some(true);
     let source_category = require_exporter(&state, ctx.user_id, source_id, clear_source).await?;
-    let name = validate_channel_name(&body.name)?;
+    let name = validate_name(&body.name)?;
     let category_id =
         target_category(&state, ctx.user_id, body.category_id, source_category).await?;
     let _slot = ExportSlot::take(source_id).ok_or_else(busy)?;

@@ -19,6 +19,7 @@ import '../../settings/screens/admin/retention_section.dart';
 import '../../settings/screens/admin/screen_share_cap_section.dart';
 import '../../settings/widgets/join_gate_section.dart';
 import '../../settings/widgets/join_policy_row.dart';
+import '../../settings/widgets/settings_draft_guard.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
@@ -51,7 +52,10 @@ class AdminSetupStepBody extends ConsumerWidget {
   final AdminSetupStep step;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      UnguardedDrafts(child: _sections(ref));
+
+  Widget _sections(WidgetRef ref) {
     final capacity = ref.watch(managedServerProvider)
         ? null
         : ref.watch(spaceSetupProvider).valueOrNull?.capacity;

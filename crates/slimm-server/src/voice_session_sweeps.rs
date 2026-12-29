@@ -12,7 +12,7 @@ use crate::sweeps::spawn_recorded_sweep;
 use crate::voice::{RoomParticipant, VoiceError, VoiceService};
 
 /// How often voice sessions past their retention are deleted.
-const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+pub(crate) const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Tells subscribed modules that these sessions have ended.
 pub fn publish_closed(hub: &Hub, closed: &[VoiceSession]) {
@@ -175,14 +175,18 @@ pub async fn retry_deferred_reopens(store: &Store, voice: &VoiceService) {
     }
 }
 
+/// One pass of the voice session retention sweep, callable without the timer.
+pub async fn run_voice_session_sweep_pass(store: &Store) {
+    match store.sweep_voice_sessions().await {
+        Ok(swept) => crate::sweeps::record_sweep_run(store, "voice_sessions", swept as i64).await,
+        Err(err) => tracing::warn!(%err, "could not sweep old voice sessions"),
+    }
+}
+
 /// Runs the retention sweep in the background; see [`spawn_recorded_sweep`].
 pub(crate) fn spawn_retention_sweep(store: Store) {
     spawn_recorded_sweep(store.clone(), "voice_sessions", SWEEP_INTERVAL, move || {
         let store = store.clone();
-        async move {
-            if let Err(err) = store.sweep_voice_sessions().await {
-                tracing::warn!(%err, "could not sweep old voice sessions");
-            }
-        }
+        async move { run_voice_session_sweep_pass(&store).await }
     });
 }

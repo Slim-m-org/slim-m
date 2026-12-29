@@ -26,6 +26,7 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
 import '../../canvas/providers/canvas_open.dart';
@@ -47,7 +48,7 @@ import 'channel_notifications_menu.dart';
 /// its Notifications submenu (tapping the active
 /// choice clears back to the account default), and "Channel
 /// settings" for a caller who holds [canManage], the deployment-wide
-/// MANAGE_ROLES bit, or both - the settings screen itself decides which
+/// MANAGE_ROLES bit (deployment-wide or through this channel's rows), or both - the settings screen itself decides which
 /// sections a holder of only one of the two actually sees. A [canManage]
 /// holder also gets "Delete channel..." so deleting is not three taps deep.
 ///
@@ -61,17 +62,13 @@ List<Widget> channelRowMenuItems(
   Channel channel,
   bool canManage, {
   ValueChanged<BuildContext>? moveToCategory,
+  bool managesRolesHere = false,
 }) {
   final context = menuHostContext(rowContext);
   final container = ProviderScope.containerOf(context, listen: false);
-  // Coarse deployment-wide gate like the channel-manage one; the overwrite screen re-checks this channel's own MANAGE_ROLES on open.
   final canManageRoles =
-      container
-          .read(meProvider)
-          .valueOrNull
-          ?.permissions
-          .hasPermission(Perm.manageRoles) ??
-      false;
+      managesRolesHere ||
+      container.read(myPermissionsProvider).hasPermission(Perm.manageRoles);
 
   // It stands where its channel stands and has no permissions of its own.
   final isPrivateThread = channel.privateUnder != null;

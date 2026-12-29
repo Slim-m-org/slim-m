@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_info_line.dart';
 import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_section_header.dart';
@@ -35,6 +36,7 @@ class DockManifestView extends StatelessWidget {
     required this.manifest,
     required this.installed,
     required this.busy,
+    this.installing = false,
     required this.error,
     required this.onErrorDismiss,
     required this.onInstall,
@@ -112,6 +114,9 @@ class DockManifestView extends StatelessWidget {
   /// Puts the switches back to what this space approved.
   final VoidCallback onDiscardAccess;
   final bool busy;
+
+  /// The part of [busy] that sends the access switches.
+  final bool installing;
   final String? error;
   final VoidCallback onErrorDismiss;
   final VoidCallback onInstall;
@@ -174,6 +179,14 @@ class DockManifestView extends StatelessWidget {
       busy: busy,
       onPressed: onInstall,
     );
+    return DraftLeaveScope(
+      dirty: _accessChanges > 0,
+      saving: installing,
+      child: _page(primary),
+    );
+  }
+
+  Widget _page(DockPrimaryAction primary) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

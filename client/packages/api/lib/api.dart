@@ -177,6 +177,7 @@ export 'src/events.dart'
         AccountNotificationsChanged,
         CategoryMuteChanged,
         SpaceSettingsChanged,
+        ImportedPeopleChanged,
         SpaceThemesChanged,
         EmojiChanged,
         DmChanged,
@@ -270,5 +271,6 @@ export 'src/events_call_keys.dart'
         CallKeySent,
         CallKeyWanted;
 export 'src/models.dart';
+export 'src/name_match.dart';
 export 'src/text_marks.dart'
     show capCombiningMarks, foldMarks, inCodeRanges, kMaxMarksPerBase;

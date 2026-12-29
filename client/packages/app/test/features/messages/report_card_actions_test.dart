@@ -258,6 +258,7 @@ void main() {
         reports: [
           reportJson(id: 'r1', subjectKind: 'user', subjectId: 'author-1'),
         ],
+        profiles: const {'author-1': 'Author'},
       );
 
       expect(find.byType(TimeoutDurationChips), findsNothing);
@@ -269,6 +270,7 @@ void main() {
         reports: [
           reportJson(id: 'r1', subjectKind: 'user', subjectId: 'author-1'),
         ],
+        profiles: const {'author-1': 'Author'},
         permissions: Perm.kickMembers,
       );
 
@@ -292,6 +294,7 @@ void main() {
         reports: [
           reportJson(id: 'r1', subjectKind: 'user', subjectId: 'author-1'),
         ],
+        profiles: const {'author-1': 'Author'},
         permissions: Perm.kickMembers,
         beforeReply: (call) async {
           if (call.path == '/members/author-1/timeout') await timedOut.future;

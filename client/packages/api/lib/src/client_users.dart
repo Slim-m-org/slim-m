@@ -36,7 +36,8 @@ extension SlimmApiUsers on SlimmApi {
   /// Pass an empty string for [statusText]/[pronouns]/[about] to clear it
   /// back to none, the same "blank clears it" convention `updateChannel`'s
   /// `topic` uses. [profileColor] has no clearing case: every account always
-  /// has one; sending it without [profileColorRgb] drops a custom colour. The username is not editable here: it backs the live
+  /// has one; sending it without [profileColorRgb] drops a custom colour.
+  /// [callTileRgb] stays kept while [callTile] is something else. The username is not editable here: it backs the live
   /// per-account uniqueness index, so changing it needs a dedicated flow that
   /// can handle the resulting collision.
   Future<UserProfile> updateMe({
@@ -46,6 +47,9 @@ extension SlimmApiUsers on SlimmApi {
     String? about,
     int? profileColor,
     int? profileColorRgb,
+    bool? profileRing,
+    CallTileGround? callTile,
+    int? callTileRgb,
   }) async {
     final json = await send(
       'PATCH',
@@ -57,6 +61,9 @@ extension SlimmApiUsers on SlimmApi {
         if (about != null) 'about': about,
         if (profileColor != null) 'profile_color': profileColor,
         if (profileColorRgb != null) 'profile_color_rgb': profileColorRgb,
+        if (profileRing != null) 'profile_ring': profileRing,
+        if (callTile != null) 'call_tile': callTile.name,
+        if (callTileRgb != null) 'call_tile_rgb': callTileRgb,
       },
     );
     return UserProfile.fromJson(json as Map<String, dynamic>);

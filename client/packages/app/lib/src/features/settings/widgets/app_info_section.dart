@@ -51,7 +51,7 @@ class AppInfoSection extends ConsumerWidget {
                 value: ref.watch(autoUpdateProvider),
                 semanticLabel: 'Automatic updates',
                 onChanged: (v) =>
-                    unawaited(ref.read(autoUpdateProvider.notifier).set(v)),
+                    unawaited(ref.read(autoUpdateProvider.notifier).select(v)),
               ),
             AppListRow(
               label: 'Release notes',

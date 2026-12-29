@@ -5,12 +5,14 @@ import 'incoming_call_ring_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
+import '../../members/providers/avatar_subject.dart';
+import '../../members/providers/person_name.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import 'voice_call_controls.dart' show CallDockButton;
 import '../../../widgets/floating_dock_card.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 /// At or above `kCompactWidth`: a floating card, the same
 /// `FloatingDockCard` shape a call's own controls already use, positioned
@@ -39,7 +41,7 @@ class ExpandedIncomingCallRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final profile = ref.watch(userProfileProvider(ring.callerId)).valueOrNull;
-    final name = profile?.displayName ?? 'Someone';
+    final name = watchPersonName(ref, ring.callerId);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
@@ -50,6 +52,7 @@ class ExpandedIncomingCallRow extends ConsumerWidget {
             name: name,
             userId: profile?.id,
             avatarUpdatedAt: profile?.avatarUpdatedAt,
+            subject: AvatarSubject.of(profile),
             profileColour: profile == null
                 ? null
                 : profileColourOfUser(profile),

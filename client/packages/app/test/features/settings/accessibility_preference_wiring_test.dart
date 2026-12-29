@@ -51,7 +51,9 @@ void main() {
     'high contrast moves borderSubtle and textDisabled to the boosted roles',
     (tester) async {
       final container = _container();
-      container.read(highContrastControllerProvider.notifier).state = true;
+      await container
+          .read(highContrastControllerProvider.notifier)
+          .select(true);
       await _pumpApp(tester, container);
 
       final tokens = _paintedTheme(tester).extension<AppTokens>()!;

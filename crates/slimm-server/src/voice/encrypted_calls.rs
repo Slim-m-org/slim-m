@@ -285,11 +285,11 @@ impl EncryptedCallRegistry {
         self.lock().remove(&channel);
     }
 
-    /// Whether another person has a place in the call.
-    pub fn has_room(&self, channel: ChannelId, user: UserId) -> bool {
-        self.lock()
-            .get(&channel)
-            .is_none_or(|call| call.holders.contains_key(&user) || call.holders.len() < MAX_PEOPLE)
+    /// Whether another person has a place in the call, with `coming` others on their way to it.
+    pub fn has_room(&self, channel: ChannelId, user: UserId, coming: usize) -> bool {
+        self.lock().get(&channel).is_none_or(|call| {
+            call.holders.contains_key(&user) || call.holders.len() + coming < MAX_PEOPLE
+        })
     }
 
     /// Whether a later card of `user` took the place of `card` in the running call.

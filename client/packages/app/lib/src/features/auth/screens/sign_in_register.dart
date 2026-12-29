@@ -12,6 +12,7 @@ import '../../first_run/providers/first_run_inviter.dart';
 import '../../settings/widgets/totp_sign_in_prompt.dart';
 import '../providers/pending_sign_outs.dart';
 import '../providers/sign_in_identity.dart';
+import '../providers/signup_keys.dart';
 import 'sign_in_invite_redeem.dart';
 
 typedef NewAccountCredentials = ({String username, String password});
@@ -49,6 +50,7 @@ Future<void> registerTrialAccount(
   required StateController<bool> justRegistered,
   required String username,
   required String invite,
+  required SignupKeys signupKeys,
 }) async {
   justRegistered.state = true;
   await api.createTrialAccount(
@@ -58,6 +60,7 @@ Future<void> registerTrialAccount(
     clientKind: identity.clientKind,
     clientVersion: identity.clientVersion,
     installId: identity.installId,
+    signupKey: signupKeys.keyFor(api.baseUrl, invite, username),
   );
 }
 

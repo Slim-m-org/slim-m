@@ -5,6 +5,7 @@ A field that lets someone type past the server's cap fails only at submit, and
 one that stops short refuses a value the server would take. Both sides are
 hand-written, so nothing else notices when one of them moves.
 """
+import math
 import re
 import sys
 import unittest
@@ -46,6 +47,7 @@ MIRRORS = {
     "callNote": ("http/voice/voice_transcript_marks.rs", "MAX_NOTE_CHARS"),
     "screenNote": ("http/ws/signals_screen_annotation.rs", "MAX_ANNOTATION_TEXT_CHARS"),
     "debugLogNote": ("http/debug_logs.rs", "MAX_NOTE_CHARS"),
+    "trialAttachmentBytes": ("http/trial_accounts.rs", "TRIAL_ATTACHMENT_MAX_BYTES"),
 }
 
 # Further server caps an InputLimits entry also stands for.
@@ -70,13 +72,13 @@ def client_limits(source: str) -> dict[str, int]:
 
 def server_constant(source: str, name: str, read_module=None) -> int | None:
     """The constant's value, following one `crate::path::CONST` alias through [read_module]."""
-    pattern = re.compile(rf"\bconst {name}: usize = ([\d_]+|crate(?:::\w+)+);")
+    pattern = re.compile(rf"\bconst {name}: (?:usize|u64) = ([\d_]+(?: \* [\d_]+)*|crate(?:::\w+)+);")
     found = pattern.search(strip_rust_comments(source))
     if not found:
         return None
     value = found.group(1)
     if not value.startswith("crate::"):
-        return int(value.replace("_", ""))
+        return math.prod(int(part) for part in value.replace("_", "").split(" * "))
     if read_module is None:
         return None
     *module, constant = value.split("::")[1:]
@@ -99,7 +101,7 @@ def mismatches(client: dict[str, int], read_server) -> list[str]:
         if name not in client:
             found.append(f"InputLimits.{name} is missing from the client")
         elif server is None:
-            found.append(f"{constant} is not a usize constant in {path}")
+            found.append(f"{constant} is not an integer constant in {path}")
         elif server != client[name]:
             found.append(f"InputLimits.{name} is {client[name]} but {constant} in {path} is {server}")
         for path, constant in ALSO_MIRRORED.get(name, []):

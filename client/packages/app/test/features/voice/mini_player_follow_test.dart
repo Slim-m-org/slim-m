@@ -61,6 +61,16 @@ void main() {
     });
   });
 
+  test('the floating window carries the same share as the card', () {
+    _run((async) {
+      final rig = _Rig([_p('a'), _p('b')]);
+      rig.container.listen(floatingFeedProvider, (_, _) {});
+      rig.watch.focus('b');
+      expect(rig.shown, 'b');
+      expect(rig.container.read(floatingFeedProvider)?.identity, 'b');
+    });
+  });
+
   test('a camera alone gets no card, a share does', () {
     _run((async) {
       final rig = _Rig([_p('a', share: false, camera: true)]);

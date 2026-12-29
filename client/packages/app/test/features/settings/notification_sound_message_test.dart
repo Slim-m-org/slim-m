@@ -224,7 +224,7 @@ void main() {
     await pumpEventQueue();
     await setup.container
         .read(messageSoundSettingsProvider.notifier)
-        .setEnabled(false);
+        .select(false);
     setup.events.add(
       api.MessageCreated(
         _message(id: 'm1', authorId: 'alice', channelId: 'dm-1', content: 'hi'),
@@ -296,7 +296,7 @@ void main() {
       final setup = await viewing();
       await setup.container
           .read(uiSoundSettingsProvider.notifier)
-          .setEnabled(false);
+          .select(false);
       say(setup, 'hello');
       await pumpEventQueue();
 

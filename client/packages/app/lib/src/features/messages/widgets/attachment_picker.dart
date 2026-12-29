@@ -183,9 +183,8 @@ Future<void> runAttachmentPick({
   required FocusNode focus,
   required bool Function() isMounted,
   required VoidCallback onPickerFailed,
-  required Future<void> Function(FileSource file) stage,
+  required Future<void> Function(List<FileSource> files) stageAll,
   PickerTempFiles? tempFiles,
-  void Function(String name)? onStageFailed,
 }) async {
   final List<PlatformFile> files;
   try {
@@ -203,21 +202,15 @@ Future<void> runAttachmentPick({
   final batch = Object();
   tempFiles?.update(batch, reading: true);
   try {
-    for (final picked in files) {
-      try {
-        await stage(
-          FileSource(
-            name: picked.name,
-            length: () async => await picked.length() ?? 0,
-            readAll: picked.readAsBytes,
-            openRead: picked.readAsByteStream,
-          ),
-        );
-      } catch (e, stack) {
-        reportFailure(LogTag.media, 'stage a picked file', e, stack);
-        onStageFailed?.call(picked.name);
-      }
-    }
+    await stageAll([
+      for (final picked in files)
+        FileSource(
+          name: picked.name,
+          length: () async => await picked.length() ?? 0,
+          readAll: picked.readAsBytes,
+          openRead: picked.readAsByteStream,
+        ),
+    ]);
   } finally {
     tempFiles?.update(batch, reading: false);
   }

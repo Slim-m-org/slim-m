@@ -15,8 +15,6 @@
 //! holds the permission for. A deployment with no such module answers an empty
 //! list - no launchable apps anywhere in the client.
 
-use std::sync::Arc;
-
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::routing::{get, post};
@@ -26,14 +24,15 @@ use super::AppState;
 use super::channel_slow_mode::enforce_slow_mode;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
+use super::message_mentions::resolve_and_store;
 use super::message_validation::validate_content;
 use super::messages::{MessageDto, parse_uuid};
 use super::module_commands::{ModuleInfoDto, reachable_extension_points};
 use super::module_hooks::{Draft, HookPoint, guard_write};
 use super::new_account::{self, Act};
 use super::post_commit::after_commit;
-use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_stored::{Reach, Shown, announce};
 use crate::permissions::Permissions;
 use crate::store::{
     AppLaunch, AppSurface as StoreAppSurface, CreateAppSurfaceError, SendRules, Store, Wake,
@@ -134,13 +133,7 @@ async fn create(
 
     // Launching an app is a message send, gated exactly like one: view plus send, evaluated in this channel.
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
-    if !state
-        .store
-        .has_permission(ctx.user_id, channel_id, needed)
-        .await?
-    {
-        return Err(ApiError::Forbidden);
-    }
+    super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     // Refuse launching an app the caller could never see offered, by the same three checks discovery filters on; the run gate is re-checked per run inside execute_command.
     if !caller_may_launch(&state, ctx.user_id, &req.module_id, &req.command).await? {
@@ -221,6 +214,9 @@ async fn create(
 
     // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
     crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
+    if let Some(removed) = MessageDto::of_removed(&state.store, &sent).await? {
+        return Ok(Json(removed));
+    }
 
     let surface = after_commit(
         "its app surface",
@@ -233,18 +229,11 @@ async fn create(
 
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
+        let reach = Reach::of(ctx.user_id);
         // An app message's caption can carry a mention like any other message's content.
         after_commit(
             "its mentions",
-            super::message_mentions::resolve_and_store(
-                &state,
-                channel_id,
-                ctx.user_id,
-                sent.message.id,
-                &sent.message.content,
-                None,
-            )
-            .await,
+            resolve_and_store(&state, &sent.message, &reach).await,
         );
 
         // A run can race this send, so block 0 may already exist by now.
@@ -256,33 +245,13 @@ async fn create(
         .next()
         .and_then(|(_, runs)| runs.into_iter().find(|r| r.block_index == 0));
 
-        state.hub.publish(Event::Message(MessageEvent::Created {
-            message: Arc::new(sent.message.clone()),
-            attachments: Arc::new(Vec::new()),
-            forwarded: None,
-            app_surface: surface.map(Arc::new),
-            code_run: block_zero.map(Arc::new),
-            poll: None,
-            embeds: Arc::new(Vec::new()),
-            call: None,
-            components: std::sync::Arc::new(Vec::new()),
-            lookups: Default::default(),
-        }));
-        state.push.notify_message(
-            state.store.clone(),
-            crate::push::SentMessage {
-                channel_id,
-                author_id: ctx.user_id,
-                message_id: sent.message.id,
-                seq: sent.message.seq,
-                content: sent.message.content.clone(),
-                presence: state.hub.presence(),
-                reply_ping: None,
-                mass_authority: Some(ctx.user_id),
-                mention_only: None,
-            },
-        );
-        super::threads::notify_reply(&state, channel_id).await;
+        let shown = Shown {
+            app_surface: surface,
+            code_run: block_zero,
+            ..Shown::default()
+        };
+        let told = (&state.store, &state.hub, &state.push);
+        announce(told, sent.message, shown, reach).await;
     }
 
     Ok(Json(dto))

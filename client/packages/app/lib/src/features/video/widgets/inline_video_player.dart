@@ -10,12 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../external_link.dart';
 import '../providers/embedded_video_player.dart';
 import '../providers/inline_video_player.dart';
 import '../providers/video_playback_coordinator.dart';
 import 'video_fullscreen.dart';
 import 'inline_video_box.dart';
+import 'video_failure_state.dart';
 
 class InlineVideoPlayer extends ConsumerStatefulWidget {
   const InlineVideoPlayer({
@@ -80,13 +80,7 @@ class _InlineVideoPlayerState extends ConsumerState<InlineVideoPlayer> {
         child: failure == null
             ? _handle.view
             : Center(
-                child: AppErrorState(
-                  message: failure.embeddingRefused
-                      ? 'This video can only be watched on YouTube.'
-                      : 'This video could not be played here.',
-                  retryLabel: 'Open on YouTube',
-                  onRetry: () => unawaited(openExternalHttpUrl(widget.url)),
-                ),
+                child: VideoFailureState(failure: failure, url: widget.url),
               ),
       ),
     );

@@ -163,7 +163,7 @@ void main() {
         find.textContaining(RegExp(r'^\d{4}-\d{2}-\d{2}')),
         findsOneWidget,
       );
-      expect(find.textContaining('deleted account'), findsNothing);
+      expect(find.textContaining('Deleted user'), findsNothing);
     });
   }
 

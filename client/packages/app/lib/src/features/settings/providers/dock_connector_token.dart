@@ -5,13 +5,13 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Forgotten when the account signs out or changes, as the token belongs to that session.
 final dockConnectorTokenProvider = StateProvider.family<String?, String>((
   ref,
   moduleId,
 ) {
-  ref.watch(sessionProvider.select((session) => session.tokens?.userId));
+  followSession(ref);
   return null;
 });

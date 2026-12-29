@@ -37,7 +37,10 @@ api.SlimmApi _rateLimitedApi(Ref ref) => testApi(
 
 /// Every upload hangs, so a staged file stays uploading for the whole test.
 api.SlimmApi _hangingApi(Ref ref) => testApi(
-  (request) => Completer<http.Response>().future,
+  // The emoji list is answered, or each try for it would leave a deadline of its own.
+  (request) => request.url.path == '/emoji'
+      ? Future.value(http.Response('[]', 200))
+      : Completer<http.Response>().future,
   session: ref.watch(sessionProvider),
 );
 
@@ -134,6 +137,9 @@ void main() {
   ) async {
     await pumpPhone(tester, apiBuilder: _hangingApi);
     await pasteMany(tester, 1);
+    // The size limit is asked first and given up on after three seconds.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
 
     expect(find.text('shot-0.png'), findsOneWidget);
     expect(find.textContaining('Send waits'), findsNothing);

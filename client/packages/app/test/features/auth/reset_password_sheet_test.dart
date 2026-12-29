@@ -21,6 +21,8 @@ import 'package:slimm_app/src/features/auth/screens/reset_password_sheet.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
+import '../../support/async_wait.dart';
+
 final _server = Uri.parse('https://chat.example');
 
 /// Opens the sheet and hands back both the recorded reset calls and a getter
@@ -265,6 +267,33 @@ void main() {
           'clear the same address bar sign-in does - an unparseable address '
           'and cleartext to the internet are both refused before the sheet '
           'ever opens',
+    );
+  });
+
+  testWidgets('a lost answer says the new password may already be set', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      client: MockClient((request) async {
+        if (request.url.path == '/auth/reset') {
+          throw http.ClientException('connection closed');
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+
+    await _fill(
+      tester,
+      code: 'a-real-code',
+      password: 'a-long-enough-password',
+    );
+    await tester.tap(find.text('Set new password'));
+    await pumpFrames(tester);
+
+    expect(
+      find.textContaining('may already be set, so try signing in with it'),
+      findsOneWidget,
     );
   });
 }
