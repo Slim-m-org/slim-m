@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// A person's own colour reaches their initials disc as a deep shade the white
-/// initials read on, and a square avatar ignores it.
+/// initials read on, on a circle and a square alike.
 library;
 
 import 'package:flutter/material.dart';
@@ -74,17 +74,35 @@ void main() {
     expect(_discOf(tester), avatarTintFor('u-1'));
   });
 
-  testWidgets('a square avatar ignores tintColor', (tester) async {
+  testWidgets('a square avatar takes tintColor like a round one', (
+    tester,
+  ) async {
+    const colour = Color(0xFF3FA9C9);
     await tester.pumpWidget(
       _app(
         const AppAvatar(
           name: 'Build Bot',
           shape: AppAvatarShape.square,
-          tintColor: Color(0xFF3FA9C9),
+          tintColor: colour,
         ),
       ),
     );
 
-    expect(find.byType(AppShapedDisc), findsNothing);
+    expect(_discOf(tester), avatarTintFromColour(colour));
+  });
+
+  testWidgets('a square with a placeholder is a plain tile', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const AppAvatar(
+          name: 'Release feed',
+          shape: AppAvatarShape.square,
+          placeholder: Icon(AppIcons.code),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(AppIcons.code), findsOneWidget);
+    expect(find.text('RF'), findsNothing);
   });
 }

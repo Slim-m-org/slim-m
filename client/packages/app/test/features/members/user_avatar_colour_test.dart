@@ -143,7 +143,7 @@ void main() {
     expect(avatar.tintColor, defaultProfileColour('u-dana'));
   });
 
-  testWidgets('a square avatar is never handed a colour', (tester) async {
+  testWidgets('a bot is square and keeps its own colour', (tester) async {
     final avatar = await _avatar(
       tester,
       const UserAvatar.known(
@@ -166,7 +166,8 @@ void main() {
     );
 
     expect(avatar.shape, AppAvatarShape.square);
-    expect(avatar.tintColor, isNull);
+    expect(avatar.tintColor, defaultProfileColour('u-bot'));
+    expect(find.text(initialsFor('Build Bot')), findsOneWidget);
   });
 
   test('the fallback is the preset the server would give that id', () {

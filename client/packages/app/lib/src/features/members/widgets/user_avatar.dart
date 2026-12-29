@@ -142,35 +142,19 @@ class UserAvatar extends ConsumerWidget {
   final (int?,)? _known;
   final bool _posted;
 
-  /// What a square shows with no picture: a bot's initials, or a mark for a
-  /// webhook, whose name is whatever its post claimed.
+  /// A webhook's mark in place of initials: its name is whatever a post claimed.
   Widget? _placeholder(BuildContext context, AvatarSubject subject) {
-    if (subject == AvatarSubject.person && !_posted) return null;
-    final color = Theme.of(context).extension<AppTokens>()!.textSecondary;
-    if (subject == AvatarSubject.webhook) {
-      return Icon(
-        AppIcons.code,
-        size: math.min(AppSizes.icon20, size * 0.6),
-        color: color,
-      );
-    }
-    final initials = initialsFor(name);
-    if (initials.isEmpty) return null;
-    return Text(
-      initials,
-      style: AppText.code.copyWith(
-        fontSize: AppAvatarGeometry(size).initialsFontSize,
-        fontWeight: AppWeights.medium,
-        height: 1,
-        color: color,
-      ),
+    if (subject != AvatarSubject.webhook) return null;
+    return Icon(
+      AppIcons.code,
+      size: math.min(AppSizes.icon20, size * 0.6),
+      color: Theme.of(context).extension<AppTokens>()!.textSecondary,
     );
   }
 
   /// One colour per person: theirs, else the preset the server would give them.
-  Color? _tint(WidgetRef ref, String? id, AppAvatarShape shape) {
+  Color? _tint(WidgetRef ref, String? id) {
     if (profileColour != null || id == null) return profileColour;
-    if (shape != AppAvatarShape.circle) return null;
     final key = _known != null || image != null
         ? null
         : ref.watch(profileColourKeyProvider(id));
@@ -206,7 +190,7 @@ class UserAvatar extends ConsumerWidget {
       name: name,
       // The id, so one person keeps one colour across every name form and every rename; see AppAvatar.tintKey.
       tintKey: id,
-      tintColor: _tint(ref, id, shape),
+      tintColor: _tint(ref, id),
       image: picture,
       size: size,
       shape: shape,

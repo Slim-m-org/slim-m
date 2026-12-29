@@ -149,7 +149,7 @@ class AppAvatar extends StatelessWidget {
   final String? tintKey;
 
   /// The person's own colour; the disc is drawn in [avatarTintFromColour] of
-  /// it instead of a [tintKey] hash. Ignored on a square avatar.
+  /// it instead of a [tintKey] hash.
   final Color? tintColor;
   final ImageProvider? image;
 
@@ -189,9 +189,8 @@ class AppAvatar extends StatelessWidget {
   /// instance), drawn when [speaking] is false.
   final Color? ringColor;
 
-  /// Content for a [AppAvatarShape.square] avatar with no [image]: a square
-  /// avatar never shows generated initials, since a bot's identity is its
-  /// icon, not a name hash.
+  /// What a square avatar with no [image] shows on a plain tile, in place of
+  /// its tinted initials: a mark for something with no name of its own.
   final Widget? placeholder;
 
   final String? semanticLabel;
@@ -216,7 +215,8 @@ class AppAvatar extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final round = shape == AppAvatarShape.circle;
     final radius = round ? size / 2 : AppRadii.control;
-    final initials = round ? initialsFor(name) : '';
+    final plain = !round && placeholder != null;
+    final initials = plain ? '' : initialsFor(name);
     final presence = status;
     final marked = badge != null;
     final dot = marked || (presence != null && presence != AppPresence.unknown);
@@ -227,7 +227,8 @@ class AppAvatar extends StatelessWidget {
 
     Widget content = image == null
         ? _Face(
-            round: round,
+            radius: radius,
+            plain: plain,
             initials: initials,
             tokens: tokens,
             geometry: geometry,
@@ -239,7 +240,8 @@ class AppAvatar extends StatelessWidget {
             size: size,
             radius: radius,
             errorBuilder: (context) => _Face(
-              round: round,
+              radius: radius,
+              plain: plain,
               initials: initials,
               tokens: tokens,
               geometry: geometry,
@@ -311,7 +313,8 @@ class AppAvatar extends StatelessWidget {
 /// platform this renders on.
 class _Face extends StatelessWidget {
   const _Face({
-    required this.round,
+    required this.radius,
+    required this.plain,
     required this.initials,
     required this.tokens,
     required this.geometry,
@@ -320,7 +323,10 @@ class _Face extends StatelessWidget {
     required this.placeholder,
   });
 
-  final bool round;
+  final double radius;
+
+  /// The bordered tile that carries [placeholder] rather than initials.
+  final bool plain;
   final String initials;
   final AppTokens tokens;
   final AppAvatarGeometry geometry;
@@ -335,7 +341,7 @@ class _Face extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!round) {
+    if (plain) {
       return DecoratedBox(
         decoration: BoxDecoration(
             color: tokens.surfaceRaised,
@@ -349,7 +355,7 @@ class _Face extends StatelessWidget {
     return AppShapedDisc(
       color: tint,
       size: geometry.size,
-      radius: geometry.size / 2,
+      radius: radius,
       child: Center(
         child: initials.isEmpty
             ? null
