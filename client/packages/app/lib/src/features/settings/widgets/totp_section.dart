@@ -23,6 +23,7 @@ import 'totp_enrol_sheet.dart';
 import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
+import '../providers/totp_codes_unseen.dart';
 import '../providers/totp_status.dart';
 import '../../../widgets/load_error_block.dart';
 
@@ -85,7 +86,12 @@ class _TotpRows extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (status.enabled && remaining <= _lowRecoveryCodes)
+        if (status.enabled && ref.watch(totpCodesUnseenProvider))
+          const SettingsNotice(
+            message:
+                'Your recovery codes were never shown. Replace them below.',
+          )
+        else if (status.enabled && remaining <= _lowRecoveryCodes)
           _LowCodesNotice(remaining: remaining),
         SettingsDetailRow(
           icon: AppIcons.shield,
@@ -176,6 +182,10 @@ Future<String?> _replaceCodes(
   String code,
   void Function(List<String> codes) onCodes,
 ) async {
+  final unseen = container.read(totpCodesUnseenProvider.notifier);
+  final wasUnseen = container.read(totpCodesUnseenProvider);
+  // The old codes stop working with the request, whether or not its answer arrives.
+  await unseen.mark(true);
   try {
     onCodes(
       await container
@@ -185,6 +195,7 @@ Future<String?> _replaceCodes(
     return null;
   } on api.ApiException catch (e, stack) {
     api.reportFailure(api.LogTag.auth, _reissueWhat, e, stack);
+    if (!mayHaveIssuedCodes(e)) await unseen.mark(wasUnseen);
     return totpCodeFailure(e, _reissueWhat);
   }
 }

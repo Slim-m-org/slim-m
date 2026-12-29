@@ -28,6 +28,7 @@ import '../../auth/widgets/reauth_sheet.dart';
 import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
+import '../providers/totp_codes_unseen.dart';
 import '../providers/totp_status.dart';
 
 /// Opens the enrolment flow: the password first, since a session token alone
@@ -104,6 +105,10 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
     final container = ProviderScope.containerOf(context, listen: false);
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = ModalRoute.of(context);
+    final unseen = container.read(totpCodesUnseenProvider.notifier);
+    final wasUnseen = container.read(totpCodesUnseenProvider);
+    // Before the request: an answer that never arrives must still be remembered.
+    await unseen.mark(true);
     try {
       final codes = await container
           .read(settingsActionsProvider)
@@ -117,6 +122,7 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
       setState(() => _recoveryCodes = codes);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, _confirmWhat, e, stack);
+      if (!mayHaveIssuedCodes(e)) await unseen.mark(wasUnseen);
       if (!mounted) return;
       setState(() {
         _codeError = _confirmFailure(e);
