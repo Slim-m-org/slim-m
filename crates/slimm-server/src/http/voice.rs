@@ -18,6 +18,7 @@ use super::escalation::escalation_guard;
 use super::extract::{Authed, Query, enforce};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
+use super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -168,7 +169,8 @@ async fn join_rights(
     let permissions = voice_held::to_enter(state, user_id, channel_id).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
+        let missing = needed.remove(permissions);
+        return Err(write_refusal::refusal(state, user_id, channel_id, missing).await?);
     }
     let channel = callable_channel(state, channel_id).await?;
     // The draw grant follows the board, so a closed one hands out no data channel.

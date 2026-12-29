@@ -19,6 +19,7 @@ use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
 use super::super::names::validate_name;
 use super::super::new_account::{self, Act};
+use super::super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -46,13 +47,8 @@ async fn open_room(
 ) -> Result<Json<ChannelDto>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
     let lobby_id = ChannelId(parse_uuid(&channel_id)?);
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, lobby_id)
-        .await?;
-    if !permissions.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
-        return Err(ApiError::Forbidden);
-    }
+    let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
+    write_refusal::require(&state, ctx.user_id, lobby_id, needed).await?;
     // The lobby is read in the turn too: its room takes the place and category read here.
     let in_order = state.hub.channel_news().await;
     let lobby = state

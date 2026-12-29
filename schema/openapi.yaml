@@ -19722,7 +19722,8 @@ components:
             caller's own highest role, or the member is the Space owner.
             `role_follows_bot` on a 409 from granting or revoking by hand a role
             a bot holds by being a bot. On a 403 from sending, editing,
-            reacting or making a poll in a channel the caller can see:
+            reacting, making a poll, launching an app, drawing, joining or
+            ringing a call or playing a clip in it, in a channel the caller can see:
             `timed_out` (with `timed_out_until` and `timeout_reason`),
             `blocked` in a direct message where either side blocked the other,
             and `left_group` for a group the caller posted in and is no longer

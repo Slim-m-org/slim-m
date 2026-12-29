@@ -30,6 +30,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, enforce};
 use super::super::messages::parse_uuid;
+use super::super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -156,14 +157,8 @@ async fn ring(
         return Err(ApiError::NotFound("nobody else is here to ring"));
     }
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
-    }
+    write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let in_call = state
         .voice
