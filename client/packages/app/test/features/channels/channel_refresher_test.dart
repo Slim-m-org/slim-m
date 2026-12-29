@@ -114,6 +114,30 @@ Future<int?> _marker(MessageStore store, String id) async {
 }
 
 void main() {
+  test('a listing hands on the rights it carried, unless superseded', () async {
+    final f = _fixture(
+      channels: const [
+        {
+          'id': 'chan-1',
+          'name': 'general',
+          'kind': 'text',
+          'created_at': 1,
+          'permissions': 5,
+        },
+      ],
+    );
+    addTearDown(f.db.close);
+    final told = <Map<String, int>>[];
+    final refresher = ChannelRefresher(onRights: told.add);
+
+    await refresher.refresh(f.api, f.store, isCurrent: () => false);
+    expect(told, isEmpty);
+    await refresher.refresh(f.api, f.store, isCurrent: () => true);
+    expect(told, [
+      {'chan-1': 5},
+    ]);
+  });
+
   test('two concurrent refreshes collapse into one round trip', () async {
     final f = _fixture();
     addTearDown(f.db.close);

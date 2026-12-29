@@ -48,28 +48,22 @@ class SpaceSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(spaceSettingsReachableProvider)) {
       final me = ref.watch(meProvider);
-      final channels = ref.watch(myVisibleChannelsProvider);
-      // Not known to have nothing until the profile, the channels and any role list they lead to are read.
-      final unread = me.valueOrNull == null ? me : channels;
+      final listed = ref.watch(listedChannelRightsProvider);
+      // Not known to have nothing until the profile, the channel listing and any role list they lead to are read.
       final asking =
-          (channels.valueOrNull?.any(
-                (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
-              ) ??
-              false) &&
-          ref.watch(rolesProvider).isLoading;
-      if (!unread.hasValue || asking) {
+          listed == null ||
+          (listed.values.any((bits) => bits.hasPermission(Perm.manageRoles)) &&
+              ref.watch(rolesProvider).isLoading);
+      if (me.valueOrNull == null || asking) {
         return SettingsScreenScaffold(
           title: _title,
           backTooltip: _backTooltip,
           backFallback: Routes.channels,
           scrollable: false,
-          child: unread.hasError && !unread.isLoading
+          child: me.hasError && !me.isLoading
               ? LoadErrorBlock(
                   message: 'Could not load your permissions.',
-                  onRetry: () {
-                    ref.invalidate(meProvider);
-                    ref.invalidate(myVisibleChannelsProvider);
-                  },
+                  onRetry: () => ref.invalidate(meProvider),
                 )
               : const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
         );

@@ -184,8 +184,7 @@ class ChannelSettingsPane extends ConsumerWidget {
       return _people(canManage: false);
     }
     if (!canManageChannels && !canManageRoles) {
-      final visible = ref.watch(myVisibleChannelsProvider);
-      if (!visible.hasValue && visible.isLoading) {
+      if (ref.watch(listedChannelRightsProvider) == null) {
         return const Center(child: AppSpinner(size: AppSpinnerSize.lg));
       }
       return const SettingsNotice(

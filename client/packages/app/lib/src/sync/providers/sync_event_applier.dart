@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_data/data.dart' hide Message;
 
+import '../../providers/admin_providers.dart' show movesOwnPermissions;
 import '../../features/auth/providers/account_state_refresh.dart';
 import '../../features/channels/providers/arrival_readers.dart';
 import '../../features/channels/providers/channel_notification_overrides_controller.dart';
@@ -138,6 +139,10 @@ class SyncEventApplier {
       case RoleChanged():
       case MemberRoleChanged():
       case CategoryChanged():
+      case MemberTimeoutChanged()
+          when movesOwnPermissions(event, api.session.tokens?.userId):
+      case OwnerChanged()
+          when movesOwnPermissions(event, api.session.tokens?.userId):
         // None say which channel (or category) changed, or who joined a group; a refresh finds it.
         await _channelRefresher.refreshAfterChange(
           api,
