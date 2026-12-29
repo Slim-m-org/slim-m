@@ -17,6 +17,7 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_flags.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_call_dock.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_dock_data.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -24,7 +25,7 @@ import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../features/voice/voice_controller_harness.dart';
-import 'canvas_tools_row_fixtures.dart';
+import 'canvas_tools_row_fixtures.dart' as rows;
 
 /// A connected [VoiceFlags] with sensible defaults, matching what
 /// `callDockDataFor` would hand this dock for an ordinary active call.
@@ -148,47 +149,19 @@ CanvasDockData buildCanvasDockData({
   VoidCallback? onToggleFullscreen,
   bool toolsHidden = false,
   VoidCallback? onToggleToolsHidden,
-}) {
-  final row = buildCanvasToolsRow(
-    activityLogOpen: activityLogOpen,
-    onUndo: onUndo,
-    canUndo: canUndo,
-    onToolChanged: onToolChanged,
-    tool: tool,
-    pen: pen,
-    onPenChanged: onPenChanged,
-    shapeKind: shapeKind,
-    onShapeKindChanged: onShapeKindChanged,
-  );
-  return CanvasDockData(
-    tool: row.tool,
-    onToolChanged: row.onToolChanged,
-    canDraw: row.canDraw,
-    canUndo: row.canUndo,
-    onUndo: row.onUndo,
-    canRedo: row.canRedo,
-    onRedo: row.onRedo,
-    canManage: row.canManage,
-    onClear: row.onClear,
-    selection: row.selection,
-    onBringToFront: row.onBringToFront,
-    onSendToBack: row.onSendToBack,
-    onDeleteSelected: row.onDeleteSelected,
-    activityLogOpen: row.activityLogOpen,
-    onToggleActivityLog: row.onToggleActivityLog,
-    shapeKind: row.shapeKind,
-    onShapeKindChanged: row.onShapeKindChanged,
-    pen: row.pen,
-    onPenChanged: row.onPenChanged,
-    onClose: onClose ?? () {},
-    hasSelfBubble: row.hasSelfBubble,
-    selfBubbleHidden: row.selfBubbleHidden,
-    onToggleSelfBubbleHidden: row.onToggleSelfBubbleHidden,
-    hiddenTiles: row.hiddenTiles,
-    onShowTile: row.onShowTile,
-    fullscreen: fullscreen,
-    onToggleFullscreen: onToggleFullscreen ?? () {},
-    toolsHidden: toolsHidden,
-    onToggleToolsHidden: onToggleToolsHidden,
-  );
-}
+}) => rows.buildToolsRowData(
+  activityLogOpen: activityLogOpen,
+  onUndo: onUndo,
+  canUndo: canUndo,
+  onToolChanged: onToolChanged,
+  tool: tool,
+  pen: pen,
+  onPenChanged: onPenChanged,
+  shapeKind: shapeKind,
+  onShapeKindChanged: onShapeKindChanged,
+  fullscreen: fullscreen,
+  onToggleFullscreen: onToggleFullscreen,
+  onToggleToolsHidden: onToggleToolsHidden,
+  showTools: !toolsHidden,
+  onClose: onClose ?? () {},
+);

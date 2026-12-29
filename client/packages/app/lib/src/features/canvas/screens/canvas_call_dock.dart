@@ -40,12 +40,9 @@
 /// nothing stopping the gap from tightening alongside everything else.
 library;
 
-import '../widgets/canvas_clear_scope.dart' show CanvasScopedClear;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
-import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../providers/armed_stamp.dart' show canvasStampsSupportedProvider;
 import '../../voice/widgets/bot_call_controls.dart';
@@ -61,8 +58,7 @@ import '../providers/canvas_toggle_refocus.dart';
 import 'canvas_compact_dock.dart';
 import 'canvas_dock_toggle.dart';
 import 'canvas_dock_group.dart';
-import 'canvas_dock_tools.dart';
-import '../providers/canvas_pen_style.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_tools_row.dart';
 
 /// The call half of the dock: exactly what `CallControls` already needs.
@@ -78,106 +74,6 @@ class CallDockData {
 
   /// The call's channel, whose bots may add a row of controls.
   final String channelId;
-}
-
-// CanvasHiddenTile lives in canvas_tools_row.dart, imported below - defining it there rather than here avoids a two-way import with CanvasOverflowMenu, its only other user.
-
-/// The canvas half of the dock: exactly what [CanvasToolsRow] already needs.
-class CanvasDockData {
-  const CanvasDockData({
-    required this.tool,
-    required this.onToolChanged,
-    required this.canDraw,
-    required this.canUndo,
-    required this.onUndo,
-    required this.canRedo,
-    required this.onRedo,
-    required this.canManage,
-    required this.onClear,
-    this.scopedClear,
-    this.onAddImageFile,
-    required this.selection,
-    required this.onBringToFront,
-    required this.onSendToBack,
-    required this.onDeleteSelected,
-    required this.activityLogOpen,
-    required this.onToggleActivityLog,
-    required this.shapeKind,
-    required this.onShapeKindChanged,
-    required this.pen,
-    required this.onPenChanged,
-    this.onClose,
-    required this.hasSelfBubble,
-    required this.selfBubbleHidden,
-    required this.onToggleSelfBubbleHidden,
-    required this.hiddenTiles,
-    required this.onShowTile,
-    required this.fullscreen,
-    required this.onToggleFullscreen,
-    this.toolsHidden = false,
-    this.onToggleToolsHidden,
-    this.readOnly = false,
-  });
-
-  final CanvasTool tool;
-  final ValueChanged<CanvasTool> onToolChanged;
-
-  /// False while the pane's error is one a place would fail the same way as
-  /// (`canvasErrorBlocksDrawing`) - see `canvas_tools_row.dart`'s own doc for
-  /// which tools this disarms and why.
-  final bool canDraw;
-  final bool canUndo;
-  final VoidCallback onUndo;
-  final bool canRedo;
-  final VoidCallback onRedo;
-  final bool canManage;
-  final Future<void> Function() onClear;
-  final CanvasScopedClear? scopedClear;
-
-  /// Picks an image file to place; null where the canvas cannot place one.
-  final VoidCallback? onAddImageFile;
-  final ValueListenable<String?> selection;
-  final ValueChanged<String> onBringToFront;
-  final ValueChanged<String> onSendToBack;
-  final ValueChanged<String> onDeleteSelected;
-  final bool activityLogOpen;
-  final VoidCallback onToggleActivityLog;
-  final CanvasShapeKind shapeKind;
-  final ValueChanged<CanvasShapeKind> onShapeKindChanged;
-  final CanvasPenStyle pen;
-  final ValueChanged<CanvasPenStyle> onPenChanged;
-
-  /// Null where the canvas cannot be closed, which leaves the dock without its toggle.
-  final VoidCallback? onClose;
-
-  /// Whether the caller is on this channel's call at all, and the overflow
-  /// menu's own hide toggle for it - see `canvas_tools_row.dart`'s own doc
-  /// on why the menu item is absent rather than merely disabled when this
-  /// is false.
-  final bool hasSelfBubble;
-  final bool selfBubbleHidden;
-  final VoidCallback onToggleSelfBubbleHidden;
-
-  /// Every remote camera or screen-share tile hidden on this viewer's own
-  /// canvas right now, and the recovery action for each - a hide must stay
-  /// reversible without leaving the call.
-  final List<CanvasHiddenTile> hiddenTiles;
-  final ValueChanged<String> onShowTile;
-
-  /// Whether the pane has dropped its chrome, and the control that flips it.
-  /// While true the dock's close button becomes the way back out.
-  final bool fullscreen;
-  final VoidCallback onToggleFullscreen;
-
-  /// Whether this viewer folded the drawing tools away, and the overflow's way to flip it; null offers no toggle.
-  final bool toolsHidden;
-  final VoidCallback? onToggleToolsHidden;
-
-  /// A spectator without `USE_CANVAS`: no tools, no undo, nothing in the overflow that edits.
-  final bool readOnly;
-
-  /// The tool strip shows unless the activity log replaced the board, the tools are folded away, or this viewer only watches.
-  bool get showsTools => !activityLogOpen && !toolsHidden && !readOnly;
 }
 
 /// [call] whenever this device is connected to a call in [channelId], or is
@@ -335,7 +231,7 @@ class CanvasCallDock extends ConsumerWidget {
   static Widget _inlineCanvasRow(CanvasDockData canvas) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Flexible(child: CanvasDockToolsRow(canvas: canvas)),
+      Flexible(child: CanvasToolsRow(data: canvas)),
       ..._toggleAfterGap(canvas),
     ],
   );
@@ -356,7 +252,7 @@ class CanvasCallDock extends ConsumerWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(child: CanvasDockToolsRow(canvas: canvas)),
+            Flexible(child: CanvasToolsRow(data: canvas)),
             const CanvasDockSectionDivider(),
             _callRow(
               context,
@@ -373,7 +269,7 @@ class CanvasCallDock extends ConsumerWidget {
     }
     if (layout == _DockLayout.twoRows) {
       return [
-        CanvasDockToolsRow(canvas: canvas),
+        CanvasToolsRow(data: canvas),
         ...callRowsWithExtras(
           context,
           ref,
@@ -408,11 +304,11 @@ class CanvasCallDock extends ConsumerWidget {
   static List<Widget> _stackedCanvasRows(CanvasDockData canvas) {
     return [
       if (canvas.showsTools)
-        CanvasDockToolsRow(canvas: canvas, part: CanvasToolsRowPart.toolsOnly),
+        CanvasToolsRow(data: canvas, part: CanvasToolsRowPart.toolsOnly),
       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CanvasDockToolsRow(canvas: canvas, part: CanvasToolsRowPart.editOnly),
+          CanvasToolsRow(data: canvas, part: CanvasToolsRowPart.editOnly),
           ..._toggleAfterGap(canvas),
         ],
       ),

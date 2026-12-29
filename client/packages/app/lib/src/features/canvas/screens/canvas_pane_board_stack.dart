@@ -8,6 +8,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'canvas_board_pager.dart' show CanvasPaging;
 import 'canvas_call_dock.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_notice.dart';
 import 'canvas_pane_overlays.dart';
 import 'canvas_paging_indicator.dart';
