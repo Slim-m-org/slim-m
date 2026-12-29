@@ -40,22 +40,18 @@ List<String> _cut(WidgetTester tester) => [
       paragraph.text.toPlainText(),
 ];
 
-Widget _scaled(double scale, Widget home) => RepaintBoundary(
+Widget _framed(Widget home) => RepaintBoundary(
   key: snapshotBoundary,
   child: MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: snapshotThemeData('dark'),
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(scale)),
-      child: child!,
-    ),
     home: home,
   ),
 );
 
-void _view(WidgetTester tester, double width) {
+void _view(WidgetTester tester, double width, double scale) {
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 800);
   addTearDown(tester.view.reset);
@@ -91,7 +87,7 @@ void main() {
       });
 
       testWidgets('role granted and its value at $at', (tester) async {
-        _view(tester, width);
+        _view(tester, width, scale);
         final container = ProviderContainer(
           overrides: [
             myPermissionsProvider.overrideWithValue(
@@ -135,8 +131,7 @@ void main() {
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: _scaled(
-              scale,
+            child: _framed(
               Scaffold(
                 body: SettingsSectionCard(
                   title: 'New invite',
@@ -158,11 +153,10 @@ void main() {
       });
 
       testWidgets('settings index rows at $at', (tester) async {
-        _view(tester, width);
+        _view(tester, width, scale);
         await tester.pumpWidget(
           ProviderScope(
-            child: _scaled(
-              scale,
+            child: _framed(
               SettingsPanesScaffold(
                 title: 'Space settings',
                 backTooltip: 'Back',
