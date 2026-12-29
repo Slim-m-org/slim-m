@@ -231,6 +231,23 @@ void main() {
     });
   });
 
+  test('a socket that changed during an ask leaves no timer behind', () {
+    fakeAsync((async) {
+      late final _Rig rig;
+      rig = _Rig((_) async {
+        rig.container.read(_socketLive.notifier).state = false;
+        return _who(['ann']);
+      });
+      async.flushMicrotasks();
+      expect(rig.names, ['ann']);
+      final asked = rig.calls;
+
+      rig.container.dispose();
+      async.elapse(voiceRosterLiveInterval * 2);
+      expect(rig.calls, asked, reason: 'nobody looks at the call any more');
+    });
+  });
+
   test('a refreshing roster keeps its names and never says unknown', () {
     final stale = const AsyncLoading<List<api.VoiceRosterParticipant>>()
         .copyWithPrevious(

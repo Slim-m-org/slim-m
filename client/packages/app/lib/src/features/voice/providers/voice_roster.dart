@@ -377,6 +377,8 @@ class _RosterPoller {
       failures: _consecutiveFailures,
       awaitingFresh: _awaitingFresh,
     );
+    // Reading liveness can find a change, whose listener has just set a timer too.
+    _timer?.cancel();
     _timer = Timer(delay, () => unawaited(tick()));
   }
 
