@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: uuid::Uuid\", snapshot AS \"snapshot!: String\"\n           FROM reports\n           WHERE subject_kind = 'message' AND snapshot IS NOT NULL\n             AND (subject_id = ?1 OR subject_id IN\n                   (SELECT message_id FROM message_forwards WHERE origin_message_id = ?1))",
+  "query": "SELECT id AS \"id!: uuid::Uuid\", snapshot AS \"snapshot!: String\"\n           FROM reports\n           WHERE subject_kind = 'message' AND snapshot IS NOT NULL\n             AND subject_id IN (SELECT ?1 UNION ALL\n                   SELECT message_id FROM message_forwards WHERE origin_message_id = ?1)",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "f2a59693ae5f0366606ea52c22d0b19603548685e048cb5ca6f2e57141edabe8"
+  "hash": "a0ccc1a91858fab282cc88945ffee3863a5f211cf0bee4554e9f43125e3be3c0"
 }

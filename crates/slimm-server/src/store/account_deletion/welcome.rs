@@ -84,8 +84,8 @@ pub(super) async fn rewrite_welcome(
         r#"SELECT id AS "id!: uuid::Uuid", snapshot AS "snapshot!: String"
            FROM reports
            WHERE subject_kind = 'message' AND snapshot IS NOT NULL
-             AND (subject_id = ?1 OR subject_id IN
-                   (SELECT message_id FROM message_forwards WHERE origin_message_id = ?1))"#,
+             AND subject_id IN (SELECT ?1 UNION ALL
+                   SELECT message_id FROM message_forwards WHERE origin_message_id = ?1)"#,
         id
     )
     .fetch_all(&mut **tx)
