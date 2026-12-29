@@ -153,7 +153,7 @@ class BotUiUsesController extends PendingInteractions<BotUiUse> {
     api.NotFoundException() =>
       'That is no longer available. The bot or its message may be gone.',
     api.ConflictException() => 'That bot is offline right now.',
-    api.ForbiddenException() =>
+    api.ForbiddenException(reason: null) =>
       'You cannot use that here. Controls in a call need you to be on the call.',
     _ => describeApiFailure('use that', e),
   };

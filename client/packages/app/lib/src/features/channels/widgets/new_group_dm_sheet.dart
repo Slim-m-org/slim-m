@@ -99,11 +99,7 @@ class _NewGroupDmSheetState extends ConsumerState<_NewGroupDmSheet> {
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, task, e, stack);
       if (mounted) {
-        setState(
-          () => _error = e is api.ForbiddenException
-              ? describeGroupDmFailure(task, e)
-              : describeApiFailure(task, e),
-        );
+        setState(() => _error = describeApiFailure(task, e));
       }
     } finally {
       if (mounted) setState(() => _submitting = false);

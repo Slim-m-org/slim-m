@@ -16,6 +16,7 @@
 /// not a further screen.
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -27,10 +28,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../channels/providers/channel_permissions.dart'
     show myVisibleChannelsProvider;
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
-import '../../../composer/providers/slash_command.dart';
 import '../../../../providers/providers.dart';
 import '../../../../providers/toasts.dart';
 import '../../providers/dock_connector_token.dart';
@@ -289,10 +286,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     ref.invalidate(dockCatalogProvider);
     ref.invalidate(modulePermissionsProvider);
     // A new version can declare different extension points; see this doc.
-    ref.invalidate(codeBlockRunnerProvider);
-    ref.invalidate(slashCommandProvider);
-    ref.invalidate(appLaunchProvider);
-    ref.invalidate(modulePanelsProvider);
+    refreshModuleOffers(ProviderScope.containerOf(context, listen: false));
     if (wasInstalled || !mounted) return;
     // Installed is not usable until somebody is granted it; see the role access card's doc.
     if (manifest.permissions.isNotEmpty) {
@@ -317,10 +311,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
     setState(() => _busy = false);
     if (ok) {
       ref.invalidate(dockCatalogProvider);
-      ref.invalidate(codeBlockRunnerProvider);
-      ref.invalidate(slashCommandProvider);
-      ref.invalidate(appLaunchProvider);
-      ref.invalidate(modulePanelsProvider);
+      refreshModuleOffers(ProviderScope.containerOf(context, listen: false));
     }
   }
 
@@ -386,10 +377,7 @@ class _DockModuleScreenState extends ConsumerState<DockModuleScreen>
       _tokenSlot.state = null;
       ref.invalidate(dockCatalogProvider);
       ref.invalidate(modulePermissionsProvider);
-      ref.invalidate(codeBlockRunnerProvider);
-      ref.invalidate(slashCommandProvider);
-      ref.invalidate(appLaunchProvider);
-      ref.invalidate(modulePanelsProvider);
+      refreshModuleOffers(ProviderScope.containerOf(context, listen: false));
       // Back to the list: this module's own screen no longer describes anything installed.
       if (mounted) closeToDock(context);
     }

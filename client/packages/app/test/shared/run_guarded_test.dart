@@ -91,7 +91,8 @@ void main() {
   test('a refusal and a lapsed session say different things', () async {
     final refused = await runGuarded(
       whatFailed: 'delete the role',
-      action: () async => throw const api.ForbiddenException('nope'),
+      action: () async =>
+          throw const api.ForbiddenException('insufficient permissions'),
     );
     expect(refused, contains('not allowed'));
 

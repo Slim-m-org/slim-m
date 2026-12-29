@@ -436,6 +436,12 @@ class SlimmApi {
   Future<Uint8List> fetchInviteBanner(String code, {required int maxBytes}) =>
       fetchPublicBytes('/invites/$code/banner', maxBytes: maxBytes);
 
+  /// [checkInvite] asked with this session, which a newer server answers with
+  /// the name of the role the invite gives.
+  Future<InviteCheck> checkInviteAsMember(String code) async =>
+      InviteCheck.fromJson(
+          await send('GET', '/invites/$code/check') as Map<String, dynamic>);
+
   /// The landing card's icon for [code], without a session, refused past [maxBytes].
   Future<Uint8List> fetchInviteIcon(String code, {required int maxBytes}) =>
       fetchPublicBytes('/invites/$code/icon', maxBytes: maxBytes);
@@ -444,7 +450,8 @@ class SlimmApi {
   Future<void> redeemInvite(String code) =>
       send('POST', '/invites/$code/redeem', expectNoContent: true);
 
-  /// Takes the role [code] gives, as somebody who is already a member.
+  /// Gives a signed-in member the role [code] grants, without the join that
+  /// [redeemInvite] announces.
   Future<void> takeInviteRole(String code) =>
       send('POST', '/invites/$code/role', expectNoContent: true);
 

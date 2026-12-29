@@ -177,7 +177,7 @@ void main() {
     final container = _container(
       seen,
       (_) async => http.Response(
-        jsonEncode({'error': 'you may not moderate here'}),
+        jsonEncode({'error': 'insufficient permissions'}),
         403,
         headers: {'content-type': 'application/json'},
       ),

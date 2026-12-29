@@ -12,6 +12,7 @@ import '../../../../providers/providers.dart';
 import '../../../../providers/server_info.dart';
 import '../../../../widgets/optimistic_setting_state.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../providers/space_settings.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/settings_toggle_row.dart';
@@ -35,7 +36,15 @@ class _LinkPreviewsSectionState extends ConsumerState<LinkPreviewsSection>
       enabled,
       whatFailed: 'change link previews',
       action: () async {
-        await container.read(apiProvider).setSpaceLinkPreviews(enabled);
+        final kept = await container
+            .read(apiProvider)
+            .setSpaceLinkPreviews(enabled);
+        // An older server answers 200 and leaves them off when its operator has not allowed them.
+        if (kept != enabled) {
+          throw const ConflictException(
+            'whoever runs this server has to allow link previews first',
+          );
+        }
         container.invalidate(serverInfoProvider);
       },
       refresh: spaceLinkPreviewsProvider,
@@ -47,6 +56,9 @@ class _LinkPreviewsSectionState extends ConsumerState<LinkPreviewsSection>
     final setting = ref.watch(spaceLinkPreviewsProvider);
     ref.listen(spaceLinkPreviewsProvider, (_, next) => retireOptimistic(next));
     final current = optimistic ?? setting.valueOrNull;
+    final allowed =
+        ref.watch(spaceSettingsProvider).valueOrNull?.linkPreviewsAllowed ??
+        true;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -58,10 +70,14 @@ class _LinkPreviewsSectionState extends ConsumerState<LinkPreviewsSection>
             SettingsToggleRow(
               label: 'Preview links',
               description: 'The server fetches each page to build its card.',
-              value: current ?? false,
+              value: allowed && (current ?? false),
               semanticLabel: 'Preview links for the whole Space',
-              onChanged: current == null || saving ? null : _set,
+              onChanged: !allowed || current == null || saving ? null : _set,
             ),
+            if (!allowed)
+              const SettingsSubRow(
+                label: 'Whoever runs this server has to allow this first.',
+              ),
             if (setting.hasError && current == null)
               LoadErrorBlock(
                 message: 'Could not load the current setting.',

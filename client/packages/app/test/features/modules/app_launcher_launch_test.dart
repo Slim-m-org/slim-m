@@ -93,7 +93,7 @@ Future<_Rig> _rig(
                   'created_at': 1000,
                   if (deletedSince) 'deleted': true,
                 })
-              : jsonEncode({'error': 'no'}),
+              : jsonEncode({'error': 'insufficient permissions'}),
           status,
           headers: {'content-type': 'application/json'},
         );

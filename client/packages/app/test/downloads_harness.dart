@@ -106,7 +106,7 @@ class FakeAttachmentServer {
       if (requests > 1) body = StreamController<List<int>>();
       if (status != 200) {
         return http.StreamedResponse(
-          Stream.value(utf8.encode('{"error":"forbidden"}')),
+          Stream.value(utf8.encode('{"error":"insufficient permissions"}')),
           status,
         );
       }

@@ -68,11 +68,7 @@ class _GroupDmMembersSheetState extends ConsumerState<_GroupDmMembersSheet> {
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, whatFailed, e, stack);
       if (mounted) {
-        setState(
-          () => _error = e is api.ForbiddenException
-              ? describeGroupDmFailure(whatFailed, e)
-              : describeApiFailure(whatFailed, e),
-        );
+        setState(() => _error = describeApiFailure(whatFailed, e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

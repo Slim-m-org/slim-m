@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/accounts/providers/account.dart' show originOf;
 import 'features/accounts/providers/account_host.dart';
 import 'features/accounts/providers/account_providers.dart';
+import 'features/accounts/providers/member_invite.dart';
 import 'invite_link.dart';
 import 'routing/routes.dart';
 
@@ -49,6 +50,7 @@ Future<void> openInvite(
   final existing = host.runtimeFor(originOf(invite.server));
   if (existing != null && existing.signedIn) {
     await host.switchTo(existing.account!.origin);
+    existing.container.read(memberInviteProvider.notifier).state = invite.code;
     return;
   }
   if (host.active?.signedIn ?? false) await host.beginAdd();

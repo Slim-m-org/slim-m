@@ -270,6 +270,7 @@ class InviteCommunity {
     this.iconUpdatedAt,
     this.allowTrial = false,
     this.onlineCount,
+    this.roleName,
   });
 
   /// This deployment's display name.
@@ -304,6 +305,9 @@ class InviteCommunity {
   /// Members connected now; null from a server that predates the field.
   final int? onlineCount;
 
+  /// The role the invite gives, told only to a signed-in member.
+  final String? roleName;
+
   factory InviteCommunity.fromJson(Map<String, dynamic> json) =>
       InviteCommunity(
         name: json['name'] as String,
@@ -316,6 +320,7 @@ class InviteCommunity {
         iconUpdatedAt: json['icon_updated_at'] as int?,
         allowTrial: json['allow_trial'] as bool? ?? false,
         onlineCount: json['online_count'] as int?,
+        roleName: json['role_name'] as String?,
       );
 }
 
