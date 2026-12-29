@@ -64,6 +64,8 @@ void _rereadFailed(Ref ref) {
     refreshPermissionsAfterReconnect(ref);
   }
   for (final id in ref.read(mountedChannelsProvider).openChannelIds) {
+    final roster = channelMembersProvider(id);
+    if (ref.exists(roster) && ref.read(roster).hasError) ref.invalidate(roster);
     final pins = pinsControllerProvider(id);
     if (ref.exists(pins) && ref.read(pins).failed) {
       unawaited(ref.read(pins.notifier).refresh());

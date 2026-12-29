@@ -51,11 +51,16 @@ void main() {
       (tester) => _startedAway(tester, isRetryOnly: isRetryOnly),
     );
   }
+  testWidgets(
+    'a member pane beside a channel, with nothing else reading members',
+    (tester) => _startedAway(tester, isRetryOnly: false, isPaneOnly: true),
+  );
 }
 
 Future<void> _startedAway(
   WidgetTester tester, {
   required bool isRetryOnly,
+  bool isPaneOnly = false,
 }) async {
   var isAway = true;
   final db = SlimmDatabase(NativeDatabase.memory());
@@ -109,7 +114,8 @@ Future<void> _startedAway(
     if (!isRetryOnly) container.read(syncControllerProvider.notifier);
     container.read(sessionProvider).set(_tokens);
     container.listen(pinsControllerProvider('c1'), (_, _) {});
-    container.listen(membersProvider, (_, _) {});
+    if (!isPaneOnly) container.listen(membersProvider, (_, _) {});
+    container.listen(channelMembersProvider('c1'), (_, _) {});
     // What an opened channel does, over a row the last run left in the store.
     container.read(mountedChannelsProvider).register('c1');
     await container.read(history.notifier).hydrate();
@@ -130,7 +136,8 @@ Future<void> _startedAway(
   final isLive =
       isRetryOnly || container.read(syncControllerProvider) == SyncStatus.live;
   final isPinsFailed = container.read(pinsControllerProvider('c1')).failed;
-  final hasMembers = container.read(membersProvider).hasValue;
+  final hasMembers = isPaneOnly || container.read(membersProvider).hasValue;
+  final hasRoster = container.read(channelMembersProvider('c1')).hasValue;
   final reactions = container.read(messageExtrasProvider)['m1']?.reactions;
   final isStillFailed = container.read(history).failed;
   container.dispose();
@@ -143,5 +150,6 @@ Future<void> _startedAway(
   if (isRetryOnly) return;
   expect(isPinsFailed, isFalse);
   expect(hasMembers, isTrue);
+  expect(hasRoster, isTrue);
   expect(pinReads, 2, reason: 'once while away, once after');
 }
