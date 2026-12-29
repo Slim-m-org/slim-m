@@ -3,6 +3,7 @@
 library;
 
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart'
@@ -10,6 +11,8 @@ import 'package:slimm_design_system/design_system.dart'
 
 import '../../members/providers/avatar_bytes.dart';
 import '../../members/providers/avatar_subject.dart';
+import '../../members/providers/profile_colour_key.dart';
+import '../../members/widgets/profile_colour.dart';
 import 'call_overlay_avatar_render.dart';
 
 /// A baked picture and the key that names which one it is.
@@ -26,7 +29,7 @@ typedef OverlayAvatarWho = ({String id, String name});
 typedef OverlayAvatarRenderer =
     Future<Uint8List> Function({
       required String name,
-      required String tintKey,
+      required Color colour,
       Uint8List? picture,
       bool square,
     });
@@ -45,14 +48,19 @@ final callOverlayAvatarProvider = FutureProvider.autoDispose
       final square =
           ref.watch(avatarSubjectProvider(who.id)).shape ==
           AppAvatarShape.square;
+      final colour = personColour(
+        who.id,
+        ref.watch(profileColourKeyProvider(who.id)),
+      );
       final png = await ref.watch(overlayAvatarRendererProvider)(
         name: who.name,
-        tintKey: who.id,
+        colour: colour,
         picture: picture,
         square: square,
       );
       return OverlayAvatar(
-        key: '$version/${picture != null}/$square/${initialsFor(who.name)}',
+        key:
+            '$version/${picture != null}/$square/${colour.toARGB32()}/${initialsFor(who.name)}',
         png: png,
       );
     });

@@ -12,7 +12,7 @@ import 'package:slimm_design_system/design_system.dart'
         AppFonts,
         AppRadii,
         AppWeights,
-        avatarTintFor,
+        avatarTintFromColour,
         avatarTintInk,
         initialsFor;
 
@@ -25,13 +25,13 @@ const _decodeEdge = callOverlayAvatarEdge * 2;
 /// A PNG of [picture] centre-cropped to a circle or a [square], or a tinted one with [name]'s initials when there is none or it will not decode.
 Future<Uint8List> renderOverlayAvatar({
   required String name,
-  required String tintKey,
+  required ui.Color colour,
   Uint8List? picture,
   bool square = false,
 }) async {
   final photo = picture == null ? null : await _decode(picture);
   try {
-    return await _bake(photo, name, tintKey, square);
+    return await _bake(photo, name, colour, square);
   } finally {
     photo?.dispose();
   }
@@ -40,7 +40,7 @@ Future<Uint8List> renderOverlayAvatar({
 Future<Uint8List> _bake(
   ui.Image? photo,
   String name,
-  String tintKey,
+  ui.Color colour,
   bool square,
 ) async {
   const side = callOverlayAvatarEdge * 1.0;
@@ -57,7 +57,7 @@ Future<Uint8List> _bake(
   if (photo != null) {
     _paintPhoto(canvas, photo);
   } else {
-    _paintInitials(canvas, name, tintKey);
+    _paintInitials(canvas, name, colour);
   }
   final recorded = recorder.endRecording();
   final ui.Image baked;
@@ -119,9 +119,9 @@ void _paintPhoto(ui.Canvas canvas, ui.Image photo) {
   );
 }
 
-void _paintInitials(ui.Canvas canvas, String name, String tintKey) {
+void _paintInitials(ui.Canvas canvas, String name, ui.Color colour) {
   const side = callOverlayAvatarEdge * 1.0;
-  canvas.drawColor(avatarTintFor(tintKey), ui.BlendMode.src);
+  canvas.drawColor(avatarTintFromColour(colour), ui.BlendMode.src);
   final initials = initialsFor(name);
   if (initials.isEmpty) return;
   const geometry = AppAvatarGeometry(side);

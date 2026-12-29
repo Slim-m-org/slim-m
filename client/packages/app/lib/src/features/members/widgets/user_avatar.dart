@@ -158,8 +158,7 @@ class UserAvatar extends ConsumerWidget {
     final key = _known != null || image != null
         ? null
         : ref.watch(profileColourKeyProvider(id));
-    return profileColourOf(index: key?.index, rgb: key?.rgb) ??
-        defaultProfileColour(id);
+    return personColour(id, key);
   }
 
   @override
