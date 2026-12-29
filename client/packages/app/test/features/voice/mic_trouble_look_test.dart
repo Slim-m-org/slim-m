@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/voice/providers/mic_button.dart';
 import 'package:slimm_app/src/features/channels/widgets/rail_footer_controls.dart';
 import 'package:slimm_app/src/features/voice/providers/mic_status.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -84,7 +85,10 @@ void main() {
             children: railVoiceToggleButtons(
               voice: _live,
               voiceController: controller,
-              micStatus: MicStatus.unavailable,
+              mic: const MicButtonFacts(
+                micOn: true,
+                status: MicStatus.unavailable,
+              ),
             ),
           ),
         ),

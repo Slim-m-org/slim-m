@@ -11,6 +11,7 @@ import '../../../routing/router.dart';
 import '../../../routing/routes.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../voice/providers/dm_call.dart';
+import '../../voice/providers/mic_button.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../voice/providers/voice_flags.dart';
 import '../providers/account_providers.dart';
@@ -21,6 +22,7 @@ import 'other_account_value.dart';
 class CallElsewhere {
   const CallElsewhere({
     required this.voice,
+    required this.mic,
     required this.channelName,
     required this.community,
     required this.controller,
@@ -28,6 +30,7 @@ class CallElsewhere {
   });
 
   final VoiceFlags voice;
+  final MicButtonFacts mic;
 
   /// Null until the channel's row has loaded.
   final String? channelName;
@@ -108,16 +111,21 @@ class _CallElsewhereViewState extends ConsumerState<CallElsewhereView> {
           builder: (context, channel) => OtherAccountValue(
             container: account,
             provider: serverInfoProvider,
-            builder: (context, info) => widget.builder(
-              context,
-              CallElsewhere(
-                voice: voice,
-                channelName: channel.valueOrNull?.name,
-                community:
-                    info.valueOrNull?.displayName ??
-                    widget.entry.account.serverUrl.host,
-                controller: account.read(voiceControllerProvider.notifier),
-                open: () => _open(channelId),
+            builder: (context, info) => OtherAccountValue(
+              container: account,
+              provider: micButtonProvider,
+              builder: (context, mic) => widget.builder(
+                context,
+                CallElsewhere(
+                  voice: voice,
+                  mic: mic,
+                  channelName: channel.valueOrNull?.name,
+                  community:
+                      info.valueOrNull?.displayName ??
+                      widget.entry.account.serverUrl.host,
+                  controller: account.read(voiceControllerProvider.notifier),
+                  open: () => _open(channelId),
+                ),
               ),
             ),
           ),

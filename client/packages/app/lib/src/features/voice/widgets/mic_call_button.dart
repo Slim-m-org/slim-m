@@ -6,10 +6,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show MicStatus;
 
+import '../providers/mic_button.dart';
 import '../providers/mic_status.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -49,27 +49,27 @@ class MicCallButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final micStatus = ref.watch(micStatusProvider).valueOrNull ?? MicStatus.ok;
-    final speaking = voice.microphoneEnabled && listenOnly == null;
-    final trouble = speaking ? micStatus.trouble : null;
-    final lost = micStatus == MicStatus.unavailable;
+    final mic = MicButtonFacts(
+      micOn: voice.microphoneEnabled,
+      listenOnly: listenOnly,
+      status: micStatus,
+    );
     return LevelDisplayHold(
       active: voice.microphoneEnabled,
       child: CallDockButton(
-        icon: speaking ? AppIcons.mic : AppIcons.micOff,
-        tooltip: listenOnly ?? trouble ?? _tooltip(voice),
+        icon: mic.icon,
+        tooltip: listenOnly ?? mic.trouble ?? _tooltip(voice),
         // Accent is for tools and modes only; on is plain, muted is the danger outline (decision 0047, point 3).
         active: false,
-        pending: micStatus == MicStatus.reconnecting && trouble != null,
-        unavailable: listenOnly != null,
+        pending: mic.reconnecting,
+        unavailable: !mic.allowed,
         holdOpensOptions: holdOpensOptions,
         destructive: micCallDestructive(voice, listenOnly),
-        warned: trouble != null && lost,
+        warned: mic.lost,
         level: voice.microphoneEnabled
             ? ref.watch(localMicLevelProvider)
             : null,
-        onPressed: trouble != null && lost
-            ? () => unawaited(controller.devices.resetMicrophone())
-            : controller.toggleMicrophone,
+        onPressed: () => unawaited(mic.press(controller)),
       ),
     );
   }
