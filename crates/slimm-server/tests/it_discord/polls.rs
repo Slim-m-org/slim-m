@@ -327,3 +327,22 @@ async fn a_poll_that_answers_a_command_counts_as_the_answer() {
         assert_eq!(shown["via_command"]["name"], "vote", "{shown}");
     }
 }
+
+/// A bot that needs time says so first, and asks afterwards.
+#[tokio::test]
+async fn a_poll_that_follows_a_deferred_answer_says_who_ran_the_command() {
+    let command = json!({"name": "vote", "description": "x"});
+    let mut stage = super::interactions::stage("poll-later", command).await;
+    let run = stage.run(json!([]), None).await;
+    let told = stage.answer(&run, json!({"type": 5})).await;
+    assert_eq!(told.status, 200, "{}", told.body);
+    let later = stage.webhook(&run);
+    let sent = stage
+        .world
+        .call("POST", &later, json!({"poll": lunch()}))
+        .await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let shown = native(&stage.world).await.0;
+    assert!(shown["poll"].is_object(), "{shown}");
+    assert_eq!(shown["via_command"]["name"], "vote", "{shown}");
+}

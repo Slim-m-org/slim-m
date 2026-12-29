@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::extract::{Path, State};
-use slimm_discord::command::{MESSAGE, USER, named};
+use slimm_discord::command::named;
 
 use super::super::AppState;
 use super::super::attachment_ids::parse_attachment_ids;
@@ -15,7 +15,6 @@ use super::super::embeds;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::in_process::{FromInside, SentAs};
-use super::super::interactions::{answer, own_interaction};
 use super::super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::super::new_account;
 use super::super::picked::Readers;
@@ -23,12 +22,12 @@ use super::super::post_commit::after_commit;
 use super::super::thread_care::bring_in;
 use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
-use super::{AttachmentDto, MessageDto, parse_uuid, validate_content};
+use super::{AttachmentDto, MessageDto, message_press, parse_uuid, validate_content};
 use crate::components::layout::covered_files;
 use crate::hub::{CreatedLookups, Event, MessageEvent};
-use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
+use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardSource, Interaction, InteractionKind, NewMessage, SendRules, Wake};
+use crate::store::{ForwardSource, NewMessage, SendRules, Wake};
 
 /// Sends a message, idempotent by the client-generated message id.
 ///
@@ -140,7 +139,7 @@ pub(super) async fn send(
         super::message_reposts::honored(&state, ctx.user_id, req.repost_of_author_id.as_deref())
             .await?;
     let place = (ctx.user_id, channel_id);
-    let press = answered_press(&state, place, req.interaction_id.as_deref()).await?;
+    let press = message_press::answered(&state, place, req.interaction_id.as_deref()).await?;
     // A retry must not re-authorize what already succeeded; the authoritative check still runs in the transaction.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     // Never on a retry: see `enforce_slow_mode`'s own doc for why a second attempt at an id that already landed must not be refused.
@@ -272,13 +271,8 @@ pub(super) async fn send(
     let layout =
         super::message_layouts::store_and_reload(&state, id, sent.fresh, layout.as_deref());
     let layout = after_commit("its layout", layout.await);
-    let command = press
-        .as_ref()
-        .filter(|press| press.kind == InteractionKind::Command)
-        // Nor does a message from before the press answer it, whatever a retry says.
-        .filter(|press| sent.message.created_at >= press.created_at);
-    if let Some(command) = command {
-        after_commit("its command", store_cause(&state, id, command).await);
+    if let Some(press) = &press {
+        message_press::name_cause(&state, &sent.message, press).await;
     }
 
     // Read once and used twice: the live frame and this response need the same summaries, and a fresh message can already have them.
@@ -380,25 +374,9 @@ pub(super) async fn send(
     dto.repost_of_author_id = repost_author.map(|author| author.to_string());
     dto.layout = layout.map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
     if let Some(press) = &press {
-        // Sent is sent: only the wait of the person's control depends on this.
-        if answer(&state, press).await.is_err() {
-            tracing::warn!("a press was answered but not marked so");
-        }
+        message_press::settle(&state, press).await;
     }
     Ok(Json(dto))
-}
-
-/// The press or command this message answers, which must be the sender's own.
-async fn answered_press(
-    state: &AppState,
-    (bot, channel): (UserId, ChannelId),
-    named: Option<&str>,
-) -> Result<Option<Interaction>, ApiError> {
-    let Some(raw) = named else {
-        return Ok(None);
-    };
-    let press = InteractionId(parse_uuid(raw)?);
-    Ok(Some(own_interaction(state, bot, channel, press).await?))
 }
 
 /// What a forward copies; a retry has it already, but a malformed id is still a 400 there.
@@ -431,34 +409,4 @@ async fn keep_webhook_face(
         let stored = state.store.set_webhook_message_picture(id, url).await;
         after_commit("its picture", stored);
     }
-}
-
-/// Remembers which command message `id` answers, and who ran it, unless the bot told that
-/// person in private first: then nobody else is to learn of it.
-async fn store_cause(state: &AppState, id: MessageId, command: &Interaction) -> anyhow::Result<()> {
-    if answered_privately(state, command).await? {
-        return Ok(());
-    }
-    let kind = match command.command_kind {
-        Some(USER) => "user",
-        Some(MESSAGE) => "message",
-        _ => "chat",
-    };
-    let named = (command.custom_id.as_str(), kind);
-    let person = command.clicker_id;
-    state.store.set_command_cause(id, person, named).await
-}
-
-async fn answered_privately(state: &AppState, command: &Interaction) -> anyhow::Result<bool> {
-    let answer = state.store.discord_answer(command.id).await?;
-    if answer.is_some_and(|answer| answer.ephemeral) {
-        return Ok(true);
-    }
-    let held = state.hub.private_messages();
-    let anchor = MessageId(command.id.0);
-    let mut told = held.of(command.bot_id).into_iter();
-    Ok(told.any(|id| {
-        held.get(id)
-            .is_some_and(|held| held.message.in_reply_to_id == anchor)
-    }))
 }

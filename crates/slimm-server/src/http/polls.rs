@@ -28,7 +28,7 @@ use super::extract::{AuthedLimited, Json, WRITE};
 use super::in_process::SentAs;
 use super::message_mentions::reply_ping_target;
 use super::message_validation::validate_content;
-use super::messages::{MessageDto, parse_uuid};
+use super::messages::{MessageDto, message_press, parse_uuid};
 use super::module_hooks::{Draft, Field, HookPoint, guard_write};
 use super::new_account::{self, Act};
 use super::post_commit::after_commit;
@@ -240,6 +240,9 @@ struct CreatePollMessageRequest {
     /// On a reply, whether to ping the author it answers, as on an ordinary send.
     #[serde(default)]
     mention_reply: bool,
+    /// The press or command this poll of a bot answers, as on an ordinary send.
+    #[serde(default)]
+    interaction_id: Option<String>,
 }
 
 /// Exactly one of the three: `option` on an ordinary poll, `ranking` on a
@@ -297,6 +300,8 @@ async fn create(
     let id = MessageId(parse_uuid(&req.id)?);
     let reply_to_id = req.reply_to_id.as_deref().map(parse_uuid).transpose()?;
     let reply_to_id = reply_to_id.map(MessageId);
+    let place = (ctx.user_id, channel_id);
+    let press = message_press::answered(&state, place, req.interaction_id.as_deref()).await?;
     // Never on a retry: a poll that already landed must not be refused for arriving too soon.
     let stored_already = state.store.message_including_deleted(id).await?.is_some();
     if !stored_already {
@@ -379,6 +384,9 @@ async fn create(
         dto.poll = Some(poll.into());
     }
 
+    if let Some(press) = &press {
+        message_press::name_cause(&state, &sent.message, press).await;
+    }
     if sent.fresh {
         intercepted.save_annotations(&state, id).await;
         if let Some(name) = &under {
@@ -454,6 +462,9 @@ async fn create(
     dto.webhook_username = under;
     dto.webhook_avatar_token = picture.and_then(|url| state.link_previews.embed_image_token(&url));
     dto.link_previews_removed = sent_as.hides_previews;
+    if let Some(press) = &press {
+        message_press::settle(&state, press).await;
+    }
     Ok(Json(dto))
 }
 

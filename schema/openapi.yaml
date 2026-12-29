@@ -7334,6 +7334,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
@@ -29703,6 +29705,13 @@ components:
           description: >-
             On a reply, ping the replied-to author, as `sendMessage` does.
             Ignored without reply_to_id. Defaults to false.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this poll of a bot answers, by the rule of
+            `sendMessage`. One that is not this bot's, or is in another
+            channel, is a 404.
 
     LaunchAppRequest:
       type: object

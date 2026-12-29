@@ -50,6 +50,7 @@ pub(super) mod message_history;
 mod message_kind;
 pub(super) mod message_layouts;
 pub(super) mod message_mentions;
+pub(super) mod message_press;
 mod message_reposts;
 pub(super) mod message_requests;
 mod message_send;
