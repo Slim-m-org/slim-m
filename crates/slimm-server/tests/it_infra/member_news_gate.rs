@@ -103,3 +103,12 @@ fn the_check_sees_an_event_that_goes_around() {
     assert!(strays(read, &news, true).is_empty());
     assert!(strays(other, &news, false).is_empty());
 }
+
+/// Review: this code stood in `hub.rs`, which the check reads in full.
+#[test]
+fn the_publishing_side_of_the_hub_is_no_reader() {
+    let is_reader = READERS
+        .iter()
+        .any(|reader| "hub/publishing.rs".starts_with(reader));
+    assert!(!is_reader, "an event made and sent there is not seen");
+}
