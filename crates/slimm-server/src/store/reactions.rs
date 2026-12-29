@@ -13,6 +13,7 @@
 use sqlx::QueryBuilder;
 
 use super::discord_import::with_imported;
+use super::reaction_keys::{emoji_by_id, emoji_is_here, shown_key, spellings};
 use super::{Store, Turn};
 use crate::ids::{MessageId, UserId};
 
@@ -93,12 +94,15 @@ impl Store {
             return Err(ReactError::UnknownMessage);
         }
 
+        let [_, other] = spellings(&mut tx, emoji).await?;
         // Counting only for an emoji new to this message keeps a busy message
         // with few distinct emoji cheap, and bounds the case that does grow.
         let is_new = sqlx::query_scalar!(
-            r#"SELECT 1 AS "one!: i64" FROM reactions WHERE message_id = ? AND emoji = ? LIMIT 1"#,
+            r#"SELECT 1 AS "one!: i64" FROM reactions
+               WHERE message_id = ? AND emoji IN (?, ?) LIMIT 1"#,
             message_id,
-            emoji
+            emoji,
+            other
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -117,11 +121,13 @@ impl Store {
 
         let inserted = sqlx::query!(
             "INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at)
-             VALUES (?, ?, ?, ?)",
+             SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS
+                 (SELECT 1 FROM reactions WHERE message_id = ?1 AND user_id = ?2 AND emoji = ?5)",
             message_id,
             user_id,
             emoji,
-            now
+            now,
+            other
         )
         .execute(&mut *tx)
         .await?
@@ -140,13 +146,16 @@ impl Store {
         user_id: UserId,
         emoji: &str,
     ) -> anyhow::Result<bool> {
+        let mut conn = self.writer.acquire().await?;
+        let [_, other] = spellings(&mut conn, emoji).await?;
         let removed = sqlx::query!(
-            "DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?",
+            "DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji IN (?, ?)",
             message_id,
             user_id,
-            emoji
+            emoji,
+            other
         )
-        .execute(&self.writer)
+        .execute(&mut *conn)
         .await?
         .rows_affected();
         Ok(removed > 0)
@@ -161,21 +170,32 @@ impl Store {
         emoji: Option<&str>,
         user_id: Option<UserId>,
     ) -> anyhow::Result<Vec<(String, UserId)>> {
+        let other = match emoji {
+            Some(emoji) => Some(spellings(&mut tx, emoji).await?[1].clone()),
+            None => None,
+        };
         let gone = sqlx::query!(
             r#"DELETE FROM reactions
-               WHERE message_id = ?1 AND (?2 IS NULL OR emoji = ?2) AND (?3 IS NULL OR user_id = ?3)
+               WHERE message_id = ?1 AND (?2 IS NULL OR emoji IN (?2, ?4))
+                 AND (?3 IS NULL OR user_id = ?3)
                RETURNING emoji, user_id AS "user_id: UserId""#,
             message_id,
             emoji,
-            user_id
+            user_id,
+            other
         )
         .fetch_all(&mut *tx)
         .await?;
+        let mut told: Vec<(String, UserId)> = Vec::with_capacity(gone.len());
+        for row in gone {
+            let [shown, _] = spellings(&mut tx, &row.emoji).await?;
+            let one = (shown, row.user_id);
+            if !told.contains(&one) {
+                told.push(one);
+            }
+        }
         tx.commit().await?;
-        Ok(gone
-            .into_iter()
-            .map(|row| (row.emoji, row.user_id))
-            .collect())
+        Ok(told)
     }
 
     /// Moves every reaction stored under a key `rekey` renames to its new key,
@@ -238,23 +258,27 @@ impl Store {
 
         // Built rather than a fixed `query!` because the id list is variable
         // length and SQLite has no array binding.
-        let mut builder = QueryBuilder::new(
-            "SELECT message_id, emoji, COUNT(*) AS n, \
-             MAX(CASE WHEN user_id = ",
-        );
+        let mut builder = QueryBuilder::new(concat!(
+            "SELECT r.message_id, ",
+            shown_key!(),
+            " AS emoji, COUNT(DISTINCT r.user_id) AS n, MAX(CASE WHEN r.user_id = "
+        ));
         builder.push_bind(viewer);
-        builder.push(
-            " THEN 1 ELSE 0 END) AS reacted, MIN(created_at) AS first_at \
-             FROM reactions WHERE message_id IN (",
-        );
+        builder.push(concat!(
+            " THEN 1 ELSE 0 END) AS reacted, MIN(r.created_at) AS first_at FROM reactions r",
+            emoji_by_id!(),
+            "WHERE",
+            emoji_is_here!(),
+            "AND r.message_id IN ("
+        ));
         let mut separated = builder.separated(", ");
         for id in message_ids {
             separated.push_bind(*id);
         }
         builder
-            .push(") AND user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ");
+            .push(") AND r.user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ");
         builder.push_bind(viewer);
-        builder.push(") GROUP BY message_id, emoji ORDER BY first_at ASC");
+        builder.push(") GROUP BY r.message_id, 2 ORDER BY first_at ASC");
 
         let rows = builder.build().fetch_all(&self.pool).await?;
 
@@ -317,10 +341,15 @@ impl Store {
         message_id: MessageId,
     ) -> anyhow::Result<Vec<(String, Vec<(UserId, i64)>)>> {
         use sqlx::Row;
-        let rows = sqlx::query(
-            "SELECT emoji, user_id, created_at FROM reactions \
-             WHERE message_id = ? ORDER BY emoji ASC, created_at ASC",
-        )
+        let rows = sqlx::query(concat!(
+            "SELECT ",
+            shown_key!(),
+            " AS emoji, r.user_id, MIN(r.created_at) AS created_at FROM reactions r",
+            emoji_by_id!(),
+            "WHERE r.message_id = ? AND",
+            emoji_is_here!(),
+            "GROUP BY 1, r.user_id ORDER BY 1, 3"
+        ))
         .bind(message_id)
         .fetch_all(&self.pool)
         .await?;
@@ -354,28 +383,34 @@ impl Store {
         limit: i64,
     ) -> anyhow::Result<Vec<ReactorCursor>> {
         use sqlx::Row;
-        let mut builder =
-            QueryBuilder::new("SELECT user_id, created_at FROM reactions WHERE message_id = ");
+        let mut conn = self.pool.acquire().await?;
+        let [shown, other] = spellings(&mut conn, emoji).await?;
+        let mut builder = QueryBuilder::new(
+            "SELECT user_id, MIN(created_at) AS created_at FROM reactions WHERE message_id = ",
+        );
         builder.push_bind(message_id);
-        builder.push(" AND emoji = ");
-        builder.push_bind(emoji);
-        builder.push(" AND user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ");
+        builder.push(" AND emoji IN (");
+        builder.push_bind(shown);
+        builder.push(", ");
+        builder.push_bind(other);
+        builder
+            .push(") AND user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id = ");
         builder.push_bind(viewer);
-        builder.push(")");
+        builder.push(") GROUP BY user_id");
         if let Some(cursor) = after {
-            builder.push(" AND (created_at > ");
+            builder.push(" HAVING MIN(created_at) > ");
             builder.push_bind(cursor.created_at);
-            builder.push(" OR (created_at = ");
+            builder.push(" OR (MIN(created_at) = ");
             builder.push_bind(cursor.created_at);
             builder.push(" AND user_id > ");
             builder.push_bind(cursor.user_id);
-            builder.push("))");
+            builder.push(")");
         }
-        builder.push(" ORDER BY created_at ASC, user_id ASC LIMIT ");
+        builder.push(" ORDER BY 2 ASC, user_id ASC LIMIT ");
         builder.push_bind(limit);
 
         let mut page = Vec::new();
-        for row in builder.build().fetch_all(&self.pool).await? {
+        for row in builder.build().fetch_all(&mut *conn).await? {
             page.push(ReactorCursor {
                 user_id: row.try_get("user_id")?,
                 created_at: row.try_get("created_at")?,

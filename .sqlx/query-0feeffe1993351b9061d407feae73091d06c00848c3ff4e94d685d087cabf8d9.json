@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = ? AND emoji = ?)\n               AS \"found!: bool\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = ? AND emoji IN (?, ?))\n               AS \"found!: bool\"",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "01ffbef8b3b745bd9178781efb7ec08ced855003f93c3dc3c5d5ff63b41e81cb"
+  "hash": "0feeffe1993351b9061d407feae73091d06c00848c3ff4e94d685d087cabf8d9"
 }

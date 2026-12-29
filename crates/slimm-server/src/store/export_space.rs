@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::Store;
 use super::export_rows::RowStream;
 use super::export_scope::{community_channel, parent_joins};
+use super::reaction_keys::{emoji_by_id, emoji_is_here, shown_key};
 
 const SPACE: &str = "SELECT s.description, s.join_policy, s.message_retention_days,
         s.rules_text, s.welcome_message,
@@ -54,7 +55,8 @@ const MEMBERS: &str = "SELECT u.id, u.username, u.display_name, u.is_bot AS is_b
      FROM users u WHERE u.deleted_at IS NULL AND ?1 IS NOT NULL ORDER BY u.id";
 
 // ?1 is the channel; a deleted account's author is already null.
-const MESSAGES: &str = "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypted, m.created_at,
+const MESSAGES: &str = concat!(
+    "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypted, m.created_at,
         m.edited_at, m.reply_to_id,
         (SELECT username FROM webhook_message_usernames WHERE message_id = m.id) AS posted_as,
         (SELECT json_group_array(json_object('sha256', lower(hex(ma.sha256)),
@@ -65,9 +67,21 @@ const MESSAGES: &str = "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypt
           WHERE ma.message_id = m.id) AS attachments_json,
         (SELECT json_group_array(json_object('emoji', emoji, 'count', n))
            FROM (SELECT emoji, SUM(n) AS n
-                   FROM (SELECT emoji, 1 AS n FROM reactions WHERE message_id = m.id
+                   FROM (SELECT ",
+    shown_key!(),
+    " AS emoji, COUNT(DISTINCT r.user_id) AS n FROM reactions r",
+    emoji_by_id!(),
+    "WHERE r.message_id = m.id AND",
+    emoji_is_here!(),
+    "GROUP BY 1
                          UNION ALL
-                         SELECT emoji, count FROM imported_reactions WHERE message_id = m.id)
+                         SELECT ",
+    shown_key!(),
+    ", r.count FROM imported_reactions r",
+    emoji_by_id!(),
+    "WHERE r.message_id = m.id AND",
+    emoji_is_here!(),
+    ")
                   GROUP BY emoji)) AS reactions_json,
         CASE WHEN f.message_id IS NULL THEN NULL ELSE json_object(
             'origin_message_id', lower(hex(f.origin_message_id)),
@@ -78,7 +92,8 @@ const MESSAGES: &str = "SELECT m.id, m.seq, m.author_id, m.content, m.is_encrypt
      FROM messages m
      LEFT JOIN message_forwards f ON f.message_id = m.id
      WHERE m.channel_id = ?1 AND m.deleted_at IS NULL
-     ORDER BY m.seq";
+     ORDER BY m.seq"
+);
 
 const MESSAGES_COUNT: &str = concat!(
     "SELECT COUNT(*) FROM messages m JOIN channels c ON c.id = m.channel_id ",
