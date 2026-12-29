@@ -4,7 +4,6 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -13,6 +12,7 @@ import '../../../providers/toasts.dart';
 import '../../settings/providers/link_service.dart' show discordLabel;
 import '../providers/user_linked_accounts.dart';
 import 'profile_pill.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 class MemberProfileLinks extends ConsumerWidget {
   const MemberProfileLinks({super.key, required this.userId});
@@ -61,11 +61,11 @@ class DiscordPill extends ConsumerWidget {
         excludeFromSemantics: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.control),
-          onTap: () async {
-            final toasts = ref.read(toastsProvider.notifier);
-            await Clipboard.setData(ClipboardData(text: account.username));
-            toasts.show('Username copied.', severity: AppToastSeverity.success);
-          },
+          onTap: () => copyWithNotice(
+            ref.read(toastsProvider.notifier),
+            account.username,
+            'Username copied.',
+          ),
           child: ExcludeSemantics(
             // Layout height rather than a hit area: the card's own bounds would clip a reach beyond the row.
             child: ConstrainedBox(

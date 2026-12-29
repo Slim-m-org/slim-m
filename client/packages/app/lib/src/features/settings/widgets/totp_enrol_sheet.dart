@@ -16,6 +16,8 @@
 /// 32 characters is what that person actually does.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +31,7 @@ import 'totp_failures.dart';
 import 'totp_recovery_codes.dart';
 import '../providers/settings_actions.dart';
 import '../providers/totp_status.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Opens the enrolment flow: the password first, since a session token alone
 /// cannot turn the factor on (decision 0048), then the setup sheet. Resolves
@@ -146,10 +149,13 @@ class _TotpEnrolSheetState extends ConsumerState<_TotpEnrolSheet> {
   };
 
   void _copySecret(String secret) {
-    Clipboard.setData(ClipboardData(text: secret));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Setup key copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(
+        ref.read(toastsProvider.notifier),
+        secret,
+        'Setup key copied.',
+      ),
+    );
   }
 
   @override
