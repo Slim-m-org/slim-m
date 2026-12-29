@@ -198,14 +198,21 @@ pub(crate) async fn check_join(
 ) -> Result<(), ApiError> {
     match join_refused(&state.store, &state.voice, channel, user).await {
         Ok(None) => Ok(()),
-        Ok(Some(JoinRefused::PlanFull(most))) => Err(ApiError::ConflictDetail(format!(
-            "this call is full: this Space's plan allows {most} people in one call"
-        ))),
-        Ok(Some(JoinRefused::Locked)) => Err(ApiError::Conflict("this room is locked")),
-        Ok(Some(JoinRefused::Full)) => Err(ApiError::Conflict("this call is full")),
+        Ok(Some(refused)) => Err(refusal(refused)),
         // Without an SFU there is nothing to join either.
         Err(VoiceError::Unavailable) => Ok(()),
         Err(VoiceError::Internal(err)) => Err(err.into()),
+    }
+}
+
+/// What somebody a call takes no more of reads.
+pub(super) fn refusal(refused: JoinRefused) -> ApiError {
+    match refused {
+        JoinRefused::PlanFull(most) => ApiError::ConflictDetail(format!(
+            "this call is full: this Space's plan allows {most} people in one call"
+        )),
+        JoinRefused::Locked => ApiError::Conflict("this room is locked"),
+        JoinRefused::Full => ApiError::Conflict("this call is full"),
     }
 }
 

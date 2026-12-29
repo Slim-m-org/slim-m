@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Whether the next call in a channel is end-to-end encrypted, and who may come into one that is
-//! (docs/call-encryption.md, sections 6 to 8). Asked by the join itself and by the AFK timeout.
+//! (docs/call-encryption.md, sections 6 to 8). Asked by the join itself, by a moderator's move and by the AFK timeout.
 
 use super::{Mode, NormalBecause, VoiceService};
 use crate::config::EncryptedCalls;

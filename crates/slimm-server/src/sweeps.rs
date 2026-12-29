@@ -31,8 +31,8 @@ pub use voice::{
     sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
     sweep_stale_voice_calls_at, sweep_voice_calls,
 };
-pub use voice_afk::afk_pass_at;
 pub(crate) use voice_afk::spawn_afk_sweep;
+pub use voice_afk::{afk_pass_at, afk_pass_for};
 pub(crate) use when_due::{Ticks, due_at, spawn_when_due, spawn_while_busy};
 
 use crate::sleep::work;

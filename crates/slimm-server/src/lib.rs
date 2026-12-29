@@ -107,11 +107,11 @@ pub use portal_links_cli::portal_links;
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
-    afk_pass_at, flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
-    run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_poll_end_sweep_pass,
-    run_token_sweep_pass, run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush,
-    sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
-    sweep_stale_voice_calls_at, sweep_voice_calls,
+    afk_pass_at, afk_pass_for, flush_canvas_viewers, flush_canvas_viewers_at,
+    run_attachment_sweep_pass, run_audit_log_sweep_pass, run_message_retention_sweep_pass,
+    run_poll_end_sweep_pass, run_token_sweep_pass, run_transcript_retention_sweep_pass,
+    spawn_canvas_viewer_flush, sweep_stale_call_rings, sweep_stale_call_rings_at,
+    sweep_stale_voice_calls, sweep_stale_voice_calls_at, sweep_voice_calls,
 };
 pub use voice_session_sweeps::{
     close_stale_sessions, reconcile_on_startup, reopen_deferred, retry_deferred_reopens,

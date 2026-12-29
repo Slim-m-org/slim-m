@@ -142,6 +142,7 @@ mod module_commands;
 pub mod module_compat;
 pub(crate) mod module_events;
 pub(crate) mod module_hooks;
+pub(crate) use voice::voice_sent;
 pub(crate) mod module_host;
 mod module_logs;
 mod module_mentions;

@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use super::spawn_while_busy;
+use crate::http::voice_sent::{Askers, Sent, turned_away};
 use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AfkAction, AfkSettings, Channel, Store};
-use crate::voice::encrypted_join::{Newcomer, kept_out, wanted};
-use crate::voice::join_rules::Terms;
+use crate::state::AppState;
+use crate::store::{AfkAction, AfkSettings, Store};
 use crate::voice::{RoomParticipant, VoiceService, finish_answered_call};
 
 /// How often silent members are looked for; a timeout is honoured to within this much.
@@ -20,22 +20,42 @@ const AFK_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 /// What a move toast calls the mover, since nobody moved the member by hand.
 const AFK_MOVER_NAME: &str = "The AFK timeout";
 
-pub(crate) fn spawn_afk_sweep(store: Store, voice: VoiceService, hub: Hub) {
-    let alarm = voice.afk().alarm().clone();
-    let tracked = voice.clone();
+pub(crate) fn spawn_afk_sweep(state: AppState) {
+    let alarm = state.voice.afk().alarm().clone();
+    let tracked = state.voice.clone();
     spawn_while_busy(
         AFK_SWEEP_INTERVAL,
         alarm,
         move || !tracked.afk().is_empty(),
         move || {
-            let (store, voice, hub) = (store.clone(), voice.clone(), hub.clone());
-            async move { afk_pass_at(&store, &voice, &hub, Instant::now()).await }
+            let state = state.clone();
+            async move { afk_pass_for(&state, Instant::now()).await }
         },
     );
 }
 
+/// [`afk_pass_at`] with the server's modules asked as well.
+pub async fn afk_pass_for(state: &AppState, now: Instant) {
+    let askers = Askers {
+        store: &state.store,
+        voice: &state.voice,
+        modules: Some(state),
+    };
+    pass(askers, &state.hub, now).await;
+}
+
 /// One pass of the AFK sweep as of `now`.
 pub async fn afk_pass_at(store: &Store, voice: &VoiceService, hub: &Hub, now: Instant) {
+    let askers = Askers {
+        store,
+        voice,
+        modules: None,
+    };
+    pass(askers, hub, now).await;
+}
+
+async fn pass(askers: Askers<'_>, hub: &Hub, now: Instant) {
+    let Askers { store, voice, .. } = askers;
     let settings = match store.afk_settings().await {
         Ok(settings) => settings,
         Err(err) => {
@@ -62,7 +82,7 @@ pub async fn afk_pass_at(store: &Store, voice: &VoiceService, hub: &Hub, now: In
             Silence::Unknown => {}
             Silence::Excused => voice.afk().touch_at(user, channel, now),
             Silence::Gone => voice.afk().forget(user, channel),
-            Silence::Idle => act(store, hub, &mut calls, settings, user, channel).await,
+            Silence::Idle => act(askers, hub, &mut calls, settings, user, channel).await,
         }
     }
 }
@@ -124,16 +144,16 @@ impl<'a> Calls<'a> {
 }
 
 async fn act(
-    store: &Store,
+    askers: Askers<'_>,
     hub: &Hub,
     calls: &mut Calls<'_>,
     settings: AfkSettings,
     user: UserId,
     from: ChannelId,
 ) {
-    let voice = calls.voice;
+    let Askers { store, voice, .. } = askers;
     let destination = match settings.action {
-        AfkAction::Move => move_destination(store, calls, user, from).await,
+        AfkAction::Move => move_destination(askers, calls, user, from).await,
         AfkAction::Disconnect => Destination::None,
     };
     let destination = match destination {
@@ -184,11 +204,12 @@ enum Destination {
 }
 
 async fn move_destination(
-    store: &Store,
+    askers: Askers<'_>,
     calls: &mut Calls<'_>,
     user: UserId,
     from: ChannelId,
 ) -> Destination {
+    let store = askers.store;
     let Ok(Some(to)) = store.afk_channel().await else {
         return Destination::None;
     };
@@ -201,53 +222,23 @@ async fn move_destination(
     if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
         return Destination::None;
     }
-    match has_place(store, calls, &to, (user, from)).await {
-        Ok(true) => Destination::Channel(to.id, to.name),
-        Ok(false) => Destination::NoRoomNow,
-        Err(err) => {
-            tracing::warn!(?err, %from, "could not ask whether the afk channel has room");
+    let coming = calls.sent.len();
+    let Some(present) = calls.in_afk_channel(to.id).await else {
+        return Destination::NoRoomNow;
+    };
+    let sent = Sent {
+        user,
+        from,
+        to: &to,
+        coming,
+    };
+    match turned_away(askers, sent, &present).await {
+        Ok(None) => Destination::Channel(to.id, to.name),
+        Ok(Some(_)) => Destination::NoRoomNow,
+        // What went wrong was logged where it became an `ApiError`.
+        Err(_) => {
+            tracing::warn!(%from, "could not ask whether the afk channel has room");
             Destination::NoRoomNow
         }
     }
-}
-
-/// Whether the AFK channel `to` would let `user` in now.
-async fn has_place(
-    store: &Store,
-    calls: &mut Calls<'_>,
-    to: &Channel,
-    (user, from): (UserId, ChannelId),
-) -> anyhow::Result<bool> {
-    if is_kept_out(store, calls, to, (user, from)).await? {
-        return Ok(false);
-    }
-    let Some(terms) = Terms::of(store, calls.voice, to, user).await? else {
-        return Ok(true);
-    };
-    let present = calls.in_afk_channel(to.id).await;
-    Ok(present.is_some_and(|present| terms.refuse(user, &present).is_none()))
-}
-
-/// Whether the call in the AFK channel is, or would begin as, an encrypted one that `user` cannot
-/// take part in. An app nothing is known of counts as one that cannot encrypt.
-async fn is_kept_out(
-    store: &Store,
-    calls: &Calls<'_>,
-    to: &Channel,
-    (user, from): (UserId, ChannelId),
-) -> anyhow::Result<bool> {
-    let voice = calls.voice;
-    let mode = match voice.running_call(to.id) {
-        Some(call) => call.mode,
-        None => wanted(store, voice, to).await?,
-    };
-    if mode.is_some() {
-        return Ok(false);
-    }
-    let who = Newcomer {
-        user_id: user,
-        is_bot: store.is_bot(user).await?,
-        can_encrypt: voice.is_known_to_encrypt(user, from),
-    };
-    Ok(kept_out(voice, to.id, mode, who, calls.sent.len()).is_some())
 }
