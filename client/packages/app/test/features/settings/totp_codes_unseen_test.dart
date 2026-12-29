@@ -28,8 +28,13 @@ const _notice = 'Your recovery codes were never shown. Replace them below.';
 
 final _typing = find.byWidgetPredicate((w) => w is EditableText && !w.readOnly);
 
-/// Replaces the codes and then, while [lose], drops the connection before answering.
-Future<void> _reissue(WidgetTester tester, {required bool lose}) async {
+/// Replaces the codes and then, while [lose], drops the connection before answering,
+/// or refuses with [refusal].
+Future<void> _reissue(
+  WidgetTester tester, {
+  required bool lose,
+  int? refusal,
+}) async {
   SharedPreferences.setMockInitialValues({});
   await pumpInApp(
     tester,
@@ -49,6 +54,9 @@ Future<void> _reissue(WidgetTester tester, {required bool lose}) async {
         const json = {'content-type': 'application/json'};
         if (request.url.path == '/auth/totp/recovery-codes') {
           if (lose) throw http.ClientException('Connection closed');
+          if (refusal != null) {
+            return http.Response('{"error":"no"}', refusal, headers: json);
+          }
           return http.Response(
             jsonEncode({
               'recovery_codes': ['seen-code'],
@@ -83,6 +91,13 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('slimm.totp.codes_unseen.user-1'), isTrue);
   });
+
+  for (final status in [409, 500]) {
+    testWidgets('a $status leaves no notice', (tester) async {
+      await _reissue(tester, lose: false, refusal: status);
+      expect(find.text(_notice), findsNothing);
+    });
+  }
 
   testWidgets('codes that were shown leave none', (tester) async {
     await _reissue(tester, lose: false);

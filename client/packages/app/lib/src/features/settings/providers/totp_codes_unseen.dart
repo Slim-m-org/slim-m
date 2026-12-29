@@ -16,7 +16,6 @@ String totpCodesUnseenKey(String userId) => 'slimm.totp.codes_unseen.$userId';
 
 /// Whether a failed request for codes may still have issued them.
 bool mayHaveIssuedCodes(api.ApiException error) => switch (error) {
-  api.ConflictException() || api.ServerException() => true,
   api.TransportException(:final fate) => fate == api.RequestFate.maybeApplied,
   _ => false,
 };
