@@ -22,7 +22,6 @@ import '../../modules/widgets/entry_kind_style.dart';
 import '../../voice/providers/channel_look_route.dart';
 import '../../../routing/routes.dart';
 import '../../settings/screens/space_settings_section.dart';
-import '../../composer/widgets/mention_match.dart' show foldForMatch;
 
 export 'palette_message_items.dart';
 
@@ -135,39 +134,28 @@ bool channelMatchesQuery(
   String query, {
   String? selfDisplayName,
 }) {
-  if (query.isEmpty) return true;
-  final q = api.foldMarks(query);
-  if (api.foldMarks(channel.name).contains(q)) return true;
-  return channel.isPersonalSpace &&
-      selfDisplayName != null &&
-      api.foldMarks(selfDisplayName).contains(q);
+  return api.nameMatches(query, [
+    channel.name,
+    if (channel.isPersonalSpace) selfDisplayName,
+  ]);
 }
 
 /// Same rule as [channelMatchesQuery], over a member's display name, their
 /// username and their role names, since each is something someone might type
 /// to find them.
-bool memberMatchesQuery(api.UserProfile member, String query) =>
-    _memberNameMatches(member, query) ||
-    memberMatchReason(member, query) != null;
-
-bool _memberNameMatches(api.UserProfile member, String query) =>
-    query.isEmpty || _plain(member.displayName).contains(_plain(query));
-
-/// Without accents, whether they are letters of their own or marks on one.
-String _plain(String text) => foldForMatch(api.foldMarks(text));
+bool memberMatchesQuery(api.UserProfile member, String query) => api
+    .nameMatches(query, [member.displayName, member.username, ...member.roles]);
 
 /// The reason a member matched [query] off their display name, or null when
 /// the name itself matched (or the query is empty): the row then says why a
 /// person appears under a name that does not contain what was typed.
 PaletteReason? memberMatchReason(api.UserProfile member, String query) {
-  if (query.isEmpty) return null;
-  final q = api.foldMarks(query);
-  if (_plain(member.displayName).contains(_plain(query))) return null;
-  if (member.username.toLowerCase().contains(q)) {
+  if (api.nameMatches(query, [member.displayName])) return null;
+  if (api.nameMatches(query, [member.username])) {
     return (label: 'Username', value: member.username);
   }
   for (final role in member.roles) {
-    if (api.foldMarks(role).contains(q)) return (label: 'Role', value: role);
+    if (api.nameMatches(query, [role])) return (label: 'Role', value: role);
   }
   return null;
 }
@@ -344,7 +332,7 @@ List<PaletteResultItem> buildMemberItems(
   for (final member in onlineFirst(members, around)) {
     if (member.id == selfId) continue;
     final reason = memberMatchReason(member, query);
-    if (reason != null || _memberNameMatches(member, query)) {
+    if (memberMatchesQuery(member, query)) {
       matches.add((member, reason));
     }
   }

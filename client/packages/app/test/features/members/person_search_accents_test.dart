@@ -12,7 +12,6 @@ import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/members/widgets/member_picker.dart';
 import 'package:slimm_app/src/features/messages/providers/forward_targets.dart';
 import 'package:slimm_app/src/features/palette/widgets/palette_filter_suggestions.dart';
-import 'package:slimm_app/src/features/settings/providers/role_candidates.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -74,7 +73,7 @@ void main() {
   });
 
   test('Add members to a role', () {
-    expect(matchesMember(_jose, 'jose'), isTrue);
+    expect(api.personMatches('jose', _jose), isTrue);
   });
 
   test('Forward to', () {

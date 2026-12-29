@@ -256,7 +256,7 @@ void main() {
     );
     await pumpFrames(tester);
 
-    expect(find.text('No one matches'), findsOneWidget);
+    expect(find.text('Nobody matches'), findsOneWidget);
   });
 
   testWidgets('everyone lists every member, with nobody to add or remove', (
