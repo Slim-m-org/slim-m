@@ -174,4 +174,16 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       WhatsNewPoint('On Linux, the loading screen has clean round corners.'),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.175.0',
+    headline: 'Call tiles and admin lists that stay readable',
+    points: [
+      WhatsNewPoint(
+        'With large text, names on small call tiles stay clear of the badges.',
+      ),
+      WhatsNewPoint(
+        'Admin lists that failed to load now try again once you are connected.',
+      ),
+    ],
+  ),
 ];
