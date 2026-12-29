@@ -26,7 +26,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
 import '../../../routing/router.dart';
@@ -39,35 +38,26 @@ import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'dm_call_ring_blocks.dart';
-import 'dm_call_ring_elsewhere.dart';
 import 'dm_call_ring_outgoing.dart';
 import 'dm_call_ring_reconnect.dart';
 import 'dm_call_ring_state.dart';
-import 'dm_call_ring_system_decline.dart';
+import 'dm_call_ring_system_call.dart';
 import 'join_press.dart';
 import 'voice_controller.dart';
 import 'voice_flags.dart';
 
 export 'dm_call_ring_state.dart';
+export 'dm_call_ring_system_call.dart' show callKitIncomingChannelProvider;
 
 class DmCallRingController extends StateNotifier<DmCallRingState> {
   DmCallRingController(this._ref) : super(const DmCallRingState()) {
     _sub = _ref.read(liveEventsProvider).listen(_onEvent);
-    final callKit = _ref.read(callKitIncomingChannelProvider);
-    _callKitSub = callKit.events.listen(_onCallKit);
-    // Pending events are consumed by whoever asks, so only the container they belong to may.
-    if (_routesCallKitHere()) {
-      unawaited(
-        callKit.takePending().then((pending) => pending.forEach(_onCallKit)),
-      );
-    }
+    systemCall.listen();
     _ref.listen<String?>(voiceControllerProvider.select((s) => s.channelId), (
       previous,
       next,
     ) {
-      if (previous != null && next == null && _answeredRingId != null) {
-        _endCallKit();
-      }
+      if (previous != null && next == null) systemCall.onCallLeft();
       if (next != null) _forgetLastOutgoingEnd(next);
     });
     // Only a join that connected answers the ring; one that fails leaves it to answer.
@@ -86,14 +76,6 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
 
   final Ref _ref;
   late final StreamSubscription<api.ServerEvent> _sub;
-  late final StreamSubscription<CallKitIncomingEvent> _callKitSub;
-  DateTime? _answeredAt;
-  String? _callKitCallId;
-  CallKitIncomingEvent? _answeredEvent;
-  Timer? _answerExpiry;
-  String? _answeredRingId;
-  String? _answeredChannelId;
-
   late final _outgoing = DmCallRingOutgoing(
     _ref,
     read: () => state,
@@ -105,6 +87,21 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   Future<void> startOutgoingRing(String channelId) =>
       _outgoing.start(channelId);
 
+  late final DmCallRingSystemCall systemCall = DmCallRingSystemCall(
+    DmCallRingSystemCallHost(
+      ref: _ref,
+      read: () => state,
+      write: (next) => state = next,
+      isMounted: () => mounted,
+      decline: decline,
+      ensureChannelLoaded: (channelId) => ensureChannelLoaded(channelId),
+      hangUpIfStillOn: _outgoing.hangUpIfStillOn,
+      otherAccounts: () => _onOtherAccounts.map((c) => c.systemCall),
+      systemCallOn: (container) =>
+          container.read(dmCallRingControllerProvider.notifier).systemCall,
+    ),
+  );
+
   late final _reconnect = DmCallRingReconnect(
     DmCallRingReconnectHost(
       read: () => state,
@@ -114,34 +111,12 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       restorable: _restorable,
       dropIncoming: _dropIncoming,
       onRestored: (channelId) {
-        _takeOverSystemRing();
+        systemCall.takeOverSystemRing();
         unawaited(ensureChannelLoaded(channelId));
       },
     ),
-    ringTimeout: _answerWindow,
+    ringTimeout: DmCallRingSystemCall.answerWindow,
   );
-
-  /// How long an answer waits for its `call.ringing` frame: the server's own
-  /// ring timeout, past which no frame for that call can still come.
-  static const _answerWindow = Duration(seconds: 30);
-
-  bool get _answerIsFresh {
-    final at = _answeredAt;
-    return state.callKit == CallKitPhase.answered &&
-        at != null &&
-        DateTime.now().difference(at) < _answerWindow;
-  }
-
-  /// CallKit knows no account: the call's own account, else the one holding the ring, else the one on screen.
-  bool _routesCallKitHere() {
-    final host = _ref.read(accountHostProvider);
-    if (host == null) return true;
-    final inCall = host.callRuntime?.container;
-    if (inCall != null) return identical(inCall, _ref.container);
-    if (state.incoming != null) return true;
-    final elsewhere = _onOtherAccounts.any((c) => c.state.incoming != null);
-    return !elsewhere && identical(host.active?.container, _ref.container);
-  }
 
   /// The other accounts' controllers, those that exist already.
   Iterable<DmCallRingController> get _onOtherAccounts sync* {
@@ -152,252 +127,6 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       if (identical(there, _ref.container)) continue;
       if (!there.exists(dmCallRingControllerProvider)) continue;
       yield there.read(dmCallRingControllerProvider.notifier);
-    }
-  }
-
-  void _onCallKit(CallKitIncomingEvent event) {
-    if (!mounted) return;
-    if (!_routesCallKitHere()) {
-      _dropForeignCallKit(event);
-      return;
-    }
-    switch (event.kind) {
-      case CallKitIncomingKind.ringing:
-        if (state.incoming == null && _giveToAccountRinging(event)) return;
-        _callKitCallId = event.callId;
-        if (state.callKit == CallKitPhase.none) {
-          state = state.copyWith(callKit: CallKitPhase.ringing);
-        }
-      case CallKitIncomingKind.answered:
-        _callKitCallId = event.callId;
-        final held = state.incoming;
-        final ring = held != null && answersRing(event, held) ? held : null;
-        _answeredAt = DateTime.now();
-        state = state.copyWith(callKit: CallKitPhase.answered);
-        if (ring != null) {
-          unawaited(_answerFromCallKit(ring));
-        } else {
-          _answeredEvent = event;
-          _answerExpiry = Timer(_answerWindow, _expireAnswer);
-          unawaited(_answerFromOutstandingRing(event));
-        }
-      case CallKitIncomingKind.ended:
-        _onCallKitEnded(event);
-      case CallKitIncomingKind.unanswered:
-        // Nobody pressed anything: the ring itself stays the server's to end.
-        if (event.callId == _callKitCallId) _releaseSystemRing();
-      case CallKitIncomingKind.declined:
-        final held = state.incoming;
-        if (held == null || !answersRing(event, held)) {
-          unawaited(_declineRingNotHeld(event));
-          return;
-        }
-        unawaited(
-          declineFromSystem(
-            event.callId,
-            held: state.incoming,
-            client: _ref.read(apiProvider),
-            isMounted: () => mounted,
-            decline: decline,
-            callIdIsRingId: event.callIdIsRingId,
-          ),
-        );
-    }
-  }
-
-  void _dropForeignCallKit(CallKitIncomingEvent event) {
-    if (event.kind == CallKitIncomingKind.ringing) return;
-    if (event.callId != _callKitCallId) return;
-    // Nobody else knows this id, so an end dropped here would be a decline lost.
-    if (event.kind == CallKitIncomingKind.ended) return _onCallKitEnded(event);
-    _releaseSystemRing();
-  }
-
-  /// The system call rang before its ring reached this account, so another one took its id then.
-  void _takeOverSystemRing() {
-    if (_callKitCallId != null) return;
-    for (final other in _onOtherAccounts) {
-      final held = other.state;
-      if (held.callKit != CallKitPhase.ringing || held.incoming != null) {
-        continue;
-      }
-      return _holdSystemRing(other._releaseSystemRing());
-    }
-  }
-
-  /// The account in a call takes the event, but the ring may already be with another one.
-  bool _giveToAccountRinging(CallKitIncomingEvent event) {
-    for (final other in _onOtherAccounts) {
-      final ring = other.state.incoming;
-      if (ring == null || !answersRing(event, ring)) continue;
-      if (other._callKitCallId != null) continue;
-      other._holdSystemRing(event.callId);
-      return true;
-    }
-    return false;
-  }
-
-  void _holdSystemRing(String? id) {
-    _callKitCallId = id;
-    state = state.copyWith(callKit: CallKitPhase.ringing);
-  }
-
-  String? _releaseSystemRing() {
-    final id = _callKitCallId;
-    _forgetCallKit();
-    state = state.copyWith(callKit: CallKitPhase.none);
-    return id;
-  }
-
-  void _onCallKitEnded(CallKitIncomingEvent event) {
-    if (event.callId != _callKitCallId) return;
-    final declined = state.callKit == CallKitPhase.ringing;
-    final ring = state.incoming;
-    final answeredChannel = _answeredChannelId;
-    _forgetCallKit();
-    state = state.copyWith(callKit: CallKitPhase.none);
-    if (declined && ring != null) unawaited(decline(ring));
-    if (declined && ring == null) unawaited(_declineRingNotHeld(event));
-    if (!declined && answeredChannel != null) {
-      _outgoing.hangUpIfStillOn(answeredChannel);
-    }
-  }
-
-  /// The system declined a ring this account holds nowhere in memory: an account that does decline it,
-  /// else this account's lone ring on the server, else another account's.
-  Future<void> _declineRingNotHeld(CallKitIncomingEvent event) async {
-    for (final other in _onOtherAccounts) {
-      final ring = other.state.incoming;
-      if (ring != null && answersRing(event, ring)) return other.decline(ring);
-    }
-    final host = _ref.read(accountHostProvider);
-    final mine = await declineFromSystem(
-      event.callId,
-      held: null,
-      client: _ref.read(apiProvider),
-      isMounted: () => mounted,
-      decline: decline,
-      callIdIsRingId: event.callIdIsRingId,
-    );
-    if (mine || !mounted || host == null) return;
-    final found = await findRingOnOtherAccount(
-      host,
-      _ref.container,
-      ringId: event.callIdIsRingId ? event.callId : null,
-    );
-    if (found == null) return;
-    await found.account.container
-        .read(dmCallRingControllerProvider.notifier)
-        .decline(
-          IncomingDmCallRing(
-            channelId: found.ring.channelId,
-            ringId: found.ring.ringId,
-            callerId: found.ring.callerId,
-          ),
-        );
-  }
-
-  /// A cold launch answers before the websocket connects, so the
-  /// `call.ringing` frame is long gone: ask the server which ring is still
-  /// outstanding. None means it timed out or was cancelled, and the system
-  /// call is ended rather than left up with nothing behind it.
-  Future<void> _answerFromOutstandingRing(CallKitIncomingEvent event) async {
-    final callId = event.callId;
-    final ringId = event.callIdIsRingId ? callId : null;
-    final rings = await lookUpRingingCalls(_ref.read(apiProvider));
-    // Unknown, not empty: the websocket frame can still answer it.
-    if (rings == null) return;
-    final stillWaiting =
-        mounted &&
-        _callKitCallId == callId &&
-        state.callKit == CallKitPhase.answered;
-    if (!stillWaiting) return;
-    final target = ringForAnswer(rings, ringId);
-    if (target == null) {
-      if (await _handOffToAccountHoldingRing(callId, ringId)) return;
-      state = state.copyWith(callKit: CallKitPhase.none);
-      _endCallKit();
-      return;
-    }
-    await _answerOutstanding(target);
-  }
-
-  Future<void> _answerOutstanding(api.OutstandingDmCallRing ring) {
-    final incoming = IncomingDmCallRing(
-      channelId: ring.channelId,
-      ringId: ring.ringId,
-      callerId: ring.callerId,
-    );
-    state = state.copyWith(incoming: incoming);
-    return _answerFromCallKit(incoming);
-  }
-
-  /// CallKit names no account, so a ring this account does not hold may belong to another.
-  Future<bool> _handOffToAccountHoldingRing(
-    String callId,
-    String? ringId,
-  ) async {
-    final host = _ref.read(accountHostProvider);
-    final found = host == null
-        ? null
-        : await findRingOnOtherAccount(host, _ref.container, ringId: ringId);
-    if (!mounted || _callKitCallId != callId) return true;
-    if (host == null || found == null) return false;
-    _forgetCallKit();
-    state = state.copyWith(callKit: CallKitPhase.none);
-    final there = found.account;
-    await there.container
-        .read(dmCallRingControllerProvider.notifier)
-        ._adoptAnswer(callId, found.ring);
-    await host.switchTo(there.account!.origin);
-    return true;
-  }
-
-  /// Another account's controller took the system call's answer; this one holds the ring.
-  Future<void> _adoptAnswer(String id, api.OutstandingDmCallRing ring) {
-    _callKitCallId = id;
-    _answeredAt = DateTime.now();
-    state = state.copyWith(callKit: CallKitPhase.answered);
-    return _answerOutstanding(ring);
-  }
-
-  /// The answer happened on the system call screen, so the ring is consumed
-  /// here and the call joined without asking again.
-  Future<void> _answerFromCallKit(IncomingDmCallRing ring) async {
-    _answeredRingId = ring.ringId;
-    _answeredChannelId = ring.channelId;
-    state = state.copyWith(callKit: CallKitPhase.none, clearIncoming: true);
-    await ensureChannelLoaded(ring.channelId);
-    // Hung up or cancelled on the system's screen meanwhile.
-    if (!mounted || _answeredRingId != ring.ringId) return;
-    openDmCall(_ref, ring.channelId);
-    await _ref.read(voiceControllerProvider.notifier).join(ring.channelId);
-    if (!mounted) return;
-    final joined = _ref.read(voiceControllerProvider).channelId;
-    if (joined != ring.channelId) _endCallKit();
-  }
-
-  /// No ring ever came for the answer, so the system call is ended rather than left up silent.
-  void _expireAnswer() {
-    if (!mounted || state.callKit != CallKitPhase.answered) return;
-    state = state.copyWith(callKit: CallKitPhase.none);
-    _endCallKit();
-  }
-
-  void _forgetCallKit() {
-    _answerExpiry?.cancel();
-    _answerExpiry = null;
-    _answeredEvent = null;
-    _callKitCallId = null;
-    _answeredRingId = null;
-    _answeredChannelId = null;
-  }
-
-  void _endCallKit() {
-    final id = _callKitCallId;
-    _forgetCallKit();
-    if (id != null) {
-      unawaited(_ref.read(callKitIncomingChannelProvider).endCall(id));
     }
   }
 
@@ -440,25 +169,28 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   /// system call screen is not asked about.
   Future<void> _onRinging(IncomingDmCallRing ring) async {
     final selfId = _ref.read(apiProvider).session.tokens?.userId;
-    if (ring.callerId == selfId || ring.ringId == _answeredRingId) return;
+    if (ring.callerId == selfId || ring.ringId == systemCall.answeredRingId) {
+      return;
+    }
     if (_blocks.isBlocked(ring.callerId)) return;
-    if (!_answerIsFresh) {
+    if (!systemCall.answerIsFresh) {
       final rings = await _rings(ring.channelId);
       if (!mounted || !rings || _outgoing.hasEnded(ring.ringId)) return;
-      if (ring.ringId == _answeredRingId) return;
+      if (ring.ringId == systemCall.answeredRingId) return;
     }
     final inThatCall =
         _ref.read(voiceControllerProvider).channelId == ring.channelId;
-    if (inThatCall && !_answerIsFresh) return;
-    final stale = state.callKit == CallKitPhase.answered && !_answerIsFresh;
+    if (inThatCall && !systemCall.answerIsFresh) return;
+    final stale =
+        state.callKit == CallKitPhase.answered && !systemCall.answerIsFresh;
     state = state.copyWith(
       incoming: ring,
       callKit: stale ? CallKitPhase.none : null,
     );
-    if (_answerIsFresh) {
-      unawaited(_answerFromCallKit(ring));
+    if (systemCall.answerIsFresh) {
+      unawaited(systemCall.answer(ring));
     } else {
-      _takeOverSystemRing();
+      systemCall.takeOverSystemRing();
       unawaited(ensureChannelLoaded(ring.channelId));
     }
   }
@@ -492,10 +224,10 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     }
     if (state.incoming?.ringId == ringId) {
       state = state.copyWith(clearIncoming: true, callKit: CallKitPhase.none);
-      _endCallKit();
-    } else if (ringId == _answeredRingId &&
+      systemCall.end();
+    } else if (ringId == systemCall.answeredRingId &&
         outcome != api.CallOutcome.answered) {
-      _endCallKit();
+      systemCall.end();
     }
     _outgoing.settle(ringId, outcome);
   }
@@ -569,15 +301,7 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
   /// Reads back the rings still waiting on this account once the socket is
   /// live: a `call.ringing` frame sent while it was down is never replayed.
   Future<void> restoreAfterLive() {
-    final answered = _answeredEvent;
-    final retry =
-        answered != null &&
-        state.callKit == CallKitPhase.answered &&
-        state.incoming == null &&
-        answered.callId == _callKitCallId;
-    return retry
-        ? _answerFromOutstandingRing(answered)
-        : _reconnect.settleIncoming();
+    return systemCall.retryAnswer() ?? _reconnect.settleIncoming();
   }
 
   bool _restorable(api.OutstandingDmCallRing ring) {
@@ -585,11 +309,11 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     final inThatCall =
         _ref.read(voiceControllerProvider).channelId == ring.channelId;
     return ring.callerId != selfId &&
-        ring.ringId != _answeredRingId &&
+        ring.ringId != systemCall.answeredRingId &&
         !_outgoing.hasEnded(ring.ringId) &&
         !_blocks.isBlocked(ring.callerId) &&
         !inThatCall &&
-        !_answerIsFresh;
+        !systemCall.answerIsFresh;
   }
 
   late final _blocks = DmCallRingBlocks(
@@ -604,25 +328,17 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
       clearIncoming: true,
       callKit: callKitRinging ? CallKitPhase.none : null,
     );
-    if (callKitRinging) _endCallKit();
+    if (callKitRinging) systemCall.end();
   }
 
   @override
   void dispose() {
     _reconnect.forget();
-    _answerExpiry?.cancel();
+    systemCall.dispose();
     unawaited(_sub.cancel());
-    unawaited(_callKitSub.cancel());
     super.dispose();
   }
 }
-
-/// The platform seam, overridable in tests.
-final callKitIncomingChannelProvider = Provider<CallKitIncomingChannel>((ref) {
-  final channel = CallKitIncomingChannel();
-  ref.onDispose(channel.dispose);
-  return channel;
-});
 
 final dmCallRingControllerProvider =
     StateNotifierProvider<DmCallRingController, DmCallRingState>(
