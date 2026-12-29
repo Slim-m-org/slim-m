@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
 import '../providers/channel_permissions.dart';
+import '../../settings/providers/space_settings_access.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
@@ -168,12 +169,9 @@ class ChannelSettingsPane extends ConsumerWidget {
     final permissions = ref.watch(myPermissionsProvider);
     final canManageChannels = permissions.hasPermission(Perm.manageChannels);
     // This channel's own rows may give Manage roles to someone without the deployment-wide bit.
-    final ownRights = permissions.hasPermission(Perm.manageRoles) || _isRoom
-        ? null
-        : ref.watch(channelPermissionsProvider(channel.id));
     final canManageRoles =
         permissions.hasPermission(Perm.manageRoles) ||
-        (ownRights?.valueOrNull ?? 0).hasPermission(Perm.manageRoles);
+        ref.watch(channelsManagedByOverwriteProvider).contains(channel.id);
     final canManageServer = permissions.hasPermission(Perm.manageServer);
     final canvasKinds = ref.watch(canvasChannelsSupportedProvider);
     final auditLink =
@@ -186,7 +184,8 @@ class ChannelSettingsPane extends ConsumerWidget {
       return _people(canManage: false);
     }
     if (!canManageChannels && !canManageRoles) {
-      if (ownRights != null && ownRights.isLoading) {
+      final visible = ref.watch(myVisibleChannelsProvider);
+      if (!visible.hasValue && visible.isLoading) {
         return const Center(child: AppSpinner(size: AppSpinnerSize.lg));
       }
       return const SettingsNotice(

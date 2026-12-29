@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/settings/providers/space_settings_access.dart';
 import 'package:slimm_app/src/features/settings/widgets/admin/channel_permissions_list.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart' as data;
@@ -90,6 +91,34 @@ void main() {
 
     await tester.tap(row);
     expect(picked, 'c2');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  testWidgets('a manager of some channels is listed only those', (
+    tester,
+  ) async {
+    final store = await _store(tester);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storeProvider.overrideWith((ref) async => store),
+          channelsManagedByOverwriteProvider.overrideWithValue(const {'c2'}),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ChannelPermissionsList(onPick: (_) {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('perm-channel-c2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('perm-channel-c1')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 50));
   });

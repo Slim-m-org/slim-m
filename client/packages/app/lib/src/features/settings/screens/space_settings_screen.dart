@@ -16,6 +16,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/channel_permissions.dart';
+import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart' show rolesProvider;
 import '../../../providers/effective_me.dart' show meProvider;
 import '../../../widgets/load_error_block.dart';
 import '../../../routing/routes.dart';
@@ -47,9 +49,15 @@ class SpaceSettingsScreen extends ConsumerWidget {
     if (!ref.watch(spaceSettingsReachableProvider)) {
       final me = ref.watch(meProvider);
       final channels = ref.watch(myVisibleChannelsProvider);
-      // Not known to have nothing until both the profile and the channels are read.
+      // Not known to have nothing until the profile, the channels and any role list they lead to are read.
       final unread = me.valueOrNull == null ? me : channels;
-      if (!unread.hasValue) {
+      final asking =
+          (channels.valueOrNull?.any(
+                (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
+              ) ??
+              false) &&
+          ref.watch(rolesProvider).isLoading;
+      if (!unread.hasValue || asking) {
         return SettingsScreenScaffold(
           title: _title,
           backTooltip: _backTooltip,

@@ -28,7 +28,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
-import '../providers/channel_permissions.dart';
 import '../../../routing/routes.dart';
 import '../../canvas/providers/canvas_open.dart';
 import '../screens/channel_settings_screen.dart';
@@ -63,15 +62,17 @@ List<Widget> channelRowMenuItems(
   Channel channel,
   bool canManage, {
   ValueChanged<BuildContext>? moveToCategory,
+  bool managesRolesHere = false,
 }) {
   final context = menuHostContext(rowContext);
   final container = ProviderScope.containerOf(context, listen: false);
-  final rolesEverywhere = container
-      .read(myPermissionsProvider)
-      .hasPermission(Perm.manageRoles);
+  final canManageRoles =
+      managesRolesHere ||
+      container.read(myPermissionsProvider).hasPermission(Perm.manageRoles);
 
   // It stands where its channel stands and has no permissions of its own.
   final isPrivateThread = channel.privateUnder != null;
+  final canChangeRights = canManageRoles && !isPrivateThread;
 
   final canEditThisRoom = canEditRoom(
     channel,
@@ -94,7 +95,21 @@ List<Widget> channelRowMenuItems(
     ?markRead,
   ];
 
-  List<Widget> managing(bool canChangeRights) => [
+  return [
+    if (lead.isNotEmpty) ...[...lead, const AppMenuDivider()],
+    notificationsMenuItem(
+      context,
+      container,
+      channel.id,
+      close,
+      muteLabel: 'Mute channel',
+      channelDefault: container
+          .read(channelNotificationOverridesProvider)
+          .defaultFor(channel),
+      voiceChannel:
+          channel.kind == 'voice' ||
+          (channel.isCanvasChannel && channel.hostsCall),
+    ),
     if (canManage || canChangeRights || canEditThisRoom || isPrivateThread) ...[
       const AppMenuDivider(),
       if (canEditThisRoom)
@@ -165,38 +180,6 @@ List<Widget> channelRowMenuItems(
           },
         ),
     ],
-  ];
-
-  return [
-    if (lead.isNotEmpty) ...[...lead, const AppMenuDivider()],
-    notificationsMenuItem(
-      context,
-      container,
-      channel.id,
-      close,
-      muteLabel: 'Mute channel',
-      channelDefault: container
-          .read(channelNotificationOverridesProvider)
-          .defaultFor(channel),
-      voiceChannel:
-          channel.kind == 'voice' ||
-          (channel.isCanvasChannel && channel.hostsCall),
-    ),
-    // Without the deployment-wide bit, this channel's own rows may still give Manage roles.
-    if (rolesEverywhere || isPrivateThread)
-      ...managing(rolesEverywhere && !isPrivateThread)
-    else
-      Consumer(
-        builder: (_, ref, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: managing(
-            ref
-                .watch(myChannelPermissionsProvider(channel.id))
-                .hasPermission(Perm.manageRoles),
-          ),
-        ),
-      ),
   ];
 }
 

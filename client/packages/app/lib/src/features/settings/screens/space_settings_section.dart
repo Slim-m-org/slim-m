@@ -79,7 +79,7 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
     canImport: canImport,
     waiting: ref.watch(joinRequestCountProvider),
     // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
-    rolesViaOverwrite: ref.watch(managesRolesByOverwriteProvider),
+    rolesViaOverwrite: ref.watch(channelsManagedByOverwriteProvider).isNotEmpty,
   );
 
   final groups = [

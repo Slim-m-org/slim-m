@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' show Channel;
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
@@ -20,18 +21,29 @@ bool spaceSettingsReachable(int permissions) =>
     permissions.hasPermission(Perm.banMembers) ||
     permissions.hasPermission(Perm.readDebugLogs);
 
-/// Manage roles through one channel's overwrite, which opens Channel
-/// permissions alone (decision 0011, verdict 2).
-final managesRolesByOverwriteProvider = Provider.autoDispose<bool>(
-  (ref) => (ref.watch(myVisibleChannelsProvider).valueOrNull ?? const []).any(
-    (channel) => (channel.permissions ?? 0).hasPermission(Perm.manageRoles),
-  ),
-);
+/// The channels where only their own overwrites give Manage roles, once the
+/// server has also shown the role list their permission grid is built from. A
+/// server that keeps the list from such a person opens no way in.
+final channelsManagedByOverwriteProvider = Provider.autoDispose<Set<String>>((
+  ref,
+) {
+  if (ref.watch(myPermissionsProvider).hasPermission(Perm.manageRoles)) {
+    return const {};
+  }
+  final channels = ref.watch(myVisibleChannelsProvider).valueOrNull;
+  final ids = {
+    for (final channel in channels ?? const <Channel>[])
+      if ((channel.permissions ?? 0).hasPermission(Perm.manageRoles))
+        channel.id,
+  };
+  if (ids.isEmpty || !ref.watch(rolesProvider).hasValue) return const {};
+  return ids;
+});
 
 /// Whether this person has any pane there. The channel list is only asked
 /// for when the deployment-wide bits do not already answer.
 final spaceSettingsReachableProvider = Provider.autoDispose<bool>(
   (ref) =>
       spaceSettingsReachable(ref.watch(myPermissionsProvider)) ||
-      ref.watch(managesRolesByOverwriteProvider),
+      ref.watch(channelsManagedByOverwriteProvider).isNotEmpty,
 );

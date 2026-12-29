@@ -16,6 +16,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../widgets/menu_host.dart';
 import 'row_menu_notifications.dart';
 import '../../members/widgets/invite_friend.dart';
@@ -36,14 +37,13 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
 
   @override
   Widget build(BuildContext context) {
+    // Asked before the menu opens, so no entry moves under the finger when the answer lands.
+    ref.watch(spaceSettingsReachableProvider);
     return AnchoredMenu(
       controller: _controller,
-      // A consumer of its own, so the channel list is asked for only once the menu opens.
-      menu: Consumer(
-        builder: (_, ref, _) => AppMenu(
-          width: 200,
-          children: _items(menuHostContext(context), ref, _controller.hide),
-        ),
+      menu: AppMenu(
+        width: 200,
+        children: _items(menuHostContext(context), ref, _controller.hide),
       ),
       child: AppIconButton(
         icon: AppIcons.chevronDown,
@@ -112,7 +112,8 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           },
         ),
       // Space settings is the way in for anyone who holds a settings permission; a member who may only invite has none, so this is theirs.
-      if (watchCanInviteFriend(ref) && !spaceSettings)
+      if (watchCanInviteFriend(ref) &&
+          !spaceSettingsReachable(ref.watch(myPermissionsProvider)))
         AppMenuItem(
           label: 'My invites',
           leading: AppIcons.link,
