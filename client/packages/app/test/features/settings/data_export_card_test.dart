@@ -78,6 +78,7 @@ class _Server {
   Object? lastBody;
   bool refusePassword = false;
   bool cooldown = false;
+  bool guest = false;
 
   /// Holds back the answer to a start.
   Future<void>? hold;
@@ -87,6 +88,20 @@ class _Server {
     if (request.method == 'POST') await hold;
     final json = {'content-type': 'application/json'};
     final path = request.url.path;
+    if (path == '/me') {
+      return http.Response(
+        jsonEncode({
+          'id': 'u1',
+          'username': 'visitor',
+          'display_name': 'visitor',
+          'created_at': 0,
+          'permissions': 0,
+          'trial': guest,
+        }),
+        200,
+        headers: json,
+      );
+    }
     if (request.method == 'POST' && cooldown) {
       return http.Response(
         jsonEncode({'error': 'rate limited'}),
@@ -423,5 +438,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('never holds direct messages'), findsOneWidget);
+  });
+
+  testWidgets('a guest is told to set a password, and is asked for none', (
+    tester,
+  ) async {
+    await _pump(tester, _Server()..guest = true);
+
+    expect(
+      find.text('Set a password first, then ask for your data.'),
+      findsOneWidget,
+    );
+    expect(_button(tester, 'Prepare download...').onPressed, isNull);
   });
 }

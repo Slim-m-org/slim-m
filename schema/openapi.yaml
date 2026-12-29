@@ -3588,6 +3588,35 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /invites/{code}/role:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: The invite code.
+        schema:
+          type: string
+    post:
+      operationId: takeInviteRole
+      tags: [invites]
+      summary: Take the role of a valid invite, as somebody who is already a member.
+      description: >
+        Counts as a use of the invite and nothing else: no join, no welcome message. Refused for
+        bots, trial accounts, members waiting to be let in and members who are timed out. The
+        invite must still be usable and both its maker and the caller must pass the checks a
+        sign-up with the role makes. A caller who already holds the role gets 204 without a use.
+      responses:
+        "204":
+          description: The caller holds the role.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels:
     get:
       operationId: listChannels
@@ -8981,7 +9010,9 @@ paths:
       tags: [push]
       summary: Choose whether to hear when this voice channel's call starts, grows or goes live.
       description: >
-        Off by default. `joins` is `first` for the join that starts a call in an empty channel
+        Off by default. Each field is written on its own, and an absent one is left as it is.
+        The caller's other devices get `notifications.changed` with scope `voice`.
+        `joins` is `first` for the join that starts a call in an empty channel
         and `every` for each join; `streams` asks to hear when someone starts sharing their
         screen. Off with no streaming clears the choice. A notice reaches the caller as a
         `voice.notice` frame and as a push, at most once per channel per ten minutes, and never
@@ -13341,7 +13372,8 @@ paths:
         `VIEW_CHANNEL`, must not be a bot, and the message must be a live bot
         message carrying an enabled, non-link button with that `custom_id`.
         Every refusal that depends on the message or the button is the same
-        404. The `id` is chosen by the caller, so a retry is the same press;
+        404. A bot written for Discord that has no session is refused with 409
+        and the code `bot_away`, and nothing is recorded. The `id` is chosen by the caller, so a retry is the same press;
         an id already used by another account is a 409. Charged to its own
         per-caller rate limit class.
       requestBody:
@@ -13523,7 +13555,9 @@ paths:
         `interaction.created` of kind `form_submit`; nothing but the short-lived
         interaction row is stored. The `id` is chosen by the caller, so a retry
         with the same answers is the same submission. A press accepts one
-        submission; any other gets 409. Charged to the same rate limit class as a press.
+        submission; any other gets 409. A bot written for Discord that has no
+        session is refused with 409 and the code `bot_away`, and the submission
+        is not used up. Charged to the same rate limit class as a press.
       requestBody:
         required: true
         content:
@@ -21025,6 +21059,9 @@ components:
         call_transcription_available:
           type: boolean
           description: False when the call audio listener is not configured, so transcription cannot be turned on.
+        link_previews_allowed:
+          type: boolean
+          description: False when the operator has not allowed link previews, so they cannot be turned on.
         transcribe_voice_messages:
           type: boolean
           description: Whether the server turns voice messages into text; off by default.
@@ -24266,6 +24303,11 @@ components:
               description: >-
                 Whether this code may create a trial account; the space's
                 `trial_accounts` on `/version` must also be on.
+            role_name:
+              type: string
+              description: >-
+                The role `takeInviteRole` would give. Present only when the request carried
+                the token of a member who does not hold it and may take it.
 
     TrialRequest:
       type: object
@@ -24299,6 +24341,14 @@ components:
           type: string
           nullable: true
           description: See `RegisterRequest.install_id`.
+        signup_key:
+          type: string
+          nullable: true
+          description: >
+            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
+            request with the same key, username and invite code, within ten minutes and before a
+            password is set, gets a new session for the account already made, without spending
+            the invite again. Only its hash is stored.
 
     KeepAccountRequest:
       type: object
@@ -30471,7 +30521,7 @@ components:
 
     VoiceNotificationRequest:
       type: object
-      required: [joins, streams]
+      description: An absent field is left as it is, so one device cannot wipe what another set.
       properties:
         joins:
           type: string
@@ -33156,10 +33206,12 @@ components:
       required: [type]
       description: >
         A Space setting that `/version` shows changed: the name, description
-        or icon, a Space-wide display switch, the default theme, or the
-        per-file attachment limit (`max_attachment_bytes`). Carries no fields;
-        a receiving client re-reads `/version` and `/space/themes`, which
-        every member can read.
+        or icon, a Space-wide display switch, the default theme, the
+        per-file attachment limit (`max_attachment_bytes`), link previews, or
+        the video and screen share limits. Also sent when a module is
+        installed, switched, removed or has its rights changed. Carries no
+        fields; a receiving client re-reads `/version`, `/space/themes` and its
+        module lists, which every member can read.
       properties:
         type:
           type: string
@@ -33272,8 +33324,8 @@ components:
       type: object
       required: [type, scope]
       description: >
-        This account's notification schedule, snooze, allow-lists or account
-        default changed on one of its devices. Delivered only to the account's
+        This account's notification schedule, snooze, allow-lists, account
+        default or voice channel notices changed on one of its devices. Delivered only to the account's
         own connections; refetch the named state.
       properties:
         type:
@@ -33281,7 +33333,7 @@ components:
           enum: [account_notifications.changed]
         scope:
           type: string
-          description: "`schedule` or `preference`; ignore any other value."
+          description: "`schedule`, `preference` or `voice`; ignore any other value."
 
     CategoryMuteChanged:
       type: object

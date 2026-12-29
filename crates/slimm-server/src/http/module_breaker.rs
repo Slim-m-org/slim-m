@@ -144,6 +144,7 @@ pub(super) async fn trip(
     );
     raise_alert(state, module, &said).await;
     super::module_rooms::module_went_off(state, &module.id).await;
+    super::dock::announce_modules_changed(state);
     let detail = json!({ "consecutive_failures": streak }).to_string();
     state
         .store

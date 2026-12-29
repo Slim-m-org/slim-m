@@ -17,6 +17,7 @@ mod connector_guard;
 mod dock_connector;
 mod dock_host_run;
 mod dock_install;
+pub(super) use dock_install::announce_modules_changed;
 mod dock_package;
 mod fetch;
 mod index_cache;

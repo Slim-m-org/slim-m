@@ -71,6 +71,7 @@ mod voice_kick_ladder;
 mod voice_live_access;
 mod voice_move;
 mod voice_mute_state;
+mod voice_notice_devices;
 mod voice_notify;
 mod voice_notify_prefs;
 mod voice_one_call;

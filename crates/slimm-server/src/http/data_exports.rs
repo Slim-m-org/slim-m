@@ -18,6 +18,7 @@ use super::extract::{
 };
 use super::messages::parse_uuid;
 use super::reauth::require_admin_password;
+use super::trial_accounts::forbid_trial;
 use crate::export;
 use crate::ids::{ExportId, UserId};
 use crate::permissions::Permissions;
@@ -87,6 +88,8 @@ async fn start_member(
     State(state): State<AppState>,
     Bytes(body): Bytes,
 ) -> Result<(StatusCode, Json<ExportDto>), ApiError> {
+    let guest = "set a password first, then ask for your data";
+    forbid_trial(&state, ctx.user_id, guest).await?;
     require_admin_password(&state, ctx.user_id, &body).await?;
     start(&state, ctx.user_id, ExportKind::Member).await
 }

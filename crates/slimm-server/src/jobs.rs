@@ -36,7 +36,7 @@ pub(crate) fn spawn_unless_read_only(
     }
     let (store, hub, voice) = (&state.store, &state.hub, &state.voice);
     soundboard::starter::spawn_seed(store.clone(), state.media.clone());
-    sweeps::spawn_afk_sweep(store.clone(), voice.clone(), hub.clone());
+    sweeps::spawn_afk_sweep(state.clone());
     sweeps::spawn_room_sweep(store.clone(), voice.clone(), hub.clone());
     sweeps::spawn_ring_sweep(
         voice.clone(),

@@ -46,6 +46,7 @@ pub(super) mod voice_one_call;
 pub(super) mod voice_ring;
 pub(super) mod voice_rooms;
 pub(super) mod voice_self_state;
+pub(crate) mod voice_sent;
 pub(super) mod voice_take_out;
 pub(super) mod voice_transcript_marks;
 pub(super) mod voice_transcription;

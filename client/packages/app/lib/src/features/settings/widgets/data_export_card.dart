@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/providers.dart';
 import '../../auth/widgets/reauth_sheet.dart';
 import '../providers/data_exports.dart';
 import 'data_export_copy.dart';
@@ -26,6 +27,10 @@ class DataExportCard extends ConsumerWidget {
     final jobs = ref.watch(dataExportsProvider);
     final job = latestExport(jobs.valueOrNull ?? const [], copy.kind);
     final busy = job?.status.isActive ?? false;
+    // A guest has no password to confirm with, so there is nothing to ask for.
+    final needsPassword =
+        copy.kind == api.ExportKind.member &&
+        (ref.watch(meProvider).valueOrNull?.trial ?? false);
     return SettingsSectionCard(
       title: copy.title,
       description: copy.description,
@@ -33,13 +38,17 @@ class DataExportCard extends ConsumerWidget {
         SettingsDetailRow(
           icon: AppIcons.download,
           title: copy.rowTitle,
-          detail: copy.rowDetail,
+          detail: needsPassword
+              ? 'Set a password first, then ask for your data.'
+              : copy.rowDetail,
           stackTrailingWhenNarrow: true,
           trailing: AppButton(
             label: copy.startLabel,
             variant: AppButtonVariant.secondary,
             size: AppButtonSize.sm,
-            onPressed: busy ? null : () => _start(context, ref),
+            onPressed: busy || needsPassword
+                ? null
+                : () => _start(context, ref),
           ),
         ),
         if (jobs.hasError)

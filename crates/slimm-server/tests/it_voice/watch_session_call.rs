@@ -62,9 +62,9 @@ async fn ending_a_session_tells_the_viewers() {
     let (status, _) = call(&w, "DELETE", &uri, &w.bot, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     match ephemeral.try_recv().unwrap() {
-        Event::WatchTick {
+        Event::WatchTick(slimm_server::hub::WatchTickNews {
             bot_user_id, ended, ..
-        } => {
+        }) => {
             assert!(ended);
             assert_eq!(bot_user_id, w.bot_id);
         }
@@ -83,7 +83,7 @@ async fn hanging_up_the_bots_call_ends_its_session_and_says_so() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(matches!(
         ephemeral.try_recv().unwrap(),
-        Event::WatchTick { ended: true, .. }
+        Event::WatchTick(slimm_server::hub::WatchTickNews { ended: true, .. })
     ));
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watch_sessions")
         .fetch_one(&w.pool)

@@ -15,6 +15,8 @@ use crate::support;
 use support::app::request_authed as request;
 use support::encrypted_world::{NEW_APP, OLD_APP};
 
+mod by_hand;
+
 /// A server with encrypted calls, a normal lounge and an AFK channel that is encrypted.
 async fn encrypted_afk(name: &str) -> (World, ChannelId, ChannelId) {
     let mut w = world(name).await;

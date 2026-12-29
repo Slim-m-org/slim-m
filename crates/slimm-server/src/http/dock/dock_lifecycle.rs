@@ -15,6 +15,7 @@ use super::super::overwrite_changes;
 use super::super::overwrites::Target;
 use super::capabilities::held_hooks;
 use super::connector_guard;
+use super::dock_install::announce_modules_changed;
 use super::fetch_index;
 use super::index_cache;
 use super::keywords::{self, ensure_slash_keywords_free};
@@ -76,6 +77,7 @@ pub(in crate::http) async fn uninstall(
     if !found {
         return Err(ApiError::NotFound("module not installed"));
     }
+    announce_modules_changed(&state);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -214,6 +216,7 @@ async fn apply_enabled(
         crate::http::module_rooms::module_went_off(state, id).await;
         close_principal_sockets(state, id).await;
     }
+    announce_modules_changed(state);
     // The supervisor wait can be long, and a disable queued behind it must not be.
     drop(changing);
     super::dock_host_run::after_enabled(state, id, (enabled, action)).await?;

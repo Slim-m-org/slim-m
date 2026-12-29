@@ -104,7 +104,7 @@ async fn a_tick_carries_the_revision() {
     put(&w, with_player(player())).await;
     let revision = read(&w).await["revision"].as_i64().unwrap();
     match ephemeral.try_recv().unwrap() {
-        Event::WatchTick { revision: seen, .. } => assert_eq!(seen, revision),
+        Event::WatchTick(tick) => assert_eq!(tick.revision, revision),
         other => panic!("expected a watch tick, got {other:?}"),
     }
 }

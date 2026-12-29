@@ -23,7 +23,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WATCH_TICK, enforce};
 use super::hidden_chars::is_hidden_char;
 use super::messages::parse_uuid;
-use crate::hub::Event;
+use crate::hub::{Event, WatchTickNews};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -340,7 +340,7 @@ fn publish_tick(state: &AppState, channel_id: ChannelId, sample: WatchSample, en
     if ended {
         state.voice.watch_viewing().clear(channel_id);
     }
-    state.hub.publish(Event::WatchTick {
+    state.hub.publish(Event::WatchTick(WatchTickNews {
         channel_id,
         bot_user_id: sample.bot_user_id,
         ended,
@@ -350,7 +350,7 @@ fn publish_tick(state: &AppState, channel_id: ChannelId, sample: WatchSample, en
         sampled_at_ms: sample.sampled_at,
         epoch: sample.epoch,
         revision: sample.revision,
-    });
+    }));
 }
 
 /// A bot states the session: a new title, a play or pause, or a seek. Also

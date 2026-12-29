@@ -19,6 +19,7 @@ use super::{Enabled, module_data};
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::{module_events, module_host};
+use crate::hub::Event;
 use crate::media::to_hex;
 use crate::store::{
     DockProvenance, InstallModuleRequest, ModuleExtensionPointSpec, ModulePermissionSpec,
@@ -99,6 +100,11 @@ pub(super) struct InstallRequest {
     pub(super) approved_host_run: Option<super::dock_host_run::HostRunApproval>,
 }
 
+/// Every app reads its module lists (commands, apps, panels, code runners) again on this.
+pub(in crate::http) fn announce_modules_changed(state: &AppState) {
+    state.hub.publish(Event::SpaceSettingsChanged);
+}
+
 /// Checks the admin's review and approvals against `manifest`, then stores the
 /// module. `repo` is the provenance recorded: `None` is the official source.
 pub(super) async fn install_manifest(
@@ -126,7 +132,10 @@ pub(super) async fn install_manifest(
         ));
     }
     if manifest.connector.is_some() {
-        return super::dock_connector::install(state, manifest, req, repo, caller, changing).await;
+        let installed =
+            super::dock_connector::install(state, manifest, req, repo, caller, changing).await?;
+        announce_modules_changed(state);
+        return Ok(installed);
     }
     let installed_before = state.store.installed_module(id).await?;
     super::dock_connector::refuse_replacing_connector(installed_before.as_ref())?;
@@ -231,5 +240,6 @@ pub(super) async fn install_manifest(
         installed
     };
     let hooks = held_hooks(state, &installed.id).await?;
+    announce_modules_changed(state);
     Ok(InstalledModuleDto::from(installed).with_hooks(&hooks))
 }

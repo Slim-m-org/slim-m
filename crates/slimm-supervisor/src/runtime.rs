@@ -90,15 +90,12 @@ impl Runtime {
             .request(Method::POST, &path, None, (PULL_TIMEOUT, MAX_PULL_BODY))
             .await?;
         if !reply.ok() {
-            return Err(ApiError::policy(format!(
-                "pulling {image} failed: {}",
-                reply.message()
-            )));
+            return Err(pull_failed(image, &reply.message()));
         }
         for line in reply.body.split(|b| *b == b'\n') {
             let event: Value = serde_json::from_slice(line).unwrap_or(Value::Null);
             if let Some(error) = event.get("error").and_then(Value::as_str) {
-                return Err(ApiError::policy(format!("pulling {image} failed: {error}")));
+                return Err(pull_failed(image, error));
             }
         }
         Ok(())
@@ -182,6 +179,25 @@ pub fn encode(value: &str) -> String {
 pub fn label_filter(labels: &[(&str, &str)]) -> String {
     let wanted: Vec<String> = labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
     encode(&serde_json::json!({ "label": wanted }).to_string())
+}
+
+/// The server asks again after a runtime fault and never after a policy one, so only what the
+/// image store would say again tomorrow is policy.
+fn pull_failed(image: &str, said: &str) -> ApiError {
+    const LASTING: [&str; 5] = [
+        "not found",
+        "manifest unknown",
+        "unauthorized",
+        "denied",
+        "forbidden",
+    ];
+    let lower = said.to_ascii_lowercase();
+    let detail = format!("pulling {image} failed: {said}");
+    if LASTING.iter().any(|words| lower.contains(words)) {
+        ApiError::policy(detail)
+    } else {
+        ApiError::runtime(detail)
+    }
 }
 
 #[cfg(test)]

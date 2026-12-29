@@ -55,6 +55,9 @@ const Map<String, String> _allowlist = {
       'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
   'setSpaceEncryptedCalls':
       'encrypted calls are off and have no screens yet; the call_keys package or the next step calls it (2026-12-27)',
+  'takeInviteRole':
+      'the screen that asks a member about an invite\'s role is a '
+          'separate change that lands with this one (2026-12-28)',
   'clearReactions': 'moderation bots take reactions off a message; the app has '
       'no control for it yet (2026-12-22)',
   'getUser': 'one profile for bots and API clients; the app asks for profiles '

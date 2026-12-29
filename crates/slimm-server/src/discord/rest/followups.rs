@@ -47,6 +47,17 @@ impl Visit {
         draft(&self.view, self.interaction.channel_id, body, files).await
     }
 
+    /// Whether the answer is deferred and its message still to come.
+    async fn is_promised(&self) -> Answer<bool> {
+        let given = self
+            .view
+            .store()
+            .discord_answer(self.interaction.id)
+            .await?;
+        let given = given.or_unknown(error::UNKNOWN_WEBHOOK)?;
+        Ok(given.promised_id.is_some())
+    }
+
     /// The deferred answer whose message is still to come, which is now the caller's alone.
     async fn take_promise(&self) -> Answer<Option<(Uuid, bool)>> {
         let (store, id) = (self.view.store(), self.interaction.id);
@@ -153,10 +164,12 @@ async fn edit(
         Holder::Visit(visit) => visit,
         other => return other.hook()?.edit(asked, &name, request).await.map(Json),
     };
-    if name == ORIGINAL
-        && let Some(promise) = visit.take_promise().await?
-    {
-        return visit.keep(promise, visit.draft(request).await?).await;
+    if name == ORIGINAL && visit.is_promised().await? {
+        // Read first: what is refused here must leave the promise for the bot's next try.
+        let draft = visit.draft(request).await?;
+        let promise = visit.take_promise().await?;
+        let promise = promise.or_unknown(error::UNKNOWN_MESSAGE)?;
+        return visit.keep(promise, draft).await;
     }
     let id = visit.find(&name).await?;
     let (body, files) = visit.read(request).await?;

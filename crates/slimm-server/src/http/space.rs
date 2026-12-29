@@ -81,6 +81,8 @@ struct SpaceSettingsDto {
     call_transcript_retention_days: Option<i64>,
     /// False when the call audio listener is not configured, so transcription cannot be turned on.
     call_transcription_available: bool,
+    /// False when whoever runs the server has not allowed link previews, so they cannot be turned on.
+    link_previews_allowed: bool,
     /// Whether the server turns voice messages into text.
     transcribe_voice_messages: bool,
     /// False when the speech listener is not configured, so voice transcripts cannot be turned on.
@@ -190,6 +192,7 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         call_transcription: state.store.call_transcription().await?.as_str(),
         call_transcript_retention_days: state.store.call_transcript_retention_days().await?,
         call_transcription_available: state.call_audio.is_enabled(),
+        link_previews_allowed: state.link_previews.is_allowed(),
         transcribe_voice_messages: state.store.transcribe_voice_messages().await?,
         transcribe_voice_messages_available: state.call_audio.is_enabled(),
         debug_logging: state.store.log_mode().await?.as_str(),

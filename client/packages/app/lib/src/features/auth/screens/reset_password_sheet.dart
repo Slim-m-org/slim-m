@@ -141,7 +141,11 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
       if (!mounted) return;
       switch (e) {
         case api.TransportException():
-          _fail(_ResetField.form, 'Could not reach that server.');
+          _fail(
+            _ResetField.form,
+            'Could not reach that server. Your new password may already be '
+            'set, so try signing in with it.',
+          );
         case api.BadRequestException(:final message):
           _fail(_badRequestField(message), sentenceCase(message));
         default:

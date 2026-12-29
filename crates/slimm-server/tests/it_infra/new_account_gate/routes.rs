@@ -279,6 +279,7 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("POST", "/identity/proof"),
     ("POST", "/invites"),
     ("POST", "/invites/{code}/redeem"),
+    ("POST", "/invites/{code}/role"),
     ("POST", "/links/portal/callback"),
     ("POST", "/me/claim-request"),
     ("POST", "/me/discord-claim"),

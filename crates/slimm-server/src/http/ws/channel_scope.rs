@@ -36,7 +36,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         Event::VoiceParticipantJoined { channel_id, .. } => *channel_id,
         Event::VoiceParticipantLeft { channel_id, .. } => *channel_id,
         Event::VoiceScreenShareChanged { channel_id, .. } => *channel_id,
-        Event::WatchTick { channel_id, .. } => *channel_id,
+        Event::WatchTick(tick) => tick.channel_id,
         Event::CallAudioChanged { channel_id, .. } => *channel_id,
         Event::CallTranscriptChanged { channel_id, .. } => *channel_id,
         Event::ModuleRoomChanged(change) => change.channel_id,
@@ -108,6 +108,7 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }

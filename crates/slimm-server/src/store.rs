@@ -90,6 +90,7 @@ pub use second_files::SecondFile;
 pub(crate) mod slack_link;
 mod soundboard;
 mod trial_accounts;
+mod trial_signup_retry;
 use messages::{
     message_command_causes, message_embeds, message_forwards, message_history,
     message_module_origins, message_ops, message_retention, message_search, message_search_filters,
@@ -306,7 +307,7 @@ pub use interactions::{
 };
 pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
-    Redemption,
+    Redemption, TakeRoleError,
 };
 pub use join_checks::{
     Arrival, Asked, Confirmed, Declined, JoinChecks, JoinCode, JoinReason, JoinRequest, LetIn,

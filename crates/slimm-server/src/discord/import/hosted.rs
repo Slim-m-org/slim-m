@@ -157,6 +157,7 @@ impl Imports {
         let key = self.gate_key().ok_or(NO_GATE)?;
         let _turn = self.0.turn.lock().await;
         self.may_begin(state).await?;
+        crate::discord::settle_old_numbers(&state.store).await?;
         let only = Some(wish.guild.0 as i64);
         let reader = self.in_time(self.connect(state, key, only, Wanted::new(None)));
         let reader = reader.await?;
@@ -172,6 +173,7 @@ impl Imports {
         let made = state.store.create_discord_import(turn, by, (key, new));
         let id = made.await?;
         let id = id.ok_or(Refusal::Conflict("another copy is not finished"))?;
+        self.watch(state);
         *live = Some(Live::new(id, Some(reader), self.0.code.clone()));
         state.store.discord_import(id).await?.ok_or(ENDED)
     }

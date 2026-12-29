@@ -77,6 +77,7 @@ mod module_hooks_crowd;
 mod module_hooks_failures;
 mod module_hooks_latency;
 mod module_hooks_load;
+mod module_hooks_move;
 mod module_hooks_paths;
 mod module_hooks_recheck;
 mod module_hooks_recheck_rights;
