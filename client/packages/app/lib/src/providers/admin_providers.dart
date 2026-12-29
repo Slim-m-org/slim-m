@@ -328,9 +328,10 @@ final spaceVideoLimitsProvider =
     );
 
 /// Whether this space unfurls pasted links, `GET /space/link-previews`.
-final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>(
-  (ref) => ref.watch(apiProvider).spaceLinkPreviews(),
-);
+final spaceLinkPreviewsProvider = FutureProvider.autoDispose<bool>((ref) {
+  followLive(ref, (event) => event is api.SpaceSettingsChanged);
+  return ref.watch(apiProvider).spaceLinkPreviews();
+});
 
 /// The admin's attachment size limit beside the operator's ceiling,
 /// `GET /space/attachment-limit`. Members read the limit in force from

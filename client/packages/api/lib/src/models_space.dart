@@ -56,6 +56,7 @@ class SpaceSettings {
     this.voiceCommandPhrase = 'hey space',
     this.newAccountLimitSeconds,
     this.newAccountLimitAutomatic = false,
+    this.linkPreviewsAllowed = true,
   });
 
   /// The Space's name, shown in the channel list header and on invites.
@@ -132,6 +133,9 @@ class SpaceSettings {
   /// Nothing was chosen, so the limit follows who may join.
   final bool newAccountLimitAutomatic;
 
+  /// False when whoever runs the server has not allowed link previews.
+  final bool linkPreviewsAllowed;
+
   /// `totp_policy` is absent from a server older than decision 0048, which
   /// reads as [TotpPolicy.optional] rather than failing the whole settings load
   /// over a field the rest of the screen does not need.
@@ -176,6 +180,7 @@ class SpaceSettings {
         newAccountLimitSeconds: json['new_account_limit_seconds'] as int?,
         newAccountLimitAutomatic:
             json['new_account_limit_automatic'] as bool? ?? false,
+        linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
 
