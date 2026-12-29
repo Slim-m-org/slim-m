@@ -3,7 +3,9 @@
 /// it saves, and that a server without them shows neither.
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +36,9 @@ class _Server {
 
   final bool knows;
   final bool refuse;
+
+  /// Holds every save back until it completes.
+  Completer<void>? hold;
   final patches = <Map<String, dynamic>>[];
   final _look = <String, dynamic>{
     'profile_ring': true,
@@ -46,6 +51,7 @@ class _Server {
     if (request.method == 'PATCH') {
       final patch = jsonDecode(request.body) as Map<String, dynamic>;
       patches.add(patch);
+      await hold?.future;
       if (refuse) {
         return http.Response('{"error":"not now"}', 400, headers: _json);
       }
@@ -97,6 +103,10 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
 final _ring = find.bySemanticsLabel('Ring around your picture').last;
 final _tileColours = find.bySemanticsLabel(RegExp('^Tile colour: '));
 
+bool _chosen(WidgetTester tester, Finder swatch) =>
+    tester.getSemantics(swatch).getSemanticsData().flagsCollection.isSelected ==
+    Tristate.isTrue;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -135,6 +145,31 @@ void main() {
     await _tap(tester, find.text('Your banner'));
     expect(server.patches.last, {'call_tile': 'banner'});
     expect(_tileColours, findsNothing);
+  });
+
+  testWidgets('a colour picked while a save is slow outlives later choices', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server);
+    server.hold = Completer();
+    final green = find.bySemanticsLabel('Tile colour: Green');
+    await _tap(tester, find.text('A colour'));
+    await _tap(tester, green);
+    await _tap(tester, find.text('Plain'));
+    await _tap(tester, find.text('A colour'));
+    expect(_chosen(tester, green), isTrue, reason: 'while it waits');
+
+    server.hold!.complete();
+    await pumpFrames(tester, frames: 20);
+    expect(server.patches, [
+      {'call_tile': 'color'},
+      {
+        'call_tile': 'color',
+        'call_tile_rgb': rgbOf(AppCanvasColors.cursors[4]),
+      },
+    ]);
+    expect(_chosen(tester, green), isTrue, reason: 'once saved');
   });
 
   testWidgets('a refused choice goes back and says why', (tester) async {

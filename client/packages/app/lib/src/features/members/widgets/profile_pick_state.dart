@@ -10,21 +10,26 @@ import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../providers/member_actions.dart';
 
-typedef ProfileSave = Future<Object?> Function(MemberActions actions);
-
-mixin ProfilePickState<W extends ConsumerStatefulWidget, V extends Object>
+/// [P] is one pick, whole enough to be shown and sent.
+mixin ProfilePickState<W extends ConsumerStatefulWidget, P extends Object>
     on ConsumerState<W> {
   /// What a failed save is said to have been, e.g. "save the profile colour".
   String get savingWhat;
+
+  /// Sends [pick] to the server.
+  Future<Object?> sendPick(MemberActions actions, P pick);
+
+  /// [next] with what it leaves out taken from [before], a pick not saved yet; by default it leaves out nothing.
+  P mergePick(P before, P next) => next;
 
   /// Why the last save failed, until the next one or [dismissPickError].
   String? pickError;
 
   /// The value just picked, shown at once while its save and the refetch after it land.
-  V? picked;
+  P? picked;
 
-  /// A save waiting behind the one in flight; a newer pick replaces it, so rapid picks end on the last.
-  ProfileSave? _queued;
+  /// The pick waiting behind the save in flight; a newer one goes over it, so rapid picks end on the last.
+  P? _queued;
   bool _saving = false;
 
   void dismissPickError() => setState(() => pickError = null);
@@ -35,12 +40,13 @@ mixin ProfilePickState<W extends ConsumerStatefulWidget, V extends Object>
     setState(() => picked = null);
   });
 
-  Future<void> savePick(ProfileSave save, {V? shown}) async {
+  Future<void> savePick(P pick) async {
+    P over(P? before) => before == null ? pick : mergePick(before, pick);
     setState(() {
       pickError = null;
-      picked = shown;
+      picked = over(picked);
     });
-    _queued = save;
+    _queued = over(_queued);
     if (_saving) return;
     _saving = true;
     final container = ProviderScope.containerOf(context, listen: false);
@@ -77,10 +83,10 @@ mixin ProfilePickState<W extends ConsumerStatefulWidget, V extends Object>
     }
   }
 
-  /// Runs one save; the sentence saying why it failed, or null.
-  Future<String?> _send(ProviderContainer container, ProfileSave save) async {
+  /// Saves one pick; the sentence saying why it failed, or null.
+  Future<String?> _send(ProviderContainer container, P pick) async {
     try {
-      await save(container.read(memberActionsProvider));
+      await sendPick(container.read(memberActionsProvider), pick);
       return null;
     } on api.ApiException catch (e, stack) {
       return reportFailureSentence(api.LogTag.ui, savingWhat, e, stack);

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/providers.dart';
+import '../providers/member_actions.dart';
 import '../providers/profile_colour.dart';
 import 'colour_choice_row.dart';
 import 'identity_row.dart';
@@ -21,30 +22,33 @@ class ProfileColourRow extends ConsumerStatefulWidget {
   ConsumerState<ProfileColourRow> createState() => _ProfileColourRowState();
 }
 
+/// A preset, and the colour it only stands near when that is a custom one.
+typedef _Pick = ({int preset, int? rgb});
+
 class _ProfileColourRowState extends ConsumerState<ProfileColourRow>
-    with ProfilePickState<ProfileColourRow, int> {
+    with ProfilePickState<ProfileColourRow, _Pick> {
   @override
   String get savingWhat => 'save the profile colour';
 
   /// A preset sends only the index, which clears any custom colour server-side.
-  void _setPreset(int index) => savePick(
-    (actions) => actions.updateMe(profileColor: index),
-    shown: index,
-  );
+  @override
+  Future<Object?> sendPick(MemberActions actions, _Pick pick) =>
+      actions.updateMe(profileColor: pick.preset, profileColorRgb: pick.rgb);
+
+  void _setPreset(int index) => savePick((preset: index, rgb: null));
 
   /// The nearest preset rides along so older clients still draw something close.
-  void _setCustom(Color colour) => savePick(
-    (actions) => actions.updateMe(
-      profileColor: nearestColourIndex(colour, AppCanvasColors.cursors),
-      profileColorRgb: rgbOf(colour),
-    ),
-  );
+  void _setCustom(Color colour) => savePick((
+    preset: nearestColourIndex(colour, AppCanvasColors.cursors),
+    rgb: rgbOf(colour),
+  ));
 
   @override
   Widget build(BuildContext context) {
     followServer();
     final me = ref.watch(meProvider).valueOrNull;
-    final custom = me?.profileColorRgb;
+    final shown = picked;
+    final custom = shown == null ? me?.profileColorRgb : shown.rgb;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,7 +60,7 @@ class _ProfileColourRowState extends ConsumerState<ProfileColourRow>
         ),
         ColourChoiceRow(
           label: 'Profile colour',
-          preset: picked ?? (custom == null ? me?.profileColor : null),
+          preset: custom == null ? shown?.preset ?? me?.profileColor : null,
           custom: profileColourOf(rgb: custom),
           onPreset: me == null ? null : _setPreset,
           onCustom: me == null ? null : _setCustom,
