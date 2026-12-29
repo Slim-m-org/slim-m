@@ -31,6 +31,7 @@ import 'module_panel_slot.dart';
 import 'module_about_sheet.dart';
 import 'web_app_thumb.dart';
 import '../../messages/providers/message_extras.dart';
+import '../../messages/providers/send_answer.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/router.dart' show routerProvider;
 import '../../../routing/routes.dart';
@@ -64,8 +65,7 @@ Future<bool> launchApp({
       command: app.command,
     );
     final store = await storeReady;
-    await store.applyMessage(sent);
-    extras.applyMessage(sent);
+    await applySendAnswer(sent, store: store, extras: extras);
     // Only the launcher's own device follows the launch; everyone else sees the message.
     unawaited(router?.push<void>(Routes.webApp(channelId, app.moduleId)));
     return true;

@@ -51,7 +51,11 @@ class _Rig {
 
 /// A container whose `POST /channels/c1/messages/apps` answers [status], with
 /// the posted bodies recorded and a real in-memory store behind it.
-Future<_Rig> _rig(WidgetTester tester, {int status = 200}) async {
+Future<_Rig> _rig(
+  WidgetTester tester, {
+  int status = 200,
+  bool deletedSince = false,
+}) async {
   final db = SlimmDatabase(NativeDatabase.memory());
   addTearDown(db.close);
   final store = MessageStore(db);
@@ -73,6 +77,9 @@ Future<_Rig> _rig(WidgetTester tester, {int status = 200}) async {
           return http.Response('', 404);
         }
         posts.add(jsonDecode(request.body) as Map<String, dynamic>);
+        if (deletedSince && posts.length == 1) {
+          throw http.ClientException('connection closed');
+        }
         final id = posts.last['id'] as String;
         return http.Response(
           status == 200
@@ -84,6 +91,7 @@ Future<_Rig> _rig(WidgetTester tester, {int status = 200}) async {
                   'seq': 1,
                   'content': '',
                   'created_at': 1000,
+                  if (deletedSince) 'deleted': true,
                 })
               : jsonEncode({'error': 'no'}),
           status,
@@ -161,6 +169,23 @@ void main() {
     expect(errors, [
       'Could not launch Whiteboard: you are not allowed to do that.',
     ]);
+    final stored = await tester.runAsync(() => rig.store.channelSnapshot('c1'));
+    expect(stored, isEmpty);
+    expect(rig.container.read(messageExtrasProvider), isEmpty);
+  });
+
+  testWidgets('a retry of a launch deleted since leaves nothing on screen', (
+    tester,
+  ) async {
+    final rig = await _rig(tester, deletedSince: true);
+    final ref = await _refOf(tester, rig.container);
+    Future<bool?> launch() => tester.runAsync(
+      () => launchApp(ref: ref, id: 'launch-1', channelId: 'c1', app: _app),
+    );
+
+    expect(await launch(), isFalse);
+    expect(await launch(), isTrue);
+
     final stored = await tester.runAsync(() => rig.store.channelSnapshot('c1'));
     expect(stored, isEmpty);
     expect(rig.container.read(messageExtrasProvider), isEmpty);

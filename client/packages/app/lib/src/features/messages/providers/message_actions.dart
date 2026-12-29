@@ -22,6 +22,7 @@ import '../../../permissions.dart';
 import 'channel_send_queue.dart';
 import 'failed_send_resender.dart';
 import 'message_extras.dart';
+import 'send_answer.dart';
 import 'message_notes.dart';
 import 'message_search.dart' show ProviderReader;
 import '../../../providers/providers.dart';
@@ -358,15 +359,14 @@ Future<void> sendOptimistically(
       );
       if (sent == null || !stillSender()) return;
       // Lands on the same row, because it carries the same id.
+      final extras = read(messageExtrasProvider.notifier);
       await _keepLocally(
         'store the sent message',
         stillSender,
-        () => sent.deleted ? store.discard(id) : store.applyMessage(sent),
+        () => applySendAnswer(sent, store: store, extras: extras),
       );
       if (sent.deleted) {
         read(usedCommandNamesProvider.notifier).rememberTyped(id, content);
-      } else {
-        read(messageExtrasProvider.notifier).applyMessage(sent);
       }
       // The device clock, since the countdown ticks on it; the server's `created_at` can sit minutes off a skewed device and pin the countdown.
       read(
