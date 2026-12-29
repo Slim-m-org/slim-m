@@ -23,6 +23,8 @@ pub struct RecordingRoomService {
     pub updates: Arc<Mutex<Vec<Value>>>,
     pub deleted: Arc<Mutex<Vec<Value>>>,
     pub bearers: Arc<Mutex<Vec<String>>>,
+    /// The room each `ListParticipants` asked about.
+    pub listed: Arc<Mutex<Vec<String>>>,
     roster: Arc<Mutex<Vec<Value>>>,
     rooms: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     listing_delay: Arc<Mutex<Duration>>,
@@ -142,12 +144,13 @@ async fn list_participants(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, StatusCode> {
+    let room = body["room"].as_str().unwrap_or_default();
+    recorder.listed.lock().unwrap().push(room.to_owned());
     let delay = *recorder.listing_delay.lock().unwrap();
     tokio::time::sleep(delay).await;
     if recorder.failing_listings.load(Ordering::SeqCst) {
         return Err(StatusCode::INTERNAL_SERVER_ERROR);
     }
-    let room = body["room"].as_str().unwrap_or_default();
     let seated = recorder.rooms.lock().unwrap().get(room).cloned();
     let present = seated.unwrap_or_else(|| recorder.roster.lock().unwrap().clone());
     Ok(Json(json!({ "participants": present })))
