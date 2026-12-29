@@ -31,12 +31,17 @@ class MemberPaneHeader extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
       height: AppSizes.headerBar,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
+      // The left edge is the roster's, the right one and the gap the channel header's.
+      padding: const EdgeInsets.only(
+        left: AppSpacing.s16,
+        right: AppSizes.paneGutter,
+      ),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
       ),
       child: Row(
+        spacing: AppSpacing.s4,
         children: [
           Expanded(
             // Shrinks to fit rather than wrapping, so the count is never orphaned.

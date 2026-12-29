@@ -102,15 +102,6 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           showSavedMessagesSheet(context);
         },
       ),
-      if (watchCanInviteFriend(ref))
-        AppMenuItem(
-          label: 'Invite a friend',
-          leading: AppIcons.invite,
-          onTap: () {
-            close();
-            inviteAFriend(context);
-          },
-        ),
       // Space settings is the way in for anyone who holds a settings permission; a member who may only invite has none, so this is theirs.
       if (watchCanInviteFriend(ref) &&
           !spaceSettingsReachable(ref.watch(myPermissionsProvider)))

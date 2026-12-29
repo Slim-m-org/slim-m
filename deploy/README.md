@@ -144,7 +144,8 @@ Then create your account. That first registration claims the deployment and make
 
 The join policy defaults to invite-only, so your friends need a code rather than just the address.
 
-In the app, open the Space menu and choose **Invite a friend**, which copies a link good for one person for 24 hours.
+In the app, open a channel and press **Invite a friend** at the top of the member list.
+A window shows the link, who it lets in and for how long, and you copy it from there.
 **Space settings → Invites** makes longer-lived ones.
 Send them the invite link, which carries both the server address and the code, so they do not have to type either.
 

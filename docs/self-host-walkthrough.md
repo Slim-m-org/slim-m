@@ -25,7 +25,7 @@ Repeat it before a major release and update the table.
 | Web client | `COMPOSE_PROFILES=web`, the `/app` block in the Caddyfile, `up -d`, `restart caddy` | 4 s |
 | Claim the deployment | open `/app/`, Connect to a Space, create the account, confirm it is the administrator | about 1 minute by hand |
 | Two setup wizards | four personal steps, six server steps | about 2 minutes, or Skip setup |
-| Invite a member | Space menu, Invite a friend; the member opens the link, accepts the terms, creates an account | about 1 minute |
+| Invite a member | member list, Invite a friend, Copy link; the member opens the link, accepts the terms, creates an account | about 1 minute |
 | A call | both click the voice channel | in the call 8 s later, media over UDP |
 | The TCP fallback | all UDP to LiveKit dropped with iptables, both rejoin | connected over 7881/tcp within 25 s |
 | Backup | `docker compose run --rm --no-deps backup python3 /scripts/backup.py ...` | 0.9 s for a 1.6 MB database and 9 MB of files |

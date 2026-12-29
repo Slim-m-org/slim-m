@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// "Invite a friend", from the Space menu and the member list header: who may, and the sheet it opens.
+/// "Invite a friend", from the member list header and the owner checklist: who may, and the sheet it opens.
 library;
 
 import 'package:flutter/foundation.dart';
