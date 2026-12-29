@@ -54,6 +54,35 @@ void main() {
     expect(await from(null), isNull);
   });
 
+  test('the places copied from are read with what the caller got back',
+      () async {
+    Future<List<OldPlace>?> from(Object? wire) async =>
+        (await answering({'request': null, 'copied_from': wire})
+                .getMyClaimRequest())
+            .copiedFrom;
+    expect(await from(null), isNull);
+    final places = await from([
+      {'service': 'discord', 'name': 'Night Owls', 'claimed': null},
+      {
+        'service': 'slack',
+        'name': ' ',
+        'claimed': {'messages': null},
+      },
+      {
+        'service': 'slack',
+        'name': 'Owls',
+        'claimed': {'messages': 3},
+      },
+    ]);
+    expect([
+      for (final p in places!) (p.origin, p.name, p.isClaimed, p.messages),
+    ], [
+      (ImportOrigin.discord, 'Night Owls', false, null),
+      (ImportOrigin.slack, null, true, null),
+      (ImportOrigin.slack, 'Owls', true, 3),
+    ]);
+  });
+
   test('an administrator reads who asks and answers', () async {
     final request = {
       'id': 'r1',

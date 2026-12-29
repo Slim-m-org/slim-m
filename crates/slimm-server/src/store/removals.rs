@@ -39,6 +39,8 @@ pub struct SpaceRemoval {
     pub removed_at: i64,
     /// A kick: their next sign-in ends it. See [`Removal::may_return`].
     pub may_return: bool,
+    /// The account is gone, and only its ban is left to lift.
+    pub account_deleted: bool,
     /// The invite this member registered through, or `None` if they had
     /// none - a ban-evasion signal for whoever is reviewing this list; see
     /// MOD9. `/members/removed` already requires BAN_MEMBERS, so this is
@@ -56,6 +58,14 @@ pub struct Removal<'a> {
     /// unless new members are being kept out. A bot has no sign-in, so a
     /// kicked bot stays out until somebody lets it back in.
     pub may_return: bool,
+}
+
+/// A removal that was lifted.
+#[derive(Debug)]
+pub struct Lifted {
+    pub is_kick: bool,
+    /// Whom the ban of a deleted account covered, as copied people. Nothing here names them anymore.
+    pub people: Vec<i64>,
 }
 
 /// Why a removal was refused.
@@ -175,7 +185,8 @@ impl Store {
         restored_by: UserId,
     ) -> anyhow::Result<Option<bool>> {
         let turn = self.turn().await?;
-        self.lift_removal_in(turn, user_id, restored_by).await
+        let lifted = self.lift_removal_in(turn, user_id, restored_by).await?;
+        Ok(lifted.map(|lifted| lifted.is_kick))
     }
 
     /// [`Self::lift_removal`] in a turn the caller judged under.
@@ -184,7 +195,7 @@ impl Store {
         Turn { mut tx, .. }: Turn,
         user_id: UserId,
         restored_by: UserId,
-    ) -> anyhow::Result<Option<bool>> {
+    ) -> anyhow::Result<Option<Lifted>> {
         // Read in its turn, so that it is never older than the removal it lifts.
         let now = now_ms();
 
@@ -194,8 +205,11 @@ impl Store {
         )
         .fetch_optional(&mut *tx)
         .await?;
+        let mut people = Vec::new();
         if lifted.is_some() {
+            people = super::discord_import::forget_ban(&mut tx, user_id).await?;
             unrevoke_live_bot_session(&mut tx, user_id).await?;
+            super::join_checks::unban_marks(&mut tx, user_id, now).await?;
             record_moderation_audit(
                 &mut tx,
                 ModerationAudit {
@@ -211,7 +225,10 @@ impl Store {
         }
 
         tx.commit().await?;
-        Ok(lifted)
+        if lifted.is_some() {
+            self.alarms.join_notice.ring();
+        }
+        Ok(lifted.map(|is_kick| Lifted { is_kick, people }))
     }
 
     /// Whether `user_id` is removed from the Space.
@@ -221,15 +238,28 @@ impl Store {
     }
 
     /// Every removal in force, newest first, with enough identity to show a
-    /// row for somebody the member list deliberately no longer carries.
+    /// row for somebody the member list deliberately no longer carries. A deleted
+    /// account is listed only while its ban still has something to end, so it can be lifted.
     pub async fn list_removals(&self) -> anyhow::Result<Vec<SpaceRemoval>> {
         let rows = sqlx::query!(
-            r#"SELECT r.user_id AS "user_id!: UserId", u.username, u.display_name,
+            r#"SELECT r.user_id AS "user_id!: UserId",
+                      COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username
+                                                ELSE 'deleted' END) AS "username!: String",
+                      COALESCE(c.display_name, u.display_name) AS "display_name!: String",
                       r.reason, r.removed_by AS "removed_by?: UserId", r.removed_at,
-                      r.may_return AS "may_return!: bool"
+                      r.may_return AS "may_return!: bool",
+                      u.deleted_at IS NOT NULL AS "account_deleted!: bool"
                FROM space_removals r
                JOIN users u ON u.id = r.user_id
+               LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =
+                    (SELECT p.user_id FROM discord_members m
+                       JOIN imported_people p ON p.snowflake = m.snowflake
+                      WHERE m.user_id = r.user_id LIMIT 1)
                WHERE u.deleted_at IS NULL
+                  OR (r.may_return = 0
+                      AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)
+                           OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)
+                           OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))
                ORDER BY r.removed_at DESC"#
         )
         .fetch_all(&self.pool)
@@ -247,6 +277,7 @@ impl Store {
                 removed_by: r.removed_by,
                 removed_at: r.removed_at,
                 may_return: r.may_return,
+                account_deleted: r.account_deleted,
             })
             .collect())
     }
@@ -426,6 +457,9 @@ pub(super) async fn remove_one(
     )
     .execute(&mut *tx)
     .await?;
+    if !removal.may_return {
+        super::join_checks::ban_marks(tx, user_id, now).await?;
+    }
     // A bot that is let in again is asked for these again.
     keep_discord_rights(tx, user_id, DiscordRights::default()).await?;
     drop_emoji_of_bot(tx, user_id).await?;

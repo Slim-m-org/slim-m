@@ -27,6 +27,11 @@ pub async fn next_due(state: &AppState) -> anyhow::Result<Option<i64>> {
         {
             sooner(at);
         }
+        if state.push.is_enabled()
+            && let Some(at) = state.store.next_join_notice_at(now_ms()).await?
+        {
+            sooner(at);
+        }
     }
     // The store did not hear of a file yet, for nobody sleeps while one is on its way.
     if state.media.second_files().is_some() && state.store.second_files_wait().await? {

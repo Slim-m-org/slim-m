@@ -8,15 +8,13 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/space_banner.dart';
-import '../../../widgets/server_notice.dart';
 import '../../../widgets/space_icon.dart';
 import '../../members/widgets/invite_landing_card.dart'
     show kInviteBannerAspect;
 import '../../members/widgets/avatar_settings_section.dart';
 import '../../../providers/server_info.dart';
-import '../../move_server/providers/claim_requests.dart';
-import '../../move_server/providers/move_server.dart';
-import '../../move_server/providers/move_server_words.dart';
+import '../../composer/providers/new_account.dart';
+import '../../settings/providers/display_preferences.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/first_run_controller.dart';
 import 'first_run_avatar_patterns.dart';
@@ -76,16 +74,6 @@ class FirstRunWelcomeStep extends ConsumerWidget {
             style: AppText.body.copyWith(color: tokens.textPrimary),
           ),
         ],
-        if (ref.watch(copiedFromProvider).valueOrNull case final origin?) ...[
-          const SizedBox(height: AppSpacing.s16),
-          ServerNotice(
-            icon: AppIcons.info,
-            message: oldMessagesWords(
-              origin,
-              way: ref.watch(claimWayProvider(origin)),
-            ),
-          ),
-        ],
         const SizedBox(height: AppSpacing.s16),
         Text(
           'A few quick choices, and you can change all of them later.',
@@ -142,8 +130,7 @@ class FirstRunYouStep extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AvatarSettingsSection(),
-        const FirstRunAvatarPatterns(),
+        const _PictureChoices(),
         SettingsSectionCard(
           title: 'Pronouns (optional)',
           topGap: kDenseSectionTopGap,
@@ -161,6 +148,31 @@ class FirstRunYouStep extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The picture controls, or why a new account has none yet.
+class _PictureChoices extends ConsumerWidget {
+  const _PictureChoices();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final until = ref.watch(newAccountUntilProvider);
+    if (until != null) {
+      final sentence = newAccountFileSentence(
+        until,
+        use24Hour: watchUse24Hour(ref, context),
+      );
+      return AppCallout(
+        tone: AppCalloutTone.info,
+        icon: AppIcons.image,
+        child: Text('$sentence You can add one later.'),
+      );
+    }
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [AvatarSettingsSection(), FirstRunAvatarPatterns()],
     );
   }
 }

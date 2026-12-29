@@ -49,6 +49,7 @@ export 'client_exports.dart' show SlimmApiExports;
 export 'client_favorites.dart' show SlimmApiFavorites;
 export 'client_gifs.dart' show SlimmApiGifs;
 export 'client_interactions.dart' show SlimmApiInteractions;
+export 'client_join_checks.dart' show SlimmApiJoinChecks;
 export 'client_join_gate.dart' show JoinGate, SlimmApiJoinGate, SpaceRules;
 export 'client_identity_proof.dart'
     show IdentityProof, SlimmApiIdentityProof, identityProofContext;

@@ -92,6 +92,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }

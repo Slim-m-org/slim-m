@@ -78,6 +78,7 @@ pub(super) async fn authorize(
             Authorization::Withhold
         }),
         Event::ReportsChanged => Ok(reports_changed(store, hub, ctx, cache).await),
+        Event::JoinRequestsChanged => Ok(join_requests_changed(store, hub, ctx, cache).await),
         Event::AdminAlertsChanged => Ok(admin_alerts_changed(store, hub, ctx, cache).await),
         Event::ChannelDeleted { channel_id } => {
             // Special-cased; see `Event::ChannelDeleted`'s doc comment for why.
@@ -151,6 +152,21 @@ async fn reports_changed(
         Authorization::Deliver(Box::new(ServerFrame::ReportsChanged))
     } else {
         Authorization::Withhold
+    }
+}
+
+/// Same boundary as [`reports_changed`], for those who let people in.
+async fn join_requests_changed(
+    store: &Store,
+    hub: &Hub,
+    ctx: &SessionContext,
+    cache: &mut PermissionCache,
+) -> Authorization {
+    let permissions =
+        cached_base_permissions(hub, cache, store.base_permissions(ctx.user_id)).await;
+    match permissions.is_some_and(|p| p.contains(Permissions::KICK_MEMBERS)) {
+        true => Authorization::Deliver(Box::new(ServerFrame::JoinRequestsChanged)),
+        false => Authorization::Withhold,
     }
 }
 

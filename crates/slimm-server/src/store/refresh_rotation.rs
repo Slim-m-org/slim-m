@@ -267,7 +267,7 @@ impl Store {
         .await?;
         tx.commit().await?;
 
-        crate::sleep::visit::known();
+        self.visited_by(session.user_id).await?;
         Ok(RefreshOutcome::Rotated(IssuedTokens {
             access_token,
             refresh_token,

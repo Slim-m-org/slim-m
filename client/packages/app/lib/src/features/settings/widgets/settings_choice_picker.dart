@@ -184,3 +184,60 @@ class _SearchableEntryState<T> extends State<_SearchableEntry<T>> {
     onPick: (v) => Navigator.of(context).pop(v),
   );
 }
+
+/// One value in [SettingsSelectRow]'s desktop dropdown: a leading check on the
+/// current choice, aligned so the labels line up whether ticked or not.
+class SettingsDropdownItem extends StatelessWidget {
+  const SettingsDropdownItem({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.isDefault,
+    this.leading,
+  });
+
+  final String label;
+  final Widget? leading;
+  final bool selected;
+  final bool isDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Row(
+      children: [
+        SizedBox(
+          width: AppSizes.icon16 + AppSpacing.s8,
+          child: selected
+              ? Icon(
+                  AppIcons.check,
+                  size: AppSizes.icon16,
+                  color: tokens.textPrimary,
+                )
+              : null,
+        ),
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppSpacing.s8),
+        ],
+        Expanded(
+          child: Semantics(
+            label: defaultChoiceSemantics(label, isDefault: isDefault),
+            excludeSemantics: true,
+            child: AppDefaultMarked(
+              isDefault: isDefault,
+              name: Text(
+                label,
+                // Material's own menu style would make it bold, unlike a phone's list.
+                style: AppText.body.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: AppWeights.regular,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

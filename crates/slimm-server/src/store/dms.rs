@@ -175,6 +175,9 @@ impl Store {
         if self.user_profile(target).await?.is_none() {
             return Err(OpenDmError::UserNotFound);
         }
+        if caller != target && self.is_held(target).await? {
+            return Err(OpenDmError::UserNotFound);
+        }
         // A self pair can never be blocked (refused at the HTTP layer), so skip it.
         if caller != target
             && (self.has_blocked(caller, target).await? || self.has_blocked(target, caller).await?)

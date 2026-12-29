@@ -3,6 +3,8 @@
 /// dropdown down from the row on desktop or lifts a sheet on a phone.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -10,6 +12,7 @@ import 'settings_choice_picker.dart';
 import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 import 'settings_search.dart';
+import 'settings_value_fit.dart';
 
 /// One choice offered by a [SettingsSelectRow].
 class SettingsChoice<T> {
@@ -24,7 +27,7 @@ class SettingsChoice<T> {
   final T value;
   final String label;
 
-  /// Carries the "Default" mark; picking it reports a change even while selected.
+  /// Carries the "Default" mark in the open list; picking it reports a change even while selected.
   final bool isDefault;
 
   /// A small mark shown before the label and beside the current value.
@@ -50,9 +53,17 @@ class SettingsSelectRow<T> extends StatelessWidget {
     this.sub = false,
     this.errorText,
     this.trailingAction,
+    this.leading,
+    this.enabled = true,
   });
 
   final String label;
+
+  /// False while a chosen value is still being saved.
+  final bool enabled;
+
+  /// The row's icon, where its neighbours carry one; not for [sub] rows.
+  final Widget? leading;
 
   /// A small action for the chosen value (a test button), before it.
   final Widget? trailingAction;
@@ -92,14 +103,13 @@ class SettingsSelectRow<T> extends StatelessWidget {
 
   String get _currentLabel => _currentChoice?.label ?? unknownLabel;
 
-  bool get _currentIsDefault => _currentChoice?.isDefault ?? false;
-
-  String get _semanticLabel =>
-      '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: _currentIsDefault)}';
+  String get _semanticLabel {
+    final isDefault = _currentChoice?.isDefault ?? false;
+    return '$label, currently ${defaultChoiceSemantics(_currentLabel, isDefault: isDefault)}';
+  }
 
   /// Opens the picker standalone, for a caller that wants this row's picker
-  /// without its [AppListRow] presentation: [JoinPolicyRow] renders as a
-  /// [ListTile] to match its neighbours. On desktop the choices drop down
+  /// without its [AppListRow] presentation. On desktop the choices drop down
   /// anchored to [context]'s box, and a phone gets a sheet, where there is no
   /// pointer to dismiss a dropdown by clicking away. [fromStart] hangs it under
   /// a button instead, growing toward the window's middle.
@@ -194,7 +204,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
         for (final choice in choices)
           PopupMenuItem<T>(
             value: choice.value,
-            child: _DropdownItem(
+            child: SettingsDropdownItem(
               label: choice.label,
               leading: choice.leading,
               isDefault: choice.isDefault,
@@ -252,14 +262,11 @@ class SettingsSelectRow<T> extends StatelessWidget {
     );
   }
 
-  Widget _currentText(Color color) => ExcludeSemantics(
-    child: AppDefaultMarked(
-      isDefault: _currentIsDefault,
-      name: Text(
-        _currentLabel,
-        overflow: TextOverflow.ellipsis,
-        style: AppText.ui.copyWith(color: color),
-      ),
+  Widget _currentText(Color color, {bool wraps = false}) => ExcludeSemantics(
+    child: Text(
+      _currentLabel,
+      overflow: wraps ? null : TextOverflow.ellipsis,
+      style: AppText.ui.copyWith(color: color),
     ),
   );
 
@@ -277,75 +284,28 @@ class SettingsSelectRow<T> extends StatelessWidget {
     // AppListRow gives a trailing no bound, so the value is capped at the row's own width, not the window's.
     return LayoutBuilder(
       builder: (context, box) {
-        final stacked =
-            !desktop &&
-            description == null &&
-            trailingAction == null &&
-            !_fitsOneLine(context, box.maxWidth);
-        if (sub) return _subRow(context, chevron, stacked: stacked);
-        return stacked
-            ? _stackedRow(context, chevron)
-            : _valueRow(context, chevron, box.maxWidth);
+        if (!sub) return _valueRow(context, chevron, box.maxWidth);
+        final stacked = !desktop && !_fitsOneLine(context, box.maxWidth);
+        return _subRow(context, chevron, stacked: stacked);
       },
     );
   }
 
-  double _textWidth(BuildContext context, String text, TextStyle style) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: DefaultTextStyle.of(context).style.merge(style),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
-  }
-
-  /// Whether the label and the whole value share a line of [rowWidth], so a phone never cuts the value off.
+  /// Whether a [sub] row's label and its whole value share a line of [rowWidth].
   bool _fitsOneLine(BuildContext context, double rowWidth) {
+    final leading = _currentChoice?.leading == null
+        ? 0.0
+        : AppSizes.icon20 + AppSpacing.s8;
     final value =
-        _textWidth(context, _currentLabel, AppText.ui) +
+        lineWidthOf(context, _currentLabel, AppText.ui) +
         AppSizes.icon16 +
         AppSpacing.s8 +
-        (_currentChoice?.leading == null ? 0 : AppSizes.icon20 + AppSpacing.s8);
-    if (sub) {
-      final room = rowWidth - SettingsSubRow.indent - AppSpacing.s16;
-      final label = _textWidth(context, this.label, AppText.caption);
-      return value <= room * SettingsSubRow.trailingShare &&
-          label + 10 + value <= room;
-    }
-    final room = rowWidth - 2 * AppCardRowScope.inset;
-    return value <= room * _valueShare ||
-        value + AppSpacing.s8 + _textWidth(context, label, AppText.ui) <= room;
+        leading;
+    final room = rowWidth - SettingsSubRow.indent - AppSpacing.s16;
+    final label = lineWidthOf(context, this.label, AppText.caption);
+    return value <= room * SettingsSubRow.trailingShare &&
+        label + 10 + value <= room;
   }
-
-  /// The label over the whole value, with the chevron at the row's end.
-  Widget _stackedRow(BuildContext context, Widget chevron) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppListRow(
-      label: label,
-      semanticLabel: _semanticLabel,
-      height: AppListRow.heightFor(context, hasSubtitle: true) + AppSpacing.s8,
-      // Quieter than the label it now sits under, as a row's second line always is.
-      detail: _valueWithMark(tokens.textSecondary),
-      trailing: chevron,
-      onTap: () => _open(context),
-    );
-  }
-
-  Widget _valueWithMark(Color color) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: AppSpacing.s8,
-    children: [
-      ?_currentChoice?.leading,
-      // The row's label already says it, after "currently".
-      Flexible(child: _currentText(color)),
-    ],
-  );
 
   Widget _subRow(
     BuildContext context,
@@ -362,111 +322,102 @@ class SettingsSelectRow<T> extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         spacing: AppSpacing.s8,
         children: [
-          Flexible(child: _valueWithMark(tokens.textPrimary)),
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.s8,
+              children: [
+                ?_currentChoice?.leading,
+                // The row's label already says it, after "currently".
+                Flexible(child: _currentText(tokens.textPrimary)),
+              ],
+            ),
+          ),
           chevron,
         ],
       ),
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
 
   Widget _valueRow(BuildContext context, Widget chevron, double rowWidth) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    // On a phone a value over the share is known to fit beside its label.
-    final phone = MediaQuery.sizeOf(context).width < kCompactWidth;
-    final share = phone && trailingAction == null && description == null
-        ? 1.0
-        : _valueShare;
-    final value = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: rowWidth * share),
+    final mark = _currentChoice?.leading;
+    final widest = _widestValue(context, rowWidth);
+    final fits =
+        (mark == null ? 0 : AppSizes.icon20 + _valueGap) +
+            lineWidthOf(context, _currentLabel, AppText.ui) +
+            _valueGap +
+            AppSizes.icon16 <=
+        widest;
+    // The row's label already says it, after "currently".
+    final value = _currentText(
+      // Two lines in one colour would read as one sentence.
+      !fits && description == null ? tokens.textSecondary : tokens.textPrimary,
+      wraps: !fits,
+    );
+    final end = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: widest),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 6,
+        spacing: _valueGap,
         children: [
-          if (_currentChoice?.leading != null) _currentChoice!.leading!,
-          // The row's label already says it, after "currently".
-          Flexible(child: _currentText(tokens.textPrimary)),
+          if (fits) ...[?mark, Flexible(child: value)],
           // Down on desktop for a dropdown, right on a phone for a sheet.
           chevron,
         ],
       ),
     );
-    final semanticLabel = _semanticLabel;
     final action = trailingAction;
     final trailing = action == null
-        ? value
+        ? end
         : Row(
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpacing.s4,
-            children: [action, value],
+            children: [action, end],
           );
     // A description wraps; AppListRow keeps one fixed-height line and cut it off.
-    if (description != null) {
+    if (description != null || !fits) {
       return SettingsDetailRow(
         title: label,
+        leading: leading,
         detail: description,
+        below: fits
+            ? null
+            : Row(
+                spacing: _valueGap,
+                children: [
+                  ?mark,
+                  Flexible(child: value),
+                ],
+              ),
         trailing: trailing,
-        onTap: () => _open(context),
-        onTapSemanticLabel: semanticLabel,
+        onTap: enabled ? () => _open(context) : null,
+        onTapSemanticLabel: _semanticLabel,
       );
     }
     return AppListRow(
       label: label,
-      semanticLabel: semanticLabel,
+      leading: leading,
+      semanticLabel: _semanticLabel,
       trailing: trailing,
-      onTap: () => _open(context),
+      onTap: enabled ? () => _open(context) : null,
     );
   }
-}
 
-/// One value in [SettingsSelectRow]'s desktop dropdown: a leading check on the
-/// current choice, aligned so the labels line up whether ticked or not.
-class _DropdownItem extends StatelessWidget {
-  const _DropdownItem({
-    required this.label,
-    required this.selected,
-    required this.isDefault,
-    this.leading,
-  });
+  static const double _valueGap = 6;
 
-  final String label;
-  final Widget? leading;
-  final bool selected;
-  final bool isDefault;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      children: [
-        SizedBox(
-          width: AppSizes.icon16 + AppSpacing.s8,
-          child: selected
-              ? Icon(
-                  AppIcons.check,
-                  size: AppSizes.icon16,
-                  color: tokens.textPrimary,
-                )
-              : null,
-        ),
-        if (leading != null) ...[
-          leading!,
-          const SizedBox(width: AppSpacing.s8),
-        ],
-        Expanded(
-          child: Semantics(
-            label: defaultChoiceSemantics(label, isDefault: isDefault),
-            excludeSemantics: true,
-            child: AppDefaultMarked(
-              isDefault: isDefault,
-              name: Text(
-                label,
-                style: AppText.body.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-          ),
-        ),
-      ],
+  /// What the label leaves over on its line, and no more than a share where a description wraps
+  /// beside it.
+  double _widestValue(BuildContext context, double rowWidth) {
+    final icon = leading == null ? 0 : AppSizes.icon24 + AppSpacing.s8;
+    final around = 2 * AppCardRowScope.inset + AppSpacing.s16 + icon;
+    final left = rowWidth - around - lineWidthOf(context, label, AppText.ui);
+    final isShared = description != null || trailingAction != null;
+    // A label that needs more than its line still leaves the chevron its place.
+    return max(
+      AppSizes.icon16,
+      isShared ? min(left, rowWidth * _valueShare) : left,
     );
   }
 }

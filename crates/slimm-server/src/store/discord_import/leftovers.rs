@@ -82,7 +82,7 @@ impl Store {
     }
 
     /// Copied people without a message that is still here and who are from no other server, some
-    /// at a time, those after `after`.
+    /// at a time, those after `after`. Whom the Space put out stays, or the next copy forgets it.
     pub(crate) async fn unneeded_copied_people(
         &self,
         guild: i64,
@@ -93,6 +93,7 @@ impl Store {
               WHERE u.is_webhook = 1
                 AND NOT EXISTS (SELECT 1 FROM json_each(p.guilds) WHERE value != ?)
                 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)
                 AND p.user_id > ? ORDER BY p.user_id LIMIT 100",
         )
         .bind(guild)
@@ -139,7 +140,11 @@ impl Store {
         .fetch_one(&mut *tx)
         .await?;
         if !others {
-            for sql in ["DELETE FROM discord_members", "DELETE FROM discord_vouched"] {
+            // Who is banned is still banned for the next copy.
+            for sql in [
+                "DELETE FROM discord_members WHERE user_id NOT IN (SELECT user_id FROM space_removals)",
+                "DELETE FROM discord_vouched",
+            ] {
                 sqlx::query(sql).execute(&mut *tx).await?;
             }
         }

@@ -45,6 +45,8 @@ class _Server {
         'capabilities': ['report', 'block'],
       }, 200);
     }
+    // Asked after every sign-in; a server without join checks has no such route.
+    if (path == '/join/status') return _json({'error': 'not found'}, 404);
     calls.add(path);
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final sameName =

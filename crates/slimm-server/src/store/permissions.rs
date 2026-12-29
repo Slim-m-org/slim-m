@@ -156,6 +156,26 @@ impl Store {
         self.assign_role_in(turn, user_id, role_id).await
     }
 
+    /// Records that a person, not a bot or an invite, gave this member the role.
+    pub async fn mark_role_given_by_hand(
+        &self,
+        user_id: UserId,
+        role_id: RoleId,
+        giver: UserId,
+    ) -> anyhow::Result<bool> {
+        let marked = sqlx::query(
+            "UPDATE member_roles SET given_by_hand = 1 \
+             WHERE user_id = ?1 AND role_id = ?2 AND given_by_hand = 0 \
+               AND EXISTS (SELECT 1 FROM users WHERE id = ?3 AND is_bot = 0 AND is_webhook = 0)",
+        )
+        .bind(user_id)
+        .bind(role_id)
+        .bind(giver)
+        .execute(&self.writer)
+        .await?;
+        Ok(marked.rows_affected() > 0)
+    }
+
     /// [`Self::assign_role`] in a turn the caller judged under.
     pub async fn assign_role_in(
         &self,

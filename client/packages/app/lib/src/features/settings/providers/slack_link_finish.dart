@@ -26,7 +26,7 @@ final slackLinkFinisherProvider = Provider<LinkFinisher>((ref) {
     completeLink: (code) =>
         ref.read(settingsActionsProvider).completeSlackLink(code),
     status: ref.read(slackLinkStatusProvider.notifier),
-    onLinked: () => ref.invalidate(myLinkedAccountsProvider),
+    onLinked: () => refreshMyLinks(ref.container),
   );
   ref.onDispose(finisher.close);
   return finisher;

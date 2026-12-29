@@ -14,6 +14,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Json, TTS};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::super::participant::Participant;
 use crate::ids::ChannelId;
 use crate::permissions::Permissions;
@@ -66,6 +67,7 @@ async fn speak(
             "a spoken line is at most 300 characters",
         ));
     }
+    new_account::ask(&state, ctx.user_id, Act::Say(&[&text])).await?;
     let present = state.voice.in_call(channel_id, Listing::Shared).await;
     if !present.contains(&ctx.user_id) {
         return Err(ApiError::ForbiddenBecause(

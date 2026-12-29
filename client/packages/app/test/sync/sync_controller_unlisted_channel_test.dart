@@ -27,10 +27,11 @@ http.Response _emptyPage() => jsonResponse({
   ],
 });
 
+/// Names a wait too long for the client to take itself, so that the refresh fails.
 final _rateLimited = http.Response(
   '{"error":"rate limited"}',
   429,
-  headers: {'content-type': 'application/json', 'retry-after': '1'},
+  headers: {'content-type': 'application/json', 'retry-after': '30'},
 );
 
 Map<String, dynamic> _threadMessage(int seq) => {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The quiet word "Default" beside the name of the choice that is the default right now.
+/// The quiet word "Default" in an open list, at the end of the row that is the default right now.
+///
+/// A closed control shows its value alone: a mark right behind a name reads as part of it.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,7 +17,8 @@ const String kDefaultMarkWord = 'Default';
 String defaultChoiceSemantics(String name, {required bool isDefault}) =>
     isDefault ? '$name, default' : name;
 
-/// [name] with the mark on its baseline; the name is cut short before the mark is.
+/// A list row's [name] with the mark at the far end of the line, on the name's baseline.
+/// The name takes a second line before it is cut for the mark, so [name] must be free to wrap.
 class AppDefaultMarked extends StatelessWidget {
   const AppDefaultMarked({
     super.key,
@@ -30,19 +33,18 @@ class AppDefaultMarked extends StatelessWidget {
   /// A step of the type scale smaller than the name beside it.
   final TextStyle style;
 
-  static const double gap = AppSpacing.s4;
+  static const double gap = AppSpacing.s8;
 
   @override
   Widget build(BuildContext context) {
     if (!isDefault) return name;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Row(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       spacing: gap,
       children: [
-        Flexible(child: name),
+        Expanded(child: name),
         // Said by the control's own label instead, see [defaultChoiceSemantics].
         ExcludeSemantics(
           child: Text(

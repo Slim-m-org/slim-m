@@ -34,10 +34,8 @@ extension CanvasOpsControllerErase on CanvasOpsController {
   }) {
     // Legacy content past the board is hidden by its clip, so a press there must not reach it.
     if (!document.acceptsPlacementAt(world)) return;
-    bool allowed(CanvasStroke stroke) =>
-        !isLocked(stroke.id) &&
-        (manageCanvas ||
-            (stroke.authorId != null && stroke.authorId == selfId));
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
+    bool allowed(CanvasStroke stroke) => may.mayChange(stroke.id);
     final id = hitTestTopmost(
       document,
       world,
@@ -49,9 +47,7 @@ extension CanvasOpsControllerErase on CanvasOpsController {
     if (id == null || _dragBatch.contains(id)) return;
     // A long stroke was saved in pieces; the whole mark goes with the one touched.
     for (final member in document.groupOf(id)) {
-      final author = document.authorIdOf(member);
-      final mine = manageCanvas || (author != null && author == selfId);
-      if (isLocked(member) || !mine || !_dragBatch.add(member)) continue;
+      if (!may.mayChange(member) || !_dragBatch.add(member)) continue;
       document.removeObject(member);
     }
     document.refresh();

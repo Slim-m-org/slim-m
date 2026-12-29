@@ -4,8 +4,6 @@
 /// and skipping or finishing sticks across restarts.
 library;
 
-import 'dart:convert';
-
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,10 +13,10 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/first_run/providers/first_run_controller.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_data/data.dart';
 
 import '../../support/fake_api.dart';
+import '../../support/old_places_server.dart';
 
 final _now = DateTime.utc(2026, 10, 18, 12);
 
@@ -51,11 +49,7 @@ class _Rig {
     return _Rig._(db, MessageStore(db));
   }
 
-  ProviderContainer container(
-    api.Me me, {
-    bool claimCodes = false,
-    List<String> copied = const [],
-  }) {
+  ProviderContainer container(api.Me me, {OldPlacesServer? places}) {
     final container = ProviderContainer(
       overrides: [
         meProvider.overrideWith((ref) => me),
@@ -72,28 +66,10 @@ class _Rig {
         storeProvider.overrideWith((ref) => store),
         chosenServerProvider.overrideWith(_Server.new),
         firstRunClockProvider.overrideWithValue(() => _now),
-        serverInfoProvider.overrideWith(
-          (ref) async => api.Version(
-            name: 'slim-m',
-            version: '1',
-            protocol: 1,
-            capabilities: [if (claimCodes) api.discordClaimCodes],
-          ),
-        ),
         mockApiOverride(
-          (request) async => http.Response(
-            jsonEncode([
-              for (final name in copied)
-                {
-                  'id': name,
-                  'username': name,
-                  'display_name': name,
-                  'created_at': 0,
-                },
-            ]),
-            200,
-            headers: const {'content-type': 'application/json'},
-          ),
+          (request) async =>
+              (places ?? OldPlacesServer([])).answer(request) ??
+              http.Response('{}', 404),
         ),
       ],
     );
@@ -131,18 +107,107 @@ void main() {
     expect((state.active, state.offered, state.landing), (false, true, false));
   });
 
-  test(
-    'where people copied from Discord wait, the welcome comes first',
-    () async {
-      final told = await _settled(
-        rig.container(_me(), claimCodes: true, copied: const ['ada']),
-      );
-      expect((told.active, told.landing), (true, false));
+  group('in a Space with copied messages', () {
+    late OldPlacesServer server;
+    setUp(() => server = OldPlacesServer.discord());
 
-      final nobody = await _settled(rig.container(_me(), claimCodes: true));
-      expect((nobody.active, nobody.landing), (false, true));
-    },
-  );
+    (bool, bool, bool) shown(FirstRunState s) =>
+        (s.oldMessages, s.landing, s.hintsOldMessages);
+
+    test('a new member is told first, then lands, once', () async {
+      final c = rig.container(_me(), places: server);
+      expect(shown(await _settled(c)), (true, false, false));
+      await c.read(firstRunControllerProvider.notifier).answerOldMessages();
+      final after = c.read(firstRunControllerProvider);
+      expect(shown(after), (false, true, false));
+      expect((after.active, after.offered), (false, true));
+
+      final again = await _settled(rig.container(_me(), places: server));
+      expect(shown(again), (false, true, false));
+    });
+
+    test('the page comes back after a restart in the middle', () async {
+      await _settled(rig.container(_me(), places: server));
+      server.link('discord');
+      final late = _me(age: const Duration(days: 3));
+      final again = await _settled(rig.container(late, places: server));
+      expect(shown(again), (true, false, false));
+    });
+
+    test('one whose answer cannot be had stays asked', () async {
+      await _settled(rig.container(_me(), places: server));
+      server.fails = true;
+      final again = await _settled(rig.container(_me(), places: server));
+      expect(shown(again), (true, false, false));
+    });
+
+    test('not after linking, claiming or asking elsewhere', () async {
+      server.link('discord');
+      expect(shown(await _settled(rig.container(_me(), places: server))), (
+        false,
+        true,
+        false,
+      ));
+      final claimed = OldPlacesServer.discord();
+      claimed.places.single.isClaimed = true;
+      expect(
+        (await _settled(rig.container(_me(), places: claimed))).oldMessages,
+        isFalse,
+      );
+      final asking = OldPlacesServer.discord()
+        ..request = {
+          'id': 'r1',
+          'person_id': 'p1',
+          'display_name': 'Priya',
+          'state': 'waiting',
+          'created_at': 1,
+        };
+      expect(
+        (await _settled(rig.container(_me(), places: asking))).oldMessages,
+        isFalse,
+      );
+    });
+
+    test('nor where nobody is left to claim, or nothing was copied', () async {
+      server.places.single.claimable = false;
+      for (final places in [server, OldPlacesServer([])]) {
+        final state = await _settled(rig.container(_me(), places: places));
+        expect(shown(state), (false, true, false));
+      }
+    });
+
+    test('an old member gets the hint instead, once', () async {
+      final old = _me(age: const Duration(days: 30));
+      final c = rig.container(old, places: server);
+      final state = await _settled(c);
+      expect((state.active, state.hintsOldMessages), (false, true));
+      await c.read(firstRunControllerProvider.notifier).answerOldMessages();
+      expect(
+        c.read(firstRunControllerProvider).landing,
+        isFalse,
+        reason: 'putting the hint away leaves them where they are',
+      );
+      final again = await _settled(rig.container(old, places: server));
+      expect(again.hintsOldMessages, isFalse);
+    });
+
+    test('a trial account is asked again once it is kept', () async {
+      final trial = _me(trial: true, age: const Duration(days: 2));
+      final c = rig.container(trial, places: server);
+      final before = await _settled(c);
+      expect((before.active, before.hintsOldMessages), (false, false));
+      c.read(firstRunControllerProvider.notifier).kept();
+      expect(c.read(firstRunControllerProvider).oldMessages, isTrue);
+    });
+
+    test('a kept trial with nothing to claim gets the setup', () async {
+      final c = rig.container(_me(trial: true));
+      await _settled(c);
+      c.read(firstRunControllerProvider.notifier).kept();
+      final state = c.read(firstRunControllerProvider);
+      expect((state.active, state.oldMessages), (true, false));
+    });
+  });
 
   test(
     'a new trial account goes to the conversation, offered nothing',

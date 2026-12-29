@@ -33,6 +33,7 @@ class VoiceChannelIdle extends ConsumerWidget {
     required this.onOpenCanvas,
     this.onJoinWithMic,
     this.onRetry,
+    this.onStopWaiting,
     this.errorMessage,
     this.canRetry = true,
     this.recap,
@@ -49,6 +50,9 @@ class VoiceChannelIdle extends ConsumerWidget {
 
   /// Repeats a failed join in the mic mode it used; null retries with [onJoin].
   final VoidCallback? onRetry;
+
+  /// Ends the wait for a server that is away, offered beside the retry; null while nothing waits.
+  final VoidCallback? onStopWaiting;
   final VoidCallback? onOpenCanvas;
   final String? errorMessage;
   final bool canRetry;
@@ -91,6 +95,7 @@ class VoiceChannelIdle extends ConsumerWidget {
           onJoinMuted: onJoin,
           onJoin: onJoinWithMic,
           onRetry: onRetry,
+          onStopWaiting: onStopWaiting,
           errorMessage: errorMessage,
           canRetry: canRetry,
         ),
@@ -125,6 +130,7 @@ class VoiceChannelIdle extends ConsumerWidget {
                   now: now,
                   onJoin: errorMessage == null ? onJoin : onRetry ?? onJoin,
                   onJoinWithMic: onJoinWithMic,
+                  onStopWaiting: onStopWaiting,
                   errorMessage: errorMessage,
                   canRetry: canRetry,
                 ),

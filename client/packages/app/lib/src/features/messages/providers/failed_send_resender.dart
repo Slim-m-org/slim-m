@@ -58,7 +58,7 @@ final failedSendResenderProvider = Provider<FailedSendResender>((ref) {
   // The container's read, not this provider's: a send that fails again reads this provider to re-arm it.
   final read = ref.container.read;
   final resender = FailedSendResender(
-    backoff: ReconnectBackoff(step: step, jitterMs: step.inMilliseconds),
+    backoff: ReconnectBackoff(step: step),
     resend: () async {
       final store = await read(storeProvider.future);
       await retryFailedSends(

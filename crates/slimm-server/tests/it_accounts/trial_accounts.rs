@@ -394,7 +394,7 @@ async fn a_space_holds_a_bounded_number_of_trial_accounts() {
     for n in 0..slimm_server::store::MAX_LIVE_TRIAL_ACCOUNTS {
         let name = format!("t{n}");
         w.store
-            .register_trial_account(&name, &name, &code)
+            .register_trial_account(&name, &name, &code, &Default::default())
             .await
             .unwrap_or_else(|_| panic!("trial {n} fits"));
     }

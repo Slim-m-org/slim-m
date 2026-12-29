@@ -15,6 +15,23 @@ const _doneKeyPrefix = 'slimm.first_run.done.';
 String firstRunDoneKey(String space, String accountId) =>
     '$_doneKeyPrefix$space|$accountId';
 
+const _oldMessagesKeyPrefix = 'slimm.old_messages.';
+
+/// How far this device got with telling an account about its old messages.
+enum OldMessagesAsk {
+  /// The page is up, and comes back after a restart.
+  asked,
+
+  /// Answered or put away, for good.
+  answered;
+
+  static OldMessagesAsk? parse(String? saved) =>
+      values.where((ask) => ask.name == saved).firstOrNull;
+}
+
+String oldMessagesKey(String space, String accountId) =>
+    '$_oldMessagesKeyPrefix$space|$accountId';
+
 bool firstRunDue({
   required bool done,
   required int accountCreatedAtMs,

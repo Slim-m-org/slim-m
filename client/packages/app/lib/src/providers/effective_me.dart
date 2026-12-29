@@ -68,7 +68,9 @@ class EffectiveMe extends Notifier<Me?> {
     }
     // Own-profile edits from another device; the two controllers that do this for other people's profiles never covered the caller's own. See this provider's doc.
     final sub = ref.read(liveEventsProvider).listen((event) {
-      if (event is ProfileChanged && event.userId == userId) {
+      // A settings change can move the new account limits, which [Me] carries.
+      if (event is ProfileChanged && event.userId == userId ||
+          event is SpaceSettingsChanged) {
         ref.invalidate(meProvider);
       } else if (userId != null) {
         _retryIfFailed();

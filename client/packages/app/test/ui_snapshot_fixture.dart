@@ -23,6 +23,7 @@ import 'package:slimm_app/src/features/settings/screens/admin/analytics_screen.d
 import 'package:slimm_app/src/features/settings/screens/admin/channel_permissions_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/removed_members_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
@@ -158,6 +159,11 @@ GoRouter fixtureRouter(String location) => GoRouter(
       path: '/settings/invites',
       pageBuilder: (context, state) =>
           modalPage(context, const InvitesScreen()),
+    ),
+    GoRoute(
+      path: '/settings/joining',
+      pageBuilder: (context, state) =>
+          modalPage(context, const JoiningScreen()),
     ),
     GoRoute(
       path: '/settings/roles',

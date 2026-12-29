@@ -12,6 +12,8 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../messages/widgets/attachment_picker.dart';
+import '../providers/composer_panel.dart';
+import 'composer_gif_command.dart' show ComposerPickerController;
 import '../../modules/widgets/app_launcher_sheet.dart';
 import 'composer_attachments.dart';
 import 'composer_clipboard_paste.dart';
@@ -60,16 +62,17 @@ class ComposerAttachmentActions {
     unawaited(
       showComposerActionsSheet(
         context,
-        onPhotoLibrary: whenMounted(
-          () => openPhotoStripOr(
+        onPhotoLibrary: whenMounted(() {
+          if (attachments().refuseIfHeld()) return;
+          openPhotoStripOr(
             context,
             ref,
             channelId,
             fallback: keepKeyboard(
               () => unawaited(pickAttachment(AttachmentSource.mediaLibrary)),
             ),
-          ),
-        ),
+          );
+        }),
         onBrowseFiles: keepKeyboard(
           () => unawaited(pickAttachment(AttachmentSource.fileBrowser)),
         ),
@@ -112,6 +115,29 @@ class ComposerAttachmentActions {
     if (isMounted()) focus.requestFocus();
   }
 
+  /// The phone opens its panel; a wide window anchors the picker to the button.
+  void openGifSearch(
+    String channelId,
+    String query,
+    ComposerPickerController picker,
+  ) {
+    if (MediaQuery.sizeOf(context()).width < kCompactWidth) {
+      openComposerPanel(
+        ref,
+        channelId,
+        ComposerPanelRequest(ComposerPanel.gif, gifQuery: query),
+      );
+    } else {
+      picker.openGif(query);
+    }
+  }
+
+  /// The keyboard returns for the staged GIF, so the panel leaves as it fills the space.
+  void pickedGif(String channelId, Attachment gif) {
+    handComposerPanelToKeyboard(ref, channelId);
+    unawaited(stageGif(gif));
+  }
+
   /// Desktop has no photo/files split, so one tap opens the document picker.
   void pickFileFromButton() =>
       unawaited(pickAttachment(AttachmentSource.fileBrowser));
@@ -121,6 +147,7 @@ class ComposerAttachmentActions {
     setError(null);
     // The staging the pick began in, not whichever one is docked when the picker closes.
     final target = attachments();
+    if (target.refuseIfHeld()) return Future.value();
     return runAttachmentPick(
       pick: ref.read(attachmentBatchPickerProvider(source)),
       focus: focus,

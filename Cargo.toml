@@ -53,6 +53,8 @@ hkdf = "0.12"
 # The push relay HTTP client. `rustls-tls` so the static musl binary and the
 # distroless image never need OpenSSL; see docs/dependencies.md.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# Hands the join codes to the operator's mail server (decision 0172). Neither the mail builder nor the pool, for size; see docs/dependencies.md.
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1-rustls", "webpki-roots", "ring"] }
 # Transitive through reqwest; named so the relay URL's scheme and host can be
 # validated at startup without hand-rolled parsing.
 url = "2"

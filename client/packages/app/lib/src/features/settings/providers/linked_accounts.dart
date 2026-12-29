@@ -8,12 +8,19 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../external_link.dart';
 import '../../../providers/providers.dart';
+import '../../move_server/providers/claim_requests.dart';
 
 /// What the caller has linked, refetched when invalidated.
 final myLinkedAccountsProvider =
     FutureProvider.autoDispose<List<api.LinkedAccount>>(
       (ref) => ref.watch(apiProvider).myLinkedAccounts(),
     );
+
+/// Asks again what is linked, and what those links brought.
+void refreshMyLinks(ProviderContainer container) {
+  container.invalidate(myLinkedAccountsProvider);
+  container.invalidate(myClaimsProvider);
+}
 
 /// Set once the server answers 501 to a link start: it has no Discord app.
 final discordLinkUnavailableProvider = StateProvider<bool>((ref) => false);

@@ -55,6 +55,7 @@ mod event_class;
 mod event_util;
 mod handshake;
 mod listening_bots;
+mod member_news;
 mod memory_guard;
 mod moderation_seq;
 mod renumbering;
@@ -74,6 +75,7 @@ pub use event_util::{CastBallot, ReactionChange, ReactionMoved};
 pub use handshake::{PendingGuard, UserSocketGuard};
 pub(crate) use listening_bots::AWAY;
 pub use listening_bots::{Listening, ListeningBots};
+pub(crate) use member_news::news_about;
 use memory_guard::MemoryGuard;
 pub use memory_guard::{MemoryAdmissionSnapshot, MemoryReading, RESERVE_BYTES, memory_limit_bytes};
 use moderation_seq::{ModerationClock, is_moderation};
@@ -278,11 +280,9 @@ impl Hub {
             event
         };
         // Bumped before the send, so no subscriber can act on a stale answer.
-        if may_move_permissions && moves_permissions(&event) {
-            self.permissions_epoch.fetch_add(1, Ordering::Release);
-        }
-        if moves_places(&event) {
-            self.places_epoch.fetch_add(1, Ordering::Release);
+        match may_move_permissions {
+            true => self.outdate_answers(&event),
+            false => self.outdate_places(&event),
         }
         let sender = sender_of(&event);
         if is_ephemeral(&event) {
@@ -370,7 +370,7 @@ impl Hub {
     /// `publish`, before the send, makes the invalidation immediate and global
     /// instead, and leaves only the gap between a handler's commit and its
     /// publish call - which carries no await in any handler that publishes one
-    /// of these.
+    /// of these, or bumps it before the wait ([`Self::outdate_answers`]).
     pub fn permissions_epoch(&self) -> u64 {
         self.permissions_epoch.load(Ordering::Acquire)
     }

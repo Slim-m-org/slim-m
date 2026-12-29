@@ -7,10 +7,10 @@ use slimm_server::db;
 use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 
-use crate::support::{self, TestDbGuard};
+use crate::support::{self, TestDbGuard, TestDirGuard};
 
 const OVERTAKEN: i64 = 380;
-const NEWEST_BEFORE: i64 = 425;
+const NEWEST_BEFORE: i64 = 426;
 
 async fn schema(pool: &SqlitePool) -> Vec<(String, String)> {
     sqlx::query_as("SELECT name, sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY name")
@@ -28,7 +28,10 @@ async fn applied(pool: &SqlitePool) -> Vec<i64> {
 
 #[tokio::test]
 async fn a_lower_number_is_applied_to_a_database_that_has_the_higher_ones() {
-    let (path, _guard) = TestDbGuard::empty("slimm-overtaken");
+    // Its own folder: the copy lands beside the database, and the temp folder is everybody's.
+    let (dir, _dir) = TestDirGuard::new("slimm-overtaken");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("slimm.db").to_string_lossy().into_owned();
     let pool = support::migration_db::pool(support::migration_db::options(&path)).await;
     let mut before = Migrator::new(std::path::Path::new("./migrations"))
         .await

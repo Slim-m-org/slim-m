@@ -28,6 +28,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
+use super::joining::{tell, tell_all};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
@@ -141,10 +142,11 @@ async fn apply_timeout(
         )
         .await?;
     if applied.changed {
-        state.hub.publish(Event::MemberTimeoutChanged {
+        let news = Event::MemberTimeoutChanged {
             user_id: target,
             until: Some(applied.until),
-        });
+        };
+        tell(&state, news).await;
     }
     // A replay re-evicts too: the first attempt may have died before the SFU call finished.
     evict_from_voice(&state, target).await;
@@ -175,21 +177,27 @@ async fn lift_timeout(
         .clear_member_timeout_in(turn, target, ctx.user_id)
         .await?
     {
-        state.hub.publish(Event::MemberTimeoutChanged {
+        let news = Event::MemberTimeoutChanged {
             user_id: target,
             until: None,
-        });
+        };
+        tell(&state, news).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// What every way of a member leaving owes the rest of the deployment: a live
 /// `MemberRemoved` (`deleted` for an account deletion), and eviction from voice.
+///
+/// Whoever still waited to be let in was no member to anybody, and leaves as quietly.
 pub(in crate::http) async fn announce_member_gone(state: &AppState, target: UserId, deleted: bool) {
-    state.hub.publish(Event::MemberRemoved {
+    let news = Event::MemberRemoved {
         user_id: target,
         deleted,
-    });
+    };
+    if !tell_all(state, vec![news]).await.is_empty() {
+        return;
+    }
     // A deleted account no longer says whether it was a bot, and is rare enough to tell anyway.
     match deleted {
         true => super::bot_emoji::tell(state),
@@ -212,9 +220,8 @@ pub(in crate::http) async fn announce_member_gone(state: &AppState, target: User
 /// would mean an administrator could not leave without another administrator
 /// to do it for them.
 ///
-/// The tombstone is what makes a removed account stop being listed:
-/// [`Store::list_removals`] already skips deleted users, so nothing has to
-/// clear the removal row, and the moderation record of it survives.
+/// The tombstone is what makes a removed account stop being listed, unless its ban still
+/// covers a copied person ([`Store::list_removals`]); the removal row and its record stay.
 async fn delete_member_account(
     Authed(ctx): Authed,
     parts: Parts,

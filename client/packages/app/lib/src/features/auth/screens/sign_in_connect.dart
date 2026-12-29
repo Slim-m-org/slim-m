@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart';
 
 import '../../first_run/providers/first_run_controller.dart'
     show firstRunInviterProvider;
+import '../../join_wait/providers/join_wait_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../push/providers/push_controller.dart';
 import '../providers/claim_token.dart';
@@ -86,6 +87,7 @@ Future<ConnectResult> connectAndSignIn(
   final justRegistered = ref.read(justRegisteredProvider.notifier);
   final push = ref.read(pushControllerProvider.notifier);
   final firstContact = ref.read(firstContactServersProvider.notifier);
+  final joinWait = ref.read(joinWaitProvider.notifier);
   final reduced = reduceServerAddress(address);
   // The claim link belongs to the page's own server and goes nowhere else.
   final claimToken = isPageServer(reduced, ref.read(webPageProvider))
@@ -108,6 +110,7 @@ Future<ConnectResult> connectAndSignIn(
     appInfo: ref.read(appInfoProvider.future),
     server: reduced,
   );
+  joinWait.signingIn();
   if (trial && invite != null) {
     await registerTrialAccount(
       api,

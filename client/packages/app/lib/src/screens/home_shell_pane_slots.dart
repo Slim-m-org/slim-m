@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 import '../features/channels/providers/channel_by_id_provider.dart';
 import '../features/channels/providers/threads.dart';
 import '../routing/breakpoints.dart';
+import '../routing/routes.dart';
 import '../widgets/app_panel_reveal.dart';
 import '../features/members/widgets/member_pane.dart';
 import '../features/messages/screens/thread_screen.dart';
@@ -168,3 +172,44 @@ Widget videoStripAbove(Widget conversation, {required bool show}) => show
         ],
       )
     : conversation;
+
+/// Which channel the last build drew, and whether the thread pane fitted in it.
+final _lastPaneFitProvider = Provider((ref) => _PaneFit());
+
+class _PaneFit {
+  String? channelId;
+  bool fitted = false;
+}
+
+/// Opens a thread that came from its page as a page again when the window
+/// narrows under the pane showing it. In any other case (another channel since,
+/// or something on top of the shell) it only stops being owed a page.
+void repageThreadWithoutRoom(
+  BuildContext context,
+  WidgetRef ref, {
+  required String? threadId,
+  required bool fits,
+  required String? besideChannelId,
+}) {
+  final last = ref.read(_lastPaneFitProvider);
+  final narrowedHere = last.fitted && last.channelId == besideChannelId;
+  last
+    ..channelId = besideChannelId
+    ..fitted = fits;
+  if (fits || threadId == null) return;
+  if (!ref.watch(threadsFromPageProvider).contains(threadId)) return;
+  final repage = narrowedHere && (ModalRoute.of(context)?.isCurrent ?? true);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final router = GoRouter.of(context);
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final pages = container.read(threadsFromPageProvider.notifier);
+    if (!pages.state.contains(threadId)) return;
+    pages.state = {...pages.state}..remove(threadId);
+    if (!repage) return;
+    closeDockedThread(
+      container.read(dockedThreadsProvider.notifier),
+      besideChannelId,
+    );
+    unawaited(router.push(Routes.thread(threadId)));
+  });
+}

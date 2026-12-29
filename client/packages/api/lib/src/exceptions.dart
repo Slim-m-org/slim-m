@@ -246,7 +246,11 @@ class ItemRefusal {
 
 /// Over the rate budget for this traffic class. Back off before retrying.
 class RateLimitedException extends ApiException {
-  const RateLimitedException(super.message, {this.retryAfter});
+  const RateLimitedException(
+    super.message, {
+    this.retryAfter,
+    this.waitedOut = false,
+  });
 
   /// How long the response itself said to wait: a `Retry-After` header in
   /// seconds, else the body's `retry_after_seconds`. The body is read too
@@ -254,6 +258,9 @@ class RateLimitedException extends ApiException {
   /// server exposes it. Null when neither is present or parseable, in which
   /// case a caller falls back to its own backoff.
   final Duration? retryAfter;
+
+  /// Whether the client already waited and asked again as often as it does, so a caller need not start over.
+  final bool waitedOut;
 }
 
 /// The server shed the request under load. Retry shortly.

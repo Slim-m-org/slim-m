@@ -119,7 +119,7 @@ impl Store {
                 "SELECT EXISTS (SELECT 1 FROM imported_people p JOIN users u ON u.id = p.user_id
                   WHERE p.origin = ? AND p.is_bot = 0 AND p.is_webhook = 0 AND p.is_banned = 0
                     AND u.is_webhook = 1 AND u.deleted_at IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id))
+                    AND NOT EXISTS (SELECT 1 FROM barred_people b WHERE b.snowflake = p.snowflake))
                  AND NOT EXISTS (SELECT 1 FROM discord_removals WHERE finished_at IS NULL)",
             )
             .bind(origin)

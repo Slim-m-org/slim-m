@@ -15,6 +15,7 @@
 //! measurements are in docs/internals.md, "Slow downloads".
 
 mod listener;
+mod stopping;
 mod write_stall;
 
 use std::convert::Infallible;
@@ -35,6 +36,8 @@ use tower::ServiceExt;
 use write_stall::WriteStall;
 
 pub(crate) use listener::{Listener, Stream};
+pub(crate) use stopping::MaybeStopping;
+use stopping::Stopping;
 
 use crate::sleep::visit;
 use crate::sleep::work::{self, Connection, Link};
@@ -49,6 +52,9 @@ pub const WRITE_STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How long open requests get to finish once shutdown starts; inside a container's default stop grace.
 pub const DRAIN_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// How long a stop waits for its live sockets to say goodbye; the pushes come after them.
+const GOODBYES_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// The most connections served at once.
 pub const MAX_CONNECTIONS: usize = 8192;
@@ -126,6 +132,8 @@ pub(crate) async fn serve_with_limits(
     } = limits;
     let slots = Arc::new(Semaphore::new(max_connections));
     let (stopping, _) = watch::channel(false);
+    // Apart from `stopping`: a server that falls asleep still has its sockets to leave to the door.
+    let (goodbye, _) = watch::channel(false);
     tokio::pin!(shutdown);
     let ended = loop {
         let permit = tokio::select! {
@@ -150,13 +158,14 @@ pub(crate) async fn serve_with_limits(
         };
         let here = work::connection();
         let link = listener.is_from_door(peer).then(|| here.link());
+        let told = Stopping::new(goodbye.subscribe());
         let stopping = stopping.subscribe();
         let app = app.clone();
         tokio::spawn(async move {
             let _slot = permit;
             let served = serve_connection(
                 (stream, here),
-                (peer, link),
+                (peer, link, told),
                 app,
                 (header_timeout, write_timeout),
                 stopping,
@@ -169,9 +178,15 @@ pub(crate) async fn serve_with_limits(
     // Closed first, so a connection that arrives while draining is refused instead of left hanging.
     drop(listener);
     stopping.send_replace(true);
+    goodbye.send_replace(ended == Ended::Shutdown);
     let drained = async {
         // Every connection task holds one slot until it ends.
         let _ = slots.acquire_many(max_connections as u32).await;
+        // A live socket has no slot any more, but holds on to this until it said goodbye.
+        if ended == Ended::Shutdown {
+            // One whose app reads no more sits in a write that takes far longer than the stop has.
+            let _ = tokio::time::timeout(GOODBYES_TIMEOUT, goodbye.closed()).await;
+        }
         crate::http::finish_writes::all_finished().await;
         // Only now, since each of those may have made something of it.
         last.await;
@@ -184,13 +199,14 @@ pub(crate) async fn serve_with_limits(
 
 async fn serve_connection(
     (stream, here): (Stream, Connection),
-    (peer, link): (SocketAddr, Option<Link>),
+    (peer, link, told): (SocketAddr, Option<Link>, Stopping),
     app: Router,
     (header_timeout, write_timeout): (Duration, Duration),
     mut stopping: watch::Receiver<bool>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let service = tower::service_fn(move |mut request: Request<Incoming>| {
         request.extensions_mut().insert(ConnectInfo(peer));
+        request.extensions_mut().insert(told.clone());
         let (app, link) = (app.clone(), link.clone());
         async move {
             let Some(link) = link else {

@@ -61,7 +61,8 @@ A message above 1 MiB and a day that is not valid JSON are skipped and counted, 
 ## People
 
 Each person gets a placeholder that cannot sign in.
-There are three ways to become the author of one's old messages, as after a copy from Discord:
+There are three ways to become the author of one's old messages, as after a copy from Discord.
+A new member is offered them on one page after making the account:
 
 1. Settings, Connections, Slack, "Link", where the server offers it ([below](#linking-slack)). Nobody else has to do anything.
 2. "This was me", on the card of the copied person or under Settings, Connections. The request waits until an administrator answers it, whenever they have time ([decision 0165](decisions/0165-this-was-me.md)).
@@ -79,6 +80,7 @@ The link is shown to the member alone, not on their profile ([decision 0164](dec
 
 Linking is off until the owner of a server sets it up, and until then the app does not offer it.
 The app also offers it only once somebody copied from Slack can still be claimed, or to unlink, because a Slack link shows on no profile.
+Discord follows the same rule.
 There are two ways, and the server has to be reachable at an https address for both:
 
 - a sign-in portal that offers Slack: set `SLIMM_LINK_PORTAL` and `SLIMM_PUBLIC_ADDRESS`, and nothing is needed at Slack ([portal.md](portal.md)). Nobody runs one for others yet.
@@ -107,7 +109,9 @@ A link brings the messages of the person with the same id in the same workspace,
 | A guest from another workspace (Slack Connect) | works when the export states their own workspace and the app is distributed |
 | Enterprise Grid, where a person has a second id for the organization | works when Slack answers with the id and workspace the export has, otherwise "This was me" or a claim code. Not tried with a real one |
 | Copied by a server from before linking existed | works for people of the workspace itself; guests from another one need "This was me", a code or a new copy |
-| Erased or banned | nobody can become them |
+| Erased | nobody can become them |
+| Banned in Slack, or banned or kicked here | nobody new becomes them; a ban or kick of this Space can be lifted, and a link made meanwhile then counts by itself |
+| A trial account links | the link is saved; the claim happens when the account is kept |
 | Somebody else claimed them before | what moved stays moved |
 
 ## How it works

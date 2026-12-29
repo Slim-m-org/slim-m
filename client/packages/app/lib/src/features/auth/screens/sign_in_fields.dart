@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../widgets/join_expectations.dart';
 import '../widgets/sign_in_credential_fields.dart';
 import '../widgets/sign_in_error.dart';
 import 'sign_in_form_parts.dart';
@@ -104,6 +105,9 @@ class SignInFields extends StatelessWidget {
               )
             : null,
       ),
+      if (probed?.joinChecks case final ahead?
+          when creatingAccount && showAccount)
+        JoinExpectations(ahead),
       if (invited && creatingAccount && showAccount) const JoinTermsLine(),
       if (errorFor(SignInErrorField.form) case final formError?)
         SignInFormError(message: formError),

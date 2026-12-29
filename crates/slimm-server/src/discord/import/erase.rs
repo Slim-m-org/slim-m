@@ -7,7 +7,7 @@ use std::time::Duration;
 use slimm_discord::ids::Snowflake;
 
 use crate::forward_events::publish_detached;
-use crate::http::announce_deletion;
+use crate::http::{announce_deletion, profile_changed};
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
 use crate::state::AppState;
@@ -29,18 +29,32 @@ pub async fn claimed(
     let Some(claim) = state.store.claim_discord_person(member, id).await? else {
         return Ok(Vec::new());
     };
-    Ok(announce_claim(state, member, claim))
+    Ok(announce_claim(state, member, claim).await)
+}
+
+/// Claims what a refusal left waiting, now that `user` and a ban on `people` are no longer in the
+/// way. A failure is
+/// only logged: what was asked for is done, and linking again claims as well.
+pub(crate) async fn claim_waiting(state: &AppState, user: UserId, people: &[i64]) {
+    match state.store.claim_waiting(user, people).await {
+        Ok(claims) => {
+            for (member, claim) in claims {
+                announce_claim(state, member, claim).await;
+            }
+        }
+        Err(err) => tracing::error!(error = %err, %user, "a copied account was not claimed"),
+    }
 }
 
 /// Tells everybody that `member` is somebody from Discord now, and moves their messages.
-pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
+pub(crate) async fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
     for role_id in claim.roles.iter().chain(&claim.sees_more) {
         state.hub.publish(Event::RoleChanged {
             role_id: *role_id,
             change: None,
         });
     }
-    state.hub.publish(Event::ProfileChanged(member));
+    profile_changed(state, member).await;
     if claim.renumbered {
         state.discord_renumbered(Renumbered::Person);
     }
@@ -125,7 +139,7 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             Ok(_) => {
                 let _guard = state.media.profile_guard().await;
                 state.media.delete_avatar(&user.to_string()).await?;
-                state.hub.publish(Event::ProfileChanged(user));
+                profile_changed(state, user).await;
             }
             Err(err) => {
                 tracing::error!(error = ?err, "an imported account could not be removed; the next start tries again")

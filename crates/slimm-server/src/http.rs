@@ -102,7 +102,10 @@ mod interaction_forms;
 mod interactions;
 mod invite_page;
 mod invites;
+mod join_checks;
 mod join_gate;
+pub mod join_requests;
+mod joining;
 mod link_handoff;
 pub mod link_preview;
 mod link_proof;
@@ -152,6 +155,7 @@ mod module_slot_cache;
 mod module_slot_nodes;
 mod module_slots;
 pub(crate) mod module_timers;
+pub(crate) mod new_account;
 pub(crate) mod scene_refresh;
 pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
@@ -194,6 +198,7 @@ mod push;
 mod reaction_emoji;
 pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
+pub(crate) use joining::profile_changed;
 pub(crate) use messages::announce_deletion;
 pub(crate) use messages::message_forwards::publish_cascaded;
 pub(crate) use module_rooms::end_channel as end_module_rooms;
@@ -272,6 +277,7 @@ use voice::{
     voice_rooms, voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
+mod waiting;
 mod watch_seek;
 mod watch_session;
 pub(crate) mod web_app_messages;
@@ -405,6 +411,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(server_logs::routes())
         .merge(space_setup::routes())
         .merge(members::routes())
+        .merge(new_account::routes())
         .merge(member_permissions::routes())
         .merge(member_activity::routes())
         .merge(member_last_online::routes())
@@ -450,6 +457,9 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(search::routes())
         .merge(space::routes())
         .merge(join_gate::routes())
+        .merge(join_checks::routes())
+        .merge(join_requests::routes())
+        .merge(waiting::routes())
         .merge(space_banner::routes())
         .merge(space_afk::routes())
         .merge(space_encrypted_calls::routes())

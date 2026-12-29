@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Waiting out a refused background read instead of reporting it.
 ///
+/// The client itself already waits out a short named refusal of any read
+/// (`rate_limit_wait.dart` in the api package); this is for what it leaves: a
+/// longer wait, or a refusal that named none.
+///
 /// A read the user did not ask for just now (history paging, the sign-in
 /// hydration, author lookups) that draws a 429 will almost always succeed a
 /// moment later, so it is retried quietly. The server names how long to wait;
@@ -36,7 +40,8 @@ final rateLimitWaitProvider = Provider<RateLimitWait>((ref) => sleepFor);
 /// Honours the server's own wait (`Retry-After`, or the body's
 /// `retry_after_seconds`, both surfaced as [RateLimitedException.retryAfter]).
 /// Rethrows the last refusal once [rateLimitRetries] retries are spent, or at
-/// once when the server asked for longer than [rateLimitMaxWait]. Any other
+/// once when the client already waited it out or the server asked for longer
+/// than [rateLimitMaxWait]. Any other
 /// failure passes straight through.
 Future<T> retryWhenRateLimited<T>(
   Future<T> Function() run, {
@@ -48,7 +53,7 @@ Future<T> retryWhenRateLimited<T>(
       return await run();
     } on RateLimitedException catch (refused) {
       final named = refused.retryAfter;
-      if (retry >= rateLimitRetries) rethrow;
+      if (retry >= rateLimitRetries || refused.waitedOut) rethrow;
       if (named != null && named > rateLimitMaxWait) rethrow;
       await wait(named ?? fallback.delay(retry));
     }

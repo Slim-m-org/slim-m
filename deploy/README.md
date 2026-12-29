@@ -151,7 +151,7 @@ Send them the invite link, which carries both the server address and the code, s
 They install a client the same way, open the link, and land on the join screen with both fields filled in.
 If their app ever warns that the server changed, they will be asked to check five words with you, so keep your server's five words somewhere you can read them out.
 
-If you would rather let anyone with the address sign up, there is a **Who can join** pane in settings. Only do that if you are comfortable with strangers registering.
+If you would rather let anyone with the address sign up, there is **Who can join** in **Space settings → Joining**. Only do that if you are comfortable with strangers registering.
 
 ## Phone notifications
 

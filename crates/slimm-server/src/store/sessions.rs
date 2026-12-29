@@ -72,6 +72,8 @@ pub struct SessionContext {
     pub device_id: DeviceId,
     /// Set only for a connector's token: whether its module is on, and what it was approved.
     pub connector: Option<ConnectorGrant>,
+    /// Waits for more than the rules, so that only the routes of `http::waiting` answer.
+    pub held: bool,
 }
 
 /// What a connector's token was granted, read with the token itself.
@@ -234,7 +236,9 @@ impl Store {
         replaced.extend(past_cap);
         tx.commit().await?;
 
-        crate::sleep::visit::known();
+        self.visited_by(user_id)
+            .await
+            .map_err(OpenError::Internal)?;
         Ok(IssuedTokens {
             access_token,
             refresh_token,
@@ -266,7 +270,9 @@ impl Store {
             r#"SELECT user_id AS "user_id!: UserId",
                       session_id AS "session_id!: SessionId",
                       device_id AS "device_id!: DeviceId",
-                      confirms_refresh_hash
+                      confirms_refresh_hash,
+                      EXISTS (SELECT 1 FROM held_members h
+                               WHERE h.user_id = access_tokens.user_id) AS "held!: bool"
                FROM access_tokens
                WHERE token_hash = ? AND expires_at > ?"#,
             hash,
@@ -289,12 +295,16 @@ impl Store {
                 done => done?,
             }
         }
-        crate::sleep::visit::known();
+        // Nobody who only waits to be let in keeps a sleeping server up.
+        if !row.held {
+            crate::sleep::visit::known();
+        }
         Ok(Some(SessionContext {
             user_id: row.user_id,
             session_id: row.session_id,
             device_id: row.device_id,
             connector: None,
+            held: row.held,
         }))
     }
 
@@ -384,6 +394,7 @@ impl Store {
             session_id: claimed.session_id,
             device_id: claimed.device_id,
             connector,
+            held: self.is_held(claimed.user_id).await?,
         }))
     }
 

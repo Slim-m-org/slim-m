@@ -46,11 +46,18 @@ async fn an_export_of_slack_is_copied_on_a_server_with_a_second_place() {
     let (status, answer) = call(&address, "POST", path, &owner.token, Some(json!({}))).await;
     assert!(status < 300, "{status} {answer}");
     until(&server, &owner, "done").await;
+    // The export's own files are deleted after the copy says it is done.
+    let imports = space.dir.join("data/media/imports");
+    for _ in 0..600 {
+        if std::fs::read_dir(&imports).unwrap().next().is_none() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     server.stop();
 
     let home = space.at_home("slimm.db").await;
     assert_eq!(space.at_copy("slimm.db").await, home);
-    let imports = space.dir.join("data/media/imports");
     let left: Vec<_> = std::fs::read_dir(imports).unwrap().collect();
     assert!(left.is_empty(), "{left:?}");
 }

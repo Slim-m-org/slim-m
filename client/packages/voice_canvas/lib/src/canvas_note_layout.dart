@@ -6,6 +6,7 @@
 /// A custom emoji is the same kind of gap, a [NoteEmojiMark] the painter fills with the emoji's bitmap.
 library;
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -68,6 +69,8 @@ bool _isPlaceholderMark(Widget child) =>
     child is NoteCheckMark || child is NoteEmojiMark;
 
 /// [spans] laid out at [fontSize] inside a [width] wide text area, wrapped at most [maxLines] lines.
+///
+/// A note narrower than its own padding leaves a [width] below zero, which counts as none.
 TextPainter layoutNoteText(
   InlineSpan spans, {
   required double fontSize,
@@ -99,7 +102,7 @@ TextPainter layoutNoteText(
         ),
     ]);
   }
-  painter.layout(maxWidth: width, minWidth: 0);
+  painter.layout(maxWidth: math.max(0, width), minWidth: 0);
   _marksOf[painter] = marks;
   return painter;
 }

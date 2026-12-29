@@ -46,10 +46,12 @@ pub mod hub;
 pub mod identity;
 pub mod ids;
 mod jobs;
+pub mod join_notice;
 mod lazy_client;
 pub mod limits;
 pub mod logging;
 pub(crate) mod look_alike;
+pub mod mailer;
 pub mod media;
 mod mention_directness_backfill;
 pub mod mentions;
@@ -416,6 +418,9 @@ async fn serve(
     let (mut router, links) = http::LinkedServices::mount(router, &config, steam)?;
     if let Some(token) = &config.claim_token {
         router = router.layer(axum::Extension(http::ClaimToken::new(token)));
+    }
+    if let Some(mailer) = mailer::Mailer::new(&config.smtp)? {
+        router = router.layer(axum::Extension(mailer));
     }
     if config.managed {
         router = router.layer(axum::Extension(http::Managed));

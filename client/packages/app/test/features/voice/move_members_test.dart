@@ -25,6 +25,7 @@ import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_app/src/role_ladder.dart';
+import 'package:slimm_app/src/sync/providers/sync_settling.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -194,6 +195,10 @@ void main() {
     await _pump(tester, wire, permissions: Perm.moveMembers);
     await rightClickMenu(tester, find.text('Bob'));
     await tester.tap(find.text('Move to...'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Nothing ever connects here, which is what a first roster waits for.
+    await tester.pump(syncSettleLimit);
     await tester.pumpAndSettle();
 
     expect(find.text('Lobby'), findsNothing, reason: 'where Bob already is');

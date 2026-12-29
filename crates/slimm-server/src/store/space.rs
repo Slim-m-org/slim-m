@@ -4,6 +4,7 @@
 //! One row, read on registration and written from the Space settings screen.
 //! See `migrations/0018_space_settings.sql` for why the default is `invite`.
 
+use super::new_accounts::{keep_members_free, limit_in_force};
 use anyhow::Context;
 use sqlx::SqliteExecutor;
 
@@ -300,14 +301,18 @@ impl Store {
     pub async fn set_join_policy(&self, policy: JoinPolicy) -> anyhow::Result<()> {
         let now = now_ms();
         let value = policy.as_str();
+        let mut tx = self.begin_write().await?;
+        let limit_before = limit_in_force(&mut tx).await?;
         sqlx::query!(
             "UPDATE space_settings SET join_policy = ?, updated_at = ? WHERE id = 1",
             value,
             now
         )
-        .execute(&self.writer)
+        .execute(&mut *tx)
         .await
         .context("set join policy")?;
+        keep_members_free(&mut tx, limit_before).await?;
+        tx.commit().await?;
         Ok(())
     }
 }

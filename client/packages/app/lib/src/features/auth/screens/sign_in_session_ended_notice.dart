@@ -33,13 +33,23 @@ String? sessionEndSentence(SessionEnd end) => switch (end) {
     'You were signed out because the server no longer accepts this sign-in.',
 };
 
+/// For an account that was gone before anybody let it in: turned down, or never
+/// answered. The two are not told apart.
+const notLetInSentence = 'Your account was not let in, so it was deleted.';
+
+String? _sentenceFor(EndedSession ended) => switch (ended.end) {
+  SessionEnd.accountDeleted ||
+  SessionEnd.refused when ended.wasWaiting => notLetInSentence,
+  final end => sessionEndSentence(end),
+};
+
 class SessionEndedNotice extends ConsumerWidget {
   const SessionEndedNotice({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ended = ref.watch(sessionEndedProvider);
-    final sentence = ended == null ? null : sessionEndSentence(ended.end);
+    final sentence = ended == null ? null : _sentenceFor(ended);
     if (sentence == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s8),

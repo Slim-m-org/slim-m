@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The join gate and raid mode, in Space settings' Invites pane.
+/// The rules new members accept before they can take part.
 library;
 
 import 'package:flutter/material.dart';
@@ -29,10 +29,10 @@ class JoinGateSection extends ConsumerWidget {
     return gate.when(
       loading: () => const SizedBox.shrink(),
       error: (e, _) => SettingsSectionCard(
-        title: 'Join gate',
+        title: 'Rules',
         children: [
           LoadErrorBlock(
-            message: 'Could not load the join gate.',
+            message: 'Could not load the rules.',
             onRetry: () => ref.invalidate(joinGateProvider),
           ),
         ],
@@ -54,7 +54,6 @@ class _JoinGateForm extends ConsumerStatefulWidget {
 class _JoinGateFormState extends ConsumerState<_JoinGateForm>
     with GuardedActionState<_JoinGateForm> {
   late bool _enabled = widget.initial.enabled;
-  late bool _paused = widget.initial.joinsPaused;
   late String _channel = widget.initial.rulesChannelId ?? _noChannel;
   late final _rules = TextEditingController(text: widget.initial.rules);
   bool _saving = false;
@@ -80,10 +79,10 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
       enabled: _enabled,
       rules: rules,
       rulesChannelId: _channel == _noChannel ? null : _channel,
-      joinsPaused: _paused,
+      joinsPaused: widget.initial.joinsPaused,
     );
     final ok = await guard(
-      whatFailed: 'save the join gate',
+      whatFailed: 'save the rules',
       action: () => ref.read(settingsActionsProvider).setJoinGate(gate),
     );
     if (!mounted) return;
@@ -103,13 +102,13 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
     ];
     final error = actionError;
     return SettingsSectionCard(
-      title: 'Join gate',
+      title: 'Rules',
       children: [
         SettingsToggleRow(
-          label: 'Gate new members',
+          label: 'Accept the rules first',
           description:
               'Until they accept the rules, they can only read the rules channel.',
-          semanticLabel: 'Gate new members',
+          semanticLabel: 'Accept the rules first',
           value: _enabled,
           onChanged: _saving ? null : (v) => setState(() => _enabled = v),
         ),
@@ -138,13 +137,6 @@ class _JoinGateFormState extends ConsumerState<_JoinGateForm>
           choices: choices,
           sheetTitle: 'Rules channel',
           onChanged: (v) => setState(() => _channel = v),
-        ),
-        SettingsToggleRow(
-          label: 'Pause new members',
-          description: 'Nobody new can join, even with an invite.',
-          semanticLabel: 'Pause new members',
-          value: _paused,
-          onChanged: _saving ? null : (v) => setState(() => _paused = v),
         ),
         SettingsCardBlock(
           children: [

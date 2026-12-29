@@ -194,6 +194,28 @@ class SoakWorld {
     headers: const {'content-type': 'application/json'},
   );
 
+  /// What each asked channel gained after its cursor; without it every gap would leave the app offline.
+  Map<String, dynamic> _missed(http.Request request) {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    final scopes = (body['scopes'] as List).cast<Map<String, dynamic>>();
+    return {
+      'scopes': [
+        for (final scope in scopes)
+          if (_history[scope['channel_id']] case final history?)
+            {
+              'channel_id': scope['channel_id'],
+              'messages': [
+                for (final m in history)
+                  if ((m['seq'] as int) > (scope['after_seq'] as int)) m,
+              ],
+              'latest_seq': _seq[scope['channel_id']],
+              'has_more': false,
+              'reset': false,
+            },
+      ],
+    };
+  }
+
   /// REST paths asked for, by shape; a run prints the busiest so a refetch loop shows.
   final requests = <String, int>{};
 
@@ -244,6 +266,7 @@ class SoakWorld {
           },
       ]);
     }
+    if (path == '/sync') return _json(_missed(request));
     final parts = path.split('/');
     if (parts.length == 4 && parts[1] == 'channels' && parts[3] == 'messages') {
       final history = _history[parts[2]] ?? const [];

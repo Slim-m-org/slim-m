@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: UserId\" FROM users\n               WHERE deleted_at IS NULL AND is_webhook = 0\n               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)\n               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "183f7d4d61ecaae9986f3e9c3754ce4dc1d4331c8061a5ca38536959b7f3a8de"
+}

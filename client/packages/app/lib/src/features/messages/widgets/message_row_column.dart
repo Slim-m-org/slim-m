@@ -351,8 +351,11 @@ class MessageRowColumn extends ConsumerWidget {
         unread: (extras.threadUnreadCount ?? 0) > 0,
         onTap: actions.canOpenThread ? actions.onOpenThread : null,
       ),
-    if (message.failed)
+    if (_unsent)
       FailedRow(
+        // Keyed so what it saw survives the siblings around it changing.
+        key: const ValueKey('send-state'),
+        failed: message.failed,
         onRetry: callbacks.onRetry,
         onEdit: callbacks.onEditFailed,
         onDiscard: callbacks.onDiscard,

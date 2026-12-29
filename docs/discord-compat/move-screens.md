@@ -19,6 +19,8 @@ The code is `client/packages/app/lib/src/features/move_server/`.
   Administrators can remove what the person wrote, and hand out a claim code.
 - Account settings, Connections: linking Discord brings old messages, "This was me" asks an administrator, and "I have a code" takes a code.
   The app names them in this order everywhere, the one that needs nobody first (`ClaimWay`).
+  The rows for Discord and Slack are there only where somebody from there can be claimed, the member was claimed, or an account is linked already.
+- The page about old messages, which a new member sees once ([onboarding.md](../design/onboarding.md#old-messages)).
 - Space settings, Account recovery: the requests that wait, for administrators.
 
 ## While it copies

@@ -83,14 +83,13 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
     required String? selfId,
   }) async {
     final done = <_MoveStep>[];
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
     var locked = 0;
     var failed = false;
     for (final id in document.idsOutsideBoard.toList()) {
       if (_disposed) break;
       final from = document.objectBounds(id);
-      final mine =
-          manageCanvas || (selfId != null && document.authorIdOf(id) == selfId);
-      if (from == null || !mine) continue;
+      if (from == null || !may.owns(id)) continue;
       if (isLocked(id)) {
         locked++;
         continue;
@@ -197,7 +196,7 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
         if (document.kindOf(id) == CanvasObjectKind.frame) id,
     ]);
     members.addAll(
-      held.where((id) => manageCanvas || document.authorIdOf(id) == selfId),
+      held.where(rights(manageCanvas: manageCanvas, selfId: selfId).owns),
     );
     final immediate = <String>[];
     final copies = _copiesOf(members);
@@ -263,8 +262,8 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
 
   /// [id]'s box when this person may move it, else null.
   ObjectBox? _frameMemberBox(String id, bool manageCanvas, String? selfId) {
-    final mine = manageCanvas || document.authorIdOf(id) == selfId;
-    return !mine || isLocked(id) ? null : document.objectBounds(id);
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
+    return may.mayChange(id) ? document.objectBounds(id) : null;
   }
 
   /// Picks the frame [id] up with everything it holds, to be dragged by [dragSelect].
@@ -300,10 +299,10 @@ extension CanvasOpsControllerGroup on CanvasOpsController {
     String? selfId,
   ) {
     final boxes = <String, ObjectBox>{};
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
     for (final id in ids) {
       final bounds = document.objectBounds(id);
-      final mine = manageCanvas || document.authorIdOf(id) == selfId;
-      if (bounds == null || !mine || isLocked(id)) continue;
+      if (bounds == null || !may.mayChange(id)) continue;
       if (document.kindOf(id) == CanvasObjectKind.stroke) continue;
       boxes[id] = bounds;
     }

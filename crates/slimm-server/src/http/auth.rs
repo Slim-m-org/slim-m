@@ -5,29 +5,26 @@
 //! module is the thin REST skin over them, plus input validation, the bearer
 //! extractor, and the error-to-status mapping.
 
+use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, post};
-use axum::{Extension, Router};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
-use super::claim_token::ClaimToken;
 use super::device_client_info::validate_client_info;
 use super::error::ApiError;
 use super::extract::{
     Authed, AuthedLimited, INVITE_CHECK, Json, PASSWORD, REFRESH, RateLimited, WRITE, enforce,
     limit_key,
 };
-use super::invites::invite_code_key;
 use super::session_revocation::sessions_revoked;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::DeleteAccountError;
-use crate::store::{IssuedTokens, JoinPolicy, RegisterError};
+use crate::store::{Arrival, IssuedTokens};
 
 /// Auth payloads are a handful of short fields; cap the body well below any
 /// realistic request so an oversized body is rejected before it is buffered.
@@ -41,7 +38,7 @@ const JOINS_PAUSED: &str = "this space is not taking new members right now";
 /// The auth routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/auth/register", post(register))
+        .route("/auth/register", post(auth_register::register))
         .route("/auth/trial", post(create_trial))
         .route("/account/keep", post(keep_trial))
         .route("/auth/login", post(login))
@@ -54,34 +51,6 @@ pub fn routes() -> Router<AppState> {
 }
 
 // --- Wire types ---
-
-#[derive(Deserialize)]
-struct RegisterRequest {
-    username: String,
-    /// Absent or blank falls back to the username; the profile step sets one later.
-    #[serde(default)]
-    display_name: Option<String>,
-    password: String,
-    device_name: String,
-    /// Required once the deployment has been claimed; ignored before that,
-    /// since the first account is the one that claims it and there is nobody
-    /// to have issued a code yet.
-    #[serde(default)]
-    invite_code: Option<String>,
-    /// `SLIMM_CLAIM_TOKEN`, needed only while the server has no owner and the variable is set.
-    #[serde(default)]
-    claim_token: Option<String>,
-    /// Coarse client kind ("ios"/"android"/"desktop"/"web") and app version,
-    /// for the devices list; both absent on a client older than this field.
-    #[serde(default)]
-    client_kind: Option<String>,
-    #[serde(default)]
-    client_version: Option<String>,
-    /// A random id the client generates once per install, so signing in again
-    /// replaces that install's session instead of adding a device.
-    #[serde(default)]
-    install_id: Option<String>,
-}
 
 #[derive(Deserialize)]
 struct UsernameCheckRequest {
@@ -204,112 +173,14 @@ pub(super) fn token_response(tokens: &IssuedTokens) -> TokenResponse {
 
 // --- Handlers ---
 
-/// Creates an account.
-///
-/// Open only until the deployment is claimed; after that, joining is by
-/// invitation, which [`crate::store::Store::register_account`] applies in the
-/// same transaction as the account insert. The "no code at all" case is
-/// answered before hashing, so the cheapest way to hammer this endpoint does
-/// not also buy an Argon2id run per attempt.
-///
-/// The first account to register also claims an unclaimed deployment, seeding
-/// the @everyone and admin roles, a general channel and, with calls set up, a voice one. Without that a fresh
-/// server has no roles and no channels, so nobody could do anything.
-async fn register(
-    _limited: RateLimited<PASSWORD>,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    claim: Option<Extension<ClaimToken>>,
-    Json(req): Json<RegisterRequest>,
-) -> Result<Response, ApiError> {
-    validate_username(&req.username)?;
-    validate_password(&req.password)?;
-    let display_name = match req.display_name.as_deref().map(str::trim) {
-        Some(name) if !name.is_empty() => name,
-        _ => req.username.as_str(),
-    };
-    validate_label(display_name, "display_name must be 1 to 64 characters")?;
-    validate_label(&req.device_name, "device_name must be 1 to 64 characters")?;
-    let (client_kind, client_version) =
-        parse_client_info(req.client_kind.as_deref(), req.client_version.as_deref())?;
-    let install_id = parse_install_id(req.install_id.as_deref())?;
-
-    let invite_code = req
-        .invite_code
-        .as_deref()
-        .map(invite_code_key)
-        .filter(|c| !c.is_empty());
-    // Asked before the claim can happen; a claimed server never goes back to unclaimed.
-    if let Some(Extension(claim)) = claim
-        && !state.store.is_bootstrapped().await?
-    {
-        claim.require(req.claim_token.as_deref())?;
-    }
-    // Answered before hashing so a doomed request costs no Argon2id run. The
-    // store re-checks both inside its transaction, which is what settles a
-    // claim or a policy change racing this.
-    if invite_code.is_none()
-        && state.store.is_bootstrapped().await?
-        && state.store.join_policy().await? == JoinPolicy::Invite
-    {
-        return Err(ApiError::BadRequest(INVITE_REQUIRED));
-    }
-
-    let hash = state.auth.hash_password(req.password).await?;
-    let account = match state
-        .store
-        .register_account(
-            &req.username,
-            display_name,
-            &hash,
-            invite_code.as_deref(),
-            state.voice.is_enabled(),
-        )
-        .await
-    {
-        Ok(account) => account,
-        Err(RegisterError::UsernameTaken) => {
-            return Err(ApiError::Conflict("username is already taken"));
-        }
-        // The deployment was claimed between the pre-check above and the
-        // insert, so this registration needs a code after all.
-        Err(RegisterError::InviteRequired) => return Err(ApiError::BadRequest(INVITE_REQUIRED)),
-        Err(RegisterError::InviteUnusable) => {
-            return Err(ApiError::BadRequest("that invite cannot be used"));
-        }
-        Err(RegisterError::JoinsPaused) => {
-            return Err(ApiError::ForbiddenBecause(JOINS_PAUSED));
-        }
-        Err(RegisterError::Internal(err)) => return Err(err.into()),
-    };
-
-    if let Some(code) = &invite_code {
-        super::invites::announce_spent(&state, code).await;
-    }
-    state.hub.publish(Event::MemberJoined(account.id));
-    super::welcome::post_welcome(&state, account.id).await;
-
-    let tokens = state
-        .store
-        .open_session_as(
-            account.id,
-            &req.device_name,
-            client_kind.as_deref(),
-            client_version.as_deref(),
-            install_id.as_deref(),
-        )
-        .await?;
-    Ok(web_session::session_response(&headers, &tokens))
-}
-
 /// Creates a passwordless trial account; see [`trial::signup`].
 async fn create_trial(
     _limited: RateLimited<PASSWORD>,
     State(state): State<AppState>,
-    headers: HeaderMap,
+    parts: Parts,
     Json(req): Json<trial::TrialRequest>,
 ) -> Result<Response, ApiError> {
-    trial::signup(state, headers, req).await
+    trial::signup(state, parts, req).await
 }
 
 /// Gives a trial account a password; see [`trial::keep`].
@@ -450,8 +321,13 @@ async fn login(
     tracing::debug!(user_id = %tokens.user_id, device_id = %tokens.device_id, client = ?client_kind, "auth: signed in");
     sessions_revoked(&state, tokens.user_id, &tokens.replaced);
     if tokens.returned {
-        state.hub.publish(Event::MemberJoined(tokens.user_id));
+        super::joining::arrived(&state, tokens.user_id).await;
     }
+    let arrival = Arrival {
+        device_id: Some(tokens.device_id),
+        ..arrival(&state, &parts, install_id.as_deref())
+    };
+    note_arrival(&state, tokens.user_id, &arrival).await;
     super::sign_in_alert::announce(&state, &tokens, &req.device_name, client_kind.as_deref()).await;
     Ok(LoginOutcome::Tokens(web_session::session_response(
         &parts.headers,
@@ -462,10 +338,10 @@ async fn login(
 async fn refresh(
     _limited: RateLimited<REFRESH>,
     State(state): State<AppState>,
-    headers: HeaderMap,
+    parts: Parts,
     Json(req): Json<refresh::RefreshRequest>,
 ) -> Result<Response, ApiError> {
-    refresh::rotate(&state, &headers, req).await
+    refresh::rotate(&state, &parts, req).await
 }
 
 async fn ws_ticket(
@@ -529,10 +405,12 @@ async fn delete_account(
     ))
 }
 
+pub(super) use self::auth_register::{arrival, note_arrival};
 pub(crate) use self::validation::{
     is_disallowed_label_char, validate_label, validate_password, validate_username,
 };
 
+mod auth_register;
 mod refresh;
 mod trial;
 mod validation;

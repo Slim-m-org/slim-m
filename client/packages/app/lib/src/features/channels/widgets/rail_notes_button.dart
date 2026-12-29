@@ -13,7 +13,6 @@ import 'package:slimm_platform/platform.dart';
 
 import '../providers/channel_by_id_provider.dart';
 import '../providers/dms.dart';
-import 'channel_rail.dart' show channelIdInPath;
 import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/run_guarded.dart';

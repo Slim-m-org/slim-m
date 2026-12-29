@@ -12,7 +12,6 @@ import 'package:slimm_api/api.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import 'move_server_news.dart' show latestImportOverviewProvider;
-import 'move_server_words.dart' show originOf;
 
 /// How often a copy that goes on is asked for; tests shrink it.
 final moveServerPollIntervalProvider = Provider<Duration>(
@@ -108,24 +107,6 @@ final copiedPeopleProvider = FutureProvider.autoDispose
           .watch(apiProvider)
           .listImportedPeople(query: query, limit: 50, peopleOnly: true),
     );
-
-/// Where somebody new here may find their own old messages from; null when
-/// nobody waits to be claimed.
-final copiedFromProvider = FutureProvider.autoDispose<ImportOrigin?>((
-  ref,
-) async {
-  final info = await ref.watch(serverInfoProvider.future);
-  final isClaimable =
-      (info.capabilities?.contains(discordClaimCodes) ?? false) ||
-      (info.capabilities?.contains(claimRequests) ?? false) ||
-      (info.discordLinkEnabled ?? false) ||
-      (info.slackLinkEnabled ?? false);
-  if (!isClaimable) return null;
-  final people = await ref
-      .watch(apiProvider)
-      .listImportedPeople(limit: 1, peopleOnly: true);
-  return people.isEmpty ? null : originOf(people.first);
-});
 
 /// Whether linking an account at [ImportOrigin] is possible here, which claims
 /// what was copied from it. False until the server said so.

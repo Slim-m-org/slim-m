@@ -39,7 +39,11 @@ class _Log {
   int restoreStatus = 204;
 }
 
-Future<_Log> _pump(WidgetTester tester, {required int perms}) async {
+Future<_Log> _pump(
+  WidgetTester tester, {
+  required int perms,
+  bool accountDeleted = false,
+}) async {
   final log = _Log();
   final container = ProviderContainer(
     overrides: [
@@ -58,6 +62,7 @@ Future<_Log> _pump(WidgetTester tester, {required int perms}) async {
               'removed_at': 0,
               'reason': 'spam',
               'invite_code': 'K7Q2',
+              if (accountDeleted) 'account_deleted': true,
             },
           ]);
         }
@@ -138,6 +143,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(log.requests, contains('DELETE /members/u-2/account'));
     expect(log.removedGets, 2);
+  });
+
+  testWidgets('a deleted account can be let back in, not deleted again', (
+    tester,
+  ) async {
+    final log = await _pump(
+      tester,
+      perms: Perm.administrator,
+      accountDeleted: true,
+    );
+    expect(find.text('Account deleted'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+    await tester.tap(find.text('Let back in'));
+    await tester.pump();
+    expect(log.requests, contains('DELETE /members/u-2/removal'));
   });
 
   testWidgets('a failed restore renders inline and refetches nothing', (

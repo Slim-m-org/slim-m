@@ -264,6 +264,11 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     if let Err(err) = store.sweep_portal_proofs().await {
         tracing::warn!(error = %err, "portal proof sweep failed");
     }
+    match store.sweep_join_marks(store::now_ms()).await {
+        Ok(0) => {}
+        Ok(swept) => tracing::info!(swept, "swept what the join checks keep for a while"),
+        Err(err) => tracing::warn!(error = %err, "join check sweep failed"),
+    }
     match store.sweep_login_throttle().await {
         Ok(0) => {}
         Ok(swept) => tracing::info!(swept, "swept stale login throttle rows"),

@@ -173,6 +173,6 @@ async fn claim(
     Ok(Json(ClaimDto {
         display_name: person.display_name,
         messages: person.messages,
-        held_back: import::announce_claim(&state, ctx.user_id, claim),
+        held_back: import::announce_claim(&state, ctx.user_id, claim).await,
     }))
 }

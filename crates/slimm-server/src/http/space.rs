@@ -27,8 +27,8 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
     DEFAULT_WELCOME_MESSAGE, JoinPolicy, MAX_SPACE_DESCRIPTION_CHARS, MAX_SPACE_NAME_CHARS,
-    MAX_TRANSCRIPT_RETENTION_DAYS, MAX_WELCOME_MESSAGE_CHARS, SpaceSettingsPatch, SpaceWelcome,
-    TotpPolicy, TranscriptionMode,
+    MAX_TRANSCRIPT_RETENTION_DAYS, MAX_WELCOME_MESSAGE_CHARS, NEW_ACCOUNT_LIMIT_CHOICES,
+    SpaceSettingsPatch, SpaceWelcome, TotpPolicy, TranscriptionMode,
 };
 
 const BODY_LIMIT: usize = 4 * 1024;
@@ -90,6 +90,10 @@ struct SpaceSettingsDto {
     /// Whether a transcribed call acts on its wake phrase, such as "hey space, mark that".
     voice_commands: bool,
     voice_command_phrase: String,
+    /// How long a new account is limited, in seconds; 0 is off.
+    new_account_limit_seconds: i64,
+    /// Whether nothing was chosen, so the limit above follows the join policy.
+    new_account_limit_automatic: bool,
 }
 
 /// The PATCH body: only the fields present are written.
@@ -117,6 +121,9 @@ struct UpdateSpaceSettingsDto {
     debug_logging: Option<String>,
     voice_commands: Option<bool>,
     voice_command_phrase: Option<String>,
+    /// Null goes back to automatic.
+    #[serde(default, deserialize_with = "present")]
+    new_account_limit_seconds: Option<Option<i64>>,
 }
 
 /// Tells a null field from an absent one, which `#[serde(default)]` leaves as `None`.
@@ -188,6 +195,8 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         debug_logging: state.store.log_mode().await?.as_str(),
         voice_commands: commands.on,
         voice_command_phrase: commands.phrase,
+        new_account_limit_seconds: state.store.new_account_limit_seconds().await?,
+        new_account_limit_automatic: state.store.new_account_limit_is_automatic().await?,
     })
 }
 
@@ -374,14 +383,24 @@ async fn update(
         && body.debug_logging.is_none()
         && body.voice_commands.is_none()
         && body.voice_command_phrase.is_none()
+        && body.new_account_limit_seconds.is_none()
     {
         return Err(ApiError::BadRequest(
-            "send name, join_policy, totp_policy, description, strong_noise_suppression, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging or a voice command setting",
+            "send name, join_policy, totp_policy, description, strong_noise_suppression, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging, new_account_limit_seconds or a voice command setting",
         ));
     }
     if body.transcribe_voice_messages == Some(true) && !state.call_audio.is_enabled() {
         return Err(ApiError::Conflict(
             "voice message transcripts need the speech listener, which this server does not have",
+        ));
+    }
+    if body
+        .new_account_limit_seconds
+        .flatten()
+        .is_some_and(|s| !NEW_ACCOUNT_LIMIT_CHOICES.contains(&s))
+    {
+        return Err(ApiError::BadRequest(
+            "new_account_limit_seconds must be 0, 3600, 86400, 259200 or 604800",
         ));
     }
     let log_mode = match body.debug_logging.as_deref() {
@@ -405,6 +424,7 @@ async fn update(
         || body.strong_noise_suppression.is_some()
         || body.members_can_invite.is_some()
         || body.trial_accounts.is_some()
+        || body.new_account_limit_seconds.is_some()
         || body.hide_bots_in_member_list.is_some()
         || body.module_member_badges.is_some()
         || body.module_profile_sections.is_some()
@@ -454,6 +474,7 @@ async fn update(
         voice_command_phrase: commands.as_ref().and_then(|c| c.phrase.as_deref()),
         log_mode: log_mode.map(LogMode::as_str),
         welcome: welcome.as_ref(),
+        new_account_limit_seconds: body.new_account_limit_seconds,
     };
     state.store.apply_space_settings(&patch).await?;
     if let Some(mode) = log_mode {

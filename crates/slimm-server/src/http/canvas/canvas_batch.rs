@@ -16,6 +16,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS_BATCH, Json, enforce_weighted};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::CanvasObjectDto;
 use super::canvas_write::{PlaceParams, ensure_may_draw, place_error_api, validate_place};
 use crate::hub::{CanvasEvent, Event};
@@ -80,6 +81,11 @@ pub(in crate::http) async fn place_batch(
         }
         ids.push(id);
         validated.push(place);
+    }
+    let props: Vec<&str> = validated.iter().map(|place| place.props.as_str()).collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&props)).await?;
+    if validated.iter().any(|place| place.attachment.is_some()) {
+        new_account::ask(&state, ctx.user_id, Act::Attach).await?;
     }
     let items: Vec<BatchItem<'_>> = ids
         .iter()

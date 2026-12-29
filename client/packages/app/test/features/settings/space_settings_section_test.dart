@@ -320,12 +320,11 @@ void main() {
     expect(find.textContaining('None of your roles'), findsNothing);
   });
 
-  testWidgets('the join-policy row still opens its picker, from Invites', (
+  testWidgets('the join-policy row opens its picker, from Joining', (
     tester,
   ) async {
     await _pump(tester, permissions: -1);
-    // Who can join moved in with the invites; it is a row there, not a pane.
-    await tester.tap(find.text('Invites'));
+    await tester.tap(find.text('Joining'));
     await tester.pumpAndSettle();
     // Tapping the row opens the picker directly; there is no pane to enter.
     await tester.tap(find.text('Who can join'));

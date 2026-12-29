@@ -12,7 +12,7 @@ use crate::media::Sealing;
 use crate::media::sealed_blob::BlobKeys;
 use crate::presence::canvas_viewers::CanvasViewers;
 use crate::store::discord_import::{Page, PlacedMessage};
-use crate::store::{ChannelPatch, NewMessage, NewPoll, Store, TimerSpec, now_ms};
+use crate::store::{ChannelPatch, NewMessage, NewPoll, Removal, Store, TimerSpec, now_ms};
 use crate::voice::VoiceService;
 use slimm_discord::ids::Snowflake;
 use slimm_discord::inbound::Poll;
@@ -280,4 +280,38 @@ async fn copied_messages_ring_the_poll_ends() {
         .unwrap();
     assert_eq!(restored, 1);
     assert!(rang(&store.alarms.poll_end).await);
+}
+
+#[tokio::test]
+async fn somebody_who_has_to_wait_rings_for_a_notice() {
+    let space = space().await;
+    let store = &space.store;
+    let owner = store.create_user("root", "Root").await.unwrap().id;
+    store.bootstrap_deployment(owner).await.unwrap();
+    sqlx::query("UPDATE space_settings SET join_policy = 'open'")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    let new = |name| store.register_account(name, name, "hash", None, true);
+    new("in").await.unwrap();
+    assert!(!rang(&store.alarms.join_notice).await);
+    sqlx::query("UPDATE space_settings SET join_approval = 1")
+        .execute(&space.pool)
+        .await
+        .unwrap();
+    let waits = new("waits").await.unwrap();
+    assert!(rang(&store.alarms.join_notice).await);
+    let now = now_ms();
+    assert!(store.next_join_notice_at(now).await.unwrap().is_some());
+
+    // Their time starts again when a ban is lifted.
+    let ban = Removal {
+        by: owner,
+        reason: None,
+        may_return: false,
+    };
+    store.apply_removal(waits.id, ban).await.unwrap();
+    assert!(!rang(&store.alarms.join_notice).await);
+    store.lift_removal(waits.id, owner).await.unwrap();
+    assert!(rang(&store.alarms.join_notice).await);
 }

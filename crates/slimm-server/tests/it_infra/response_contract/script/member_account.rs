@@ -33,6 +33,11 @@ pub(super) async fn member_account_calls(c: &mut Contract, root: &str, code: &st
         }),
     )
     .await;
+    let new_account = format!("/members/{frank_id}/new-account");
+    c.bare("getNewAccountLimits", "GET", &new_account, root)
+        .await;
+    c.bare("liftNewAccountLimits", "DELETE", &new_account, root)
+        .await;
     c.bare(
         "deleteMemberAccount",
         "DELETE",

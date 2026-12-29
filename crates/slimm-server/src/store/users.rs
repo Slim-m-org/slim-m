@@ -276,14 +276,16 @@ impl Store {
     /// How many live accounts this deployment has. Used to show a
     /// prospective joiner, via an invite's metadata, roughly how big the
     /// community is before they sign up; a deleted or anonymized account
-    /// does not count, and neither does a webhook's principal or a removed one, any more than either
+    /// does not count, and neither does a webhook's principal, a removed one or one that still waits
+    /// to be let in, any more than either
     /// appears in [`Store::list_members`] or is counted by
     /// [`super::roles::administrator_count`].
     pub async fn member_count(&self) -> anyhow::Result<i64> {
         let count = sqlx::query_scalar!(
             r#"SELECT COUNT(*) AS "count!: i64" FROM users
                WHERE deleted_at IS NULL AND is_webhook = 0
-               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)"#
+               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)"#
         )
         .fetch_one(&self.pool)
         .await?;
@@ -308,7 +310,8 @@ impl Store {
         let rows = sqlx::query_scalar!(
             r#"SELECT id AS "id!: UserId" FROM users
                WHERE deleted_at IS NULL AND is_webhook = 0
-               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)"#
+               AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)"#
         )
         .fetch_all(&self.pool)
         .await?;
@@ -339,6 +342,7 @@ impl Store {
                       is_webhook AS "is_webhook!", NULL AS "imported: i64"
                FROM users WHERE deleted_at IS NULL AND is_webhook = 0 AND id > ?
                AND NOT EXISTS (SELECT 1 FROM space_removals sr WHERE sr.user_id = users.id)
+               AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = users.id)
                ORDER BY id ASC LIMIT ?"#,
             after,
             limit

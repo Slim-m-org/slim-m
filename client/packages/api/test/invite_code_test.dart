@@ -29,13 +29,14 @@ void main() {
     );
   });
 
-  test('a removal carries the code, and its absence reads as null', () {
+  test('a removal carries the code and whether the account is gone', () {
     final withCode = SpaceRemoval.fromJson({
       'user_id': 'u1',
       'username': 'ada',
       'display_name': 'Ada',
       'removed_at': 1,
       'invite_code': 'K7Q2',
+      'account_deleted': true,
     });
     final without = SpaceRemoval.fromJson({
       'user_id': 'u2',
@@ -44,6 +45,8 @@ void main() {
       'removed_at': 1,
     });
     expect(withCode.inviteCode, 'K7Q2');
+    expect(withCode.accountDeleted, isTrue);
     expect(without.inviteCode, isNull);
+    expect(without.accountDeleted, isFalse);
   });
 }

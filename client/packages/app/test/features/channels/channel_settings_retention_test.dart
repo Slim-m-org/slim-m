@@ -173,7 +173,7 @@ void main() {
       perms: Perm.manageChannels | Perm.manageServer,
     );
     expect(find.text('Keep forever'), findsOneWidget);
-    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Default'), findsNothing);
 
     await tester.ensureVisible(find.text('Message retention'));
     await tester.pumpAndSettle();
@@ -207,7 +207,7 @@ void main() {
 
     expect(requests.where((r) => r.method == 'PUT'), isEmpty);
     expect(find.text('Keep forever'), findsOneWidget);
-    expect(find.text('Default'), findsOneWidget);
+    expect(find.text('Default'), findsNothing);
   });
 
   testWidgets('without Manage Space settings the row is absent', (

@@ -258,6 +258,24 @@ An operator who enables it is trusting the people in their own space, the same t
 
 **Which languages** a deployment can offer is read from the runner itself ([`CodeRunner::languages`], `GET /api/v2/runtimes`) rather than kept as a list in this codebase, so a client is never offered a Run button for a language nothing has confirmed is actually installed on this specific instance - see PR #1211.
 
+## The end of a live socket
+
+`crates/slimm-server/src/http/ws/goodbye.rs`, `crates/slimm-server/src/serve/stopping.rs`
+
+A connection the server ends gets a close frame: 1012 when the app may come back at once (the server stops, or the connection fell behind), 1008 otherwise.
+Without one, an app behind a TLS proxy hears nothing.
+Caddy answers the end of its upstream with a TLS close alert and keeps the TCP connection open, and `dart:io` does not take the alert for an end.
+Measured on 2026-12-28 with Caddy 2.11: 52 seconds until an app's own unanswered pings told it, 5 ms with the frame.
+A browser heard of it at once either way.
+
+A stopping server waits for these frames, 1.5 seconds at most for all of them together.
+An app that reads no more never gets its frame: its connection sits in a write until that gives up after 10 seconds, and ends with the process instead.
+Without that limit one such app kept the stop waiting to its deadline, and the pushes that come after the sockets were not finished.
+
+Everybody hears of a stop in the same instant, so the spread of the way back is the client's: `ReconnectBackoff` stretches every wait by a random share of itself.
+The waits end at 16 seconds before that, so nobody is more than 32 seconds behind a server that was away for long.
+With 5,000 simulated apps and a server away for 10 seconds, 26 percent come back in the busiest second; a fixed second of jitter made it 59 percent.
+
 ## WebSocket permission cache
 
 `crates/slimm-server/src/http/ws/permission_cache.rs`
@@ -488,7 +506,7 @@ Its frames are never sent to an app, so they are not in the schema.
 
 ### What is due
 
-`store/next_due.rs` asks for each promise with a time what its sweep asks for: polls, module timers and schedules, scenes that redraw themselves, archives, the retention of messages, calls, transcripts, logs and screen pictures, idle trial accounts, a copy from Discord that nobody goes on with, and a deletion that was cut short.
+`store/next_due.rs` asks for each promise with a time what its sweep asks for: polls, module timers and schedules, scenes that redraw themselves, archives, the retention of messages, calls, transcripts, logs and screen pictures, idle trial accounts, marks of where accounts sign in from and accounts that waited too long to be let in, a copy from Discord that nobody goes on with, and a deletion that was cut short.
 A push the relay has yet to take is due at its next try, so a sleeping server is started in time to send it.
 A new sweep that keeps such a promise belongs there too.
 While the Space is read only, only what deletes by a promised date and the end of an export are due, because nothing else runs.

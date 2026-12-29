@@ -1,0 +1,95 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.user_id AS \"user_id!: UserId\",\n                      COALESCE(c.username, CASE WHEN u.deleted_at IS NULL THEN u.username\n                                                ELSE 'deleted' END) AS \"username!: String\",\n                      COALESCE(c.display_name, u.display_name) AS \"display_name!: String\",\n                      r.reason, r.removed_by AS \"removed_by?: UserId\", r.removed_at,\n                      r.may_return AS \"may_return!: bool\",\n                      u.deleted_at IS NOT NULL AS \"account_deleted!: bool\"\n               FROM space_removals r\n               JOIN users u ON u.id = r.user_id\n               LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =\n                    (SELECT p.user_id FROM discord_members m\n                       JOIN imported_people p ON p.snowflake = m.snowflake\n                      WHERE m.user_id = r.user_id LIMIT 1)\n               WHERE u.deleted_at IS NULL\n                  OR (r.may_return = 0\n                      AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)\n                           OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)\n                           OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))\n               ORDER BY r.removed_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "username!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "display_name!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "reason",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "removed_by?: UserId",
+        "ordinal": 4,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "removed_by"
+          }
+        }
+      },
+      {
+        "name": "removed_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "removed_at"
+          }
+        }
+      },
+      {
+        "name": "may_return!: bool",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_removals",
+            "name": "may_return"
+          }
+        }
+      },
+      {
+        "name": "account_deleted!: bool",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c01e603518e0c3974b373b05e3a030a9b7df67c596e59d9151e7e789fd3e87b6"
+}

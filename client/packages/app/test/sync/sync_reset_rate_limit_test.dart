@@ -77,7 +77,7 @@ void main() {
                 if (messageRequests == 1) {
                   return _json({
                     'error': 'rate limited',
-                    'retry_after_seconds': 2,
+                    'retry_after_seconds': 7,
                   }, 429);
                 }
                 return _json([
@@ -100,7 +100,7 @@ void main() {
       await container.read(syncControllerProvider.notifier).start();
 
       expect(messageRequests, 2, reason: 'refused once, then asked again');
-      expect(waits, [const Duration(seconds: 2)]);
+      expect(waits, [const Duration(seconds: 7)]);
       expect((await store.allCursors()).single.afterSeq, 7);
     },
   );

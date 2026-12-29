@@ -13,14 +13,15 @@ import 'settings_section_header.dart';
 class SettingsDangerCard extends StatelessWidget {
   const SettingsDangerCard({
     super.key,
-    required this.title,
+    this.title,
     required this.message,
     required this.action,
     this.error,
     this.leadingRows = const [],
   });
 
-  final String title;
+  /// Null where a title right above says it already.
+  final String? title;
   final String message;
   final Widget action;
   final Widget? error;
@@ -34,7 +35,7 @@ class SettingsDangerCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsSectionHeader(title),
+        if (title case final title?) SettingsSectionHeader(title),
         DecoratedBox(
           decoration: BoxDecoration(
             color: tokens.surfaceRaised,

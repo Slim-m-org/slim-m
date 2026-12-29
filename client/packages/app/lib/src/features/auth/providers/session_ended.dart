@@ -10,6 +10,8 @@ import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
 import '../../accounts/providers/account.dart' show originOf;
+import '../../join_wait/providers/join_wait_controller.dart'
+    show joinWaitingKey;
 
 @visibleForTesting
 String signedInAsKey(Uri server) => 'slimm.signed_in_as.${originOf(server)}';
@@ -21,12 +23,15 @@ String signedOutWhyKey(Uri server) =>
 /// An end the person did not ask for, or asked for only to sign in again.
 @immutable
 class EndedSession {
-  const EndedSession(this.end, this.username);
+  const EndedSession(this.end, this.username, {this.wasWaiting = false});
 
   final SessionEnd end;
 
   /// Null when it was never learned, or when no such account is left.
   final String? username;
+
+  /// The account was never let into the Space.
+  final bool wasWaiting;
 }
 
 /// The [EndedSession] of the server in front, null while signed in and after Sign Out.
@@ -60,6 +65,7 @@ final sessionEndedProvider = Provider<EndedSession?>((ref) {
   if (end == null) return null;
   // Read before it is forgotten: the store drops a removed key at once.
   final username = prefs?.getString(asKey);
+  final wasWaiting = prefs?.getBool(joinWaitingKey(server)) ?? false;
   switch (end) {
     case SessionEnd.byUser:
       forget(whyKey);
@@ -68,14 +74,14 @@ final sessionEndedProvider = Provider<EndedSession?>((ref) {
     case SessionEnd.accountDeleted:
       forget(asKey);
       _save(ref, whyKey, end.name);
-      return EndedSession(end, null);
+      return EndedSession(end, null, wasWaiting: wasWaiting);
     // The tab that ended it knows why; after Sign Out there the name is forgotten, which this tab's copy does not show.
     case SessionEnd.otherTab:
       return EndedSession(end, null);
     default:
       if (now != null) _save(ref, whyKey, end.name);
   }
-  return EndedSession(end, username);
+  return EndedSession(end, username, wasWaiting: wasWaiting);
 });
 
 /// Saves the username while signed in: after a refused start nothing can be asked for it.

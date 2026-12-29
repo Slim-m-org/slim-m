@@ -43,6 +43,7 @@ class SettingsEntityRow extends StatefulWidget {
     super.key,
     required this.headline,
     this.headlineStyle,
+    this.wholeHeadline = false,
     this.badge,
     this.leading,
     this.details = const [],
@@ -78,8 +79,12 @@ class SettingsEntityRow extends StatefulWidget {
   /// style and cannot accidentally drop the token.
   final TextStyle? headlineStyle;
 
+  /// For a headline somebody reads out or types in: [badge] goes under it when
+  /// both do not fit, and it wraps rather than being cut.
+  final bool wholeHeadline;
+
   /// Sits immediately after the headline, on the same line: "Everyone",
-  /// "Revoked", "Fully used".
+  /// "Revoked", "Fully used". See [wholeHeadline] for the one exception.
   final Widget? badge;
 
   /// Before the headline: a custom emoji's own image, an avatar.
@@ -137,27 +142,34 @@ class _SettingsEntityRowState extends State<SettingsEntityRow> {
       (_hasLabelledAction(widget.actions) ||
           MediaQuery.textScalerOf(context).scale(1) >= _stackActionsScale);
 
-  Widget _headlineRow(AppTokens tokens) => Row(
-    // A caption badge beside a body headline would otherwise sit off its line.
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    children: [
-      Flexible(
-        child: Text(
-          widget.headline,
-          overflow: TextOverflow.ellipsis,
-          style: (widget.headlineStyle ?? AppText.body).copyWith(
-            color: tokens.textPrimary,
-            fontWeight: AppWeights.medium,
-          ),
-        ),
+  Widget _headlineRow(AppTokens tokens) {
+    final headline = Text(
+      widget.headline,
+      overflow: widget.wholeHeadline ? null : TextOverflow.ellipsis,
+      style: (widget.headlineStyle ?? AppText.body).copyWith(
+        color: tokens.textPrimary,
+        fontWeight: AppWeights.medium,
       ),
-      if (widget.badge != null) ...[
-        const SizedBox(width: AppSpacing.s8),
-        widget.badge!,
+    );
+    if (widget.wholeHeadline) {
+      return Wrap(
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [headline, ?widget.badge],
+      );
+    }
+    return Row(
+      // A caption badge beside a body headline would otherwise sit off its line.
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: AppSpacing.s8,
+      children: [
+        Flexible(child: headline),
+        ?widget.badge,
       ],
-    ],
-  );
+    );
+  }
 
   Widget _layout(AppTokens tokens, {required bool stacked}) {
     final actions = _SettingsEntityActions(children: widget.actions);

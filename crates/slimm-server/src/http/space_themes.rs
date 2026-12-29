@@ -21,6 +21,7 @@ use super::error::ApiError;
 use super::extract::{
     ASSET, AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce, require_manage_server,
 };
+use super::new_account::{self, Act};
 use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::{ThemeId, UserId};
@@ -106,6 +107,10 @@ async fn publish(
 ) -> Result<(StatusCode, Json<SpaceThemeDto>), ApiError> {
     let valid = space_theme::validate(&body)
         .map_err(|problems| ApiError::BadRequestDetail(problems.join("; ")))?;
+    new_account::ask(&state, ctx.user_id, Act::Show(&[&valid.name])).await?;
+    if valid.picture.is_some() {
+        new_account::ask(&state, ctx.user_id, Act::Attach).await?;
+    }
     let author_name = state
         .store
         .user_profile(ctx.user_id)

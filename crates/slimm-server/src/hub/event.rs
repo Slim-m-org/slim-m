@@ -44,12 +44,10 @@ pub enum Event {
         user_id: UserId,
         kept: Option<SessionId>,
     },
-    /// A user's live connection count transitioned to or from zero, or their
-    /// visibility preference changed while connected. Carries only the user
-    /// id: each connection derives its own per-viewer status at delivery time
-    /// (see `http::ws::authorize`), so a hidden user's true state is never
-    /// present in the event payload, only in the answer computed for one
-    /// specific viewer.
+    /// A user's live connection count transitioned to or from zero, or their visibility preference
+    /// changed while connected. Carries only the user id: each connection derives its own per-viewer
+    /// status at delivery time (see `http::ws::authorize`), so a hidden user's true state is never
+    /// present in the event payload, only in the answer computed for one specific viewer.
     PresenceChanged(PresenceChange),
     /// A member was timed out, or their timeout was lifted. `until` is Unix
     /// milliseconds, or `None` for a lift.
@@ -376,6 +374,8 @@ pub enum Event {
     /// deployment-wide event here (`RoleChanged`, `CategoryChanged`,
     /// `MemberTimeoutChanged`) is already fine to broadcast unfiltered.
     ReportsChanged,
+    /// Who waits to be let in changed. Reaches whoever holds KICK_MEMBERS and carries nothing.
+    JoinRequestsChanged,
     /// An operator alert opened or recovered. Carries nothing: a holder of
     /// `MANAGE_SERVER` who has not muted alerts refetches `GET /space/alerts`.
     /// `http::ws::authorization` withholds it from everyone else.
@@ -487,9 +487,8 @@ pub enum Event {
         client_kind: Option<String>,
         signed_in_at: i64,
     },
-    /// A moderator moved `user_id` from one call to another. Private to the
-    /// moved account, whose clients switch rooms; everyone else learns of it
-    /// from the ordinary join and leave events.
+    /// A moderator moved `user_id` from one call to another. Private to the moved account, whose
+    /// clients switch rooms; everyone else learns of it from the ordinary join and leave events.
     VoiceMoved {
         user_id: UserId,
         from_channel_id: ChannelId,

@@ -68,6 +68,7 @@
   "{\"type\":\"category.changed\"}",
   "{\"type\":\"emoji.changed\"}",
   "{\"type\":\"join_gate.changed\",\"user_id\":\"BOB\"}",
+  "{\"type\":\"join_requests.changed\"}",
   "{\"type\":\"member.joined\",\"user_id\":\"01900000-0000-7000-8000-000000000008\"}",
   "{\"type\":\"owner.changed\",\"user_id\":\"BOB\"}",
   "{\"type\":\"profile.changed\",\"user_id\":\"BOB\"}",

@@ -21,6 +21,7 @@ import 'package:slimm_app/src/features/move_server/widgets/claim_code_sheet.dart
 import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_app/src/role_ladder.dart';
@@ -56,6 +57,8 @@ Future<List<_Request>> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // Without a live connection its next try leaves a timer behind.
+        liveEventsProvider.overrideWithValue(const Stream.empty()),
         myPermissionsProvider.overrideWithValue(permissions),
         membersProvider.overrideWith((ref) async => const []),
         rolesProvider.overrideWith((ref) async => [helpers]),

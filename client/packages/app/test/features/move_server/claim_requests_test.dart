@@ -502,8 +502,6 @@ void main() {
     expect(claimingWords(slack, way: ClaimWay.ask), contains('This was me'));
     for (final way in [ClaimWay.link, ClaimWay.ask]) {
       expect(claimingWords(slack, way: way), isNot(contains('ask me')));
-      final joined = oldMessagesWords(slack, way: way);
-      expect(joined, isNot(contains('administrator')));
     }
   });
 }

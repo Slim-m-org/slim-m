@@ -40,6 +40,7 @@ const _plainSurfaces = <String, String>{
   'settings': '/settings',
   'admin-roles': '/settings/roles',
   'admin-invites': '/settings/invites',
+  'admin-joining': '/settings/joining',
   'admin-overwrites': '/settings/permissions',
   'admin-emoji': '/settings/emoji',
   'admin-removed-members': '/settings/removed-members',

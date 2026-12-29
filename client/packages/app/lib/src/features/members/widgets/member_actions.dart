@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../providers/member_moderation_error.dart';
 import '../../channels/providers/dms.dart' show openDirectMessage;
 import '../providers/member_presence.dart' show refreshRostersAfterModeration;
@@ -87,8 +88,11 @@ Future<void> callMember(
     whatFailed: 'call ${api.notForLog(profile.displayName)}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
-      if (!(host.mounted && routerPosition(router) == where)) return;
+      final waited = host.mounted && routerPosition(router) == where;
+      if (!waited && channelOnTop(router) != channelId) return;
       router.go(Routes.channel(channelId));
+      // Nobody rings from a phone that was locked meanwhile.
+      if (container.read(phonePutAwayProvider)) return;
       startDmCall(container.read, channelId);
     },
   );

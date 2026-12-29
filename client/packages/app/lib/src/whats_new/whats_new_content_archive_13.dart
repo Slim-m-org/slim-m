@@ -70,4 +70,52 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.173.0',
+    headline: 'You choose who comes in',
+    points: [
+      WhatsNewPoint(
+        'A Space can let new people wait until somebody lets them in. It can '
+        'also ask for an email address or an old account. You find this in '
+        'Space settings, under Joining.',
+      ),
+      WhatsNewPoint(
+        'Somebody who may have been banned before can be made to wait too.',
+      ),
+      WhatsNewPoint(
+        'Where anyone can join, new accounts cannot send links or files on '
+        'their first day. You can change that under Joining.',
+      ),
+      WhatsNewPoint(
+        'In a Space copied from Discord or Slack, new people are shown how to '
+        'get their old messages back.',
+      ),
+      WhatsNewPoint(
+        'If the server is away when you join a call, the app joins by itself '
+        'once it is back.',
+      ),
+      WhatsNewPoint(
+        'Opening the app after a long break no longer shows errors in voice '
+        'channels, and joining a call works right away.',
+      ),
+      WhatsNewPoint(
+        'Joining a call from a canvas always shows the transcription notice '
+        'first.',
+      ),
+      WhatsNewPoint(
+        'A picture sent behind a spoiler stays hidden in replies and forwards.',
+      ),
+      WhatsNewPoint(
+        "A video's play button stays in the middle when the controls show.",
+      ),
+      WhatsNewPoint('You are told when a reaction could not be changed.'),
+      WhatsNewPoint(
+        'A thread stays open, and a settings search keeps its words, when you '
+        'make the window narrower.',
+      ),
+      WhatsNewPoint(
+        'Settings show their names and values in full on a small phone.',
+      ),
+    ],
+  ),
 ];

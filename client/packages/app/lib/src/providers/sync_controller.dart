@@ -14,12 +14,13 @@ import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import '../features/channels/providers/category_nesting.dart';
 import '../features/channels/providers/channel_refresher.dart';
 import '../features/channels/providers/last_text_channel.dart';
+import '../features/join_wait/providers/join_wait_controller.dart';
 import '../features/voice/providers/dm_call_activity.dart';
 import '../features/voice/providers/voice_flags.dart';
 import 'providers.dart';
 import 'app_lifecycle.dart';
 import '../sync/providers/reconnect_backoff.dart';
-import '../sync/providers/sync_identity_hold.dart';
+import '../sync/providers/sync_hold.dart';
 import '../sync/providers/sync_failure.dart';
 import '../sync/providers/sync_ephemeral_reset.dart';
 import '../sync/providers/sync_catch_up.dart';
@@ -29,6 +30,7 @@ import '../sync/providers/sync_reconnector.dart';
 import '../sync/providers/sync_live_refresh.dart';
 import '../sync/providers/sync_session_end.dart';
 import '../sync/providers/sync_session_follow.dart';
+import '../sync/providers/sync_settling.dart';
 import '../sync/providers/sync_status.dart';
 
 export '../sync/providers/sync_catch_up.dart'
@@ -85,6 +87,8 @@ class SyncController extends StateNotifier<SyncStatus> {
       _reconnector.resyncAfterLag,
       _catchUp.noteUnlistedThread,
     );
+    // Before the session is followed, so a fresh sign-in is held before it starts here.
+    _ref.container.read(joinWaitProvider);
     final session = _ref.read(sessionProvider);
     _follow = SyncSessionFollow(
       session,
@@ -111,7 +115,7 @@ class SyncController extends StateNotifier<SyncStatus> {
   /// False once [stop] or [dispose] ran, so a resume does not revive a stopped sync.
   bool _wantsConnection = false;
   late final SyncReconnector _reconnector;
-  late final _identityHold = SyncIdentityHold(
+  late final _hold = SyncHold(
     ref: _ref,
     wantsConnection: () => _wantsConnection,
     isDisposed: () => _disposed,
@@ -286,8 +290,13 @@ class SyncController extends StateNotifier<SyncStatus> {
     _reconnector.cancelRetry();
     await _teardown();
     if (generation != _generation) return;
+    _hold.follow();
+    if (_hold.holdsStart()) {
+      state = SyncStatus.offline;
+      return;
+    }
     state = SyncStatus.connecting;
-    _identityHold.follow();
+    _ref.read(syncSettlingProvider.notifier).begin();
     _applier.unlistedChannels.clear();
     resetEphemeralSessionState(_ref);
     try {
@@ -344,6 +353,8 @@ class SyncController extends StateNotifier<SyncStatus> {
   }
 
   void _failConnect(Object error, StackTrace stack) {
+    _ref.read(syncSettlingProvider.notifier).end();
+    if (_hold.takes(error)) return;
     reportFailure(LogTag.sync, 'connect to the server', error, stack);
     // Both show offline and retry with backoff, but the reader is told which: see syncFailureProvider.
     state = SyncStatus.offline;
@@ -474,6 +485,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     // Supersedes any in-flight start(), even one paused mid-catch-up on a network call.
     final generation = ++_generation;
     _wantsConnection = false;
+    _ref.read(syncSettlingProvider.notifier).end();
     _channelRefresher.discardInFlight();
     _reconnector.cancelRetry();
     await _teardown();
@@ -533,7 +545,7 @@ class SyncController extends StateNotifier<SyncStatus> {
     _wantsConnection = false;
     _generation++;
     _follow.close();
-    _identityHold.close();
+    _hold.close();
     _reconnector.cancelRetry();
     unawaited(_teardown());
     unawaited(_liveEvents.close());

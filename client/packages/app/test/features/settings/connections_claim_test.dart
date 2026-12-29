@@ -42,8 +42,10 @@ class _Server {
 
   /// Null is a server older than the field.
   List<String>? from;
+  List<Map<String, Object?>>? copied;
   Map<String, Object?>? request;
   bool linksDiscord;
+  bool trial = false;
   List<Map<String, Object?>> links = [];
   final events = StreamController<ServerEvent>.broadcast();
   late final ProviderContainer container = ProviderContainer(
@@ -66,8 +68,17 @@ class _Server {
           '/me/claim-request' => jsonHttpResponse({
             'request': this.request,
             'claimable_from': ?from,
+            'copied_from': ?copied,
           }),
           '/me/links' => jsonHttpResponse(links),
+          '/me' => jsonHttpResponse({
+            'id': 'user-1',
+            'username': 'ada',
+            'display_name': 'Ada',
+            'created_at': 1,
+            'permissions': 0,
+            'trial': trial,
+          }),
           _ => jsonHttpResponse(const <Object>[]),
         },
       ),
@@ -141,6 +152,54 @@ void main() {
     );
   });
 
+  testWidgets('a server that links Discord offers it only after a copy', (
+    tester,
+  ) async {
+    final server = _Server(linksDiscord: true);
+    server.container.listen(personalSearchEntriesProvider, (_, _) {});
+    await server.show(tester);
+    expect(find.text('Discord'), findsNothing);
+    expect(server.searched('discord'), isEmpty);
+    expect(server.searched('linked accounts'), isEmpty);
+
+    server
+      ..from = ['discord']
+      ..events.add(const SpaceSettingsChanged());
+    await pumpFrames(tester);
+    expect(find.text('Discord'), findsOneWidget);
+    expect(server.searched('discord'), contains('Discord'));
+  });
+
+  testWidgets('a linked Discord account stays where nothing was copied', (
+    tester,
+  ) async {
+    final server = _Server(linksDiscord: true)
+      ..links = [
+        {'provider': 'discord', 'username': 'ben', 'linked_at': 1},
+      ];
+    await server.show(tester);
+    expect(find.text('Discord'), findsOneWidget);
+    expect(find.text('Unlink'), findsOneWidget);
+    expect(_claimCard, findsNothing);
+  });
+
+  testWidgets('who claimed by a code can still link their account', (
+    tester,
+  ) async {
+    final server = _Server(linksDiscord: true)
+      ..copied = [
+        {
+          'service': 'discord',
+          'name': 'Night Owls',
+          'claimed': {'messages': 3},
+        },
+      ];
+    await server.show(tester);
+    expect(find.text('Discord'), findsOneWidget);
+    expect(find.text('Slack'), findsNothing);
+    expect(_claimCard, findsNothing);
+  });
+
   testWidgets('a linked Slack account stays, to be unlinked', (tester) async {
     final server = _Server()
       ..links = [
@@ -165,6 +224,20 @@ void main() {
     await server.show(tester);
     expect(_claimCard, findsOneWidget);
     expect(find.text('Slack'), findsOneWidget);
+  });
+
+  testWidgets('a trial account is told it needs a password first', (
+    tester,
+  ) async {
+    final server = _Server(from: ['slack'])..trial = true;
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(
+      find.textContaining('A password makes it a normal account'),
+      findsOneWidget,
+    );
+    expect(find.text('This was me'), findsNothing);
+    expect(find.text('I have a code'), findsNothing);
   });
 
   testWidgets('a finished copy shows the card without a restart', (

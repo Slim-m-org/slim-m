@@ -70,7 +70,9 @@ pub fn spawn_sweep(state: AppState) {
         move || {
             let state = state.clone();
             async move {
-                run_sweep_pass(&state, crate::store::now_ms()).await;
+                let now = crate::store::now_ms();
+                run_sweep_pass(&state, now).await;
+                super::join_requests::close_overdue(&state, now).await;
             }
         },
     );

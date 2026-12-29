@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'client.dart';
 import 'exceptions.dart';
+import 'logging/app_log.dart';
 
 /// Set to `cookie` by a web client whose refresh token lives in an HttpOnly cookie.
 const _webSessionHeader = 'x-slimm-web-session';
@@ -26,14 +27,29 @@ extension SlimmApiWebSession on SlimmApi {
     requireSameAccount(sentBy);
   }
 
-  /// Refreshes through the cookie before the first call of a web tab that holds only its sign-in hint.
+  /// Refreshes before a call whose access token is past its time, or missing, as in a web tab that holds only its sign-in hint.
   ///
-  /// Every caller waits on the one refresh in flight, so a cold load spends no 401 finding out the token is missing.
+  /// Every caller waits on the one refresh in flight, so a waking app or a cold load spends no 401 finding out.
   /// Null when nothing is needed, so a caller does not give up a turn of the event loop on every request.
   Future<void>? ensureAccessToken() {
     final held = session.tokens;
-    if (!webSession || held == null || held.hasAccessToken) return null;
-    return _refreshForHint(held.userId);
+    if (held == null) return null;
+    if (webSession && !held.hasAccessToken) return _refreshForHint(held.userId);
+    return session.accessLapsed ? _refreshLapsed(held.userId) : null;
+  }
+
+  /// A server too busy to refresh leaves the call to go out as it is, for its own answer to decide.
+  Future<void> _refreshLapsed(String userId) async {
+    try {
+      await refresh();
+    } on ApiException catch (error, stack) {
+      if (error is UnauthorizedException || error is TransportException) {
+        rethrow;
+      }
+      AppLog.swallowed(
+          LogTag.auth, 'Could not refresh ahead of a call', error, stack);
+    }
+    requireSameAccount(userId);
   }
 
   Future<void> _refreshForHint(String userId) async {

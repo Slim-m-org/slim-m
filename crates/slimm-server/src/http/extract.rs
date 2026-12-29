@@ -70,6 +70,9 @@ impl FromRequestParts<AppState> for Authed {
         if let Some(grant) = ctx.connector {
             super::connector_gate::check(parts, grant)?;
         }
+        if ctx.held {
+            super::waiting::check(parts)?;
+        }
         super::finish_writes::belongs_to(&user_limit_key(ctx.user_id))?;
         Ok(Authed(ctx))
     }
@@ -125,6 +128,28 @@ pub(crate) fn limit_key(
     }
     peer.map(anonymous_key)
         .unwrap_or_else(|| "ip:unknown".to_owned())
+}
+
+/// The caller's network address as [`limit_key`] keys it, when it can say something about a
+/// person: not one of a private network, and not that of a proxy that names nobody behind it.
+pub(super) fn public_address(parts: &Parts, limiter: &RateLimiter) -> Option<String> {
+    let key = limit_key(parts, None, limiter);
+    let address = key.strip_prefix("ip:")?;
+    let ip: std::net::IpAddr = address.trim_end_matches("/64").parse().ok()?;
+    let says_nothing = crate::net_guard::is_reserved(ip) || limiter.trusted_proxies().trusts(ip);
+    (!says_nothing).then(|| address.to_owned())
+}
+
+/// [`public_address`] as wide as somebody can come by for nothing: an IPv6 tunnel gives away a
+/// whole /48, and with it more /64s than any limit counts.
+pub(super) fn public_network(parts: &Parts, limiter: &RateLimiter) -> Option<String> {
+    let address = public_address(parts, limiter)?;
+    let Some(prefix) = address.strip_suffix("/64") else {
+        return Some(address);
+    };
+    let prefix: std::net::Ipv6Addr = prefix.parse().ok()?;
+    let wide = u128::from(prefix) & !((1u128 << 80) - 1);
+    Some(format!("{}/48", std::net::Ipv6Addr::from(wide)))
 }
 
 /// One key per IPv4 address, but one per IPv6 /64: a single subscriber

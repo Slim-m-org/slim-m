@@ -221,14 +221,16 @@ class DeepLinkListener {
   }
 }
 
-/// Completes a link to another service in [container], with Settings showing the outcome.
+/// Completes a link to another service in [container], with Settings or the
+/// page that asked showing the outcome.
 Future<void> _finishLink(
   ProviderContainer container,
   LinkHandBack handBack,
 ) async {
   final router = container.read(routerProvider);
-  if (router.routeInformationProvider.value.uri.path !=
-      Routes.personalSettings) {
+  if (!showsWhereAsked(container.read, handBack.service) &&
+      router.routeInformationProvider.value.uri.path !=
+          Routes.personalSettings) {
     unawaited(router.push<void>(Routes.personalSettingsPane(connectionsPane)));
   }
   await finishLinkHandBack(container.read, handBack);

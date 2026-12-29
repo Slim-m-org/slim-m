@@ -84,7 +84,11 @@ export async function startSecureFront(stack: Stack): Promise<SecureFront> {
     req.pipe(upstream);
   });
 
+  // The server forgets a socket once it is upgraded, so neither closeAllConnections nor close would end one still open.
+  const upgraded = new Set<Duplex>();
   server.on('upgrade', (req: IncomingMessage, client: Duplex, head: Buffer) => {
+    upgraded.add(client);
+    client.on('close', () => upgraded.delete(client));
     const upstream = http.request({ host: LOOPBACK, port: portFor(req.url ?? '/'), method: req.method, path: req.url, headers: req.headers });
     upstream.on('upgrade', (answer, socket, upstreamHead) => {
       const lines = Object.entries(answer.headers).flatMap(([name, value]) =>
@@ -107,6 +111,7 @@ export async function startSecureFront(stack: Stack): Promise<SecureFront> {
     origin,
     close: () => new Promise<void>((resolve) => {
       server.closeAllConnections();
+      upgraded.forEach((socket) => socket.destroy());
       server.close(() => resolve());
     }),
   };

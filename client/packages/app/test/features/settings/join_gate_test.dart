@@ -268,8 +268,6 @@ void main() {
     );
     await tester.tap(find.text('#rules'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(AppToggle).last);
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -277,7 +275,7 @@ void main() {
       'enabled': true,
       'rules': 'Be kind.',
       'rules_channel_id': 'c-rules',
-      'joins_paused': true,
+      'joins_paused': false,
     });
   });
 }

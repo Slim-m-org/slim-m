@@ -9,7 +9,6 @@
 library;
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -21,6 +20,7 @@ import '../../../providers/media_disk_caches.dart';
 import 'emoji_image_cache.dart';
 import '../../../providers/cache_for.dart';
 import '../../../providers/providers.dart';
+import '../../../semaphore.dart';
 
 /// Emoji name (already lower-case, the server normalises it) to emoji id, for
 /// resolving a `:shortcode:` while rendering a message.
@@ -95,37 +95,7 @@ const removedEmojiWords = 'removed emoji';
 @visibleForTesting
 const emojiImageFetchConcurrencyCap = 6;
 
-/// A small counting semaphore: [acquire] resolves once a slot is free,
-/// [release] frees one and hands it straight to the longest-waiting caller
-/// (FIFO), so a cell that has been waiting is served before one that just
-/// mounted.
-class _Semaphore {
-  _Semaphore(this._available);
-
-  int _available;
-  final Queue<Completer<void>> _waiting = Queue();
-
-  Future<void> acquire() {
-    if (_available > 0) {
-      _available--;
-      return Future.value();
-    }
-    final completer = Completer<void>();
-    _waiting.add(completer);
-    return completer.future;
-  }
-
-  void release() {
-    final next = _waiting.isEmpty ? null : _waiting.removeFirst();
-    if (next != null) {
-      next.complete();
-    } else {
-      _available++;
-    }
-  }
-}
-
-final _emojiImageFetchLimiter = _Semaphore(emojiImageFetchConcurrencyCap);
+final _emojiImageFetchLimiter = Semaphore(emojiImageFetchConcurrencyCap);
 
 /// The disk cache behind [customEmojiImageProvider], as its own provider so
 /// a test can hand it an in-memory fake rather than touch a real filesystem.

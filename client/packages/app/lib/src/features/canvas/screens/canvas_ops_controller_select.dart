@@ -101,10 +101,8 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
       document.selectedObjectId.value = null;
       return;
     }
-    bool allowed(CanvasStroke stroke) =>
-        !isLocked(stroke.id) &&
-        (manageCanvas ||
-            (stroke.authorId != null && stroke.authorId == selfId));
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
+    bool allowed(CanvasStroke stroke) => may.mayChange(stroke.id);
     final id = hitTestTopmost(document, world, touch: touch, allowed: allowed);
     // A finger may be starting a pan, so the caller applies a new selection only once it lifts without moving.
     if (selectOnly && id != before && deferSelect != null) {
@@ -162,11 +160,13 @@ extension CanvasOpsControllerSelect on CanvasOpsController {
         document.kindOf(selected) == CanvasObjectKind.stroke) {
       return null;
     }
-    final owns =
-        !isLocked(selected) &&
-        (manageCanvas || document.authorIdOf(selected) == selfId);
+    final may = rights(manageCanvas: manageCanvas, selfId: selfId);
     final bounds = document.objectBounds(selected);
-    if (!owns || bounds == null || _isDeepInterior(bounds, world)) return null;
+    if (!may.mayChange(selected) ||
+        bounds == null ||
+        _isDeepInterior(bounds, world)) {
+      return null;
+    }
     final corner = hitTestResizeHandle(
       bounds,
       world,

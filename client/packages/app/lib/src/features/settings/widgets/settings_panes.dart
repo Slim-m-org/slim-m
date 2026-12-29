@@ -93,6 +93,8 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
   late String? _selectedId = widget.initialPaneId;
   final _highlight = ValueNotifier<String?>(null);
   Timer? _highlightExpiry;
+  // Held here: the two widths build the nav in different places.
+  final _searchText = TextEditingController();
   final _stacks = <String, SettingsSubPageStack>{};
   final _pageKeys = Expando<GlobalKey>();
 
@@ -110,6 +112,7 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
   void dispose() {
     _highlightExpiry?.cancel();
     _highlight.dispose();
+    _searchText.dispose();
     for (final stack in _stacks.values) {
       stack.dispose();
     }
@@ -355,6 +358,7 @@ class _SettingsPanesScaffoldState extends State<SettingsPanesScaffold> {
       // Wide only: on compact no lit row is ever visible beside its pane.
       showSelection: wide,
       footer: widget.footer,
+      searchText: _searchText,
       searchEntries: settingsEntriesFor(widget.searchEntries, {
         for (final pane in panes) pane.id,
       }),

@@ -19,6 +19,7 @@ use super::discord_rights::may_manage_thread;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::Participant;
 use super::private_threads::too_many;
 use super::space_owner::{turn_for, turn_to_judge};
@@ -244,7 +245,13 @@ async fn add(
 ) -> Result<StatusCode, ApiError> {
     let channel = ChannelId(parse_uuid(&channel_id)?);
     let user = UserId(parse_uuid(&user_id)?);
-    may_let_in(&state, ctx.user_id, channel, user).await?;
+    if may_let_in(&state, ctx.user_id, channel, user)
+        .await?
+        .private_under
+        .is_some()
+    {
+        new_account::ask(&state, ctx.user_id, Act::Reach(&[user])).await?;
+    }
     let (judge, turn) = turn_for(&state, &ctx).await?;
     let thread = may_let_in(&judge, ctx.user_id, channel, user).await?;
     let before = judge.store.viewers_among(channel, &[user]).await?;

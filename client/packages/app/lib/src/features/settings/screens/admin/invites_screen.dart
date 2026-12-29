@@ -18,9 +18,6 @@ import '../../../../permissions.dart';
 import '../../../../providers/providers.dart';
 import '../../../../providers/toasts.dart';
 import '../../../../routing/routes.dart';
-import '../../widgets/join_policy_row.dart';
-import '../../widgets/totp_policy_row.dart';
-import '../../widgets/trial_accounts_row.dart';
 import '../../widgets/settings_toggle_row.dart';
 import '../../providers/space_settings.dart';
 import '../../../../widgets/run_guarded.dart';
@@ -71,14 +68,7 @@ class InvitesPane extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Who may join sits above the codes that let them in; see JoinPolicyRow.
-        if (canManageServer) ...const [
-          SettingsSectionCard(
-            title: 'Joining',
-            children: [JoinPolicyRow(), TrialAccountsRow(), TotpPolicyRow()],
-          ),
-          MemberInvitesSection(),
-        ],
+        if (canManageServer) const MemberInvitesSection(),
         if (canInvite) const _CreateInviteCard(),
         // The server lists a member only the invites they made, so they can revoke a leaked link.
         if (watchCanInviteFriend(ref)) const _InviteList(),
@@ -470,6 +460,7 @@ class _InviteRowState extends ConsumerState<_InviteRow>
     return SettingsEntityRow(
       headline: invite.code,
       headlineStyle: AppText.code,
+      wholeHeadline: true,
       badge: badge == null
           ? null
           : AppBadge(variant: badge.$1, label: badge.$2),

@@ -14,6 +14,7 @@ use serde::Deserialize;
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
+use super::super::joining::tell;
 use super::super::messages::parse_uuid;
 use super::super::safety::validate_reason;
 use super::super::space_owner::turn_for;
@@ -59,11 +60,12 @@ async fn set(
         state.tts.forget(target);
     }
     if changed {
-        state.hub.publish(Event::VoiceSilenceChanged {
+        let news = Event::VoiceSilenceChanged {
             user_id: target,
             muted: silence.muted,
             deafened: silence.deafened,
-        });
+        };
+        tell(&state, news).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

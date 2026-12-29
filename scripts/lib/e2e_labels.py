@@ -41,9 +41,10 @@ DND = "Do not disturb"
 
 # Space settings
 INVITES = "Invites"
+JOINING = "Joining"
 CUSTOMIZE = "Customize"
-# The embedded pane's own row, distinct from the nav row by its value suffix.
-WHO_CAN_JOIN_ROW = "Who can join, currently"
+# The row on Joining; its accessible name goes on with the current value.
+WHO_CAN_JOIN_ROW = "Who can join"
 JOIN_OPEN = "Anyone with the address"
 JOIN_INVITE = "People with an invite"
 ROLES = "Roles"

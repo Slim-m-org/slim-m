@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../features/modules/widgets/module_panel_slot.dart';
 import '../features/admin_setup/screens/admin_setup_gate.dart';
 import '../features/first_run/widgets/first_run_gate.dart';
+import '../features/first_run/widgets/old_messages_hint.dart';
 import '../features/members/providers/activity_publisher.dart';
 import '../features/screen_overlay/providers/screen_overlay_controller.dart';
 import '../features/voice/providers/live_quality_restart.dart';
@@ -51,6 +52,7 @@ import '../features/channels/widgets/channel_rail_frame.dart';
 import '../features/home/widgets/compact_drawer_scaffold.dart';
 import '../features/members/widgets/member_pane_drawer.dart';
 import '../features/admin_alerts/widgets/admin_alert_banner_host.dart';
+import '../features/join_wait/widgets/join_requests_banner_host.dart';
 import '../features/move_server/widgets/move_server_news_banner.dart';
 import '../features/auth/widgets/new_device_banner_host.dart';
 import '../features/auth/widgets/trial_banner_host.dart';
@@ -112,6 +114,13 @@ class HomeShell extends ConsumerWidget {
       MediaQuery.sizeOf(context),
       selected,
     );
+    repageThreadWithoutRoom(
+      context,
+      ref,
+      threadId: facts.openThread,
+      fits: facts.threadFits,
+      besideChannelId: selected,
+    );
     final preview = ref.watch(rolePreviewProvider);
     final scaffold = preview == null
         ? _scaffold(context, ref, layout, facts)
@@ -136,14 +145,18 @@ class HomeShell extends ConsumerWidget {
                         child: NewDeviceBannerHost(
                           child: VoiceNoticeBannerHost(
                             child: AdminAlertBannerHost(
-                              child: MoveServerNewsHost(
-                                child: RulesGateBannerHost(
-                                  child: UpdateBannerHost(
-                                    child: WebUpdateBannerHost(
-                                      child: DownloadFailureHost(
-                                        child: DatabaseResetNotice(
-                                          child: AppBackgroundHost(
-                                            child: scaffold,
+                              child: JoinRequestsBannerHost(
+                                child: MoveServerNewsHost(
+                                  child: OldMessagesHintHost(
+                                    child: RulesGateBannerHost(
+                                      child: UpdateBannerHost(
+                                        child: WebUpdateBannerHost(
+                                          child: DownloadFailureHost(
+                                            child: DatabaseResetNotice(
+                                              child: AppBackgroundHost(
+                                                child: scaffold,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -437,10 +450,12 @@ class HomeShell extends ConsumerWidget {
 /// Bridges the 599/600 chrome swap with a short fade, so a resize across
 /// the breakpoint reads as reflow rather than a one-frame interface swap.
 ///
-/// Deliberately [AppFadeIn] keyed on the layout class rather than an
+/// Deliberately [AppFadeIn] keyed on which chrome is drawn rather than an
 /// `AnimatedSwitcher`: a switcher keeps the outgoing scaffold mounted
 /// through the crossfade, and both copies would then hold the shell's one
-/// routed child - a Navigator whose GlobalKeys cannot exist twice.
+/// routed child - a Navigator whose GlobalKeys cannot exist twice. Not keyed
+/// on the layout class: medium and expanded are one tree, and a new key
+/// throws away everything typed or open in it.
 class _LayoutBridge extends StatelessWidget {
   const _LayoutBridge({required this.layout, required this.child});
 
@@ -449,7 +464,7 @@ class _LayoutBridge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppFadeIn(
-    key: ValueKey('shell-${layout.name}'),
+    key: ValueKey(layout.showsBothPanes),
     duration: AppMotion.fast,
     offset: 0,
     child: child,

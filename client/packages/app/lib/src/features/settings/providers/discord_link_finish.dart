@@ -26,7 +26,7 @@ final discordLinkFinisherProvider = Provider<LinkFinisher>((ref) {
     completeLink: (code) =>
         ref.read(settingsActionsProvider).completeDiscordLink(code),
     status: ref.read(discordLinkStatusProvider.notifier),
-    onLinked: () => ref.invalidate(myLinkedAccountsProvider),
+    onLinked: () => refreshMyLinks(ref.container),
   );
   ref.onDispose(finisher.close);
   return finisher;

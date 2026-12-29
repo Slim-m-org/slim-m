@@ -26,6 +26,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, enforce};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::require_participant;
 use crate::ids::{ChannelId, UserId};
 use crate::presence::Visibility;
@@ -198,6 +199,8 @@ async fn open(
             "a trial account can only reply to someone who messaged it first",
         ));
     }
+
+    new_account::ask(&state, ctx.user_id, Act::Reach(&[target])).await?;
 
     let store = &state.store;
     if !store.has_dm_with(ctx.user_id, target).await? && store.is_bot(ctx.user_id).await? {

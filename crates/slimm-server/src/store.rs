@@ -70,6 +70,7 @@ mod group_dms;
 mod interactions;
 mod invite_reuse;
 mod invites;
+mod join_checks;
 mod linked_accounts;
 mod log_folding;
 mod loose_writes;
@@ -100,6 +101,7 @@ mod moderation_history;
 mod module_data_dir;
 mod modules;
 mod moved_counts;
+mod new_accounts;
 mod scene_refresh;
 use modules::{module_health, module_kv, module_permissions, module_stats};
 mod attachment_text;
@@ -303,6 +305,11 @@ pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
     Redemption,
 };
+pub use join_checks::{
+    Arrival, Asked, Confirmed, Declined, JoinChecks, JoinCode, JoinReason, JoinRequest, LetIn,
+    MailAddress, NOTICE_EVERY_MS, OwnStanding, PowerRole, RESEND_AFTER_MS, Returning,
+    Steps as JoinSteps, WAIT_AT_MOST_MS,
+};
 pub use linked_accounts::{AccountLinkError, LinkedAccount, PendingLink, normalize_handoff};
 pub use login_throttle::{
     ACCOUNT_FREE_FAILURES, ACCOUNT_MAX_DELAY_MS, FORGET_AFTER_MS, FREE_FAILURES, MAX_DELAY_MS,
@@ -344,6 +351,7 @@ pub use modules::{
     ScheduleMove, SettingChoice, SettingKind, SharedEntry, SharedRange, TimerSpec, TurnedOff,
     WebAppMeta, WebAppSlot, WebAppValue, WebAppWrite, WebPage, hook_stats_key,
 };
+pub use new_accounts::NEW_ACCOUNT_LIMIT_CHOICES;
 pub use next_due::AgeingOut;
 pub use notification_schedule::{DaySetting, NotificationScheduleDetail};
 pub use overwrites_batch::OverwriteBatchEntry;
@@ -364,7 +372,7 @@ pub use reactions::{MAX_EMOJI_BYTES, ReactError, ReactionSummary, ReactorCursor}
 pub use read_markers::ChannelReadState;
 pub use recovery::{ConsumeResetError, IssueResetError, ResetConsumed};
 pub use refresh_rotation::{RefreshDenial, RefreshOutcome};
-pub use removals::{PutOut, Removal, RemoveMemberError, SpaceRemoval};
+pub use removals::{Lifted, PutOut, Removal, RemoveMemberError, SpaceRemoval};
 pub use reports::{
     EPHEMERAL_KIND, EphemeralSubject, FiledReport, Report, ReportError, ReportSubject,
     ReporterOwnReport,

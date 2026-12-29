@@ -102,6 +102,7 @@ impl Store {
             }
         }
         super::push::reseal_relay_keys(&mut tx, own, new).await?;
+        super::join_checks::reseal_marks_key(&mut tx, own, new).await?;
         if !has_lost_identity {
             seed::reseal(&mut tx, own, new).await?;
         }

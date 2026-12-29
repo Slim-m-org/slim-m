@@ -1,0 +1,69 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT user_id AS \"user_id!: UserId\",\n                      session_id AS \"session_id!: SessionId\",\n                      device_id AS \"device_id!: DeviceId\",\n                      confirms_refresh_hash,\n                      EXISTS (SELECT 1 FROM held_members h\n                               WHERE h.user_id = access_tokens.user_id) AS \"held!: bool\"\n               FROM access_tokens\n               WHERE token_hash = ? AND expires_at > ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "access_tokens",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "session_id!: SessionId",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "access_tokens",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "name": "device_id!: DeviceId",
+        "ordinal": 2,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "access_tokens",
+            "name": "device_id"
+          }
+        }
+      },
+      {
+        "name": "confirms_refresh_hash",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "access_tokens",
+            "name": "confirms_refresh_hash"
+          }
+        }
+      },
+      {
+        "name": "held!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "802c725f182418ed699cb28470c320b91cf8e191bf7b02502646e82b2ddbf489"
+}

@@ -24,6 +24,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../channels/providers/channel_permissions.dart';
+import '../../join_wait/providers/join_requests.dart';
 import '../../move_server/providers/import_offer.dart';
 import '../../move_server/providers/move_server_news.dart';
 import '../../move_server/screens/move_server_screen.dart';
@@ -42,6 +43,7 @@ import 'admin/soundboard_create.dart';
 import 'admin/soundboard_screen.dart';
 import 'admin/export_screen.dart';
 import 'admin/invites_screen.dart';
+import 'admin/joining_screen.dart';
 import '../widgets/customize_pane.dart';
 import 'admin/performance_screen.dart';
 import 'admin/space_voice_screen.dart';
@@ -67,6 +69,7 @@ bool spaceSettingsReachable(int permissions) =>
     permissions.hasPermission(Perm.manageRoles) ||
     permissions.hasPermission(Perm.manageServer) ||
     permissions.hasPermission(Perm.manageChannels) ||
+    permissions.hasPermission(Perm.kickMembers) ||
     permissions.hasPermission(Perm.banMembers) ||
     permissions.hasPermission(Perm.readDebugLogs);
 
@@ -91,6 +94,7 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
     permissions,
     hasImport: hasImport,
     canImport: canImport,
+    waiting: ref.watch(joinRequestCountProvider),
     rolesViaOverwrite: visibleChannels.any(
       (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
     ),
@@ -116,12 +120,16 @@ class _SpaceAccess {
     this.permissions, {
     required this.hasImport,
     required this.canImport,
+    required this.waiting,
     required this.rolesViaOverwrite,
   });
 
   final int permissions;
   final bool hasImport;
   final bool canImport;
+
+  /// How many people wait to be let in, as far as the viewer may know.
+  final int waiting;
   final bool rolesViaOverwrite;
 
   bool get canModerate =>
@@ -130,6 +138,7 @@ class _SpaceAccess {
   bool get canInvite => permissions.hasPermission(Perm.createInvite);
   bool get canManageRoles => permissions.hasPermission(Perm.manageRoles);
   bool get canManageServer => permissions.hasPermission(Perm.manageServer);
+  bool get canLetIn => permissions.hasPermission(Perm.kickMembers);
   bool get canReadDebugLogs =>
       canManageServer || permissions.hasPermission(Perm.readDebugLogs);
   bool get canBan => permissions.hasPermission(Perm.banMembers);
@@ -169,7 +178,18 @@ SettingsPaneGroup _accessGroup(_SpaceAccess access) {
   return SettingsPaneGroup(
     label: 'Access',
     panes: [
-      // MANAGE_SERVER too: who may join lives in this pane now, gated inside.
+      // Whoever may let people in reads the list, and MANAGE_SERVER the settings; gated inside.
+      if (access.canLetIn || access.canManageServer)
+        SettingsPane(
+          id: 'joining',
+          wide: true,
+          label: 'Joining',
+          icon: AppIcons.members,
+          badge: access.waiting > 0 ? '${access.waiting}' : null,
+          compactRoute: Routes.adminJoining,
+          builder: (_) => const JoiningPane(),
+        ),
+      // MANAGE_SERVER too: who may invite lives in this pane, gated inside.
       if (access.canInvite || access.canManageServer)
         SettingsPane(
           id: 'invites',

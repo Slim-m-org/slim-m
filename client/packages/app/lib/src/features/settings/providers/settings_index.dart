@@ -112,15 +112,17 @@ const personalSettingsIndex = <SettingsEntry>[
     connectionsPane,
     'Linked accounts',
     description: 'Shown on your profile.',
-    keywords: ['connections', 'discord', 'steam', 'link'],
+    keywords: ['connections', 'steam', 'link'],
     gatedKeywords: ['spotify'],
     keywordGate: SettingsGate.spotifyConfigured,
+    gate: SettingsGate.linkedAccounts,
     conditional: true,
   ),
   SettingsEntry(
     connectionsPane,
     'Discord',
     keywords: ['connections', 'link', 'unlink'],
+    gate: SettingsGate.discordLink,
     conditional: true,
   ),
   SettingsEntry(

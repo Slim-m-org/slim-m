@@ -334,6 +334,7 @@ class SpaceRemoval {
     this.removedBy,
     this.inviteCode,
     this.mayReturn = false,
+    this.accountDeleted = false,
   });
 
   final String userId;
@@ -354,6 +355,9 @@ class SpaceRemoval {
   /// A kick, which ends by itself when they sign in again.
   final bool mayReturn;
 
+  /// The account is gone already, and only its ban is left to lift.
+  final bool accountDeleted;
+
   factory SpaceRemoval.fromJson(Map<String, dynamic> json) => SpaceRemoval(
         userId: json['user_id'] as String,
         username: json['username'] as String,
@@ -363,5 +367,6 @@ class SpaceRemoval {
         removedBy: json['removed_by'] as String?,
         inviteCode: json['invite_code'] as String?,
         mayReturn: json['may_return'] as bool? ?? false,
+        accountDeleted: json['account_deleted'] as bool? ?? false,
       );
 }

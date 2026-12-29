@@ -17,7 +17,6 @@ import '../providers/voice_flags.dart';
 import '../../../routing/breakpoints.dart';
 import '../widgets/call_recap_card.dart' show formatCallDuration;
 import 'dm_call_pane.dart' show dmCallOpenProvider;
-import 'voice_screen.dart' show recapForChannel;
 
 /// Toasts the recap of a call that just ended, unless the recap card already
 /// says it: a wide layout with the call's own surface on screen, which for a

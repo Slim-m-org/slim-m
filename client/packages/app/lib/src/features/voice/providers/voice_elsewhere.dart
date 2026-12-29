@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/providers.dart';
+import 'join_press.dart';
 import 'voice_flags.dart';
 import 'voice_roster.dart';
 import 'voice_state.dart';
@@ -89,8 +90,11 @@ final voiceReplacedCheckProvider = Provider<ReplacedCheck>(
       (channelId) => _selfOnAnotherDevice(ref, channelId),
 );
 
-/// A re-click on the open voice channel, for its screen to act on so the
+/// A re-click on the open voice channel, for its screen or board to act on so the
 /// join goes through the same confirmation as an arrival.
-final voiceRejoinRequestProvider = StateProvider<({String channelId, int n})?>(
+/// The [JoinPress] is the click's own, which the screen would otherwise take for a new one.
+final voiceRejoinRequestProvider = StateProvider<VoiceRejoinRequest?>(
   (ref) => null,
 );
+
+typedef VoiceRejoinRequest = ({String channelId, int n, JoinPress press});

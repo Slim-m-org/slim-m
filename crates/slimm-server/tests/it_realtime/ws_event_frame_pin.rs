@@ -121,6 +121,7 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
             deafened: false,
         },
         Event::JoinGateChanged { user_id: Some(bob) },
+        Event::JoinRequestsChanged,
         Event::MemberRemoved {
             user_id: UserId(id(6)),
             deleted: false,

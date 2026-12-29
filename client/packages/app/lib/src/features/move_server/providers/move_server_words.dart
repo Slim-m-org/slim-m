@@ -186,17 +186,6 @@ String claimingWords(ImportOrigin origin, {required ClaimWay way}) =>
       ClaimWay.code => 'ask me for a claim code',
     }}.';
 
-/// The same, said by the app to somebody who just joined.
-String oldMessagesWords(ImportOrigin origin, {required ClaimWay way}) =>
-    'Were you ${origin == ImportOrigin.slack ? 'in the Slack workspace' : 'on the Discord server'}? '
-    'Your old messages are here. '
-    '${switch (way) {
-      ClaimWay.link => 'Link ${origin.label}',
-      ClaimWay.ask => 'Say who you were',
-      ClaimWay.code => 'Ask an administrator for a claim code and enter it',
-    }} '
-    'under $connectionsPlace to make them yours.';
-
 /// What the owner pastes where their people still are.
 String inviteForOldPlace(
   ImportOrigin origin, {

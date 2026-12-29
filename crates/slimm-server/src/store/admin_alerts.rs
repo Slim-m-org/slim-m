@@ -198,9 +198,9 @@ impl Store {
         Ok(())
     }
 
-    /// Unmuted accounts that hold `needed`, `MANAGE_SERVER` or more, the audience of an alert, the Space owner included.
+    /// Unmuted accounts that hold `needed`, the audience of an alert, the Space owner included.
     pub async fn admin_alert_recipients(&self, needed: Permissions) -> anyhow::Result<Vec<UserId>> {
-        let mask = Permissions::ADMINISTRATOR.bits() | Permissions::MANAGE_SERVER.bits();
+        let mask = Permissions::ADMINISTRATOR.union(needed).bits();
         let candidates: Vec<UserId> = sqlx::query_scalar!(
             r#"SELECT u.id AS "id!: UserId" FROM users u
                WHERE u.deleted_at IS NULL AND u.is_webhook = 0 AND u.admin_alerts_muted = 0

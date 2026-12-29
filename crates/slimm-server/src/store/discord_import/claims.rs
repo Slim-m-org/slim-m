@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::blocks::blocked_among;
 use super::claim_requests::end_requests;
+use super::claim_rules::may_take_over;
 use super::numbers::take_person_number;
 use super::privates::take_threads;
 use super::rules::{OF_CATEGORIES, OF_CHANNELS, keep_out_by_waiting_roles};
@@ -42,7 +43,7 @@ pub(crate) struct Claim {
     pub renumbered: bool,
 }
 
-type Known = (UserId, String, Option<String>, bool, bool, bool);
+type Known = (UserId, String, Option<String>, bool, bool);
 
 /// A member, and the roles of theirs that wait for an administrator.
 pub(crate) type HeldBack = (UserId, Vec<RoleId>);
@@ -140,16 +141,19 @@ pub(crate) async fn claim_person(
     (member, id): (UserId, Snowflake),
 ) -> anyhow::Result<Option<Claim>> {
     let known: Option<Known> = sqlx::query_as(
-        "SELECT p.user_id, p.roles, p.nickname, p.is_banned != 0, p.is_bot OR p.is_webhook, p.origin = 'discord'
+        "SELECT p.user_id, p.roles, p.nickname, p.is_bot OR p.is_webhook, p.origin = 'discord'
            FROM imported_people p JOIN users u ON u.id = p.user_id
           WHERE p.snowflake = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
     )
     .bind(to_column(id))
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((imported, roles, nickname, false, false, has_number)) = known else {
+    let Some((imported, roles, nickname, false, has_number)) = known else {
         return Ok(None);
     };
+    if !may_take_over(conn, member, id).await? {
+        return Ok(None);
+    }
     // Erased, but the sweep has not come by yet.
     if !blocked_among(conn, key, [id].into_iter()).await?.is_empty() {
         return Ok(None);
@@ -178,13 +182,19 @@ pub(crate) async fn claim_person(
         .bind(imported)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("INSERT INTO imported_people_claims (imported_id, user_id, created_at) VALUES (?, ?, ?)
-                 ON CONFLICT DO UPDATE SET user_id = excluded.user_id, created_at = excluded.created_at")
-        .bind(imported)
-        .bind(member)
-        .bind(now_ms())
-        .execute(&mut *conn)
-        .await?;
+    // Counted now, because the messages move a few at a time and are the member's own afterwards.
+    sqlx::query(
+        "INSERT INTO imported_people_claims (imported_id, user_id, created_at, messages)
+         VALUES (?1, ?2, ?3, (SELECT COUNT(*) FROM messages WHERE author_id = ?1 AND deleted_at IS NULL))
+         ON CONFLICT DO UPDATE SET created_at = excluded.created_at,
+             messages = excluded.messages + CASE WHEN user_id = excluded.user_id THEN COALESCE(messages, 0) ELSE 0 END,
+             user_id = excluded.user_id",
+    )
+    .bind(imported)
+    .bind(member)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
     Ok(Some(claim))
 }
 

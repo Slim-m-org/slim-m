@@ -23,6 +23,12 @@ enum SettingsGate {
   steamLinked,
   spaceDefaultTheme,
 
+  /// The Connections page lists accounts to link, or linked ones.
+  linkedAccounts,
+
+  /// The Connections page has a Discord row.
+  discordLink,
+
   /// The Connections page has a Slack row.
   slackLink,
 
@@ -48,6 +54,12 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
     ref.watch(myLinkedAccountsProvider).valueOrNull?.any((l) => l.isSteam) ??
         false,
   SettingsGate.spaceDefaultTheme => ref.watch(spaceDefaultSlotProvider) != null,
+  SettingsGate.linkedAccounts => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.accounts),
+  ),
+  SettingsGate.discordLink => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.discord),
+  ),
   SettingsGate.slackLink => ref.watch(
     connectionsOfferedProvider.select((offered) => offered.slack),
   ),

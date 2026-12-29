@@ -242,14 +242,19 @@ class AttachmentPlaceholder extends StatelessWidget {
   }
 }
 
-class FailedRow extends StatelessWidget {
+/// The failure line under an unsent message. Mounted while it is still pending
+/// too, so it can tell a send that just failed from an old failure.
+class FailedRow extends StatefulWidget {
   const FailedRow({
     super.key,
     required this.onRetry,
     required this.onDiscard,
     this.onEdit,
     this.reason,
+    this.failed = true,
   });
+
+  final bool failed;
 
   final VoidCallback onRetry;
   final VoidCallback onDiscard;
@@ -264,10 +269,31 @@ class FailedRow extends StatelessWidget {
   final String? reason;
 
   @override
+  State<FailedRow> createState() => _FailedRowState();
+}
+
+class _FailedRowState extends State<FailedRow> {
+  bool _sawPending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sawPending = !widget.failed;
+  }
+
+  @override
+  void didUpdateWidget(FailedRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.failed) _sawPending = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (!widget.failed) return const SizedBox.shrink();
+    final FailedRow(:onRetry, :onEdit, :onDiscard, :reason) = widget;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // The time slot already says "not sent" in red, so this stays one quiet line: why, then the ways forward as borderless verbs.
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s4),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -279,9 +305,11 @@ class FailedRow extends StatelessWidget {
               padding: const EdgeInsets.only(
                 right: AppSpacing.s4 + AppSpacing.s12,
               ),
-              child: Text(
-                reason!,
-                style: AppText.caption.copyWith(color: tokens.dangerText),
+              child: ExcludeSemantics(
+                child: Text(
+                  reason,
+                  style: AppText.caption.copyWith(color: tokens.dangerText),
+                ),
               ),
             ),
           // Pulled left by the buttons' own padding so the first verb lines up with the text above when it wraps.
@@ -314,6 +342,14 @@ class FailedRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+    // A live region is spoken when it appears, not on each rebuild.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      liveRegion: _sawPending,
+      label: reason == null ? 'Message not sent' : 'Message not sent. $reason',
+      child: row,
     );
   }
 }

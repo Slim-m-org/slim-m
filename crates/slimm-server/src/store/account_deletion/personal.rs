@@ -106,6 +106,11 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     exec!(tx, "DELETE FROM member_roles WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM new_account_freed WHERE user_id = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM trial_accounts WHERE user_id = ?", user_id);
     // A note is the author's own data, so it leaves with them; the subject's own deletion never touches it.
     exec!(tx, "DELETE FROM user_notes WHERE author_id = ?", user_id);
@@ -136,7 +141,14 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     hide_numbers(tx, &copied).await?;
-    exec!(tx, "DELETE FROM discord_members WHERE user_id = ?", user_id);
+    // A ban outlives the account, so what says who was banned stays with it.
+    exec!(
+        tx,
+        "DELETE FROM discord_members WHERE user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM space_removals r
+                             WHERE r.user_id = discord_members.user_id AND r.may_return = 0)",
+        user_id
+    );
     exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
     exec!(
         tx,
@@ -152,6 +164,36 @@ pub(super) async fn purge_personal_data(
     exec!(tx, "DELETE FROM link_states WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM link_handoffs WHERE user_id = ?", user_id);
     exec!(tx, "DELETE FROM pending_members WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM join_marks WHERE user_id = ? AND banned_at IS NULL",
+        user_id
+    );
+    // The marks and the address of a ban outlive the account; their sweep ends them.
+    exec!(
+        tx,
+        "UPDATE join_marks SET device_id = NULL WHERE user_id = ?",
+        user_id
+    );
+    exec!(
+        tx,
+        "DELETE FROM join_dropped_links WHERE user_id = ?",
+        user_id
+    );
+    exec!(tx, "DELETE FROM join_people WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "DELETE FROM join_addresses WHERE user_id = ?
+            AND NOT EXISTS (SELECT 1 FROM space_removals r
+                             WHERE r.user_id = join_addresses.user_id AND r.may_return = 0)",
+        user_id
+    );
+    exec!(tx, "DELETE FROM join_codes WHERE user_id = ?", user_id);
+    exec!(
+        tx,
+        "UPDATE join_mails SET user_id = NULL WHERE user_id = ?",
+        user_id
+    );
     exec!(
         tx,
         "DELETE FROM call_transcript_marks WHERE author_id = ?",

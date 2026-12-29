@@ -24,8 +24,8 @@ export function stackFile(): string {
   return path.join(workDir(), 'stack.json');
 }
 
-export function stackScript(action: 'up' | 'down'): void {
-  execFileSync('bash', [path.join(repoRoot, 'scripts', 'e2e-stack.sh'), action], {
+export function stackScript(action: 'up' | 'down' | 'restart-server'): void {
+  execFileSync('/bin/bash', [path.join(repoRoot, 'scripts', 'e2e-stack.sh'), action], {
     stdio: 'inherit',
     env: { ...process.env, E2E_WORK: workDir() },
   });

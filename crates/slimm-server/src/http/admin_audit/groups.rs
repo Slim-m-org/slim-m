@@ -48,7 +48,10 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "role.preview",
         ],
     ),
-    ("members", &["role.assign", "role.unassign"]),
+    (
+        "members",
+        &["role.assign", "role.unassign", "member.new_account_lift"],
+    ),
     (
         "permissions",
         &[
@@ -104,6 +107,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
         &[
             "space.update",
             "space.join_gate",
+            "space.join_checks",
             "space.uplink_test",
             "space.analytics",
             "space.retention",

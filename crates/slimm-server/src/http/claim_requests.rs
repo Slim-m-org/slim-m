@@ -13,14 +13,14 @@ use super::error::ApiError;
 use super::extract::{
     AUTHED_READ, AuthedLimited, CLAIM_CODE, Json, Query, WRITE, require_base_permission,
 };
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::space_owner::turn_for;
 use crate::admin_alerts::{Notifier, settle_claim_requests};
 use crate::discord::import;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
-use crate::store::discord_import::{NoAnswer, NoClaim, NoRequest};
+use crate::store::discord_import::{NoAnswer, NoClaim, NoRequest, OldPlace};
 
 const BODY_LIMIT: usize = 4 * 1024;
 const NOT_WAITING: ApiError = ApiError::NotFound("that request does not wait any more");
@@ -78,6 +78,35 @@ struct MineDto {
     request: Option<OwnRequestDto>,
     /// Where people who can still be claimed were copied from; empty when there are none.
     claimable_from: Vec<&'static str>,
+    copied_from: Vec<OldPlaceDto>,
+}
+
+/// A place this Space was copied from. Only members are told, never `/version`.
+#[derive(Serialize)]
+struct OldPlaceDto {
+    service: String,
+    name: String,
+    /// Null until the caller is somebody from there.
+    claimed: Option<ClaimedDto>,
+}
+
+#[derive(Serialize)]
+struct ClaimedDto {
+    /// Null when nobody counted.
+    messages: Option<i64>,
+}
+
+impl From<OldPlace> for OldPlaceDto {
+    fn from(place: OldPlace) -> Self {
+        let claimed = place.claimed.map(|claimed| ClaimedDto {
+            messages: claimed.messages,
+        });
+        Self {
+            service: place.service,
+            name: place.name,
+            claimed,
+        }
+    }
 }
 
 async fn own(state: &AppState, member: UserId) -> Result<Json<MineDto>, ApiError> {
@@ -89,9 +118,11 @@ async fn own(state: &AppState, member: UserId) -> Result<Json<MineDto>, ApiError
         created_at: request.created_at,
     });
     let claimable_from = state.store.claimable_origins().await?;
+    let copied_from = state.store.old_places(member).await?;
     Ok(Json(MineDto {
         request,
         claimable_from,
+        copied_from: copied_from.into_iter().map(Into::into).collect(),
     }))
 }
 
@@ -303,7 +334,7 @@ async fn answer(
     let held_back = if body.accept {
         let done = judge.store.accept_claim_request(turn, ctx.user_id, request);
         let (member, claim) = done.await?;
-        import::announce_claim(&state, member, claim)
+        import::announce_claim(&state, member, claim).await
     } else {
         let done = judge
             .store
@@ -311,7 +342,7 @@ async fn answer(
         done.await?;
         // What their app listens to for the answer; an accepted claim sends the same.
         if let Some((member, _)) = parties {
-            state.hub.publish(Event::ProfileChanged(member));
+            profile_changed(&state, member).await;
         }
         Vec::new()
     };

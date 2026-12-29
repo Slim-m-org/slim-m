@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/menu_host.dart';
 import '../../../widgets/header_icon_action.dart';
 import '../../canvas/providers/canvas_open.dart';
 import '../../canvas/widgets/canvas_open_button.dart';
@@ -64,7 +63,7 @@ class HeaderMoreAction extends ConsumerWidget {
     final canvasOpen = ref.watch(canvasOpenProvider) == channelId;
     final canvas = ref.read(canvasOpenProvider.notifier);
     // Turning the phone while the sheet is open can swap this bar for the wide header.
-    final host = menuHostContext(context);
+    final host = Navigator.of(context, rootNavigator: true).context;
     (IconData, String, VoidCallback) row(HeaderExtra extra) => switch (extra) {
       HeaderExtra.pins => (
         AppIcons.pin,
