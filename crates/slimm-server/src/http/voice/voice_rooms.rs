@@ -24,6 +24,7 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{Channel, ChannelPatch};
 use crate::voice::VoiceError;
+use crate::voice::join_rules::{JoinRefused, join_refused, manages};
 
 /// Room names are "<display name>'s room"; the name part is cut to fit.
 const ROOM_NAME_PREFIX_CHARS: usize = 50;
@@ -156,14 +157,6 @@ async fn update_room(
     Ok(Json(ChannelDto::with_restricted(updated, restricted)))
 }
 
-/// The room's owner, or anyone with MANAGE_CHANNELS.
-async fn manages(state: &AppState, channel: &Channel, user: UserId) -> Result<bool, ApiError> {
-    if channel.room.owner_id == Some(user) {
-        return Ok(true);
-    }
-    is_manager(state, user).await
-}
-
 async fn is_manager(state: &AppState, user: UserId) -> Result<bool, ApiError> {
     Ok(state
         .store
@@ -194,50 +187,26 @@ pub(crate) async fn locked_against(
     if !channel.room.is_room() || !channel.room.locked {
         return Ok(false);
     }
-    Ok(!manages(state, channel, user).await?)
+    Ok(!manages(&state.store, channel, user).await?)
 }
 
-/// Refuses a voice token when a lock, a user limit or the Space's plan says so. Someone
-/// already in the call can always rejoin it, and the room's owner and anyone with
-/// MANAGE_CHANNELS are turned away by the plan alone.
+/// Refuses a voice token for the reasons [`join_refused`] gives.
 pub(crate) async fn check_join(
     state: &AppState,
     channel: &Channel,
     user: UserId,
 ) -> Result<(), ApiError> {
-    let plan = state.voice.people_max();
-    let locked = channel.room.is_room() && channel.room.locked;
-    if !locked && channel.room.user_limit == 0 && plan.is_none() {
-        return Ok(());
-    }
-    let manages = manages(state, channel, user).await?;
-    if manages && plan.is_none() {
-        return Ok(());
-    }
-    let present = match state.voice.list_participants(channel.id).await {
-        Ok(list) => list,
-        // Nothing to count against without an SFU, and nothing to join either.
-        Err(VoiceError::Unavailable) => return Ok(()),
-        Err(VoiceError::Internal(err)) => return Err(err.into()),
-    };
-    if present.iter().any(|p| p.user_id == user) {
-        return Ok(());
-    }
-    if let Some(most) = plan.filter(|most| present.len() >= *most as usize) {
-        return Err(ApiError::ConflictDetail(format!(
+    match join_refused(&state.store, &state.voice, channel, user).await {
+        Ok(None) => Ok(()),
+        Ok(Some(JoinRefused::PlanFull(most))) => Err(ApiError::ConflictDetail(format!(
             "this call is full: this Space's plan allows {most} people in one call"
-        )));
+        ))),
+        Ok(Some(JoinRefused::Locked)) => Err(ApiError::Conflict("this room is locked")),
+        Ok(Some(JoinRefused::Full)) => Err(ApiError::Conflict("this call is full")),
+        // Without an SFU there is nothing to join either.
+        Err(VoiceError::Unavailable) => Ok(()),
+        Err(VoiceError::Internal(err)) => Err(err.into()),
     }
-    if manages {
-        return Ok(());
-    }
-    if locked {
-        return Err(ApiError::Conflict("this room is locked"));
-    }
-    if channel.room.user_limit > 0 && present.len() as i64 >= channel.room.user_limit {
-        return Err(ApiError::Conflict("this call is full"));
-    }
-    Ok(())
 }
 
 /// Whether `user` is past the channel's user limit among those the SFU holds, which
@@ -248,7 +217,7 @@ pub(crate) async fn past_user_limit(state: &AppState, channel_id: ChannelId, use
         Ok(Some(channel)) if channel.room.user_limit > 0 => channel,
         _ => return false,
     };
-    match manages(state, &channel, user).await {
+    match manages(&state.store, &channel, user).await {
         Ok(false) => {}
         Ok(true) | Err(_) => return false,
     }

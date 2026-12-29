@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use axum::routing::get;
 use axum::{Router, extract::Path, extract::State, http::StatusCode};
 use serde::Serialize;
+use serde_json::Value;
 
 use super::AppState;
 use super::error::ApiError;
@@ -15,6 +16,7 @@ use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::participant::Participant;
+use super::surface_state::with_held_state;
 use crate::code_fences::prose_with_every_link;
 use crate::hidden_chars::strip_reading_rewrites;
 use crate::ids::UserId;
@@ -188,6 +190,70 @@ pub(crate) async fn ask_to_send(
             ask(state, user_id, Act::Show(&[&words])).await
         }
         None => Ok(()),
+    }
+}
+
+/// [`ask`] for what somebody gives a module, which may post it as theirs: held like a message.
+pub(crate) async fn ask_to_type(
+    state: &AppState,
+    user_id: UserId,
+    input: &str,
+) -> Result<(), ApiError> {
+    let read = with_escapes_read(input).replace("\\/", "/");
+    let mut words = Vec::new();
+    match serde_json::from_str(input) {
+        Ok(json) => words_in(json, &mut words),
+        // Not JSON, but the module may know another format with the same escapes.
+        Err(_) => words.extend([input.to_owned(), read.clone()]),
+    }
+    let mut shown: Vec<&str> = words.iter().map(String::as_str).collect();
+    ask(state, user_id, Act::Say(&shown)).await?;
+    // A link in code as well: a module need not keep the code marks.
+    shown.push(&read);
+    ask(state, user_id, Act::Show(&shown)).await
+}
+
+/// [`ask_to_type`] for a press on a shared frame. The `state` it may carry gives way to the
+/// host's own, so it is not the presser's words.
+pub(crate) async fn ask_to_press(
+    state: &AppState,
+    user_id: UserId,
+    input: &str,
+) -> Result<(), ApiError> {
+    ask_to_type(state, user_id, &with_held_state(input, None)).await
+}
+
+/// `text` with each `\uXXXX` in it as the character it stands for.
+fn with_escapes_read(text: &str) -> String {
+    let mut read = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("\\u") {
+        read.push_str(&rest[..at]);
+        rest = &rest[at + 2..];
+        let code = rest.get(..4).map(|hex| u32::from_str_radix(hex, 16));
+        match code.and_then(Result::ok).and_then(char::from_u32) {
+            Some(letter) => {
+                read.push(letter);
+                rest = &rest[4..];
+            }
+            None => read.push_str("\\u"),
+        }
+    }
+    read + rest
+}
+
+/// Every text in `json`, unescaped as the module reads it.
+fn words_in(json: Value, words: &mut Vec<String>) {
+    match json {
+        Value::String(text) => words.push(text),
+        Value::Array(items) => items.into_iter().for_each(|item| words_in(item, words)),
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                words.push(name);
+                words_in(value, words);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 

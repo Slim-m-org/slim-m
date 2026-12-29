@@ -45,6 +45,7 @@ mod dock_sources;
 mod embed_caps_shared;
 mod marker_announced_first;
 mod member_permissions_in_channel;
+mod message_ways;
 mod module_addon_api_range;
 mod module_artifact_cache;
 mod module_breaker_members;

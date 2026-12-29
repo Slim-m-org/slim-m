@@ -121,9 +121,9 @@ fn the_fifty_first_person_finds_no_place_and_a_returning_one_does() {
         world.joins(user, at as u8).unwrap();
     }
     let one_more = UserId::generate();
-    assert!(!world.calls.has_room(world.channel, one_more));
+    assert!(!world.calls.has_room(world.channel, one_more, 0));
     assert_eq!(world.joins(one_more, 200).unwrap_err(), KeyRefusal::Full);
-    assert!(world.calls.has_room(world.channel, people[3]));
+    assert!(world.calls.has_room(world.channel, people[3], 0));
     world.joins(people[3], 201).unwrap();
 }
 

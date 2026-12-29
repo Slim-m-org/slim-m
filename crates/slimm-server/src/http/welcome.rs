@@ -2,13 +2,12 @@
 //! The optional welcome post when a member joins. A failure here is logged and
 //! never fails the join that triggered it.
 
-use std::sync::Arc;
-
 use super::AppState;
-use super::message_mentions::resolve_and_store_under;
+use super::message_mentions::resolve_and_store;
 use super::module_mentions::{inert, mentionable};
-use crate::hub::{Event, MessageEvent};
+use super::post_commit::after_commit;
 use crate::ids::UserId;
+use crate::message_stored::{Reach, Shown, show};
 use crate::store::{NewMessage, render_welcome, welcome_message_id};
 
 /// An @mention, or the inert username when the username ends in a character the mention grammar drops.
@@ -49,31 +48,16 @@ async fn try_post(state: &AppState, user_id: UserId) -> anyhow::Result<()> {
     if !sent.fresh {
         return Ok(());
     }
-    if let Err(err) = resolve_and_store_under(
-        state,
-        channel_id,
-        (author, Some(author)),
-        sent.message.id,
-        &sent.message.content,
-        (None, &[user_id]),
-        None,
-    )
-    .await
-    {
-        tracing::warn!(%err, "welcome stored, but its mentions failed");
-    }
-    state.hub.publish(Event::Message(MessageEvent::Created {
-        message: Arc::new(sent.message),
-        attachments: Arc::new(Vec::new()),
-        forwarded: None,
-        app_surface: None,
-        code_run: None,
-        poll: None,
-        embeds: Arc::new(Vec::new()),
-        call: None,
-        components: Arc::new(Vec::new()),
-        lookups: Default::default(),
-    }));
+    let reach = Reach {
+        named: vec![user_id],
+        ..Reach::of(author)
+    };
+    after_commit(
+        "its mentions",
+        resolve_and_store(state, &sent.message, &reach).await,
+    );
+    // Nobody is woken for it: it names the joiner, who has only just come in.
+    show(&state.hub, sent.message, Shown::default());
     Ok(())
 }
 

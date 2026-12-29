@@ -7339,6 +7339,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
@@ -15425,7 +15427,8 @@ paths:
         A timeout above 240 minutes, an action other than disconnect or move,
         or a channel that is not a voice channel is refused rather than
         clamped. A move with no channel set, or whose channel has since been
-        deleted, disconnects instead. Members in the AFK channel are muted
+        deleted, disconnects instead. While the AFK channel's call is full,
+        silent members stay in theirs. Members in the AFK channel are muted
         there.
       requestBody:
         required: true
@@ -22108,7 +22111,8 @@ components:
           enum: [disconnect, move]
           description: >
             disconnect ends the call; move puts the member in the AFK channel,
-            muted, and falls back to disconnect when none is usable.
+            muted, and falls back to disconnect for whom there is none. While
+            its call is full, they stay where they are.
         channel_id:
           type: [string, "null"]
           format: uuid
@@ -27791,7 +27795,7 @@ components:
         deleted:
           type: boolean
           description: >-
-            Only on the answer to `sendMessage`, and left out when false: nobody
+            Only on the answer to a send, and left out when false: nobody
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.
@@ -29708,6 +29712,13 @@ components:
           description: >-
             On a reply, ping the replied-to author, as `sendMessage` does.
             Ignored without reply_to_id. Defaults to false.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this poll of a bot answers, by the rule of
+            `sendMessage`. One that is not this bot's, or is in another
+            channel, is a 404.
 
     LaunchAppRequest:
       type: object

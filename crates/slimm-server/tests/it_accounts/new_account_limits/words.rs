@@ -11,13 +11,16 @@ use uuid::Uuid;
 use super::{LINK, Limited, passed, refused};
 use crate::support;
 use support::app::{call, register_account};
-use support::wasm_fixtures::{canned_raw_wasm, sha256_hex};
+use support::wasm_fixtures::{canned_raw_wasm, echo_request_wasm, sha256_hex};
 
 /// A link with a control character in it, which is stripped before the text is stored.
 const SPLIT: &str = "ht\u{1}tps://a.io";
 
 async fn install_board(t: &Limited) {
-    let wasm = canned_raw_wasm(br#"{"ok":true,"output":"hi"}"#);
+    install_board_that(t, canned_raw_wasm(br#"{"ok":true,"output":"hi"}"#)).await;
+}
+
+async fn install_board_that(t: &Limited, wasm: Vec<u8>) {
     let point = |kind, name, command| ModuleExtensionPointSpec {
         kind,
         name,
@@ -238,4 +241,72 @@ async fn the_first_hours_start_when_somebody_is_let_in() {
     let accept = format!("/join/requests/{user}/accept");
     passed(t.admin("POST", &accept, None).await);
     assert!(left(&t, &user).await.as_i64().unwrap() > 86_000);
+}
+
+#[tokio::test]
+async fn a_module_that_repeats_its_input_does_not_carry_more_names() {
+    let t = Limited::start().await;
+    install_board_that(&t, echo_request_wasm()).await;
+    let mut names = String::new();
+    for n in 0..9 {
+        register_account(&t.app.store, &format!("person{n}")).await;
+        names.push_str(&format!("@person{n} "));
+    }
+    refused(t.say(&t.app.member.token, &names).await);
+    let run = json!({"input": names, "channel_id": t.general, "post_output": true});
+    let uri = "/modules/board/commands/run";
+    let (status, body) = t.member("POST", uri, Some(run)).await;
+    let pinged: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM message_mentions")
+        .fetch_one(&t.app.pool)
+        .await
+        .unwrap();
+    assert_eq!(pinged, 0, "{status} {body}");
+}
+
+/// An app sends its module JSON, which may write a character escaped.
+#[tokio::test]
+async fn what_is_typed_inside_an_app_is_held_like_a_message() {
+    let t = Limited::start().await;
+    install_board_that(&t, echo_request_wasm()).await;
+    let id = Uuid::now_v7();
+    let uri = format!("{}/apps", t.messages());
+    let launch = json!({ "id": id, "module_id": "board", "command": "run" });
+    passed(t.member("POST", &uri, Some(launch)).await);
+    let press = format!("/messages/{id}/blocks/0/run");
+    let typed = |input: &str| json!({ "module_id": "board", "command": "run", "input": input });
+    let named = |count: usize| {
+        let names: Vec<String> = (0..count).map(|n| format!("\\u0040person{n}")).collect();
+        format!(r#"{{"action":"say","text":"{}"}}"#, names.join(" "))
+    };
+    refused(t.member("POST", &press, Some(typed(&named(9)))).await);
+    let link = r#"{"action":"say","text":"https\u003a//a.io"}"#;
+    refused(t.member("POST", &press, Some(typed(link))).await);
+    passed(t.member("POST", &press, Some(typed(&named(8)))).await);
+    // The board's own state is not what they typed.
+    let state = r#"{"action":"say","text":"hi","state":"https://a.io"}"#;
+    passed(t.member("POST", &press, Some(typed(state))).await);
+}
+
+/// A module may read more kinds of text than plain JSON.
+#[tokio::test]
+async fn input_that_is_not_json_is_read_with_its_escapes_too() {
+    let t = Limited::start().await;
+    install_board_that(&t, echo_request_wasm()).await;
+    let id = Uuid::now_v7();
+    let uri = format!("{}/apps", t.messages());
+    let launch = json!({ "id": id, "module_id": "board", "command": "run" });
+    passed(t.member("POST", &uri, Some(launch)).await);
+    let press = format!("/messages/{id}/blocks/0/run");
+    let typed = |input: &str| json!({ "module_id": "board", "command": "run", "input": input });
+    let named = |count: usize| {
+        let names: Vec<String> = (0..count).map(|n| format!("\\u0040person{n}")).collect();
+        format!("say {}", names.join(" "))
+    };
+    let trailing_comma = r#"{"action":"say","text":"\u0068ttps:\/\/a.io",}"#;
+    for input in ["say https\\u003a//a.io", trailing_comma, named(9).as_str()] {
+        refused(t.member("POST", &press, Some(typed(input))).await);
+    }
+    for input in ["say C:\\users\\u00", "\\ud83d\\u", named(8).as_str()] {
+        passed(t.member("POST", &press, Some(typed(input))).await);
+    }
 }

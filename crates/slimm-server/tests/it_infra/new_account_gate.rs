@@ -69,6 +69,10 @@ fn every_helper_asks() {
         ("src/http/attachment_uploads.rs", "fn may_attach("),
         ("src/http/members/member_nicknames.rs", "fn apply_set("),
         ("src/http/new_account.rs", "fn ask_to_send("),
+        (
+            "src/http/messages/message_send/prepare.rs",
+            "async fn ready(",
+        ),
         ("src/http/auth/trial.rs", "fn signup("),
         ("src/http/gifs.rs", "async fn require_attach_files("),
     ] {

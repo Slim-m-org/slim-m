@@ -513,27 +513,8 @@ pub async fn run_message_retention_sweep_pass(
                 );
             }
             record_sweep_run(store, "message_retention", pruned_count as i64).await;
-            crate::forward_events::publish_detached(store, hub, &swept.detached).await;
-            let mut paced = true;
-            for message in swept.pruned {
-                // A stalled subscriber would cost the full wait per message, so stop pacing for it.
-                paced = paced && hub.wait_for_publish_headroom().await;
-                if message.was_pinned {
-                    hub.publish(hub::Event::Message(hub::MessageEvent::Unpinned {
-                        channel_id: message.channel_id,
-                        message_id: message.message_id,
-                    }));
-                }
-                hub.publish(hub::Event::Message(hub::MessageEvent::Deleted {
-                    channel_id: message.channel_id,
-                    message_id: message.message_id,
-                    op_seq: message.op_seq,
-                    batch: None,
-                }));
-                for hex in message.freed_attachments {
-                    crate::blobs::release(store, media, &hex).await;
-                }
-            }
+            let removed = crate::message_removed::RemovedMessages::expired(swept);
+            removed.announce_paced(store, hub, media).await;
         }
         Err(err) => tracing::warn!(error = %err, "message retention sweep failed"),
     }

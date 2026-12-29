@@ -4,7 +4,10 @@
 use axum::Router;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_server::config::Config;
+use slimm_server::hub::{Event, Hub, MessageEvent};
 use slimm_server::permissions::Permissions;
+use slimm_server::push::PushSender;
 
 use crate::support;
 use support::app::call_as as call;
@@ -94,6 +97,49 @@ async fn a_join_posts_one_welcome_naming_the_member_and_the_space() {
     )
     .await;
     assert_eq!(messages(&router, &root, &general).await.len(), 1);
+}
+
+/// Nobody is woken for it and no thread counts it; whoever has the channel open sees it at once.
+#[tokio::test]
+async fn a_welcome_is_told_to_open_clients_and_wakes_nobody() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-welcome-told").await;
+    let (root, _) = register(&store, "root").await;
+    let general = general_channel_id(&store).await;
+    let config = Config {
+        push_relay_url: Some("http://127.0.0.1:9".to_owned()),
+        push_relay_key: Some("nobody-listens".to_owned()),
+        ..Config::default()
+    };
+    let hub = Hub::new();
+    let router = support::app::builder(store.clone())
+        .hub(hub.clone())
+        .push(PushSender::new(&config).unwrap())
+        .router();
+    let on = json!({ "welcome_enabled": true, "welcome_channel_id": general });
+    let (status, body) = call(&router, "PATCH", "/space/settings", &root, Some(on)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut events = hub.subscribe();
+    let owed = "CREATE TABLE owed (id BLOB);
+        CREATE TRIGGER owed AFTER INSERT ON push_outbox BEGIN
+            INSERT INTO owed VALUES (NEW.message_id);
+        END;";
+    sqlx::raw_sql(owed).execute(&pool).await.unwrap();
+    join(&router, &store, &root, "sam").await;
+    let mut told = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        match event {
+            Event::Message(MessageEvent::Created { .. }) => told.push("created"),
+            Event::Message(_) => told.push("another message event"),
+            Event::ReadStateChanged { .. } => told.push("read"),
+            _ => {}
+        }
+    }
+    assert_eq!(told, ["created"]);
+    let owed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM owed")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(owed, 0);
 }
 
 #[tokio::test]

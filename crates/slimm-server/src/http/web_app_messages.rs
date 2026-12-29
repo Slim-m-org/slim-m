@@ -5,8 +5,7 @@
 use std::time::Duration;
 
 use super::AppState;
-use super::messages::message_forwards::publish_cascaded;
-use crate::hub::{Event, MessageEvent};
+use crate::message_removed::RemovedMessages;
 use crate::store::now_ms;
 
 /// How long an app may stand empty before its message goes.
@@ -43,16 +42,9 @@ pub async fn sweep_at(state: &AppState, now: i64) -> anyhow::Result<usize> {
             continue;
         }
         removed += 1;
-        publish_cascaded(state, outcome.cascade).await;
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: outcome.op_seq,
-            channel_id: message.channel_id,
-            message_id: message.message_id,
-            batch: None,
-        }));
-        for hex in outcome.freed_attachments {
-            crate::blobs::release(&state.store, &state.media, &hex).await;
-        }
+        RemovedMessages::one((message.channel_id, message.message_id), outcome)
+            .announce(&state.store, &state.hub, &state.media)
+            .await;
     }
     Ok(removed)
 }

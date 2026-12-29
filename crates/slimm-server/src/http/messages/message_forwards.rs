@@ -25,10 +25,9 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::link_preview::LinkPreviews;
 use super::super::own_pictures;
-use crate::hub::{Event, MessageEvent};
 use crate::ids::{MessageId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{ForwardCascade, ForwardSource, ForwardSummary, Store};
+use crate::store::{ForwardSource, ForwardSummary, Store};
 
 /// What a message was forwarded from, or absent on a message that forwards
 /// nothing.
@@ -140,34 +139,4 @@ pub(crate) async fn summaries(
     let pictures = found.iter_mut().map(|(_, one)| &mut one.webhook_picture);
     own_pictures::as_they_are(store, pictures).await?;
     Ok(found)
-}
-
-/// Tells live clients what became of the forwarded copies of a deleted
-/// message, in whichever channels they live, then reclaims files they freed.
-pub(crate) async fn publish_cascaded(state: &AppState, cascade: ForwardCascade) {
-    crate::forward_events::publish_detached(&state.store, &state.hub, &cascade.detached).await;
-    let mut channels = Vec::new();
-    for copy in cascade.deleted {
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: Some(copy.op_seq),
-            channel_id: copy.channel_id,
-            message_id: copy.message_id,
-            batch: None,
-        }));
-        if copy.was_pinned {
-            state.hub.publish(Event::Message(MessageEvent::Unpinned {
-                channel_id: copy.channel_id,
-                message_id: copy.message_id,
-            }));
-        }
-        if !channels.contains(&copy.channel_id) {
-            channels.push(copy.channel_id);
-        }
-        for hex in copy.freed_attachments {
-            crate::blobs::release(&state.store, &state.media, &hex).await;
-        }
-    }
-    for channel_id in channels {
-        super::super::threads::notify_reply(state, channel_id).await;
-    }
 }

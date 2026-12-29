@@ -44,7 +44,7 @@ use super::extract::{Json, MODULE};
 use super::module_host;
 use super::module_poster;
 use super::module_run::RunContext;
-use super::new_account::{self, Act};
+use super::new_account;
 use super::participant::{Participant, require_participant};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
@@ -330,9 +330,7 @@ async fn run_command(
 ) -> Result<Json<RunCommandResponse>, ApiError> {
     // Whatever a module is given it may post, so its input is held like a message.
     if module_id != CODE_RUNNER_MODULE_ID {
-        // A slash may be written escaped in the JSON a module reads.
-        let input = req.input.replace("\\/", "/");
-        new_account::ask(&state, ctx.user_id, Act::Show(&[&input])).await?;
+        new_account::ask_to_type(&state, ctx.user_id, &req.input).await?;
     }
     let outcome = if module_id == CODE_RUNNER_MODULE_ID {
         let permissions = state.store.base_permissions(ctx.user_id).await?;
