@@ -15,7 +15,7 @@ pub(super) async fn forget_of_member(
 ) -> sqlx::Result<()> {
     sqlx::query(
         "DELETE FROM join_dropped_links WHERE user_id = ?1
-            AND NOT EXISTS (SELECT 1 FROM pending_members WHERE user_id = ?1 AND held = 1)
+            AND NOT EXISTS (SELECT 1 FROM held_members WHERE user_id = ?1)
             AND NOT EXISTS (SELECT 1 FROM space_removals WHERE user_id = ?1)",
     )
     .bind(user)

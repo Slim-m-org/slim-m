@@ -57,8 +57,8 @@ pub(super) async fn is_recognised(
             "SELECT EXISTS (SELECT 1 FROM join_marks WHERE tag = ?1 AND banned_at > ?2)
                 AND (SELECT COUNT(*) FROM join_marks m
                       WHERE m.tag = ?1 AND m.banned_at IS NULL
-                        AND NOT EXISTS (SELECT 1 FROM pending_members p
-                                         WHERE p.user_id = m.user_id AND p.held = 1)) <= ?3",
+                        AND NOT EXISTS (SELECT 1 FROM held_members h
+                                         WHERE h.user_id = m.user_id)) <= ?3",
         )
         .bind(tag.as_slice())
         .bind(now - WAIT_AT_MOST_MS)
@@ -145,11 +145,14 @@ pub(in crate::store) async fn unban_marks(
         .bind(user)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("UPDATE pending_members SET since = ? WHERE user_id = ? AND held = 1")
-        .bind(now)
-        .bind(user)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE pending_members SET since = ?1
+          WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM held_members WHERE user_id = ?2)",
+    )
+    .bind(now)
+    .bind(user)
+    .execute(&mut *conn)
+    .await?;
     dropped_links::forget_of_member(conn, user).await
 }
 

@@ -33,8 +33,8 @@ impl Store {
                           COALESCE((SELECT MAX(d.last_seen_at) FROM devices d WHERE d.user_id = u.id), 0))
                           AS "seen!: i64"
                FROM users u WHERE u.deleted_at IS NULL AND u.is_bot = 0
-                 AND NOT EXISTS (SELECT 1 FROM pending_members pm
-                                 WHERE pm.user_id = u.id AND pm.held = 1)"#
+                 AND NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = u.id)"#
         )
         .fetch_all(&self.pool)
         .await

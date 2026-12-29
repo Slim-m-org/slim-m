@@ -70,7 +70,7 @@ impl Store {
             let mut query = sqlx::QueryBuilder::new(
                 "SELECT u.id FROM users u WHERE u.deleted_at IS NULL AND u.is_webhook = 0
                  AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)
-                 AND NOT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = u.id AND p.held = 1)
+                 AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = u.id)
                  AND u.id IN (",
             );
             let mut list = query.separated(", ");

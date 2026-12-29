@@ -20,6 +20,8 @@ Each Space chooses its steps, and turning one on never touches anybody who is in
 
 An account that only has the rules left is capped by its permissions, as before.
 An account that waits for anything else is held: it is nobody to the others yet.
+The view `held_members` is the one place that says who that is, and every query and trigger reads it.
+It is no generated column, because the backup reads the database without writing to it, and SQLite 3.45 and older cannot copy a table with one that way.
 Many routes ask for a sign-in and no permission, such as the member list, so the cap alone would not have been enough.
 A held account is therefore refused on every route that is not on a short list, and a new route is closed to it until somebody lists it.
 It gets no socket, is on no member list, cannot be mentioned or written to, and its requests do not count as visits, so it cannot keep a sleeping server awake.

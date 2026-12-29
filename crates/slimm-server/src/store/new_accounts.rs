@@ -144,7 +144,7 @@ pub(super) async fn keep_members_free(
         "INSERT OR IGNORE INTO new_account_freed (user_id, freed_at) \
          SELECT u.id, ?1 FROM users u \
          WHERE u.deleted_at IS NULL \
-           AND NOT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = u.id AND p.held = 1) \
+           AND NOT EXISTS (SELECT 1 FROM held_members h WHERE h.user_id = u.id) \
            AND (?2 = 0 OR COALESCE(u.let_in_at, u.created_at) + ?2 * 1000 <= ?1)",
     )
     .bind(now_ms())

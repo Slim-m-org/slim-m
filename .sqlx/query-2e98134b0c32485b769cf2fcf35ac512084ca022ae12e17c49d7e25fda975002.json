@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT role_id AS \"role_id!: RoleId\", COUNT(*) AS \"count!: i64\"\n               FROM member_roles mr\n               WHERE NOT EXISTS (SELECT 1 FROM pending_members pm\n                                 WHERE pm.user_id = mr.user_id AND pm.held = 1)\n               GROUP BY role_id",
+  "query": "SELECT role_id AS \"role_id!: RoleId\", COUNT(*) AS \"count!: i64\"\n               FROM member_roles mr\n               WHERE NOT EXISTS (SELECT 1 FROM held_members h\n                                 WHERE h.user_id = mr.user_id)\n               GROUP BY role_id",
   "describe": {
     "columns": [
       {
@@ -29,5 +29,5 @@
       false
     ]
   },
-  "hash": "803fd5b96fd31af6984da50428b9e8463c966cdcdc4909264b795e531111ea91"
+  "hash": "2e98134b0c32485b769cf2fcf35ac512084ca022ae12e17c49d7e25fda975002"
 }

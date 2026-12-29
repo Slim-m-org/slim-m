@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT user_id AS \"user_id!: UserId\",\n                      session_id AS \"session_id!: SessionId\",\n                      device_id AS \"device_id!: DeviceId\",\n                      confirms_refresh_hash,\n                      EXISTS (SELECT 1 FROM pending_members p\n                               WHERE p.user_id = access_tokens.user_id AND p.held = 1) AS \"held!: bool\"\n               FROM access_tokens\n               WHERE token_hash = ? AND expires_at > ?",
+  "query": "SELECT user_id AS \"user_id!: UserId\",\n                      session_id AS \"session_id!: SessionId\",\n                      device_id AS \"device_id!: DeviceId\",\n                      confirms_refresh_hash,\n                      EXISTS (SELECT 1 FROM held_members h\n                               WHERE h.user_id = access_tokens.user_id) AS \"held!: bool\"\n               FROM access_tokens\n               WHERE token_hash = ? AND expires_at > ?",
   "describe": {
     "columns": [
       {
@@ -65,5 +65,5 @@
       false
     ]
   },
-  "hash": "704783d2f05243c77c7e4a17dabfd96d00822078b518ca35c197561ba0fcb331"
+  "hash": "802c725f182418ed699cb28470c320b91cf8e191bf7b02502646e82b2ddbf489"
 }
