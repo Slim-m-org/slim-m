@@ -17,6 +17,7 @@ import '../../voice/providers/voice_flags.dart';
 import 'account.dart';
 import 'account_databases.dart';
 import 'account_index_writer.dart';
+import '../../../invite_pending.dart' show carryPendingInvite;
 import 'account_removal.dart';
 import 'account_restore_retry.dart';
 import 'account_runtime.dart';
@@ -331,6 +332,7 @@ class AccountHost extends ChangeNotifier {
   void _mergeInto(AccountRuntime duplicate, String origin) {
     final target = runtimeFor(origin);
     if (target == null) return;
+    carryPendingInvite(duplicate.container, target.container);
     duplicate.slot.account = null;
     unawaited(switchTo(origin));
     _retire(duplicate);
