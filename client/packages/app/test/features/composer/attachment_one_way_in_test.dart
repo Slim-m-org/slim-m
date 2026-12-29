@@ -3,6 +3,7 @@
 /// limit is named as its own, and a channel without the right takes none.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,6 +13,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/features/composer/providers/composer_attachment_drop.dart';
 import 'package:slimm_app/src/features/composer/widgets/attachment_limit.dart';
+import 'package:slimm_app/src/features/composer/widgets/attachment_intake.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_attachment_server.dart';
 import 'package:slimm_app/src/features/composer/widgets/composer_attachments.dart';
 import 'package:slimm_app/src/features/share/providers/incoming_share.dart';
@@ -93,6 +95,62 @@ void main() {
     );
     expect(into.items, isEmpty);
     expect(into.refusal, noFilesHereNotice);
+  });
+
+  FileSource file(String name, int length) => FileSource(
+    name: name,
+    length: () async => length,
+    readAll: () async => Uint8List(length),
+    openRead: () => Stream.value(Uint8List(length)),
+  );
+
+  test('several files over the limit are told in one sentence', () async {
+    final into = staging();
+    await stageAll(into, [
+      for (final name in ['a', 'b', 'c', 'd']) file(name, 200),
+      file('ok', 2),
+    ]);
+    expect(into.items.map((a) => a.filename), ['ok']);
+    expect(
+      into.refusal,
+      "a, b and 2 more are over your trial account's limit of 100 B per file.",
+    );
+  });
+
+  test('a queued send is held for a file then found too big', () async {
+    final asked = Completer<AttachmentLimit?>();
+    final into = AttachmentStagingController(
+      maxBytes: () => asked.future,
+      upload: _store,
+    );
+    addTearDown(into.dispose);
+    final sent = <List<String>>[];
+    unawaited(into.stage(Uint8List(200), 'big.png'));
+    into.queueSend((staged) async => sent.add(staged.ids));
+    asked.complete((bytes: 100, trial: false));
+    await pumpEventQueue();
+    expect(sent, isEmpty);
+    expect(into.failedCount, 1);
+    into.remove(into.items.single.localId);
+    await pumpEventQueue();
+    expect(sent, [<String>[]]);
+  });
+
+  test('a queued send carries a picture once its limit is known', () async {
+    final asked = Completer<AttachmentLimit?>();
+    final into = AttachmentStagingController(
+      maxBytes: () => asked.future,
+      upload: _store,
+    );
+    addTearDown(into.dispose);
+    final sent = <List<String>>[];
+    unawaited(into.stage(Uint8List(20), 'pasted.png'));
+    into.queueSend((staged) async => sent.add(staged.ids));
+    asked.complete(null);
+    await pumpEventQueue();
+    expect(sent, [
+      ['pasted.png'],
+    ]);
   });
 
   Future<AttachmentLimit?> limit({required bool trial, required int server}) {

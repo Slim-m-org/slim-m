@@ -7,6 +7,7 @@ import 'package:desktop_drop/desktop_drop.dart' show DropItem;
 
 import '../../../widgets/dropped_item_kind.dart';
 import '../providers/composer_attachment_drop.dart';
+import 'attachment_limit.dart';
 import 'composer_attachments.dart';
 
 /// [notes] are what the caller already knows was left out.
@@ -17,13 +18,15 @@ Future<void> stageAll(
 }) async {
   staging.dismissRefusal();
   final said = <String>{...notes};
+  final oversize = OversizeFiles();
   void tell() {
-    if (said.isNotEmpty) staging.refuse(said.join(' '));
+    final all = [...said, ?oversize.sentence];
+    if (all.isNotEmpty) staging.refuse(all.join(' '));
   }
 
   tell();
   for (final file in files) {
-    final refusal = await staging.stageFile(file);
+    final refusal = await staging.stageFile(file, oversize: oversize);
     if (refusal != null) said.add(refusal);
     tell();
   }
