@@ -23,10 +23,10 @@ const _b = 'https://second.example';
 http.Response _answer(http.Request request) {
   final path = request.url.path;
   final knows = request.url.host == 'second.example';
-  if (path == '/channels/t9/thread-parent') {
+  if (path.endsWith('/thread-parent')) {
     return http.Response(
       jsonEncode({
-        if (knows) ...{
+        if (knows && path == '/channels/t9/thread-parent') ...{
           'parent_channel_id': 'cb',
           'parent_channel_name': 'beta',
           'parent_message_id': 'm1',
