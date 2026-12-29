@@ -74,6 +74,18 @@ void main() {
     expect(shell.frameless, isTrue);
   });
 
+  testWidgets('a title bar that could not be hidden brings the Linux system '
+      'one back, since the window is born without it', (tester) async {
+    final port = FakeDesktopWindowPort()
+      ..hideTitleBarError = StateError('hung');
+    shell = shellFor(port);
+
+    await shell.lockSplashChrome();
+
+    expect(shell.frameless, isFalse);
+    expect(port.showTitleBarCalls, 1);
+  });
+
   testWidgets('on Windows the native title bar stays hidden past the '
       'handoff, so only the frameless bar shows', (tester) async {
     SharedPreferences.setMockInitialValues({});

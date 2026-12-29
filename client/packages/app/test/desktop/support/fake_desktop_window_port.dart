@@ -63,6 +63,7 @@ class FakeDesktopWindowPort implements DesktopWindowPort {
   int restoreCalls = 0;
   int centerCalls = 0;
   int hideTitleBarCalls = 0;
+  Object? hideTitleBarError;
   int showTitleBarCalls = 0;
   final List<ResizeEdge> startResizingCalls = [];
 
@@ -179,7 +180,11 @@ class FakeDesktopWindowPort implements DesktopWindowPort {
   @override
   Future<void> setPreventClose(bool value) async {}
   @override
-  Future<void> hideTitleBar() async => hideTitleBarCalls++;
+  Future<void> hideTitleBar() async {
+    hideTitleBarCalls++;
+    if (hideTitleBarError case final error?) throw error;
+  }
+
   @override
   Future<void> showTitleBar() async => showTitleBarCalls++;
   @override

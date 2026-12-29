@@ -22,6 +22,10 @@ class LinuxRunnerSplashCornersTest(LinuxRunnerGtkTestCase):
         done = run("see-through", wayland=self.weston())
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_the_window_is_born_without_a_title_bar(self):
+        done = self.build("splash_chrome")(wayland=self.weston())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

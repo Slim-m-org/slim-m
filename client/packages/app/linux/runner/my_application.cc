@@ -20,6 +20,7 @@
 #include "linux_window_present_channel.h"
 #include "linux_window_suspended_channel.h"
 #include "plug_extents_guard.h"
+#include "splash_chrome.h"
 #include "splash_corners.h"
 #include "view_present_guard.h"
 #include "web_app_channel.h"
@@ -54,6 +55,7 @@ static gboolean first_frame_watchdog_cb(gpointer user_data) {
   self->first_frame_watchdog = 0;
   g_warning("No first frame after %u s; showing the window anyway",
             kFirstFrameTimeoutSeconds);
+  splash_chrome_restore(self->window);
   gtk_widget_show(GTK_WIDGET(self->window));
   return G_SOURCE_REMOVE;
 }
@@ -89,15 +91,7 @@ static void my_application_activate(GApplication* application) {
     }
   }
 #endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "slim-m");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "slim-m");
-  }
+  splash_chrome_install(window, use_header_bar);
 
   // 360x260 matches DesktopWindowShell.splashWindowSize (desktop_window_shell.dart): the GTK/Impeller embedder only completes a resize once a frame at the new size exists, so the window must be born at the splash size rather than resized into it after runApp.
   gtk_window_set_default_size(window, 360, 260);
