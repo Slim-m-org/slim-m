@@ -21,7 +21,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'package:go_router/go_router.dart';
@@ -47,10 +46,8 @@ import '../../../routing/routes.dart';
 import '../widgets/call_page_seen.dart';
 import '../widgets/confirmed_join.dart';
 import 'call_details_pane.dart';
-import 'voice_in_call.dart';
 import '../../canvas/screens/canvas_pane.dart' show canvasOpenProvider;
-import 'voice_join_preview.dart';
-import 'voice_left_page.dart';
+import 'voice_stage_view.dart';
 import 'voice_text_pane.dart';
 
 class VoiceScreen extends ConsumerStatefulWidget {
@@ -371,66 +368,6 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
         DateTime.now().difference(leftAt) < VoiceState.rejoinGuardWindow;
   }
 
-  String _waitingStage({
-    required bool connecting,
-    required bool busyElsewhere,
-    required bool attempted,
-  }) {
-    if (_elsewhere != null) return 'elsewhere';
-    if (connecting || (_checking && !busyElsewhere)) return 'connecting';
-    // Arriving to read or look shows the page; only a press on its Join asks to switch.
-    final looking = widget.openChat || widget.openDetails;
-    if (busyElsewhere && (!looking || _switchJoin != null)) return 'switch';
-    return attempted ? 'left' : 'joining';
-  }
-
-  Widget _callBody(
-    String stage, {
-    required VoiceFlags voice,
-    required VoiceController controller,
-    required bool connectingHere,
-    required String? errorMessage,
-    required bool canRetry,
-  }) {
-    final channelId = widget.channelId;
-    return AppFadeIn(
-      // 'joining' reads as 'connecting' here, so a fresh arrival never fades through a stage nobody would see.
-      key: ValueKey('voice-${stage == 'joining' ? 'connecting' : stage}'),
-      child: switch (stage) {
-        'call' => VoiceInCall(channelId: channelId, isDm: widget.isDm),
-        // A rejoin in progress never reaches here: it maps to 'call' above, with its own overlay instead of this full-screen spinner.
-        'connecting' || 'joining' => VoiceConnecting(
-          channelId: channelId,
-          negotiating: connectingHere,
-          onCancel: () => _cancelJoin(controller),
-        ),
-        'elsewhere' => VoiceJoinHerePrompt(
-          elsewhereChannelId: _elsewhere!,
-          onJoin: _joinHere,
-          onCancel: _cancelJoinHere,
-        ),
-        'switch' => VoiceSwitchPrompt(
-          onSwitch: () => _switchNow(controller),
-          errorMessage: _hold.message,
-          busy: _checking && _switching,
-          onCancel: _switchJoin == null ? null : _cancelSwitch,
-        ),
-        _ => VoiceLeftPage(
-          channelId: channelId,
-          isDm: widget.isDm,
-          voice: voice,
-          cameToRead: widget.openChat,
-          errorMessage: errorMessage,
-          canRetry: canRetry,
-          onJoin: ({withMic = false}) =>
-              _joinMuted(controller, withMic: withMic),
-          onRejoin: () => _rejoin(controller),
-          onStopWaiting: _hold.waiting ? () => setState(_hold.clear) : null,
-        ),
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(canvasOpenProvider, (_, open) {
@@ -496,21 +433,39 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     // than a blank screen while that happens. See VoiceInCall's own banner.
     final stage = voice.inCallStageFor(channelId)
         ? 'call'
-        : _waitingStage(
+        : voiceWaitingStage(
+            elsewhere: _elsewhere != null,
             connecting: connectingHere || joiningHere,
+            checking: _checking,
+            looking: widget.openChat || widget.openDetails,
+            switchPressed: _switchJoin != null,
             busyElsewhere: busyElsewhere,
             attempted: attemptedThis,
           );
 
     if (stage == 'joining') _maybeAutoJoin(controller);
 
-    final callBody = _callBody(
-      stage,
+    final callBody = VoiceStageView(
+      stage: stage,
+      channelId: channelId,
+      isDm: widget.isDm,
       voice: voice,
-      controller: controller,
       connectingHere: connectingHere,
+      elsewhereChannelId: _elsewhere,
+      cameToRead: widget.openChat,
       errorMessage: errorMessage,
       canRetry: canRetry,
+      switchError: _hold.message,
+      switchBusy: _checking && _switching,
+      onCancelJoin: () => _cancelJoin(controller),
+      onJoinHere: _joinHere,
+      onCancelJoinHere: _cancelJoinHere,
+      onSwitch: () => _switchNow(controller),
+      onCancelSwitch: _switchJoin == null ? null : _cancelSwitch,
+      onJoinMuted: ({withMic = false}) =>
+          _joinMuted(controller, withMic: withMic),
+      onRejoin: () => _rejoin(controller),
+      onStopWaiting: _hold.waiting ? () => setState(_hold.clear) : null,
     );
 
     // DmCallPane's own conversation already covers text for a DM's call; only a real voice channel gets the docked/tabbed pane below.
