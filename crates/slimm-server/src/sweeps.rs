@@ -23,6 +23,7 @@ pub use canvas_viewers::{
 };
 pub use poll_ends::run_poll_end_sweep_pass;
 pub(crate) use poll_ends::{spawn_poll_end_sweep, tell_poll_end};
+pub use voice::run_call_history_sweep_pass;
 pub(crate) use voice::{
     resume_running_calls, spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep,
     spawn_room_sweep,
@@ -52,7 +53,7 @@ pub async fn run_audit_log_sweep_pass(store: &store::Store) -> anyhow::Result<u6
 ///
 /// Lives beside the intervals so the admin alerts, which read a missed run as a failing sweep,
 /// cannot drift from the schedule.
-pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
+pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 9] = [
     ("token", TOKEN_SWEEP_INTERVAL),
     ("attachments", ATTACHMENT_SWEEP_INTERVAL),
     ("screen_stamps", ATTACHMENT_SWEEP_INTERVAL),
@@ -60,12 +61,17 @@ pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
     ("message_retention", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("call_transcripts", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("trial_accounts", TRIAL_SWEEP_INTERVAL),
+    ("call_history", voice::CALL_HISTORY_SWEEP_INTERVAL),
+    (
+        "voice_sessions",
+        crate::voice_session_sweeps::SWEEP_INTERVAL,
+    ),
 ];
 
 /// How often the sweep that is recorded under `name` looks for what is too old to keep.
 pub(crate) fn retention_interval(name: &str) -> std::time::Duration {
     let recorded = RECORDED_SWEEPS.iter().find(|(sweep, _)| *sweep == name);
-    // Only the call history, which is not on that list, and what is retried until it works.
+    // Only what is retried until it works is not on that list.
     recorded.map_or(UNLISTED_SWEEP_INTERVAL, |(_, interval)| *interval)
 }
 
@@ -80,7 +86,7 @@ pub(crate) const TRIAL_SWEEP_INTERVAL: std::time::Duration =
 /// `GET /space/storage`. Best-effort: a failure here is only ever logged,
 /// never allowed to affect the sweep it is called from, since the sweep's
 /// own work already committed before this runs.
-async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
+pub(crate) async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
     if let Err(err) = store.record_sweep_run(name, reclaimed).await {
         tracing::warn!(error = %err, sweep = name, "failed to record sweep run status");
     }
@@ -233,15 +239,20 @@ pub(crate) fn spawn_token_sweep(store: store::Store) {
     });
 }
 
-/// One pass of the token sweep, callable without the timer.
+/// One pass of the token sweep, callable without the timer. The run is recorded only when every
+/// deletion with a promised date worked, so that admins hear of one that keeps failing.
 pub async fn run_token_sweep_pass(store: &store::Store) {
+    let mut promises_kept = true;
     match store
         .finish_interrupted_account_purges(INTERRUPTED_PURGE_AFTER_MS)
         .await
     {
         Ok(0) => {}
         Ok(finished) => tracing::info!(finished, "finished interrupted account deletions"),
-        Err(err) => tracing::warn!(error = %err, "finishing interrupted account deletions failed"),
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "finishing interrupted account deletions failed");
+        }
     }
     // A deleted account's Discord number is gone from the tables, and so from memory by now.
     store.forget_discord_numbers();
@@ -254,7 +265,10 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     match store.sweep_debug_logs().await {
         Ok(0) => {}
         Ok(swept) => tracing::info!(swept, "swept expired debug logs"),
-        Err(err) => tracing::warn!(error = %err, "debug log sweep failed"),
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "debug log sweep failed");
+        }
     }
     match store.sweep_dead_invites().await {
         Ok(0) => {}
@@ -267,7 +281,10 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     match store.sweep_join_marks(store::now_ms()).await {
         Ok(0) => {}
         Ok(swept) => tracing::info!(swept, "swept what the join checks keep for a while"),
-        Err(err) => tracing::warn!(error = %err, "join check sweep failed"),
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "join check sweep failed");
+        }
     }
     match store.sweep_login_throttle().await {
         Ok(0) => {}
@@ -285,7 +302,9 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
                     "swept expired token rows"
                 );
             }
-            record_sweep_run(store, "token", swept.total() as i64).await;
+            if promises_kept {
+                record_sweep_run(store, "token", swept.total() as i64).await;
+            }
         }
         Err(err) => tracing::warn!(error = %err, "token sweep failed"),
     }

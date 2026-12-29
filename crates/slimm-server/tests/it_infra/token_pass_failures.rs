@@ -34,3 +34,18 @@ async fn a_pass_that_could_not_delete_tokens_is_not_recorded() {
 async fn a_pass_that_could_not_delete_debug_logs_is_not_recorded() {
     assert!(!counts_as_good_without("token-pass-logs", Some("debug_logs")).await);
 }
+
+#[tokio::test]
+async fn a_pass_that_could_not_delete_call_times_is_not_recorded() {
+    let app = TestApp::start("call-pass-failure").await;
+    for table in ["voice_sessions", "voice_call_events"] {
+        let sql = format!("ALTER TABLE {table} RENAME TO {table}_away");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    slimm_server::run_voice_session_sweep_pass(&app.store).await;
+    slimm_server::run_call_history_sweep_pass(&app.store).await;
+    assert!(app.store.sweep_statuses().await.unwrap().is_empty());
+}

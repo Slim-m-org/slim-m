@@ -244,14 +244,19 @@ async fn decline(
 
 /// Deletes the accounts that waited too long at `now`, answering how many.
 pub async fn close_overdue(state: &AppState, now: i64) -> usize {
+    close_each_overdue(state, now).await.0
+}
+
+/// [`close_overdue`], also answering whether every one that was due is gone now.
+pub(super) async fn close_each_overdue(state: &AppState, now: i64) -> (usize, bool) {
     let overdue = match state.store.overdue_join_requests(now).await {
         Ok(overdue) => overdue,
         Err(err) => {
             tracing::warn!(error = %err, "could not list the accounts that waited too long");
-            return 0;
+            return (0, false);
         }
     };
-    let mut closed_count = 0;
+    let (mut closed_count, mut all_gone) = (0, true);
     for user in overdue {
         match state.store.close_overdue_join_request(user, now).await {
             Ok(None) => {}
@@ -259,10 +264,13 @@ pub async fn close_overdue(state: &AppState, now: i64) -> usize {
                 super::members::deleted_account::finish_closed_account(state, user, closed).await;
                 closed_count += 1;
             }
-            Err(err) => tracing::warn!(?err, "could not delete an account that waited too long"),
+            Err(err) => {
+                all_gone = false;
+                tracing::warn!(?err, "could not delete an account that waited too long");
+            }
         }
     }
-    closed_count
+    (closed_count, all_gone)
 }
 
 #[cfg(test)]

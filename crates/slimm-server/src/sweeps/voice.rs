@@ -63,7 +63,8 @@ pub(crate) async fn resume_running_calls(
 }
 
 /// How often call history past its retention is deleted (decision 0066).
-const CALL_HISTORY_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+pub(super) const CALL_HISTORY_SWEEP_INTERVAL: std::time::Duration =
+    std::time::Duration::from_secs(60 * 60);
 
 /// Runs the call history retention sweep in the background; see [`spawn_recorded_sweep`].
 pub(crate) fn spawn_call_history_sweep(store: store::Store) {
@@ -71,12 +72,16 @@ pub(crate) fn spawn_call_history_sweep(store: store::Store) {
     let name = "call_history";
     spawn_recorded_sweep(sweep_store, name, CALL_HISTORY_SWEEP_INTERVAL, move || {
         let store = store.clone();
-        async move {
-            if let Err(err) = store.sweep_voice_events().await {
-                tracing::warn!(%err, "could not sweep old call history");
-            }
-        }
+        async move { run_call_history_sweep_pass(&store).await }
     });
+}
+
+/// One pass of the call history retention sweep, callable without the timer.
+pub async fn run_call_history_sweep_pass(store: &store::Store) {
+    match store.sweep_voice_events().await {
+        Ok(swept) => super::record_sweep_run(store, "call_history", swept as i64).await,
+        Err(err) => tracing::warn!(%err, "could not sweep old call history"),
+    }
 }
 
 /// How often emptied temporary voice rooms are looked for; the webhook
