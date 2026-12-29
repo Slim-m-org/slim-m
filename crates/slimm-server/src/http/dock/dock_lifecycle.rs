@@ -61,8 +61,7 @@ pub(in crate::http) async fn uninstall(
                 || uninstall_connector(&state, &id, ctx.user_id).await?
         }
     };
-    state.dock.slot_cache().invalidate_module(&id);
-    crate::http::module_rooms::end_module(&state, &id);
+    crate::http::module_rooms::module_went_off(&state, &id).await;
     if uninstalled && let Some(grants) = grants {
         grants.announce(&state);
     }
@@ -212,7 +211,7 @@ async fn apply_enabled(
     state.dock.slot_cache().invalidate_module(id);
     announce_connector_grants(state, id).await?;
     if !enabled {
-        crate::http::module_rooms::end_module(state, id);
+        crate::http::module_rooms::module_went_off(state, id).await;
         close_principal_sockets(state, id).await;
     }
     // The supervisor wait can be long, and a disable queued behind it must not be.

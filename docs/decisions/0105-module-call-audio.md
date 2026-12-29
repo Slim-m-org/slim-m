@@ -161,6 +161,7 @@ A module that wants call text declares the capability and a `call_audio` block:
 - The "I understand what this module can do" tick is required whenever `call.audio` is requested, verified module or not.
   This departs from 0067, where a verified module's Install press is the acknowledgement, because this power reaches people other than the admin.
 - Approval never survives a new build, and is asked again when `purpose`, `keeps` or `permission` changes.
+- An update, like switching the module off, ends what the module is hearing. It hears the call again only when someone asks anew and everyone agrees to the words of the new build.
 
 ### Choosing channels
 
