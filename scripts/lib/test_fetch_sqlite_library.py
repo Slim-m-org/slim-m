@@ -7,6 +7,7 @@ import importlib.util
 import io
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -178,6 +179,29 @@ class LayoutTest(unittest.TestCase):
                 with self.subTest(file=path.name, job=job.split(":")[0]):
                     self.assertIn("subosito/flutter-action", job[:use])
         self.assertGreater(callers, 10)
+
+
+class ResolvePackagesTest(unittest.TestCase):
+    def resolve(self, *answers):
+        with patch.object(fetch_sqlite.subprocess, "run", side_effect=answers) as run, \
+                contextlib.redirect_stdout(io.StringIO()):
+            try:
+                fetch_sqlite.resolve_packages("flutter", lambda _: None)
+            finally:
+                self.runs = run.call_args_list
+
+    def test_a_stalled_fetch_is_given_up_and_tried_again(self):
+        self.resolve(subprocess.CalledProcessError(69, "flutter"), None)
+        self.assertEqual(len(self.runs), 2)
+        for call in self.runs:
+            self.assertGreater(int(call.kwargs["env"]["GIT_HTTP_LOW_SPEED_LIMIT"]), 0)
+            self.assertLessEqual(int(call.kwargs["env"]["GIT_HTTP_LOW_SPEED_TIME"]), 120)
+            self.assertIn("PATH", call.kwargs["env"])
+
+    def test_it_fails_after_the_last_attempt(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.resolve(*[subprocess.CalledProcessError(65, "flutter")] * fetch_sqlite.ATTEMPTS)
+        self.assertEqual(len(self.runs), fetch_sqlite.ATTEMPTS)
 
 
 if __name__ == "__main__":
