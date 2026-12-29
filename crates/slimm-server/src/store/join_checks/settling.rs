@@ -237,6 +237,27 @@ impl Store {
         Ok(held)
     }
 
+    /// Those of `people` who wait, or were let in at `since` or later.
+    pub async fn held_or_let_in_since(
+        &self,
+        people: &[UserId],
+        since: i64,
+    ) -> anyhow::Result<HashSet<UserId>> {
+        let mut found = self.held_among(people).await?;
+        for chunk in people.chunks(MAX_IDS_PER_QUERY) {
+            let mut query = sqlx::QueryBuilder::new("SELECT id FROM users WHERE let_in_at >= ");
+            query.push_bind(since).push(" AND id IN (");
+            let mut list = query.separated(", ");
+            for user in chunk {
+                list.push_bind(*user);
+            }
+            query.push(")");
+            let rows: Vec<UserId> = query.build_query_scalar().fetch_all(&self.pool).await?;
+            found.extend(rows);
+        }
+        Ok(found)
+    }
+
     /// Counts a sign-in as a visit, which keeps the server up, unless `user` only waits.
     pub(in crate::store) async fn visited_by(&self, user: UserId) -> anyhow::Result<()> {
         if !self.is_held(user).await? {

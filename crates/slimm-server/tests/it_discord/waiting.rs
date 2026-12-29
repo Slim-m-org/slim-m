@@ -135,9 +135,44 @@ async fn a_row_on_somebody_who_waits_is_kept_and_shown_to_no_bot() {
     let kept = world.native(&admin, "GET", &rows, Value::Null).await;
     assert!(kept.to_string().contains(&robin), "{kept}");
 
+    // It cannot tell a number that waits from one that nobody has.
+    for (method, more) in [
+        ("PUT", json!({"type": 1, "deny": "1024"})),
+        ("DELETE", Value::Null),
+    ] {
+        let mut answers = Vec::new();
+        for id in [&robin_number, &number(&uuid::Uuid::now_v7().to_string())] {
+            let path = format!("{}/permissions/{id}", at(&general));
+            let answer = world.call(method, &path, more.clone()).await;
+            answers.push((answer.status, answer.body));
+        }
+        assert_eq!(answers[0], answers[1], "{method}");
+    }
+
+    let known = world.get(&at(&general)).await["permission_overwrites"].clone();
+    live.until_quiet().await;
     let accept = format!("/join/requests/{robin}/accept");
     world.native(&admin, "POST", &accept, Value::Null).await;
-    assert!(has_row(&world.get(&at(&general)).await, &robin_number));
+    let mut told = Vec::new();
+    while told.len() < 2 {
+        let channel = live.next("CHANNEL_UPDATE").await;
+        assert!(has_row(&channel, &robin_number), "{channel}");
+        told.push(channel["id"].clone());
+    }
+    assert!(told.contains(&json!(world.general)), "{told:?}");
+    assert!(told.contains(&json!(number(category))), "{told:?}");
+
+    // What the bot sends may be older than what it was just told.
+    let old = json!({"permission_overwrites": known});
+    let kept = world.ok("PATCH", &at(&general), old.clone()).await;
+    assert!(has_row(&kept, &robin_number), "{kept}");
+    // Later the same list means that the row is to go.
+    sqlx::query("UPDATE users SET let_in_at = let_in_at - 61000 WHERE username = 'robin'")
+        .execute(&world.app.pool)
+        .await
+        .unwrap();
+    let gone = world.ok("PATCH", &at(&general), old).await;
+    assert!(!has_row(&gone, &robin_number), "{gone}");
 }
 
 #[tokio::test]
