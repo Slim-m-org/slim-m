@@ -367,6 +367,8 @@ class DmCallRingController extends StateNotifier<DmCallRingState> {
     _answeredRingId = ring.ringId;
     _answeredChannelId = ring.channelId;
     state = state.copyWith(callKit: CallKitPhase.none);
+    // The system screen answered it, so it is not asked about while the DM loads.
+    dismissIncoming();
     await ensureChannelLoaded(ring.channelId);
     // Hung up or cancelled on the system's screen meanwhile.
     if (!mounted || _answeredRingId != ring.ringId) return;

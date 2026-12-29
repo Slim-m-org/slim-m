@@ -153,6 +153,7 @@ startupPromptProvider
 startupStatusProvider
 syncControllerProvider
 syncResyncProvider
+syncSettlingProvider
 tappedInviteProvider
 tappedSpaceProvider
 themeSelectionProvider

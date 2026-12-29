@@ -11,6 +11,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import 'voice_controller.dart';
 import 'voice_health.dart';
 
@@ -71,6 +72,8 @@ class OwnHandController extends Notifier<OwnHand> {
 
   @override
   OwnHand build() {
+    followSession(ref);
+    _kept = _takingBack = false;
     ref.onDispose(_cancelAll);
     final now = _seenIn(ref.read(voiceControllerProvider));
     _upIn = now.up ? now.channelId : null;

@@ -14,6 +14,7 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import 'bluetooth_permission_provider.dart';
 import 'call_connect_failure.dart';
 import 'call_owner.dart';
@@ -59,7 +60,10 @@ VoiceSession callSession(
 );
 
 /// The channel of the call this device joined last if that is the Space's AFK channel, as its join token said.
-final afkCallProvider = StateProvider<String?>((ref) => null);
+final afkCallProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 class VoiceSfuConnect {
   VoiceSfuConnect(

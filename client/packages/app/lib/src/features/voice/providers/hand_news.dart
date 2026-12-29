@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../providers/session_scope.dart';
 import 'call_arrivals.dart' show CallPerson, kArrivalSettle, kArrivalShown;
 import 'voice_controller.dart';
 
@@ -72,6 +73,7 @@ class HandNewsNotifier extends Notifier<HandNews> {
 
   @override
   HandNews build() {
+    followSession(ref);
     ref.onDispose(() => _shown?.cancel());
     final now = _Hands.of(ref.read(voiceControllerProvider));
     _enter(now.channelId);
