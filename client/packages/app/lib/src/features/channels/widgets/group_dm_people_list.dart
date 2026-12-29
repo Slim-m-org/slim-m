@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/providers.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../members/widgets/user_avatar.dart';
+import '../../members/widgets/member_picker.dart' show nobodyMatches;
 
 const _listMaxHeight = 240.0;
 
@@ -76,17 +77,13 @@ class _GroupDmPeopleListState extends ConsumerState<GroupDmPeopleList> {
         onRetry: () => ref.invalidate(membersProvider),
       );
     }
-    final needle = _search.text.trim().toLowerCase();
     final people = [
       for (final m in members.valueOrNull ?? const <api.UserProfile>[])
         if (m.id != selfId &&
             !m.isBot &&
             !m.isWebhook &&
             !widget.exclude.contains(m.id) &&
-            (needle.isEmpty ||
-                '${m.displayName} ${m.username}'.toLowerCase().contains(
-                  needle,
-                )))
+            api.personMatches(_search.text, m))
           m,
     ];
     return Column(
@@ -113,7 +110,7 @@ class _GroupDmPeopleListState extends ConsumerState<GroupDmPeopleList> {
               ? Padding(
                   padding: const EdgeInsets.all(AppSpacing.s12),
                   child: Text(
-                    members.isLoading ? 'Loading...' : 'No one matches.',
+                    members.isLoading ? 'Loading...' : nobodyMatches,
                     style: AppText.caption.copyWith(
                       color: tokens.textSecondary,
                     ),

@@ -20,9 +20,6 @@ import '../../providers/debug_logs_controller.dart';
 import '../../providers/theme_file_io.dart';
 import '../../widgets/settings_entity_row.dart';
 
-String _size(int bytes) =>
-    bytes < 1024 ? '$bytes B' : '${(bytes / 1024).ceil()} KB';
-
 String _fileName(api.DebugLogEntry entry) =>
     'debug-log-${entry.username}-${entry.id}.txt';
 
@@ -99,7 +96,7 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
       headline: sender,
       details: [
         Text(
-          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} - ${_size(entry.sizeBytes)}',
+          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} - ${formatByteSize(entry.sizeBytes)}',
           style: caption,
         ),
         Text('${entry.platform} - ${entry.appVersion}', style: caption),

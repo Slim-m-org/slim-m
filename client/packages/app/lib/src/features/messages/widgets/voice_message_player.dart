@@ -17,6 +17,7 @@ import '../../../widgets/voice_waveform.dart';
 import '../providers/voice_playback.dart';
 import '../providers/voice_transcripts.dart';
 import 'voice_transcript_line.dart';
+import '../../../format.dart';
 
 /// Wide enough for a minute of speech to read, narrow enough to stay a chip.
 const double kVoicePlayerMaxWidth = 320;
@@ -107,7 +108,7 @@ class VoiceMessagePlayer extends ConsumerWidget {
                   ),
                   const SizedBox(width: AppSpacing.s8),
                   Text(
-                    formatVoiceDuration(label),
+                    formatPlaybackTime(label),
                     key: const Key('voice-player-time'),
                     style: AppText.caption.copyWith(
                       color: tokens.textSecondary,
@@ -191,7 +192,7 @@ class _Seekable extends StatelessWidget {
   }
 
   String _spoken(Duration at) =>
-      '${formatVoiceDuration(at)} of ${formatVoiceDuration(total)}';
+      '${formatPlaybackTime(at)} of ${formatPlaybackTime(total)}';
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {

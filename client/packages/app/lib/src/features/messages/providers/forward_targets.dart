@@ -82,12 +82,8 @@ class ForwardTarget {
   /// Whether a send here should land on the chat rather than the call or board.
   bool get opensChat => kind == 'voice' || kind == 'canvas';
 
-  /// Whether this target answers to [query], which callers pass already
-  /// trimmed and lower-cased. Lives here rather than in the picker so the
-  /// rule and the fields it reads stay in one place.
-  bool matches(String query) =>
-      label.toLowerCase().contains(query) ||
-      (username?.toLowerCase().contains(query) ?? false);
+  /// Whether this target answers to what was typed in the picker.
+  bool matches(String query) => nameMatches(query, [label, username]);
 }
 
 /// Whether the thing being sent carries attachments: a channel that grants

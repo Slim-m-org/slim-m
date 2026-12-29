@@ -113,12 +113,9 @@ class _SignInState extends State<_SignIn> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppSpacing.s12,
             children: [
-              Text(
+              const AppSheetHeader(
                 'Sign in to Jellyfin',
-                style: AppText.body.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: AppWeights.semi,
-                ),
+                padding: EdgeInsets.zero,
               ),
               Text(
                 'Use your own Jellyfin account. The password is not kept.',

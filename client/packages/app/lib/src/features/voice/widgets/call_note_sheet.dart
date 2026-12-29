@@ -68,7 +68,6 @@ class _CallNoteSheetState extends ConsumerState<_CallNoteSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -80,19 +79,11 @@ class _CallNoteSheetState extends ConsumerState<_CallNoteSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          const AppSheetHeader(
             'Add a note',
-            style: AppText.heading.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.semi,
-            ),
+            caption: 'Everyone who can read this call\'s transcript sees it.',
+            padding: EdgeInsets.only(bottom: AppSpacing.s16),
           ),
-          const SizedBox(height: AppSpacing.s4),
-          Text(
-            'Everyone who can read this call\'s transcript sees it.',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.s16),
           AppInput(
             key: callNoteFieldKey,
             controller: _text,

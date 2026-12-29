@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_select_row.dart';
+import 'package:slimm_api/api.dart' as api;
 
 /// More choices than this get a search field and a bounded scrolling list.
 const int kSearchableChoiceThreshold = 8;
@@ -97,11 +98,11 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
   }
 
   List<SettingsChoice<T>> get _matches {
-    final q = _query.text.trim().toLowerCase();
+    final q = _query.text.trim();
     if (q.isEmpty) return widget.choices;
     return [
       for (final c in widget.choices)
-        if (c.label.toLowerCase().contains(q)) c,
+        if (api.nameMatches(q, [c.label])) c,
     ];
   }
 

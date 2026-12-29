@@ -270,5 +270,6 @@ export 'src/events_call_keys.dart'
         CallKeySent,
         CallKeyWanted;
 export 'src/models.dart';
+export 'src/name_match.dart';
 export 'src/text_marks.dart'
     show capCombiningMarks, foldMarks, inCodeRanges, kMaxMarksPerBase;

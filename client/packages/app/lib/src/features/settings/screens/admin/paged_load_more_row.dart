@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The end of a full page: more items may follow, and only asking finds out.
-/// Shared by the open-reports queue and the history feed beside it
-/// (`reports_screen.dart`, `report_history_pane.dart`), which page the same
-/// way. Split into its own file so neither imports the other just for this.
+/// The end of a paged list: more may follow, and only asking finds out.
 ///
 /// Carries the failure of the last attempt too, as the sentence its controller
 /// wrote, inline and next to its retry, rather than letting it replace the pages
@@ -14,8 +11,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-class ReportsLoadMoreRow extends StatelessWidget {
-  const ReportsLoadMoreRow({
+class PagedLoadMoreRow extends StatelessWidget {
+  const PagedLoadMoreRow({
     super.key,
     required this.loading,
     required this.error,

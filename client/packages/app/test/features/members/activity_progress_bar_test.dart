@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/widgets/activity_progress.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_app/src/format.dart';
 
 Widget _host(DateTime Function() clock, api.ActivityProgress progress) =>
     ProviderScope(
@@ -25,8 +26,11 @@ String _time(WidgetTester tester) =>
 
 void main() {
   test('formats minutes and hours', () {
-    expect(formatTrackTime(65000), '1:05');
-    expect(formatTrackTime(3725000), '1:02:05');
+    expect(formatPlaybackTime(const Duration(milliseconds: 65000)), '1:05');
+    expect(
+      formatPlaybackTime(const Duration(milliseconds: 3725000)),
+      '1:02:05',
+    );
   });
 
   testWidgets('ticks forward, then stops at the end of the track', (

@@ -251,20 +251,16 @@ PaletteResultItem _item(
 );
 
 Iterable<api.UserProfile> _people(List<api.UserProfile> members, String typed) {
-  final q = api.foldMarks(typed.startsWith('@') ? typed.substring(1) : typed);
-  return members.where(
-    (m) =>
-        api.foldMarks(m.displayName).contains(q) ||
-        m.username.toLowerCase().contains(q),
-  );
+  final query = typed.startsWith('@') ? typed.substring(1) : typed;
+  return members.where((m) => api.personMatches(query, m));
 }
 
 Iterable<Channel> _channels(List<Channel> channels, String typed) {
-  final q = api.foldMarks(typed.startsWith('#') ? typed.substring(1) : typed);
+  final query = typed.startsWith('#') ? typed.substring(1) : typed;
   return channels.where(
     (c) =>
         (c.kind == 'text' || c.kind == 'voice' || c.isCanvasChannel) &&
-        api.foldMarks(c.name).contains(q),
+        api.nameMatches(query, [c.name]),
   );
 }
 

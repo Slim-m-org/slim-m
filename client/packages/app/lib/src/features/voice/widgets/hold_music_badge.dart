@@ -21,6 +21,7 @@ import '../providers/hold_music_actions.dart';
 import '../providers/hold_music_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import '../../../providers/dock_reservation.dart';
+import '../../../format.dart';
 
 const _musicVolumeLabel = 'Music volume';
 
@@ -363,7 +364,7 @@ class _TimelineState extends State<_Timeline> {
         final elapsed = playback.position.inMilliseconds.clamp(0, millis);
         final shown = Duration(milliseconds: (_dragging ?? elapsed).round());
         final label =
-            '${formatClock(shown)} / ${total == null ? '-:--' : formatClock(total)}';
+            '${formatPlaybackTime(shown)} / ${total == null ? '-:--' : formatPlaybackTime(total)}';
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -399,10 +400,4 @@ class _TimelineState extends State<_Timeline> {
       },
     );
   }
-}
-
-/// `m:ss`, for a track that runs minutes.
-String formatClock(Duration d) {
-  final seconds = d.inSeconds;
-  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 }

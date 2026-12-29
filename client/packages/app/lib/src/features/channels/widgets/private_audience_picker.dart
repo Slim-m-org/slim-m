@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/admin_providers.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import '../../../providers/providers.dart';
+import '../../members/widgets/member_picker.dart' show nobodyMatches;
 
 /// `role:<id>` or `member:<id>`, the same key the permissions grid uses.
 String audienceKey(api.OverwriteTarget kind, String id) => '${kind.wire}:$id';
@@ -59,26 +60,24 @@ class _PrivateAudiencePickerState extends ConsumerState<PrivateAudiencePicker> {
       );
 
   String _emptyText({required bool loading}) =>
-      loading ? 'Loading...' : 'No roles or members match.';
+      loading ? 'Loading...' : nobodyMatches;
 
   List<Widget> _audienceRows(
     List<api.Role> roles,
     List<api.UserProfile> members,
     String? selfId,
   ) {
-    final needle = _search.text.trim().toLowerCase();
-    bool shows(String text) =>
-        needle.isEmpty || text.toLowerCase().contains(needle);
+    final query = _search.text;
     return [
       for (final role in roles)
-        if (!role.isEveryone && shows(role.name))
+        if (!role.isEveryone && api.nameMatches(query, [role.name]))
           _row(
             audienceKey(api.OverwriteTarget.role, role.id),
             AppIcons.shield,
             role.name,
           ),
       for (final m in members)
-        if (m.id != selfId && shows('${m.displayName} ${m.username}'))
+        if (m.id != selfId && api.personMatches(query, m))
           _row(
             audienceKey(api.OverwriteTarget.member, m.id),
             AppIcons.account,

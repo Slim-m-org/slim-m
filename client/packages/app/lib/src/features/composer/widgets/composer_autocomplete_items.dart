@@ -293,7 +293,7 @@ List<AutocompleteSuggestion> _mentions(
           _Ranked(
             rank,
             m.isBot ? _MentionKind.bot : _MentionKind.person,
-            '${foldForMatch(m.displayName)}\u0000${m.username.toLowerCase()}',
+            '${api.foldMarks(m.displayName)}\u0000${m.username.toLowerCase()}',
             AutocompleteSuggestion(
               insert: '@${m.username} ',
               label: m.displayName,
@@ -363,7 +363,7 @@ List<_Ranked> _roleCandidates(String term, List<api.UserProfile> members) {
         _Ranked(
           rank,
           _MentionKind.role,
-          foldForMatch(name),
+          api.foldMarks(name),
           AutocompleteSuggestion(
             insert: '@[$name] ',
             label: '@$name',

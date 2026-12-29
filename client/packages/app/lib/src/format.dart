@@ -48,10 +48,23 @@ String weekdayName(DateTime at) => const [
   'Saturday', 'Sunday',
 ][at.weekday - 1];
 
-const _monthsShort = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
+/// The English name of the month [at] falls in.
+String monthName(DateTime at) => const [
+  'January', 'February', 'March', 'April', 'May', 'June', //
+  'July', 'August', 'September', 'October', 'November', 'December',
+][at.month - 1];
+
+/// `Jan` to `Dec`.
+String monthShort(DateTime at) => monthName(at).substring(0, 3);
+
+/// How many calendar days [to] is after [from], by their dates alone.
+///
+/// Counted in UTC: two local midnights can lie 23 hours apart, which is no day.
+int calendarDaysBetween(DateTime from, DateTime to) => DateTime.utc(
+  to.year,
+  to.month,
+  to.day,
+).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
 /// When something in a list last moved, as short as it stays clear: the clock
 /// today, `Yesterday`, the weekday within a week, then `Mar 12` with its year
@@ -62,17 +75,26 @@ String formatListTime(
   required bool use24Hour,
 }) {
   final at = DateTime.fromMillisecondsSinceEpoch(epochMs);
-  // Counted in UTC, where no day is an hour short.
-  final days = DateTime.utc(
-    now.year,
-    now.month,
-    now.day,
-  ).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+  final days = calendarDaysBetween(at, now);
   if (days <= 0) return formatClock(at, use24Hour: use24Hour);
   if (days == 1) return 'Yesterday';
   if (days < 7) return weekdayName(at).substring(0, 3);
-  final day = '${_monthsShort[at.month - 1]} ${at.day}';
+  final day = '${monthShort(at)} ${at.day}';
   return at.year == now.year ? day : '$day, ${at.year}';
+}
+
+/// "today", "yesterday", "Sat" or "12 Oct" for a call's start; [short] keeps
+/// it to the weekday form for a row.
+String callDayLabel(int epochMs, {required int now, bool short = false}) {
+  final day = DateTime.fromMillisecondsSinceEpoch(epochMs);
+  final days = calendarDaysBetween(
+    day,
+    DateTime.fromMillisecondsSinceEpoch(now),
+  );
+  if (days <= 0) return short ? 'Today' : 'today';
+  if (days == 1) return short ? 'Yest.' : 'yesterday';
+  if (days < 7) return weekdayName(day).substring(0, 3);
+  return '${day.day} ${monthShort(day)}';
 }
 
 /// `Saturday, 14:05`: a moment within the next week, local time.
@@ -81,12 +103,8 @@ String formatWeekdayTime(int epochMs, {required bool use24Hour}) {
   return '${weekdayName(at)}, ${formatClock(at, use24Hour: use24Hour)}';
 }
 
-/// The hours/minutes/seconds a [Duration] breaks into, shared by
-/// `CallDuration`'s ticking clock and `formatCallDuration`'s fixed recap
-/// string (`widgets/call_participant_tiles.dart` and
-/// `widgets/call_recap_card.dart`), which show that breakdown differently on
-/// purpose - only the arithmetic to get h/m/s out of the same [Duration] was
-/// duplicated.
+/// The hours, minutes and seconds a [Duration] breaks into, for the labels
+/// here and the ticking call clock, which each word them differently.
 ({int hours, int minutes, int seconds}) decomposeDuration(Duration d) =>
     (hours: d.inHours, minutes: d.inMinutes % 60, seconds: d.inSeconds % 60);
 
@@ -130,12 +148,30 @@ String formatRemaining(Duration remaining) {
 }
 
 /// `m:ss`, or `h:mm:ss` from an hour up, clamped at zero: a playback position
-/// or a clip length, the one form the watch bar and the video controls share.
+/// or the length of a clip, a track or a voice message.
 String formatPlaybackTime(Duration d) {
   final parts = decomposeDuration(d.isNegative ? Duration.zero : d);
   final ss = parts.seconds.toString().padLeft(2, '0');
   if (parts.hours == 0) return '${parts.minutes}:$ss';
   return '${parts.hours}:${parts.minutes.toString().padLeft(2, '0')}:$ss';
+}
+
+/// `4m 12s`, or `12s` under a minute, on a call's card in a chat.
+String formatCallLength(int durationMs) {
+  final seconds = durationMs ~/ 1000;
+  final minutes = seconds ~/ 60;
+  return minutes == 0 ? '${seconds}s' : '${minutes}m ${seconds % 60}s';
+}
+
+/// `1 hr 4 min`, `12 min` or `30 sec`, in the recap of a call just left.
+String formatCallRecapLength(Duration d) {
+  final parts = decomposeDuration(d);
+  if (parts.hours > 0) {
+    final plural = parts.hours == 1 ? '' : 's';
+    return '${parts.hours} hr$plural ${parts.minutes} min';
+  }
+  if (parts.minutes > 0) return '${parts.minutes} min';
+  return '${parts.seconds} sec';
 }
 
 /// A soundboard clip's length to a tenth of a second, `1.5 s`: clips are at

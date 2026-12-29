@@ -21,6 +21,7 @@ import '../../palette/widgets/palette_person_body.dart';
 import '../providers/app_command_draft.dart';
 import '../providers/app_commands.dart';
 import 'app_command_pick_field.dart';
+import '../../members/widgets/member_picker.dart' show nobodyMatches;
 
 /// How long typing rests before the bot is asked.
 const Duration suggestionPause = Duration(milliseconds: 250);
@@ -67,9 +68,6 @@ class AppCommandSlot {
 }
 
 const _nothingMatches = 'Nothing matches.';
-
-bool _matches(String name, String query) =>
-    api.foldMarks(name).contains(api.foldMarks(query.trim()));
 
 AppCommandPickField _field(
   AppCommandSlot slot,
@@ -185,7 +183,7 @@ class ChoicePicker extends StatelessWidget {
         ),
     ],
     placeholder: 'Pick one',
-    matching: (pick) => _matches(pick.label, slot.entry.text),
+    matching: (pick) => api.nameMatches(slot.entry.text, [pick.label]),
   );
 }
 
@@ -221,10 +219,10 @@ class PersonOrRolePicker extends ConsumerWidget {
       busy: loaded.isLoading,
       emptyMessage: loaded.hasError
           ? 'Could not load the members.'
-          : _nothingMatches,
+          : nobodyMatches,
       matching: (pick) => switch (people[pick.value]) {
         final member? => memberMatchesQuery(member, query),
-        null => _matches(pick.label, query),
+        null => api.nameMatches(query, [pick.label]),
       },
     );
   }
@@ -353,7 +351,7 @@ class ChannelPicker extends ConsumerWidget {
       emptyMessage: loaded.hasError || categories.hasError
           ? 'Could not load the channels.'
           : _nothingMatches,
-      matching: (pick) => _matches(pick.label, slot.entry.text),
+      matching: (pick) => api.nameMatches(slot.entry.text, [pick.label]),
     );
   }
 }

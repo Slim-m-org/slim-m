@@ -216,7 +216,6 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
   @override
   Widget build(BuildContext context) {
     ref.watch(serverInfoProvider);
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -228,19 +227,12 @@ class _PollComposerSheetState extends ConsumerState<_PollComposerSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          AppSheetHeader(
             'New poll',
-            style: AppText.body.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.semi,
-            ),
+            caption:
+                '$_minOptions to $_maxOptions options. Votes are anonymous.',
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
           ),
-          const SizedBox(height: AppSpacing.s4),
-          Text(
-            '$_minOptions to $_maxOptions options. Votes are anonymous.',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.s12),
           Flexible(child: SingleChildScrollView(child: _fields(context))),
           const SizedBox(height: AppSpacing.s12),
           if (_error != null) ...[

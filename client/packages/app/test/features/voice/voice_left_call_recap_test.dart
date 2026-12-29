@@ -8,10 +8,10 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/providers/call_recap.dart';
-import 'package:slimm_app/src/features/voice/widgets/call_recap_card.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+import 'package:slimm_app/src/format.dart';
 
 const _me = VoiceParticipant(
   identity: 'me',
@@ -83,7 +83,7 @@ void main() {
 
   test('a 30 second visit to a six hour call is 30 seconds of yours', () {
     final recap = _recap(othersStay: true);
-    expect(formatCallDuration(recap.yourDuration), '30 sec');
+    expect(formatCallRecapLength(recap.yourDuration), '30 sec');
     expect(recap.duration, greaterThan(const Duration(hours: 5)));
     expect(recap.callEnded, isFalse);
     expect(recap.title, 'You left the call');

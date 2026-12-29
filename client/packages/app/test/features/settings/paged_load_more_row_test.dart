@@ -4,7 +4,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_load_more_row.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/paged_load_more_row.dart';
 import '../../support/fake_api.dart';
 
 void main() {
@@ -13,7 +13,7 @@ void main() {
     var taps = 0;
     await pumpInApp(
       tester,
-      ReportsLoadMoreRow(
+      PagedLoadMoreRow(
         loading: false,
         error: 'Could not load more reports.',
         onTap: () async => taps++,
@@ -29,7 +29,7 @@ void main() {
   testWidgets('a full page offers Load more', (tester) async {
     await pumpInApp(
       tester,
-      ReportsLoadMoreRow(loading: false, error: null, onTap: () async {}),
+      PagedLoadMoreRow(loading: false, error: null, onTap: () async {}),
     );
 
     expect(find.text('Load more'), findsOneWidget);

@@ -10,16 +10,12 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
-
-const List<String> _shortMonths = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
+import '../../../format.dart';
 
 /// "Joined Mar 2026", from Unix milliseconds.
 String formatJoinDate(int createdAtMs) {
   final dt = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
-  return 'Joined ${_shortMonths[dt.month - 1]} ${dt.year}';
+  return 'Joined ${monthShort(dt)} ${dt.year}';
 }
 
 /// The member's own "About" text, labelled so it is not read as their typed

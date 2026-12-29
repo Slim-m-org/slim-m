@@ -48,26 +48,16 @@ class _BotEmojiSheet extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        "${bot.displayName}'s emoji",
-                        style: AppText.heading.copyWith(
-                          color: tokens.textPrimary,
-                          fontWeight: AppWeights.semi,
-                        ),
-                      ),
-                    ),
-                    AppIconButton(
-                      icon: AppIcons.dismiss,
-                      semanticLabel: 'Close',
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
+                AppSheetHeader(
+                  "${bot.displayName}'s emoji",
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s4),
+                  trailing: AppIconButton(
+                    icon: AppIcons.dismiss,
+                    semanticLabel: 'Close',
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.s4),
                 Text(
                   emoji.isEmpty
                       ? 'None left.'

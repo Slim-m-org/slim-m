@@ -330,35 +330,6 @@ class _StackedAvatars extends ConsumerWidget {
   }
 }
 
-/// "today", "yesterday", "Sat" or "12 Oct" for a call's start; [short] keeps
-/// it to the weekday form for a row.
-String callDayLabel(int epochMs, {required int now, bool short = false}) {
-  final day = DateTime.fromMillisecondsSinceEpoch(epochMs);
-  final today = DateTime.fromMillisecondsSinceEpoch(now);
-  final startOfToday = DateTime(today.year, today.month, today.day);
-  final startOfDay = DateTime(day.year, day.month, day.day);
-  final daysAgo = startOfToday.difference(startOfDay).inDays;
-  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  if (daysAgo <= 0) return short ? 'Today' : 'today';
-  if (daysAgo == 1) return short ? 'Yest.' : 'yesterday';
-  if (daysAgo < 7) return weekdays[day.weekday - 1];
-  return '${day.day} ${months[day.month - 1]}';
-}
-
 /// A code-font cell as wide as its widest value, so the rows' columns line up.
 class _Column extends StatelessWidget {
   const _Column({required this.sample, required this.text, this.style});

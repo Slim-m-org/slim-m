@@ -26,7 +26,7 @@ import '../settings_screen_scaffold.dart';
 import 'audit_log_row.dart';
 import 'audit_log_run.dart';
 import 'paged_first_load.dart';
-import 'reports_load_more_row.dart';
+import 'paged_load_more_row.dart';
 
 class AuditLogScreen extends StatelessWidget {
   const AuditLogScreen({super.key, this.targetId});
@@ -107,7 +107,7 @@ class AuditLogPane extends ConsumerWidget {
                     onFilterTarget: canFilter ? filterTarget : null,
                   ),
                 if (list.isNotEmpty && (log.more || log.error != null))
-                  ReportsLoadMoreRow(
+                  PagedLoadMoreRow(
                     loading: log.loading,
                     error: log.error,
                     onTap: controller.loadMore,
