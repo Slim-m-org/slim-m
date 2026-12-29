@@ -8,7 +8,8 @@ use super::spawn_while_busy;
 use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
-use crate::store::{AfkAction, AfkSettings, Channel, Store};
+use crate::store::{AfkAction, AfkSettings, Store};
+use crate::voice::join_rules::join_refused;
 use crate::voice::{VoiceService, finish_answered_call};
 
 /// How often silent members are looked for; a timeout is honoured to within this much.
@@ -94,7 +95,12 @@ async fn act(
 ) {
     let destination = match settings.action {
         AfkAction::Move => move_destination(store, voice, user, from).await,
-        AfkAction::Disconnect => None,
+        AfkAction::Disconnect => Destination::None,
+    };
+    let destination = match destination {
+        Destination::Channel(id, name) => Some((id, name)),
+        Destination::None => None,
+        Destination::NoRoomNow => return,
     };
     // Tracking stays until the SFU lets them go, so the next pass tries again.
     if let Err(err) = voice.remove_from_room(from, user).await {
@@ -107,11 +113,11 @@ async fn act(
     }
     let moved = destination.is_some();
     match destination {
-        Some(to) => hub.publish(Event::VoiceMoved {
+        Some((id, name)) => hub.publish(Event::VoiceMoved {
             user_id: user,
             from_channel_id: from,
-            to_channel_id: to.id,
-            to_channel_name: to.name,
+            to_channel_id: id,
+            to_channel_name: name,
             moved_by_id: user,
             moved_by_name: AFK_MOVER_NAME.to_owned(),
         }),
@@ -126,21 +132,42 @@ async fn act(
     finish_answered_call(store, hub, voice, from).await;
 }
 
-/// The AFK channel when this member may be put there now; otherwise they are disconnected.
+/// Where a silent member goes.
+enum Destination {
+    Channel(ChannelId, String),
+    /// There is no AFK channel for them, so their call ends.
+    None,
+    /// The AFK channel would turn them away now. They stay where they are and the next pass asks again.
+    NoRoomNow,
+}
+
 async fn move_destination(
     store: &Store,
     voice: &VoiceService,
     user: UserId,
     from: ChannelId,
-) -> Option<Channel> {
-    let to = store.afk_channel().await.ok().flatten()?;
+) -> Destination {
+    let Ok(Some(to)) = store.afk_channel().await else {
+        return Destination::None;
+    };
     if to.id == from {
-        return None;
+        return Destination::None;
     }
-    let held = store.permissions_in_channel(user, to.id).await.ok()?;
+    let Ok(held) = store.permissions_in_channel(user, to.id).await else {
+        return Destination::None;
+    };
     if !held.contains(Permissions::VIEW_CHANNEL.union(Permissions::CONNECT)) {
-        return None;
+        return Destination::None;
     }
-    let seated = voice.list_participants(to.id).await.ok()?.len() as i64;
-    (to.room.user_limit == 0 || seated < to.room.user_limit).then_some(to)
+    match join_refused(store, voice, &to, user).await {
+        Ok(None) => Destination::Channel(to.id, to.name),
+        Ok(Some(why)) => {
+            tracing::debug!(?why, %from, "the afk channel takes nobody else now");
+            Destination::NoRoomNow
+        }
+        Err(err) => {
+            tracing::warn!(?err, %from, "could not ask whether the afk channel has room");
+            Destination::NoRoomNow
+        }
+    }
 }

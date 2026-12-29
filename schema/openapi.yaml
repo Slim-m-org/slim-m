@@ -15422,7 +15422,8 @@ paths:
         A timeout above 240 minutes, an action other than disconnect or move,
         or a channel that is not a voice channel is refused rather than
         clamped. A move with no channel set, or whose channel has since been
-        deleted, disconnects instead. Members in the AFK channel are muted
+        deleted, disconnects instead. While the AFK channel's call is full,
+        silent members stay in theirs. Members in the AFK channel are muted
         there.
       requestBody:
         required: true
@@ -22105,7 +22106,8 @@ components:
           enum: [disconnect, move]
           description: >
             disconnect ends the call; move puts the member in the AFK channel,
-            muted, and falls back to disconnect when none is usable.
+            muted, and falls back to disconnect for whom there is none. While
+            its call is full, they stay where they are.
         channel_id:
           type: [string, "null"]
           format: uuid
