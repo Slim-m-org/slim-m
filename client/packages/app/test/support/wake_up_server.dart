@@ -65,6 +65,9 @@ class WakeUpServer {
   /// Answers in place of the usual reply, null to leave it alone.
   FutureOr<http.Response?> Function(http.Request request)? intercept;
 
+  /// Answers every request while nothing behind it is running: no token is checked and no budget spent.
+  http.Response Function()? away;
+
   /// Who is in each voice channel, by channel id.
   final inCall = <String, List<String>>{};
 
@@ -154,6 +157,7 @@ class WakeUpServer {
   }
 
   Future<http.Response> _reply(http.Request request) async {
+    if (away case final away?) return away();
     final path = request.url.path;
     final open = path == '/version' || path == '/auth/refresh';
     if (!open && request.headers['authorization'] != 'Bearer $access') {

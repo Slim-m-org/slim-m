@@ -74,7 +74,11 @@ class WakeUpPhone {
     }
   }
 
+  bool _closed = false;
+
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     await tester.pumpWidget(const SizedBox());
     container.dispose();
     await pass(const Duration(seconds: 3));
@@ -143,6 +147,8 @@ Future<WakeUpPhone> launchWakeUpPhone(
   final store = await container.read(storeProvider.future);
   await store.upsertChannels(server.channels);
   final phone = WakeUpPhone(tester, server, container, db);
+  // A test closes the phone itself; this is for one that failed before it got there.
+  addTearDown(phone.close);
   startAccountServices(container);
   await tester.pumpWidget(
     UncontrolledProviderScope(

@@ -18,7 +18,7 @@ void main() {
     final client = server.client(
       api.SessionStore(tokens: WakeUpServer.lapsedPair),
     );
-    server.intercept = (_) => http.Response('', 502);
+    server.away = () => http.Response('', 502);
     for (var i = 0; i < 12; i++) {
       unawaited(client.me().then<void>((_) {}, onError: (Object _) {}));
       await tester.pump(const Duration(seconds: 1));

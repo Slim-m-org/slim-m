@@ -39,10 +39,10 @@ void main() {
       server.lapse(phone.container.read(sessionProvider));
       server.inCall['voice-0'] = ['u-ada'];
       server.served.clear();
-      server.intercept = (_) => fault();
+      server.away = fault;
       phone.wake();
       await phone.pass(const Duration(seconds: 10));
-      server.intercept = null;
+      server.away = null;
       await phone.untilLive();
       await phone.pass(const Duration(seconds: 3));
       expect(phone.container.read(sessionProvider).isSignedIn, isTrue);
