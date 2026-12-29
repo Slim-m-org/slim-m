@@ -23,8 +23,9 @@ class GridNameMeasure {
     : _style = DefaultTextStyle.of(context).style
           .merge(AppText.ui)
           .merge(
+            // Measured as it is drawn: the typeface's heaviest face is 600.
             MediaQuery.boldTextOf(context)
-                ? const TextStyle(fontWeight: FontWeight.bold)
+                ? const TextStyle(fontWeight: AppWeights.semi)
                 : null,
           ),
       _scaler = MediaQuery.textScalerOf(context),
