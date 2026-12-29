@@ -49,9 +49,12 @@ class ServerIdentityChip extends StatelessWidget {
   /// The row's least height, which a placeholder line keeps so the form below never moves.
   static const rowHeight = 32.0;
 
-  /// The host's one-line style; a placeholder in it grows with text scale as this row does.
+  /// The host's style.
   static TextStyle hostStyle(AppTokens tokens) =>
       AppText.code.copyWith(fontSize: 12, color: tokens.textSecondary);
+
+  static TextStyle _nameStyle(AppTokens tokens) =>
+      AppText.caption.copyWith(color: tokens.textPrimary);
 
   @override
   Widget build(BuildContext context) {
@@ -81,23 +84,92 @@ class ServerIdentityChip extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.s12),
+          // The host is what tells one Space from a look-alike, so it has a line of its own and is never cut.
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: spaceName,
-                    style: TextStyle(color: tokens.textPrimary),
-                  ),
-                  TextSpan(text: '  $host', style: hostStyle(tokens)),
-                ],
-              ),
-              style: AppText.caption,
-              overflow: TextOverflow.ellipsis,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        spaceName,
+                        style: _nameStyle(tokens),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.s8),
+                    _IdentityStatusGlyph(status: status),
+                  ],
+                ),
+                Text(host, style: hostStyle(tokens)),
+              ],
             ),
           ),
-          const SizedBox(width: AppSpacing.s8),
-          _IdentityStatusGlyph(status: status),
+        ],
+      ),
+    );
+  }
+}
+
+/// What stands where the chip will be until the server answers, as tall as the
+/// chip at any text size so the form below does not move when it does.
+class ServerIdentityPlaceholder extends StatelessWidget {
+  const ServerIdentityPlaceholder({super.key, required this.host});
+
+  final String host;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Container(
+      constraints: const BoxConstraints(
+        minHeight: ServerIdentityChip.rowHeight,
+      ),
+      margin: const EdgeInsets.only(bottom: AppSpacing.s16),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // The chip's two lines at the chip's width, unseen, so it is exactly as tall.
+          Visibility(
+            visible: false,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: ServerIdentityChip.rowHeight + AppSpacing.s12,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(' ', style: ServerIdentityChip._nameStyle(tokens)),
+                  Text(host, style: ServerIdentityChip.hostStyle(tokens)),
+                ],
+              ),
+            ),
+          ),
+          // Laid over the two lines, so the words never add to the height.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: ServerIdentityChip.rowHeight,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Connecting to $host',
+                  style: ServerIdentityChip.hostStyle(tokens),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -71,19 +71,7 @@ class SignInDestination extends StatelessWidget {
             status: status,
           )
         else
-          Container(
-            constraints: const BoxConstraints(
-              minHeight: ServerIdentityChip.rowHeight,
-            ),
-            margin: const EdgeInsets.only(bottom: AppSpacing.s16),
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Connecting to $host',
-              style: ServerIdentityChip.hostStyle(tokens),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          ServerIdentityPlaceholder(host: host),
         if (error != null) ...[
           Semantics(
             liveRegion: true,
