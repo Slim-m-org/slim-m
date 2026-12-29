@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
+import '../../../providers/session_scope.dart';
 
 class BotFormRequest {
   const BotFormRequest({
@@ -63,6 +64,7 @@ class BotFormsController extends StateNotifier<List<BotFormRequest>> {
 }
 
 final botFormsProvider =
-    StateNotifierProvider<BotFormsController, List<BotFormRequest>>(
-      (ref) => BotFormsController(ref),
-    );
+    StateNotifierProvider<BotFormsController, List<BotFormRequest>>((ref) {
+      followSession(ref);
+      return BotFormsController(ref);
+    });

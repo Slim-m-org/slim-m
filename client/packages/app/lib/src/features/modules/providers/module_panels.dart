@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Every panel this viewer may open: `GET /modules/panels`, empty on an older server.
 final modulePanelsProvider = FutureProvider.autoDispose<List<api.ModulePanel>>(
@@ -19,7 +20,10 @@ final modulePanelsProvider = FutureProvider.autoDispose<List<api.ModulePanel>>(
 );
 
 /// The panel docked beside the conversation on a wide window, or null.
-final openModulePanelProvider = StateProvider<api.ModulePanel?>((ref) => null);
+final openModulePanelProvider = StateProvider<api.ModulePanel?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// How often a panel may ask to be redrawn, the same bounds the host keeps for a shared scene.
 const panelRefreshMin = Duration(seconds: 2);
@@ -82,35 +86,38 @@ class ModulePanelRuns extends Notifier<Map<String, ModulePanelRun>> {
   final _inFlight = <String, int>{};
 
   @override
-  Map<String, ModulePanelRun> build() => const {};
+  Map<String, ModulePanelRun> build() {
+    followSession(ref);
+    return const {};
+  }
 
   /// Runs [panel]'s first frame unless it already has one; [retry] replaces a refusal.
   Future<void> open(api.ModulePanel panel, {bool retry = false}) async {
     final current = state[panel.key];
     if (current != null && (current.running || !retry)) return;
     _put(panel.key, const ModulePanelRun.running());
+    final same = sameSessionCheck(ref);
+    void put(ModulePanelRun run) {
+      if (same()) _put(panel.key, run);
+    }
+
     try {
       final result = await _call(panel, '');
-      _put(
-        panel.key,
+      put(
         result.ok
             ? ModulePanelRun.answered(result)
             : ModulePanelRun.refused(result.error ?? 'This panel failed.'),
       );
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'open a panel', e, stack);
-      _put(
-        panel.key,
+      put(
         ModulePanelRun.refused(
           describeApiFailure('open ${api.notForLog(panel.name)}', e),
         ),
       );
     } catch (error, stack) {
       api.reportFailure(api.LogTag.ui, 'open a panel', error, stack);
-      _put(
-        panel.key,
-        ModulePanelRun.refused('Could not open ${panel.name}. Try again.'),
-      );
+      put(ModulePanelRun.refused('Could not open ${panel.name}. Try again.'));
     }
   }
 
@@ -119,8 +126,9 @@ class ModulePanelRuns extends Notifier<Map<String, ModulePanelRun>> {
     api.ModulePanel panel,
     String input,
   ) async {
+    final same = sameSessionCheck(ref);
     final result = await _call(panel, input);
-    if (result.ok) {
+    if (result.ok && same()) {
       _put(
         panel.key,
         ModulePanelRun.answered(result, lastPressAt: DateTime.now()),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart';
 import 'user_profiles.dart';
+import '../../../providers/session_scope.dart';
 
 typedef PictureOwner = ({
   String id,
@@ -41,9 +42,13 @@ final pictureOwnerProvider = Provider.autoDispose
 typedef BotPicture = ({String botId, bool banner});
 
 /// A failed change that finished after the bot's sheet was closed, until the next attempt.
-final botPictureErrorProvider = StateProvider.family<String?, BotPicture>(
-  (ref, picture) => null,
-);
+final botPictureErrorProvider = StateProvider.family<String?, BotPicture>((
+  ref,
+  picture,
+) {
+  followSession(ref);
+  return null;
+});
 
 /// Makes [botId]'s new picture show without waiting for the live event.
 void refreshPictureOwner(ProviderContainer container, String? botId) {

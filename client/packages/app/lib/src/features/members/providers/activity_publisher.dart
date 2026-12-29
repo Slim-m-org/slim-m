@@ -58,12 +58,14 @@ class ActivityPublisher {
 
   void _refresh() {
     for (final feed in _ref.read(activityFeedsProvider)) {
+      // Asked first: reading a switch can rebuild it, which runs this again before it returns.
+      final wanted = _wanted(feed);
       final running = _open.containsKey(feed);
-      if (_wanted(feed) && !running) {
+      if (wanted && !running) {
         _open[feed] = feed
             .open(_ref)
             .listen((activity) => _onReading(feed, activity));
-      } else if (!_wanted(feed) && running) {
+      } else if (!wanted && running) {
         unawaited(_open.remove(feed)!.cancel());
         _readings.remove(feed);
         _rejected.remove(feed);

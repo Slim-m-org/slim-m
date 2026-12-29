@@ -14,6 +14,7 @@ import 'package:slimm_data/data.dart' show Channel, railChannelsUnchanged;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import 'last_text_channel.dart';
+import '../../../providers/session_scope.dart';
 
 /// The local channel row's `name` for a thread: empty, mirroring the
 /// server's own `Store::open_thread`, which inserts `''` for the identical
@@ -41,7 +42,10 @@ typedef DockedThreads = Map<String?, String>;
 /// or reload, the `/thread/:id` route and its modal are used instead - so this
 /// is deliberately not URL-backed, and a reload closes a docked thread back to
 /// its channel rather than restoring the pane.
-final dockedThreadsProvider = StateProvider<DockedThreads>((ref) => const {});
+final dockedThreadsProvider = StateProvider<DockedThreads>((ref) {
+  followSession(ref);
+  return const {};
+});
 
 /// The thread docked beside [channelId], or null.
 String? dockedThreadBeside(DockedThreads docked, String? channelId) =>
@@ -59,7 +63,10 @@ final threadComposerFocusRequestProvider = StateProvider<int>((ref) => 0);
 
 /// Threads docked out of the `/thread/:id` page, which go back to being a page
 /// when the window narrows past the pane rather than dropping out of sight.
-final threadsFromPageProvider = StateProvider<Set<String>>((ref) => const {});
+final threadsFromPageProvider = StateProvider<Set<String>>((ref) {
+  followSession(ref);
+  return const {};
+});
 
 /// Docks [threadId] in the side pane beside [besideChannelId]. Asking for the
 /// thread already open there moves the caret back into its composer instead.

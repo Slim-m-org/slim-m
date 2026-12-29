@@ -14,6 +14,7 @@ import '../../../providers/server_info.dart';
 import '../../../providers/sync_controller.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
+import '../../../providers/session_scope.dart';
 
 /// The roster as last read, and whether a read has landed at all.
 class CanvasViewersState {
@@ -39,7 +40,7 @@ class CanvasViewersController extends Notifier<CanvasViewersState> {
 
   @override
   CanvasViewersState build() {
-    ref.watch(sessionProvider);
+    followSession(ref);
     _disposed = false;
     final events = ref.read(liveEventsProvider).listen(_onEvent);
     ref.onDispose(() {

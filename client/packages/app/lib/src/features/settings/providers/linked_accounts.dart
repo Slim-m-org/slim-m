@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../external_link.dart';
 import '../../../providers/providers.dart';
 import '../../move_server/providers/claim_requests.dart';
+import '../../../providers/session_scope.dart';
 
 /// What the caller has linked, refetched when invalidated.
 final myLinkedAccountsProvider =
@@ -23,13 +24,22 @@ void refreshMyLinks(ProviderContainer container) {
 }
 
 /// Set once the server answers 501 to a link start: it has no Discord app.
-final discordLinkUnavailableProvider = StateProvider<bool>((ref) => false);
+final discordLinkUnavailableProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
 
 /// Set once the server answers 501 to a Slack link start.
-final slackLinkUnavailableProvider = StateProvider<bool>((ref) => false);
+final slackLinkUnavailableProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
 
 /// Set once the server answers 501 to a Steam link start: it has no Steam key.
-final steamLinkUnavailableProvider = StateProvider<bool>((ref) => false);
+final steamLinkUnavailableProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
 
 /// Where the authorize URL opens; replaced in tests.
 final externalUrlLauncherProvider = Provider<ExternalUrlLauncher>(

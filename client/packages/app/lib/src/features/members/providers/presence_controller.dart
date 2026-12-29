@@ -12,6 +12,7 @@ import '../../../providers/live_events.dart';
 import 'presence_activity.dart';
 import 'presence_devices.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// The most ids `GET /presence` accepts in one request.
 const _presenceBatchLimit = 100;
@@ -161,7 +162,10 @@ final presenceControllerProvider =
 /// choose one. Written by the status menu and the tray; read through
 /// [ownVisibilityProvider], which falls back to what the server stored.
 final presenceVisibilityDisplayProvider =
-    StateProvider<api.PresenceVisibility?>((ref) => null);
+    StateProvider<api.PresenceVisibility?>((ref) {
+      followSession(ref);
+      return null;
+    });
 
 /// The caller's own visibility: a choice made this session, else the one the
 /// server stored (`GET /me`), else null while that has not loaded or when the

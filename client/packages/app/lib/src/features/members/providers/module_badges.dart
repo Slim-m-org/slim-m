@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// The server's cap on ids per request.
 const int moduleBadgeBatchSize = 100;
@@ -92,4 +93,7 @@ final moduleBadgesProvider =
     StateNotifierProvider<
       ModuleBadgesController,
       Map<String, List<api.ModuleBadge>>
-    >((ref) => ModuleBadgesController(ref));
+    >((ref) {
+      followSession(ref);
+      return ModuleBadgesController(ref);
+    });

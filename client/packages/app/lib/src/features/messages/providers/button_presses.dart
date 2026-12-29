@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../api_failure.dart';
 import 'pending_interactions.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// How long a press waits for the bot before it is shown as failed.
 const Duration buttonPressTimeout = Duration(seconds: 5);
@@ -117,9 +118,12 @@ class ButtonPressesController extends PendingInteractions<ButtonPress> {
 /// Not `autoDispose`: a press must keep waiting while its channel is off
 /// screen for a moment.
 final buttonPressesProvider =
-    StateNotifierProvider<ButtonPressesController, Map<String, ButtonPress>>(
-      (ref) => ButtonPressesController(ref),
-    );
+    StateNotifierProvider<ButtonPressesController, Map<String, ButtonPress>>((
+      ref,
+    ) {
+      followSession(ref);
+      return ButtonPressesController(ref);
+    });
 
 /// The press state of one message's buttons, by `custom_id`.
 final messageButtonPressesProvider = Provider.autoDispose
