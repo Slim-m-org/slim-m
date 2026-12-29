@@ -144,6 +144,7 @@ pub(super) async fn trip(
     );
     raise_alert(state, module, &said).await;
     super::module_rooms::end_module(state, &module.id);
+    super::dock::announce_modules_changed(state);
     crate::call_audio::runtime::end_module_sessions(
         state,
         &module.id,
