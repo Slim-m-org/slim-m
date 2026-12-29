@@ -180,14 +180,22 @@ class _ReportCardState extends ConsumerState<ReportCard>
     // The same gates as the member card, so no act is offered that it would hide.
     final targetId = _ReportFacts.targetUserIdOf(report);
     final target = targetId == null ? null : profiles[targetId];
+    final permissions = ref.watch(myPermissionsProvider);
+    // A missing profile is somebody gone, unless the server hides a person waiting to be let in from this viewer.
+    final unjudged =
+        targetId != null &&
+        target == null &&
+        (!profiles.containsKey(targetId) ||
+            !permissions.hasPermission(Perm.kickMembers));
     final facts = _ReportFacts(
       report: report,
+      unjudged: unjudged,
       target: target == null
           ? null
           : memberModerationGates(ref, profile: target),
       profiles: profiles,
       meId: ref.watch(meProvider).valueOrNull?.id,
-      permissions: ref.watch(myPermissionsProvider),
+      permissions: permissions,
       channelReachable: _channelReachable ?? false,
     );
 
@@ -362,6 +370,7 @@ class _ReportFacts {
   _ReportFacts({
     required this.report,
     required this.target,
+    required this.unjudged,
     required this.profiles,
     required this.meId,
     required this.permissions,
@@ -370,8 +379,11 @@ class _ReportFacts {
 
   final api.Report report;
 
-  /// Null while the reported person's profile is unread or gone.
+  /// Null while the reported person's profile is unread, hidden or gone.
   final MemberModerationGates? target;
+
+  /// Nothing to judge their rank by, so the viewer's own bits decide and the server has the last word.
+  final bool unjudged;
   final Map<String, api.UserProfile?> profiles;
   final String? meId;
   final int permissions;
@@ -411,8 +423,11 @@ class _ReportFacts {
       isMessageReport &&
       (report.channelPermissions?.hasPermission(Perm.manageMessages) ?? false);
 
-  bool get canTimeOut => target?.canOfferTimeoutChips ?? false;
-  bool get canRemove => target?.canRemove ?? false;
+  bool _byBitAlone(int bit) =>
+      unjudged && !isSelf && permissions.hasPermission(bit);
+  bool get canTimeOut =>
+      target?.canOfferTimeoutChips ?? _byBitAlone(Perm.kickMembers);
+  bool get canRemove => target?.canRemove ?? _byBitAlone(Perm.banMembers);
   bool get canModerateAnyone =>
       permissions.hasPermission(Perm.kickMembers) ||
       permissions.hasPermission(Perm.banMembers);

@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -53,6 +54,46 @@ void main() {
   ) async {
     await _pump(tester, topPosition: -1);
     expect(find.textContaining('Boss'), findsWidgets);
+    expect(find.text(ActionLabels.banFromSpace), findsNothing);
+    expect(find.text('Time out for...'), findsNothing);
+  });
+
+  const mine = Perm.manageMessages | Perm.kickMembers | Perm.banMembers;
+
+  testWidgets('a failed profile read leaves the ban to the server', (
+    tester,
+  ) async {
+    await pumpReports(
+      tester,
+      reports: [reportJson(id: 'r1', subjectKind: 'user', subjectId: 'x')],
+      profiles: const {'x': 'Xan'},
+      permissions: mine,
+      beforeReply: (call) async {
+        if (call.path == '/users') throw const TransportException('down');
+      },
+    );
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
+    expect(find.text('Time out for...'), findsWidgets);
+  });
+
+  // The server leaves somebody waiting out of `GET /users` for a viewer who cannot let them in.
+  testWidgets('a hidden profile leaves the ban to a viewer without kick', (
+    tester,
+  ) async {
+    await pumpReports(
+      tester,
+      reports: [reportJson(id: 'r1', subjectKind: 'user', subjectId: 'held')],
+      permissions: Perm.manageMessages | Perm.banMembers,
+    );
+    expect(find.text(ActionLabels.banFromSpace), findsOneWidget);
+  });
+
+  testWidgets('somebody gone is offered neither act', (tester) async {
+    await pumpReports(
+      tester,
+      reports: [reportJson(id: 'r1', subjectKind: 'user', subjectId: 'gone')],
+      permissions: mine,
+    );
     expect(find.text(ActionLabels.banFromSpace), findsNothing);
     expect(find.text('Time out for...'), findsNothing);
   });
