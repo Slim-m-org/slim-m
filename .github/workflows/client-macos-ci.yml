@@ -12,9 +12,14 @@ on:
         description: Scenes of apple_calls.py to run, all when empty.
         required: false
         default: ''
+      built_run:
+        description: A run whose server and apps are taken over instead of building them again.
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: client-macos-ci-${{ github.ref }}
@@ -22,6 +27,7 @@ concurrency:
 
 jobs:
   servers:
+    if: inputs.built_run == ''
     name: slim-m server and recording LiveKit
     runs-on: xcode-27
     timeout-minutes: 60
@@ -63,6 +69,7 @@ jobs:
           if-no-files-found: error
 
   app-mac:
+    if: inputs.built_run == ''
     name: probe app for the Mac
     runs-on: xcode-27
     timeout-minutes: 60
@@ -96,6 +103,7 @@ jobs:
           if-no-files-found: error
 
   app-iphone:
+    if: inputs.built_run == ''
     name: probe app for the iPhone simulator
     runs-on: xcode-27
     timeout-minutes: 60
@@ -132,6 +140,7 @@ jobs:
   check-mac:
     name: encrypted calls, mac
     needs: [servers, app-mac]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -142,8 +151,11 @@ jobs:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
+          pattern: '{servers,app-*}'
           path: ${{ runner.temp }}/built
           merge-multiple: true
+          run-id: ${{ inputs.built_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: unpack what the other jobs built
         run: |
           set -euo pipefail
@@ -175,6 +187,7 @@ jobs:
   check-iphone:
     name: encrypted calls, iphone
     needs: [servers, app-mac, app-iphone]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -185,8 +198,11 @@ jobs:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
+          pattern: '{servers,app-*}'
           path: ${{ runner.temp }}/built
           merge-multiple: true
+          run-id: ${{ inputs.built_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: unpack what the other jobs built
         run: |
           set -euo pipefail

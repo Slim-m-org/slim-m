@@ -28,6 +28,7 @@ PY
 }
 
 sound() {
+  brew install switchaudio-osx sox
   brew install --cask blackhole-2ch blackhole-16ch
   sudo killall coreaudiod || true
   for _ in $(seq 30); do
