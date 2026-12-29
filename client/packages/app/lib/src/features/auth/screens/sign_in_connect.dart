@@ -105,6 +105,8 @@ Future<ConnectResult> connectAndSignIn(
   }
   if (!context.mounted) return ConnectResult.backedOut;
 
+  // The code in the form belongs to this address; an older one must not follow to another Space.
+  pendingInvite.state = invite;
   ref.read(chosenServerProvider.notifier).choose(reduced);
   final api = ref.read(apiProvider);
   final identity = await signInIdentity(
