@@ -21,8 +21,11 @@ import '../../voice/widgets/bot_call_chips.dart';
 import '../../voice/widgets/call_leave_button.dart';
 import '../../voice/widgets/dock_solo_controls.dart';
 import '../widgets/canvas_join_call.dart';
+import 'package:slimm_voice_canvas/voice_canvas.dart';
+
 import 'canvas_call_dock.dart';
 import 'canvas_dock_data.dart';
+import 'canvas_hidden_tiles.dart';
 import 'canvas_dock_group.dart';
 import 'canvas_dock_toggle.dart';
 import 'canvas_tools_row.dart';
@@ -136,4 +139,51 @@ class CanvasCompactEditGroup extends StatelessWidget {
       ],
     );
   }
+}
+
+/// [CanvasCompactEditGroup] as the phone header carries it, rebuilt when the
+/// hidden set changes so a tile hidden later gets its Show row there too.
+class CanvasCompactBarGroup extends StatefulWidget {
+  const CanvasCompactBarGroup({
+    super.key,
+    required this.tileOverrides,
+    required this.canvas,
+    required this.channelId,
+  });
+
+  final CanvasPresenceTileOverrides tileOverrides;
+  final CanvasDockData Function() canvas;
+  final String channelId;
+
+  @override
+  State<CanvasCompactBarGroup> createState() => _CanvasCompactBarGroupState();
+}
+
+class _CanvasCompactBarGroupState extends State<CanvasCompactBarGroup> {
+  late HiddenTileKeys _hiddenTiles = HiddenTileKeys(widget.tileOverrides);
+
+  @override
+  void didUpdateWidget(covariant CanvasCompactBarGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tileOverrides != widget.tileOverrides) {
+      _hiddenTiles.dispose();
+      _hiddenTiles = HiddenTileKeys(widget.tileOverrides);
+    }
+  }
+
+  @override
+  void dispose() {
+    _hiddenTiles.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _hiddenTiles,
+    builder: (context, _) => CanvasCompactEditGroup(
+      canvas: widget.canvas(),
+      chatChannelId: widget.channelId,
+      joinChannelId: widget.channelId,
+    ),
+  );
 }
