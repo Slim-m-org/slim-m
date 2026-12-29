@@ -44,11 +44,7 @@ pub(super) const ASKS: &[(&str, &str, &str)] = &[
         "/channels/{channel_id}/canvas/ops/batch",
         "new_account::",
     ),
-    (
-        "POST",
-        "/channels/{channel_id}/messages",
-        "new_account::ask_to_send",
-    ),
+    ("POST", "/channels/{channel_id}/messages", "prepare::ready("),
     (
         "POST",
         "/channels/{channel_id}/messages/apps",
