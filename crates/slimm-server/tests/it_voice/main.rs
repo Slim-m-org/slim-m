@@ -52,6 +52,7 @@ mod soundboard_starter;
 mod spoken_moderation;
 mod spoken_stream_control;
 mod strong_noise_suppression;
+mod take_out_news;
 mod tts;
 mod uplink_test;
 mod video_limits;

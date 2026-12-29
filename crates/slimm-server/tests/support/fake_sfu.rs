@@ -29,6 +29,7 @@ pub struct RecordingRoomService {
     rooms: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     listing_delay: Arc<Mutex<Duration>>,
     update_delay: Arc<Mutex<Duration>>,
+    removal_delay: Arc<Mutex<Option<Duration>>>,
     failing_listings: Arc<AtomicBool>,
     failing_removals: Arc<AtomicBool>,
     failing_updates: Arc<AtomicBool>,
@@ -107,6 +108,21 @@ impl RecordingRoomService {
         *self.update_delay.lock().unwrap() = delay;
     }
 
+    /// Makes every later `RemoveParticipant` answer only after `delay`, the person listed until then
+    /// and gone from the listing afterwards.
+    pub fn delay_removals(&self, delay: Duration) {
+        *self.removal_delay.lock().unwrap() = Some(delay);
+    }
+
+    fn unseat(&self, body: &Value) {
+        let stays = |person: &Value| person["identity"] != body["identity"];
+        let room = body["room"].as_str().unwrap_or_default();
+        match self.rooms.lock().unwrap().get_mut(room) {
+            Some(seated) => seated.retain(stays),
+            None => self.roster.lock().unwrap().retain(stays),
+        }
+    }
+
     /// Like [`Self::seat`], with `sharers` publishing a screen share.
     pub fn seat_sharing(&self, users: &[UserId], sharers: &[UserId]) {
         *self.roster.lock().unwrap() = users
@@ -162,6 +178,11 @@ async fn remove_participant(
 ) -> StatusCode {
     if recorder.failing_removals.load(Ordering::SeqCst) {
         return StatusCode::INTERNAL_SERVER_ERROR;
+    }
+    let delay = *recorder.removal_delay.lock().unwrap();
+    if let Some(delay) = delay {
+        tokio::time::sleep(delay).await;
+        recorder.unseat(&body);
     }
     recorder.removed.lock().unwrap().push(body);
     StatusCode::OK

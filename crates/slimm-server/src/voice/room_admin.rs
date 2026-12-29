@@ -69,20 +69,22 @@ impl VoiceService {
         user_id: UserId,
     ) -> Result<(), VoiceError> {
         self.move_permits.end(user_id, channel_id);
-        self.roster_cache.invalidate(channel_id);
         let Some(enabled) = self.inner.as_ref() else {
             return Err(VoiceError::Unavailable);
         };
         let room = room_for_channel(channel_id);
         // Kicking someone not in the room is the ordinary case, not an error.
-        self.room_service_call(
-            enabled,
-            "RemoveParticipant",
-            &room,
-            serde_json::json!({ "room": room, "identity": user_id.to_string() }),
-        )
-        .await?;
-        Ok(())
+        let answer = self
+            .room_service_call(
+                enabled,
+                "RemoveParticipant",
+                &room,
+                serde_json::json!({ "room": room, "identity": user_id.to_string() }),
+            )
+            .await;
+        // Only now: a roster read while the SFU was still at it lists them.
+        self.roster_cache.invalidate(channel_id);
+        answer.map(|_| ())
     }
 
     /// Publishes whether `user_id` has deafened themselves, as a participant
