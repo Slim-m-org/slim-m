@@ -120,10 +120,19 @@ class MemberVoiceChip extends ConsumerWidget {
                   ),
                 ),
               // Apart from the name, so a long one is cut and this never is.
-              if (shared != null)
+              if (shared != null && name != null)
                 Text(
                   'with you',
                   style: AppText.caption.copyWith(color: tokens.accent),
+                ),
+              if (shared != null && name == null)
+                Flexible(
+                  child: Text(
+                    'In this call with you',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(color: tokens.accent),
+                  ),
                 ),
             ],
           ),

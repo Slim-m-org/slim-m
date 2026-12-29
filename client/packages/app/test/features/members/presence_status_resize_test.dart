@@ -66,4 +66,83 @@ void main() {
       },
     );
   });
+
+  testWidgets('closing the menu drops what was typed', (tester) async {
+    await renderSurface(
+      tester,
+      '/channels',
+      'desktop',
+      'dark',
+      'presence-status-closed',
+      afterSettle: (tester) async {
+        await _tap(tester, find.bySemanticsLabel('Change your status'));
+        final saved = _fieldText(tester);
+        await tester.enterText(_field(), _typed);
+        await _settle(tester);
+
+        await tester.tapAt(const Offset(700, 20));
+        await _settle(tester);
+        await _tap(tester, find.bySemanticsLabel('Change your status'));
+
+        expect(_fieldText(tester), saved);
+      },
+    );
+  });
+
+  testWidgets('closing the narrow status sheet drops what was typed', (
+    tester,
+  ) async {
+    await renderSurface(
+      tester,
+      '/channels',
+      'phone-portrait',
+      'dark',
+      'presence-status-sheet-closed',
+      afterSettle: (tester) async {
+        Future<void> openEditor() async {
+          await _tap(tester, find.bySemanticsLabel('Change your status'));
+          await _tap(tester, find.text('Set a status'));
+        }
+
+        await openEditor();
+        final saved = _fieldText(tester);
+        await tester.enterText(_field(), _typed);
+        await _settle(tester);
+
+        await tester.tapAt(const Offset(20, 20));
+        await _settle(tester);
+        await openEditor();
+
+        expect(_fieldText(tester), saved);
+      },
+    );
+  });
+
+  testWidgets('closing the narrow menu drops a draft the resize left', (
+    tester,
+  ) async {
+    await renderSurface(
+      tester,
+      '/channels',
+      'desktop',
+      'dark',
+      'presence-status-menu-sheet-closed',
+      afterSettle: (tester) async {
+        await _tap(tester, find.bySemanticsLabel('Change your status'));
+        final saved = _fieldText(tester);
+        await tester.enterText(_field(), _typed);
+        await _settle(tester);
+        tester.view.physicalSize = viewports['phone-portrait']!;
+        await _settle(tester);
+
+        await _tap(tester, find.bySemanticsLabel('Change your status'));
+        await tester.tapAt(const Offset(20, 20));
+        await _settle(tester);
+        await _tap(tester, find.bySemanticsLabel('Change your status'));
+        await _tap(tester, find.text('Set a status'));
+
+        expect(_fieldText(tester), saved);
+      },
+    );
+  });
 }

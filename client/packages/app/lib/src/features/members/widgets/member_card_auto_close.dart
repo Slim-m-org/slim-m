@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/app_lifecycle.dart';
 import '../../../widgets/close_hold.dart';
+import '../../voice/providers/popout_window.dart';
 
 /// How long the window stays unfocused before the card closes.
 const Duration memberCardIdleClose = Duration(seconds: 30);
@@ -54,7 +55,9 @@ class _MemberCardAutoCloseState extends ConsumerState<MemberCardAutoClose> {
     if (!mounted) return;
     // A dialog or sheet over the card makes its route no longer the current one.
     final covered = ModalRoute.of(context)?.isCurrent == false;
-    if (covered || _holds.any((holds) => holds())) return _arm();
+    // A focused pop-out is still this app, though the window the card is in has blurred.
+    final popped = ref.read(popOutFocusProvider).any((focused) => focused());
+    if (covered || popped || _holds.any((holds) => holds())) return _arm();
     widget.onClose();
   }
 

@@ -146,6 +146,9 @@ class _NativePopOutWindow
   }
 
   @override
+  bool get isActivated => _controller.isActivated;
+
+  @override
   bool get drawsOwnFrame => !_decorated;
 
   @override

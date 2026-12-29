@@ -54,9 +54,14 @@ class _PopOutHostState extends ConsumerState<PopOutHost> {
   );
   bool _syncScheduled = false;
 
+  late final _focusAnswers = ref.read(popOutFocusProvider);
+
+  bool _anyFocused() => _windows.windows.any((w) => w.handle.isActivated);
+
   @override
   void initState() {
     super.initState();
+    _focusAnswers.add(_anyFocused);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _sync(ref.read(popOutLiveFeedsProvider));
     });
@@ -64,6 +69,7 @@ class _PopOutHostState extends ConsumerState<PopOutHost> {
 
   @override
   void dispose() {
+    _focusAnswers.remove(_anyFocused);
     _windows.closeAll();
     super.dispose();
   }

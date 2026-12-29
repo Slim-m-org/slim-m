@@ -29,6 +29,11 @@ import 'covers_page.dart';
 /// mounted (or one already gone) falls back to hiding immediately, so a
 /// caller never strands an overlay by hiding at an odd moment.
 class AnimatedMenuController {
+  AnimatedMenuController({this.onHide});
+
+  /// Runs when the menu is closed, not when a rebuild merely takes it away.
+  final VoidCallback? onHide;
+
   final OverlayPortalController _portal = OverlayPortalController();
 
   /// Hand this to the [OverlayPortal] and nothing else: showing or hiding
@@ -51,6 +56,7 @@ class AnimatedMenuController {
   }
 
   void hide() {
+    onHide?.call();
     final surface = _surface;
     if (surface == null) {
       if (_portal.isShowing) _portal.hide();

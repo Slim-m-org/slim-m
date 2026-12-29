@@ -126,10 +126,12 @@ class MemberCardChips extends ConsumerWidget {
 
   SharedCall _sharedCall(WidgetRef ref, Channel? found) {
     final id = ref.watch(voiceFlagsProvider.select((f) => f.channelId));
-    final known = id == null
+    final channel = id == null
         ? null
-        : ref.watch(channelByIdProvider(id)).valueOrNull?.name;
+        : ref.watch(channelByIdProvider(id)).valueOrNull;
+    // A DM or group call has no voice channel to name, whatever its row is called.
+    if (channel?.kind == 'dm') return (id: id, name: null);
     final listed = found != null && found.id == id ? found.name : null;
-    return (id: id, name: known ?? listed ?? callChannelName);
+    return (id: id, name: channel?.name ?? listed ?? callChannelName);
   }
 }

@@ -197,8 +197,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'phones.',
       ),
       WhatsNewPoint(
-        'A status you are typing is kept until you save it, also when the '
-        'window gets narrow.',
+        'A status you are typing is kept when the window gets narrow.',
       ),
     ],
   ),

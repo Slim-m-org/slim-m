@@ -34,6 +34,9 @@ class FakePopOutWindow implements PopOutWindowHandle {
   int keptAbove = 0;
 
   @override
+  bool isActivated = false;
+
+  @override
   Future<void> keepAbove() async => keptAbove++;
 
   @override

@@ -268,6 +268,9 @@ class Win32PopOutWindow implements PopOutWindowHandle {
   }
 
   @override
+  bool get isActivated => _controller.isActivated;
+
+  @override
   bool get drawsOwnFrame => true;
 
   @override

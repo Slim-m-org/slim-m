@@ -94,7 +94,8 @@ class _MemberProfileNoteFieldState
   }
 
   void _onFocusChange() {
-    if (_focusNode.hasFocus) return;
+    // Saving disables the field, which moves focus and lands here again.
+    if (_focusNode.hasFocus || _saving) return;
     final trimmed = _controller.text.trim();
     if (trimmed == _original) return;
     unawaited(_save(trimmed));

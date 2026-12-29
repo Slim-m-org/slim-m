@@ -23,11 +23,13 @@ import '../providers/status_draft.dart';
 
 /// Opens the sheet seeded with [current] (the caller's status as of the tap
 /// that opened it); `showAppSheet` decides bottom sheet versus dialog.
-Future<void> showStatusEditorSheet(BuildContext context, String current) {
-  return showAppSheet<void>(
+Future<void> showStatusEditorSheet(BuildContext context, String current) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  await showAppSheet<void>(
     context,
     builder: (context) => _StatusEditorSheet(current: current),
   );
+  container.read(statusDraftProvider.notifier).state = null;
 }
 
 class _StatusEditorSheet extends ConsumerStatefulWidget {
