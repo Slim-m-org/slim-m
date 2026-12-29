@@ -212,9 +212,10 @@ class _FacePile extends ConsumerWidget {
                         Positioned(
                           left: i * _stride,
                           child: DecoratedBox(
+                            // Over the face: behind it the ring is never seen.
+                            position: DecorationPosition.foreground,
                             decoration: appAvatarFrame(
                               watchAvatarShape(ref, shown[i].id),
-                              inset: 2,
                               border: Border.all(
                                 color: tokens.surfaceRaised,
                                 width: 2,
