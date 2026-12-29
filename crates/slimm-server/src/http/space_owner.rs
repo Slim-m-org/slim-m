@@ -2,6 +2,7 @@
 //! Telling every client when Space ownership passes on, wherever the hand-off happened.
 
 use super::AppState;
+use super::joining::tell_all;
 use crate::hub::Event;
 use crate::ids::UserId;
 use crate::store::{Handoff, PutOut, SessionContext, Turn};
@@ -9,7 +10,7 @@ use crate::store::{Handoff, PutOut, SessionContext, Turn};
 /// The Space owner, handing ownership on first when the stored one is gone.
 pub(in crate::http) async fn settled_owner(state: &AppState) -> anyhow::Result<Option<UserId>> {
     let ownership = state.store.settle_space_owner().await?;
-    announce_handoff(state, ownership.handoff);
+    announce_handoff(state, ownership.handoff).await;
     Ok(ownership.owner)
 }
 
@@ -50,7 +51,7 @@ pub(crate) async fn turn_of_owner(
 }
 
 /// The heir's profile now reads `is_owner`, their permissions moved, and a timeout on them ended.
-pub(in crate::http) fn announce_handoff(state: &AppState, handoff: Option<Handoff>) {
+pub(in crate::http) async fn announce_handoff(state: &AppState, handoff: Option<Handoff>) {
     let Some(Handoff {
         heir,
         lifted_timeout,
@@ -58,12 +59,11 @@ pub(in crate::http) fn announce_handoff(state: &AppState, handoff: Option<Handof
     else {
         return;
     };
-    if lifted_timeout {
-        state.hub.publish(Event::MemberTimeoutChanged {
-            user_id: heir,
-            until: None,
-        });
-    }
-    state.hub.publish(Event::ProfileChanged(heir));
-    state.hub.publish(Event::OwnerChanged(heir));
+    let timeout = Event::MemberTimeoutChanged {
+        user_id: heir,
+        until: None,
+    };
+    let mut news = Vec::from_iter(lifted_timeout.then_some(timeout));
+    news.extend([Event::ProfileChanged(heir), Event::OwnerChanged(heir)]);
+    tell_all(state, news).await;
 }

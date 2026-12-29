@@ -27,6 +27,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::hidden_chars::is_hidden_in_prose;
+use super::joining::require_shown;
 use super::messages::parse_uuid;
 use crate::ids::UserId;
 use crate::store::UserNote;
@@ -88,7 +89,7 @@ async fn authorize_subject(
     if state.store.user_profile(subject).await?.is_none() {
         return Err(ApiError::NotFound("user not found"));
     }
-    Ok(())
+    require_shown(state, caller, subject).await
 }
 
 async fn get_note(

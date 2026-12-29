@@ -55,6 +55,8 @@ mod inflight_cap;
 mod list_routes_rate_limited;
 mod lost_sealed_blobs;
 mod malformed_requests;
+mod member_lists_gate;
+mod member_news_gate;
 mod memory_admission;
 mod message_retention_index_plan;
 mod message_store;

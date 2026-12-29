@@ -28,6 +28,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
+use super::joining::{tell, tell_all};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
@@ -141,10 +142,11 @@ async fn apply_timeout(
         )
         .await?;
     if applied.changed {
-        state.hub.publish(Event::MemberTimeoutChanged {
+        let news = Event::MemberTimeoutChanged {
             user_id: target,
             until: Some(applied.until),
-        });
+        };
+        tell(&state, news).await;
     }
     // A replay re-evicts too: the first attempt may have died before the SFU call finished.
     evict_from_voice(&state, target).await;
@@ -175,10 +177,11 @@ async fn lift_timeout(
         .clear_member_timeout_in(turn, target, ctx.user_id)
         .await?
     {
-        state.hub.publish(Event::MemberTimeoutChanged {
+        let news = Event::MemberTimeoutChanged {
             user_id: target,
             until: None,
-        });
+        };
+        tell(&state, news).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -188,14 +191,13 @@ async fn lift_timeout(
 ///
 /// Whoever still waited to be let in was no member to anybody, and leaves as quietly.
 pub(in crate::http) async fn announce_member_gone(state: &AppState, target: UserId, deleted: bool) {
-    if !deleted && state.store.is_held(target).await.unwrap_or_default() {
-        state.hub.publish(Event::JoinRequestsChanged);
-        return;
-    }
-    state.hub.publish(Event::MemberRemoved {
+    let news = Event::MemberRemoved {
         user_id: target,
         deleted,
-    });
+    };
+    if !tell_all(state, vec![news]).await.is_empty() {
+        return;
+    }
     // A deleted account no longer says whether it was a bot, and is rare enough to tell anyway.
     match deleted {
         true => super::bot_emoji::tell(state),

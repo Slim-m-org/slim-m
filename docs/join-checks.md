@@ -52,7 +52,18 @@ A 401 there means the account is gone: turned down, or 30 days are over. The two
 
 Members get `join_gate.changed` with the `user_id` and `member.joined` once somebody is in, and only then the welcome message is posted.
 Whoever may let people in gets `join_requests.changed` and reads the list again.
-Nobody else is told anything about an account that waits: no `profile.changed`, no `member.removed`, and `/users/{user_id}` answers as if it did not exist.
+Nobody else is told anything about an account that waits, bots and modules included: `/users/{user_id}` answers as if it did not exist, and whatever is done to it or by it sends no event with its id.
+The same goes for every other route that takes an id: links and their pictures, notes, reports, rights, allowed people for quiet hours, tiles on a board, what a module adds to a profile, and a person named in a bot's command.
+Each answers a waiting id the way it answers an id nobody has, and only KICK_MEMBERS gets the real answer.
+`GET /members/last-online`, the member count of a role and the member list leave the account out for everybody.
+A channel's own row for the account is left out of what a Discord-compatible bot reads, and stays when that bot sends its list back.
+What is done to the account is as quiet: a name, a nickname, a timeout, being silenced in calls, a role, accepted rules, a kick or a ban and its end, one by one or several people together.
+Each of those sends `join_requests.changed` instead.
+The server decides that in one place, `tell` in `http/joining.rs`, and a test keeps every other file from publishing such an event itself.
+A second test, `member_lists_gate`, holds every query that goes through all accounts or everybody with a role: it leaves waiting accounts out or says there why not.
+What is recorded is a separate matter: whoever holds VIEW_MODERATION_HISTORY reads there, and hears live from the Discord-compatible gateway, what moderators did to an account that waits.
+Whoever holds MANAGE_SERVER without that right reads the settings part of the audit log, where a changed role or channel row names the id of whom it was changed for.
+The native list of a channel's rows names it too, for whoever holds MANAGE_ROLES there.
 
 Two pushes go with this, both as the relay's kind `admin_alert`, which every app shows by its title and body.
 Whoever is let in by somebody else, or by a changed setting, gets "You're in" on their devices.

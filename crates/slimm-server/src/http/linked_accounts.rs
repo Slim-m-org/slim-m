@@ -25,6 +25,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, Query, enforce};
 use super::hosted_link::{self, Host};
+use super::joining::is_shown;
 use super::link_handoff;
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
 use super::linked_avatar;
@@ -371,6 +372,9 @@ async fn list_for_user(
 ) -> Result<Json<Vec<LinkedAccountDto>>, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
     let user_id = UserId(parse_uuid(&user_id)?);
+    if !is_shown(&state, ctx.user_id, user_id).await? {
+        return Ok(Json(Vec::new()));
+    }
     let accounts = state.store.linked_accounts(user_id).await?;
     let shown = accounts.into_iter().filter(|one| one.provider != SLACK);
     Ok(Json(shown.map(Into::into).collect()))

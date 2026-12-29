@@ -29,6 +29,7 @@ use super::auth::validate_label;
 use super::discord_rights::require_webhook_manager;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce};
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::new_account::{self, Act};
 use super::space_owner::turn_for;
@@ -317,7 +318,7 @@ async fn set_picture(
         return Err(ApiError::NotFound("no such webhook"));
     }
     show(&state, turn, picture).await?;
-    state.hub.publish(Event::ProfileChanged(account));
+    profile_changed(&state, account).await;
     changed(&state, &webhook);
     let webhook = state.store.webhook_by_id(webhook.id).await?;
     let webhook = webhook.ok_or(ApiError::NotFound("no such webhook"))?;

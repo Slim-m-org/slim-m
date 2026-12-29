@@ -13,11 +13,11 @@ use super::error::ApiError;
 use super::extract::{
     AUTHED_READ, AuthedLimited, CLAIM_CODE, Json, Query, WRITE, require_base_permission,
 };
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::space_owner::turn_for;
 use crate::admin_alerts::{Notifier, settle_claim_requests};
 use crate::discord::import;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::store::discord_import::{NoAnswer, NoClaim, NoRequest, OldPlace};
@@ -334,7 +334,7 @@ async fn answer(
     let held_back = if body.accept {
         let done = judge.store.accept_claim_request(turn, ctx.user_id, request);
         let (member, claim) = done.await?;
-        import::announce_claim(&state, member, claim)
+        import::announce_claim(&state, member, claim).await
     } else {
         let done = judge
             .store
@@ -342,7 +342,7 @@ async fn answer(
         done.await?;
         // What their app listens to for the answer; an accepted claim sends the same.
         if let Some((member, _)) = parties {
-            state.hub.publish(Event::ProfileChanged(member));
+            profile_changed(&state, member).await;
         }
         Vec::new()
     };
