@@ -1002,6 +1002,7 @@
 "test/features/composer/mention_row_semantics_test.dart": 1.0,
 "test/features/composer/new_account_composer_test.dart": 2.5,
 "test/features/composer/pane_gutter_test.dart": 1.8,
+"test/features/composer/paste_then_send_waits_test.dart": 0.5,
 "test/features/composer/photo_library_platform_test.dart": 0.9,
 "test/features/composer/photo_name_test.dart": 0.9,
 "test/features/composer/pick_stays_with_its_thread_test.dart": 2.0,
