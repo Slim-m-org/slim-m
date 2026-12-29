@@ -170,46 +170,49 @@ class _PurposeCard extends StatelessWidget {
                   : tokens.borderSubtle,
             ),
           ),
-          child: Row(
-            spacing: AppSpacing.s16,
-            children: [
-              Icon(
-                icon,
-                size: AppSizes.icon24,
-                color: selected ? tokens.accent : tokens.textSecondary,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      title,
-                      style: AppText.ui.copyWith(
-                        color: tokens.textPrimary,
-                        fontWeight: AppWeights.semi,
-                      ),
-                    ),
-                    Text(
-                      detail,
-                      style: AppText.caption.copyWith(
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                  ],
+          // The label above already says both lines.
+          child: ExcludeSemantics(
+            child: Row(
+              spacing: AppSpacing.s16,
+              children: [
+                Icon(
+                  icon,
+                  size: AppSizes.icon24,
+                  color: selected ? tokens.accent : tokens.textSecondary,
                 ),
-              ),
-              // Keeps its room, so choosing never moves the words.
-              Opacity(
-                opacity: selected ? 1 : 0,
-                child: Icon(
-                  AppIcons.check,
-                  size: AppSizes.icon16,
-                  color: tokens.accent,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        title,
+                        style: AppText.ui.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: AppWeights.semi,
+                        ),
+                      ),
+                      Text(
+                        detail,
+                        style: AppText.caption.copyWith(
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                // Keeps its room, so choosing never moves the words.
+                Opacity(
+                  opacity: selected ? 1 : 0,
+                  child: Icon(
+                    AppIcons.check,
+                    size: AppSizes.icon16,
+                    color: tokens.accent,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
