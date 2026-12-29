@@ -207,7 +207,7 @@ bool _outranks(
       !mine.hasPermission(Perm.manageRoles)) {
     return false;
   }
-  final roles = get(rolesProvider).valueOrNull;
+  final roles = get(fullRolesProvider);
   if (roles == null) return false;
   var granted = 0;
   for (final role in roles) {

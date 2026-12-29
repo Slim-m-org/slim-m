@@ -106,6 +106,17 @@ final rolesProvider = FutureProvider.autoDispose<List<api.Role>>(
   (ref) => ref.watch(apiProvider).listRoles(),
 );
 
+/// [rolesProvider]'s list where it carries every role's bits, and null where it has none yet or
+/// the server narrowed it to the columns of a channel's permission grid.
+final fullRolesProvider = Provider.autoDispose<List<api.Role>?>((ref) {
+  final mine = ref.watch(myPermissionsProvider);
+  if (!mine.hasPermission(Perm.manageRoles) &&
+      !mine.hasPermission(Perm.viewModerationHistory)) {
+    return null;
+  }
+  return ref.watch(rolesProvider).valueOrNull;
+});
+
 /// Every permission overwrite currently set on one channel: what the
 /// permissions grid renders as tri-state cells. Invalidated below alongside
 /// [channelPermissionsProvider] whenever an [api.OverwriteChanged] names
@@ -178,10 +189,11 @@ final roleChangeWatcherProvider = Provider.autoDispose<void>((ref) {
 void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   if (event is api.RoleChanged || event is api.MemberRoleChanged) {
     _onRoleChanged(ref, event);
-  } else if (_movesOwnPermissions(event, selfId)) {
+  } else if (movesOwnPermissions(event, selfId)) {
     ref.invalidate(meProvider);
     ref.invalidate(channelPermissionsProvider);
     _refreshVisibleChannels(ref);
+    if (ref.exists(rolesProvider)) ref.invalidate(rolesProvider);
   } else if (event is api.JoinGateChanged &&
       (event.userId == null || event.userId == selfId)) {
     ref.invalidate(channelPermissionsProvider);
@@ -192,7 +204,8 @@ void _applyRoleEvent(Ref ref, Object event, String? selfId) {
   }
 }
 
-bool _movesOwnPermissions(Object event, String? selfId) => switch (event) {
+/// Whether [event] moves what [selfId] may do without any role or overwrite changing.
+bool movesOwnPermissions(Object event, String? selfId) => switch (event) {
   api.MemberTimeoutChanged(:final userId) ||
   api.OwnerChanged(:final userId) => userId == selfId,
   _ => false,
