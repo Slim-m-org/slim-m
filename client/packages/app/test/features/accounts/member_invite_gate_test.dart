@@ -75,7 +75,7 @@ void main() {
   testWidgets('an invite with a role asks, then takes it', (tester) async {
     final (:asked, :container) = await open(tester, role: 'Team');
     expect(find.text('Do you want the role Team?'), findsOneWidget);
-    expect(asked, ['GET /invites/TEAM42/check']);
+    expect(asked, ['GET /me', 'GET /invites/TEAM42/check']);
 
     await tester.tap(find.text('Get the role'));
     await _frames(tester);
@@ -93,14 +93,14 @@ void main() {
     final (:asked, container: _) = await open(tester, role: 'Team');
     await tester.tap(find.text('No'));
     await _frames(tester);
-    expect(asked, ['GET /invites/TEAM42/check']);
+    expect(asked, ['GET /me', 'GET /invites/TEAM42/check']);
   });
 
   testWidgets('an invite that names no role says it changed nothing', (
     tester,
   ) async {
     final (:asked, :container) = await open(tester);
-    expect(asked, ['GET /invites/TEAM42/check']);
+    expect(asked, ['GET /me', 'GET /invites/TEAM42/check']);
     expect(
       container.read(toastsProvider).single.message,
       'You are already in this Space. The invite changed nothing.',

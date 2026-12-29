@@ -438,9 +438,12 @@ class SlimmApi {
 
   /// [checkInvite] asked with this session, which a newer server answers with
   /// the name of the role the invite gives.
-  Future<InviteCheck> checkInviteAsMember(String code) async =>
-      InviteCheck.fromJson(
-          await send('GET', '/invites/$code/check') as Map<String, dynamic>);
+  Future<InviteCheck> checkInviteAsMember(String code) async {
+    // The check takes a lapsed token for a stranger and never says 401, so renew it on a call that does.
+    await send('GET', '/me');
+    return InviteCheck.fromJson(
+        await send('GET', '/invites/$code/check') as Map<String, dynamic>);
+  }
 
   /// The landing card's icon for [code], without a session, refused past [maxBytes].
   Future<Uint8List> fetchInviteIcon(String code, {required int maxBytes}) =>
