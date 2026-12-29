@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_tile_badges.dart'
+    show hearsBadgeKey, mutedBadgeKey;
 import 'package:slimm_app/src/features/voice/widgets/raised_hand_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -74,6 +76,83 @@ void main() {
           final mark = tester.getRect(find.byKey(key));
           final badge = poor ? mark.inflate(5) : mark;
           expect(name.overlaps(badge), isFalse, reason: '$badge over $name');
+        });
+      }
+    }
+  }
+
+  for (final scale in const [1.0, 2.0]) {
+    for (final deafened in const [false, true]) {
+      for (final (hand, poor) in const [
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        testWidgets('a small bot tile keeps its left marks apart, text $scale, '
+            'deafened $deafened, hand $hand, poor $poor', (tester) async {
+          await tester.pumpWidget(
+            ProviderScope(
+              child: MaterialApp(
+                theme: buildTheme(Brightness.light, AppTokens.light),
+                home: MediaQuery(
+                  data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topLeft,
+                      child: CallParticipantTile(
+                        participant: VoiceParticipant(
+                          identity: 'user-b',
+                          name: _name,
+                          isSpeaking: false,
+                          isMuted: true,
+                          isDeafened: deafened,
+                          isLocal: false,
+                          isScreenSharing: false,
+                          handRaisedAt: hand ? 1 : null,
+                        ),
+                        isBot: true,
+                        poorConnection: poor,
+                        width: 116,
+                        height: 72,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          // A badge is a 22 px circle around a 12 px glyph.
+          Rect circle(Key key) => tester.getRect(find.byKey(key)).inflate(5);
+          final marks = [
+            circle(deafened ? deafenedBadgeKey : hearsBadgeKey),
+            if (hand) tester.getRect(find.byKey(raisedHandPillKey)),
+            if (poor) circle(poorConnectionBadgeKey),
+            circle(mutedBadgeKey),
+          ];
+          for (var i = 0; i < marks.length; i++) {
+            expect(marks[i].left, greaterThanOrEqualTo(0));
+            expect(marks[i].right, lessThanOrEqualTo(116));
+            for (var j = i + 1; j < marks.length; j++) {
+              expect(
+                marks[i].overlaps(marks[j]),
+                isFalse,
+                reason: '${marks[i]} over ${marks[j]}',
+              );
+            }
+          }
+          if (find.text(_name).evaluate().isNotEmpty) {
+            final line = tester.getRect(find.text(_name));
+            final name = Rect.fromLTRB(
+              line.left,
+              line.top + line.height / 5,
+              line.right,
+              line.bottom,
+            );
+            for (final mark in marks) {
+              expect(name.overlaps(mark), isFalse, reason: '$mark over $name');
+            }
+          }
+          expect(tester.takeException(), isNull);
         });
       }
     }
