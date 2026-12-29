@@ -97,6 +97,18 @@ impl From<TimeoutError> for ApiError {
 
 // --- Handlers ---
 
+/// When a timeout of `duration_seconds` starting now ends; every way of giving one ends up here.
+fn timeout_until(duration_seconds: i64) -> Result<i64, ApiError> {
+    if duration_seconds <= 0 {
+        return Err(ApiError::BadRequest("duration must be positive"));
+    }
+    let duration_ms = duration_seconds
+        .checked_mul(1000)
+        .filter(|ms| *ms <= MAX_TIMEOUT_MS)
+        .ok_or(ApiError::BadRequest("duration is longer than 28 days"))?;
+    Ok(now_ms() + duration_ms)
+}
+
 /// Times a member out for `duration_seconds`, replacing any timeout already
 /// on them. Requires KICK_MEMBERS.
 ///
@@ -118,15 +130,7 @@ async fn apply_timeout(
     let (judging, turn) = turn_for(&state, &ctx).await?;
     authorize(&judging, ctx.user_id, target, Permissions::KICK_MEMBERS).await?;
 
-    if req.duration_seconds <= 0 {
-        return Err(ApiError::BadRequest("duration must be positive"));
-    }
-    let duration_ms = req
-        .duration_seconds
-        .checked_mul(1000)
-        .filter(|ms| *ms <= MAX_TIMEOUT_MS)
-        .ok_or(ApiError::BadRequest("duration is longer than 28 days"))?;
-    let until = now_ms() + duration_ms;
+    let until = timeout_until(req.duration_seconds)?;
 
     let reason = validate_reason(req.reason.as_deref(), false)?;
     let applied = state
