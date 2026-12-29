@@ -131,6 +131,6 @@ void main() {
     );
 
     expect(find.text(_noServer), findsNothing);
-    expect(find.textContaining('Could not reach this Space'), findsOneWidget);
+    expect(find.textContaining('No answer from this Space.'), findsOneWidget);
   });
 }

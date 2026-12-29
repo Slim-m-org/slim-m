@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../link_query.dart';
+import '../../../providers/session_scope.dart';
 
 /// The query key the `slimm://` and web forms carry the code under.
 const linkCodeQuery = 'code';
@@ -100,6 +101,8 @@ class LinkStatusController extends Notifier<LinkStatus> {
 
   @override
   LinkStatus build() {
+    followSession(ref);
+    _disposed = false;
     ref.onDispose(() {
       _disposed = true;
       _expiry?.cancel();

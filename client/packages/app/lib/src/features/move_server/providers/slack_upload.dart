@@ -18,6 +18,7 @@ import '../../../providers/server_info.dart';
 import '../../../whats_new/whats_new_content.dart' show compareVersions;
 import '../../composer/providers/picker_holders.dart';
 import 'move_server.dart';
+import '../../../providers/session_scope.dart';
 
 /// Whether this server can copy a Slack workspace.
 final slackOfferedProvider = Provider<bool>(
@@ -103,6 +104,7 @@ class SlackUploadController extends Notifier<SlackUpload?> {
 
   @override
   SlackUpload? build() {
+    followSession(ref);
     ref.watch(apiProvider);
     ref.onDispose(stop);
     return null;

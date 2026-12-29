@@ -8,19 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_data/data.dart';
 
-import '../../features/channels/providers/channel_permissions.dart';
-import '../../features/channels/providers/channel_history.dart';
-import '../../features/channels/providers/category_nesting.dart';
-import '../../features/channels/providers/last_text_channel.dart';
-import '../../features/channels/providers/slow_mode_controller.dart';
-import '../../features/channels/providers/threads.dart';
 import '../../features/settings/providers/theme_selection.dart';
-import '../../features/members/providers/member_presence.dart';
 import '../../features/members/providers/presence_activity.dart';
 import '../../features/members/providers/presence_controller.dart';
 import '../../features/members/providers/presence_devices.dart';
-import '../../features/app_commands/providers/app_command_runs.dart';
-import '../../features/messages/providers/ephemeral_messages.dart';
 import '../../features/messages/providers/message_extras.dart';
 import '../../features/voice/providers/dm_call_activity.dart';
 import '../../features/voice/providers/dm_call_ring_controller.dart';
@@ -28,8 +19,6 @@ import '../../features/voice/providers/voice_controller.dart';
 import '../../providers/app_badge_sync.dart';
 import '../../providers/providers.dart';
 import '../../providers/session_media_caches.dart';
-import 'sync_failure.dart';
-import 'sync_status.dart';
 
 /// The session ended, whichever way: a sign-out, an account deletion that
 /// went through, or a refresh the server rejected.
@@ -45,8 +34,9 @@ import 'sync_status.dart';
 /// somebody stuck signed in, so the failure is swallowed; the session is
 /// already gone by the time this runs.
 ///
-/// [channelHistoryProvider] and [messageExtrasProvider] are reset alongside
-/// the database for the same reason; see their own doc comments.
+/// What a provider holds in memory is not listed here: it follows the session
+/// by itself (`session_scope.dart`). This is what has to happen in order, or
+/// touches something outside the app's own memory.
 ///
 /// The DM-call ring state is cleared here too, and that is not cosmetic:
 /// see `sign_out_stops_the_ring_test.dart` for what a surviving ring does.
@@ -69,26 +59,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
     null || SessionEnd.byUser || SessionEnd.accountDeleted => false,
     _ => true,
   };
-  ref.invalidate(channelHistoryProvider);
   ref.invalidate(meProvider);
-  ref.invalidate(initialSyncCompleteProvider);
-  ref.invalidate(hasFailedSinceLiveProvider);
-  ref.invalidate(syncFailureProvider);
-  ref.invalidate(ephemeralMessagesProvider);
-  ref.invalidate(appCommandRunsProvider);
-  ref.invalidate(usedCommandNamesProvider);
-  ref.invalidate(lastTextChannelProvider);
-  ref.invalidate(previousTextChannelProvider);
-  ref.invalidate(deletedChannelsProvider);
-  ref.invalidate(deletedGroupDmsProvider);
-  ref.invalidate(lostChannelsProvider);
-  ref.invalidate(removedRoomsProvider);
-  ref.invalidate(forcedChannelProvider);
-  ref.invalidate(dockedThreadsProvider);
-  ref.invalidate(threadsFromPageProvider);
-  ref.invalidate(slowModeLastSentProvider);
-  ref.invalidate(categoriesNestProvider);
-  ref.invalidate(listedChannelRightsProvider);
   unawaited(
     ref
         .read(spaceDefaultSlotProvider.notifier)
@@ -103,8 +74,6 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.read(presenceControllerProvider.notifier).clear();
   ref.read(presenceActivityProvider.notifier).clear();
   ref.read(presenceDevicesProvider.notifier).clear();
-  ref.invalidate(presenceVisibilityDisplayProvider);
-  ref.invalidate(memberProfileOverridesProvider);
   // A session can end without the user asking; see this method's own doc.
   unawaited(ref.read(voiceControllerProvider.notifier).leave());
   try {

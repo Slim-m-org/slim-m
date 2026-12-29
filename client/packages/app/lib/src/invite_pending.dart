@@ -11,6 +11,7 @@ import 'features/accounts/providers/account_host.dart';
 import 'features/accounts/providers/account_providers.dart';
 import 'features/accounts/providers/member_invite.dart';
 import 'invite_link.dart';
+import 'providers/providers.dart';
 import 'routing/routes.dart';
 
 /// The invite a tapped or opened link carried, waiting for the onboarding
@@ -37,6 +38,20 @@ String? claimWebInvite(Ref ref, Uri uri) {
     () => ref.read(tappedInviteProvider.notifier).state = invite,
   );
   return '/join';
+}
+
+/// Moves an invite waiting for a sign-in to the container that will do the signing in,
+/// as when the chosen Space was already listed, signed out.
+void carryPendingInvite(ProviderContainer from, ProviderContainer to) {
+  final code = from.read(pendingInviteProvider);
+  if (code == null || to.read(sessionProvider).isSignedIn) return;
+  to.read(pendingInviteProvider.notifier).state = code;
+  to.read(pendingInviteCommunityProvider.notifier).state = from.read(
+    pendingInviteCommunityProvider,
+  );
+  to.read(pendingTrialChoiceProvider.notifier).state = from.read(
+    pendingTrialChoiceProvider,
+  );
 }
 
 /// Opens an invite for a signed-in person: the account that already holds that server, or a new one added beside this one.

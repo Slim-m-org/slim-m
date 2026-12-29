@@ -4,15 +4,13 @@ library;
 
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
-import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../providers/providers.dart'
-    show keyStoreProvider, preferencesProvider, sessionProvider;
+    show serverUrlProvider, sessionProvider;
 import '../../../providers/session_media_caches.dart';
-import '../../members/providers/blocks_controller.dart' show blockedIdsKey;
-import '../../voice/providers/jellyfin_credential_store.dart';
 import 'account.dart';
 import 'account_runtime.dart';
 import 'account_store.dart';
+import 'person_departure.dart';
 
 /// The saved sign-ins of [account]; one that will not delete lingers, the rest still goes.
 Future<void> forgetSavedSignIn(
@@ -20,9 +18,6 @@ Future<void> forgetSavedSignIn(
   AccountRuntime runtime,
   Account account,
 ) async {
-  await JellyfinCredentialStore(
-    runtime.container.read(keyStoreProvider),
-  ).forgetAll(runtime.container.read(sessionProvider).tokens?.userId);
   try {
     await store.deleteSession(account);
   } catch (error, stack) {
@@ -35,26 +30,13 @@ Future<void> forgetSavedSignIn(
   }
 }
 
-/// The media and block list kept for [runtime]'s account, and its log.
+/// The media kept for [runtime]'s account, and what was saved for its person.
 Future<void> eraseAccountTraces(AccountRuntime runtime) async {
-  await clearSessionMediaCaches(runtime.container.read);
-  await _eraseBlockList(runtime);
-  await runtime.container.read(debugLogProvider.notifier).erase();
-}
-
-/// A sign-out already removed it; this is for an account removed while signed in.
-Future<void> _eraseBlockList(AccountRuntime runtime) async {
-  final userId = runtime.container.read(sessionProvider).tokens?.userId;
-  if (userId == null) return;
-  try {
-    final prefs = await runtime.container.read(preferencesProvider.future);
-    await prefs.remove(blockedIdsKey(userId));
-  } catch (error, stack) {
-    AppLog.swallowed(
-      LogTag.auth,
-      "Could not delete a removed account's block list; it may linger",
-      error,
-      stack,
-    );
-  }
+  final read = runtime.container.read;
+  await clearSessionMediaCaches(read);
+  // Signed out already, after a server that ended the session, the device's note says who it was.
+  final userId =
+      read(sessionProvider).tokens?.userId ??
+      await personLeftBehind(read, read(serverUrlProvider));
+  await forgetPersonOnDevice(read, userId);
 }

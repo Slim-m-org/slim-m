@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../ids.dart';
 import '../../../providers/providers.dart';
 import '../../../sync/providers/sync_status.dart';
+import '../../../providers/session_scope.dart';
 
 final favoritesProvider =
     AsyncNotifierProvider<FavoritesController, List<api.Favorite>>(
@@ -23,6 +24,12 @@ class FavoritesController extends AsyncNotifier<List<api.Favorite>> {
 
   @override
   Future<List<api.Favorite>> build() {
+    _resyncWaiting = false;
+    // Emptied first: a reload goes on showing the last list until the new one is in.
+    onPersonChange(ref, (_) {
+      state = const AsyncData([]);
+      ref.invalidateSelf();
+    });
     ref.listen(syncResyncProvider, (_, _) => _resync());
     return ref.watch(apiProvider).listFavorites();
   }

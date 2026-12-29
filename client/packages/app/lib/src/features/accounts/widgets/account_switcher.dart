@@ -163,11 +163,12 @@ Future<void> _signOut(
   AccountHost? host,
   AccountEntry entry,
 ) async {
-  final choice = await askSignOut(context, entry.container.read);
-  if (choice == SignOutChoice.cancel) return;
-  await host?.signOut(
-    entry.account.origin,
-    deleteTrial: choice == SignOutChoice.deleteTrial,
+  await askAndSignOut(
+    context,
+    entry.container.read,
+    ({required deleteTrial}) async =>
+        await host?.signOut(entry.account.origin, deleteTrial: deleteTrial) ??
+        true,
   );
 }
 

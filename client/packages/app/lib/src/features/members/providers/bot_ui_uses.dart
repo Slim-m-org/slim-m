@@ -15,6 +15,7 @@ import '../../../api_failure.dart';
 import '../../messages/providers/pending_interactions.dart';
 import 'bot_presence_refetch.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Channel-scoped because a bot's visibility is per channel.
 final channelBotUiProvider = FutureProvider.autoDispose
@@ -164,6 +165,7 @@ class BotUiUsesController extends PendingInteractions<BotUiUse> {
 /// Not `autoDispose`: a use must keep waiting while its screen is off for a
 /// moment.
 final botUiUsesProvider =
-    StateNotifierProvider<BotUiUsesController, Map<String, BotUiUse>>(
-      (ref) => BotUiUsesController(ref),
-    );
+    StateNotifierProvider<BotUiUsesController, Map<String, BotUiUse>>((ref) {
+      followSession(ref);
+      return BotUiUsesController(ref);
+    });

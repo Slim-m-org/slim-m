@@ -23,6 +23,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
 import '../../messages/providers/retention_policy.dart';
 import 'mounted_channels.dart';
+import '../../../providers/session_scope.dart';
 
 /// The transcript's opening window, matching [MessageStore.watchChannel]'s
 /// own default so a channel that has never been paged reads exactly as it
@@ -324,7 +325,10 @@ final channelHistoryProvider =
       ChannelHistoryController,
       ChannelHistory,
       String
-    >((ref, channelId) => ChannelHistoryController(ref, channelId));
+    >((ref, channelId) {
+      followSession(ref);
+      return ChannelHistoryController(ref, channelId);
+    });
 
 /// The smallest `seq` among the delivered rows in [rows], or null when none
 /// are delivered.

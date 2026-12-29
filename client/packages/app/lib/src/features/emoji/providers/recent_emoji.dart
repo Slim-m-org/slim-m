@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
+import '../../../providers/session_scope.dart';
 
 const _recentEmojiKey = 'slimm.recent_emoji';
 const _maxRecentEmoji = 24;
@@ -75,6 +76,6 @@ class RecentEmojiController extends StateNotifier<List<String>> {
 
 final recentEmojiProvider =
     StateNotifierProvider<RecentEmojiController, List<String>>((ref) {
-      ref.watch(sessionProvider);
+      followSession(ref);
       return RecentEmojiController(ref);
     });

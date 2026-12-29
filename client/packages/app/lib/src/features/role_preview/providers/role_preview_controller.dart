@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
 import '../../accounts/providers/account_slot.dart' show accountActiveProvider;
+import '../../../providers/session_scope.dart';
 
 /// One preview: the role it is for, the server's answer, and the channel opened in it.
 class RolePreviewSession {
@@ -54,10 +55,8 @@ class RolePreviewController extends Notifier<RolePreviewSession?> {
   /// server or stops being the one on screen.
   @override
   RolePreviewSession? build() {
-    ref
-      ..watch(sessionProvider)
-      ..watch(serverUrlProvider)
-      ..watch(accountActiveProvider);
+    followSession(ref);
+    ref.watch(accountActiveProvider);
     return null;
   }
 

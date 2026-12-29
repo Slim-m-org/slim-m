@@ -18,6 +18,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../members/providers/person_name.dart';
 import '../../../api_failure.dart';
 import '../../accounts/providers/account_services.dart';
+import '../../accounts/providers/person_departure.dart';
+import '../../../providers/providers.dart';
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../../push/providers/push_controller.dart';
@@ -258,6 +260,9 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     final sync = ref.read(syncControllerProvider.notifier);
     final push = ref.read(pushControllerProvider.notifier);
     final keepPushKey = otherAccountNeedsPushKey(ref.read);
+    final read = ProviderScope.containerOf(context, listen: false).read;
+    // The answer clears the session, so who is leaving is read before it.
+    final userId = ref.read(sessionProvider).tokens?.userId;
     // Otherwise a live call keeps heartbeating a session about to be deleted.
     await voice.leave();
     await sync.stop();
@@ -266,6 +271,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
       await ref
           .read(settingsActionsProvider)
           .deleteAccount(password: password, code: code);
+      await forgetPersonOnDevice(read, userId);
       return null;
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'delete the account', e, stack);
@@ -332,11 +338,11 @@ class SignOutRow extends ConsumerWidget {
 
   Future<void> _confirmAndSignOut(BuildContext context, WidgetRef ref) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final choice = await askSignOut(context, container.read);
-    if (choice == SignOutChoice.cancel) return;
-    await signOutVia(
+    await askAndSignOut(
+      context,
       container.read,
-      deleteTrial: choice == SignOutChoice.deleteTrial,
+      ({required deleteTrial}) =>
+          signOutVia(container.read, deleteTrial: deleteTrial),
     );
   }
 }

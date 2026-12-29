@@ -20,8 +20,9 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/toasts.dart';
 import '../../../widgets/copy_with_notice.dart';
+import '../providers/totp_codes_unseen.dart';
 
-class TotpRecoveryCodesView extends ConsumerWidget {
+class TotpRecoveryCodesView extends ConsumerStatefulWidget {
   const TotpRecoveryCodesView({
     super.key,
     required this.codes,
@@ -33,9 +34,23 @@ class TotpRecoveryCodesView extends ConsumerWidget {
   final String headline;
   final VoidCallback onDone;
 
+  @override
+  ConsumerState<TotpRecoveryCodesView> createState() =>
+      _TotpRecoveryCodesViewState();
+}
+
+class _TotpRecoveryCodesViewState extends ConsumerState<TotpRecoveryCodesView> {
+  @override
+  void initState() {
+    super.initState();
+    final unseen = ref.read(totpCodesUnseenProvider.notifier);
+    // After the frame: a provider may not change while the tree is building.
+    WidgetsBinding.instance.addPostFrameCallback((_) => unseen.mark(false));
+  }
+
   /// One per line, which is what somebody pasting into a password manager or a
   /// notes app wants, and what a printed sheet looks like.
-  String get _asText => codes.join('\n');
+  String get _asText => widget.codes.join('\n');
 
   void _copy(WidgetRef ref) {
     unawaited(
@@ -48,7 +63,7 @@ class TotpRecoveryCodesView extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -63,7 +78,7 @@ class TotpRecoveryCodesView extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              headline,
+              widget.headline,
               style: AppText.body.copyWith(
                 color: tokens.textPrimary,
                 fontWeight: AppWeights.semi,
@@ -78,7 +93,7 @@ class TotpRecoveryCodesView extends ConsumerWidget {
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
             const SizedBox(height: AppSpacing.s12),
-            _CodeList(codes: codes),
+            _CodeList(codes: widget.codes),
             const SizedBox(height: AppSpacing.s12),
             Row(
               children: [
@@ -86,7 +101,7 @@ class TotpRecoveryCodesView extends ConsumerWidget {
                   child: AppButton(
                     label: 'Done',
                     variant: AppButtonVariant.ghost,
-                    onPressed: onDone,
+                    onPressed: widget.onDone,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.s8),

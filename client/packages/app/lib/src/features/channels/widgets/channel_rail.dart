@@ -283,13 +283,15 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
 
   Future<void> _signInAgain() async {
     final read = ProviderScope.containerOf(context, listen: false).read;
-    final choice = await askSignOut(context, read, keepsUnsent: true);
-    if (choice == SignOutChoice.cancel) return;
-    final deleteTrial = choice == SignOutChoice.deleteTrial;
-    await signOutVia(
+    await askAndSignOut(
+      context,
       read,
-      deleteTrial: deleteTrial,
-      end: deleteTrial ? SessionEnd.byUser : SessionEnd.signInAgain,
+      ({required deleteTrial}) => signOutVia(
+        read,
+        deleteTrial: deleteTrial,
+        end: deleteTrial ? SessionEnd.byUser : SessionEnd.signInAgain,
+      ),
+      keepsUnsent: true,
     );
   }
 

@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
+import '../../../providers/session_scope.dart';
 
 /// The most private answers one channel keeps; a new one drops the oldest.
 const maxEphemeralPerChannel = 3;
@@ -83,7 +84,10 @@ final ephemeralMessagesProvider =
     StateNotifierProvider<
       EphemeralMessagesController,
       Map<String, List<api.EphemeralMessage>>
-    >((ref) => EphemeralMessagesController(ref));
+    >((ref) {
+      followSession(ref);
+      return EphemeralMessagesController(ref);
+    });
 
 /// One channel's private answers, oldest first.
 final channelEphemeralMessagesProvider =

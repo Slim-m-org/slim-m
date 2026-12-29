@@ -19,6 +19,7 @@ import '../providers/providers.dart';
 import '../providers/toasts.dart';
 import '../widgets/transfer_meter.dart';
 import 'download_target.dart';
+import '../providers/session_scope.dart';
 
 enum DownloadPhase { running, failed, done }
 
@@ -120,13 +121,8 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
   @override
   List<DownloadTask> build() {
     // A run belongs to the account that started it: a different sign-in rebuilds this and cancels them.
-    final session = ref.read(sessionProvider);
-    final account = session.tokens?.userId;
-    final sub = session.changes.listen((tokens) {
-      if (tokens?.userId != account) ref.invalidateSelf();
-    });
+    followSession(ref);
     ref.onDispose(() {
-      unawaited(sub.cancel());
       for (final run in _runs.values) {
         run.cancelled = true;
         unawaited(run.chunks?.cancel());

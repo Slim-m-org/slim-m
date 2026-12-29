@@ -4,9 +4,11 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../providers/session_scope.dart';
 
 typedef ProfileDraft = ({String? pronouns, String? about});
 
-final profileDraftProvider = StateProvider<ProfileDraft>(
-  (ref) => (pronouns: null, about: null),
-);
+final profileDraftProvider = StateProvider<ProfileDraft>((ref) {
+  followSession(ref);
+  return (pronouns: null, about: null);
+});

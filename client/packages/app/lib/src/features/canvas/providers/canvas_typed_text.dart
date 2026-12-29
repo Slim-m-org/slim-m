@@ -12,6 +12,7 @@ import '../../../providers/providers.dart';
 import 'canvas_object_op_chain.dart';
 import 'canvas_text_props.dart';
 import 'text_outbox.dart';
+import '../../../providers/session_scope.dart';
 
 /// The text of one note or text box, with all it takes to send it or to open an editor on it again.
 sealed class CanvasTyped {
@@ -174,14 +175,16 @@ final canvasCommentOutboxProvider = Provider<TextOutbox<TypedComment>>(
 );
 
 /// Posts the comments of one thread in the order they were written.
-final canvasCommentOrderProvider = Provider<ObjectOpChain>(
-  (ref) => ObjectOpChain(),
-);
+final canvasCommentOrderProvider = Provider<ObjectOpChain>((ref) {
+  followSession(ref);
+  return ObjectOpChain();
+});
 
 TextOutbox<T> _outboxFor<T extends Object>(
   Ref ref, {
   bool Function(T a, T b)? same,
 }) {
+  followSession(ref);
   final session = ref.watch(sessionProvider);
   final account = session.tokens?.userId;
   final outbox = TextOutbox<T>(

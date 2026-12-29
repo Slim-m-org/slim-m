@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
+import '../../../providers/session_scope.dart';
 
 /// Closing the canvas tears its engine down, so this is what outlives it.
 ///
@@ -45,6 +46,7 @@ class CanvasKeptView {
   final bool onShared;
 }
 
-final canvasViewMemoryProvider = Provider<CanvasViewMemory>(
-  (ref) => CanvasViewMemory(),
-);
+final canvasViewMemoryProvider = Provider<CanvasViewMemory>((ref) {
+  followSession(ref);
+  return CanvasViewMemory();
+});

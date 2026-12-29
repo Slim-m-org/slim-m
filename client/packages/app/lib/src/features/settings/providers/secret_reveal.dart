@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// A freshly minted webhook and the delivery URL it is posted to.
 typedef WebhookReveal = ({api.NewWebhook created, Uri url});
@@ -14,13 +15,13 @@ typedef WebhookReveal = ({api.NewWebhook created, Uri url});
 /// The only copy of a freshly issued bot token, until the admin dismisses it.
 final botSecretRevealProvider = StateProvider<api.NewBot?>((ref) {
   // Per account, so a secret never outlives the sign-in that created it.
-  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  followSession(ref);
   return null;
 });
 
 /// The only copy of a freshly minted or rotated webhook URL, until dismissed.
 final webhookSecretRevealProvider = StateProvider<WebhookReveal?>((ref) {
-  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  followSession(ref);
   return null;
 });
 

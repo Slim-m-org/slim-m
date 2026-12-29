@@ -57,22 +57,46 @@ const _profileWait = Duration(seconds: 4);
 /// What the person chose when signing out.
 enum SignOutChoice { cancel, signOut, deleteTrial }
 
-/// [confirmSignOutLosingUnsent], and for a trial account first the question
-/// its sign-out is really about: it has no password to come back with.
+/// Asks, then signs out through [signOut], and asks again while a trial account
+/// could not be deleted.
 ///
 /// [keepsUnsent] when the same person signs in again, which deletes nothing to warn about.
+Future<void> askAndSignOut(
+  BuildContext context,
+  ProviderReader read,
+  Future<bool> Function({required bool deleteTrial}) signOut, {
+  bool keepsUnsent = false,
+}) async {
+  var notDeleted = false;
+  while (true) {
+    final choice = await askSignOut(
+      context,
+      read,
+      keepsUnsent: keepsUnsent,
+      notDeleted: notDeleted,
+    );
+    if (choice == SignOutChoice.cancel) return;
+    if (await signOut(deleteTrial: choice == SignOutChoice.deleteTrial)) return;
+    if (!context.mounted) return;
+    notDeleted = true;
+  }
+}
+
+/// [confirmSignOutLosingUnsent], and for a trial account first the question
+/// its sign-out is really about: it has no password to come back with.
 Future<SignOutChoice> askSignOut(
   BuildContext context,
   ProviderReader read, {
   bool keepsUnsent = false,
+  bool notDeleted = false,
 }) async {
   var choice = SignOutChoice.signOut;
-  if (await _isTrial(read)) {
+  if (notDeleted || await _isTrial(read)) {
     if (!context.mounted) return SignOutChoice.cancel;
     choice =
         await showAppSheet<SignOutChoice>(
           context,
-          builder: (context) => const _TrialSignOutSheet(),
+          builder: (context) => _TrialSignOutSheet(notDeleted: notDeleted),
         ) ??
         SignOutChoice.cancel;
     if (choice == SignOutChoice.cancel) return choice;
@@ -85,7 +109,10 @@ Future<SignOutChoice> askSignOut(
 }
 
 class _TrialSignOutSheet extends StatelessWidget {
-  const _TrialSignOutSheet();
+  const _TrialSignOutSheet({required this.notDeleted});
+
+  /// The person asked for the deletion and the server did not do it.
+  final bool notDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +145,12 @@ class _TrialSignOutSheet extends StatelessWidget {
             'goes after 7 days without a visit, or delete it now.',
             style: AppText.body.copyWith(color: tokens.textSecondary),
           ),
+          if (notDeleted) ...[
+            const SizedBox(height: AppSpacing.s12),
+            const AppErrorState(
+              message: 'Could not delete the account. You are still signed in.',
+            ),
+          ],
           const SizedBox(height: AppSpacing.s16),
           AppButton(
             label: 'Keep it for now',

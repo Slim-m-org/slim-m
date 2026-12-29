@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../providers/session_scope.dart';
 
 /// One file the OS shared, already copied into the app's cache.
 class SharedFile {
@@ -92,10 +93,19 @@ class PendingShare {
 
 /// The share waiting for a conversation, per account container. Cleared the
 /// moment a conversation is chosen or the picker is dismissed.
-final pendingShareProvider = StateProvider<PendingShare?>((ref) => null);
+final pendingShareProvider = StateProvider<PendingShare?>((ref) {
+  // Kept into a sign-in, which a share waits for; dropped when somebody leaves.
+  onPersonChange(ref, (signedIn) {
+    if (!signedIn) ref.controller.state = null;
+  });
+  return null;
+});
 
 /// A share that has been given a conversation and waits for that
 /// conversation's composer to mount so it can stage the files.
 typedef ShareHandoff = ({String channelId, IncomingShare share});
 
-final shareHandoffProvider = StateProvider<ShareHandoff?>((ref) => null);
+final shareHandoffProvider = StateProvider<ShareHandoff?>((ref) {
+  followSession(ref);
+  return null;
+});

@@ -17,6 +17,7 @@ import '../../../downloads/downloads_controller.dart'
         downloadStallProvider,
         downloadTargetOpenerProvider;
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 enum ExportSavePhase { saving, done, failed }
 
@@ -69,13 +70,8 @@ class ExportSaves extends Notifier<Map<String, ExportSave>> {
 
   @override
   Map<String, ExportSave> build() {
-    final session = ref.read(sessionProvider);
-    final account = session.tokens?.userId;
-    final sub = session.changes.listen((tokens) {
-      if (tokens?.userId != account) ref.invalidateSelf();
-    });
+    followSession(ref);
     ref.onDispose(() {
-      unawaited(sub.cancel());
       _epoch++;
       for (final run in _runs.values) {
         _stop(run);

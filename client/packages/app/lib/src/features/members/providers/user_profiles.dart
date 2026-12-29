@@ -29,6 +29,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
+import '../../../providers/session_scope.dart';
 
 /// Null for a deleted or anonymized account (a 404), exactly like
 /// [api.SlimmApi.listUsers] itself.
@@ -266,7 +267,10 @@ final batchProfilesControllerProvider =
     StateNotifierProvider<
       BatchProfilesController,
       Map<String, api.UserProfile?>
-    >((ref) => BatchProfilesController(ref));
+    >((ref) {
+      followSession(ref);
+      return BatchProfilesController(ref);
+    });
 
 /// One id's slice of the batch map: whether it has been asked about at all,
 /// and what it resolved to.

@@ -53,7 +53,7 @@ class _Host extends AccountHost {
         startServices: (_) async {},
         onActivate: (_) async {},
         readSession: (_) async => true,
-        signOutRuntime: (_, {deleteTrial = false}) async {},
+        signOutRuntime: (_, {deleteTrial = false}) async => true,
       );
 
   AccountRuntime? on;

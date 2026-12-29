@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Where one message's launch stands: in flight, answered, or refused.
 class AppLaunch {
@@ -28,7 +29,10 @@ class AppLaunch {
 
 class AppLaunches extends Notifier<Map<String, AppLaunch>> {
   @override
-  Map<String, AppLaunch> build() => const {};
+  Map<String, AppLaunch> build() {
+    followSession(ref);
+    return const {};
+  }
 
   /// Launches [messageId]'s app unless it already has a launch on record;
   /// [retry] is the viewer's own press and replaces a refusal.
@@ -40,6 +44,7 @@ class AppLaunches extends Notifier<Map<String, AppLaunch>> {
     final current = state[messageId];
     if (current != null && (current.running || !retry)) return;
     state = {...state, messageId: const AppLaunch.running()};
+    final same = sameSessionCheck(ref);
     AppLaunch outcome;
     try {
       final result = await ref
@@ -63,7 +68,7 @@ class AppLaunches extends Notifier<Map<String, AppLaunch>> {
         'Could not launch this app. Try again in a moment.',
       );
     }
-    state = {...state, messageId: outcome};
+    if (same()) state = {...state, messageId: outcome};
   }
 }
 

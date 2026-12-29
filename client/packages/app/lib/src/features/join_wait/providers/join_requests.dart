@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 const _pageSize = 50;
 const _mostAtOnce = 100;
@@ -89,4 +90,7 @@ final joinRequestCountProvider = Provider.autoDispose<int>(
 );
 
 /// The newest request when the banner was dismissed; only a later one brings it back.
-final dismissedJoinRequestProvider = StateProvider<int>((ref) => 0);
+final dismissedJoinRequestProvider = StateProvider<int>((ref) {
+  followSession(ref);
+  return 0;
+});
