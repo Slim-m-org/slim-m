@@ -29,6 +29,7 @@ import 'package:go_router/go_router.dart';
 import '../../../widgets/bottom_surface.dart';
 import '../widgets/voice_strip_indicator.dart';
 import '../../channels/providers/last_text_channel.dart';
+import '../../channels/providers/mounted_channels.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../providers/join_when_back.dart';
 import '../providers/transcription_notice.dart';
@@ -117,15 +118,24 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// Bumped by each pre-join check, a Cancel and an arrival, so a check that answers late knows it was dropped.
   int _check = 0;
 
+  /// Read once: dispose may no longer use ref.
+  late final _open = ref.read(openVoiceChannelsProvider);
+
   @override
   void initState() {
     super.initState();
+    _open.register(widget.channelId);
     _arrive();
   }
 
   @override
   void didUpdateWidget(covariant VoiceScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.channelId != widget.channelId) {
+      _open
+        ..register(widget.channelId)
+        ..unregister(oldWidget.channelId);
+    }
     if (oldWidget.channelId != widget.channelId ||
         oldWidget.openChat != widget.openChat ||
         oldWidget.openDetails != widget.openDetails) {
@@ -136,6 +146,7 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   @override
   void dispose() {
     _hold.cancel();
+    _open.unregister(widget.channelId);
     super.dispose();
   }
 

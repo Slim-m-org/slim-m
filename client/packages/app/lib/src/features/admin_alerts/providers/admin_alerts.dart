@@ -15,6 +15,7 @@ import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
+import '../../../sync/providers/sync_settling.dart';
 import '../../../sync/providers/sync_status.dart';
 
 final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
@@ -27,7 +28,9 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
     if (event is api.AdminAlertsChanged) ref.invalidateSelf();
   });
   ref.onDispose(() => unawaited(subscription.cancel()));
-  return ref.watch(apiProvider).fetchAdminAlerts();
+  final client = ref.watch(apiProvider);
+  await syncSettled(ref);
+  return client.fetchAdminAlerts();
 });
 
 /// The kind that is answered under Account recovery.

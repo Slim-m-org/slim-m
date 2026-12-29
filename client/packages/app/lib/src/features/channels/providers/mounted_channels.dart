@@ -43,10 +43,10 @@ class MountedChannels extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether at least one [ChannelScreen] is showing [channelId] right now.
+  /// Whether at least one screen is showing [channelId] right now.
   bool isOpen(String channelId) => _counts.containsKey(channelId);
 
-  /// Every channel id at least one [ChannelScreen] is showing right now.
+  /// Every channel id at least one screen is showing right now.
   Set<String> get openChannelIds => _counts.keys.toSet();
 }
 
@@ -55,5 +55,10 @@ class MountedChannels extends ChangeNotifier {
 /// `ChannelScreen` from the previous session unmounts through the ordinary
 /// routing teardown before a next session's screens ever mount.
 final mountedChannelsProvider = Provider<MountedChannels>(
+  (ref) => MountedChannels(),
+);
+
+/// The same for the pages of voice channels, whose rosters are read ahead of the rail's.
+final openVoiceChannelsProvider = Provider<MountedChannels>(
   (ref) => MountedChannels(),
 );
