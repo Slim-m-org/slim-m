@@ -12,11 +12,11 @@ use serde::Serialize;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::code_fences::prose_with_every_link;
 use crate::hidden_chars::strip_reading_rewrites;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::push::recipients::{directly_named, mention_kinds, role_names_said};
@@ -240,7 +240,7 @@ async fn free(
     let target = UserId(parse_uuid(&user_id)?);
     require_moderator(&state, ctx.user_id).await?;
     if state.store.free_new_account(target).await? {
-        state.hub.publish(Event::ProfileChanged(target));
+        profile_changed(&state, target).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

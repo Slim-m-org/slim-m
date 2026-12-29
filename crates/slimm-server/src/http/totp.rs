@@ -247,7 +247,7 @@ async fn verify(
     let tokens = &signed_in.tokens;
     super::session_revocation::sessions_revoked(&state, tokens.user_id, &tokens.replaced);
     if tokens.returned {
-        super::joining::arrived(&state, tokens.user_id).await?;
+        super::joining::arrived(&state, tokens.user_id).await;
     }
     let arrival = Arrival {
         device_id: Some(tokens.device_id),

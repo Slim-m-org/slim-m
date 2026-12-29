@@ -157,6 +157,28 @@ async fn a_module_fills_a_profile_section_and_a_badge() {
 }
 
 #[tokio::test]
+async fn a_module_is_not_asked_about_somebody_who_waits() {
+    let w = world("slimm-slots-waiting").await;
+    let robin = member(&w, "robin").await;
+    let wasm = canned_slot_wasm(&answer(&[(
+        robin.id,
+        json!({ "nodes": [text("Level 4")] }),
+    )]));
+    install(&w, "levels", &wasm, 1, both_slots()).await;
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite:{}", w.db_path))
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO pending_members (user_id, since, approval_due) VALUES (?, 1, 1)")
+        .bind(robin.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(profile(&w, robin.id).await, json!({ "sections": [] }));
+    assert_eq!(badges(&w, &[robin.id]).await, json!({ "badges": {} }));
+    assert_eq!(slot_runs(&w, "levels").await, (0, 0));
+}
+
+#[tokio::test]
 async fn a_module_without_a_matching_slot_a_disabled_one_or_no_addon_api_is_not_asked() {
     let w = world("slimm-slots-excluded").await;
     let bea = member(&w, "bea").await;

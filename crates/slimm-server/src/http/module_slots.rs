@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AuthedLimited, Json, MODULE, Query};
+use super::joining::{hidden_from, is_shown};
 use super::module_run::{RunContext, RunKind, RunRequest, run_installed};
 use super::module_slot_cache::{FILL_WAIT, SlotKey};
 use super::module_slot_nodes::{SlotItem, parse_response};
@@ -82,7 +83,9 @@ async fn profile(
 ) -> Result<Json<ProfileResponse>, ApiError> {
     let member = parse_user(&raw)?;
     let mut sections = Vec::new();
-    if state.store.user_profile(member).await?.is_some() {
+    if state.store.user_profile(member).await?.is_some()
+        && is_shown(&state, ctx.user_id, member).await?
+    {
         for filled in fill(&state, ctx.user_id, PROFILE_SECTION, &[member]).await? {
             let Some(item) = filled.items.get(&member) else {
                 continue;
@@ -105,12 +108,14 @@ async fn badges(
     Query(query): Query<BadgesQuery>,
 ) -> Result<Json<BadgesResponse>, ApiError> {
     let asked = parse_ids(&query.ids)?;
+    let hidden = hidden_from(&state, ctx.user_id, &asked).await?;
     let live: Vec<UserId> = state
         .store
         .user_profiles(&asked)
         .await?
         .into_iter()
         .map(|u| u.id)
+        .filter(|id| !hidden.contains(id))
         .collect();
     let mut badges: BTreeMap<String, Vec<Badge>> = BTreeMap::new();
     if !live.is_empty() {
