@@ -427,6 +427,7 @@ pub use totp_verify::{ChallengeError, TotpChallenge, TotpProof, TotpSignIn};
 pub use trial_accounts::{
     MAX_LIVE_TRIAL_ACCOUNTS, TRIAL_IDLE_MS, TRIAL_SEEN_STEP_MS, TrialSignupError,
 };
+pub use trial_signup_retry::RepeatedSignup;
 pub use uplink_tests::{UPLINK_HISTORY_LEN, UplinkTest};
 pub use user_notes::UserNote;
 pub use users::ProfileUpdate;
