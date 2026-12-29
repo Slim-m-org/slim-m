@@ -194,9 +194,13 @@ class AppMenuLabel extends StatelessWidget {
       // Full width, or a menu's column centres it over the left-aligned rows.
       child: SizedBox(
         width: double.infinity,
-        child: Text(
-          text.toUpperCase(),
-          style: AppText.label.copyWith(color: tokens.textSecondary),
+        // Its own node, or a menu of one row reads title and row as one button.
+        child: Semantics(
+          container: true,
+          child: Text(
+            text.toUpperCase(),
+            style: AppText.label.copyWith(color: tokens.textSecondary),
+          ),
         ),
       ),
     );
