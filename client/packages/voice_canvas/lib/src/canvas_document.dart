@@ -27,7 +27,6 @@ import 'canvas_paint_order.dart';
 import 'canvas_placement_picks.dart';
 import 'canvas_removed_ids.dart';
 import 'canvas_scene.dart';
-import 'canvas_smooth_path.dart';
 import 'canvas_snap.dart';
 import 'canvas_stroke.dart';
 import 'canvas_text_box.dart';
@@ -271,12 +270,6 @@ class CanvasDocument extends ChangeNotifier {
   }
 
   int _addStroke(CanvasStrokeInput input) {
-    final path = smoothPolyline(input.points);
-    final points = Float32List(input.points.length);
-    for (var i = 0; i + 1 < input.points.length; i += 2) {
-      points[i] = input.points[i] + input.x;
-      points[i + 1] = input.points[i + 1] + input.y;
-    }
     final slot = scene.add(
       input.x,
       input.y,
@@ -284,34 +277,7 @@ class CanvasDocument extends ChangeNotifier {
       input.y + input.h,
     );
     // `scene.add` hands out a dense slot in lockstep with `_strokes`.
-    _strokes.add(
-      CanvasStroke(
-        id: input.id,
-        x: input.x,
-        y: input.y,
-        path: path,
-        points: points,
-        width: input.width,
-        colorKey: input.colorKey,
-        zIndex: input.zIndex,
-        seq: input.seq,
-        authorId: input.authorId,
-        kind: input.kind,
-        w: input.w,
-        h: input.h,
-        attachmentId: input.attachmentId,
-        text: input.text,
-        textSize: input.textSize,
-        shapeKind: input.shapeKind,
-        groupId: input.groupId,
-        flipX: input.flipX,
-        flipY: input.flipY,
-        fontSize: input.fontSize,
-        tileKey: input.tileKey,
-        noteStyle: input.noteStyle,
-        frameId: input.frameId,
-      ),
-    );
+    _strokes.add(CanvasStroke.fromInput(input));
     if (input.groupId case final group?) {
       (_slotsByGroup[group] ??= <int>[]).add(slot);
     }
@@ -413,13 +379,6 @@ class CanvasDocument extends ChangeNotifier {
     }
     edges.cleared(cleared, beforeSeq, kinds, authorId, opSeq, spare);
   }
-
-  /// Everyone who authored an object still on the board.
-  Set<String> authorIds() => {
-        for (final stroke in _strokes)
-          if (stroke != null && stroke.alive && stroke.authorId != null)
-            stroke.authorId!,
-      };
 
   /// Records that the server numbered the removal of [ids] as [seq].
   void confirmRemoved(Iterable<String> ids, int seq) {

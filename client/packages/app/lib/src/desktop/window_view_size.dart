@@ -5,6 +5,7 @@ library;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart' show Size, WidgetsBinding;
 
+import 'desktop_window_port.dart';
 import 'window_geometry.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
@@ -27,6 +28,41 @@ bool viewMatchesSize(Size? size, WindowSize target) {
 bool viewHasLeftSplash(Size? size) {
   if (size == null) return false;
   return (size.width - kSplashWindowSize.width).abs() > 1;
+}
+
+/// Shows [port]'s window, then waits, best-effort, for the app to paint at the
+/// size the handoff asked for; see [awaitViewAtHandoffSize].
+Future<void> showAndAwaitPaint(
+  DesktopWindowPort port, {
+  required WindowSize? target,
+  required bool fillsDisplay,
+  required Duration timeout,
+}) async {
+  try {
+    await port.show();
+  } catch (error, stack) {
+    AppLog.warning(
+      LogTag.platform,
+      'Could not show the main window after startup',
+      error: error,
+      stack: stack,
+    );
+  }
+  try {
+    await SchedulerBinding.instance.endOfFrame.timeout(timeout);
+  } catch (error, stack) {
+    AppLog.warning(
+      LogTag.platform,
+      'The first frame took too long to appear after the window opened',
+      error: error,
+      stack: stack,
+    );
+  }
+  await awaitViewAtHandoffSize(
+    target: target,
+    fillsDisplay: fillsDisplay,
+    timeout: timeout,
+  );
 }
 
 /// Waits, bounded, for the view to actually report the size the handoff

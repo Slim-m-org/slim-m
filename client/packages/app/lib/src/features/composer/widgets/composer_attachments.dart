@@ -2,13 +2,9 @@
 /// A picked attachment from the moment it appears in the composer, through
 /// its upload, to whichever of ready or failed resolves.
 ///
-/// Split out of `composer.dart`, already near its line budget: a picked file
-/// has to be visible the instant it is picked, never only once its upload
-/// succeeds, which needs a real model for "still uploading" and "failed,
-/// retryable" rather than the plain `Attachment` list plus an `uploading`
-/// bool a first version of this file held. `staged_attachment_tile.dart` is
-/// the widget this model renders into, split out on its own for the same
-/// line-budget reason.
+/// A picked file has to be visible the instant it is picked, never only once
+/// its upload succeeds, so "still uploading" and "failed, retryable" are real
+/// states (`staged_attachment_model.dart`) rather than a plain list and a bool.
 library;
 
 import 'dart:async';
@@ -16,13 +12,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../../api_failure.dart';
-import '../../../widgets/transfer_meter.dart';
 import '../../../format.dart';
 import 'attachment_limit.dart';
 import 'picker_temp_files.dart';
 import 'queued_send.dart';
 import 'staged_attachment_model.dart';
+import 'staged_uploads.dart';
 import 'unload_guard.dart';
 
 export 'attachment_staging_provider.dart';
@@ -41,9 +36,14 @@ const kMaxStagedAttachments = api.InputLimits.attachmentsPerMessage;
 /// own `TextEditingController`, since the composer is its only reader.
 class AttachmentStagingController extends ChangeNotifier {
   AttachmentStagingController({
-    required this.upload,
-    this.onFailure,
-    this.onAbandon,
+    required Future<api.Attachment> Function(
+      AttachmentBody body,
+      String filename,
+      UploadReport report,
+    )
+    upload,
+    void Function(String filename, Object error)? onFailure,
+    void Function(String resumeKey)? onAbandon,
     this.maxBytes,
     this.tempFiles,
     void Function() Function()? holdKeepAlive,
@@ -52,8 +52,15 @@ class AttachmentStagingController extends ChangeNotifier {
     this.swapsFor,
     this.held,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now,
+  }) : _uploads = StagedUploads(
+         upload: upload,
+         onFailure: onFailure,
+         onAbandon: onAbandon,
+         clock: clock,
+       ),
        _queued = QueuedSend(holdKeepAlive);
+
+  final StagedUploads _uploads;
 
   final QueuedSend _queued;
 
@@ -97,9 +104,6 @@ class AttachmentStagingController extends ChangeNotifier {
     }
   }
 
-  /// Told the resume key of a failed upload that was removed, not retried.
-  final void Function(String resumeKey)? onAbandon;
-
   /// Told when this list stops reading picked files, so their copies can go.
   final PickerTempFiles? tempFiles;
 
@@ -111,29 +115,9 @@ class AttachmentStagingController extends ChangeNotifier {
     reading: _staging > 0 || _items.any((a) => a is! UploadedAttachment),
   );
 
-  String _resumeKey(String localId) => '$_instance/$localId';
-
-  final DateTime Function() _clock;
-
-  /// Keeps resume keys from two controllers' `staged-1` apart.
-  final int _instance = _nextInstance++;
-  static int _nextInstance = 0;
-
   /// The caller's per-file limit, or null when it is unknown, in which case
   /// the server is left to refuse an oversize upload itself.
   final Future<AttachmentLimit?> Function()? maxBytes;
-
-  /// Uploads [body], reporting bytes sent through the callback, and answers
-  /// the stored attachment, or throws [api.ApiException] on failure.
-  final Future<api.Attachment> Function(
-    AttachmentBody body,
-    String filename,
-    UploadReport report,
-  )
-  upload;
-
-  /// Told of every failed upload with the raw error, for the debug log.
-  final void Function(String filename, Object error)? onFailure;
 
   final List<StagedAttachment> _items = [];
   List<StagedAttachment> get items => List.unmodifiable(_items);
@@ -303,7 +287,7 @@ class AttachmentStagingController extends ChangeNotifier {
     if (_closed) return null;
     if (refuseIfHeld()) return refusal;
     if (isFull && swapsFor == null) return _fullRefusal(filename);
-    final item = _uploading('staged-${_nextLocalId++}', filename, body);
+    final item = _uploads.uploading('staged-${_nextLocalId++}', filename, body);
     _items.add(item);
     notifyListeners();
     try {
@@ -320,7 +304,7 @@ class AttachmentStagingController extends ChangeNotifier {
       _makeRoom(item.localId);
       final ready = read == null
           ? item
-          : _uploading(item.localId, filename, await read());
+          : _uploads.uploading(item.localId, filename, await read());
       final index = _items.indexOf(item);
       if (index == -1) return null;
       if (!identical(ready, item)) {
@@ -344,7 +328,7 @@ class AttachmentStagingController extends ChangeNotifier {
     String sentence,
     AttachmentLimit limit,
   ) {
-    onFailure?.call(
+    _uploads.onFailure?.call(
       item.filename,
       'a file of ${formatByteSize(item.body.length)} is over the limit of '
       '${formatByteSize(limit.bytes)}',
@@ -366,17 +350,6 @@ class AttachmentStagingController extends ChangeNotifier {
     }
   }
 
-  UploadingAttachment _uploading(
-    String localId,
-    String filename,
-    AttachmentBody body,
-  ) => UploadingAttachment(
-    localId: localId,
-    filename: filename,
-    body: body,
-    meter: TransferMeter(_clock),
-  );
-
   /// Restages a failed upload's own bytes, rather than asking the caller
   /// for a fresh pick: a browser or file-system picker cannot be replayed
   /// on its own initiative.
@@ -384,7 +357,7 @@ class AttachmentStagingController extends ChangeNotifier {
     final index = _items.indexWhere((a) => a.localId == localId);
     final current = index == -1 ? null : _items[index];
     if (current is! FailedAttachment) return;
-    final item = _uploading(localId, current.filename, current.body);
+    final item = _uploads.uploading(localId, current.filename, current.body);
     _items[index] = item;
     _queued.keepAlive();
     notifyListeners();
@@ -457,10 +430,7 @@ class AttachmentStagingController extends ChangeNotifier {
   /// For an explicit remove, never teardown: a failed file's kept session goes.
   void _drop(StagedAttachment a) {
     _stopIfUploading(a);
-    // A retry still waiting for a slot has not taken its kept session yet.
-    if (a is FailedAttachment || a is UploadingAttachment) {
-      onAbandon?.call(_resumeKey(a.localId));
-    }
+    _uploads.abandon(a);
   }
 
   @override
@@ -500,47 +470,18 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   Future<void> _runUpload(UploadingAttachment item) async {
-    final UploadingAttachment(:localId, :filename, :body) = item;
-    try {
-      final attachment = await upload(
-        body,
-        filename,
-        UploadReport.into(item, resumeKey: _resumeKey(localId)),
-      );
-      if (_isStaged(attachment.id)) {
-        // Content addressing: the same bytes came back as an id already here.
-        remove(localId);
-        _duplicateRefusal(attachment.filename);
-        return;
-      }
-      _replace(
-        localId,
-        UploadedAttachment(
-          localId: localId,
-          // The server's own name: content addressing can answer with a different one.
-          filename: attachment.filename,
-          body: body,
-          attachment: attachment,
-        ),
-      );
-      _swapIn(localId, attachment);
-    } on api.UploadCancelled catch (_) {
-      api.AppLog.debug(api.LogTag.media, 'An upload was cancelled');
+    final outcome = await _uploads.run(item);
+    if (outcome == null) return;
+    if (outcome is! UploadedAttachment) return _replace(item.localId, outcome);
+    final attachment = outcome.attachment;
+    if (_isStaged(attachment.id)) {
+      // Content addressing: the same bytes came back as an id already here.
+      remove(item.localId);
+      _duplicateRefusal(attachment.filename);
       return;
-    } on Object catch (e) {
-      onFailure?.call(filename, e);
-      _replace(
-        localId,
-        FailedAttachment(
-          localId: localId,
-          filename: filename,
-          body: body,
-          message: e is api.ApiException
-              ? describeApiFailure('attach the file', e)
-              : 'Could not attach the file.',
-        ),
-      );
     }
+    _replace(item.localId, outcome);
+    _swapIn(item.localId, attachment);
   }
 
   /// A no-op if [localId] was removed while its upload was still in flight.

@@ -33,6 +33,7 @@ import 'canvas_group_actions.dart';
 import 'canvas_touch_hold.dart';
 import 'canvas_edge_gesture.dart' show canvasEdgeAttachable;
 import 'canvas_object_locks.dart';
+import 'canvas_object_menu.dart';
 import 'canvas_tool_wheel_layer.dart';
 import '../../../widgets/message_context_menu_layout.dart';
 
@@ -425,11 +426,12 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
   Widget _objectMenu() {
     if (_inGroup) return _groupMenu();
     final locks = CanvasObjectLocksScope.maybeOf(context);
-    final id = _target;
-    if (id != null && widget.document.edges.isAlive(id)) {
+    final id = _target!;
+    final canDraw = widget.canDraw;
+    if (widget.document.edges.isAlive(id)) {
       return canvasEdgeMenu(
         id: id,
-        canEdit: widget.canDraw && _owns(id),
+        canEdit: canDraw && _owns(id),
         onEditLabel: () {
           _close();
           widget.document.edges.labelEdit.value = id;
@@ -437,85 +439,33 @@ class _CanvasObjectContextMenuState extends State<CanvasObjectContextMenu> {
         onDelete: _delete,
       );
     }
-    final locked = id != null && (locks?.isLocked(id) ?? false);
-    final owns = id != null && _owns(id);
-    final isNote = _isNote(id);
-    final isFrame =
-        id != null && widget.document.kindOf(id) == CanvasObjectKind.frame;
-    return AppMenu(
-      width: 200,
-      children: [
-        if (isFrame && owns) ...[
-          AppMenuItem(
-            label: 'Rename frame',
-            leading: AppIcons.edit,
-            onTap: locked || !widget.canDraw ? null : _renameFrame,
-          ),
-          AppMenuItem(
-            label: 'Remove frame',
-            leading: AppIcons.frame,
-            onTap: locked || !widget.canDraw ? null : _removeFrame,
-          ),
-        ],
-        if (isNote && owns)
-          AppMenuItem(
-            label: widget.document.kindOf(id) == CanvasObjectKind.text
-                ? 'Edit text'
-                : 'Edit note',
-            leading: AppIcons.edit,
-            onTap: locked || !widget.canDraw ? null : _editNote,
-          ),
-        if (_mayConnect(id))
-          AppMenuItem(
-            label: 'Connect to...',
-            leading: AppIcons.connect,
-            onTap: locked ? null : () => _connect(id!),
-          ),
-        if (isNote && owns && widget.onStyleNote != null)
-          AppMenuItem(
-            label: 'Style',
-            leading: AppIcons.appearance,
-            onTap: locked || !widget.canDraw ? null : _style,
-          ),
-        if (widget.onComment != null && id != null && widget.canDraw)
-          AppMenuItem(
-            label: 'Comment',
-            leading: AppIcons.chat,
-            onTap: () {
+    final comment = widget.onComment;
+    return CanvasObjectMenu(
+      kind: widget.document.kindOf(id),
+      owns: _owns(id),
+      locked: locks?.isLocked(id) ?? false,
+      canDraw: canDraw,
+      canManage: widget.canManage,
+      onRenameFrame: _renameFrame,
+      onRemoveFrame: _removeFrame,
+      onEditNote: _isNote(id) ? _editNote : null,
+      onConnect: _mayConnect(id) ? () => _connect(id) : null,
+      onStyle: _isNote(id) && widget.onStyleNote != null ? _style : null,
+      onComment: comment != null && canDraw
+          ? () {
               _close();
-              widget.onComment!(id);
+              comment(id);
+            }
+          : null,
+      onBringToFront: _bringToFront,
+      onSendToBack: _sendToBack,
+      onSetLocked: locks == null
+          ? null
+          : (locked) {
+              _close();
+              unawaited(locks.setLocked(id, locked));
             },
-          ),
-        // A locked object refuses a restack or an erase, so those wait for Unlock.
-        if (owns) ...[
-          AppMenuItem(
-            label: 'Bring to front',
-            leading: AppIcons.bringToFront,
-            onTap: locked ? null : _bringToFront,
-          ),
-          AppMenuItem(
-            label: 'Send to back',
-            leading: AppIcons.sendToBack,
-            onTap: locked ? null : _sendToBack,
-          ),
-          if (locks != null)
-            AppMenuItem(
-              label: locked ? 'Unlock' : 'Lock in place',
-              leading: locked ? AppIcons.tileUnlocked : AppIcons.tileLocked,
-              onTap: () {
-                _close();
-                unawaited(locks.setLocked(id, !locked));
-              },
-            ),
-          AppMenuItem(
-            label: isFrame ? 'Delete with contents' : 'Delete',
-            leading: AppIcons.delete,
-            tone: AppMenuItemTone.danger,
-            // A moderator's delete outranks a lock; an author unlocks their own first.
-            onTap: locked && !widget.canManage ? null : _delete,
-          ),
-        ],
-      ],
+      onDelete: _delete,
     );
   }
 
