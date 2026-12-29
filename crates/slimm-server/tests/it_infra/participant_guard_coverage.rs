@@ -278,6 +278,8 @@ const EXEMPT: &[(&str, &[&str])] = &[
             "DELETE /soundboard/{clip_id}",
             "POST /channels/{channel_id}/voice/participants/{user_id}/kick",
             "POST /channels/{channel_id}/voice/participants/{user_id}/move",
+            "DELETE /channels/{channel_id}/voice/hands",
+            "DELETE /channels/{channel_id}/voice/hands/{user_id}",
             "DELETE /voice/transcripts/{transcript_id}",
             "DELETE /voice/transcripts/{transcript_id}/marks/{mark_id}",
             "POST /webhooks",

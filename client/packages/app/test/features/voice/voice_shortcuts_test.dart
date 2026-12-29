@@ -299,6 +299,7 @@ void main() {
           .read(voiceSettingsControllerProvider.notifier)
           .setPushToTalkKey(LogicalKeyboardKey.f8);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Reset keybinds'));
       await tester.tap(find.text('Reset keybinds'));
       await tester.pumpAndSettle();
       expect(container.read(shortcutOverridesProvider).overrides, isEmpty);

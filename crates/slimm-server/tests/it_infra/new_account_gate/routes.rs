@@ -225,6 +225,7 @@ pub(super) const FREE: &[(&str, &str)] = &[
     ("PUT", "/channels/{channel_id}/voice/call-audio/consent"),
     ("PUT", "/channels/{channel_id}/voice/card"),
     ("PUT", "/channels/{channel_id}/voice/deafened"),
+    ("PUT", "/channels/{channel_id}/voice/hand"),
     ("POST", "/channels/{channel_id}/voice/heartbeat"),
     ("POST", "/channels/{channel_id}/voice/keys"),
     ("POST", "/channels/{channel_id}/voice/keys/wanted"),

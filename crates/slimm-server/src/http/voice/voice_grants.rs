@@ -103,12 +103,18 @@ async fn without_speak_in_afk(
     channel_id: ChannelId,
     held: Permissions,
 ) -> Permissions {
+    match is_afk_channel(state, channel_id).await {
+        true => held.remove(Permissions::SPEAK),
+        false => held,
+    }
+}
+
+pub(in crate::http) async fn is_afk_channel(state: &AppState, channel_id: ChannelId) -> bool {
     match state.store.afk_settings().await {
-        Ok(settings) if settings.channel_id == Some(channel_id) => held.remove(Permissions::SPEAK),
-        Ok(_) => held,
+        Ok(settings) => settings.channel_id == Some(channel_id),
         Err(err) => {
-            tracing::warn!(%err, "could not read the afk settings for a voice grant");
-            held
+            tracing::warn!(%err, "could not read the afk settings for a call");
+            false
         }
     }
 }

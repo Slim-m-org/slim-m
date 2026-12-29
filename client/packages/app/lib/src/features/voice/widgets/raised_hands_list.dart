@@ -6,12 +6,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../api_failure.dart';
 import '../../../widgets/anchored_popover_or_sheet.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../providers/raised_hands.dart';
+import 'raise_hand_button.dart';
 
 const _title = 'Raised hands';
 const _popoverWidth = 300.0;
@@ -100,19 +103,41 @@ Future<void> showRaisedHands(BuildContext anchor, String channelId) =>
     );
 
 /// Closes the surface it sits in once the last hand is down.
-class RaisedHandsList extends ConsumerWidget {
+class RaisedHandsList extends ConsumerStatefulWidget {
   const RaisedHandsList({super.key, required this.channelId});
 
   final String channelId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RaisedHandsList> createState() => _RaisedHandsListState();
+}
+
+class _RaisedHandsListState extends ConsumerState<RaisedHandsList> {
+  String? _failure;
+
+  Future<void> _lower(Future<void> Function(LowerHands hands) call) async {
+    setState(() => _failure = null);
+    try {
+      await call(ref.read(lowerHandsProvider(widget.channelId)));
+    } catch (error, stack) {
+      final said = reportFailureSentence(
+        api.LogTag.voice,
+        'lower the hand',
+        error,
+        stack,
+      );
+      if (mounted) setState(() => _failure = said);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final channelId = widget.channelId;
     ref.listen(raisedHandOrderProvider.select((o) => o.count), (_, count) {
       if (count == 0) unawaited(Navigator.of(context).maybePop());
     });
     final hands = ref.watch(raisedHandsProvider);
     final mayLower = ref.watch(mayLowerHandsProvider(channelId));
-    final actions = ref.watch(raisedHandActionsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,18 +148,27 @@ class RaisedHandsList extends ConsumerWidget {
             place: index + 1,
             person: person,
             onLower: person.isLocal
-                ? () => unawaited(actions.setOwn(channelId, raised: false))
+                ? () => toggleOwnHand(ref)
                 : mayLower
-                ? () => unawaited(actions.lower(channelId, person.identity))
+                ? () => unawaited(_lower((hands) => hands.of(person.identity)))
                 : null,
           ),
         if (mayLower && hands.length > 1) ...[
           const AppMenuDivider(),
-          AppMenuItem(
-            label: 'Lower all hands',
-            onTap: () => unawaited(actions.lowerAll(channelId)),
+          // Its own node, or it would be read as one button with the menu's title.
+          Semantics(
+            container: true,
+            child: AppMenuItem(
+              label: 'Lower all hands',
+              onTap: () => unawaited(_lower((hands) => hands.all())),
+            ),
           ),
         ],
+        if (_failure case final message?)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.s8),
+            child: AppCallout(tone: AppCalloutTone.warn, child: Text(message)),
+          ),
       ],
     );
   }

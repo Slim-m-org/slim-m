@@ -29,6 +29,7 @@ impl Class {
             Class::LinkPreview => (10.0, 1.0),
             Class::Soundboard => (1.0, 1.0 / 3.0),
             Class::Tts => (2.0, 1.0 / 5.0),
+            Class::RaisedHand => (3.0, 0.5),
             Class::ScreenStamp => (3.0, 0.5),
             Class::GroupDmCreate => (5.0, 1.0 / 60.0),
             Class::PrivateThread => (20.0, 1.0 / 6.0),

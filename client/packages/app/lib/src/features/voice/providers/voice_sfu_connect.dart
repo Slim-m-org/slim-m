@@ -58,6 +58,9 @@ VoiceSession callSession(
   mayConfigureInputGate: () => !otherAccountInCall(ref),
 );
 
+/// The channel of the call this device joined last if that is the Space's AFK channel, as its join token said.
+final afkCallProvider = StateProvider<String?>((ref) => null);
+
 class VoiceSfuConnect {
   VoiceSfuConnect(
     this._session,
@@ -195,6 +198,9 @@ class VoiceSfuConnect {
       return;
     }
     _applyPublishRight(token.canPublish);
+    _ref.read(afkCallProvider.notifier).state = token.isAfkChannel
+        ? channelId
+        : null;
     if (mutedByChannel || mutedByCaller) {
       _access.state = _joinMuted.showMuted(_current);
     }

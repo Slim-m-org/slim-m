@@ -59,6 +59,7 @@ import '../features/auth/widgets/trial_banner_host.dart';
 import '../features/settings/widgets/app_lock_notice_banner_host.dart';
 import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
+import '../features/voice/widgets/raised_hand_notices.dart';
 import '../features/channels/widgets/rail_slot.dart';
 import '../downloads/download_failures.dart';
 import '../widgets/read_only_banner_host.dart';
@@ -199,6 +200,7 @@ class HomeShell extends ConsumerWidget {
     ref.watch(activityPublisherProvider);
     ref.watch(voiceMoveFollowerProvider);
     ref.watch(voiceServerPresenceProvider);
+    listenToRaisedHands(ref.context, ref);
     // The notice's state is for its banner host; held here without rebuilding the shell per notice.
     ref.watch(voiceNoticeProvider.select((_) => null));
     ref.watch(liveQualityRestartProvider);

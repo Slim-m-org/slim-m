@@ -23,6 +23,7 @@ class VoiceToken {
     required this.token,
     required this.expiresAt,
     required this.canPublish,
+    this.isAfkChannel = false,
     this.call,
   });
 
@@ -31,6 +32,9 @@ class VoiceToken {
   final String token;
   final int expiresAt;
   final bool canPublish;
+
+  /// Whether this is the Space's AFK channel, where nobody speaks or raises a hand.
+  final bool isAfkChannel;
 
   /// The call this is for; null from a server without encrypted calls.
   final TokenCall? call;
@@ -41,6 +45,7 @@ class VoiceToken {
         token: json['token'] as String,
         expiresAt: json['expires_at'] as int,
         canPublish: json['can_publish'] as bool,
+        isAfkChannel: json['is_afk_channel'] as bool? ?? false,
         call: TokenCall.tryParse(json['call']),
       );
 }

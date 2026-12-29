@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
+import 'package:slimm_app/src/features/voice/providers/hand_news.dart';
+import 'package:slimm_app/src/features/voice/providers/own_hand.dart';
 import 'package:slimm_app/src/features/voice/providers/call_dock_hint.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/raised_hands_list.dart';
@@ -80,7 +82,7 @@ Override _rights({bool canSpeak = true}) => myChannelPermissionsProvider
 const _listener = Perm.viewChannel | Perm.connect;
 
 Override _api() => apiProvider.overrideWith((ref) {
-  final stored = {
+  final stored = <String, Object?>{
     'name': 'Lamplight',
     'join_policy': 'invite',
     'totp_policy': 'optional',
@@ -123,6 +125,39 @@ Override _api() => apiProvider.overrideWith((ref) {
   ref.onDispose(client.close);
   return client;
 });
+
+const _notices = <String, (OwnHand, HandNews)>{
+  'lowering': ((lowering: true, failure: null), HandNews()),
+  'failed': (
+    (
+      lowering: false,
+      failure: 'Could not raise your hand. Join the call to raise a hand.',
+    ),
+    HandNews(),
+  ),
+  'news': (
+    (lowering: false, failure: null),
+    HandNews(people: [(id: 'user-bob', name: 'Bob')], serial: 1),
+  ),
+};
+
+class _Own extends OwnHandController {
+  _Own(this.hand);
+
+  final OwnHand hand;
+
+  @override
+  OwnHand build() => hand;
+}
+
+class _News extends HandNewsNotifier {
+  _News(this.news);
+
+  final HandNews news;
+
+  @override
+  HandNews build() => news;
+}
 
 void main() {
   setUpAll(loadRealFonts);
@@ -193,6 +228,31 @@ void main() {
             await tester.pump(const Duration(milliseconds: 400));
             expect(find.text('Lower all hands'), findsOneWidget);
           },
+        );
+      });
+    }
+
+    for (final MapEntry(key: name, value: (own, news)) in _notices.entries) {
+      testWidgets('the notice $name, $viewport', (tester) async {
+        await renderSurfaceThemes(
+          tester,
+          '/channels/c-main',
+          viewport,
+          _themes,
+          (t) => 'hands-notice-$name-$viewport-$t',
+          knownTransient: true,
+          overrides: [
+            _api(),
+            _rights(),
+            ownHandProvider.overrideWith(() => _Own(own)),
+            handNewsProvider.overrideWith(() => _News(news)),
+            voiceControllerProvider.overrideWith(
+              (ref) => SnapshotVoiceController(
+                ref,
+                _call(3, hands: ['user-bob', 'user-nick']),
+              ),
+            ),
+          ],
         );
       });
     }

@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_api/api.dart' show SlimmApiVoice;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -14,6 +14,7 @@ import '../../../providers/server_info.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import '../../channels/providers/channel_permissions.dart';
 import 'voice_flags.dart';
+import 'voice_sfu_connect.dart' show afkCallProvider;
 
 /// First raised first. The server's clock decides, and equal times go by identity, so every device agrees.
 List<VoiceParticipant> raisedHandsOf(List<VoiceParticipant> people) =>
@@ -67,7 +68,7 @@ final ownHandRaisedProvider = Provider.autoDispose<bool>(
   ),
 );
 
-/// Whether [channelId]'s call has raised hands: a server that knows them, and more than two people it could be for.
+/// Whether [channelId]'s call has raised hands: a server that knows them, somewhere people speak, and more than two people it could be for.
 final handsOfferedProvider = Provider.autoDispose.family<bool, String>((
   ref,
   channelId,
@@ -77,7 +78,7 @@ final handsOfferedProvider = Provider.autoDispose.family<bool, String>((
       (info) => info.valueOrNull?.supportsRaisedHands ?? false,
     ),
   );
-  if (!known) return false;
+  if (!known || ref.watch(afkCallProvider) == channelId) return false;
   return ref.watch(
     channelByIdProvider(channelId).select((channel) {
       final row = channel.valueOrNull;
@@ -93,34 +94,17 @@ final mayLowerHandsProvider = Provider.autoDispose.family<bool, String>(
       .hasPermission(Perm.kickMembers),
 );
 
-class RaisedHandActions {
-  const RaisedHandActions(this._api);
+/// Lowering other people's hands in one call; a refusal is thrown for the list to show.
+class LowerHands {
+  const LowerHands(this._ref, this._channelId);
 
-  final api.SlimmApi _api;
+  final Ref _ref;
+  final String _channelId;
 
-  Future<void> setOwn(String channelId, {required bool raised}) =>
-      _logged(_api.setHandRaised(channelId, raised: raised));
+  Future<void> of(String userId) =>
+      _ref.read(apiProvider).lowerHand(_channelId, userId);
 
-  Future<void> lower(String channelId, String userId) =>
-      _logged(_api.lowerHand(channelId, userId));
-
-  Future<void> lowerAll(String channelId) =>
-      _logged(_api.lowerAllHands(channelId));
-
-  Future<void> _logged(Future<void> call) async {
-    try {
-      await call;
-    } catch (error, stack) {
-      api.AppLog.swallowed(
-        api.LogTag.voice,
-        'Could not change a raised hand',
-        error,
-        stack,
-      );
-    }
-  }
+  Future<void> all() => _ref.read(apiProvider).lowerAllHands(_channelId);
 }
 
-final raisedHandActionsProvider = Provider<RaisedHandActions>(
-  (ref) => RaisedHandActions(ref.watch(apiProvider)),
-);
+final lowerHandsProvider = Provider.family<LowerHands, String>(LowerHands.new);

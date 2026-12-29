@@ -23,6 +23,7 @@ const remappableActions = [
   AppAction.toggleDeafenCall,
   AppAction.toggleCameraCall,
   AppAction.toggleShareCall,
+  AppAction.toggleHandCall,
   AppAction.markCallMoment,
   AppAction.leaveCall,
   AppAction.toggleCallOverlay,

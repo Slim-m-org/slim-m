@@ -146,6 +146,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
     toggleDeafen: () => unawaited(widget.controller.toggleDeafen()),
     toggleCamera: () => unawaited(widget.controller.toggleCamera()),
     toggleShare: () => _share.toggle(context),
+    toggleHand: () => toggleOwnHand(ref),
     leave: () => widget.controller.leave(),
   );
 
