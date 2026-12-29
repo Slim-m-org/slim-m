@@ -49,7 +49,6 @@ use crate::typing::TypingTracker;
 
 mod channel_news;
 mod created_lookups;
-mod emoji_news;
 mod event;
 mod event_class;
 mod event_util;
@@ -58,6 +57,7 @@ mod listening_bots;
 mod member_news;
 mod memory_guard;
 mod moderation_seq;
+mod paced_news;
 mod renumbering;
 mod screen_annotation;
 mod screen_consent;
@@ -138,7 +138,7 @@ pub struct Hub {
     read_only: Arc<AtomicBool>,
     renumbering: renumbering::Renumbering,
     channel_news: channel_news::ChannelNews,
-    emoji_news: emoji_news::EmojiNews,
+    paced_news: paced_news::PacedNews,
     permissions_epoch: Arc<AtomicU64>,
     places_epoch: Arc<AtomicU64>,
     blocks_epoch: Arc<AtomicU64>,
@@ -189,7 +189,7 @@ impl Hub {
             read_only: Arc::default(),
             renumbering: renumbering::Renumbering::default(),
             channel_news: channel_news::ChannelNews::default(),
-            emoji_news: emoji_news::EmojiNews::default(),
+            paced_news: paced_news::PacedNews::default(),
             permissions_epoch: Arc::new(AtomicU64::new(0)),
             places_epoch: Arc::new(AtomicU64::new(0)),
             blocks_epoch: Arc::new(AtomicU64::new(0)),

@@ -148,6 +148,16 @@ const CALL_EVENTS: &str = concat!(
     " ORDER BY e.at"
 );
 
+// Every time the member was in a call, from the table modules read.
+const CALL_TIMES: &str = concat!(
+    "SELECT s.channel_id, s.joined_at, s.left_at, s.alone_ms FROM voice_sessions s
+     JOIN channels c ON c.id = s.channel_id ",
+    parent_joins!(),
+    " WHERE s.user_id = ?1 AND ",
+    live_channel!(),
+    " ORDER BY s.joined_at, s.id"
+);
+
 // What the member said on calls, with the call's channel, the line's times and its language.
 const TRANSCRIPT_LINES: &str = concat!(
     "SELECT t.id AS transcript_id, t.channel_id, l.seq, l.at, l.end_at, l.language, l.text
@@ -255,6 +265,10 @@ impl Store {
 
     pub fn export_member_call_events(&self, user: UserId) -> RowStream {
         self.stream_rows(CALL_EVENTS, user.0)
+    }
+
+    pub fn export_member_call_times(&self, user: UserId) -> RowStream {
+        self.stream_rows(CALL_TIMES, user.0)
     }
 
     pub fn export_member_transcript_lines(&self, user: UserId) -> RowStream {

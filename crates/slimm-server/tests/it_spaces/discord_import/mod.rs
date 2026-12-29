@@ -21,6 +21,7 @@ mod gone;
 mod hosted;
 mod judged;
 mod live;
+mod news;
 mod owner;
 mod parts;
 mod post_pictures;

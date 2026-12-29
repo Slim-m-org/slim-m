@@ -220,8 +220,22 @@ async fn polls_and_calls_in_a_deleted_channel_stay_out_of_a_member_export() {
     .execute(&f.pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO voice_sessions (user_id, channel_id, sid, joined_at, left_at) VALUES (?, ?, 's', 7, 9)",
+    )
+    .bind(f.alice_id.parse::<Uuid>().unwrap())
+    .bind(gone)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let live = f.w.archive(&f.alice, "member").await;
     assert_eq!(live.lines("call_events.jsonl").len(), 1);
+    let calls = live.lines("call_times.jsonl");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        (&calls[0]["joined_at"], &calls[0]["left_at"]),
+        (&7.into(), &9.into())
+    );
     sqlx::query("UPDATE channels SET deleted_at = 5 WHERE id = ?")
         .bind(gone)
         .execute(&f.pool)
@@ -235,6 +249,7 @@ async fn polls_and_calls_in_a_deleted_channel_stay_out_of_a_member_export() {
     let after = f.w.archive(&f.alice, "member").await;
 
     assert!(after.lines("call_events.jsonl").is_empty());
+    assert!(after.lines("call_times.jsonl").is_empty());
 }
 
 #[tokio::test]

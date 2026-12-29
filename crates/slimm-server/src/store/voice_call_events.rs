@@ -183,12 +183,12 @@ impl Store {
     /// Deletes events past the retention window; the sweep calls this.
     pub async fn sweep_voice_events(&self) -> anyhow::Result<u64> {
         let before = now_ms() - CALL_HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-        Ok(
-            sqlx::query!("DELETE FROM voice_call_events WHERE at < ?", before)
-                .execute(&self.writer)
-                .await?
-                .rows_affected(),
+        self.delete_in_portions(
+            "DELETE FROM voice_call_events WHERE rowid IN (SELECT rowid FROM voice_call_events
+              WHERE at < ?1 LIMIT ?2)",
+            before,
         )
+        .await
     }
 }
 

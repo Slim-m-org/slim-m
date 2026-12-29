@@ -15,6 +15,7 @@ use crate::{
 /// Retention, erasure and expiry: a promise to members, so read only does not stop them.
 pub(crate) fn spawn_promised_deletions(state: &AppState) {
     let store = &state.store;
+    sweeps::spawn_token_sweep(state.clone());
     sweeps::spawn_message_retention_sweep(store.clone(), state.media.clone(), state.hub.clone());
     sweeps::spawn_attachment_sweep(store.clone(), state.media.clone());
     sweeps::spawn_canvas_op_sweep(store.clone());

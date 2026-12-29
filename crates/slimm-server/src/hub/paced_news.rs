@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! Telling of emoji changes now and then. A bot puts up hundreds one by one when it first starts,
-//! an admin deletes as many, and everybody who hears of one loads the whole list.
+//! Telling now and then of changes that come in bursts and make everybody who hears of one load
+//! again: a bot puts up hundreds of emoji one by one when it first starts, an admin deletes as
+//! many, and several people claim copied messages at once.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -21,11 +22,12 @@ struct Told {
 #[derive(Clone, Default)]
 struct Pace(Arc<Mutex<Told>>);
 
-/// The Space's own emoji and the bots' are paced apart, so one never delays the other.
+/// Each kind of news is paced on its own, so one never delays another.
 #[derive(Clone, Default)]
-pub(super) struct EmojiNews {
-    space: Pace,
-    bots: Pace,
+pub(super) struct PacedNews {
+    space_emoji: Pace,
+    bot_emoji: Pace,
+    imported_people: Pace,
 }
 
 impl Pace {
@@ -48,19 +50,31 @@ impl Pace {
 }
 
 impl Hub {
-    /// The first change is told of at once, and those of the next seconds together after them.
     pub fn emoji_changed(&self, in_space: bool) {
+        let news = &self.paced_news;
         let pace = if in_space {
-            &self.emoji_news.space
+            &news.space_emoji
         } else {
-            &self.emoji_news.bots
+            &news.bot_emoji
         };
+        self.tell_paced(pace, move || Event::EmojiChanged { in_space });
+    }
+
+    /// The names or the authorship of copied people changed, for more than can be told one by one.
+    pub fn imported_people_changed(&self) {
+        self.tell_paced(&self.paced_news.imported_people, || {
+            Event::ImportedPeopleChanged
+        });
+    }
+
+    /// The first change is told of at once, and those of the next seconds together after them.
+    fn tell_paced(&self, pace: &Pace, event: impl Fn() -> Event + Send + 'static) {
         let now = Instant::now();
         let Some(at) = pace.when(now) else {
             return;
         };
         if at == now {
-            self.publish(Event::EmojiChanged { in_space });
+            self.publish(event());
             return;
         }
         let (hub, pace) = (self.clone(), pace.clone());
@@ -68,7 +82,7 @@ impl Hub {
             tokio::time::sleep_until(at).await;
             // First, so that a change stored after this is told of again.
             pace.is_due();
-            hub.publish(Event::EmojiChanged { in_space });
+            hub.publish(event());
         });
     }
 }

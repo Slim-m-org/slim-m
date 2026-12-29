@@ -190,7 +190,9 @@ impl Imports {
     /// Whether imported people appear under their own names and pictures.
     pub async fn show_names(&self, state: &AppState, shown: bool) -> Result<(), Refusal> {
         let turn = self.turn_to_write(state).await?;
-        Ok(state.store.show_imported_names(turn, shown).await?)
+        state.store.show_imported_names(turn, shown).await?;
+        state.hub.imported_people_changed();
+        Ok(())
     }
 
     pub async fn names_shown(&self, state: &AppState) -> anyhow::Result<bool> {

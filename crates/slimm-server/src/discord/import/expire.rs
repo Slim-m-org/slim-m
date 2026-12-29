@@ -57,6 +57,7 @@ pub async fn expire(state: &AppState) -> anyhow::Result<bool> {
     drop(live);
     if is_over {
         super::slack::tidy(state).await;
+        super::tell::owner(state, import.id);
     }
     Ok(is_over)
 }

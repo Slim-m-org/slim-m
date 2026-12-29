@@ -16,7 +16,7 @@ use crate::ids::{SessionId, UserId};
 use crate::store::Turn;
 use crate::totp;
 
-use super::sessions::revoke_session_rows;
+use super::sessions::revoke_all_live;
 use super::{Store, now_ms};
 
 /// How many recovery codes an enrolment hands out.
@@ -397,19 +397,7 @@ impl Store {
         delete_recovery_codes(&mut tx, user_id).await?;
         discard_challenges(&mut tx, user_id).await?;
 
-        let live: Vec<SessionId> = sqlx::query!(
-            r#"SELECT id AS "id!: SessionId" FROM sessions
-               WHERE user_id = ? AND revoked_at IS NULL"#,
-            user_id
-        )
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .map(|row| row.id)
-        .collect();
-        for session_id in &live {
-            revoke_session_rows(&mut tx, *session_id, now).await?;
-        }
+        let live = revoke_all_live(&mut tx, user_id, None, now).await?;
 
         let action = super::moderation_audit::ModerationAction::TotpCleared.as_str();
         sqlx::query!(

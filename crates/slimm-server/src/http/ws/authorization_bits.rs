@@ -91,6 +91,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged

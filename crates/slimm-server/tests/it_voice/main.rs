@@ -9,6 +9,7 @@ mod block_evicts_shared_call;
 mod call_audio;
 mod call_audio_privacy;
 mod call_audio_resume;
+mod call_history_age;
 mod call_lengths;
 mod call_lengths_evicted;
 mod call_lengths_restart;

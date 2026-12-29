@@ -83,6 +83,7 @@ mod read_bounds;
 mod read_marker_noop;
 mod read_states_batch;
 mod reply_mention;
+mod report_quote_window;
 mod retention_publish_burst;
 mod send_dropped_request;
 mod send_retry_repairs;

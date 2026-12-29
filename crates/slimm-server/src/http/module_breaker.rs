@@ -143,13 +143,7 @@ pub(super) async fn trip(
         module.name
     );
     raise_alert(state, module, &said).await;
-    super::module_rooms::end_module(state, &module.id);
-    crate::call_audio::runtime::end_module_sessions(
-        state,
-        &module.id,
-        crate::call_audio::session::EndReason::ModuleDisabled,
-    )
-    .await;
+    super::module_rooms::module_went_off(state, &module.id).await;
     let detail = json!({ "consecutive_failures": streak }).to_string();
     state
         .store
