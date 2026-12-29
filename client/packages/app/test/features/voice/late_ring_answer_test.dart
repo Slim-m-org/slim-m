@@ -171,6 +171,21 @@ void main() {
     expect(rig.ringing, isNull);
   });
 
+  // Accept in another call switches at once, so leaving has to hold that back too.
+  for (final left in [false, true]) {
+    testWidgets('accept from another call, gone elsewhere: $left', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.open();
+      rig.container.read(voiceControllerProvider);
+      rig.voice.connect(channelId: 'voice-1');
+      await rig.answer(meanwhile: left ? () => rig.router.go('/other') : null);
+      expect(rig.voice.joins, left ? isEmpty : ['dm-1']);
+      expect(rig.ringing?.ringId, left ? 'ring-1' : isNull);
+    });
+  }
+
   for (final (what, over) in <(String, Future<void> Function(_Rig)?)>[
     ('and still up', null),
     ('and hung up there', (rig) => rig.system('ended')),
