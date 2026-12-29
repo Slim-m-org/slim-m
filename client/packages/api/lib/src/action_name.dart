@@ -252,6 +252,7 @@ const fixedPathSegments = {
   'revoke',
   'ring',
   'rings',
+  'role',
   'roles',
   'room',
   'roster',

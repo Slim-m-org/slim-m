@@ -304,7 +304,7 @@ pub use interactions::{
 };
 pub use invites::{
     GrantReach, Invite, InviteCheck, InviteMetadata, InviteScope, InviteTerms, RedeemError,
-    Redemption,
+    Redemption, TakeRoleError,
 };
 pub use join_checks::{
     Arrival, Asked, Confirmed, Declined, JoinChecks, JoinCode, JoinReason, JoinRequest, LetIn,

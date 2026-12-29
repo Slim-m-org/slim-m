@@ -147,6 +147,28 @@ pub enum RedeemError {
     Internal(anyhow::Error),
 }
 
+/// Why [`Store::take_invite_role`] gave nothing.
+#[derive(Debug)]
+pub enum TakeRoleError {
+    /// As [`RedeemError::Unusable`], or its maker or taker may not pass the role on.
+    Unusable,
+    /// The code is for joining only.
+    NoRole,
+    Internal(anyhow::Error),
+}
+
+impl From<sqlx::Error> for TakeRoleError {
+    fn from(err: sqlx::Error) -> Self {
+        TakeRoleError::Internal(err.into())
+    }
+}
+
+impl From<anyhow::Error> for TakeRoleError {
+    fn from(err: anyhow::Error) -> Self {
+        TakeRoleError::Internal(err)
+    }
+}
+
 impl From<sqlx::Error> for RedeemError {
     fn from(err: sqlx::Error) -> Self {
         RedeemError::Internal(err.into())

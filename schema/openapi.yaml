@@ -3588,6 +3588,35 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /invites/{code}/role:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: The invite code.
+        schema:
+          type: string
+    post:
+      operationId: takeInviteRole
+      tags: [invites]
+      summary: Take the role of a valid invite, as somebody who is already a member.
+      description: >
+        Counts as a use of the invite and nothing else: no join, no welcome message. Refused for
+        bots, trial accounts, members waiting to be let in and members who are timed out. The
+        invite must still be usable and both its maker and the caller must pass the checks a
+        sign-up with the role makes. A caller who already holds the role gets 204 without a use.
+      responses:
+        "204":
+          description: The caller holds the role.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels:
     get:
       operationId: listChannels
@@ -21024,6 +21053,9 @@ components:
         call_transcription_available:
           type: boolean
           description: False when the call audio listener is not configured, so transcription cannot be turned on.
+        link_previews_allowed:
+          type: boolean
+          description: False when the operator has not allowed link previews, so they cannot be turned on.
         transcribe_voice_messages:
           type: boolean
           description: Whether the server turns voice messages into text; off by default.
@@ -21055,9 +21087,6 @@ components:
         join_policy:
           type: string
           enum: [invite, open]
-        link_previews_allowed:
-          type: boolean
-          description: False when the operator has not allowed link previews, so they cannot be turned on.
           description: >
             `invite` means registration requires a valid code, and is the
             default every deployment keeps on upgrade. `open` means anyone
@@ -24268,6 +24297,11 @@ components:
               description: >-
                 Whether this code may create a trial account; the space's
                 `trial_accounts` on `/version` must also be on.
+            role_name:
+              type: string
+              description: >-
+                The role `takeInviteRole` would give. Present only when the request carried
+                the token of a member who does not hold it and may take it.
 
     TrialRequest:
       type: object
@@ -24301,6 +24335,14 @@ components:
           type: string
           nullable: true
           description: See `RegisterRequest.install_id`.
+        signup_key:
+          type: string
+          nullable: true
+          description: >
+            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
+            request with the same key, username and invite code, within ten minutes and before a
+            password is set, gets a new session for the account already made, without spending
+            the invite again. Only its hash is stored.
 
     KeepAccountRequest:
       type: object
@@ -24340,14 +24382,6 @@ components:
           description: >-
             The bot's own managed role. Null while the bot is granted no
             permissions, since every bot holds the shared Bots role instead;
-        signup_key:
-          type: string
-          nullable: true
-          description: >
-            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
-            request with the same key, username and invite code, within ten minutes and before a
-            password is set, gets a new session for the account already made, without spending
-            the invite again. Only its hash is stored.
             see docs/decisions/0028-bot-accounts.md.
         permissions:
           type: integer

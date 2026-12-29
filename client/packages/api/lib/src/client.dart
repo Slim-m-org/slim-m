@@ -444,6 +444,10 @@ class SlimmApi {
   Future<void> redeemInvite(String code) =>
       send('POST', '/invites/$code/redeem', expectNoContent: true);
 
+  /// Takes the role [code] gives, as somebody who is already a member.
+  Future<void> takeInviteRole(String code) =>
+      send('POST', '/invites/$code/role', expectNoContent: true);
+
   /// Files a report for a human to review. [id] is the client-minted UUIDv7
   /// that lets a retry replay the same report instead of colliding with it.
   /// [channelId], [authorId] and [snapshot] go only with
