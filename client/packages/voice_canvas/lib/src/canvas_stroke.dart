@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'canvas_note_style.dart';
+import 'canvas_smooth_path.dart';
 
 /// What a placed object is. `stroke` is pen ink; `image` is a pasted picture,
 /// decoded and painted by the app layer, which is the one place this package
@@ -301,6 +302,41 @@ class CanvasStroke {
     this.noteStyle = const CanvasNoteStyle(),
     this.frameId,
   });
+
+  /// The stroke [input] describes, with its path built and its points moved to world coordinates.
+  factory CanvasStroke.fromInput(CanvasStrokeInput input) {
+    final points = Float32List(input.points.length);
+    for (var i = 0; i + 1 < input.points.length; i += 2) {
+      points[i] = input.points[i] + input.x;
+      points[i + 1] = input.points[i + 1] + input.y;
+    }
+    return CanvasStroke(
+      id: input.id,
+      x: input.x,
+      y: input.y,
+      path: smoothPolyline(input.points),
+      points: points,
+      width: input.width,
+      colorKey: input.colorKey,
+      zIndex: input.zIndex,
+      seq: input.seq,
+      authorId: input.authorId,
+      kind: input.kind,
+      w: input.w,
+      h: input.h,
+      attachmentId: input.attachmentId,
+      text: input.text,
+      textSize: input.textSize,
+      shapeKind: input.shapeKind,
+      groupId: input.groupId,
+      flipX: input.flipX,
+      flipY: input.flipY,
+      fontSize: input.fontSize,
+      tileKey: input.tileKey,
+      noteStyle: input.noteStyle,
+      frameId: input.frameId,
+    );
+  }
 
   final String id;
 

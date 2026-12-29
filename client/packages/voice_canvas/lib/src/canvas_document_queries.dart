@@ -8,6 +8,13 @@ part of 'canvas_document.dart';
 /// private slot table without exposing it - the shape `CanvasDocumentSelection`
 /// already uses.
 extension CanvasDocumentQueries on CanvasDocument {
+  /// Everyone who authored an object still on the board.
+  Set<String> authorIds() => {
+        for (final stroke in _strokes)
+          if (stroke != null && stroke.alive && stroke.authorId != null)
+            stroke.authorId!,
+      };
+
   /// The stroke at [slot]. Only safe on a slot [paintOrder] just handed back;
   /// a slot from an arbitrary cull may have since been removed or killed, and
   /// [strokeIfAlive] is the one to use there.
