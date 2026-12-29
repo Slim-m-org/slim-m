@@ -303,3 +303,27 @@ async fn a_webhook_asks_under_its_own_name() {
     assert_eq!(shown["webhook_username"], "Kitchen");
     assert_eq!(shown["poll"]["question"], "Lunch?");
 }
+
+/// The person's control waits until it is told, and people read above an answer who ran what.
+#[tokio::test]
+async fn a_poll_that_answers_a_command_counts_as_the_answer() {
+    let command = json!({"name": "vote", "description": "x"});
+    let mut stage = super::interactions::stage("poll-answer", command).await;
+    for (answer, is_poll) in [
+        (json!({"content": "words"}), false),
+        (json!({"poll": lunch()}), true),
+    ] {
+        let run = stage.run(json!([]), None).await;
+        let told = stage.answer(&run, json!({"type": 4, "data": answer})).await;
+        assert_eq!(told.status, 200, "{}", told.body);
+        let shown = native(&stage.world).await.0;
+        assert_eq!(shown["poll"].is_object(), is_poll, "{shown}");
+        let open: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM interactions WHERE answered_at IS NULL")
+                .fetch_one(&stage.world.app.pool)
+                .await
+                .unwrap();
+        assert_eq!(open, 0, "the person is told that the bot did not answer");
+        assert_eq!(shown["via_command"]["name"], "vote", "{shown}");
+    }
+}
