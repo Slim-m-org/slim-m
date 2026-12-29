@@ -21,8 +21,10 @@ import '../../voice/providers/jellyfin_credential_store.dart';
 import 'account.dart' show originOf;
 import 'account_services.dart' show ProviderReader, otherAccountNeedsPushKey;
 
-/// Whose things are still on the device after a session nobody chose to end.
-const leftBehindKey = 'slimm.left_behind';
+/// Whose things are still on the device after a session nobody chose to end, one note for each Space address.
+const leftBehindPrefix = 'slimm.left_behind.';
+
+String leftBehindKey(Uri server) => '$leftBehindPrefix${originOf(server)}';
 
 /// Forgets what was saved here for [userId], who is not coming back.
 ///
@@ -52,8 +54,13 @@ Future<void> forgetPersonOnDevice(
       });
     }
     await _attempt('the note of who left', () async {
+      if (userId == null) return;
       final prefs = await read(preferencesProvider.future);
-      await prefs.remove(leftBehindKey);
+      for (final key in prefs.getKeys().toList()) {
+        if (key.startsWith(leftBehindPrefix) && prefs.get(key) == userId) {
+          await prefs.remove(key);
+        }
+      }
     });
   }
   await _attempt(
@@ -64,16 +71,9 @@ Future<void> forgetPersonOnDevice(
 
 /// The person the note on the device names for [server], if it names one.
 Future<String?> personLeftBehind(ProviderReader read, Uri server) async {
-  final note = await _note(read);
-  return note?.origin == originOf(server) ? note?.userId : null;
-}
-
-Future<({String origin, String userId})?> _note(ProviderReader read) async {
   try {
     final prefs = await read(preferencesProvider.future);
-    final parts = prefs.getString(leftBehindKey)?.split(' ');
-    if (parts == null || parts.length != 2) return null;
-    return (origin: parts.first, userId: parts.last);
+    return prefs.getString(leftBehindKey(server));
   } on Object catch (error, stack) {
     AppLog.swallowed(LogTag.auth, 'Could not read who left', error, stack);
     return null;
@@ -97,14 +97,14 @@ final personDepartureProvider = Provider<void>((ref) {
       queue = queue.then((_) => _attempt('a person who left', step));
 
   Future<void> arrived(String userId) async {
-    final note = await _note(ref.read);
-    if (note == null) return;
-    final here = originOf(ref.read(serverUrlProvider));
-    if (note.origin == here && note.userId == userId) {
+    final server = ref.read(serverUrlProvider);
+    final noted = await personLeftBehind(ref.read, server);
+    if (noted == null) return;
+    if (noted == userId) {
       final prefs = await ref.read(preferencesProvider.future);
-      await prefs.remove(leftBehindKey);
+      await prefs.remove(leftBehindKey(server));
     } else {
-      await forgetPersonOnDevice(ref.read, note.userId);
+      await forgetPersonOnDevice(ref.read, noted);
     }
   }
 
@@ -116,11 +116,9 @@ final personDepartureProvider = Provider<void>((ref) {
       case SessionEnd.accountDeleted:
         await forgetPersonOnDevice(ref.read, userId);
       default:
-        // Somebody signed in to another Space keeps what is theirs on the device.
-        if (otherAccountNeedsPushKey(ref.read)) return;
-        final origin = originOf(ref.read(serverUrlProvider));
+        final server = ref.read(serverUrlProvider);
         final prefs = await ref.read(preferencesProvider.future);
-        await prefs.setString(leftBehindKey, '$origin $userId');
+        await prefs.setString(leftBehindKey(server), userId);
     }
   }
 
