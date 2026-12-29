@@ -78,6 +78,7 @@ mod private_thread_room;
 mod private_thread_rule;
 mod private_threads;
 mod reaction_reactors;
+mod reaction_two_spellings;
 mod reaction_variation_selector;
 mod reactions;
 mod read_bounds;
