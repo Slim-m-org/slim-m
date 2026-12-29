@@ -34,6 +34,27 @@ pub(super) async fn revoke_past_cap(
     Ok(surplus)
 }
 
+/// Signs the account out of every live session but `keep`, returning those it ended.
+pub(in crate::store) async fn revoke_all_live(
+    conn: &mut SqliteConnection,
+    user_id: UserId,
+    keep: Option<SessionId>,
+    now: i64,
+) -> anyhow::Result<Vec<SessionId>> {
+    let live = sqlx::query_scalar!(
+        r#"SELECT id AS "id!: SessionId" FROM sessions
+           WHERE user_id = ?1 AND revoked_at IS NULL AND id IS NOT ?2"#,
+        user_id,
+        keep
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for session_id in &live {
+        revoke_session_rows(conn, *session_id, now).await?;
+    }
+    Ok(live)
+}
+
 impl Store {
     /// The devices of this account that still hold a session nobody revoked.
     pub async fn live_device_ids(&self, user_id: UserId) -> anyhow::Result<Vec<DeviceId>> {
