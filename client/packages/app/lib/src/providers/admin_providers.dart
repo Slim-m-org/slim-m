@@ -75,12 +75,10 @@ final removedMembersProvider =
 final botsProvider = FutureProvider.autoDispose<List<api.Bot>>((ref) async {
   final botIds = <String>{};
   // A bot connecting or dropping flips its Online state, so the list refetches.
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is api.PresenceChanged && botIds.contains(event.userId)) {
-      ref.invalidateSelf();
-    }
-  });
-  ref.onDispose(changes.cancel);
+  followLive(
+    ref,
+    (event) => event is api.PresenceChanged && botIds.contains(event.userId),
+  );
   final bots = await ref.watch(apiProvider).listBots();
   botIds.addAll(bots.map((b) => b.userId));
   return bots;
@@ -94,10 +92,7 @@ final suggestedBotPrefixProvider = FutureProvider.autoDispose<String>(
 /// Every webhook in the deployment, newest first.
 final webhooksProvider = FutureProvider.autoDispose<List<api.Webhook>>((ref) {
   // A bot can make and revoke webhooks too, while this list is open.
-  final changes = ref.read(liveEventsProvider).listen((event) {
-    if (event is api.WebhooksChanged) ref.invalidateSelf();
-  });
-  ref.onDispose(changes.cancel);
+  followLive(ref, (event) => event is api.WebhooksChanged);
   return ref.watch(apiProvider).listWebhooks();
 });
 

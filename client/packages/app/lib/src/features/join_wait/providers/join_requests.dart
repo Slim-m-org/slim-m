@@ -10,7 +10,6 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_status.dart';
 
 const _pageSize = 50;
 const _mostAtOnce = 100;
@@ -19,13 +18,9 @@ const _mostAtOnce = 100;
 class JoinRequestsNotifier extends AutoDisposeAsyncNotifier<api.JoinRequests?> {
   @override
   Future<api.JoinRequests?> build() async {
-    ref.watch(syncResyncProvider);
+    followLive(ref, (event) => event is api.JoinRequestsChanged);
     final me = await ref.watch(meProvider.future);
     if (!me.heldPermissions.hasPermission(Perm.kickMembers)) return null;
-    final subscription = ref.watch(liveEventsProvider).listen((event) {
-      if (event is api.JoinRequestsChanged) ref.invalidateSelf();
-    });
-    ref.onDispose(() => unawaited(subscription.cancel()));
     // As many as were loaded, so a frame does not fold the list up again.
     final loaded = state.valueOrNull?.requests.length ?? 0;
     try {

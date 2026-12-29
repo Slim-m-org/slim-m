@@ -15,6 +15,7 @@ import 'package:slimm_app/src/features/move_server/providers/move_server_news.da
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_app/src/routing/routes.dart';
@@ -50,6 +51,7 @@ Future<MoveWorld> _pumpSettings(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        liveEventsProvider.overrideWithValue(const Stream.empty()),
         _owner,
         myPermissionsProvider.overrideWithValue(Perm.all),
         myVisibleChannelsProvider.overrideWith((ref) async => const []),

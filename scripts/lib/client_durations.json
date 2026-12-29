@@ -2540,6 +2540,7 @@
 "test/media_relay/local_media_relay_test.dart": 1.5,
 "test/media_relay/video_connection_test.dart": 3.0,
 "test/picker_extensions_test.dart": 0.5,
+"test/providers/reconnect_reread_test.dart": 0.5,
 "test/providers/active_account_mount_test.dart": 1.0,
 "test/providers/all_role_module_permissions_test.dart": 0.8,
 "test/providers/app_badge_sync_hidden_test.dart": 0.8,

@@ -13,7 +13,6 @@ import 'package:slimm_data/data.dart' show Channel, railChannelsUnchanged;
 
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_status.dart';
 import 'last_text_channel.dart';
 
 /// The local channel row's `name` for a thread: empty, mirroring the
@@ -93,19 +92,15 @@ void dockThread(
 /// the parent again. The parent channel's own name is left to the next open.
 final threadParentProvider = FutureProvider.autoDispose
     .family<api.ThreadParent, String>((ref, channelId) async {
-      ref.watch(syncResyncProvider);
       String? parentId;
       // Subscribed before the fetch: a provider disposed during it takes no new listener.
-      final changes = ref
-          .watch(liveEventsProvider)
-          .where(
-            (e) =>
-                parentId != null &&
-                ((e is api.MessageDeleted && e.messageId == parentId) ||
-                    (e is api.MessageEdited && e.message.id == parentId)),
-          )
-          .listen((_) => ref.invalidateSelf());
-      ref.onDispose(changes.cancel);
+      followLive(
+        ref,
+        (e) =>
+            parentId != null &&
+            ((e is api.MessageDeleted && e.messageId == parentId) ||
+                (e is api.MessageEdited && e.message.id == parentId)),
+      );
       final parent = await ref.watch(apiProvider).getThreadParent(channelId);
       parentId = parent.parentMessageId;
       return parent;

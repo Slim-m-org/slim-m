@@ -27,13 +27,12 @@ final memberHiddenChannelsProvider = FutureProvider.autoDispose
         delay: _refetchDelay,
         limit: _refetchLimit,
       );
-      final changes = ref.watch(liveEventsProvider).listen((event) {
-        if (event is api.OverwriteChanged) burst.schedule();
-      });
-      ref.onDispose(() {
-        burst.dispose();
-        changes.cancel();
-      });
+      followLive(
+        ref,
+        (event) => event is api.OverwriteChanged,
+        onChange: burst.schedule,
+      );
+      ref.onDispose(burst.dispose);
       try {
         return await ref.watch(apiProvider).getMemberHiddenChannels(memberId);
       } on api.NotFoundException {

@@ -22,3 +22,19 @@ final liveEventsProvider = Provider<Stream<ServerEvent>>(
 final caughtUpMessagesProvider = Provider<Stream<List<Message>>>(
   (ref) => ref.watch(syncControllerProvider.notifier).caughtUpMessages,
 );
+
+/// Keeps what [ref] read current: asks again after each reconnect, which may
+/// have missed frames, and on each live event [changed] picks.
+///
+/// [onChange] replaces the immediate read for an event, to let a burst settle.
+void followLive(
+  Ref<Object?> ref,
+  bool Function(ServerEvent event) changed, {
+  void Function()? onChange,
+}) {
+  ref.listen(syncResyncProvider, (_, _) => ref.invalidateSelf());
+  final changes = ref.watch(liveEventsProvider).listen((event) {
+    if (changed(event)) (onChange ?? ref.invalidateSelf)();
+  });
+  ref.onDispose(changes.cancel);
+}

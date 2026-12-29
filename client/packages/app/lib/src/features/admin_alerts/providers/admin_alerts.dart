@@ -15,18 +15,13 @@ import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
-import '../../../sync/providers/sync_status.dart';
 
 final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   ref,
 ) async {
-  ref.watch(syncResyncProvider);
+  followLive(ref, (event) => event is api.AdminAlertsChanged);
   final me = await ref.watch(meProvider.future);
   if (!me.heldPermissions.hasPermission(Perm.manageServer)) return null;
-  final subscription = ref.watch(liveEventsProvider).listen((event) {
-    if (event is api.AdminAlertsChanged) ref.invalidateSelf();
-  });
-  ref.onDispose(() => unawaited(subscription.cancel()));
   return ref.watch(apiProvider).fetchAdminAlerts();
 });
 
