@@ -136,8 +136,8 @@ pub use read_state::{SeqHeads, UNREAD_COUNT_CAP};
 mod dropped_refresh;
 mod recovery;
 mod refresh_rotation;
-mod report_copy;
 mod removals;
+mod report_copy;
 mod reports;
 mod roles;
 use roles::{role_hierarchy, role_reorder, role_update};
@@ -198,7 +198,9 @@ mod webhooks;
 mod write_refusal;
 
 pub(crate) use account_deletion::DELETED_PERSON;
-pub use account_deletion::{Cleared, ClosedAccount, DeleteAccountError, DeletedAccount};
+pub use account_deletion::{
+    Cleared, ClosedAccount, DeleteAccountError, DeletedAccount, FinishedPurges,
+};
 pub use admin_alerts::{AdminAlert, Raised, ResolvedAlert};
 pub use admin_audit::AdminAuditEntry;
 pub use admin_audit_search::{

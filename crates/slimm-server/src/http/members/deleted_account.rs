@@ -83,7 +83,7 @@ pub(in crate::http) async fn announce_deleted_account(
     .await;
 }
 
-async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
+pub(crate) async fn announce_cleared_account(state: &AppState, cleared: Cleared) {
     for target in newest(cleared.reactions_changed) {
         if super::super::reactions::publish(state, target, None)
             .await

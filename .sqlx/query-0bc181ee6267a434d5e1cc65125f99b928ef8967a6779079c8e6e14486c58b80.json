@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT user_id AS \"user_id!: UserId\" FROM account_purges WHERE started_at <= ?",
+  "query": "SELECT user_id AS \"user_id!: UserId\" FROM account_purges\n               WHERE started_at <= ? ORDER BY started_at",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "628d2f2bfafff1f57a678fb203fddb37ea5f3715728e354fd0753fc71d6ccc38"
+  "hash": "0bc181ee6267a434d5e1cc65125f99b928ef8967a6779079c8e6e14486c58b80"
 }

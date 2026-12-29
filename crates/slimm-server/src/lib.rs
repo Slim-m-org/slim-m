@@ -293,7 +293,6 @@ async fn serve(
     }
     let moving = store.clone();
     sleep::work::spawn("start_up", async move { moving.move_the_rest().await });
-    sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
     let sealing = media.sealing().clone();

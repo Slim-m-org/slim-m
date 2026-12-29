@@ -40,6 +40,7 @@ use crate::store::{Channel, DeleteAccountError, MAX_TIMEOUT_MS, TimeoutError, no
 use crate::voice::VoiceError;
 
 pub(super) mod deleted_account;
+pub(crate) use deleted_account::announce_cleared_account;
 pub(super) mod member_activity;
 pub(super) mod member_last_online;
 pub(super) mod member_nicknames;

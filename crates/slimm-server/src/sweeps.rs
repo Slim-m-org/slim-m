@@ -37,6 +37,7 @@ pub(crate) use voice_afk::spawn_afk_sweep;
 pub(crate) use when_due::{Ticks, due_at, spawn_when_due, spawn_while_busy};
 
 use crate::sleep::work;
+use crate::state::AppState;
 use crate::{hub, media, store};
 
 /// A cutoff for [`run_audit_log_sweep_pass`]; no background sweep runs it until the owner decides a retention.
@@ -231,24 +232,39 @@ pub(crate) const INTERRUPTED_PURGE_AFTER_MS: i64 = 10 * 60 * 1000;
 
 /// Runs the token sweep in the background for the life of the process; see
 /// [`spawn_sweep`] for the model all six follow.
-pub(crate) fn spawn_token_sweep(store: store::Store) {
-    let sweep_store = store.clone();
-    spawn_recorded_sweep(sweep_store, "token", TOKEN_SWEEP_INTERVAL, move || {
-        let store = store.clone();
-        async move { run_token_sweep_pass(&store).await }
+pub(crate) fn spawn_token_sweep(state: AppState) {
+    let store = state.store.clone();
+    spawn_recorded_sweep(store, "token", TOKEN_SWEEP_INTERVAL, move || {
+        let state = state.clone();
+        async move {
+            for cleared in run_token_sweep_pass(&state.store).await {
+                crate::http::announce_cleared_account(&state, cleared).await;
+            }
+        }
     });
 }
 
 /// One pass of the token sweep, callable without the timer. The run is recorded only when every
 /// deletion with a promised date worked, so that admins hear of one that keeps failing.
-pub async fn run_token_sweep_pass(store: &store::Store) {
+pub async fn run_token_sweep_pass(store: &store::Store) -> Vec<store::Cleared> {
     let mut promises_kept = true;
+    let mut cleared = Vec::new();
     match store
         .finish_interrupted_account_purges(INTERRUPTED_PURGE_AFTER_MS)
         .await
     {
-        Ok(0) => {}
-        Ok(finished) => tracing::info!(finished, "finished interrupted account deletions"),
+        Ok(purges) => {
+            if purges.failed > 0 {
+                promises_kept = false;
+            }
+            cleared = purges.cleared;
+            if !cleared.is_empty() {
+                tracing::info!(
+                    finished = cleared.len(),
+                    "finished interrupted account deletions"
+                );
+            }
+        }
         Err(err) => {
             promises_kept = false;
             tracing::warn!(error = %err, "finishing interrupted account deletions failed");
@@ -321,6 +337,7 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
         tracing::warn!(error = %err, "refreshing the query statistics failed");
     }
     checkpoint_wal(store).await;
+    cleared
 }
 
 /// How often an uploaded-but-never-attached attachment is swept. Uploading is
