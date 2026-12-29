@@ -1248,6 +1248,7 @@
 "test/features/members/status_editor_dismissed_test.dart": 1.1,
 "test/features/members/status_editor_sheet_test.dart": 1.7,
 "test/features/members/status_hidden_characters_test.dart": 1.2,
+"test/features/members/status_text_resize_test.dart": 3.0,
 "test/features/members/steam_activity_card_test.dart": 0.9,
 "test/features/members/sync_controller_profile_clear_test.dart": 0.6,
 "test/features/members/timeout_chips_width_test.dart": 1.2,
