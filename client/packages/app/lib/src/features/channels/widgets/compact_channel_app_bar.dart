@@ -86,33 +86,55 @@ class CompactChannelAppBar extends ConsumerWidget
       ))
         HeaderExtra.canvas,
     ];
-    final alwaysShown = [
-      !isVoice || voiceChatOpen,
-      channel != null &&
+    // Each action stands once, with its condition: the fold below counts this same list.
+    final before = [
+      if (!isVoice || voiceChatOpen)
+        ChannelSearchAction(
+          channelId: channelId,
+          label: conversationSearchLabel(name: channel?.name ?? '', isDm: isDm),
+        ),
+      if (channel != null &&
           DmCallButton.shows(
             isDm: isDm,
             isPersonalSpace: channel.isPersonalSpace,
-          ),
-      isVoice && inCall && !voiceChatOpen,
-      isVoice,
-      !isDm,
-    ].where((shown) => shown).length;
+          ))
+        DmCallButton(channelId: channelId),
+    ];
+    final after = [
+      // Over the call only: with the chat open the bar already holds its search and pins.
+      if (isVoice && inCall && !voiceChatOpen)
+        CallDetailsAction(channelId: channelId),
+      if (isVoice) VoiceChatAction(channelId: channelId),
+      if (!isDm) const _MembersAction(),
+    ];
     // Law 1: the name keeps its room, and what is used least goes under More.
     final folded =
         extras.length > 1 &&
         MediaQuery.sizeOf(context).width -
                 _leadingAndEnd -
-                AppSizes.rowTouch * (alwaysShown + extras.length) <
+                AppSizes.rowTouch *
+                    (before.length + after.length + extras.length) <
             MediaQuery.textScalerOf(context).scale(_nameRoom);
     return _bar(
       context,
       channel,
       tokens,
       voiceChatOpen: voiceChatOpen,
-      extras: extras,
-      folded: folded,
-      inCall: inCall,
       departure: departure,
+      actions: [
+        ...before,
+        if (folded)
+          HeaderMoreAction(channelId: channelId, extras: extras)
+        else
+          for (final extra in extras)
+            HeaderExtraAction(
+              channelId: channelId,
+              extra: extra,
+              isVoice: isVoice,
+              isDm: isDm,
+            ),
+        ...after,
+      ],
     );
   }
 
@@ -122,9 +144,7 @@ class CompactChannelAppBar extends ConsumerWidget
     Channel? channel,
     AppTokens tokens, {
     required bool voiceChatOpen,
-    required bool inCall,
-    required List<HeaderExtra> extras,
-    required bool folded,
+    required List<Widget> actions,
     DmDeparture? departure,
   }) {
     final isVoice = channel?.kind == 'voice';
@@ -159,30 +179,7 @@ class CompactChannelAppBar extends ConsumerWidget
       ),
       // A voice channel's messages live in its chat, so these show once that is open; threads never.
       actions: [
-        if (!isVoice || voiceChatOpen)
-          ChannelSearchAction(
-            channelId: channelId,
-            label: conversationSearchLabel(
-              name: channel?.name ?? '',
-              isDm: isDm,
-            ),
-          ),
-        DmCallButton(channelId: channelId),
-        if (folded)
-          HeaderMoreAction(channelId: channelId, extras: extras)
-        else
-          for (final extra in extras)
-            HeaderExtraAction(
-              channelId: channelId,
-              extra: extra,
-              isVoice: isVoice,
-              isDm: isDm,
-            ),
-        // Over the call only: with the chat open the bar already holds its search and pins.
-        if (isVoice && inCall && !voiceChatOpen)
-          CallDetailsAction(channelId: channelId),
-        if (isVoice) VoiceChatAction(channelId: channelId),
-        if (!isDm) const _MembersAction(),
+        ...actions,
         const SizedBox(width: AppSpacing.s8),
       ],
     );
