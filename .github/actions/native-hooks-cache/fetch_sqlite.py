@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CLIENT = ROOT / "client"
 URL = "https://github.com/simolus3/sqlite3.dart/releases/download/{tag}/{name}"
 ATTEMPTS = 3
+# git waits forever on a stalled fetch unless told to give up below this many bytes a second.
+STALL_LIMITS = {"GIT_HTTP_LOW_SPEED_LIMIT": "1000", "GIT_HTTP_LOW_SPEED_TIME": "60"}
 
 # A Linux runner also builds Android, so each OS lists every library it can be asked for.
 ASSETS = {
@@ -121,11 +123,29 @@ def package_dir(config: Path) -> Path:
     return Path(urllib.request.url2pathname(urllib.parse.urlparse(uri).path))
 
 
+def resolve_packages(flutter: str, sleep=time.sleep) -> None:
+    """Runs `flutter pub get`, again when a git dependency's download stalls or breaks off."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            subprocess.run(
+                [flutter, "pub", "get", "--enforce-lockfile"],
+                cwd=CLIENT,
+                check=True,
+                env={**os.environ, **STALL_LIMITS},
+            )
+            return
+        except subprocess.CalledProcessError as error:
+            print(f"::warning::flutter pub get attempt {attempt} of {ATTEMPTS}: {error}", flush=True)
+            if attempt == ATTEMPTS:
+                raise
+        sleep(5 * attempt)
+
+
 def main() -> int:
     """Resolves the workspace first: the hashes come from the package the lockfile pins."""
     # Windows also has a shell script named flutter, which cannot be started from here.
     flutter = shutil.which("flutter.bat" if os.name == "nt" else "flutter") or "flutter"
-    subprocess.run([flutter, "pub", "get", "--enforce-lockfile"], cwd=CLIENT, check=True)
+    resolve_packages(flutter)
     package = package_dir(CLIENT / ".dart_tool" / "package_config.json")
     source = (package / "lib" / "src" / "hook" / "asset_hashes.dart").read_text()
     try:
