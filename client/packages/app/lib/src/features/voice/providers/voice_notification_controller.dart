@@ -91,16 +91,33 @@ class VoiceNotificationController extends Notifier<VoiceNotificationState> {
     }
     state = VoiceNotificationState(byChannel: after);
     try {
-      await ref
-          .read(apiProvider)
-          .setVoiceNotification(
-            channelId,
-            joins: next.joins,
-            streams: next.streams,
-          );
+      await _send(next, joins: joins, streams: streams);
     } catch (_) {
       if (!_disposed) _rollBack(channelId, from: after[channelId], to: before);
       rethrow;
+    }
+  }
+
+  /// Sends what was pressed, so another device's other choice stays.
+  Future<void> _send(
+    api.VoiceNotification next, {
+    api.VoiceJoinMode? joins,
+    bool? streams,
+  }) async {
+    final client = ref.read(apiProvider);
+    try {
+      await client.setVoiceNotification(
+        next.channelId,
+        joins: joins,
+        streams: streams,
+      );
+    } on api.BadRequestException {
+      // An older server takes the choice only whole.
+      await client.setVoiceNotification(
+        next.channelId,
+        joins: next.joins,
+        streams: next.streams,
+      );
     }
   }
 

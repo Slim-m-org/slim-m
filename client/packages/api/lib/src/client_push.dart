@@ -144,16 +144,20 @@ extension SlimmApiPush on SlimmApi {
         .toList(growable: false);
   }
 
-  /// Replaces this account's choice for one voice channel; off with no streaming clears it.
+  /// Changes this account's choice for one voice channel; a field left null stays as it is, and
+  /// off with no streaming clears it. A server from before that refuses a lone field.
   Future<VoiceNotification> setVoiceNotification(
     String channelId, {
-    required VoiceJoinMode joins,
-    required bool streams,
+    VoiceJoinMode? joins,
+    bool? streams,
   }) async {
     final json = await send(
       'PUT',
       '/voice-notifications/channels/$channelId',
-      body: {'joins': joins.wire, 'streams': streams},
+      body: {
+        if (joins != null) 'joins': joins.wire,
+        if (streams != null) 'streams': streams,
+      },
     );
     return VoiceNotification.fromJson(json as Map<String, dynamic>);
   }
