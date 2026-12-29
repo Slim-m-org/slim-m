@@ -15,7 +15,6 @@ import '../../../space_starting_values.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import '../../members/providers/member_presence.dart';
 import '../../move_server/providers/import_offer.dart' show isNewSpace;
-import '../../settings/providers/space_settings.dart';
 
 /// The server's report on this machine and the setup state, `GET /space/setup`.
 final spaceSetupProvider = FutureProvider.autoDispose<api.SpaceSetup>(
@@ -49,7 +48,7 @@ extension SetupQuestions on AdminSetupState {
 }
 
 const _namingSkippedPrefix = 'slimm.space_naming_skipped.';
-const _purposeSkippedPrefix = 'slimm.space_purpose_skipped.';
+const _purposeAskedPrefix = 'slimm.space_purpose_asked.';
 
 class AdminSetupController extends StateNotifier<AdminSetupState> {
   AdminSetupController(this._ref) : super(_idle) {
@@ -61,7 +60,7 @@ class AdminSetupController extends StateNotifier<AdminSetupState> {
   String _skippedKey(SetupQuestion question) {
     final prefix = switch (question) {
       SetupQuestion.name => _namingSkippedPrefix,
-      SetupQuestion.purpose => _purposeSkippedPrefix,
+      SetupQuestion.purpose => _purposeAskedPrefix,
     };
     return '$prefix${_ref.read(chosenServerProvider)}';
   }
@@ -101,10 +100,9 @@ class AdminSetupController extends StateNotifier<AdminSetupState> {
   /// Whether to ask what the Space is for: only while its owner is alone in it, so a running Space is never asked.
   Future<bool> _purposeOpen() async {
     final info = await _ref.read(serverInfoProvider.future);
-    if (!info.supportsSpacePurpose) return false;
+    // Null from a server without the switch, false once somebody has set it.
+    if (info.soundboardEnabled != true) return false;
     if (await _skipped(SetupQuestion.purpose)) return false;
-    final settings = await _ref.read(spaceSettingsProvider.future);
-    if (settings.purpose != null) return false;
     return isNewSpace(await _ref.read(membersProvider.future));
   }
 
@@ -122,28 +120,23 @@ class AdminSetupController extends StateNotifier<AdminSetupState> {
     _next();
   }
 
-  /// Saves what the Space is for with the settings that start from it; a refusal throws and leaves the page open.
-  Future<void> choosePurpose(api.SpacePurpose purpose) async {
-    final settings = await _ref.read(spaceSettingsProvider.future);
-    await _ref
-        .read(settingsActionsProvider)
-        .setSpaceSettings(
-          startingUpdate(
-            purpose,
-            values: startingDifferences(settings, purpose),
-          ),
-        );
-    _ref.invalidate(serverInfoProvider);
-    _next();
+  /// Sets what a Space for [purpose] starts with; a refusal throws and leaves the page open.
+  Future<void> choosePurpose(SpacePurpose purpose) async {
+    if (startingValues(purpose) case final update?) {
+      await _ref.read(settingsActionsProvider).setSpaceSettings(update);
+      _ref.invalidate(serverInfoProvider);
+    }
+    await _passed(SetupQuestion.purpose);
   }
 
   /// Moves on without a name, and does not ask for one again on this device.
-  Future<void> skipNaming() => _skip(SetupQuestion.name);
+  Future<void> skipNaming() => _passed(SetupQuestion.name);
 
   /// Leaves every setting as it is, and does not ask again on this device.
-  Future<void> skipPurpose() => _skip(SetupQuestion.purpose);
+  Future<void> skipPurpose() => _passed(SetupQuestion.purpose);
 
-  Future<void> _skip(SetupQuestion question) async {
+  /// Remembers on this device that [question] was dealt with, and shows the next.
+  Future<void> _passed(SetupQuestion question) async {
     _next();
     try {
       final prefs = await _ref.read(preferencesProvider.future);

@@ -15,6 +15,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../api_failure.dart';
 import '../../../../audio/sound_clip_player.dart';
 import '../../../../format.dart';
+import '../../../../providers/server_info.dart';
 import '../../../../routing/routes.dart';
 import '../../../../widgets/app_drop_zone.dart';
 import '../../../../widgets/confirm_dialog.dart';
@@ -73,6 +74,7 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
   Widget build(BuildContext context) {
     final clips = ref.watch(soundClipsProvider);
     final count = clips.valueOrNull?.length;
+    final switchable = ref.watch(soundboardSwitchableProvider);
     final profiles = ref.watch(batchProfilesControllerProvider);
     final intakeError = ref.watch(soundClipIntakeErrorProvider);
     resolveAuthorProfiles(ref, [
@@ -101,7 +103,7 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
         data: (context, list) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SoundboardSwitchSection(),
+            if (switchable) const SoundboardSwitchSection(),
             SettingsCatalogCard(
               title: 'Clips',
               count: '${list.length} of $maxSoundClips',
@@ -120,6 +122,7 @@ class _SoundboardPaneState extends ConsumerState<SoundboardPane> {
                     ],
                   ),
               ],
+              belowSection: switchable,
               // At most 48 clips, so the page scrolls them rather than a box inside it.
               bounded: false,
               itemCount: list.length,

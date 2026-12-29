@@ -79,52 +79,50 @@ Override _rights({bool canSpeak = true}) => myChannelPermissionsProvider
 
 const _listener = Perm.viewChannel | Perm.connect;
 
-Override _api({Map<String, Object?> settings = const {}}) =>
-    apiProvider.overrideWith((ref) {
-      final stored = {
-        'name': 'Lamplight',
-        'join_policy': 'invite',
-        'totp_policy': 'optional',
-        ...settings,
-      };
-      http.Response json(Object body) => http.Response(
-        jsonEncode(body),
-        200,
-        headers: {'content-type': 'application/json'},
-      );
-      final client = testApi((request) async {
-        switch (request.url.path) {
-          case '/version':
-            return json({
-              'name': 'slim-m',
-              'version': '0.0.0',
-              'protocol': 1,
-              'space_name': 'Lamplight',
-              'voice_enabled': true,
-              'capabilities': ['raised_hands', 'space_purpose'],
-              'soundboard_enabled': stored['soundboard_enabled'] ?? true,
-            });
-          case '/space/settings':
-            if (request.method == 'PATCH') {
-              stored.addAll(jsonDecode(request.body) as Map<String, Object?>);
-            }
-            return json(stored);
-          case '/soundboard':
-            return json([
-              for (final (i, name) in ['Air horn', 'Rimshot'].indexed)
-                {
-                  'id': 'clip-$i',
-                  'name': name,
-                  'duration_ms': 1500 + 400 * i,
-                  'created_at': 1,
-                },
-            ]);
+Override _api() => apiProvider.overrideWith((ref) {
+  final stored = {
+    'name': 'Lamplight',
+    'join_policy': 'invite',
+    'totp_policy': 'optional',
+  };
+  http.Response json(Object body) => http.Response(
+    jsonEncode(body),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
+  final client = testApi((request) async {
+    switch (request.url.path) {
+      case '/version':
+        return json({
+          'name': 'slim-m',
+          'version': '0.0.0',
+          'protocol': 1,
+          'space_name': 'Lamplight',
+          'voice_enabled': true,
+          'capabilities': ['raised_hands'],
+          'soundboard_enabled': stored['soundboard_enabled'] ?? true,
+        });
+      case '/space/settings':
+        if (request.method == 'PATCH') {
+          stored.addAll(jsonDecode(request.body) as Map<String, Object?>);
         }
-        return fixtureResponse(request);
-      }, session: ref.watch(sessionProvider));
-      ref.onDispose(client.close);
-      return client;
-    });
+        return json(stored);
+      case '/soundboard':
+        return json([
+          for (final (i, name) in ['Air horn', 'Rimshot'].indexed)
+            {
+              'id': 'clip-$i',
+              'name': name,
+              'duration_ms': 1500 + 400 * i,
+              'created_at': 1,
+            },
+        ]);
+    }
+    return fixtureResponse(request);
+  }, session: ref.watch(sessionProvider));
+  ref.onDispose(client.close);
+  return client;
+});
 
 void main() {
   setUpAll(loadRealFonts);
@@ -233,28 +231,6 @@ void main() {
         overrides: [_api()],
       );
     });
-
-    for (final theme in _themes) {
-      testWidgets('what the Space is for, $viewport, $theme', (tester) async {
-        await renderSurface(
-          tester,
-          '/settings/space?pane=customize',
-          viewport,
-          theme,
-          'purpose-settings-$viewport-$theme',
-          overrides: [
-            _api(settings: {'purpose': 'friends'}),
-          ],
-          afterSettle: (tester) async {
-            await tester.tap(find.text('Work'));
-            for (var i = 0; i < 4; i++) {
-              await tester.pump(const Duration(milliseconds: 100));
-            }
-            expect(find.text('Turn off'), findsOneWidget);
-          },
-        );
-      });
-    }
   }
 
   for (final (viewport, size) in const [
@@ -270,10 +246,7 @@ void main() {
           size: size,
           brightness: brightness,
           open: false,
-          setup: SetupFacts(
-            spaceName: 'slim-m',
-            capabilities: ['space_purpose'],
-          ),
+          setup: SetupFacts(spaceName: 'slim-m', soundboardEnabled: true),
         );
         await writeSnapshot(
           tester,
@@ -299,9 +272,7 @@ void main() {
         await settleSetup(tester);
         expect(find.text('What is this Space for?'), findsNothing);
         expect(rig.lastBody('PATCH', '/space/settings'), {
-          'purpose': 'work',
           'soundboard_enabled': false,
-          'strong_noise_suppression': true,
         });
       });
     }

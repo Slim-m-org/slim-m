@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Asks a new owner what the Space is for; the answer only picks what a few settings start with.
+/// Asks a new owner what the Space is for; the answer only picks what its settings start with.
 library;
 
 import 'dart:async';
@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../api_failure.dart';
+import '../../../space_starting_values.dart';
 import '../../first_run/widgets/first_run_frame.dart';
 import '../providers/admin_setup_controller.dart';
 
@@ -25,7 +26,7 @@ class SpacePurposePage extends ConsumerStatefulWidget {
 }
 
 class _SpacePurposePageState extends ConsumerState<SpacePurposePage> {
-  api.SpacePurpose? _chosen;
+  SpacePurpose? _chosen;
   bool _busy = false;
   bool _missing = false;
   String? _failure;
@@ -56,7 +57,7 @@ class _SpacePurposePageState extends ConsumerState<SpacePurposePage> {
     });
   }
 
-  void _choose(api.SpacePurpose purpose) => setState(() {
+  void _choose(SpacePurpose purpose) => setState(() {
     _chosen = purpose;
     _missing = false;
   });
@@ -84,15 +85,15 @@ class _SpacePurposePageState extends ConsumerState<SpacePurposePage> {
           icon: AppIcons.playing,
           title: 'Friends',
           detail: 'Calls have a soundboard.',
-          selected: _chosen == api.SpacePurpose.friends,
-          onTap: () => _choose(api.SpacePurpose.friends),
+          selected: _chosen == SpacePurpose.friends,
+          onTap: () => _choose(SpacePurpose.friends),
         ),
         _PurposeCard(
           icon: AppIcons.work,
           title: 'Work',
-          detail: 'No soundboard, and stronger noise suppression in calls.',
-          selected: _chosen == api.SpacePurpose.work,
-          onTap: () => _choose(api.SpacePurpose.work),
+          detail: 'No soundboard in calls.',
+          selected: _chosen == SpacePurpose.work,
+          onTap: () => _choose(SpacePurpose.work),
         ),
         if (_missing)
           Semantics(
