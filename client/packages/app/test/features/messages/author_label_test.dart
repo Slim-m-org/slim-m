@@ -23,10 +23,10 @@ void main() {
     );
   });
 
-  test('an author never resolved and never cached reads as Unknown', () {
+  test('an author never resolved and never cached reads as Someone', () {
     expect(
       authorLabel(authorId: 'u1', cachedDisplayName: null, profiles: const {}),
-      'Unknown',
+      'Someone',
     );
   });
 

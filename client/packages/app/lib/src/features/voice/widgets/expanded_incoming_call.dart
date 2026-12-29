@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import '../../members/providers/avatar_subject.dart';
+import '../../members/providers/person_name.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import 'voice_call_controls.dart' show CallDockButton;
@@ -40,7 +41,7 @@ class ExpandedIncomingCallRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final profile = ref.watch(userProfileProvider(ring.callerId)).valueOrNull;
-    final name = profile?.displayName ?? 'Someone';
+    final name = watchPersonName(ref, ring.callerId);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),

@@ -26,7 +26,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../messages/widgets/author_label.dart' show AuthorResolution;
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
@@ -74,7 +73,7 @@ final userProfileProvider = FutureProvider.autoDispose
 /// from "this account no longer exists".
 ///
 /// Also the live cache a message row's author name is resolved against (see
-/// `widgets/author_label.dart`): a [api.ProfileChanged] frame evicts the
+/// `person_name.dart`): a [api.ProfileChanged] frame evicts the
 /// renamed id so the next [resolve] re-asks for it, rather than carrying the
 /// new name on the frame itself, which would make this map a second place
 /// the value could be wrong. A role event re-asks for the members it touches
@@ -247,13 +246,16 @@ final batchProfilesControllerProvider =
       Map<String, api.UserProfile?>
     >((ref) => BatchProfilesController(ref));
 
+/// One id's slice of the batch map: whether it has been asked about at all,
+/// and what it resolved to.
+typedef AuthorResolution = ({bool present, api.UserProfile? profile});
+
 /// [authorId]'s own slice of [profiles], for a caller that wants to
 /// `.select` [batchProfilesControllerProvider] rather than watch the whole
 /// map: a row watching the map outright rebuilds on every other author's
 /// resolve too, since [BatchProfilesController.resolve] replaces the map's
 /// identity on every call. Selecting this record instead means the row only
-/// rebuilds when its own author's entry actually changes - see
-/// `widgets/author_label.dart`'s [authorLabelResolved], which consumes it.
+/// rebuilds when its own author's entry actually changes.
 AuthorResolution authorResolution(
   Map<String, api.UserProfile?> profiles,
   String authorId,

@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../members/providers/person_name.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
@@ -195,9 +196,7 @@ final canvasViewerPeopleProvider =
         for (final v in viewers)
           CanvasViewerPerson(
             id: v.userId,
-            name: profiles.containsKey(v.userId)
-                ? profiles[v.userId]?.displayName ?? 'Deleted user'
-                : 'Someone',
+            name: personName(v.userId, authorResolution(profiles, v.userId)),
           ),
       ];
     });

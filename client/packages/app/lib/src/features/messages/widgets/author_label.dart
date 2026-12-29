@@ -11,6 +11,8 @@ import 'package:flutter/widgets.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/user_profiles.dart';
+import '../../members/providers/person_name.dart';
 import '../../move_server/providers/move_server_words.dart';
 import '../providers/posted_as.dart';
 import 'preview_emoji_text.dart';
@@ -37,12 +39,6 @@ String authorLabel({
   profile: authorId == null ? null : profiles[authorId],
 );
 
-/// One id's slice of the batch map: whether it has been asked about at all,
-/// and what it resolved to. See `providers/user_profiles.dart`'s
-/// `authorResolution`, which selects this out of the map without depending
-/// on the map's own identity.
-typedef AuthorResolution = ({bool present, api.UserProfile? profile});
-
 /// Equivalent to [authorLabel], for a caller that already selected its own
 /// author's [AuthorResolution] out of the batch map via a `.select` (a row
 /// watching the whole map rebuilt on every other author's resolve, not only
@@ -63,11 +59,10 @@ String _label({
   required String? cachedDisplayName,
   required bool present,
   required api.UserProfile? profile,
-}) {
-  if (authorId == null) return 'Deleted user';
-  if (present) return profile?.displayName ?? 'Deleted user';
-  return cachedDisplayName ?? 'Unknown';
-}
+}) => personName(authorId, (
+  present: present,
+  profile: profile,
+), cached: cachedDisplayName);
 
 /// Whom a surface shows as a message's author. [picture] is a post's own, as
 /// in [PostedAs], and [spoken] the name with what its badge says, for a label

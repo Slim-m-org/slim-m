@@ -11,11 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../format.dart';
 import '../../../widgets/anchored_popover_or_sheet.dart';
 import '../../canvas/widgets/stamp_view.dart';
 import '../../members/providers/blocks_controller.dart';
-import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/safety_actions.dart';
 import '../../screen_overlay/providers/stamp_actions.dart';
 import '../../screen_overlay/providers/stamp_content.dart';
@@ -135,8 +135,7 @@ class _Senders extends ConsumerWidget {
 }
 
 String _senderName(WidgetRef ref, String senderId) =>
-    ref.watch(userProfileProvider(senderId)).valueOrNull?.displayName ??
-    'Someone';
+    watchPersonName(ref, senderId);
 
 String _pictureCount(int count) => count == 1 ? '1 picture' : '$count pictures';
 

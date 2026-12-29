@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'admin/overwrite_target_picker_sheets.dart';
 import 'package:slimm_data/data.dart' show Channel;
 import '../../members/providers/avatar_subject.dart';
+import '../../members/providers/person_name.dart';
 import '../../channels/widgets/channel_kind_icon.dart' show ChannelGlyphKind;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -74,11 +75,18 @@ class _NotificationScheduleAllowedPeopleState
     return SettingsRowGroup(
       children: [
         const _ListLabel('PEOPLE'),
-        for (final id in widget.allowedUserIds)
+        for (final (id, name) in [
+          for (final id in widget.allowedUserIds)
+            (
+              id,
+              byId[id]?.displayName ??
+                  watchPersonName(ref, id, unanswered: 'Former member'),
+            ),
+        ])
           AppListRow(
             leading: switch (byId[id]) {
               final member? => UserAvatar.known(
-                name: member.displayName,
+                name: name,
                 userId: id,
                 avatarUpdatedAt: member.avatarUpdatedAt,
                 subject: AvatarSubject.of(member),
@@ -86,15 +94,15 @@ class _NotificationScheduleAllowedPeopleState
                 size: AppAvatarSize.s28,
               ),
               null => UserAvatar(
-                name: 'Former member',
+                name: name,
                 userId: id,
                 size: AppAvatarSize.s28,
               ),
             },
-            label: byId[id]?.displayName ?? 'Former member',
+            label: name,
             trailing: AppIconButton(
               icon: AppIcons.dismiss,
-              semanticLabel: 'Remove ${byId[id]?.displayName ?? 'member'}',
+              semanticLabel: 'Remove $name',
               onPressed: () => _remove(id),
             ),
           ),

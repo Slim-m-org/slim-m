@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../members/providers/user_profiles.dart';
+import '../../members/providers/person_name.dart';
 
 Key transcriptMarkChipKey(String markId) => ValueKey('transcript-mark-$markId');
 
@@ -48,12 +48,7 @@ class _MarkChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final name =
-        ref
-            .watch(userProfileProvider(mark.authorId))
-            .valueOrNull
-            ?.displayName ??
-        'Someone';
+    final name = watchPersonName(ref, mark.authorId);
     return Container(
       key: transcriptMarkChipKey(mark.id),
       padding: const EdgeInsets.symmetric(

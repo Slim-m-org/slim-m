@@ -13,7 +13,7 @@ import '../../app_tokens.dart';
 /// Kept apart from `AppPresence`, which only ever describes someone who is here.
 enum AppAvatarBadge {
   left(AppIcons.presenceLeft, 'left the Space'),
-  deleted(AppIcons.presenceDeleted, 'deleted account');
+  deleted(AppIcons.presenceDeleted, 'deleted user');
 
   const AppAvatarBadge(this.icon, this.word);
 
