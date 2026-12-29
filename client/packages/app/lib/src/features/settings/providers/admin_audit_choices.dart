@@ -8,10 +8,13 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../providers/providers.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
 import 'admin_audit_wording.dart';
+import '../../../providers/live_events.dart';
 
 final _auditModuleIdsProvider = FutureProvider.autoDispose<List<String>>(
   (ref) async => [
-    for (final m in await ref.watch(apiProvider).listInstalledDockModules())
+    for (final m in await rereadFailedOnLive(
+      ref,
+    ).watch(apiProvider).listInstalledDockModules())
       m.id,
   ],
 );

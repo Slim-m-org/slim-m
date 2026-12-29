@@ -5,6 +5,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import 'live_events.dart';
 import 'providers.dart';
 
 /// The invites loaded so far, newest first, and whether the server has more.
@@ -29,6 +30,7 @@ class InvitesNotifier extends AutoDisposeAsyncNotifier<InviteList> {
   Future<InviteList> build() async {
     _generation++;
     _loadingMore = false;
+    rereadFailedOnLive(ref);
     final page = await ref
         .watch(apiProvider)
         .listInvites(limit: invitePageSize);
