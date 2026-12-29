@@ -164,8 +164,9 @@ class MemberRow extends ConsumerWidget {
     final (selecting, selected) = ref.watch(
       memberSelectionProvider.select((s) => (s.active, s.contains(profile.id))),
     );
-    // The server refuses a batch holding anyone the viewer does not outrank, so such a row cannot be ticked.
-    final selectable = selecting && !isSelf && !memberOutranked(ref, profile);
+    // The server refuses a batch holding anyone not outranked, but a tick already there can still come off.
+    final selectable =
+        selecting && !isSelf && (selected || !memberOutranked(ref, profile));
 
     void open() => unawaited(
       showMemberProfile(context, profile: displayed, channelId: channelId),

@@ -66,31 +66,38 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+ProviderContainer _container({Duration rolesAfter = Duration.zero}) {
+  return ProviderContainer(
+    overrides: [
+      keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+      sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
+      apiProvider.overrideWith((ref) {
+        final api = testApi((request) async {
+          final body = request.url.path == '/members'
+              ? [_json('1', 'Priya', keeper: true), _json('2', 'Kess')]
+              : const <String, Object?>{};
+          return http.Response(jsonEncode(body), 200);
+        }, session: ref.watch(sessionProvider));
+        ref.onDispose(api.close);
+        return api;
+      }),
+      myPermissionsProvider.overrideWithValue(_mine),
+      rolesProvider.overrideWith((ref) async {
+        await Future<void>.delayed(rolesAfter);
+        return const [_keeper];
+      }),
+      roleLadderProvider.overrideWithValue(
+        const RoleLadder(permissions: _mine, topPosition: 5),
+      ),
+    ],
+  );
+}
+
 void main() {
   testWidgets('a lower member holding more power takes no tick', (
     tester,
   ) async {
-    final container = ProviderContainer(
-      overrides: [
-        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
-        sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
-        apiProvider.overrideWith((ref) {
-          final api = testApi((request) async {
-            final body = request.url.path == '/members'
-                ? [_json('1', 'Priya', keeper: true), _json('2', 'Kess')]
-                : const <String, Object?>{};
-            return http.Response(jsonEncode(body), 200);
-          }, session: ref.watch(sessionProvider));
-          ref.onDispose(api.close);
-          return api;
-        }),
-        myPermissionsProvider.overrideWithValue(_mine),
-        rolesProvider.overrideWith((ref) async => const [_keeper]),
-        roleLadderProvider.overrideWithValue(
-          const RoleLadder(permissions: _mine, topPosition: 5),
-        ),
-      ],
-    );
+    final container = _container();
     addTearDown(container.dispose);
     late MemberModerationGates card;
     await tester.pumpWidget(
@@ -122,5 +129,33 @@ void main() {
     final selection = container.read(memberSelectionProvider);
     expect(selection.contains('2'), isTrue);
     expect(selection.contains('1'), isFalse);
+  });
+
+  testWidgets('a tick made before the role list landed can come off', (
+    tester,
+  ) async {
+    final container = _container(rolesAfter: const Duration(seconds: 2));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(body: AppMemberPane(channelId: 'c1')),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.bySemanticsLabel('Select members to moderate'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Priya'));
+    await tester.pump(const Duration(seconds: 3));
+    await _settle(tester);
+    expect(container.read(memberSelectionProvider).contains('1'), isTrue);
+
+    await tester.tap(find.text('Priya'));
+    await _settle(tester);
+    expect(container.read(memberSelectionProvider).contains('1'), isFalse);
   });
 }
