@@ -372,31 +372,8 @@ class DesktopWindowShell {
   /// straight to the tray.
   Future<void> revealAfterHandoff({bool startHidden = false}) async {
     if (currentDesktopPlatform() == null || startHidden) return;
-    await _reveal();
-  }
-
-  Future<void> _reveal() async {
-    try {
-      await port.show();
-    } catch (error, stack) {
-      AppLog.warning(
-        LogTag.platform,
-        'Could not show the main window after startup',
-        error: error,
-        stack: stack,
-      );
-    }
-    try {
-      await SchedulerBinding.instance.endOfFrame.timeout(_setupTimeout);
-    } catch (error, stack) {
-      AppLog.warning(
-        LogTag.platform,
-        'The first frame took too long to appear after the window opened',
-        error: error,
-        stack: stack,
-      );
-    }
-    await awaitViewAtHandoffSize(
+    await showAndAwaitPaint(
+      port,
       target: _handoffTargetSize,
       fillsDisplay: _handoffFillsDisplay,
       timeout: _setupTimeout,
