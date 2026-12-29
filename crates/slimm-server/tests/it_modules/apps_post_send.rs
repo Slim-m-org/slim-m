@@ -466,3 +466,25 @@ async fn an_over_long_launch_caption_names_how_far_over_it_is() {
         .to_owned();
     assert!(error.contains("1 character over"), "{error}");
 }
+
+/// An ordinary send marks its answer deleted; without the mark an app is handed an empty message.
+#[tokio::test]
+async fn a_launch_retried_after_the_delete_says_that_it_is_deleted() {
+    let (s, _guard) = store("slimm-apps-tail-gone").await;
+    let nia = member(&s).await;
+    install(&s, true).await;
+    grant_play(&s, &nia).await;
+    let channel = s.create_channel("general", "text").await.unwrap();
+    let token = s.open_session(nia.id, "cli").await.unwrap().access_token;
+    let router = app(s.clone());
+    let id = Uuid::now_v7();
+    let again = || launch_with_id(&channel.id.to_string(), &token, "my words", &id.to_string());
+    let first = router.clone().oneshot(again()).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let gone = slimm_server::ids::MessageId(id);
+    s.delete_message(gone, nia.id).await.unwrap();
+    let answer = json_body(router.oneshot(again()).await.unwrap()).await;
+    assert_eq!(answer["content"], "", "{answer}");
+    assert!(answer["app_surface"].is_null(), "{answer}");
+    assert_eq!(answer["deleted"], true, "{answer}");
+}

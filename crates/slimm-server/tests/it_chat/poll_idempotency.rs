@@ -134,3 +134,30 @@ async fn a_reused_id_from_another_author_is_still_refused() {
     let stolen = app.oneshot(request(&uri, &bob, body)).await.unwrap();
     assert_eq!(stolen.status(), StatusCode::CONFLICT);
 }
+
+/// An ordinary send marks its answer deleted; without the mark an app is handed an empty message.
+#[tokio::test]
+async fn a_retry_after_the_delete_says_that_it_is_deleted() {
+    let (store, _guard) = support::new_store("slimm-poll-idempotency-gone").await;
+    let everyone = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    store.create_role("everyone", everyone, true).await.unwrap();
+    let channel = store.create_channel("general", "text").await.unwrap();
+    let app = app(store.clone());
+    let (token, alice) = register(&store, "alice").await;
+    let messages = format!("/channels/{}/messages", channel.id);
+    let polls = format!("{messages}/polls");
+    let sent = json!({"id": Uuid::now_v7(), "content": "my words"});
+    let asked = json!({"id": Uuid::now_v7(), "content": "my words",
+        "question": "tabs or spaces?", "options": ["tabs", "spaces"]});
+    for (uri, body) in [(&messages, sent), (&polls, asked)] {
+        let first = app.clone().oneshot(request(uri, &token, body.clone()));
+        assert_eq!(first.await.unwrap().status(), StatusCode::OK);
+        let id = body["id"].as_str().unwrap().parse().unwrap();
+        store.delete_message(MessageId(id), alice).await.unwrap();
+        let retry = app.clone().oneshot(request(uri, &token, body)).await;
+        let answer = json_body(retry.unwrap()).await;
+        assert_eq!(answer["content"], "", "{uri}: {answer}");
+        assert!(answer["poll"].is_null(), "{uri}: {answer}");
+        assert_eq!(answer["deleted"], true, "{uri}: {answer}");
+    }
+}
