@@ -53,18 +53,21 @@ class MessageMenuBody extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        QuickReactionRow(
-          reacted: reacted,
-          onPick: onPickReaction,
-          onMore: onAddReaction,
-          close: close,
-        ),
-        for (final group in [
+        if (_a.canReact)
+          QuickReactionRow(
+            reacted: reacted,
+            onPick: onPickReaction,
+            onMore: onAddReaction,
+            close: close,
+          ),
+        for (final (i, group) in [
           _replyGroup(tokens),
           _keepGroup(channels, ref),
           _lastGroup(),
-        ])
-          if (group.isNotEmpty) ...[const AppMenuDivider(), ...group],
+        ].where((g) => g.isNotEmpty).indexed) ...[
+          if (i > 0 || _a.canReact) const AppMenuDivider(),
+          ...group,
+        ],
         ...botMenuItems(_a.botSections, close),
       ],
     );

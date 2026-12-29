@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../channels/providers/channel_permissions.dart';
 import '../../messages/widgets/attachment_picker.dart';
 import '../providers/composer_panel.dart';
 import 'composer_gif_command.dart' show ComposerPickerController;
@@ -59,26 +60,35 @@ class ComposerAttachmentActions {
       if (hadKeyboard) focus.requestFocus();
       action();
     });
+    final files = ref.read(mayAttachProvider(channelId));
     unawaited(
       showComposerActionsSheet(
         context,
-        onPhotoLibrary: whenMounted(() {
-          if (attachments().refuseIfHeld()) return;
-          openPhotoStripOr(
-            context,
-            ref,
-            channelId,
-            fallback: keepKeyboard(
-              () => unawaited(pickAttachment(AttachmentSource.mediaLibrary)),
-            ),
-          );
-        }),
-        onBrowseFiles: keepKeyboard(
-          () => unawaited(pickAttachment(AttachmentSource.fileBrowser)),
-        ),
-        canPasteImage: composerClipboardPasteAvailable(
-          platform: Theme.of(context).platform,
-        ),
+        onPhotoLibrary: !files
+            ? null
+            : whenMounted(() {
+                if (attachments().refuseIfHeld()) return;
+                openPhotoStripOr(
+                  context,
+                  ref,
+                  channelId,
+                  fallback: keepKeyboard(
+                    () => unawaited(
+                      pickAttachment(AttachmentSource.mediaLibrary),
+                    ),
+                  ),
+                );
+              }),
+        onBrowseFiles: !files
+            ? null
+            : keepKeyboard(
+                () => unawaited(pickAttachment(AttachmentSource.fileBrowser)),
+              ),
+        canPasteImage: !files
+            ? Future.value(false)
+            : composerClipboardPasteAvailable(
+                platform: Theme.of(context).platform,
+              ),
         onPasteImage: keepKeyboard(() {
           final target = attachments();
           unawaited(pasteClipboardImage(target.stage, setError));

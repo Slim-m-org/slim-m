@@ -23,6 +23,7 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_link.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../providers/message_actions.dart';
 import '../../../providers/providers.dart';
 import '../providers/message_api_actions.dart';
@@ -355,6 +356,7 @@ MessageActions messageActionsFor(
   final pinned = pinnedIds.contains(message.id);
   return MessageActions(
     canReply: canReplyToMessage(message, myPermissions),
+    canReact: ref.read(mayReactProvider(channelId)),
     onReply: () => onReply(message),
     canEdit:
         !inPlace &&

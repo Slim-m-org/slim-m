@@ -133,6 +133,7 @@ class _PaletteMessageMenuState extends ConsumerState<PaletteMessageMenu> {
     Consumer(
       builder: (_, watching, _) {
         final message = localMessageOf(_hit);
+        watching.watch(mayReactProvider(message.channelId));
         final actions = messageActionsFor(
           ref,
           context,

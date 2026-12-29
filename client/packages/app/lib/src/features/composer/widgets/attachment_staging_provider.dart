@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../providers/composer_actions.dart';
 import '../providers/new_account.dart';
@@ -67,9 +68,12 @@ final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
         swapsFor: swapsFor,
         held: () {
           final until = ref.read(newAccountUntilProvider);
-          return until == null
+          if (until != null) {
+            return newAccountFileSentence(until, use24Hour: _use24Hour(ref));
+          }
+          return ref.read(mayAttachProvider(channelId))
               ? null
-              : newAccountFileSentence(until, use24Hour: _use24Hour(ref));
+              : noFilesHereNotice;
         },
         limit: limit,
         holder: holder,

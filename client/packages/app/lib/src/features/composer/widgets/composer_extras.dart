@@ -222,8 +222,8 @@ class ComposerBanners extends StatelessWidget {
 /// when the sheet was dismissed.
 Future<bool> showComposerActionsSheet(
   BuildContext context, {
-  required VoidCallback onPhotoLibrary,
-  required VoidCallback onBrowseFiles,
+  VoidCallback? onPhotoLibrary,
+  VoidCallback? onBrowseFiles,
   required Future<bool> canPasteImage,
   required VoidCallback onPasteImage,
   required VoidCallback onPoll,
@@ -237,8 +237,10 @@ Future<bool> showComposerActionsSheet(
       builder: (context, snapshot) {
         final tokens = Theme.of(context).extension<AppTokens>()!;
         final actions = <(IconData, String, VoidCallback)>[
-          (AppIcons.image, 'Photo library', onPhotoLibrary),
-          (AppIcons.attachFile, 'Browse files', onBrowseFiles),
+          if (onPhotoLibrary != null)
+            (AppIcons.image, 'Photo library', onPhotoLibrary),
+          if (onBrowseFiles != null)
+            (AppIcons.attachFile, 'Browse files', onBrowseFiles),
           if (snapshot.data == true)
             (AppIcons.clipboardPaste, 'Paste image', onPasteImage),
           (AppIcons.poll, 'Create a poll', onPoll),

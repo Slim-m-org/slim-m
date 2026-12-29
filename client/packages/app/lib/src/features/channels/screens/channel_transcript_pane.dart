@@ -188,6 +188,8 @@ class ChannelTranscriptPane extends ConsumerWidget {
     final historyKnown = ref.watch(initialSyncCompleteProvider);
     final myId = ref.watch(meProvider).valueOrNull?.id;
     final myPermissions = ref.watch(myChannelPermissionsProvider(channelId));
+    // Read by messageActionsFor, watched here so a changed right rebuilds the rows.
+    ref.watch(mayReactProvider(channelId));
     final botUi =
         ref.watch(channelBotUiProvider(channelId)).valueOrNull ?? const [];
     final appCommands = ref.watch(offeredAppCommandsProvider(channelId));

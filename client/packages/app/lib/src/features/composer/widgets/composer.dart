@@ -13,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../app_commands/widgets/app_command_run_line.dart';
 import '../../app_commands/widgets/app_command_sheet.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../providers/composer_attachment_drop.dart';
 import '../providers/composer_panel.dart';
 import '../../channels/providers/slow_mode_controller.dart';
@@ -469,11 +470,12 @@ class _ComposerState extends ConsumerState<Composer> {
         gifSearch: _gifSearchEnabled,
       ),
     );
-    _gifSearchEnabled = ref.watch(
-      serverInfoProvider.select(
-        (info) => info.valueOrNull?.gifSearchEnabled ?? false,
-      ),
+    final gifs = serverInfoProvider.select(
+      (info) => info.valueOrNull?.gifSearchEnabled ?? false,
     );
+    // A GIF is a file, so it needs the right to one.
+    _gifSearchEnabled =
+        ref.watch(gifs) && ref.watch(mayAttachProvider(widget.channelId));
     _newAccount = ref.watch(newAccountUntilProvider) != null;
     _slowModeRemaining = ref.watch(
       slowModeRemainingSecondsProvider(widget.channelId),
