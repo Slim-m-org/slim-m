@@ -57,7 +57,7 @@ class AccountHost extends ChangeNotifier {
 
   /// Ends the session on the server and clears it locally.
   /// [deleteTrial] deletes a trial account on the server instead of only ending its session.
-  final Future<void> Function(AccountRuntime runtime, {bool deleteTrial})
+  final Future<bool> Function(AccountRuntime runtime, {bool deleteTrial})
   signOutRuntime;
 
   /// Serialises index writes across browser tabs; null where one process is the whole session.
@@ -456,16 +456,18 @@ class AccountHost extends ChangeNotifier {
   }
 
   /// Ends the session on the server and, when another account remains,
-  /// removes this one from the list.
-  Future<void> signOut(String origin, {bool deleteTrial = false}) async {
+  /// removes this one from the list. False when a trial account was to be
+  /// deleted and was not, which leaves it as it was.
+  Future<bool> signOut(String origin, {bool deleteTrial = false}) async {
     final runtime = runtimeFor(origin);
     final account = runtime?.account;
-    if (runtime == null || account == null) return;
-    if (runtime.signedIn) {
-      await signOutRuntime(runtime, deleteTrial: deleteTrial);
+    if (runtime == null || account == null) return true;
+    if (runtime.signedIn &&
+        !await signOutRuntime(runtime, deleteTrial: deleteTrial)) {
+      return false;
     }
-    if (accounts.length <= 1) return;
-    await removeAccount(origin);
+    if (accounts.length > 1) await removeAccount(origin);
+    return true;
   }
 
   /// Takes this account out of the list and forgets its session.
