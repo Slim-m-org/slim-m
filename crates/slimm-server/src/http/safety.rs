@@ -20,7 +20,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::viewable_message::viewable_message;
-use super::voice::voice_ring::finish_call;
+use super::voice::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{DeviceId, MessageId, UserId};
 use crate::ratelimit::Class;
@@ -28,7 +28,7 @@ use crate::store::{
     Device, EPHEMERAL_KIND, FiledReport, MAX_REASON_CHARS, ReportError, ReportSubject,
     SCREEN_STAMP_KIND,
 };
-use crate::voice::{CallRingOutcome, VoiceError};
+use crate::voice::CallRingOutcome;
 
 const BODY_LIMIT: usize = 32 * 1024;
 
@@ -244,13 +244,7 @@ async fn evict_blocked_from_shared_call(state: &AppState, blocker: UserId, block
             .push
             .notify_call_end(state.store.clone(), channel_id, ring_id, caller_id);
     }
-    match state.voice.remove_participant(channel_id, blocked).await {
-        Ok(()) => finish_call(state, channel_id).await,
-        Err(VoiceError::Unavailable) => {}
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not evict a blocked party from a shared call");
-        }
-    }
+    take_out(state, channel_id, blocked, "they were blocked").await;
 }
 
 async fn unblock(

@@ -46,6 +46,7 @@ pub(super) mod voice_one_call;
 pub(super) mod voice_ring;
 pub(super) mod voice_rooms;
 pub(super) mod voice_self_state;
+pub(super) mod voice_take_out;
 pub(super) mod voice_transcript_marks;
 pub(super) mod voice_transcription;
 pub(super) mod voice_transcripts;
@@ -464,24 +465,12 @@ async fn kick(
             .await?;
     }
 
-    match state.voice.remove_participant(channel_id, target).await {
-        Ok(()) => {
-            if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await
-            {
-                tracing::warn!(
-                    ?err,
-                    "voice kick done, but its history entry was not written"
-                );
-            }
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
-            "this server has no voice configured",
-        )),
-        // Unreachable SFU is a 503, not a 500; see the note on this function.
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not evict a voice participant");
-            Err(ApiError::Unavailable)
-        }
+    voice_take_out::take_out_or_fail(&state, channel_id, target).await?;
+    if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await {
+        tracing::warn!(
+            ?err,
+            "voice kick done, but its history entry was not written"
+        );
     }
+    Ok(StatusCode::NO_CONTENT)
 }

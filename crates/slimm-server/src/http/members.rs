@@ -31,13 +31,12 @@ use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
 use super::safety::validate_reason;
-use super::voice::voice_ring::finish_call;
+use super::voice::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{Channel, DeleteAccountError, MAX_TIMEOUT_MS, TimeoutError, now_ms};
-use crate::voice::VoiceError;
 
 pub(super) mod deleted_account;
 pub(super) mod member_activity;
@@ -370,14 +369,7 @@ pub(super) async fn evict_from_rooms(state: &AppState, target: UserId, voice_roo
     let rooms = voice_rooms.iter().copied().chain(dm_channel_ids);
     stream::iter(rooms)
         .for_each_concurrent(ROOM_EVICT_CONCURRENCY, |channel_id| async move {
-            match state.voice.remove_participant(channel_id, target).await {
-                Ok(()) => finish_call(state, channel_id).await,
-                // No SFU configured at all: there is no call to evict anyone from.
-                Err(VoiceError::Unavailable) => {}
-                Err(VoiceError::Internal(err)) => {
-                    tracing::warn!(%err, "could not evict a moderated member from voice");
-                }
-            }
+            take_out(state, channel_id, target, "they were moderated").await;
         })
         .await;
 }

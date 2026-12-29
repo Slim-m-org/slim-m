@@ -282,15 +282,12 @@ pub async fn sweep_stale_call_rings_at(
             voice::CallRingOutcome::TimedOut,
         )
         .await;
-        match voice.remove_participant(channel_id, caller_id).await {
-            Ok(()) => {
-                tracing::info!(
-                    %channel_id,
-                    "released a dm call room nobody answered before the ring timed out"
-                );
-                // They may have still been on an earlier answered call, which their own hangup can no longer end.
-                voice::finish_answered_call(store, hub, voice, channel_id).await;
-            }
+        // They may have still been on an earlier answered call, which their own hangup can no longer end.
+        match voice::take_out(store, hub, voice, channel_id, caller_id).await {
+            Ok(()) => tracing::info!(
+                %channel_id,
+                "released a dm call room nobody answered before the ring timed out"
+            ),
             Err(voice::VoiceError::Unavailable) => {}
             Err(voice::VoiceError::Internal(err)) => tracing::warn!(
                 error = %err,
