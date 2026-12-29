@@ -210,6 +210,7 @@ mod reauth;
 mod recovery;
 mod reports;
 mod role_ladder;
+mod role_list;
 mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;

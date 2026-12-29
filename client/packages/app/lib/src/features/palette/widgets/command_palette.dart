@@ -26,7 +26,6 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../../../routing/modal_page.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -49,6 +48,7 @@ import 'command_palette_compact.dart';
 import 'command_palette_items.dart';
 import 'command_palette_results.dart';
 import 'command_palette_sections.dart';
+import '../../settings/providers/space_settings_access.dart';
 import 'palette_message_menu.dart' show PaletteMenuHandle;
 import 'palette_section_builder.dart';
 import 'command_palette_rows.dart';
@@ -383,7 +383,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final storeAsync = ref.watch(storeProvider);
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
     final me = ref.watch(meProvider).valueOrNull;
-    final permissions = ref.watch(myPermissionsProvider);
+    final spaceSettings = ref.watch(spaceSettingsReachableProvider);
     // Re-read every build, so a resize crossing it while open swaps shells live.
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     final touch = AppTouchTargets.of(context);
@@ -437,7 +437,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
               ),
               members: members,
               me: me,
-              permissions: permissions,
+              spaceSettings: spaceSettings,
               compact: compact,
             )),
           );

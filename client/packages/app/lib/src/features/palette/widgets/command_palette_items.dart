@@ -21,7 +21,6 @@ import '../../modules/widgets/app_launcher_sheet.dart' show launchApp;
 import '../../modules/widgets/entry_kind_style.dart';
 import '../../voice/providers/channel_look_route.dart';
 import '../../../routing/routes.dart';
-import '../../settings/screens/space_settings_section.dart';
 
 export 'palette_message_items.dart';
 
@@ -368,12 +367,11 @@ PaletteResultItem _personItem(api.UserProfile member, PaletteReason? reason) =>
     );
 
 /// The palette's static actions, filtered by [query] like everything else.
-/// The Space settings action is gated on [permissions] the same way the
-/// rail's Space menu is, so the palette never offers a path this caller
-/// could not also reach from the rail.
+/// [spaceSettings] is the rail's Space menu's own answer, so the palette
+/// never offers a path this caller could not also reach from the rail.
 List<PaletteResultItem> buildActionItems(
   String query,
-  int permissions, {
+  bool spaceSettings, {
   List<api.App> apps = const [],
   String? appChannelId,
 }) {
@@ -389,7 +387,7 @@ List<PaletteResultItem> buildActionItems(
       leading: AppIcons.settings,
       onSelect: (context, ref) async => context.push(Routes.personalSettings),
     ),
-    if (spaceSettingsReachable(permissions))
+    if (spaceSettings)
       PaletteResultItem(
         label: 'Open Space settings',
         kind: PaletteKind.action,

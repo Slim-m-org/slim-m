@@ -41,8 +41,9 @@ use super::AppState;
 use super::error::ApiError;
 use super::escalation::escalation_guard;
 use super::extract::require_manage_roles;
-use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
+use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::role_list::list;
 use super::space::present;
 use crate::hub::{Event, RoleChange};
 use crate::ids::{RoleId, UserId};
@@ -126,6 +127,13 @@ impl RoleDto {
             member_count,
         }
     }
+
+    /// The name and place of the role, keeping of its bits only the one no overwrite can deny.
+    pub(super) fn into_grid_column(mut self) -> Self {
+        self.permissions &= Permissions::ADMINISTRATOR.bits();
+        self.member_count = 0;
+        self
+    }
 }
 
 impl From<RoleWithCount> for RoleDto {
@@ -158,21 +166,6 @@ struct UpdateRoleRequest {
 }
 
 // --- Handlers: role CRUD ---
-
-/// Readable by `MANAGE_ROLES`, or by the read-only `VIEW_MODERATION_HISTORY` so a log bot can show what a role change did.
-async fn list(
-    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
-    State(state): State<AppState>,
-) -> Result<Json<Vec<RoleDto>>, ApiError> {
-    let base = state.store.base_permissions(ctx.user_id).await?;
-    if base.contains(Permissions::MANAGE_ROLES) {
-        require_manage_roles(&state, ctx.user_id).await?;
-    } else if !base.contains(Permissions::VIEW_MODERATION_HISTORY) {
-        return Err(ApiError::Forbidden);
-    }
-    let roles = state.store.list_roles_with_member_counts().await?;
-    Ok(Json(roles.into_iter().map(RoleDto::from).collect()))
-}
 
 /// Creates a role. `mentionable` always starts false at the store layer
 /// (`Store::create_role_with_id` takes no such parameter); when the request

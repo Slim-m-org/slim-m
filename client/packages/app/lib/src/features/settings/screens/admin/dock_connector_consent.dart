@@ -21,6 +21,7 @@ Future<bool> showDockConnectorConsent(
   required bool verified,
   required bool isUpdate,
   String? withdrawnReason,
+  String cancelLabel = 'Cancel',
 }) async {
   final agreed = await showAppSheet<bool>(
     context,
@@ -30,6 +31,7 @@ Future<bool> showDockConnectorConsent(
       verified: verified,
       isUpdate: isUpdate,
       withdrawnReason: withdrawnReason,
+      cancelLabel: cancelLabel,
     ),
   );
   return agreed ?? false;
@@ -40,12 +42,14 @@ class _ConnectorConsent extends StatefulWidget {
     required this.manifest,
     required this.verified,
     required this.isUpdate,
+    required this.cancelLabel,
     this.withdrawnReason,
   });
 
   final api.DockManifest manifest;
   final bool verified;
   final bool isUpdate;
+  final String cancelLabel;
 
   /// Why the registry withdrew this version, when it did.
   final String? withdrawnReason;
@@ -129,7 +133,7 @@ class _ConnectorConsentState extends State<_ConnectorConsent> {
             children: [
               Expanded(
                 child: AppButton(
-                  label: 'Cancel',
+                  label: widget.cancelLabel,
                   variant: AppButtonVariant.ghost,
                   onPressed: () => Navigator.of(context).pop(false),
                 ),

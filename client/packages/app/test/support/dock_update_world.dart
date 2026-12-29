@@ -48,6 +48,9 @@ class DockUpdateMod {
     this.heldHooks = const {},
     this.offeredHooks = const {},
     this.connector,
+    this.askedConnector,
+    this.newToken = false,
+    this.runnerDown = false,
   });
 
   final String id;
@@ -91,6 +94,17 @@ class DockUpdateMod {
 
   /// The core permission bits the module is a connector with, or null for a WASM module.
   final int? connector;
+
+  /// The bits the offered connector asks for, when it asks for more than [connector].
+  final int? askedConnector;
+
+  /// The install answers with a new connector token, as one the host no longer runs does.
+  final bool newToken;
+
+  /// The install answers 503 after the password, as when the connector runner is unreachable.
+  final bool runnerDown;
+
+  int? get offeredConnector => askedConnector ?? connector;
 
   String get name => 'Mod $id';
 }
@@ -182,13 +196,13 @@ class DockUpdateWorld {
       'approved_capabilities': m.asks,
       'approved_host_capabilities': approved,
       'local_network_approved': local,
-      'connector_permissions': ?m.connector,
+      'connector_permissions': ?m.offeredConnector,
       ...m.offeredHooks,
     };
   }
 
   http.Response? _refusePassword(DockUpdateMod mod, Map<String, dynamic> body) {
-    if (((mod.connector ?? 0) & 1) == 0) return null;
+    if (((mod.offeredConnector ?? 0) & 1) == 0) return null;
     final password = body['password'] as String?;
     passwordAttempts.add(password);
     if (password == null) {
@@ -226,6 +240,9 @@ class DockUpdateWorld {
     if (mod == null) {
       throw StateError('unexpected request: ${request.method} ${request.url}');
     }
+    if (path.endsWith('/host-run')) {
+      return _json({'error': 'this connector is not run by the host'}, 404);
+    }
     if (request.method == 'GET') {
       return _json(
         dockManifestJson(
@@ -240,7 +257,7 @@ class DockUpdateWorld {
             'name': mod.name,
             if (mod.connector != null) ...{
               'provider': 'connector',
-              'connector': {'permissions': mod.connector},
+              'connector': {'permissions': mod.offeredConnector},
             },
             ...mod.offeredHooks,
           },
@@ -251,8 +268,19 @@ class DockUpdateWorld {
     if (mod.refuse) {
       return _json({'error': 'moved on'}, 409);
     }
+    if (mod.connector != null &&
+        body['approved_connector_permissions'] == null) {
+      return _json({
+        'error':
+            'this add-on is a connector, which this app cannot install; '
+            'update the app',
+      }, 400);
+    }
     final refused = _refusePassword(mod, body);
     if (refused != null) return refused;
+    if (mod.runnerDown) {
+      return _json({'error': 'the connector supervisor is not reachable'}, 503);
+    }
     bodies.add({...body, 'id': mod.id});
     final done = _committed[mod.id] ?? 0;
     _committed[mod.id] = done + 1;
@@ -261,7 +289,10 @@ class DockUpdateWorld {
     if (failAfter != null && done >= failAfter) {
       return _json({'error': 'connection lost'}, 500);
     }
-    return _json(answer);
+    return _json({
+      ...answer,
+      if (mod.newToken) 'connector_token': 'token-${mod.id}',
+    });
   }
 }
 

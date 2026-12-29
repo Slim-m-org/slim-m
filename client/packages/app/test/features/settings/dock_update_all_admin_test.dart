@@ -125,4 +125,60 @@ void main() {
     expect(world.installs, ['a', 'b']);
     expect(world.passwordAttempts, isEmpty);
   });
+
+  eachDockUpdateSize('a closed prompt after a 503 blocks nobody else', (
+    tester,
+    size,
+  ) async {
+    final world = DockUpdateWorld([
+      const DockUpdateMod('a', connector: _admin, runnerDown: true),
+      const DockUpdateMod('b', connector: _admin),
+    ]);
+    await openDockUpdateWorld(tester, world, size);
+    await tapDock(tester, 'Update all');
+    await _type(tester, DockUpdateWorld.adminPassword);
+    await _submit(tester);
+    await _dismiss(tester);
+
+    expect(world.installs, ['b']);
+    expect(find.textContaining('need your password'), findsNothing);
+    expect(find.textContaining('needs your password'), findsNothing);
+  });
+
+  eachDockUpdateSize('after a closed prompt no consent is asked in vain', (
+    tester,
+    size,
+  ) async {
+    final world = DockUpdateWorld([
+      const DockUpdateMod('a', connector: _admin, askedConnector: 17),
+      const DockUpdateMod('b', connector: _admin, askedConnector: 17),
+    ]);
+    await openDockUpdateWorld(tester, world, size);
+    await tapDock(tester, 'Update all');
+    await _submit(tester);
+    await _dismiss(tester);
+
+    expect(find.text('Update Mod b?'), findsNothing);
+    expect(world.installs, isEmpty);
+    expect(
+      find.textContaining('Mod a, Mod b need your password'),
+      findsOneWidget,
+    );
+  });
+
+  eachDockUpdateSize('a new connector token is said under the bar', (
+    tester,
+    size,
+  ) async {
+    final world = DockUpdateWorld([
+      const DockUpdateMod('a', connector: _noAdmin, newToken: true),
+    ]);
+    await openDockUpdateWorld(tester, world, size);
+    await tapDock(tester, 'Update all');
+
+    expect(
+      find.textContaining('Mod a needs its new token to come back online'),
+      findsOneWidget,
+    );
+  });
 }

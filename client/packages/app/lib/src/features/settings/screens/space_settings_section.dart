@@ -23,7 +23,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
-import '../../channels/providers/channel_permissions.dart';
 import '../../join_wait/providers/join_requests.dart';
 import '../../move_server/providers/import_offer.dart';
 import '../../move_server/providers/move_server_news.dart';
@@ -57,21 +56,8 @@ import 'admin/storage_screen.dart';
 import 'admin/webhooks_screen.dart';
 import '../widgets/settings_pane_body.dart' show kSettingsWidePaneInset;
 import '../widgets/settings_panes.dart';
+import '../providers/space_settings_access.dart';
 import '../../../action_labels.dart';
-
-/// Whether [permissions] carries any of the bits that gate a pane here.
-/// Shared with the rail's Space menu, which must hide its own entry point on
-/// exactly this condition rather than open onto a screen with nothing on it.
-bool spaceSettingsReachable(int permissions) =>
-    permissions.hasPermission(Perm.manageMessages) ||
-    permissions.hasPermission(Perm.viewModerationHistory) ||
-    permissions.hasPermission(Perm.createInvite) ||
-    permissions.hasPermission(Perm.manageRoles) ||
-    permissions.hasPermission(Perm.manageServer) ||
-    permissions.hasPermission(Perm.manageChannels) ||
-    permissions.hasPermission(Perm.kickMembers) ||
-    permissions.hasPermission(Perm.banMembers) ||
-    permissions.hasPermission(Perm.readDebugLogs);
 
 /// Each pane is gated on the server bit its surface requires, per `GET /me`'s
 /// base permissions, rather than shown and left to answer 403: a member
@@ -82,9 +68,6 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
   WidgetRef ref,
 ) {
   final permissions = ref.watch(myPermissionsProvider);
-  // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
-  final visibleChannels =
-      ref.watch(myVisibleChannelsProvider).valueOrNull ?? const [];
   final isOwner = ref.watch(roleLadderProvider).isOwner;
   final hasImport = isOwner && ref.watch(hasImportProvider);
   // Search finds an import while the Space is new, in case "Next steps" was hidden.
@@ -95,9 +78,8 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
     hasImport: hasImport,
     canImport: canImport,
     waiting: ref.watch(joinRequestCountProvider),
-    rolesViaOverwrite: visibleChannels.any(
-      (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
-    ),
+    // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
+    rolesViaOverwrite: ref.watch(channelsManagedByOverwriteProvider).isNotEmpty,
   );
 
   final groups = [
