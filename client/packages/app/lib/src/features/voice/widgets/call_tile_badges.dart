@@ -3,6 +3,8 @@
 /// a connection that is breaking up.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -109,6 +111,7 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   required bool hears,
   required bool hearingLeft,
   required bool shareHidden,
+  required bool poor,
 }) {
   var count = tileBadgeCount(p, hears: hears);
   if (hearingLeft) count--;
@@ -120,8 +123,13 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   }
 
   final right = stacked ? taken(1, count) : taken(count, 1);
-  final isLeftReached = hearingLeft && AppSpacing.s8 + _kBadgeSize > nameTop;
-  return (left: isLeftReached ? _kBadgeSize + AppSpacing.s4 : 0, right: right);
+  // The hearing badge and the row of hand and connection share the left corner, so the wider one counts.
+  const badge = _kBadgeSize + AppSpacing.s4;
+  final left = math.max(
+    hearingLeft ? badge : 0.0,
+    (p.handRaised ? raisedHandRoom : 0.0) + (poor ? badge : 0.0),
+  );
+  return (left: AppSpacing.s8 + _kBadgeSize > nameTop ? left : 0, right: right);
 }
 
 /// Whether somebody hears the call: crossed out for who does not.

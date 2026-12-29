@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Review: the marks in the left corner also come down to an enlarged name.
+/// An enlarged name also keeps clear of the marks in the left corner.
 library;
 
 import 'package:flutter/material.dart';

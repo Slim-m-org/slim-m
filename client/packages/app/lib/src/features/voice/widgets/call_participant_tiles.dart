@@ -315,6 +315,7 @@ class CallParticipantTile extends StatelessWidget {
       hears: state.hears,
       hearingLeft: hearingLeft,
       shareHidden: shareHidden,
+      poor: state.poorConnection && !participant.isLocal,
     );
   }
 
