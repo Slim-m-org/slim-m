@@ -119,8 +119,12 @@ impl View {
 
     /// Who is let in or kept out, which libraries need to work out anyone's rights in a channel.
     async fn overwrites(&self, rows: Vec<ChannelOverwrite>) -> anyhow::Result<Vec<Overwrite>> {
+        let waiting = self.waiting_among(&rows).await?;
         let mut all = Vec::with_capacity(rows.len());
         for one in rows {
+            if waiting.contains(&UserId(one.target_id)) {
+                continue;
+            }
             let (id, kind) = match one.target_type.as_str() {
                 "role" => (
                     self.ids().role(RoleId(one.target_id)).await?,
@@ -139,6 +143,13 @@ impl View {
             });
         }
         Ok(all)
+    }
+
+    /// Whose rows are kept from every bot, because they wait to be let in.
+    async fn waiting_among(&self, rows: &[ChannelOverwrite]) -> anyhow::Result<HashSet<UserId>> {
+        let people = rows.iter().filter(|row| row.target_type != "role");
+        let people: Vec<UserId> = people.map(|row| UserId(row.target_id)).collect();
+        self.store().held_among(&people).await
     }
 
     pub(crate) async fn category(&self, category: &ChannelCategory) -> anyhow::Result<WireChannel> {

@@ -25,6 +25,7 @@ use crate::discord::Discord;
 use crate::discord::compose::read_json;
 use crate::discord::fault::{Answer, Fault, OrUnknown};
 use crate::discord::native::Native;
+use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 
@@ -250,8 +251,9 @@ pub(super) async fn replace(
     asked: &[Asked],
 ) -> Answer<()> {
     let address = spot.overwrites();
-    let before = current(native, &address).await?;
+    let mut before = current(native, &address).await?;
     let after = translate(caller, asked, &before, Strangers::Refused).await?;
+    keep_unseen(caller, &mut before, &after).await?;
     let changes: Vec<Value> = changes(&before, &after);
     let free = caller.native.lookup();
     for some in changes.chunks(MOST) {
@@ -259,6 +261,21 @@ pub(super) async fn replace(
         let done = free.done(Method::PUT, &address, Some(&body)).await;
         done.or_unknown(error::UNKNOWN_CHANNEL)?;
     }
+    Ok(())
+}
+
+/// Takes the rows out of `before` that no bot is shown and this one did not name, which would
+/// otherwise count as left out on purpose.
+async fn keep_unseen(caller: &Caller, before: &mut Rows, after: &Rows) -> Answer<()> {
+    let member = |whose: &Whose| match whose {
+        Whose::Member(id) => Some(UserId(*id)),
+        Whose::Role(_) => None,
+    };
+    let people: Vec<UserId> = before.keys().filter_map(member).collect();
+    let waiting = caller.view.store().held_among(&people).await?;
+    before.retain(|whose, _| {
+        after.contains_key(whose) || !member(whose).is_some_and(|user| waiting.contains(&user))
+    });
     Ok(())
 }
 

@@ -2,6 +2,7 @@
 //! What a new account does before it is in, through the real routes (docs/join-checks.md).
 
 mod approval;
+mod asked_for;
 mod bans_that_stay;
 mod email;
 mod email_limits;
@@ -179,7 +180,9 @@ impl Space {
 
     /// Gives `person` a role with `rights`.
     async fn trusts(&self, person: &Person, rights: Permissions) {
-        let role = json!({ "name": "helpers", "permissions": rights.bits() });
+        // Role names are unique, so each person has a role of their own.
+        let name = format!("helpers of {}", person.id);
+        let role = json!({ "name": name, "permissions": rights.bits() });
         let (status, role) = self.ask(&self.owner, ("POST", "/roles"), Some(role)).await;
         assert!(status.is_success(), "{role}");
         let route = format!(

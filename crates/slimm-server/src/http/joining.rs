@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use super::AppState;
 use super::error::ApiError;
-use crate::hub::{Event, news_about};
+use crate::hub::{Event, moves_permissions, news_about};
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::store::SessionContext;
@@ -29,6 +29,10 @@ pub(super) async fn tell_all(state: &AppState, news: Vec<Event>) -> HashSet<User
         Err(err) => {
             tracing::warn!(error = %err, "could not tell who waits, so nobody was named");
             state.hub.publish(Event::JoinRequestsChanged);
+            // A right that was taken still ends a running call at once, which goes by an event.
+            if news.iter().any(moves_permissions) {
+                state.hub.publish(Event::JoinGateChanged { user_id: None });
+            }
             return HashSet::new();
         }
     };
@@ -94,13 +98,22 @@ pub(super) async fn hidden_from(
     Ok(waiting)
 }
 
+/// Whether `caller` may learn of `user`, for a route with its own answer to an unknown id.
+pub(super) async fn is_shown(
+    state: &AppState,
+    caller: UserId,
+    user: UserId,
+) -> anyhow::Result<bool> {
+    Ok(hidden_from(state, caller, &[user]).await?.is_empty())
+}
+
 /// Refuses `user` the way an unknown id is refused, to whoever must not learn of them.
 pub(super) async fn require_shown(
     state: &AppState,
     caller: UserId,
     user: UserId,
 ) -> Result<(), ApiError> {
-    match hidden_from(state, caller, &[user]).await?.is_empty() {
+    match is_shown(state, caller, user).await? {
         true => Ok(()),
         false => Err(ApiError::NotFound("user not found")),
     }

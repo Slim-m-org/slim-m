@@ -330,3 +330,32 @@ async fn members_hear_of_somebody_who_was_let_in() {
         }
     }
 }
+
+/// Without knowing who waits nobody can be named, and a right that was taken still has to end a
+/// running call, which goes by this event.
+#[tokio::test]
+async fn a_right_taken_while_the_list_cannot_be_read_still_counts_at_once() {
+    let mut room = room("quiet-unread").await;
+    let (owner, ann) = (room.space.owner.clone(), room.ann.id.clone());
+    // Reading who waits fails from the moment somebody has a timeout.
+    sqlx::raw_sql(
+        "ALTER TABLE pending_members RENAME TO pending_members_away;
+         CREATE VIEW pending_members AS
+             SELECT * FROM pending_members_away UNION ALL
+             SELECT user_id, 0, 0, 0, 0, 0, 0, 0, abs(-9223372036854775807 - (until > 0))
+             FROM member_timeouts;",
+    )
+    .execute(&room.space.pool)
+    .await
+    .unwrap();
+    let timeout = format!("/members/{ann}/timeout");
+    let minute = Some(json!({"duration_seconds": 60}));
+    let heard = room.act(&owner, ("PUT", &timeout), minute).await;
+    assert!(names(&heard.raw, "JoinRequestsChanged"), "{:?}", heard.raw);
+    assert!(
+        names(&heard.raw, "JoinGateChanged { user_id: None }"),
+        "{:?}",
+        heard.raw
+    );
+    assert!(!names(&heard.raw, &ann), "{:?}", heard.raw);
+}
