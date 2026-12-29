@@ -60,6 +60,7 @@ import '../providers/canvas_tools_hidden.dart';
 import '../../composer/widgets/composer_clipboard_image.dart'
     show pasteKeystrokeReadsClipboardImage;
 import '../widgets/armed_pen.dart';
+import '../widgets/canvas_join_call.dart';
 import '../widgets/canvas_clear_scope.dart' show CanvasScopedClear;
 import '../widgets/canvas_note_blocks.dart';
 import '../widgets/canvas_note_spans.dart';
@@ -306,6 +307,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     final noteSpanStyle = _noteSpanStyle(context);
     final focusedTile = _focusedTileKey;
     final voiceFlags = ref.watch(voiceFlagsProvider);
+    final joinHold = ref.watch(canvasJoinHoldProvider(widget.channelId));
     final partialClear = ref.watch(
       serverInfoProvider.select(
         (info) => info.valueOrNull?.supportsPartialClear ?? false,
@@ -457,13 +459,9 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           toolsHidden: ref.watch(canvasToolsHiddenProvider),
           onToggleToolsHidden: _onToggleToolsHidden,
           readOnly: spectating,
-          callError: _callFailure(voiceFlags),
-          onRetryCall: voiceFlags.retryable
-              ? () => unawaited(
-                  ref
-                      .read(voiceControllerProvider.notifier)
-                      .join(widget.channelId),
-                )
+          callError: _callFailure(voiceFlags) ?? joinHold?.message,
+          onRetryCall: joinHold == null && voiceFlags.retryable
+              ? () => unawaited(joinCanvasCall(context, ref, widget.channelId))
               : null,
           callDock: callDockDataFor(
             ref.watch(voiceFlagsProvider),
