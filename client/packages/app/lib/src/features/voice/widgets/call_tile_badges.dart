@@ -100,6 +100,30 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   return AppSpacing.s8 + column > room;
 }
 
+/// What the name gives up on each side so the badges above it cover none of it,
+/// where [nameTop] is how far below the tile's top its letters start.
+({double left, double right}) nameRoomBesideBadges(
+  double nameTop,
+  VoiceParticipant p, {
+  required bool stacked,
+  required bool hears,
+  required bool hearingLeft,
+  required bool shareHidden,
+}) {
+  var count = tileBadgeCount(p, hears: hears);
+  if (hearingLeft) count--;
+  if (p.isScreenSharing && shareHidden) count--;
+  double taken(int across, int down) {
+    final height = down * _kBadgeSize + (down - 1) * AppSpacing.s4;
+    if (count < 1 || AppSpacing.s8 + height <= nameTop) return 0;
+    return across * _kBadgeSize + across * AppSpacing.s4;
+  }
+
+  final right = stacked ? taken(1, count) : taken(count, 1);
+  final isLeftReached = hearingLeft && AppSpacing.s8 + _kBadgeSize > nameTop;
+  return (left: isLeftReached ? _kBadgeSize + AppSpacing.s4 : 0, right: right);
+}
+
 /// Whether somebody hears the call: crossed out for who does not.
 class TileHearingBadge extends StatelessWidget {
   const TileHearingBadge({super.key, required this.deafened});
@@ -254,15 +278,14 @@ typedef CallTileState = ({
   bool pending,
 });
 
-/// Every state mark over a tile's face, in the order they paint.
-List<Widget> callTileBadges(
+/// Whether the state badges stand in a column, and whether the hearing one moves to the left corner.
+({bool stacked, bool hearingLeft}) tileBadgePlacement(
   VoiceParticipant participant, {
   required CallTileRoom room,
   required CallTileState state,
 }) {
   final (:width, :faceHeight, :avatarSize) = room;
   final hears = state.hears;
-  final poor = state.poorConnection && !participant.isLocal;
   final stacked =
       !state.feed &&
       badgesReachAvatar(width, avatarSize, participant, hears: hears);
@@ -272,6 +295,23 @@ List<Widget> callTileBadges(
       stacked &&
       (hears || participant.isDeafened) &&
       badgesReachName(faceHeight, participant, hears: hears);
+  return (stacked: stacked, hearingLeft: hearingLeft);
+}
+
+/// Every state mark over a tile's face, in the order they paint.
+List<Widget> callTileBadges(
+  VoiceParticipant participant, {
+  required CallTileRoom room,
+  required CallTileState state,
+}) {
+  final width = room.width;
+  final hears = state.hears;
+  final poor = state.poorConnection && !participant.isLocal;
+  final (:stacked, :hearingLeft) = tileBadgePlacement(
+    participant,
+    room: room,
+    state: state,
+  );
   return [
     // Top corner, so the name keeps the tile's whole width and its "(you)".
     if (!state.pending)

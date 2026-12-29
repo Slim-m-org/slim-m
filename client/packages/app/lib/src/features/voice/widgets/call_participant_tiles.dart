@@ -167,6 +167,7 @@ class CallParticipantTile extends StatelessWidget {
     required CallTileGroundLook ground,
     required CallTileLayout layout,
     required bool feed,
+    required TextScaler textScaler,
   }) {
     final CallTileLayout(
       :avatarSize,
@@ -193,6 +194,20 @@ class CallParticipantTile extends StatelessWidget {
     final handRoom = participant.handRaised ? raisedHandRoom : 0.0;
     final captionTop = caption == null || captionInLabel ? 0.0 : captionRow;
     final captionInset = pillCaption ? AppSpacing.s4 : AppSpacing.s8;
+    final room = (
+      width: width,
+      faceHeight: _height - labelBand,
+      avatarSize: avatarSize,
+    );
+    final state = (
+      isBot: isBot,
+      hears: _botHears && !hearsRow,
+      feed: feed,
+      shareHidden: shareHidden,
+      poorConnection: poorConnection,
+      pending: _pending,
+    );
+    final beside = _besideBadges(layout, room, state, textScaler);
     Widget dimmed(Widget child, {bool unless = false}) => Opacity(
       opacity: participant.vouchedFor || unless ? 1 : unvouchedOpacity,
       child: child,
@@ -245,8 +260,8 @@ class CallParticipantTile extends StatelessWidget {
           ),
         if (nameFits)
           Positioned(
-            left: AppSpacing.s8,
-            right: AppSpacing.s8,
+            left: AppSpacing.s8 + beside.left,
+            right: AppSpacing.s8 + beside.right,
             bottom: AppSpacing.s12 + lift,
             child: dimmed(
               CallTileLabel(
@@ -264,26 +279,42 @@ class CallParticipantTile extends StatelessWidget {
         Positioned.fill(
           child: dimmed(
             Stack(
-              children: callTileBadges(
-                participant,
-                room: (
-                  width: width,
-                  faceHeight: _height - labelBand,
-                  avatarSize: avatarSize,
-                ),
-                state: (
-                  isBot: isBot,
-                  hears: _botHears && !hearsRow,
-                  feed: feed,
-                  shareHidden: shareHidden,
-                  poorConnection: poorConnection,
-                  pending: _pending,
-                ),
-              ),
+              children: callTileBadges(participant, room: room, state: state),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// What the name gives up where large text or a short tile brings the badges down to it.
+  ({double left, double right}) _besideBadges(
+    CallTileLayout layout,
+    CallTileRoom room,
+    CallTileState state,
+    TextScaler scaler,
+  ) {
+    final line = scaler.scale(
+      AppText.ui.fontSize! * (AppText.ui.height ?? 1.2),
+    );
+    // At the usual text size every tile stays as it was.
+    final isEnlarged =
+        scaler.scale(AppText.ui.fontSize!) > AppText.ui.fontSize!;
+    if (_pending || !isEnlarged) return (left: 0, right: 0);
+    final (:stacked, :hearingLeft) = tileBadgePlacement(
+      participant,
+      room: room,
+      state: state,
+    );
+    final under = layout.hearsRow ? layout.hearsBand : 0;
+    return nameRoomBesideBadges(
+      // A fifth of a line is the space above its letters, which a badge may lie in.
+      _height - AppSpacing.s12 - layout.lift - line * 0.8 - under,
+      participant,
+      stacked: stacked,
+      hears: state.hears,
+      hearingLeft: hearingLeft,
+      shareHidden: shareHidden,
     );
   }
 
@@ -304,12 +335,17 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  Widget _body(AppTokens tokens, CallTileLayout layout) {
+  Widget _body(AppTokens tokens, CallTileLayout layout, TextScaler textScaler) {
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
       behindCamera: _showsCamera,
-      builder: (_, ground) =>
-          _face(tokens, ground: ground, layout: layout, feed: feed),
+      builder: (_, ground) => _face(
+        tokens,
+        ground: ground,
+        layout: layout,
+        feed: feed,
+        textScaler: textScaler,
+      ),
     );
     if (!_showsCamera) return backdrop(feed: false);
     return CameraFrameScope(builder: (_, hasFrame) => backdrop(feed: hasFrame));
@@ -350,7 +386,11 @@ class CallParticipantTile extends StatelessWidget {
                   ringed: participant.isSpeaking,
                   width: width,
                   height: height,
-                  child: _body(tokens, layout),
+                  child: _body(
+                    tokens,
+                    layout,
+                    MediaQuery.textScalerOf(context),
+                  ),
                 ),
               ),
             ),
