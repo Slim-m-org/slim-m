@@ -70,6 +70,21 @@ Widget _app(ProviderContainer container) => UncontrolledProviderScope(
 );
 
 void main() {
+  test('the call sweeps have names and count rows', () {
+    expect(sweepLabel('call_history'), 'Call history');
+    expect(sweepLabel('voice_sessions'), 'Call times');
+    expect(
+      sweepSummary(
+        const api.SweepStatus(
+          name: 'voice_sessions',
+          lastRunAt: 1000,
+          lastReclaimed: 2,
+        ),
+      ),
+      endsWith('2 row(s) removed'),
+    );
+  });
+
   testWidgets('renders totals, top channels and sweep status as text', (
     tester,
   ) async {
