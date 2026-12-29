@@ -133,13 +133,7 @@ async fn create(
 
     // Launching an app is a message send, gated exactly like one: view plus send, evaluated in this channel.
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
-    if !state
-        .store
-        .has_permission(ctx.user_id, channel_id, needed)
-        .await?
-    {
-        return Err(ApiError::Forbidden);
-    }
+    super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     // Refuse launching an app the caller could never see offered, by the same three checks discovery filters on; the run gate is re-checked per run inside execute_command.
     if !caller_may_launch(&state, ctx.user_id, &req.module_id, &req.command).await? {

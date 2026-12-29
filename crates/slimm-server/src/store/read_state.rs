@@ -363,8 +363,8 @@ impl Store {
         Ok(heads)
     }
 
-    /// Live messages after `after_seq`, oldest first, for catch-up. The caller
-    /// passes `limit + 1` to detect whether more remain.
+    /// Live messages after `after_seq`, oldest first. Catch-up passes `limit + 1` to detect
+    /// whether more remain.
     pub async fn messages_since(
         &self,
         channel_id: ChannelId,

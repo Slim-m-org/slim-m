@@ -14,6 +14,7 @@ use super::super::messages::parse_uuid;
 use super::super::post_commit::after_commit;
 use super::super::role_ladder::Ladder;
 use super::voice_held;
+use super::voice_take_out::take_out_or_fail;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -103,18 +104,7 @@ pub(super) async fn move_participant(
     let mover = state.store.user_profile(ctx.user_id).await?;
     let moved_by_name = mover.map(|u| u.display_name).unwrap_or_default();
 
-    match state.voice.remove_participant(from_id, target).await {
-        Ok(()) => {}
-        Err(VoiceError::Unavailable) => {
-            return Err(ApiError::NotConfigured(
-                "this server has no voice configured",
-            ));
-        }
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not take a moved participant out of their call");
-            return Err(ApiError::Unavailable);
-        }
-    }
+    take_out_or_fail(&state, from_id, target).await?;
 
     // After the removal, which ends the person's earlier permit, and before their app hears of it.
     if is_lent {

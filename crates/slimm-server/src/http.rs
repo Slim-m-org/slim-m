@@ -155,6 +155,7 @@ mod module_slot_cache;
 mod module_slot_nodes;
 mod module_slots;
 pub(crate) mod module_timers;
+mod names;
 pub(crate) mod new_account;
 pub(crate) mod scene_refresh;
 pub use canvas::canvas_export::hold_export_slot;
@@ -239,11 +240,10 @@ mod slack_imports;
 mod slow_store;
 mod space;
 mod space_afk;
-mod space_banner;
 mod space_encrypted_calls;
-mod space_icon;
 mod space_link_previews;
 mod space_owner;
+mod space_picture;
 pub(crate) use space_owner::turn_of_owner;
 mod space_setup;
 mod space_themes;
@@ -292,8 +292,7 @@ pub(crate) use asset_response::{PictureAddress, only_as_download};
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;
-pub(crate) use space_banner::banner_response as space_banner_image;
-pub(crate) use space_icon::icon_response as space_icon_image;
+pub(crate) use space_picture::{SpacePicture, picture_response as space_picture_image};
 pub(crate) use user_avatars::avatar_of;
 pub(crate) use user_banners::banner_of;
 
@@ -458,11 +457,10 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(join_checks::routes())
         .merge(join_requests::routes())
         .merge(waiting::routes())
-        .merge(space_banner::routes())
         .merge(space_afk::routes())
         .merge(space_encrypted_calls::routes())
         .merge(space_video_limits::routes())
-        .merge(space_icon::routes())
+        .merge(space_picture::routes())
         .merge(totp::routes())
         .merge(storage::routes())
         .merge(admin_alerts::routes())

@@ -202,17 +202,11 @@ async fn play(
     let channel_id = ChannelId(parse_id_uuid(&channel_id)?);
     let clip_id = parse_id(&clip_id)?;
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
     let needed = Permissions::VIEW_CHANNEL
         .union(Permissions::CONNECT)
         .union(Permissions::SPEAK)
         .union(Permissions::USE_SOUNDBOARD);
-    if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
-    }
+    super::write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
     super::voice::voice_grants::refuse_in_afk(&state, channel_id).await?;
     super::voice::voice_grants::refuse_if_muted(&state, ctx.user_id).await?;
     if state.store.sound_clip(clip_id).await?.is_none() {

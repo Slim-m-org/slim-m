@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The server taking the last member off an answered DM call ends it, with no LiveKit webhook to say so.
 //!
-//! Each removal forgets the member's heartbeat, so their own hangup afterwards has nothing to end.
+//! Each removal forgets the member's heartbeat, so their own hangup afterwards has nothing to end,
+//! and tells the channel at once.
 
 use std::time::Instant;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use slimm_server::hub::Event;
+use slimm_server::ids::ChannelId;
 use slimm_server::sweep_stale_call_rings_at;
 use slimm_server::voice::RING_TIMEOUT;
+use tokio::sync::broadcast::Receiver;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -51,6 +55,20 @@ async fn redialled() -> Answered {
     call
 }
 
+fn assert_told(mut news: Receiver<Event>, channel: ChannelId) {
+    let heard = std::iter::from_fn(|| news.try_recv().ok()).any(|event| {
+        let event = match &event {
+            Event::Stamped { event, .. } => event,
+            other => other,
+        };
+        matches!(event, Event::VoiceActivityChanged { channel_id } if *channel_id == channel)
+    });
+    assert!(
+        heard,
+        "the channel was not told that somebody is off the call"
+    );
+}
+
 fn assert_ended(lengths: &[Option<i64>]) {
     assert!(lengths[0].is_some_and(|ms| ms >= 60), "{lengths:?}");
 }
@@ -59,7 +77,9 @@ fn assert_ended(lengths: &[Option<i64>]) {
 async fn a_declined_redial_ends_the_call_the_caller_was_still_on() {
     let call = redialled().await;
     let uri = format!("/channels/{}/voice/ring/decline", call.channel);
+    let news = call.h.hub.subscribe();
     send(&call, "POST", &uri, &call.ben, None).await;
+    assert_told(news, call.channel_id());
 
     let lengths = call.lengths().await;
     assert_ended(&lengths);
@@ -73,7 +93,9 @@ async fn a_redial_nobody_answers_ends_the_call_the_caller_was_still_on() {
     let late = Instant::now() + RING_TIMEOUT;
     // Ava keeps beating while it rings.
     voice.record_heartbeat_at_for_test(call.ava_id, call.channel_id(), late);
+    let news = call.h.hub.subscribe();
     sweep_stale_call_rings_at(voice, hub, store, &call.h.state.push, late).await;
+    assert_told(news, call.channel_id());
 
     let lengths = call.lengths().await;
     assert_ended(&lengths);
@@ -87,7 +109,9 @@ async fn blocking_the_last_member_on_a_call_ends_it() {
     assert_eq!(call.lengths().await, [None], "Ben is still on the call");
 
     let uri = format!("/blocks/{}", call.ben_id);
+    let news = call.h.hub.subscribe();
     send(&call, "POST", &uri, &call.ava, None).await;
+    assert_told(news, call.channel_id());
     assert_ended(&call.lengths().await);
 }
 
@@ -111,7 +135,9 @@ async fn timing_out_the_last_member_on_a_call_ends_it() {
 
     let uri = format!("/members/{}/timeout", call.ben_id);
     let body = json!({ "duration_seconds": 300 });
+    let news = call.h.hub.subscribe();
     send(&call, "PUT", &uri, &call.ava, Some(body)).await;
+    assert_told(news, call.channel_id());
     assert_ended(&call.lengths().await);
 }
 
@@ -129,6 +155,8 @@ async fn the_last_member_on_a_call_leaving_the_group_ends_it() {
     assert_eq!(call.lengths().await, [None], "Ben is still on the call");
 
     let uri = format!("/dms/groups/{}/leave", call.channel);
+    let news = call.h.hub.subscribe();
     send(&call, "POST", &uri, &call.ben, None).await;
+    assert_told(news, call.channel_id());
     assert_ended(&call.lengths().await);
 }

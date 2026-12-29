@@ -30,12 +30,14 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, enforce};
 use super::super::messages::parse_uuid;
+use super::super::write_refusal;
+use super::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{CallRingId, ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
-use crate::voice::{CallRingOutcome, VoiceError};
+use crate::voice::CallRingOutcome;
 
 /// Every body here is a small JSON document; refused well before axum's 2 MB default.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -156,14 +158,8 @@ async fn ring(
         return Err(ApiError::NotFound("nobody else is here to ring"));
     }
 
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
-    if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
-    }
+    write_refusal::require(&state, ctx.user_id, channel_id, needed).await?;
 
     let in_call = state
         .voice
@@ -383,14 +379,8 @@ async fn decline(
             CallRingOutcome::Declined,
         )
         .await;
-        match state.voice.remove_participant(channel_id, caller_id).await {
-            // They may have still been on an earlier answered call, which their own hangup can no longer end.
-            Ok(()) => finish_call(&state, channel_id).await,
-            Err(VoiceError::Unavailable) => {}
-            Err(VoiceError::Internal(err)) => {
-                tracing::warn!(error = %err, %channel_id, "failed to remove a caller after a declined ring");
-            }
-        }
+        // They may have still been on an earlier answered call, which their own hangup can no longer end.
+        take_out(&state, channel_id, caller_id, "their ring was declined").await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
