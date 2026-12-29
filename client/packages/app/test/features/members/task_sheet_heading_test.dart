@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A sheet that takes typed input: its title is a heading for a screen reader,
+/// A sheet: its title is a heading for a screen reader,
 /// and as a desktop dialog it shows a way out (desktop-vs-mobile.md, "an
 /// explicit cancel"), as every sheet built on AppSheetHeader does.
 library;
@@ -15,7 +15,12 @@ import 'package:slimm_app/src/features/auth/widgets/reauth_sheet.dart';
 import 'package:slimm_app/src/features/members/widgets/edit_display_name_sheet.dart';
 import 'package:slimm_app/src/features/members/widgets/report_dialog.dart';
 import 'package:slimm_app/src/features/members/widgets/status_editor_sheet.dart';
+import 'package:slimm_app/src/features/channels/widgets/channel_topic_text.dart';
+import 'package:slimm_app/src/features/messages/widgets/edit_history_sheet.dart';
+import 'package:slimm_app/src/features/voice/widgets/stream_watch_sheet.dart';
 import 'package:slimm_app/src/widgets/name_sheet.dart';
+import 'package:slimm_app/src/whats_new/whats_new_content.dart';
+import 'package:slimm_app/src/widgets/whats_new_sheet.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/fake_api.dart';
@@ -48,6 +53,11 @@ final Map<String, Future<void> Function(BuildContext)> _sheets = {
       showKeepTrialSheet(context, onSubmit: (_) async => null),
   'Report a message': (context) =>
       promptReportReason(context, subjectLabel: 'this message'),
+  'Channel topic': (context) => showChannelTopicSheet(context, 'Weekly plans'),
+  'Edit history': (context) => showMessageEditHistorySheet(context, 'c1', 'm1'),
+  'People in the call': (context) async => showStreamWatchSheet(context, []),
+  "What's new": (context) => showWhatsNewSheet(context, recentWhatsNewEntries),
+  'Release notes': showReleaseNotesSheet,
 };
 
 Future<void> _open(
@@ -93,7 +103,7 @@ void main() {
     testWidgets('$name shows a way out on a desktop', (tester) async {
       await _open(tester, show);
       final outs = [
-        for (final words in ['Close', 'Cancel'])
+        for (final words in ['Close', 'Cancel', 'Got it'])
           ...find.bySemanticsLabel(words).evaluate(),
       ];
       expect(outs, isNotEmpty);

@@ -69,24 +69,33 @@ class ChannelTopicText extends StatelessWidget {
     ),
   );
 
-  void _showFullTopic(BuildContext context) {
+  void _showFullTopic(BuildContext context) =>
+      showChannelTopicSheet(context, topic);
+}
+
+Future<void> showChannelTopicSheet(BuildContext context, String topic) =>
     showAppSheet<void>(
       context,
       builder: (context) {
         final tokens = Theme.of(context).extension<AppTokens>()!;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s16,
-            0,
-            AppSpacing.s16,
-            AppSpacing.s16,
-          ),
-          child: SelectableText(
-            topic,
-            style: AppText.body.copyWith(color: tokens.textPrimary),
-          ),
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AppSheetHeader('Channel topic'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                0,
+                AppSpacing.s16,
+                AppSpacing.s16,
+              ),
+              child: SelectableText(
+                topic,
+                style: AppText.body.copyWith(color: tokens.textPrimary),
+              ),
+            ),
+          ],
         );
       },
     );
-  }
-}
