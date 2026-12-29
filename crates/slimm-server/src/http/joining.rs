@@ -2,6 +2,7 @@
 //! What the others are told about an account, which for one that waits is nothing until it is in.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use super::AppState;
 use super::error::ApiError;
@@ -141,9 +142,30 @@ pub(super) async fn let_in_together(state: &AppState, users: &[UserId]) {
 }
 
 async fn announce(state: &AppState, user: UserId) {
+    show_rows(state, user).await;
     let gate = Event::JoinGateChanged {
         user_id: Some(user),
     };
     tell_all(state, vec![gate, Event::MemberJoined(user)]).await;
     crate::discord::import::claim_waiting(state, user, &[]).await;
+}
+
+/// The channel and category rows on `user` were kept from bots until now. They hear of them before
+/// they hear of the member, or the next list one sends back would take the rows away.
+async fn show_rows(state: &AppState, user: UserId) {
+    let rows = state.store.places_with_a_row_on(user).await;
+    let rows = rows.unwrap_or_else(|err| {
+        tracing::warn!(error = %err, "could not read which channels have a row on a new member");
+        // One event about categories makes every bot look at all of its places again.
+        vec![None]
+    });
+    for channel_id in rows.iter().flatten() {
+        state.hub.publish(Event::OverwriteChanged {
+            channel_id: *channel_id,
+            previously_visible_to: Arc::default(),
+        });
+    }
+    if rows.contains(&None) {
+        state.hub.publish(Event::CategoryChanged);
+    }
 }

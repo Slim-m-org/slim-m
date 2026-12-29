@@ -57,6 +57,7 @@ The same goes for every other route that takes an id: links and their pictures, 
 Each answers a waiting id the way it answers an id nobody has, and only KICK_MEMBERS gets the real answer.
 `GET /members/last-online`, the member count of a role and the member list leave the account out for everybody.
 A channel's own row for the account is left out of what a Discord-compatible bot reads, and stays when that bot sends its list back.
+Bots are told of those rows just before they are told that the person is in, and for one minute after that a list without the row still keeps it, since the bot may have built it before.
 What is done to the account is as quiet: a name, a nickname, a timeout, being silenced in calls, a role, accepted rules, a kick or a ban and its end, one by one or several people together.
 Each of those sends `join_requests.changed` instead.
 The server decides that in one place, `tell` in `http/joining.rs`, and a test keeps every other file from publishing such an event itself.

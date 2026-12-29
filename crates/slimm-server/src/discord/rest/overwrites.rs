@@ -28,9 +28,13 @@ use crate::discord::native::Native;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
+use crate::store::now_ms;
 
 /// The most the native API takes at once.
 const MOST: usize = 64;
+
+/// How long a list a bot sends may be older than the news that somebody was let in.
+const NEWS_TAKES_MS: i64 = 60_000;
 
 pub(super) fn routes() -> Router<Discord> {
     Router::new().route(
@@ -120,6 +124,7 @@ async fn whose(caller: &Caller, id: Snowflake, kind: Option<&Value>) -> Answer<W
     }
     if is_member != Some(false)
         && let Some(user) = ids.find_user(id).await?
+        && !caller.view.store().is_held(user).await?
     {
         return Ok(Whose::Member(user.0));
     }
@@ -264,17 +269,19 @@ pub(super) async fn replace(
     Ok(())
 }
 
-/// Takes the rows out of `before` that no bot is shown and this one did not name, which would
-/// otherwise count as left out on purpose.
+/// Takes the rows out of `before` that this bot did not name and may not know of yet, which would
+/// otherwise count as left out on purpose: those on people who wait or were only just let in.
 async fn keep_unseen(caller: &Caller, before: &mut Rows, after: &Rows) -> Answer<()> {
     let member = |whose: &Whose| match whose {
         Whose::Member(id) => Some(UserId(*id)),
         Whose::Role(_) => None,
     };
     let people: Vec<UserId> = before.keys().filter_map(member).collect();
-    let waiting = caller.view.store().held_among(&people).await?;
+    let since = now_ms() - NEWS_TAKES_MS;
+    let store = caller.view.store();
+    let unseen = store.held_or_let_in_since(&people, since).await?;
     before.retain(|whose, _| {
-        after.contains_key(whose) || !member(whose).is_some_and(|user| waiting.contains(&user))
+        after.contains_key(whose) || !member(whose).is_some_and(|user| unseen.contains(&user))
     });
     Ok(())
 }

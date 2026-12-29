@@ -59,6 +59,10 @@ const OPEN: &[(&str, &str)] = &[
     ("has_blocked", "the bot's own block list"),
     ("has_permission", "is the check"),
     ("held_among", "is the check whether somebody still waits"),
+    (
+        "held_or_let_in_since",
+        "is the check whose row stays when a bot leaves it out",
+    ),
     ("turn", "reads nothing"),
     ("interaction_at", "the interaction the token was made for"),
     (

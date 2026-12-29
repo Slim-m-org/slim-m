@@ -72,6 +72,7 @@ const KEPT: &[(&str, usize, &str)] = &[
         1,
         "for whoever lets people in",
     ),
+    ("store/join_checks/settling.rs", 1, "for ids it is given"),
     (
         "store/messages/message_repost_authors.rs",
         1,
@@ -111,27 +112,28 @@ fn statement<'a>(raw: &'a str, code: &str, at: usize) -> &'a str {
 }
 
 /// Queries in `raw` that go through accounts and say nothing about whoever waits.
-fn undecided(raw: &str) -> Vec<String> {
+fn undecided(source: &str) -> Vec<String> {
     const OF_ONE: [&str; 5] = [
-        " id = ?",
-        ".id = ?",
-        "(id = ?",
-        "user_id = ?",
-        "(username) = ",
+        " ID = ?",
+        ".ID = ?",
+        "(ID = ?",
+        "USER_ID = ?",
+        "(USERNAME) = ",
     ];
-    let code = code_only(raw);
+    let raw = &source.to_ascii_uppercase();
+    let code = code_only(source);
     let mut found = Vec::new();
-    for table in ["FROM users", "FROM member_roles"] {
+    for table in ["FROM USERS", "FROM MEMBER_ROLES"] {
         for (at, word) in raw.match_indices(table) {
             let after = &raw[at + word.len()..];
             let is_longer = after.starts_with(|c: char| c.is_alphanumeric() || c == '_');
-            if is_longer || in_comment(raw, at) || code[at..].starts_with(table) {
+            if is_longer || in_comment(raw, at) || !code[at..].starts_with(' ') {
                 continue;
             }
             let whole = statement(raw, &code, at);
             let of_whom = &whole[at - (whole.as_ptr() as usize - raw.as_ptr() as usize)..];
             let is_of_one = OF_ONE.iter().any(|one| of_whom.contains(one));
-            if !is_of_one && !whole.contains("pending_members") {
+            if !is_of_one && !whole.contains("PENDING_MEMBERS") {
                 found.push(whole.split_whitespace().collect::<Vec<_>>().join(" "));
             }
         }
@@ -171,6 +173,7 @@ fn the_check_knows_a_list_from_a_look_at_one() {
     assert_eq!(count("SELECT 1 FROM member_roles WHERE user_id = ?"), 0);
     assert_eq!(count("SELECT name FROM users WHERE id = ?"), 0);
     assert_eq!(count("SELECT 1 FROM users_away"), 0);
+    assert_eq!(count("select id from users"), 1);
     let decided = "SELECT id FROM users u WHERE NOT EXISTS
         (SELECT 1 FROM pending_members pm WHERE pm.user_id = u.id AND pm.held = 1)";
     assert_eq!(count(decided), 0);
