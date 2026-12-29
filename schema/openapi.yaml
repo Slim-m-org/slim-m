@@ -27790,7 +27790,7 @@ components:
         deleted:
           type: boolean
           description: >-
-            Only on the answer to `sendMessage`, and left out when false: nobody
+            Only on the answer to a send, and left out when false: nobody
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.

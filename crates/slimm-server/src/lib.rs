@@ -56,6 +56,7 @@ pub mod media;
 mod mention_directness_backfill;
 pub mod mentions;
 mod message_removed;
+mod message_stored;
 pub mod module_runtime;
 mod moving;
 mod net_guard;

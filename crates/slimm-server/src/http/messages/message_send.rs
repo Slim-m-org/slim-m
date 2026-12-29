@@ -2,8 +2,6 @@
 //! The send route, split out of `messages.rs` to keep that file under its
 //! line budget; mounted from there like `message_get` and `message_history`.
 
-use std::sync::Arc;
-
 use axum::Extension;
 use axum::extract::{Path, State};
 use slimm_discord::command::named;
@@ -20,12 +18,14 @@ use super::super::new_account;
 use super::super::picked::Readers;
 use super::super::post_commit::after_commit;
 use super::super::thread_care::bring_in;
+use super::super::webhook_pictures;
 use super::super::webhooks::{USERNAME_MAX_CHARS, post_name};
 use super::message_requests::SendRequest;
 use super::{AttachmentDto, MessageDto, message_press, parse_uuid, validate_content};
 use crate::components::layout::covered_files;
-use crate::hub::{CreatedLookups, Event, MessageEvent};
+use crate::hub::CreatedLookups;
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_stored::{Reach, Shown, announce};
 use crate::permissions::Permissions;
 use crate::store::{ForwardSource, NewMessage, SendRules, Wake};
 
@@ -96,11 +96,7 @@ pub(super) async fn send(
     }
     let silent = req.silent || sent_as.is_silent;
     let mention_only = silent.then(Vec::new);
-    let picture = super::super::webhook_pictures::taken(
-        sent_as.picture.as_deref(),
-        true,
-        &state.link_previews,
-    );
+    let picture = webhook_pictures::taken(sent_as.picture.as_deref(), true, &state.link_previews);
     let mut embeds = embeds::honored_for_send(&state, (ctx.user_id, &inside), req.embeds).await?;
     let mut components = super::message_components::honored_for_send(
         &state,
@@ -233,8 +229,8 @@ pub(super) async fn send(
     // Before anything else is awaited, or it would undo a "mark as unread" made meanwhile.
     crate::read_announce::announce_author_read(&state.hub, ctx.user_id, &sent);
 
-    if !sent.fresh && state.store.message_is_deleted(id).await? {
-        return Ok(Json(MessageDto::deleted(sent.message)));
+    if let Some(removed) = MessageDto::of_removed(&state.store, &sent).await? {
+        return Ok(Json(removed));
     }
 
     if sent.fresh {
@@ -243,7 +239,8 @@ pub(super) async fn send(
     }
     // An agent's name also on a retry, which repairs one its first attempt failed to store.
     if sent.fresh || agent_name.is_some() {
-        keep_webhook_face(&state, id, under.as_deref(), picture.as_deref()).await;
+        let (name, picture) = (under.as_deref(), picture.as_deref());
+        webhook_pictures::keep_face(&state.store, id, name, picture).await;
     }
     if !sent.fresh {
         let stored = state.store.webhook_message_username(id).await;
@@ -303,62 +300,35 @@ pub(super) async fn send(
         ),
         None => None,
     };
+    let reach = Reach {
+        reply_ping,
+        only: mention_only,
+        ..Reach::of(ctx.user_id)
+    };
     // A person's retry repairs what its first attempt failed to store; a bot's may ask for another `silent`, so the first wins.
     if sent.fresh || !after_commit("asking who sent it", state.store.is_bot(ctx.user_id).await) {
         after_commit(
             "its mentions",
-            super::message_mentions::resolve_and_store_under(
-                &state,
-                channel_id,
-                (ctx.user_id, Some(ctx.user_id)),
-                sent.message.id,
-                &sent.message.content,
-                (reply_ping, &[]),
-                mention_only.as_deref(),
-            )
-            .await,
+            super::message_mentions::resolve_and_store(&state, &sent.message, &reach).await,
         );
     }
 
     // An idempotent retry must not fan out or push again; see this function's note.
     if sent.fresh {
-        state.hub.publish(Event::Message(MessageEvent::Created {
-            message: Arc::new(sent.message.clone()),
-            attachments: Arc::new(attachments.clone()),
-            forwarded: forwarded.clone().map(Arc::new),
-            // An ordinary send never launches an app or carries a poll.
-            app_surface: None,
-            code_run: None,
-            poll: None,
-            embeds: Arc::new(stored_embeds.clone()),
-            call: None,
-            components: Arc::new(stored_components.clone()),
-            lookups: Arc::new(
-                match is_plain {
-                    true => CreatedLookups::of_plain(sent_as.hides_previews),
-                    false => CreatedLookups::of_new(sent_as.hides_previews),
-                }
-                .silenced(silent),
-            ),
-        }));
-
-        // Cheap in-memory decision only, real work detached; see this function's note.
-        state.push.notify_message(
-            state.store.clone(),
-            crate::push::SentMessage {
-                channel_id,
-                author_id: ctx.user_id,
-                message_id: sent.message.id,
-                seq: sent.message.seq,
-                content: sent.message.content.clone(),
-                presence: state.hub.presence(),
-                reply_ping,
-                mass_authority: Some(ctx.user_id),
-                mention_only,
-            },
-        );
-        // A no-op for an ordinary channel; see `thread_events::notify_reply`.
-        crate::thread_events::notify_reply(&state.store, &state.hub, channel_id).await;
+        let lookups = match is_plain {
+            true => CreatedLookups::of_plain(sent_as.hides_previews),
+            false => CreatedLookups::of_new(sent_as.hides_previews),
+        };
+        let shown = Shown {
+            attachments: attachments.clone(),
+            forwarded: forwarded.clone(),
+            embeds: stored_embeds.clone(),
+            components: stored_components.clone(),
+            lookups: lookups.silenced(silent),
+            ..Shown::default()
+        };
+        let told = (&state.store, &state.hub, &state.push);
+        announce(told, sent.message.clone(), shown, reach).await;
     }
 
     let mut dto: MessageDto = sent.message.into();
@@ -392,21 +362,4 @@ async fn forwarded(
     };
     let source = super::message_forwards::resolve(state, sender, named).await?;
     Ok(Some(source))
-}
-
-/// The name and picture a webhook's post is shown with.
-async fn keep_webhook_face(
-    state: &AppState,
-    id: MessageId,
-    name: Option<&str>,
-    picture: Option<&str>,
-) {
-    if let Some(name) = name {
-        let stored = state.store.set_webhook_message_username(id, name).await;
-        after_commit("its name", stored);
-    }
-    if let Some(url) = picture {
-        let stored = state.store.set_webhook_message_picture(id, url).await;
-        after_commit("its picture", stored);
-    }
 }
