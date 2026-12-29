@@ -186,11 +186,16 @@ Future<void> pumpSoundboard(
   SoundClipPlayer? player,
   SoundClipPicker? picker,
   double width = 1280,
+  double textScale = 1,
+  ThemeData? theme,
+  Key? boundary,
 }) async {
   final queue = [...?picks];
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -201,9 +206,13 @@ Future<void> pumpSoundboard(
         ),
         if (player != null) soundClipPlayerProvider.overrideWithValue(player),
       ],
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const SoundboardScreen(),
+      child: RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme ?? buildTheme(Brightness.light, AppTokens.light),
+          home: const SoundboardScreen(),
+        ),
       ),
     ),
   );

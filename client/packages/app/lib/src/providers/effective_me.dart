@@ -13,9 +13,14 @@ import 'providers.dart';
 /// The caller's own profile. Real endpoint; kept here rather than beside one
 /// particular widget because more than one of them (the rail footer, the
 /// member pane's "message a member" affordance) need to know their own id.
-final meProvider = FutureProvider.autoDispose<Me>(
-  (ref) => ref.watch(apiProvider).me(),
-);
+final meProvider = FutureProvider.autoDispose<Me>((ref) async {
+  final me = await ref.watch(apiProvider).me();
+  meAnsweredAt[me] = DateTime.now();
+  return me;
+});
+
+/// When each answer of [meProvider] arrived, which its relative times count from.
+final meAnsweredAt = Expando<DateTime>();
 
 /// [meProvider]'s answer, holding the last one that actually resolved while
 /// the connection is down, and refetched when the caller edits their profile

@@ -194,6 +194,24 @@ Future<bool> signOutVia(
   return true;
 }
 
+/// [signOutVia] for the account [read] belongs to, then on to another listed one, as from the switcher.
+Future<bool> signOutHere(ProviderReader read, {bool deleteTrial = false}) {
+  final host = read(accountHostProvider);
+  final origin = read(accountSlotProvider)?.account?.origin;
+  if (host == null || origin == null) {
+    return signOutVia(read, deleteTrial: deleteTrial);
+  }
+  return host.signOut(origin, deleteTrial: deleteTrial);
+}
+
+/// Takes a deleted account off the list, when there is another to move to.
+Future<void> unlistHere(ProviderReader read) async {
+  final host = read(accountHostProvider);
+  final origin = read(accountSlotProvider)?.account?.origin;
+  if (host == null || origin == null || host.accounts.length < 2) return;
+  await host.removeAccount(origin);
+}
+
 /// The whole of a sign-out's wait on the server, three requests one after another.
 ///
 /// Ten seconds lets a slow phone link finish them; past it a person takes the button to have done nothing.

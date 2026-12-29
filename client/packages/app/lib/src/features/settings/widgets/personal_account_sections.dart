@@ -272,6 +272,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
           .read(settingsActionsProvider)
           .deleteAccount(password: password, code: code);
       await forgetPersonOnDevice(read, userId);
+      await unlistHere(read);
       return null;
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'delete the account', e, stack);
@@ -320,7 +321,7 @@ class SignOutRow extends ConsumerWidget {
   /// is app-lifetime, not scoped to a session, so nothing else would ever
   /// stop it POSTing a heartbeat, on a cleared session, for the rest of the
   /// process's life.
-  static Future<void> signOut(WidgetRef ref) => signOutVia(ref.read);
+  static Future<void> signOut(WidgetRef ref) => signOutHere(ref.read);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -342,7 +343,7 @@ class SignOutRow extends ConsumerWidget {
       context,
       container.read,
       ({required deleteTrial}) =>
-          signOutVia(container.read, deleteTrial: deleteTrial),
+          signOutHere(container.read, deleteTrial: deleteTrial),
     );
   }
 }

@@ -194,6 +194,9 @@ class VoiceSessionSync {
     if (raw != null && rejoin.movedAway(_current.channelId)) {
       return VoiceDisconnect.movedToOtherDevice;
     }
+    if (raw == VoiceDisconnect.removed && rejoin.timedOut) {
+      return VoiceDisconnect.timedOut;
+    }
     final lagging = raw == VoiceDisconnect.removed && heartbeat.isLagging;
     return lagging ? VoiceDisconnect.heartbeatLagEviction : raw;
   }
