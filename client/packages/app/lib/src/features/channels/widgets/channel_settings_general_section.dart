@@ -18,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../entity_name.dart';
 import '../../../providers/toasts.dart';
+import '../../settings/widgets/settings_draft_guard.dart';
 import '../../settings/widgets/settings_field.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/channel_actions.dart';
@@ -127,6 +128,10 @@ class _ChannelGeneralSectionState extends ConsumerState<ChannelGeneralSection> {
       channelByIdProvider(widget.channel.id),
       (_, next) => _followStored(next.valueOrNull),
     );
+    return DraftLeaveScope(dirty: _dirty, child: _card());
+  }
+
+  Widget _card() {
     return SettingsSectionCard(
       title: 'General',
       children: [

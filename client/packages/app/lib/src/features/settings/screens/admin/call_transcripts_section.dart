@@ -17,6 +17,7 @@ import '../../../../widgets/run_guarded.dart';
 import '../../providers/listener_offered.dart';
 import '../../providers/settings_actions.dart';
 import '../../providers/space_settings.dart';
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/settings_segmented_block.dart';
@@ -223,7 +224,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
         GuardedActionState<_VoiceCommandsCard>,
         OptimisticSettingState<_VoiceCommandsCard, bool> {
   final _phrase = TextEditingController();
-  bool _phraseSeeded = false;
+  String? _savedPhrase;
   String? _phraseError;
   bool _savingPhrase = false;
 
@@ -243,6 +244,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
   );
 
   Future<void> _savePhrase() async {
+    final typed = _phrase.text.trim();
     setState(() {
       _savingPhrase = true;
       _phraseError = null;
@@ -250,10 +252,10 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
     try {
       await ref
           .read(settingsActionsProvider)
-          .setSpaceSettings(
-            SpaceSettingsUpdate(voiceCommandPhrase: _phrase.text.trim()),
-          );
-      if (mounted) ref.invalidate(spaceSettingsProvider);
+          .setSpaceSettings(SpaceSettingsUpdate(voiceCommandPhrase: typed));
+      if (!mounted) return;
+      setState(() => _savedPhrase = typed);
+      ref.invalidate(spaceSettingsProvider);
     } on ApiException catch (error, stack) {
       reportFailure(LogTag.ui, 'save the wake phrase', error, stack);
       if (mounted) {
@@ -273,9 +275,8 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
     ref.listen(spaceSettingsProvider, (_, next) => retireOptimistic(next));
     final loaded = settings.valueOrNull;
     if (loaded == null) return const SizedBox.shrink();
-    if (!_phraseSeeded) {
-      _phraseSeeded = true;
-      _phrase.text = loaded.voiceCommandPhrase;
+    if (_savedPhrase == null) {
+      _phrase.text = _savedPhrase = loaded.voiceCommandPhrase;
     }
     final on = optimistic ?? loaded.voiceCommands;
     final possible =
@@ -283,6 +284,17 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
         loaded.callTranscription != CallTranscriptionMode.off;
     final phrase = loaded.voiceCommandPhrase;
 
+    return DraftLeaveScope(
+      dirty: on && possible && _phrase.text.trim() != _savedPhrase,
+      child: _card(on: on, possible: possible, phrase: phrase),
+    );
+  }
+
+  Widget _card({
+    required bool on,
+    required bool possible,
+    required String phrase,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -312,6 +324,7 @@ class _VoiceCommandsCardState extends ConsumerState<_VoiceCommandsCard>
                       semanticLabel: 'Wake phrase',
                       helperText: '2 to 4 words.',
                       errorText: _phraseError,
+                      onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _savePhrase(),
                     ),
                     const SizedBox(height: AppSpacing.s8),

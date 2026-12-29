@@ -13,6 +13,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../widgets/optimistic_setting_state.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_search.dart';
 import '../../widgets/settings_section_header.dart';
@@ -106,6 +107,20 @@ class _MediaCompressionSectionState
       _types.text = current.extensions.join(', ');
     }
 
+    return ListenableBuilder(
+      listenable: _types,
+      builder: (context, child) => DraftLeaveScope(
+        dirty: current != null && current.enabled && _typesDiffer(current),
+        child: child!,
+      ),
+      child: _cards(setting, current),
+    );
+  }
+
+  Widget _cards(
+    AsyncValue<api.SpaceMediaCompression> setting,
+    api.SpaceMediaCompression? current,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

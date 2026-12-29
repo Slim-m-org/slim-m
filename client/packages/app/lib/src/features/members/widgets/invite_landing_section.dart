@@ -29,6 +29,7 @@ import '../../settings/widgets/settings_field.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../../widgets/space_icon.dart';
 import '../../settings/widgets/settings_save_bar.dart';
+import '../../settings/widgets/settings_draft_guard.dart';
 import '../providers/member_actions.dart';
 import '../../settings/providers/settings_actions.dart';
 
@@ -247,6 +248,10 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       );
     }
     _seed(loaded);
+    return DraftLeaveScope(dirty: _changeCount > 0, child: _form(loaded));
+  }
+
+  Widget _form(api.SpaceSettings loaded) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

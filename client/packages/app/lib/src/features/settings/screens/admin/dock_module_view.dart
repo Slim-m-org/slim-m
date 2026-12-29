@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_info_line.dart';
 import '../../widgets/settings_save_bar.dart';
 import '../../widgets/settings_section_header.dart';
@@ -174,6 +175,10 @@ class DockManifestView extends StatelessWidget {
       busy: busy,
       onPressed: onInstall,
     );
+    return DraftLeaveScope(dirty: _accessChanges > 0, child: _page(primary));
+  }
+
+  Widget _page(DockPrimaryAction primary) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

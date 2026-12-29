@@ -65,8 +65,56 @@ Future<bool> confirmDiscardChanges(BuildContext context, {Key? confirmKey}) =>
 Future<bool> draftsLetGo(BuildContext context) =>
     SettingsSubPages.maybeOf(context)?.canLeave() ?? routeLetsGo(context);
 
-/// Guards a draft behind a Save bar: in a settings pane it is the pane's guard,
-/// anywhere else a back or dismiss asks first while [dirty].
+/// Drafts below this are left without asking, as in the first-run setup, where moving on is the point.
+class UnguardedDrafts extends InheritedWidget {
+  const UnguardedDrafts({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(UnguardedDrafts oldWidget) => false;
+}
+
+/// The drafts on one route, where one question covers every unsaved one.
+class _RouteDrafts {
+  _RouteDrafts._(this._route);
+
+  static final _all = Expando<_RouteDrafts>('route drafts');
+
+  final Route<Object?> _route;
+  final _guards = <DraftLeaveGuard>[];
+  Future<bool>? _asking;
+
+  static _RouteDrafts join(Route<Object?> route, DraftLeaveGuard guard) {
+    final drafts = _all[route] ??= _RouteDrafts._(route);
+    if (drafts._guards.isEmpty) addRouteLeaveCheck(route, drafts.letGo);
+    drafts._guards.add(guard);
+    return drafts;
+  }
+
+  void leave(DraftLeaveGuard guard) {
+    _guards.remove(guard);
+    if (_guards.isEmpty) removeRouteLeaveCheck(_route, letGo);
+  }
+
+  bool get asking => _asking != null;
+
+  bool get unsaved => _guards.any((g) => g.blocking);
+
+  Future<bool> letGo() => _asking ??= _ask().whenComplete(() => _asking = null);
+
+  Future<bool> _ask() async {
+    final first = _guards.where((g) => g.blocking).firstOrNull;
+    return first == null || await first.confirmLeave();
+  }
+
+  void discard() {
+    for (final guard in _guards) {
+      guard.dirty = false;
+    }
+  }
+}
+
+/// Guards a draft behind a Save button: in a settings pane it is one of the
+/// pane's guards, anywhere else a back or dismiss asks first while [dirty].
 class DraftLeaveScope extends StatefulWidget {
   const DraftLeaveScope({super.key, required this.dirty, required this.child});
 
@@ -79,50 +127,52 @@ class DraftLeaveScope extends StatefulWidget {
 
 class _DraftLeaveScopeState extends State<DraftLeaveScope> {
   late final _draft = DraftLeaveGuard(() => confirmDiscardChanges(context));
-  late final SettingsSubPageStack? _pane = SettingsSubPages.maybeOf(context);
+  late final bool _unguarded =
+      context.getInheritedWidgetOfExactType<UnguardedDrafts>() != null;
+  late final SettingsSubPageStack? _pane = _unguarded
+      ? null
+      : SettingsSubPages.maybeOf(context);
   Route<Object?>? _route;
+  _RouteDrafts? _drafts;
 
   @override
   void initState() {
     super.initState();
-    _pane?.setPaneGuard(_draft);
+    _pane?.addPaneGuard(_draft);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_pane != null) return;
+    if (_unguarded || _pane != null) return;
     final route = ModalRoute.of(context);
     if (identical(route, _route)) return;
-    _releaseRoute();
+    _drafts?.leave(_draft);
     _route = route;
-    if (route != null) addRouteLeaveCheck(route, _draft.allowLeave);
-  }
-
-  void _releaseRoute() {
-    final route = _route;
-    if (route != null) removeRouteLeaveCheck(route, _draft.allowLeave);
-    _route = null;
+    _drafts = route == null ? null : _RouteDrafts.join(route, _draft);
   }
 
   @override
   void dispose() {
-    _releaseRoute();
-    _pane?.releasePaneGuard(_draft);
+    _drafts?.leave(_draft);
+    _pane?.removePaneGuard(_draft);
     _draft.dispose();
     super.dispose();
   }
 
+  /// Every [PopScope] on a route hears one refused back, so only the first of them asks and pops.
   Future<void> _popUnlessKept(bool didPop) async {
-    if (didPop || !await _draft.allowLeave() || !mounted) return;
-    _draft.dirty = false;
+    final drafts = _drafts!;
+    if (didPop || drafts.asking || !drafts.unsaved) return;
+    if (!await drafts.letGo() || !mounted) return;
+    drafts.discard();
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     _draft.reportAfterFrame(() => widget.dirty);
-    if (_pane != null) return widget.child;
+    if (_unguarded || _pane != null) return widget.child;
     return ListenableBuilder(
       listenable: _draft,
       builder: (context, child) => PopScope(

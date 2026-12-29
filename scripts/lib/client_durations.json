@@ -2057,6 +2057,7 @@
 "test/features/settings/totp_section_test.dart": 1.9,
 "test/features/settings/totp_sign_in_test.dart": 1.5,
 "test/features/settings/troubleshooting_heading_width_test.dart": 0.8,
+"test/features/settings/unsaved_forms_leave_test.dart": 7.0,
 "test/features/settings/uplink_recommendation_test.dart": 0.5,
 "test/features/settings/uplink_test_section_test.dart": 1.0,
 "test/features/settings/voice_commands_settings_test.dart": 1.4,

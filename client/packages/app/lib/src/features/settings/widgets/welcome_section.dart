@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../channels/providers/channel_permissions.dart';
 import '../../../widgets/run_guarded.dart';
 import '../providers/space_settings.dart';
+import 'settings_draft_guard.dart';
 import 'settings_field.dart';
 import 'settings_section_header.dart';
 import 'settings_select_row.dart';
@@ -62,9 +63,17 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
   late final _message = TextEditingController(
     text: widget.initial.welcomeMessage,
   );
+  late bool _savedEnabled = _enabled;
+  late String _savedChannel = _channel;
+  late String _savedMessage = _message.text.trim();
   bool _saving = false;
   String? _channelError;
   String? _messageError;
+
+  bool get _dirty =>
+      _enabled != _savedEnabled ||
+      _channel != _savedChannel ||
+      _message.text.trim() != _savedMessage;
 
   /// Null from a server that predates the default and still requires a message.
   String? get _defaultMessage => widget.initial.welcomeDefaultMessage;
@@ -88,6 +97,7 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
       _messageError = messageError;
     });
     if (channelError != null || messageError != null) return;
+    final (enabled, channel) = (_enabled, _channel);
     setState(() => _saving = true);
     final ok = await guard(
       whatFailed: 'save the welcome message',
@@ -95,14 +105,20 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
           .read(settingsActionsProvider)
           .setSpaceSettings(
             api.SpaceSettingsUpdate(
-              welcomeEnabled: _enabled,
-              welcomeChannelId: _channel,
+              welcomeEnabled: enabled,
+              welcomeChannelId: channel,
               welcomeMessage: message,
             ),
           ),
     );
     if (!mounted) return;
-    setState(() => _saving = false);
+    setState(() {
+      _saving = false;
+      if (!ok) return;
+      _savedEnabled = enabled;
+      _savedChannel = channel;
+      _savedMessage = message;
+    });
     if (ok) ref.invalidate(spaceSettingsProvider);
   }
 
@@ -121,6 +137,10 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
       for (final c in channels.where((c) => c.kind == 'text'))
         SettingsChoice(value: c.id, label: '#${c.name}'),
     ];
+    return DraftLeaveScope(dirty: _dirty, child: _card(choices));
+  }
+
+  Widget _card(List<SettingsChoice<String>> choices) {
     final error = actionError;
     return SettingsSectionCard(
       title: _sectionLabel,
@@ -160,6 +180,7 @@ class _WelcomeFormState extends ConsumerState<_WelcomeForm>
                 counterMax: api.InputLimits.welcomeMessage,
                 keyboardType: TextInputType.multiline,
                 errorText: _messageError,
+                onChanged: (_) => setState(() {}),
                 semanticLabel: _sectionLabel,
               ),
             ),
