@@ -68,6 +68,9 @@ class CanvasMediaSlotSync {
   final Map<String, Timer> _abandon = {};
   DateTime? _lastPreview;
 
+  // A read or a write can still be in flight when the canvas closes.
+  bool _disposed = false;
+
   /// How long a stream may go quiet without a commit before the drag counts as abandoned.
   static const _abandonAfter = Duration(seconds: 3);
 
@@ -97,6 +100,7 @@ class CanvasMediaSlotSync {
 
   /// Drops pending abandon timers; the pane calls this when it goes away.
   void dispose() {
+    _disposed = true;
     for (final timer in _abandon.values) {
       timer.cancel();
     }
@@ -131,6 +135,7 @@ class CanvasMediaSlotSync {
       api.reportFailure(api.LogTag.ui, 'load canvas media slots', error, stack);
       return;
     }
+    if (_disposed) return;
     // Oldest move first, so the tile moved last ends up on top as it does on every live client.
     final slots = [...page.slots]
       ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
@@ -183,7 +188,7 @@ class CanvasMediaSlotSync {
           sentToBack: state.sentToBack,
         ),
       );
-      overrides.confirm(key);
+      if (!_disposed) overrides.confirm(key);
     } on api.ApiException catch (error, stack) {
       api.reportFailure(
         api.LogTag.ui,
@@ -191,6 +196,7 @@ class CanvasMediaSlotSync {
         error,
         stack,
       );
+      if (_disposed) return;
       overrides.revertToServer(key);
       sendPreview?.call(key, overrides.stateFor(key).rect ?? rect, ended: true);
       onError?.call(_explain(error, timedOutUntil?.call()));
