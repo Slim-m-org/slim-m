@@ -361,17 +361,23 @@ impl Store {
         Ok(reclaimed)
     }
 
-    /// Drops the quoted text of reports resolved before the Space window, which a
-    /// report keeps only so a moderator can read what was said after it was removed.
+    /// Drops the quoted text of closed reports past the window of their channel, else the Space's.
+    /// A report keeps it only so a moderator can read what was said after it was removed.
     async fn clear_old_report_snapshots(&self, space_days: i64) -> anyhow::Result<u64> {
-        if space_days <= 0 {
-            return Ok(0);
-        }
-        let cutoff = now_ms() - space_days * DAY_MS;
+        let now = now_ms();
         let cleared = sqlx::query!(
-            "UPDATE reports SET snapshot = NULL
-             WHERE snapshot IS NOT NULL AND resolved_at IS NOT NULL AND resolved_at < ?",
-            cutoff
+            "UPDATE reports SET snapshot = NULL WHERE id IN (
+                 SELECT r.id FROM reports r
+                   LEFT JOIN channels c ON c.id = r.channel_id
+                   LEFT JOIN messages pm ON pm.id = c.parent_message_id
+                   LEFT JOIN channel_retention cr
+                          ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)
+                  WHERE r.snapshot IS NOT NULL AND r.resolved_at IS NOT NULL
+                    AND COALESCE(cr.retention_days, ?1) > 0
+                    AND r.resolved_at < ?2 - COALESCE(cr.retention_days, ?1) * ?3)",
+            space_days,
+            now,
+            DAY_MS
         )
         .execute(&self.writer)
         .await?
