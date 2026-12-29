@@ -108,7 +108,7 @@ final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
         onAbandon: (key) =>
             ref.read(composerActionsProvider).abandonUpload(key),
         tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => serverAttachmentLimit(ref),
+        maxBytes: ref.read(attachmentLimitProvider),
         onFailure: (_, error) => api.AppLog.warning(
           api.LogTag.media,
           'Could not upload a file',

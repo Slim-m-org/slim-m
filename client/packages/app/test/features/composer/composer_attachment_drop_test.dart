@@ -97,7 +97,7 @@ void main() {
       );
       await tester.pump();
 
-      await target!.stage(Uint8List.fromList([1, 2, 3]), 'dropped.png');
+      await target!.staging.stage(Uint8List.fromList([1, 2, 3]), 'dropped.png');
       await tester.pumpAndSettle();
 
       expect(
@@ -228,7 +228,7 @@ void main() {
       await tester.pumpWidget(harness('c2'));
       await tester.pump();
 
-      await began.stage(Uint8List.fromList([1, 2, 3]), 'dropped.png');
+      await began.staging.stage(Uint8List.fromList([1, 2, 3]), 'dropped.png');
       final container = ProviderScope.containerOf(
         tester.element(find.byKey(snapshotBoundary)),
       );

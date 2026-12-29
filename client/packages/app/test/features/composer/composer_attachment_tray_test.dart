@@ -134,6 +134,9 @@ void main() {
   ) async {
     await pumpPhone(tester, apiBuilder: _hangingApi);
     await pasteMany(tester, 1);
+    // The size limit is asked first and given up on after three seconds.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
 
     expect(find.text('shot-0.png'), findsOneWidget);
     expect(find.textContaining('Send waits'), findsNothing);

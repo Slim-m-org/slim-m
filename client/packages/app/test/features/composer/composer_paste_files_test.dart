@@ -46,7 +46,10 @@ void main() {
   Future<void> ctrlV() => pasteClipboardImageFromKeystroke(
     (bytes, name) async => images.add(name),
     errors.add,
-    stageFile: (file) async => staged.add(file),
+    stageFiles: (files, notes) async {
+      staged.addAll(files);
+      errors.addAll(notes);
+    },
   );
 
   test('files from the clipboard attach and nothing else is read', () async {

@@ -21,6 +21,7 @@ import '../../messages/providers/typing_controller.dart';
 import '../providers/command_refused.dart';
 import '../../messages/widgets/attachment_picker.dart';
 import '../../../providers/server_info.dart';
+import 'attachment_intake.dart';
 import 'composer_action_bar.dart';
 import 'composer_attachment_actions.dart';
 import 'composer_attachment_tray.dart' show attachmentSendBlockReason;
@@ -134,7 +135,7 @@ class _ComposerState extends ConsumerState<Composer> {
           target.stage,
           _setAttachmentError,
           textWins: true,
-          stageFile: target.stageFile,
+          stageFiles: (files, notes) => stageAll(target, files, notes: notes),
         ),
       );
     },
@@ -250,14 +251,10 @@ class _ComposerState extends ConsumerState<Composer> {
   void _rebindDropTarget() => _drop.bind(
     ref: ref,
     channelId: widget.channelId,
-    target: () {
-      final staging = _attachments;
-      return ComposerAttachmentDropTarget(
-        stage: staging.stage,
-        stageFile: staging.stageFile,
-        setError: _setAttachmentError,
-      );
-    },
+    target: () => ComposerAttachmentDropTarget(
+      staging: _attachments,
+      setError: _setAttachmentError,
+    ),
     isMounted: () => mounted,
   );
 
