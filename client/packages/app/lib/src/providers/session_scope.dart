@@ -15,19 +15,26 @@ import 'providers.dart';
 /// Counts the changes of who is signed in, and of which server is asked. A token rotation is neither.
 class SessionEpoch extends Notifier<int> {
   int _epoch = 0;
+  (String?, Uri)? _seen;
 
   @override
   int build() {
     final session = ref.watch(sessionProvider);
-    ref.watch(serverUrlProvider);
-    var person = session.tokens?.userId;
+    final server = ref.watch(serverUrlProvider);
+    // A rebuild alone is no change: a late notice of the sign-in already counted must not empty anything.
+    bool moved(String? person) {
+      final now = (person, server);
+      final changed = _seen != null && _seen != now;
+      _seen = now;
+      return changed;
+    }
+
+    if (moved(session.tokens?.userId)) _epoch++;
     final changes = session.changes.listen((tokens) {
-      if (tokens?.userId == person) return;
-      person = tokens?.userId;
-      state = ++_epoch;
+      if (moved(tokens?.userId)) state = ++_epoch;
     });
     ref.onDispose(changes.cancel);
-    return ++_epoch;
+    return _epoch;
   }
 }
 
