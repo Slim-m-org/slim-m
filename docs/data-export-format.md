@@ -69,6 +69,7 @@ Deleted messages are never exported.
 | `blocks.jsonl` | `blocked_id`, `blocked_username`, `created_at`. |
 | `poll_votes.jsonl` | `message_id`, `channel_id`, `position`, `voted_at`, and for a ranked poll `ranking`, the option positions in the order the member ranked them; where a poll takes several votes `ranking` holds every option the member picked. |
 | `call_events.jsonl` | `channel_id`, `at`, `kind` (`joined`, `left`, `share_started`, `share_stopped`). |
+| `call_times.jsonl` | One row per call the member was in: `channel_id`, `joined_at`, `left_at` (null while the call is on), `alone_ms`. |
 | `transcript_lines.jsonl` | What the member said on transcribed calls: `transcript_id`, `channel_id`, `seq`, `at`, `end_at`, `language`, `text`. `end_at` and `language` are null on lines from before they were recorded. |
 | `profile/avatar`, `profile/banner` | The member's own images, when set. |
 

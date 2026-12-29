@@ -126,7 +126,9 @@ Table `voice_sessions` (migration 0147): `id INTEGER PRIMARY KEY AUTOINCREMENT`,
 `closed_seq` is numbered from a counter at the moment of closing and is what `next` and `after` count, so an open session never holds later closes back.
 It is written beside the existing record call in the voice webhook handler, opened on a join and closed on a leave.
 An open session is also closed on a room finishing, on the stale-heartbeat sweep and on startup, so a missed leave caps the duration.
-Closed sessions are kept 90 days.
+Closed sessions are kept 30 days, as long as the call history, because the privacy page promises that for call times (owner decision 2026-12-28; it was 90 days before).
+A module therefore cannot look further back than 30 days.
+A member's own sessions are in their data export as `call_times.jsonl`.
 Account deletion removes a member's sessions.
 Only a module with an approved `log.read` can read them, and the consent line says it can see when members are in calls.
 

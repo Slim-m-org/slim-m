@@ -46,7 +46,8 @@ async fn call_of(prefix: &str, days: i64) -> (TestApp, String) {
         assert_eq!(answer.status(), StatusCode::NO_CONTENT);
     }
     for sql in [
-        "UPDATE voice_call_events SET at = at - ?1",
+        // The joins go back ten minutes more: a call over in an instant is not listed at all.
+        "UPDATE voice_call_events SET at = at - ?1 - iif(kind = 'joined', 600000, 0)",
         "UPDATE voice_sessions SET joined_at = joined_at - ?1, left_at = left_at - ?1",
     ] {
         let aged = sqlx::query(sql).bind(days * DAY_MS).execute(&app.pool);
@@ -80,4 +81,35 @@ async fn nobody_can_tell_after_a_month_who_was_in_a_call() {
         .map(|s| json!({"user": s.user_id.to_string(), "channel": s.channel_id.to_string(), "joined": s.joined_at, "left": s.left_at}))
         .collect();
     assert!(left.is_empty(), "a module can still read {left:?}");
+}
+
+#[tokio::test]
+async fn a_backlog_longer_than_one_portion_goes_in_one_sweep() {
+    let app = TestApp::start("call-age-backlog").await;
+    let lounge = app
+        .store
+        .create_channel("lounge", "voice")
+        .await
+        .unwrap()
+        .id;
+    for sql in [
+        "INSERT INTO voice_sessions (user_id, channel_id, sid, joined_at, left_at)
+         SELECT ?1, ?2, 's' || value, 1, 2 FROM numbers",
+        "INSERT INTO voice_call_events (user_id, channel_id, at, kind)
+         SELECT ?1, ?2, value, 'joined' FROM numbers",
+    ] {
+        let sql = format!(
+            "WITH RECURSIVE numbers(value) AS
+               (SELECT 1 UNION ALL SELECT value + 1 FROM numbers WHERE value < 1201) {sql}"
+        );
+        let filled = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(app.member.id)
+            .bind(lounge);
+        assert_eq!(
+            filled.execute(&app.pool).await.unwrap().rows_affected(),
+            1201
+        );
+    }
+    assert_eq!(app.store.sweep_voice_sessions().await.unwrap(), 1201);
+    assert_eq!(app.store.sweep_voice_events().await.unwrap(), 1201);
 }

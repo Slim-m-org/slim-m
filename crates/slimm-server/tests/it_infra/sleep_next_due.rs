@@ -190,7 +190,7 @@ async fn every_other_limit_is_named_to_the_millisecond_and_gone_after_its_sweep(
 
     w.put(
         "INSERT INTO voice_sessions (user_id, channel_id, left_at, sid, joined_at) VALUES (?1, ?2, ?3, 's', 1)",
-        past(90),
+        past(30),
     )
     .await;
     assert_eq!(w.ages_out("voice_sessions").await, [now - 1000]);
