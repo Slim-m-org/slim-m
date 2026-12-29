@@ -33,6 +33,7 @@ class StatusAction extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.variant = AppButtonVariant.secondary,
+    this.busy = false,
   });
 
   final String label;
@@ -41,6 +42,9 @@ class StatusAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
   final AppButtonVariant variant;
+
+  /// The press is still being answered: a spinner, and no second press.
+  final bool busy;
 
   static const _size = AppButtonSize.sm;
 
@@ -53,7 +57,8 @@ class StatusAction extends StatelessWidget {
     semanticLabel: label,
     tooltip: label,
     size: AppIconButtonSize.sm,
-    onPressed: onPressed,
+    busy: busy,
+    onPressed: busy ? null : onPressed,
   );
 
   @override
@@ -61,7 +66,8 @@ class StatusAction extends StatelessWidget {
     size: _size,
     variant: variant,
     label: label,
-    onPressed: onPressed,
+    busy: busy,
+    onPressed: busy ? null : onPressed,
   );
 }
 

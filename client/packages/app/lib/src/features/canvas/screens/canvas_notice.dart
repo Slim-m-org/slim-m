@@ -27,6 +27,8 @@ class CanvasNotice extends ConsumerStatefulWidget {
     required this.channelId,
     required this.callError,
     required this.onRetryCall,
+    required this.callRetrying,
+    required this.onDismissCall,
     required this.error,
     required this.onDismissError,
     required this.onRetryError,
@@ -38,6 +40,12 @@ class CanvasNotice extends ConsumerStatefulWidget {
 
   /// Null when the call cannot be retried, which gives its notice a close button instead.
   final VoidCallback? onRetryCall;
+
+  /// Whether the press of Rejoin is still being answered.
+  final bool callRetrying;
+
+  /// Forgets why the last join did not start, so the same answer shows again next time.
+  final VoidCallback? onDismissCall;
   final String? error;
   final VoidCallback onDismissError;
 
@@ -117,10 +125,18 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
         key: const ValueKey('call'),
         severity: BannerSeverity.error,
         message: message,
-        action: _action('Rejoin', AppIcons.startCall, retry),
+        action: _action(
+          'Rejoin',
+          AppIcons.startCall,
+          retry,
+          busy: widget.callRetrying,
+        ),
         onDismiss: retry != null
             ? null
-            : () => setState(() => _closedCallError = message),
+            : () {
+                setState(() => _closedCallError = message);
+                widget.onDismissCall?.call();
+              },
       );
     }
     return _spectatorNotice();
@@ -151,13 +167,18 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
     );
   }
 
-  Widget? _action(String label, IconData icon, VoidCallback? onPressed) =>
-      onPressed == null
+  Widget? _action(
+    String label,
+    IconData icon,
+    VoidCallback? onPressed, {
+    bool busy = false,
+  }) => onPressed == null
       ? null
       : StatusAction(
           label: label,
           icon: icon,
           variant: AppButtonVariant.soft,
+          busy: busy,
           onPressed: onPressed,
         );
 }

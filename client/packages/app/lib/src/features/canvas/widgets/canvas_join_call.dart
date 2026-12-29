@@ -35,21 +35,52 @@ final canvasJoinCallOfferedProvider = Provider.autoDispose.family<bool, String>(
 );
 
 /// Why the board's last join did not start, shown in the board's own notice.
+/// Forgotten once this channel's call is joining or up, by whichever way.
 final canvasJoinHoldProvider = StateProvider.autoDispose
-    .family<JoinHold?, String>((ref, channelId) => null);
+    .family<JoinHold?, String>((ref, channelId) {
+      ref.listen(
+        voiceFlagsProvider.select(
+          (voice) =>
+              voice.inCallStageFor(channelId) ||
+              (voice.channelId == channelId && voice.joining),
+        ),
+        (_, underWay) {
+          if (underWay) ref.controller.state = null;
+        },
+      );
+      return null;
+    });
 
-/// Every join the board makes, Join call and Rejoin alike: the confirmed join,
-/// after the switch prompt when it would leave another call.
+/// Whether a join the board started is under way, shared by Join call and Rejoin.
+final canvasJoinBusyProvider = StateProvider.autoDispose.family<bool, String>(
+  (ref, channelId) => false,
+);
+
+/// Every join the board makes, Join call and Rejoin alike, one at a time: the
+/// confirmed join, after the switch prompt when it would leave another call.
 Future<void> joinCanvasCall(
   BuildContext context,
   WidgetRef ref,
-  String channelId, {
-  bool Function()? stale,
-  ValueChanged<bool>? checking,
-}) async {
-  bool dropped() => !context.mounted || (stale?.call() ?? false);
-  // The closures below run after awaits, when the widget and its ref can be gone.
+  String channelId,
+) async {
+  // What follows an await reads the container: the widget and its ref can be gone.
   final container = ProviderScope.containerOf(context, listen: false);
+  final busy = canvasJoinBusyProvider(channelId);
+  if (container.read(busy)) return;
+  container.read(busy.notifier).state = true;
+  try {
+    await _join(context, ref, container, channelId);
+  } finally {
+    container.read(busy.notifier).state = false;
+  }
+}
+
+Future<void> _join(
+  BuildContext context,
+  WidgetRef ref,
+  ProviderContainer container,
+  String channelId,
+) async {
   final switching = callBusyElsewhere(ref.read(voiceFlagsProvider), channelId);
   if (switching) {
     final confirmed = await confirmChoice(
@@ -58,7 +89,7 @@ Future<void> joinCanvasCall(
       message: switchCallMessage,
       confirmLabel: switchCallConfirm,
     );
-    if (!confirmed || !context.mounted || dropped()) return;
+    if (!confirmed || !context.mounted) return;
   }
   await runConfirmedJoin(
     context,
@@ -71,8 +102,8 @@ Future<void> joinCanvasCall(
       if (context.mounted) _announceJoined(context, container, channelId);
     },
     host: ConfirmedJoinHost(
-      dropped: dropped,
-      checking: checking ?? (_) {},
+      dropped: () => !context.mounted,
+      checking: (_) {},
       askJoinHere: (elsewhere, proceed) =>
           unawaited(_askJoinHere(context, ref, elsewhere, proceed)),
       noticeFailed: (hold) =>
@@ -113,7 +144,7 @@ void _announceJoined(
 }
 
 /// The bar's Join call: a labelled button at pointer widths, a touch-sized icon below [compact].
-class CanvasJoinCall extends ConsumerStatefulWidget {
+class CanvasJoinCall extends ConsumerWidget {
   const CanvasJoinCall({
     super.key,
     required this.channelId,
@@ -124,44 +155,25 @@ class CanvasJoinCall extends ConsumerStatefulWidget {
   final bool compact;
 
   @override
-  ConsumerState<CanvasJoinCall> createState() => _CanvasJoinCallState();
-}
-
-class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
-  bool _checking = false;
-  int _check = 0;
-
-  Future<void> _press() {
-    final check = ++_check;
-    return joinCanvasCall(
-      context,
-      ref,
-      widget.channelId,
-      stale: () => !mounted || check != _check,
-      checking: (checking) => setState(() => _checking = checking),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!ref.watch(canvasJoinCallOfferedProvider(widget.channelId))) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(canvasJoinCallOfferedProvider(channelId))) {
       return const SizedBox.shrink();
     }
     final inCall =
-        ref
-            .watch(currentVoiceRosterProvider(widget.channelId))
-            .valueOrNull
-            ?.length ??
+        ref.watch(currentVoiceRosterProvider(channelId)).valueOrNull?.length ??
         0;
+    final busy = ref.watch(canvasJoinBusyProvider(channelId));
     final label = inCall > 0 ? 'Join call, $inCall in the call' : 'Join call';
-    if (widget.compact) {
+    if (compact) {
       return AppIconButton(
         icon: AppIcons.startCall,
         semanticLabel: label,
         tooltip: 'Join call',
         size: AppIconButtonSize.touch,
-        busy: _checking,
-        onPressed: _checking ? null : _press,
+        busy: busy,
+        onPressed: busy
+            ? null
+            : () => unawaited(joinCanvasCall(context, ref, channelId)),
       );
     }
     return AppButton(
@@ -170,8 +182,10 @@ class _CanvasJoinCallState extends ConsumerState<CanvasJoinCall> {
       icon: AppIcons.startCall,
       variant: AppButtonVariant.soft,
       size: AppButtonSize.sm,
-      busy: _checking,
-      onPressed: _checking ? null : _press,
+      busy: busy,
+      onPressed: busy
+          ? null
+          : () => unawaited(joinCanvasCall(context, ref, channelId)),
     );
   }
 }

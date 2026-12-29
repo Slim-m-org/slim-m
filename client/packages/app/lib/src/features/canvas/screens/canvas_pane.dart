@@ -309,6 +309,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     final focusedTile = _focusedTileKey;
     final voiceFlags = ref.watch(voiceFlagsProvider);
     final joinHold = ref.watch(canvasJoinHoldProvider(widget.channelId));
+    final joinBusy = ref.watch(canvasJoinBusyProvider(widget.channelId));
     final partialClear = ref.watch(
       serverInfoProvider.select(
         (info) => info.valueOrNull?.supportsPartialClear ?? false,
@@ -460,10 +461,16 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           toolsHidden: ref.watch(canvasToolsHiddenProvider),
           onToggleToolsHidden: _onToggleToolsHidden,
           readOnly: spectating,
-          callError: _callFailure(voiceFlags) ?? joinHold?.message,
-          onRetryCall: joinHold == null && voiceFlags.retryable
+          callError: joinHold?.message ?? _callFailure(voiceFlags),
+          onRetryCall: _callFailure(voiceFlags) != null && voiceFlags.retryable
               ? () => unawaited(joinCanvasCall(context, ref, widget.channelId))
               : null,
+          callRetrying: joinBusy,
+          onDismissCall: () =>
+              ref
+                      .read(canvasJoinHoldProvider(widget.channelId).notifier)
+                      .state =
+                  null,
           callDock: callDockDataFor(
             ref.watch(voiceFlagsProvider),
             ref.read(voiceControllerProvider.notifier),
