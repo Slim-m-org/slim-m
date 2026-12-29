@@ -13,7 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../members/providers/avatar_subject.dart';
 import '../../messages/providers/message_search_query.dart';
 import '../../messages/providers/message_search_request.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../move_server/providers/move_server_words.dart'
     show originOf, usernameElsewhere;

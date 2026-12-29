@@ -12,7 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import '../../../widgets/color_swatch_row.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 import '../providers/member_actions.dart';
 
 typedef _Save = Future<Object?> Function(MemberActions actions);

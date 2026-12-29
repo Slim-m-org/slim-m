@@ -19,7 +19,7 @@ import '../providers/presence_view.dart';
 import '../providers/profile_colour_key.dart';
 import '../providers/user_profiles.dart';
 import '../../../widgets/image_decode.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 
 /// [bytes] decoded for an avatar drawn at [size].
 ImageProvider avatarPicture(

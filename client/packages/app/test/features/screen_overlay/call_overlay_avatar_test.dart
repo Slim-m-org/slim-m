@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_bytes.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_version.dart';
-import 'package:slimm_app/src/features/members/widgets/profile_colour.dart';
+import 'package:slimm_app/src/features/members/providers/profile_colour.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar.dart';
 import 'package:slimm_app/src/features/screen_overlay/providers/call_overlay_avatar_render.dart';
 import 'package:slimm_api/api.dart' as api;

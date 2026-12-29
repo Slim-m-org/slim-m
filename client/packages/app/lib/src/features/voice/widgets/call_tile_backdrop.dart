@@ -9,7 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/user_profiles.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 const Color _white = Color(0xFFFFFFFF);
 const Color _black = Color(0xFF000000);

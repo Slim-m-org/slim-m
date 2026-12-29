@@ -12,7 +12,7 @@ import 'member_profile_identity.dart';
 import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'profile_banner.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 
 class ProfileCardPreview extends StatelessWidget {
   const ProfileCardPreview({

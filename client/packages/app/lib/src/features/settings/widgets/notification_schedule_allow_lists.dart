@@ -26,7 +26,7 @@ import 'notification_schedule_write.dart';
 import 'settings_hairline.dart';
 import 'settings_section_header.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 /// "Always notify me about" - People: the member card's own shortcut
 /// (`member_card_notification_schedule_action.dart`) writes to the same

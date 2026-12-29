@@ -12,7 +12,7 @@ import '../../members/providers/user_profiles.dart';
 import 'voice_call_controls.dart' show CallDockButton;
 import '../../../widgets/floating_dock_card.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 /// At or above `kCompactWidth`: a floating card, the same
 /// `FloatingDockCard` shape a call's own controls already use, positioned

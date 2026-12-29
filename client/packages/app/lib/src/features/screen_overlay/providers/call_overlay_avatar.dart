@@ -12,7 +12,7 @@ import 'package:slimm_design_system/design_system.dart'
 import '../../members/providers/avatar_bytes.dart';
 import '../../members/providers/avatar_subject.dart';
 import '../../members/providers/profile_colour_key.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 import 'call_overlay_avatar_render.dart';
 
 /// A baked picture and the key that names which one it is.

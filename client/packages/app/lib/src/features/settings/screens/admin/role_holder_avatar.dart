@@ -8,7 +8,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../members/providers/avatar_subject.dart';
-import '../../../members/widgets/profile_colour.dart';
+import '../../../members/providers/profile_colour.dart';
 import '../../../members/widgets/user_avatar.dart';
 
 Widget roleHolderAvatar(

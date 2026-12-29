@@ -23,7 +23,7 @@ import 'member_moderation_gates.dart' show timeoutActive;
 import 'member_profile_identity.dart';
 import 'member_profile_status_line.dart';
 import 'user_avatar.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 import 'role_color.dart';
 
 /// Avatar with its presence dot, name, handle, the status they typed, and the

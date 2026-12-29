@@ -13,7 +13,7 @@ import '../../../widgets/animation_gate.dart';
 import '../../../widgets/image_decode.dart';
 import '../providers/banner_bytes.dart';
 import '../providers/member_presence.dart' show memberProfileOverridesProvider;
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 
 /// Width over height of the band on every surface.
 const double kProfileBannerAspect = 4.5;

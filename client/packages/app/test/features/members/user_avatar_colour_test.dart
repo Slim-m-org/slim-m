@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
-import 'package:slimm_app/src/features/members/widgets/profile_colour.dart';
+import 'package:slimm_app/src/features/members/providers/profile_colour.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';

@@ -10,7 +10,7 @@ import '../../members/providers/person_name.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 /// Below `kCompactWidth`: a full-screen takeover, the same shape a phone's
 /// own incoming-call screen already uses - desktop-vs-mobile.md rule 7's

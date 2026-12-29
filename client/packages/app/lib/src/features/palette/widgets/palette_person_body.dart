@@ -10,7 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/avatar_subject.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 import 'command_palette_items.dart' show PaletteReason;
 import 'palette_highlight.dart';
 
