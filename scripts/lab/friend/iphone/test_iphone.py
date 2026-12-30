@@ -143,7 +143,7 @@ class Ready(unittest.TestCase):
 
     def test_calm_means_several_looks_in_a_row(self):
         for looks, calm in (([60, 10, 60, 60, 60], True), ([10] * 9, False)):
-            with mock.patch.object(ready, "busy", side_effect=[(idle, []) for idle in looks]), mock.patch.object(ready.time, "time", side_effect=range(0, 10000, 30)), mock.patch("builtins.print"):
+            with mock.patch.object(ready, "busy", side_effect=[(idle, []) for idle in looks]), mock.patch.object(ready.time, "time", side_effect=range(0, 10000, 20)), mock.patch("builtins.print"):
                 self.assertEqual(ready.calm(), calm)
 
 
@@ -182,7 +182,60 @@ class Sound(unittest.TestCase):
             tape.stop.assert_called_once()
 
 
+class SlowPhone(unittest.TestCase):
+    """A phone that has just started: what may fail does not end anything, and what is needed is tried again."""
+
+    def play(self, act, *answers):
+        with mock.patch.object(ready, "simctl", side_effect=answers) as simctl, mock.patch("builtins.print"), mock.patch.object(ready.time, "sleep"):
+            return act(), [call.args for call in simctl.call_args_list]
+
+    def test_a_nicety_may_fail(self):
+        told, calls = self.play(lambda: ready.nice("status_bar", "x"), NotSeen("no answer"), NotSeen("no answer"))
+        self.assertEqual((told, len(calls)), (False, 2))
+
+    def test_what_is_needed_gets_a_second_try_and_then_ends(self):
+        self.assertEqual(self.play(lambda: ready.needed("install", "x", limit=1), NotSeen("busy"), "done")[0], "done")
+        with self.assertRaises(SystemExit):
+            self.play(lambda: ready.needed("install", "x", limit=1), NotSeen("busy"), NotSeen("busy"))
+
+    def test_a_phone_that_does_not_come_up_is_started_again(self):
+        _, calls = self.play(lambda: ready.start("x"), "", NotSeen("no answer"), "", NotSeen("is started already"), "")
+        self.assertEqual([call[0] for call in calls], ["boot", "bootstatus", "shutdown", "boot", "bootstatus"])
+
+    def test_waits_until_it_answers_quickly_twice(self):
+        with mock.patch.object(ready.time, "time", side_effect=[0, 0, 0, 30, 30, 32, 32, 33, 33, 35, 35, 36, 36]):
+            told, calls = self.play(lambda: ready.answers("x"), NotSeen("no answer in 30 s"), "0", "0")
+        self.assertEqual((told, len(calls)), ("0", 3))
+
+    def test_a_time_limit_is_told_like_any_other_failure(self):
+        with mock.patch.object(iphone, "run", side_effect=iphone.subprocess.TimeoutExpired("xcrun", 1)), self.assertRaisesRegex(NotSeen, "spawn: no answer in 1 s"):
+            iphone.simctl("spawn", "x", timeout=1)
+
+    def test_settings_are_files_before_the_start(self):
+        with tempfile.TemporaryDirectory() as data:
+            file = Path(data) / "Library/Preferences/com.apple.keyboard.preferences.plist"
+            file.parent.mkdir(parents=True)
+            file.write_bytes(ready.plistlib.dumps({"kept": 1, "KeyboardPrediction": True}))
+            ready.settle(data)
+            held = ready.plistlib.loads(file.read_bytes())
+            self.assertEqual((held["kept"], held["KeyboardPrediction"], held["DidShowContinuousPathIntroduction"]), (1, False, True))
+
+
 class Conclusion(unittest.TestCase):
+    def test_a_round_that_breaks_off_leaves_the_others_and_the_table(self):
+        def play(number, given):
+            given.told.append([{"number": 1, "ok": True, "told": None}])
+            if number == 1:
+                raise RuntimeError("no Space")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "iphone").write_text("x")
+            with mock.patch.object(iphone_story, "play", play), mock.patch.object(iphone_story, "signal"), mock.patch("builtins.print"), mock.patch.object(iphone_story.traceback, "print_exc"), \
+                    mock.patch.object(sys, "argv", ["story", folder, folder, folder + "/out", "--rounds", "2"]):
+                self.assertEqual(iphone_story.main(), 1)
+            rounds = iphone_story.json.loads((Path(folder) / "out/rounds.json").read_text())
+        self.assertEqual([len(steps) for steps in rounds], [2, 1])
+        self.assertEqual((rounds[0][1]["number"], "no Space" in rounds[0][1]["told"]), (2, True))
+
     def test_a_story_that_was_cut_off_is_no_success(self):
         with tempfile.TemporaryDirectory() as folder:
             place = Path(folder)

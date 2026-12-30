@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -27,6 +28,7 @@ from slimlab.recorder import Recorder
 from slimlab.steps import Steps
 from slimlab.story import TABLE, Story, summary
 
+ORDER = (1, 2, 3, 4, 5, 6, 9, 11, 12, 13, 14, 7, 10, 8)  # The most telling first, for the hour may end.
 NOT_HERE = {}  # Step and reason, once a run has shown that the simulator cannot do it.
 LETTERS = ("extra-small", "accessibility-large", "large")
 
@@ -330,6 +332,13 @@ def keep(given):
     (given.out / "rounds.json").write_text(json.dumps(given.told, indent=1, ensure_ascii=False))
 
 
+def broke_off(given):
+    """Told with the first step that had no turn yet."""
+    done = {step["number"] for step in given.told[-1]}
+    number = next((n for n in ORDER if n in {*given.steps, 2} and n not in done), 2)
+    given.told[-1].append({"number": number, "step": TABLE[number], "ok": False, "told": "LAB the round broke off: " + traceback.format_exc().strip()[-300:]})
+
+
 def play(number, given):
     seed, wanted = given.seed + number - 1, given.steps
     recorder = Recorder(given.out / f"round-{number}", given.out / "private" / f"round-{number}", seed=seed, platform="iphone simulator")
@@ -337,12 +346,14 @@ def play(number, given):
     given.told.append(story.steps)
     env = lambda name: {"FILES": str(recorder.folder / name)}
     print(f"== round {number}, seed {seed}", flush=True)
-    driver_lives(given)
     until = time.time() + given.minutes * 60 / given.rounds
     try:
+        driver_lives(given)
         if 1 in wanted:
             story.step(1, lambda: first_space(story, recorder, given, env))
             keep(given)
+            if not story.steps[-1]["ok"]:
+                driver_lives(given)
         space = Space(given.built, recorder.private / "second").up()
         story.after(space.down)
         story.after(lambda: servers_said(space, recorder.folder, "second"))
@@ -411,7 +422,12 @@ def main():
     try:
         for number in range(1, given.rounds + 1):
             if time.time() < given.until:
-                play(number, given)
+                try:
+                    play(number, given)
+                except Exception:  # A round that breaks off must not take the others and the table with it.
+                    traceback.print_exc()
+                    broke_off(given)
+                keep(given)
         whole = bool(given.told)
     except CutOff:
         print("CUT OFF: what was not finished counts as not tried", flush=True)

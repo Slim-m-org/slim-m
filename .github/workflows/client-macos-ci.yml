@@ -152,11 +152,12 @@ jobs:
           for part in web servers app-iphone; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/lab"; done
           "$RUNNER_TEMP/venv/bin/python" scripts/lab/iphone_story.py check "$RUNNER_TEMP/lab"
       - name: silent wires for the simulator's microphone and loudspeaker
+        continue-on-error: true  # Only the calls need them.
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          brew install --quiet switchaudio-osx sox
-          brew install --quiet --cask blackhole-2ch blackhole-16ch
+          brew install --quiet switchaudio-osx sox || brew install --quiet switchaudio-osx sox
+          brew install --quiet --cask blackhole-2ch blackhole-16ch || brew install --quiet --cask blackhole-2ch blackhole-16ch
           sudo killall coreaudiod || true
           for _ in $(seq 30); do
             SwitchAudioSource -a | grep -q "BlackHole 16ch" && break
@@ -171,11 +172,15 @@ jobs:
       - name: the driver
         run: |
           set -euo pipefail
-          xcodebuild build-for-testing -quiet -project scripts/lab/friend/iphone/Driver.xcodeproj -scheme Driver \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/lab/phone/driver" CODE_SIGNING_ALLOWED=NO
+          build() {
+            xcodebuild build-for-testing -quiet -project scripts/lab/friend/iphone/Driver.xcodeproj -scheme Driver \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/lab/phone/driver" CODE_SIGNING_ALLOWED=NO
+          }
+          build || build
           find "$RUNNER_TEMP/lab/phone/driver/Build/Products" -maxdepth 2
       - name: a phone with the app in it
-        timeout-minutes: 20
+        id: phone
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           ready() { "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/friend/iphone/ready.py "$1" "$RUNNER_TEMP/lab/phone" "${@:2}"; }
@@ -188,6 +193,11 @@ jobs:
           left=$((46 - ($(date +%s) - BEGAN) / 60))
           exec "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
             --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes "$left"
+      - name: whether iOS can read a clip in Ogg
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: scripts/lab/friend/iphone/clips/try.sh "$RUNNER_TEMP/lab"
       - name: what is there at the end, also of a story that was cut off
         if: always()
         timeout-minutes: 4

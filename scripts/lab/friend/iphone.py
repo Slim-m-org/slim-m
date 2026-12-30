@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+import psutil
 from PIL import Image
 
 from driver import Common, NotSeen, run, tidy
@@ -93,6 +94,8 @@ def simctl(*words, timeout=120, **more):
         return run("xcrun", "simctl", *words, timeout=timeout, **more).decode(errors="replace").strip()
     except subprocess.CalledProcessError as error:
         raise NotSeen(f"simctl {words[0]}: {error.stderr.decode(errors='replace').strip()[-400:]}") from None
+    except subprocess.TimeoutExpired:
+        raise NotSeen(f"simctl {words[0]}: no answer in {timeout} s") from None
 
 
 def below(items, kind):
@@ -121,18 +124,21 @@ class Driver(Common):
     # The app's life.
     def do_fresh(self, app):
         """The app newly installed, as on a phone that never had it: the app itself drops what an earlier install left in the keychain."""
-        self.simctl("uninstall", APP)
+        try:
+            self.simctl("uninstall", APP, timeout=60)
+        except NotSeen:  # Once more, for a busy phone; an app that stays would not be a new one.
+            self.simctl("uninstall", APP, timeout=60)
         with contextlib.suppress(NotSeen):  # iOS may have forgotten the app's permissions already.
-            self.simctl("privacy", "reset", "all", APP)
+            self.simctl("privacy", "reset", "all", APP, timeout=30)
         self.do_install(app)
 
     def do_install(self, app):
         """Over the one that is there, which is what an update does."""
-        self.simctl("install", app, timeout=600)
+        self.simctl("install", app, timeout=240)
 
     def do_start(self):
         """A tap on the icon: starts the app, or brings the running one to the front. Slow machines need minutes for the first start."""
-        return simctl("launch", f"--stdout={self.files}/app.out", f"--stderr={self.files}/app.err", self.device, APP, timeout=300)
+        return simctl("launch", f"--stdout={self.files}/app.out", f"--stderr={self.files}/app.err", self.device, APP, timeout=240)
 
     do_foreground = do_start
 
@@ -140,8 +146,11 @@ class Driver(Common):
         self.simctl("terminate", APP)
 
     def pid(self):
-        """The simulated phone's programs are ordinary programs of the Mac."""
-        for line in self.simctl("spawn", "launchctl", "list").splitlines():
+        """The simulated phone's programs are ordinary programs of the Mac, so the Mac is asked first; the phone itself may be slow to tell."""
+        for program in psutil.process_iter(["exe"]):
+            if f"/{self.device}/" in (program.info["exe"] or "") and program.info["exe"].endswith("/Runner.app/Runner"):
+                return program.pid
+        for line in self.simctl("spawn", "launchctl", "list", timeout=20).splitlines():
             if f"UIKitApplication:{APP}[" in line and line.split()[0].isdigit():
                 return int(line.split()[0])
         return None
@@ -360,7 +369,7 @@ class Driver(Common):
         raise NotSeen("the phone did not unlock")
 
     def do_locked(self):
-        told = self.simctl("spawn", "notifyutil", "-g", "com.apple.springboard.lockstate")
+        told = self.simctl("spawn", "notifyutil", "-g", "com.apple.springboard.lockstate", timeout=30)
         return bool(int(re.search(r"(\d+)\s*$", told)[1]))
 
     def do_turn(self):
