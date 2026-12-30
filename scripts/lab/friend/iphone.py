@@ -337,6 +337,10 @@ class Driver(Common):
         self.tapes = {}
         return starts
 
+    def close(self):
+        """A friend that ends in the middle of a call leaves no recording behind."""
+        self.do_record_stop()
+
     # The phone itself.
     def do_home(self):
         self.finger.ask("home")

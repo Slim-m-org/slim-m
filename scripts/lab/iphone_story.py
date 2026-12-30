@@ -3,6 +3,8 @@
 """A made-up person uses the real slim-m app in the iPhone simulator through its screen, together with a friend in a browser, on a throwaway Space.
 
     iphone_story.py BUILT PHONE OUT [--rounds 3] [--steps 1-6,9] [--seed 1]
+    iphone_story.py check BUILT  whether every part is there
+    iphone_story.py table OUT    the table of a story that was cut off
 BUILT holds slimm-server, livekit, web/ and Runner.app; PHONE is the folder of friend/iphone/ready.py, which made the phone ready.
 """
 import argparse
@@ -10,6 +12,7 @@ import json
 import os
 import random
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -310,10 +313,28 @@ def first_space(story, recorder, given, env):
             servers_said(space, recorder.folder, "first")
 
 
+class CutOff(BaseException):
+    """The time is up, or the runner wants to stop. No Exception, so that no step takes it for a failure of its own."""
+
+
+def cut_off(*_):
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, signal.SIG_IGN)  # Once is enough: the tidying is not to be cut off as well.
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)  # Tidying that hangs is ended for good.
+    signal.alarm(150)
+    raise CutOff
+
+
+def keep(given):
+    """After every step, for a story may be cut off at any time."""
+    (given.out / "rounds.json").write_text(json.dumps(given.told, indent=1, ensure_ascii=False))
+
+
 def play(number, given):
     seed, wanted = given.seed + number - 1, given.steps
     recorder = Recorder(given.out / f"round-{number}", given.out / "private" / f"round-{number}", seed=seed, platform="iphone simulator")
     story = Story(recorder, seed)
+    given.told.append(story.steps)
     env = lambda name: {"FILES": str(recorder.folder / name)}
     print(f"== round {number}, seed {seed}", flush=True)
     driver_lives(given)
@@ -321,6 +342,7 @@ def play(number, given):
     try:
         if 1 in wanted:
             story.step(1, lambda: first_space(story, recorder, given, env))
+            keep(given)
         space = Space(given.built, recorder.private / "second").up()
         story.after(space.down)
         story.after(lambda: servers_said(space, recorder.folder, "second"))
@@ -339,8 +361,10 @@ def play(number, given):
                 acts.open_channel(friend, "general")
             return {"link": by, "windows of iOS": app.ask("answered")}
 
-        if not story.step(2, come_together):
-            return story.steps
+        came = story.step(2, come_together)
+        keep(given)
+        if not came:
+            return
         plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away),
                 (11, steps.locked), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.share)]
         for step, act in plan:
@@ -348,13 +372,25 @@ def play(number, given):
                 if not story.steps[-1]["ok"]:
                     driver_lives(given)
                 story.step(step, act, "phone locked while the call goes on" if act == steps.locked else None)
+                keep(given)
     finally:
         recorder.close(steps=story.steps)
         story.close()
-    return story.steps
+
+
+def missing(built):
+    """The parts without which no story can be told."""
+    return [part for part in ("web/index.html", "slimm-server", "livekit", "Runner.app/Info.plist") if not (built / part).is_file()]
 
 
 def main():
+    if sys.argv[1:2] == ["check"]:
+        if gone := missing(Path(sys.argv[2])):
+            print(f"::error::the story cannot begin without {', '.join(gone)}")
+        return int(bool(gone))
+    if sys.argv[1:2] == ["table"]:
+        summary(json.loads((Path(sys.argv[2]) / "rounds.json").read_text()), NOT_HERE, "the iPhone simulator, cut off")
+        return 1
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("built", type=lambda p: Path(p).resolve())
     parser.add_argument("phone", type=lambda p: Path(p).resolve())
@@ -362,18 +398,27 @@ def main():
     parser.add_argument("--rounds", type=int, default=1)
     parser.add_argument("--steps", type=numbers, default=set(TABLE))
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--minutes", type=float, default=600, help="for all rounds; steps after 6 are left out when a round has used up its share")
+    parser.add_argument("--minutes", type=float, default=600, help="for all rounds; steps after 6 are left out when a round has used up its share, and 3 minutes later all ends")
     given = parser.parse_args()
     given.until = time.time() + given.minutes * 60
     os.environ["IPHONE"] = (given.phone / "iphone").read_text().strip()
-    begin, rounds = time.time(), []
-    for number in range(1, given.rounds + 1):
-        if time.time() < given.until:
-            rounds.append(play(number, given))
-            (given.out / "rounds.json").write_text(json.dumps(rounds, indent=1, ensure_ascii=False))
-    summary(rounds, NOT_HERE, "the iPhone simulator")
+    begin, given.told, whole = time.time(), [], False
+    given.out.mkdir(parents=True, exist_ok=True)
+    keep(given)
+    for name in (signal.SIGINT, signal.SIGTERM, signal.SIGALRM):
+        signal.signal(name, cut_off)
+    signal.alarm(max(1, int(given.minutes * 60) + 180))
+    try:
+        for number in range(1, given.rounds + 1):
+            if time.time() < given.until:
+                play(number, given)
+        whole = bool(given.told)
+    except CutOff:
+        print("CUT OFF: what was not finished counts as not tried", flush=True)
+    summary(given.told, NOT_HERE, "the iPhone simulator")
+    (given.out / "told").touch()
     print(f"{time.time() - begin:.0f} s")
-    return int(any(not s["ok"] for steps in rounds for s in steps))
+    return int(not whole or any(not s["ok"] for steps in given.told for s in steps))
 
 
 if __name__ == "__main__":

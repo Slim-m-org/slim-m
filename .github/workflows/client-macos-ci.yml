@@ -17,7 +17,7 @@ on:
         required: false
         default: '1-16'
       built_run:
-        description: A run whose server, web app and iPhone app are taken over instead of building them again.
+        description: A run whose finished parts are taken over. What it does not have is built here; the web app it must have.
         required: false
         default: ''
 
@@ -51,93 +51,21 @@ jobs:
           retention-days: 5
           if-no-files-found: error
 
-  servers:
-    if: inputs.built_run == ''
-    name: slim-m server and LiveKit
+  # One Mac does everything: GitHub sometimes has none to give and cancels the job after 15 minutes, so a run asks for one only once.
+  story:
+    name: the story on an iPhone
+    needs: web
+    if: ${{ !cancelled() && (needs.web.result == 'success' || inputs.built_run != '') }}
     runs-on: xcode-27
     timeout-minutes: 60
     env:
       SQLX_OFFLINE: 'true'
       CARGO_PROFILE_DEV_DEBUG: '0'
       LIVEKIT_COMMIT: 8a74bad9688b94282ffb8f511a1f6645738886d1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/select-xcode
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
-        with:
-          cache: false
-          rustflags: ''
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: '1.26'
-          cache: false
-      - name: LiveKit as it is
-        run: |
-          set -euo pipefail
-          git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
-          cd "$RUNNER_TEMP/livekit"
-          test "$(git rev-parse HEAD)" = "$LIVEKIT_COMMIT"
-          mkdir "$RUNNER_TEMP/servers"
-          CGO_ENABLED=1 go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server
-      - name: slim-m server
-        run: |
-          set -euo pipefail
-          cargo build --locked --bin slimm-server
-          cp target/debug/slimm-server "$RUNNER_TEMP/servers/"
-          tar -cf servers.tar -C "$RUNNER_TEMP/servers" .
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: lab-servers
-          path: servers.tar
-          retention-days: 5
-          if-no-files-found: error
-
-  app:
-    # After the servers: one Mac at a time.
-    needs: servers
-    if: inputs.built_run == ''
-    name: the app for the iPhone simulator
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/select-xcode
-      - name: set up flutter (stable channel)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.47.0
-          cache: false
-      - uses: ./.github/actions/native-hooks-cache
-        with:
-          cache: 'false'
-      - name: resolve workspace dependencies
-        working-directory: client
-        run: flutter pub get --enforce-lockfile
-      - name: put the made-up camera into the plugin
-        run: scripts/call_frames/apple_setup.sh camera
-      - name: build
-        run: |
-          set -euo pipefail
-          (cd client/packages/app && flutter build ios --simulator --debug --no-codesign)
-          tar -cf app-iphone.tar -C client/packages/app/build/ios/iphonesimulator Runner.app
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: lab-app-iphone
-          path: app-iphone.tar
-          retention-days: 5
-          if-no-files-found: error
-
-  story:
-    name: the story on an iPhone
-    needs: [web, servers, app]
-    if: ${{ !cancelled() && !failure() }}
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
       ROUNDS: ${{ inputs.rounds }}
       STEPS: ${{ inputs.steps }}
     steps:
+      - run: echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/select-xcode
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -145,17 +73,77 @@ jobs:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          pattern: lab-*
-          path: ${{ runner.temp }}/built
+          pattern: '{parts,lab-web,lab-servers}'
+          path: ${{ runner.temp }}/parts
           merge-multiple: true
           run-id: ${{ inputs.built_run || github.run_id }}
           github-token: ${{ github.token }}
-      - name: unpack what the other jobs built
+      - name: which parts are there already
+        id: have
+        run: |
+          set -euo pipefail
+          ls -la "$RUNNER_TEMP/parts"
+          test -s "$RUNNER_TEMP/parts/web.tar" || { echo "::error::the run that is taken over has no web app"; exit 1; }
+          for part in servers app-iphone; do
+            if [ -s "$RUNNER_TEMP/parts/$part.tar" ]; then echo "$part=yes"; else echo "$part=no"; fi
+          done | tee -a "$GITHUB_OUTPUT"
+
+      - if: steps.have.outputs.servers == 'no'
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          cache: false
+          rustflags: ''
+      - if: steps.have.outputs.servers == 'no'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: build LiveKit as released, and the slim-m server
+        if: steps.have.outputs.servers == 'no'
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
+          test "$(git -C "$RUNNER_TEMP/livekit" rev-parse HEAD)" = "$LIVEKIT_COMMIT"
+          mkdir "$RUNNER_TEMP/servers"
+          (cd "$RUNNER_TEMP/livekit" && CGO_ENABLED=1 go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server)
+          cargo build --locked --bin slimm-server
+          cp target/debug/slimm-server "$RUNNER_TEMP/servers/"
+          tar -cf "$RUNNER_TEMP/parts/servers.tar" -C "$RUNNER_TEMP/servers" .
+
+      - name: set up flutter (stable channel)
+        if: steps.have.outputs.app-iphone == 'no'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.0
+          cache: false
+      - if: steps.have.outputs.app-iphone == 'no'
+        uses: ./.github/actions/native-hooks-cache
+        with:
+          cache: 'false'
+      - name: build the app for the simulator, with the made-up camera
+        if: steps.have.outputs.app-iphone == 'no'
+        run: |
+          set -euo pipefail
+          (cd client && flutter pub get --enforce-lockfile)
+          scripts/call_frames/apple_setup.sh camera
+          (cd client/packages/app && flutter build ios --simulator --debug --no-codesign)
+          tar -cf "$RUNNER_TEMP/parts/app-iphone.tar" -C client/packages/app/build/ios/iphonesimulator Runner.app
+      - name: keep all parts for later runs
+        if: always() && steps.have.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: parts
+          overwrite: true
+          path: ${{ runner.temp }}/parts/*.tar
+          retention-days: 5
+          if-no-files-found: error
+      - name: every part is there
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/lab/phone"
-          for tar in "$RUNNER_TEMP"/built/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/lab"; done
-          ls "$RUNNER_TEMP/lab"
+          for part in web servers app-iphone; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/lab"; done
+          python3 scripts/lab/iphone_story.py check "$RUNNER_TEMP/lab"
       - name: python for the friends
         run: |
           set -euo pipefail
@@ -164,6 +152,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.66.1 psutil==7.2.2 pillow==13.0.0 numpy==2.6.0 pyobjc-framework-Vision==13.1
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts/lab/friend/iphone
       - name: silent wires for the simulator's microphone and loudspeaker
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           brew install --quiet switchaudio-osx sox
@@ -186,6 +175,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/lab/phone/driver" CODE_SIGNING_ALLOWED=NO
           find "$RUNNER_TEMP/lab/phone/driver/Build/Products" -maxdepth 2
       - name: a phone with the app in it
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           ready() { "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/friend/iphone/ready.py "$1" "$RUNNER_TEMP/lab/phone" "${@:2}"; }
@@ -193,24 +183,20 @@ jobs:
           ready driver
           ready app "$RUNNER_TEMP/lab/Runner.app"
       - name: the story
-        timeout-minutes: 40
         run: |
-          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
-            --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes 34
-      - name: what is on the screen at the end
+          # What is left of the hour, less the time to tidy up and upload; exec, so that a signal to stop reaches the story itself.
+          left=$((46 - ($(date +%s) - BEGAN) / 60))
+          exec "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
+            --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes "$left"
+      - name: what is there at the end, also of a story that was cut off
         if: always()
-        run: |
-          set -uo pipefail
-          mkdir -p "$RUNNER_TEMP/lab/out/end"
-          xcrun simctl io booted screenshot "$RUNNER_TEMP/lab/out/end/phone.png" || true
-          screencapture -x "$RUNNER_TEMP/lab/out/end/mac.png" || true
-          cp "$RUNNER_TEMP"/lab/phone/driver-*.log "$RUNNER_TEMP/lab/out/end/" || true
-          cp ~/Library/Logs/DiagnosticReports/*.ips "$RUNNER_TEMP/lab/out/end/" || true
-          tail -n 40 "$RUNNER_TEMP"/lab/out/end/driver-*.log || true
+        timeout-minutes: 4
+        run: scripts/lab/friend/iphone/collect.sh "$RUNNER_TEMP/lab"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: story-iphone
+          overwrite: true
           path: |
             ${{ runner.temp }}/lab/out
             !${{ runner.temp }}/lab/out/private

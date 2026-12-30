@@ -173,6 +173,25 @@ class Sound(unittest.TestCase):
                 self.assertEqual(round(tape.stop(), 3), 0.05)
             self.assertEqual(round(tape.start, 3), 100.0)
 
+    def test_a_friend_that_leaves_stops_its_recording(self):
+        with tempfile.TemporaryDirectory() as folder:
+            phone, tape = Phone([TOP]), mock.Mock(start=1.0, stop=mock.Mock(return_value=0))
+            phone.folder, phone.tapes = Path(folder), {"ears": tape}
+            phone.close()
+            phone.close()
+            tape.stop.assert_called_once()
+
+
+class Conclusion(unittest.TestCase):
+    def test_a_story_that_was_cut_off_is_no_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            (place / "iphone").write_text("x")
+            for play, code in ((lambda number, given: given.told.append([{"number": 2, "ok": True, "told": None}]), 0), (mock.Mock(side_effect=iphone_story.CutOff), 1)):
+                with mock.patch.object(iphone_story, "play", play), mock.patch.object(iphone_story, "signal"), mock.patch.object(iphone_story, "summary"), mock.patch("builtins.print"), \
+                        mock.patch.object(sys, "argv", ["story", folder, folder, str(place / "out")]):
+                    self.assertEqual(iphone_story.main(), code)
+
 
 if __name__ == "__main__":
     unittest.main()
