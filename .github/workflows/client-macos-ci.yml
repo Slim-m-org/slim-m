@@ -141,7 +141,7 @@ jobs:
       - name: python for the friends
         run: |
           set -euo pipefail
-          # Licences: playwright Apache-2.0, psutil and numpy BSD-3-Clause, pillow MIT-CMU, pyobjc MIT; below sox GPL-2.0, switchaudio-osx MIT, BlackHole GPL-3.0.
+          # Licences: playwright Apache-2.0, psutil and numpy BSD-3-Clause, pillow MIT-CMU, pyobjc MIT; below sox GPL-2.0, tesseract Apache-2.0, switchaudio-osx MIT, BlackHole GPL-3.0.
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.66.1 psutil==7.2.2 pillow==13.0.0 numpy==2.6.0 pyobjc-framework-Vision==13.1
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts/lab/friend/iphone
@@ -156,7 +156,7 @@ jobs:
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          brew install --quiet switchaudio-osx sox || brew install --quiet switchaudio-osx sox
+          brew install --quiet switchaudio-osx sox tesseract || brew install --quiet switchaudio-osx sox tesseract
           brew install --quiet --cask blackhole-2ch blackhole-16ch || brew install --quiet --cask blackhole-2ch blackhole-16ch
           sudo killall coreaudiod || true
           for _ in $(seq 30); do
@@ -179,7 +179,6 @@ jobs:
           build || build
           find "$RUNNER_TEMP/lab/phone/driver/Build/Products" -maxdepth 2
       - name: a phone with the app in it
-        id: phone
         timeout-minutes: 30
         run: |
           set -euo pipefail
@@ -193,11 +192,6 @@ jobs:
           left=$((46 - ($(date +%s) - BEGAN) / 60))
           exec "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
             --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes "$left"
-      - name: whether iOS can read a clip in Ogg
-        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 3
-        run: scripts/lab/friend/iphone/clips/try.sh "$RUNNER_TEMP/lab"
       - name: what is there at the end, also of a story that was cut off
         if: always()
         timeout-minutes: 4

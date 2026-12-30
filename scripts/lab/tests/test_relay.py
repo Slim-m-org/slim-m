@@ -127,6 +127,12 @@ class Relays(unittest.TestCase):
         self.assertEqual(self.get("/version"), b"come to 127.0.0.1:23100 or 127.0.0.1%3A23100")
         self.assertIn(b"Host: 127.0.0.1:23000", self.asked)
 
+    def test_one_answer_can_be_given_instead(self):
+        self.way.instead["/soundboard/x/audio"] = ("audio/ogg", b"OggS")
+        with urllib.request.urlopen(self.way.url + "/soundboard/x/audio?a=1", timeout=3) as told:
+            self.assertEqual(("audio/ogg", b"OggS"), (told.headers["Content-Type"], told.read()))
+        self.assertIn(b"come to", self.get("/soundboard/y/audio"))
+
     def test_cut_and_back(self):
         for how in ("link", "silent"):
             self.way.cut(how)

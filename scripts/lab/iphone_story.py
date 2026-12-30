@@ -377,12 +377,12 @@ def play(number, given):
         if not came:
             return
         plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away),
-                (11, steps.locked), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.screen)]
+                (11, steps.locked), (0, lambda: steps.clips("lab-pass-dee-1")), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.screen)]
         for step, act in plan:
-            if step in wanted and (step <= 6 or time.time() < until):
+            if (step or 6) in wanted and (0 < step <= 6 or time.time() < until):
                 if not story.steps[-1]["ok"]:
                     driver_lives(given)
-                story.step(step, act, "phone locked while the call goes on" if act == steps.locked else None)
+                story.step(step, act, "phone locked while the call goes on" if act == steps.locked else "soundboard clips in a call" if not step else None)
                 keep(given)
     finally:
         recorder.close(steps=story.steps)

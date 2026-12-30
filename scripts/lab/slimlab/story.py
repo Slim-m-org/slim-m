@@ -25,7 +25,7 @@ class Story:
         self.friends, self.steps, self.ends = [], [], []
 
     def step(self, number, act, title=None):
-        """`act` gives back what was seen; a dict with `ok` False, or a FriendError, makes the step fail."""
+        """Number 0 is for what stands in no row of the table. `act` gives back what was seen; a dict with `ok` False, or a FriendError, makes the step fail."""
         title = title or TABLE[number]
         # Each step draws from its own numbers, so that a slow step cannot change what the later ones do.
         self.pick.seed(f"{self.seed}/{number}/{title}")
@@ -74,6 +74,8 @@ def summary(rounds, not_here, platform):
         last = next((s for s in reversed(tries) if not s["ok"]), tries[-1] if tries else None)
         told = not_here.get(number, "") if not last else json.dumps(last["told"], ensure_ascii=False)[:300]
         lines.append(f"| {number} | {title} | {state} | {told.replace('|', '/')} |")
+    # What stands in no row of the table, such as whether the app starts at all.
+    lines += [f"| + | {step['step']} | {'yes' if step['ok'] else 'no'} | {json.dumps(step['told'], ensure_ascii=False)[:300].replace('|', '/')} |" for steps in rounds for step in steps if step["number"] not in TABLE]
     text = "\n".join(lines)
     print(text, flush=True)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

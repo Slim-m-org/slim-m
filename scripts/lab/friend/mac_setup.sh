@@ -3,7 +3,7 @@
 #
 # Gets a rented Mac ready for the lab's friends. It changes the machine, so it runs nowhere else.
 #   mac_setup.sh camera   puts the made-up camera into the WebRTC plugin, before an app is built
-#   mac_setup.sh sound    two silent loopback devices, one as everybody's microphone, one as the loudspeaker
+#   mac_setup.sh sound    two silent loopback devices, one as everybody's microphone, one as the loudspeaker, and a reader for pictures
 #   mac_setup.sh desk     a tidy desk, and the one right that no window can give: recording the screen
 #   mac_setup.sh before   the last released app before this one, into the folder given
 set -euo pipefail
@@ -29,9 +29,9 @@ PY
 }
 
 sound() {
-  brew install switchaudio-osx sox
+  brew install switchaudio-osx sox tesseract
   brew install --cask blackhole-2ch blackhole-16ch
-  brew list --formula --versions switchaudio-osx sox
+  brew list --formula --versions switchaudio-osx sox tesseract
   brew list --cask --versions blackhole-2ch blackhole-16ch
   sudo killall coreaudiod || true
   for _ in $(seq 30); do

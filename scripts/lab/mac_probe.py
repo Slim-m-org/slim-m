@@ -6,6 +6,7 @@
 """
 import json
 import os
+import subprocess
 import sys
 import time
 import traceback
@@ -13,10 +14,13 @@ from pathlib import Path
 
 app, out = (Path(p).resolve() for p in sys.argv[1:3])
 os.environ["LAB_APP"] = str(app)
-sys.path.insert(0, str(Path(__file__).resolve().parent / "friend"))
+HELPERS = Path(__file__).resolve().parent / "friend"
+sys.path.insert(0, str(HELPERS))
 import eyes  # noqa: E402
 import mac_api  # noqa: E402
+import mac_copy  # noqa: E402
 import macos  # noqa: E402
+from slimlab import media  # noqa: E402
 
 out.mkdir(parents=True, exist_ok=True)
 driver, failed = None, []
@@ -38,6 +42,22 @@ def keep(name, value):
     return len(value.get("items", value))
 
 
+def played(name, kind):
+    """What Apple's player says of the file, and whether its words come out of the loudspeaker."""
+    folder = out / "clips" / name.split(".")[0]
+    driver.do_record(folder)
+    time.sleep(1)
+    said = subprocess.run([sys.executable, HELPERS / "mac_player.py", HELPERS / "sounds" / name, kind], capture_output=True, text=True, timeout=60)
+    driver.do_record_stop()
+    return {"player": json.loads(said.stdout) if said.stdout.strip() else said.stderr[-300:], "likeness of what sounds": media.clip_heard(folder)}
+
+
+def observed(name):
+    text = driver.log.read_text(errors="replace")
+    (out / name).write_text(text)
+    return [line[:160] for line in text.splitlines() if "[lab]" in line or "  slimm_app  " in line or "AppKit  " in line or "window_manager" in line][:24]
+
+
 def named():
     return [f"{i['role']} {i['name'] or i['value']!r}"[:60] for i in driver.elements()]
 
@@ -47,7 +67,16 @@ tried("sizes of the screen", lambda: [mac_api.display(), mac_api.displays()])
 driver = macos.Driver()
 tried("how words are read in a picture", eyes.way_to_read)
 tried("sound devices", lambda: macos.run("SwitchAudioSource", "-a").decode().split("\n"))
-tried("the app starts", lambda: driver.do_start(width=1200, height=700))
+for ogg, sort in (("plain.wav", "audio/wav"), ("vorbis.ogg", "audio/ogg"), ("opus.ogg", "audio/ogg")):
+    tried(f"Apple's player and {ogg}", lambda: played(ogg, sort))
+tried("the app starts, as it is", lambda: driver.do_start(width=1200, height=700))
+if not driver.do_alive():
+    tried("its log", lambda: (out / "app-as-it-is.log").write_text("\n".join(driver.do_log())))
+    copy = tried("a copy with the observer", lambda: mac_copy.make(app, app.parent / "observed/slimm_app.app"))
+    tried("the copy starts, only observed", lambda: driver.do_start(path=str(copy)))
+    tried("what the observer saw", lambda: observed("observed.log"))
+    tried("the copy starts on its crutch", lambda: driver.do_start(path=str(copy), stays=True, width=1200, height=700))
+    tried("what the observer saw then", lambda: observed("crutch.log"))
 tried("a picture", lambda: driver.do_shot(str(out / "start.webp")))
 tried("the windows around", lambda: keep("around.json", driver.do_around()))
 tried("the tree", lambda: keep("tree-start.json", driver.do_view()))
