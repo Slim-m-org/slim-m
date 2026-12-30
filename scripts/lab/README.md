@@ -63,7 +63,7 @@ When pictures cannot be read at all, the friend goes on with the tree alone and 
 
 Probe and story both check the untouched app: it still runs 30 s after its start, the window grows from the start picture to full size, the red button hides it with close to tray on and quits with it off, `open -a` brings a hidden window back, and Command and Q quits.
 The close to tray choice is written into the app's own preferences with `defaults`, so **the switch in Settings is not tried here**.
-A release build prints no log, so a warning of the app about its window cannot be read; the size of the app's view in the tree stands in for it.
+A release build prints no log, so a warning of the app about its window cannot be read; where the sign-in buttons lie in the window stands in for it.
 
 ## Sounds copied from Discord
 

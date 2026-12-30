@@ -28,7 +28,7 @@ class App:
         return {"window": [0, 31, 1280, 751], "windows since the start": self.faults.get("windows", SPLASH_THEN_FULL)}
 
     def see(self):
-        return [{"role": "group", "name": "slim-m", "x": 0, "y": 63, "w": 1280, "h": self.faults.get("view", 688)}]
+        return [{"role": "button", "name": "Connect to a Space. You run your own.", "x": self.faults.get("button_x", 540), "y": 450, "w": 460, "h": 70}]
 
     def tap(self, name, role):
         self.shown = False
@@ -72,7 +72,7 @@ class Windows(unittest.TestCase):
 
     def test_each_fault_fails_its_own_check(self):
         titles = [title for title, _ in window_checks.CHECKS]
-        for faults, expected in (({"ends_after": 20}, titles[0]), ({"windows": [[0.0, [[1280.0, 720.0]]]]}, titles[1]), ({"view": 228}, titles[1]),
+        for faults, expected in (({"ends_after": 20}, titles[0]), ({"windows": [[0.0, [[1280.0, 720.0]]]]}, titles[1]), ({"button_x": 0}, titles[1]),
                                  ({"red_quits": True}, titles[2]), ({"stays_hidden": True}, titles[2]), ({"choice_ignored": True}, titles[3]), ({"no_quit": True}, titles[4])):
             with self.subTest(faults=faults):
                 self.assertEqual([expected], self.failed(**faults))

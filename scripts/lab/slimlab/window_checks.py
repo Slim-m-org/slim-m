@@ -5,7 +5,6 @@ import time
 from .friend import FriendError
 
 SPLASH = [360, 260]
-TITLE_BAR = 40  # A little more than macOS draws.
 
 
 def _within(seconds, check, complaint):
@@ -35,11 +34,12 @@ def grows(ask):
     full = next((at for at, size in sizes if splash is not None and at > splash and size[0] > SPLASH[0]), None)
     if full is None:
         raise FriendError(f"the window did not go from {SPLASH} to full size: {line}")
-    wide, high = right - left, bottom - top
-    views = [[round(i["w"]), round(i["h"])] for i in ask("see") if i["role"] == "group"]
-    if not any(abs(w - wide) <= 1 and high - TITLE_BAR <= h <= high for w, h in views):
-        raise FriendError(f"the window is {[wide, high]} but the app's view is not: {views[:4]}")
-    return {"splash at s": splash, "full at s": full, "window": [wide, high]}
+    wide = right - left
+    # Sign-in centres its buttons in the window or right of its side panel, so a centre left of the middle means a narrower app view.
+    centres = [round(i["x"] + i["w"] / 2 - left) for i in ask("see") if i["name"].startswith("Connect to a Space")]
+    if not centres or centres[0] < wide / 2 - 2:
+        raise FriendError(f"the window is {wide} wide, but the button to connect is laid out around {centres}")
+    return {"splash at s": splash, "full at s": full, "window": [wide, bottom - top]}
 
 
 def _close(ask):
