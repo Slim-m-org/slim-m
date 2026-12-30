@@ -46,14 +46,15 @@ def beside(friend):
     time.sleep(1)
 
 
-def account(friend, password):
+def account(friend, password, founder=False):
     friend.fill(name="Username", role="field", text=friend.name, timeout=40)
     friend.fill(name="Password", role="field", text=password, secret=True)
     friend.tap(name="Create account", role="button")
-    # The first person of a Space is asked what it is for; that page can wait, and is seen a moment longer while it closes.
-    while friend.find_any(names=["Skip", "general"], timeout=60) == "Skip":
-        with_care(friend.tap, name="Skip", role="button", timeout=2)
-        time.sleep(1)
+    # The first person of a Space is asked what it is for. The page slides over the channels, which are seen for a moment before it.
+    if founder:
+        friend.tap(name="Skip", role="button", timeout=90)
+        friend.gone(name="Skip", role="button", timeout=30)
+    friend.find(name="general", role="button", timeout=90)
 
 
 def found_space(friend, password):
@@ -62,7 +63,7 @@ def found_space(friend, password):
     field = friend.find_any(names=["Server address", "chat.example"], timeout=20)
     friend.paste(name=field, role="field", text=friend.way.url)
     friend.tap(name="Continue", role="button")
-    account(friend, password)
+    account(friend, password, founder=True)
 
 
 def invite(friend):
@@ -136,7 +137,19 @@ def movement(looks):
     return "moving" if sum(share > 0.02 for share in changed) > len(changed) * 0.7 else "frozen", changed
 
 
+CALL_BUTTONS = ("Mute", "Deafen", "Turn on camera", "Share a screen", "More", "Leave call")
+TOUCH = 24  # No finger and no screen reader finds anything smaller: every button of a call is drawn twice this size.
+
+
+def too_small(items):
+    """Buttons of the call that a screen reader is told are too small to be the drawn button, with where it is told they are."""
+    return {i["name"].split("\n")[0]: [round(i[k]) for k in "xywh"] for i in items
+            if i["role"] == "button" and i["name"].split("\n")[0] in CALL_BUTTONS and min(i["w"], i["h"]) < TOUCH}
+
+
 class PhoneSteps(Steps):
+    arrive_s, reaction_s = 60, 45  # A rented Mac with a simulator and a browser; the answer tells how long it really took.
+
     def pictures(self):
         """The page of the call with everybody's picture."""
         if "Back to call" in acts.names(self.app):
@@ -164,7 +177,7 @@ class PhoneSteps(Steps):
         for writer, reader in (self.both, reversed(self.both)):
             text, reaction = self.line(), self.pick.choice(acts.REACTIONS)
             acts.write(writer, "general", text)
-            reader.find(name=text, timeout=15)
+            reader.find(name=text, timeout=self.arrive_s)
             before, given = shown(writer), time.time()
             if reader is self.app:
                 told["long presses until the menu came"] = menu_of(reader, text)
@@ -172,7 +185,7 @@ class PhoneSteps(Steps):
             else:
                 acts.react(reader, text, reaction)
             while shown(writer) <= before:
-                if time.time() - given > 20:
+                if time.time() - given > self.reaction_s:
                     raise FriendError(f"{reader.name} gave {reaction}, but {writer.name} is not shown it")
                 time.sleep(0.2)
             told[f"{reader.name} gives {reaction}"] = {"seen after s": round(time.time() - given, 1)}
@@ -185,9 +198,9 @@ class PhoneSteps(Steps):
             code, caption = self.pick.randrange(1, 16384), self.line()
             (send_photo if sender is self.app else acts.send_picture)(sender, "general", code, caption)
             sent = time.time()
-            reader.find(name=caption, timeout=30)
+            reader.find(name=caption, timeout=self.arrive_s)
             while [3, code] not in (seen := reader.ask("codes")):
-                if time.time() - sent > 60:
+                if time.time() - sent > 90:
                     raise FriendError(f"{reader.name} got the words but the picture {code} is not on the screen, only {seen}")
                 time.sleep(0.5)
             told[f"{sender.name} to {reader.name}"] = {"read back after s": round(time.time() - sent, 1)}
@@ -209,7 +222,9 @@ class PhoneSteps(Steps):
         self.app.tree("message-menu")
         self.app.look("message-menu")
         beside(self.app)
-        return {"ok": not nameless and not missing and any("Reply" in name for name in menu), "buttons": len(buttons), "nameless": nameless, "missing": missing, "message menu": menu[:14], "long presses": presses}
+        small = too_small(buttons)
+        return {"ok": not nameless and not missing and not small and any("Reply" in name for name in menu), "buttons": len(buttons), "nameless": nameless, "missing": missing,
+                "told as too small to be where they are drawn": small, "message menu": menu[:14], "long presses": presses}
 
     def seen(self, sender, seconds=6):
         """The simulator's made-up camera draws a moving bar and no clock, so the browser's picture of it is told by its movement."""
@@ -239,6 +254,9 @@ class PhoneSteps(Steps):
         self.app.look("watching")
         self.web.tap(name="Stop sharing", role="button")
         time.sleep(2)
+        if small := too_small(self.app.visible()):
+            # Tapping the place a screen reader is told of would hit something else, so the phone's own share is not tried.
+            return {**told, "ok": False, "told as too small to be where they are drawn": small}
         self.app.tap(name="Share a screen", role="button")
         time.sleep(8)
         self.app.look("asked-to-share")

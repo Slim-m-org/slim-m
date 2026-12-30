@@ -13,6 +13,8 @@ GONE_S = 20
 
 
 class Steps:
+    arrive_s, reaction_s = 15, 12  # How long a message or a reaction may take to show.
+
     def __init__(self, story, app, web):
         self.story, self.app, self.web, self.both = story, app, web, [app, web]
         self.pick = story.pick
@@ -36,7 +38,7 @@ class Steps:
             writer, reader = self.both[n % 2], self.both[1 - n % 2]
             text = self.line()
             sent = acts.write(writer, "general", text)
-            reader.find(name=text, timeout=15)
+            reader.find(name=text, timeout=self.arrive_s)
             took[writer.name].append(round(time.time() - sent, 2))
         return {"arrived_after_s": took}
 
@@ -48,11 +50,11 @@ class Steps:
         for writer, reader in (self.both, reversed(self.both)):
             text, reaction = self.line(), self.pick.choice(acts.REACTIONS)
             acts.write(writer, "general", text)
-            reader.find(name=text, timeout=15)
+            reader.find(name=text, timeout=self.arrive_s)
             before, given = shown(writer), time.time()
             acts.react(reader, text, reaction)
             while shown(writer) <= before:
-                if time.time() - given > 12:
+                if time.time() - given > self.reaction_s:
                     raise FriendError(f"{reader.name} gave {reaction}, but {writer.name} is not shown it")
                 time.sleep(0.2)
             told[f"{reader.name} gives {reaction}"] = {"seen after s": round(time.time() - given, 1)}
@@ -84,11 +86,12 @@ class Steps:
     # Calls.
     def talk(self, part, count=2, cut=None):
         """Both speak in turns; what the one said is looked for in what the other heard."""
+        sentences = [media.sentence(self.story.recorder, self.seed(), n % 2) for n in range(count * 2)]
         for friend in self.both:
             friend.ask("record", folder=str(friend.files / "sound" / part))
         time.sleep(1.5)
-        for n in range(count * 2):
-            media.speak(self.both[n % 2], self.seed(), n % 2)
+        for n, sentence in enumerate(sentences):
+            media.speak(self.both[n % 2], sentence)
             time.sleep(6)
         time.sleep(1.5)
         for friend in self.both:
@@ -190,7 +193,7 @@ class Steps:
         self.app.find(name=text, timeout=60)
         caught_up = round(time.time() - back, 1)
         acts.write(self.app, "general", own)
-        self.web.find(name=own, timeout=20)
+        self.web.find(name=own, timeout=max(20, self.arrive_s))
         in_call = [acts.in_call(f) for f in self.both]
         heard = self.talk("after-the-cut", 1)
         return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}

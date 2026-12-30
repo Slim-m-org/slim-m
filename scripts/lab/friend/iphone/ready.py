@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import psutil
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from driver import NotSeen  # noqa: E402
@@ -78,6 +79,41 @@ def settle(data):
     for name, wanted in SETTINGS.items():
         file = folder / f"{name}.plist"
         file.write_bytes(plistlib.dumps({**(plistlib.loads(file.read_bytes()) if file.exists() else {}), **wanted}, fmt=plistlib.FMT_BINARY))
+
+
+# What a new phone does on its own for its first quarter hour, none of which the app or the test needs. It left 0 % of a 3 core Mac free.
+NOISY = re.compile(r"com\.apple\.(healthd|healthappd|chronod|amsengagementd|cloudd|bird|icloudmailagent|intelligenceplatformd|intelligencetasksd|intelligenceflowd"
+                   r"|siriinferenced|siriknowledged|assistantd|assistant_service|ScreenTimeAgent|newsd|weatherd)$")
+
+
+def noisy(listing):
+    """The services of `launchctl list` (process, status, name) that may be sent away."""
+    return sorted({words[-1] for line in listing.splitlines() if (words := line.split()) and NOISY.match(words[-1])})
+
+
+def hush(device, patience=120):
+    """Best effort: a service that will not go stays, and the story goes on."""
+    begin, gone = time.time(), []
+    try:
+        names = noisy(simctl("spawn", device, "launchctl", "list", timeout=60))
+    except NotSeen as error:
+        print("not needed:", error, flush=True)
+        return
+    for name in names:
+        if time.time() - begin > patience:
+            break
+        if nice("spawn", device, "launchctl", "bootout", f"system/{name}", tries=1):
+            gone.append(name)
+    print(f"sent away {len(gone)} of {len(names)} background services: {', '.join(gone)}", flush=True)
+
+
+def first_photo(device, folder):
+    """The first picture a new phone is given starts its whole photo library, which took longer than a step may."""
+    picture = folder / "first-photo.png"
+    Image.new("RGB", (64, 64), "grey").save(picture)
+    begin = time.time()
+    if nice("addmedia", device, picture, limit=300, tries=1):
+        print(f"the photo library is there after {time.time() - begin:.0f} s", flush=True)
 
 
 def answers(device, quick=5, patience=300):
@@ -217,6 +253,8 @@ def app(folder, bundle):
                 break
         time.sleep(2)
     nice("terminate", device, APP, tries=1)  # It may have ended by itself.
+    first_photo(device, folder)
+    hush(device)
     print("calm" if calm() else "still busy, going on all the same", flush=True)
 
 

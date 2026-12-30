@@ -9,10 +9,15 @@ from .friend import HELPERS
 sys.path.insert(0, str(HELPERS))
 
 
-def speak(friend, seed, kind):
-    """One sentence of this friend's own, from a seed, into the call. Tells when it began."""
-    path = friend.recorder.private / f"say-{seed}.wav"
+def sentence(recorder, seed, kind):
+    """A sentence of one's own, from a seed, as a file. Made before anything is recorded: on a busy Mac this alone can take most of a minute."""
+    path = recorder.private / f"say-{seed}.wav"
     subprocess.run([sys.executable, str(HELPERS / "voices.py"), str(path), str(seed), str(kind)], check=True, timeout=90)
+    return path
+
+
+def speak(friend, path):
+    """Into the call. Tells when it began."""
     return friend.ask("say", path=str(path))
 
 
@@ -75,6 +80,8 @@ def report(recorder, names, part, cut=None):
         verdicts, delays = [s["verdict"] for s in sentences], [s["delay_ms"] for s in sentences if s.get("heard")]
         good = good and bool(sentences) and "lost" not in verdicts
         told[pair] = f"{len(delays)} of {len(sentences)} recognised, {verdicts.count('clear')} clear" + (f", after {min(delays)} to {max(delays)} ms" if delays else "")
+        if not sentences:
+            told[pair] = "nothing that was said is on the speaker's own recording, so nothing was measured"
     lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}
     with (recorder.folder / "sound.jsonl").open("a") as out:
         out.write(json.dumps({"part": part, "recording_missing_s": missing, "pairs": table}) + "\n")

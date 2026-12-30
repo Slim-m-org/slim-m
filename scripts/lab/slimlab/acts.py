@@ -101,7 +101,8 @@ def camera(friend, on):
 def recover(friend):
     """After a failed step: closes what lies open, so that the next steps are not spoiled."""
     if friend.phone:
-        friend.ask("foreground")
+        if not friend.ask("shown"):  # Bringing it to the front costs a slow Mac half a minute.
+            friend.ask("foreground")
     else:
         friend.key(key="Escape")
 
@@ -181,7 +182,7 @@ def watch(friend, sharer):
 def join_call(friend, name="General"):
     to_channels(friend)
     friend.tap(name=name, role="button")
-    friend.find(name="Leave call", role="button", timeout=30)
+    friend.find(name="Leave call", role="button", timeout=90)
 
 
 def leave_call(friend):

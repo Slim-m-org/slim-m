@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The interface every platform shares. A platform fills in elements(), picture(), the raw pointer and keys, and the app's life."""
+import contextlib
 import os
 import re
 import subprocess
@@ -16,12 +17,35 @@ class NotSeen(Exception):
     pass
 
 
+WAITING = []  # What the helper is blocked on just now, the outermost first; agent.py tells it to the script.
+
+
+@contextlib.contextmanager
+def waiting(what):
+    WAITING.append((what, time.monotonic()))
+    try:
+        yield
+    finally:
+        WAITING.pop()
+
+
+def looks(seconds):
+    """Turns for one look each. The last is one that began after the time was up: a single slow look must not decide that something is not there."""
+    end = time.monotonic() + seconds
+    while True:
+        begun = time.monotonic()
+        yield
+        if begun > end:
+            return
+
+
 def tidy(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
 
 class Common:
     by_picture = False
+    picture_after = 2  # Seconds without a find in the tree before the picture is read too.
     number = int(os.environ.get("NUMBER", 0))  # Told by this friend's camera pattern.
 
     def __init__(self):
@@ -76,19 +100,17 @@ class Common:
         """In the screen reader tree first. What does not turn up there within 2 s is also looked for in the picture, unless `by` says tree;
         `by` picture looks nowhere else. The answer tells which of the two it was."""
         begin = time.monotonic()
-        end = begin + timeout
-        while True:
+        for _ in looks(timeout):
             found = self.matches(name, role, exact) if by != "picture" else []
             if len(found) > nth:
                 return found[nth]
-            if name and not self.by_picture and (by == "picture" or by == "both" and time.monotonic() > min(begin + 2, end)):
+            if name and not self.by_picture and (by == "picture" or by == "both" and time.monotonic() > begin + min(self.picture_after, timeout)):
                 found = self.matches(name, None, exact, self.words())
                 if len(found) > nth:
                     return {**found[nth], "by": "picture"}
-            if time.monotonic() > end:
-                blind = f"; pictures cannot be read: {eyes.trouble[0]}" if eyes.trouble and by != "tree" else ""
-                raise NotSeen(f"{role or 'anything'} named {name!r} not seen in {timeout} s{blind}")
             time.sleep(0.2)
+        blind = f"; pictures cannot be read: {eyes.trouble[0]}" if eyes.trouble and by != "tree" else ""
+        raise NotSeen(f"{role or 'anything'} named {name!r} not seen in {timeout} s{blind}")
 
     def do_eyes(self, picture):
         self.by_picture = picture
@@ -109,8 +131,7 @@ class Common:
 
     def do_find_any(self, names, timeout=10):
         """The first of several things to turn up."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
+        for _ in looks(timeout):
             seen = self.seen()
             for name in names:
                 if self.matches(name, seen=seen):
@@ -119,11 +140,11 @@ class Common:
         raise NotSeen(f"none of {names} seen in {timeout} s")
 
     def do_gone(self, name, role=None, exact=False, timeout=10):
-        end = time.monotonic() + timeout
-        while self.matches(name, role, exact):
-            if time.monotonic() > end:
-                raise NotSeen(f"{name!r} is still there after {timeout} s")
+        for _ in looks(timeout):
+            if not self.matches(name, role, exact):
+                return
             time.sleep(0.2)
+        raise NotSeen(f"{name!r} is still there after {timeout} s")
 
     def do_shot(self, path, width=None, quality=60):
         image = self.picture()
@@ -235,11 +256,11 @@ class Common:
         self.do_key("Control+v")
 
     def _until(self, check, seconds, complaint):
-        end = time.monotonic() + seconds
-        while not check():
-            if time.monotonic() > end:
-                raise NotSeen(complaint)
+        for _ in looks(seconds):
+            if check():
+                return
             time.sleep(0.05)
+        raise NotSeen(complaint)
 
     # Sound: what this friend says and hears.
     def do_say(self, path):

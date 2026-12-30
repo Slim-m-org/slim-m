@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,10 +13,12 @@ from PIL import Image
 os.environ.setdefault("IPHONE", "test")
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent.parent)]
+import driver  # noqa: E402
 import iphone  # noqa: E402
 import iphone_story  # noqa: E402
 import ready  # noqa: E402
 from driver import NotSeen  # noqa: E402
+from slimlab.friend import Friend  # noqa: E402
 
 
 def thing(kind, label="", box=(0, 0, 100, 40), depth=2, **more):
@@ -219,6 +222,62 @@ class SlowPhone(unittest.TestCase):
             ready.settle(data)
             held = ready.plistlib.loads(file.read_bytes())
             self.assertEqual((held["kept"], held["KeyboardPrediction"], held["DidShowContinuousPathIntroduction"]), (1, False, True))
+
+
+class Waiting(unittest.TestCase):
+    def test_one_slow_look_does_not_decide_that_it_is_not_there(self):
+        arrived = thing(48, "hello")
+
+        class Slow(Phone):
+            def elements(self, every=False):
+                found = super().elements(every)
+                time.sleep(0.05)  # Longer than the whole time allowed; what was waited for comes during the first look.
+                self.now = [TOP, arrived]
+                return found
+
+        self.assertEqual(Slow([TOP]).locate(name="hello", timeout=0.01, by="tree")["name"], "hello")
+
+    def test_what_is_not_there_is_still_not_there(self):
+        with self.assertRaises(NotSeen):
+            Phone([TOP]).locate(name="hello", timeout=0.05, by="tree")
+        with self.assertRaises(NotSeen):
+            Phone([TOP, thing(9, "Skip")]).do_gone(name="Skip", timeout=0.05)
+
+    def test_the_helper_knows_what_it_is_blocked_on(self):
+        seen = []
+
+        def program(*words, **more):
+            seen.extend(name for name, _ in driver.WAITING)
+            return b""
+
+        with mock.patch.object(iphone, "run", program):
+            iphone.simctl("addmedia", "x", "y")
+        self.assertEqual(seen, ["simctl addmedia"])
+        self.assertEqual(driver.WAITING, [])
+
+    def test_a_silent_helper_is_reported_with_its_last_word(self):
+        told = Friend.__new__(Friend)
+        told.count, told.waiting = 4, (3, "paste_file: simctl addmedia (80 s)")
+        self.assertEqual(told.silence(90), "no answer in 90 s; still busy with an earlier request, waiting at paste_file: simctl addmedia (80 s)")
+
+    def test_only_noise_is_sent_away(self):
+        listing = "PID\tStatus\tLabel\n12\t0\tcom.apple.chronod\n-\t0\tcom.apple.apsd\n13\t0\tcom.apple.assetsd\n14\t0\tUIKitApplication:top.npcserver.slimm[1]"
+        self.assertEqual(ready.noisy(listing), ["com.apple.chronod"])
+
+
+class TooSmall(unittest.TestCase):
+    def test_a_button_of_the_call_told_as_a_speck(self):
+        items = [{"role": "button", "name": "Share a screen", "x": 1.3, "y": 1.3, "w": 14.7, "h": 14.7}, {"role": "button", "name": "Mute", "x": 44, "y": 787, "w": 44, "h": 44},
+                 {"role": "button", "name": "cas, view profile", "x": 0, "y": 0, "w": 24, "h": 14}]
+        self.assertEqual(iphone_story.too_small(items), {"Share a screen": [1, 1, 15, 15]})
+
+
+class Founding(unittest.TestCase):
+    def test_the_founder_waits_for_the_question_that_slides_over_the_channels(self):
+        friend = mock.Mock()
+        iphone_story.account(friend, "pw", founder=True)
+        did = [(name, kwargs.get("name")) for name, _, kwargs in friend.method_calls]
+        self.assertEqual(did[-3:], [("tap", "Skip"), ("gone", "Skip"), ("find", "general")])
 
 
 class Conclusion(unittest.TestCase):

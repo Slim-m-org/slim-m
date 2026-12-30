@@ -57,7 +57,7 @@ jobs:
     needs: web
     if: ${{ !cancelled() && (needs.web.result == 'success' || inputs.built_run != '') }}
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       SQLX_OFFLINE: 'true'
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -191,7 +191,7 @@ jobs:
       - name: the story
         run: |
           # What is left of the hour, less the time to tidy up and upload; exec, so that a signal to stop reaches the story itself.
-          left=$((46 - ($(date +%s) - BEGAN) / 60))
+          left=$((76 - ($(date +%s) - BEGAN) / 60))
           exec "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
             --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes "$left"
       - name: what is there at the end, also of a story that was cut off

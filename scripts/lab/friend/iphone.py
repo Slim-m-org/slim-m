@@ -19,7 +19,7 @@ from pathlib import Path
 import psutil
 from PIL import Image
 
-from driver import Common, NotSeen, run, tidy
+from driver import Common, NotSeen, run, tidy, waiting
 
 APP = "top.npcserver.slimm"
 HOME = "com.apple.springboard"
@@ -45,10 +45,13 @@ class Finger:
 
     def ask(self, what, within=60, **more):
         """The value of the answer. What XCTest complained about in a touch or while typing is an error too."""
-        with socket.create_connection(("127.0.0.1", self.port), 5) as line:
+        with waiting(f"the driver inside the phone to {what}"), socket.create_connection(("127.0.0.1", self.port), 5) as line:
             line.settimeout(within)
             line.sendall(json.dumps({"do": what, **more}).encode() + b"\n")
-            said = b"".join(iter(lambda: line.recv(1 << 16), b""))
+            try:
+                said = b"".join(iter(lambda: line.recv(1 << 16), b""))
+            except TimeoutError:
+                raise NotSeen(f"{what}: the driver inside the phone did not answer in {within} s") from None
         told = json.loads(said or b'{"error": "the driver hung up"}')
         trouble = told.get("error") or "; ".join(told.get("troubles", []))
         if trouble:
@@ -57,7 +60,7 @@ class Finger:
 
     def there(self):
         try:
-            return bool(self.ask("hello", within=20))
+            return bool(self.ask("hello"))
         except (OSError, ValueError, NotSeen):
             return False
 
@@ -91,7 +94,8 @@ class Tape:
 
 def simctl(*words, timeout=120, **more):
     try:
-        return run("xcrun", "simctl", *words, timeout=timeout, **more).decode(errors="replace").strip()
+        with waiting(f"simctl {words[0]}"):
+            return run("xcrun", "simctl", *words, timeout=timeout, **more).decode(errors="replace").strip()
     except subprocess.CalledProcessError as error:
         raise NotSeen(f"simctl {words[0]}: {error.stderr.decode(errors='replace').strip()[-400:]}") from None
     except subprocess.TimeoutExpired:
@@ -111,6 +115,8 @@ def below(items, kind):
 
 
 class Driver(Common):
+    picture_after = 12  # Reading a picture costs a slow Mac the processor the app needs to show what is waited for.
+
     def __init__(self):
         super().__init__()
         self.device = os.environ["IPHONE"]
@@ -171,7 +177,7 @@ class Driver(Common):
 
     def elements(self, every=False):
         """The app's own things as a person sees them; `every` also gives the nameless ones, the keyboard and what lies outside the screen."""
-        if time.monotonic() - self.looked > 2:
+        if time.monotonic() - self.looked > 5:
             self.answer_windows()
         tree = self.tree()
         for offer in [item for item in tree if tidy(item["label"]) in LATER and ROLES.get(item["type"]) == "button"][:1]:
@@ -205,10 +211,10 @@ class Driver(Common):
 
     def answer_windows(self):
         """A window of iOS itself, as for the microphone: a person says yes and goes on. What was asked and answered is kept."""
-        self.looked = time.monotonic()
         for window in below(self.tree(HOME), ALERT):
             buttons = {tidy(item["label"]): item for item in window if ROLES.get(item["type"]) == "button"}
             self.say_yes(window, next((buttons[name] for name in YES if name in buttons), None))
+        self.looked = time.monotonic()  # From the end, or a slow look at iOS would come before every look at the app.
 
     def say_yes(self, window, button):
         self.answered.append({"t": time.time(), "window": [item["label"] for item in window if item["label"]][:6], "button": button and button["label"]})
@@ -314,7 +320,7 @@ class Driver(Common):
 
     def do_paste_file(self, path):
         """Puts a picture where the phone keeps its photos; the script then picks it as a person would."""
-        self.simctl("addmedia", path)
+        self.simctl("addmedia", path, timeout=240)
 
     def do_open(self, url):
         """A tap on a link in another app."""

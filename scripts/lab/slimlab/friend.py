@@ -13,6 +13,9 @@ from .recorder import pick
 
 HELPERS = Path(__file__).resolve().parent.parent / "friend"
 PHONES = ("iphone", "android")
+ANSWER_S = 90
+# What may take a slow machine longer: installing, the first start, the first picture into a new photo library.
+SLOW_S = {"fresh": 500, "install": 300, "start": 300, "foreground": 300, "paste_file": 300, "type": 180, "paste": 240, "fill": 240, "log": 180}
 
 
 class FriendError(Exception):
@@ -31,6 +34,7 @@ class Friend:
         self.pipe = subprocess.Popen([sys.executable, "-u", str(HELPERS / "agent.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.said, text=True, bufsize=1,
                                      env={**os.environ, "PLATFORM": platform, "NUMBER": str(number), **(env or {})})
         self.answers, self.count, self.lock = queue.Queue(), 0, threading.Lock()
+        self.waiting = None  # The helper's last word about a request that takes long.
         threading.Thread(target=self._read, daemon=True).start()
         try:
             ready = self.answers.get(timeout=180)
@@ -45,10 +49,24 @@ class Friend:
 
     def _read(self):
         for line in self.pipe.stdout:
-            self.answers.put(json.loads(line))
+            told = json.loads(line)
+            if "waiting" in told:
+                self.waiting = (told["id"], told["waiting"])
+            else:
+                self.answers.put(told)
         self.answers.put(None)
 
-    def ask(self, what, within=90, quiet=False, **args):
+    def silence(self, within):
+        """Says what the helper was last heard to wait for, also when that is an earlier request it has not finished."""
+        heard = self.waiting
+        if not heard:
+            return f"no answer in {within} s, and the helper never said what it waits for"
+        earlier = "" if heard[0] == self.count else "still busy with an earlier request, "
+        return f"no answer in {within} s; {earlier}waiting at {heard[1]}"
+
+    def ask(self, what, within=None, quiet=False, **args):
+        # A wait that was asked for has to fit, with room for a slow last look.
+        within = within or max(SLOW_S.get(what, ANSWER_S), args.get("timeout", 0) + ANSWER_S)
         begin = time.time()
         with self.lock:
             self.count += 1
@@ -58,7 +76,7 @@ class Friend:
                 while answer and answer.get("id") != self.count:
                     answer = self.answers.get(timeout=within)
             except queue.Empty:
-                answer = {"error": f"no answer in {within} s"}
+                answer = {"error": self.silence(within)}
             except OSError:
                 answer = None
         answer = answer or {"error": "the helper ended: " + (self.files / "agent.log").read_text()[-300:]}
