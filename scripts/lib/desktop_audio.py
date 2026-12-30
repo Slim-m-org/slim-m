@@ -165,9 +165,12 @@ def bus_config(root, service_dirs=SYSTEM_SERVICE_DIRS):
     return path
 
 
-def kwin_command(width=1280, height=800, xwayland=False):
-    """kwin on a session bus of its own, so it cannot claim org.kde.KWin on the owner's."""
-    return ["dbus-run-session", "--", "kwin_wayland", "--virtual", "--socket", SOCKET,
+def kwin_command(config, width=1280, height=800, xwayland=False):
+    """kwin on a session bus of its own, so it cannot claim org.kde.KWin on the owner's.
+
+    [config] should offer no services: kwin asks for the desktop portal before its display exists, and every backend that starts then aborts and dumps core.
+    """
+    return ["dbus-run-session", f"--config-file={config}", "--", "kwin_wayland", "--virtual", "--socket", SOCKET,
             "--no-lockscreen", "--width", str(width), "--height", str(height),
             *(["--xwayland"] if xwayland else [])]
 
@@ -211,7 +214,8 @@ def nested_compositor(log, width=1280, height=800, xwayland=False):
         private = tempfile.mkdtemp(prefix="slimm-kwin-")
         with open(log, "wb") as out:
             proc = subprocess.Popen(
-                kwin_command(width, height, xwayland), env=kwin_env(os.environ, private), stdout=out, stderr=out,
+                kwin_command(bus_config(private, ()), width, height, xwayland),
+                env=kwin_env(os.environ, private), stdout=out, stderr=out,
                 stdin=subprocess.DEVNULL, start_new_session=True)
     try:
         if proc is not None:
