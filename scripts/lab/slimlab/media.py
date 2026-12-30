@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""Known voices, and what of them arrives at the other side."""
+import json
+import subprocess
+import sys
+
+from .friend import HELPERS
+
+sys.path.insert(0, str(HELPERS))
+
+
+def speak(friend, seed, kind):
+    """One sentence of this friend's own, from a seed, into the call. Tells when it began."""
+    path = friend.recorder.private / f"say-{seed}.wav"
+    subprocess.run([sys.executable, str(HELPERS / "voices.py"), str(path), str(seed), str(kind)], check=True, timeout=90)
+    return friend.ask("say", path=str(path))
+
+
+STILL = 1.5  # Seconds without a new picture that a person calls frozen.
+
+
+def judge(looks, live=True):
+    """moving, frozen, black or none, from one watching. `live`: the pattern tells real time, so its delay means something."""
+    seen = [look for look in looks if look["clock"] is not None]
+    dark = sum(look["dark"] for look in looks)
+    told = {"looks": len(looks), "not_seen": len(looks) - len(seen), "one_look_s": round((looks[-1]["t"] - looks[0]["t"]) / max(1, len(looks) - 1), 2)}
+    if len(seen) < len(looks) / 2:
+        return {"picture": "black" if dark > len(looks) / 2 else "none", **told}
+    still = longest = 0
+    for before, now in zip(seen, seen[1:]):
+        still = still + now["t"] - before["t"] if now["clock"] == before["clock"] else 0
+        longest = max(longest, still)
+    told["longest_still_s"] = round(longest, 2)
+    if live:
+        told["delay_s"] = sorted(look["age"] for look in seen)[len(seen) // 2]
+    return {"picture": "frozen" if longest >= STILL else "moving", **told}
+
+
+def verdict(sentence, cut):
+    """clear, choppy or lost; `cut` when it was said while one of the two had no network."""
+    begin, end = sentence["t"], sentence["t"] + sentence["long"]
+    if cut and end > cut[0] and begin < (cut[1] or end):
+        return "cut"
+    if not sentence["heard"]:
+        return "lost"
+    return "choppy" if sentence["score"] < 0.55 or sentence["gaps_ms"] else "clear"
+
+
+def report(recorder, names, part, cut=None):
+    """After recording stopped: what each heard of the other in this `part` of the run. `ok` when every sentence was recognised."""
+    import voices
+    table = voices.table(recorder.folder, names, part)
+    missing = table.pop("recording_missing_s")
+    told, good = {}, True
+    for pair, sentences in table.items():
+        for sentence in sentences:
+            sentence["verdict"] = verdict(sentence, cut)
+        verdicts, delays = [s["verdict"] for s in sentences], [s["delay_ms"] for s in sentences if s.get("heard")]
+        good = good and bool(sentences) and "lost" not in verdicts
+        told[pair] = f"{len(delays)} of {len(sentences)} recognised, {verdicts.count('clear')} clear" + (f", after {min(delays)} to {max(delays)} ms" if delays else "")
+    lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}
+    with (recorder.folder / "sound.jsonl").open("a") as out:
+        out.write(json.dumps({"part": part, "recording_missing_s": missing, "pairs": table}) + "\n")
+    for name in names:
+        voices.pack(recorder.folder / name / "sound" / part)
+    return {"ok": good, **told, **({"recordings lack s": lacks} if lacks else {})}
