@@ -125,6 +125,7 @@ Names, topics, channel order, rights and roles stay as they are here, because yo
 ## What your people do
 
 They join your Space like anybody else, with an invite.
+The app then tells them that their old messages are here and offers the ways below on one page.
 To get their old messages, they do one of these.
 
 - Link their discord account under Settings, Connections.

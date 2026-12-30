@@ -5,7 +5,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -21,6 +20,7 @@ import '../../settings/widgets/settings_section_header.dart';
 import '../providers/move_server.dart';
 import '../providers/move_server_words.dart';
 import 'move_server_token.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 const _newCodeWords = 'make a new code';
 const _cancelWords = 'cancel the copy';
@@ -54,10 +54,9 @@ class _MoveServerConsentState extends ConsumerState<MoveServerConsent>
 
   /// The code alone: a slash command pasted as text is only a message there.
   void _copy(String code) {
-    unawaited(Clipboard.setData(ClipboardData(text: code)));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Code copied.', severity: AppToastSeverity.success);
+    unawaited(
+      copyWithNotice(ref.read(toastsProvider.notifier), code, 'Code copied.'),
+    );
   }
 
   @override

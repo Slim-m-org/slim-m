@@ -17,26 +17,32 @@ mod invite_sight;
 
 pub(crate) use invite_sight::{may_see_invite, sees_every_invite};
 
+use axum::Extension;
 use axum::Router;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 
 use super::AppState;
+use super::admin_audit::RoleGiven;
 use super::error::ApiError;
 use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, INVITE_CHECK, Json, Query, RateLimited, WRITE, enforce,
     require_manage_roles,
 };
+use super::joining::tell;
+use super::participant::{require_admitted, require_not_timed_out};
 use super::role_ladder::Ladder;
 use crate::hub::Event;
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
 use crate::presence::Visibility;
 use crate::ratelimit::Class;
-use crate::store::{GrantReach, Invite, InviteCheck, InviteScope, RedeemError, now_ms};
+use crate::store::{
+    GrantReach, Invite, InviteCheck, InviteScope, RedeemError, TakeRoleError, now_ms,
+};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -46,6 +52,7 @@ pub fn routes() -> Router<AppState> {
         .route("/invites/{code}", axum::routing::delete(revoke))
         .route("/invites/{code}/check", get(check))
         .route("/invites/{code}/redeem", post(redeem))
+        .route("/invites/{code}/role", post(take_role))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -125,6 +132,9 @@ struct InviteCommunity {
     icon_updated_at: Option<i64>,
     /// Whether this code may create a trial account; it also needs the space's trial setting.
     allow_trial: bool,
+    /// The role this code would give the signed-in caller; absent for everybody else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role_name: Option<String>,
 }
 
 /// How a caller may invite: with the permission, or only as a member while
@@ -264,8 +274,10 @@ async fn check(
     _limited: RateLimited<INVITE_CHECK>,
     Path(code): Path<String>,
     State(state): State<AppState>,
+    mut parts: Parts,
 ) -> Result<Json<CheckResponse>, ApiError> {
-    match state.store.check_invite(&invite_code_key(&code)).await? {
+    let code = invite_code_key(&code);
+    match state.store.check_invite(&code).await? {
         InviteCheck::Unusable => Ok(Json(CheckResponse {
             usable: false,
             community: None,
@@ -275,6 +287,11 @@ async fn check(
             let member_count = state.store.member_count().await?;
             let online_count = online_count(&state).await?;
             let landing = state.store.space_landing().await?;
+            // A stale or missing session is a stranger here, never a refusal.
+            let role_name = match Authed::from_request_parts(&mut parts, &state).await {
+                Ok(Authed(ctx)) => role_on_offer(&state, &code, ctx.user_id).await?,
+                Err(_) => None,
+            };
             Ok(Json(CheckResponse {
                 usable: true,
                 community: Some(InviteCommunity {
@@ -288,6 +305,7 @@ async fn check(
                     banner_updated_at: landing.banner_updated_at,
                     icon_updated_at: landing.icon_updated_at,
                     allow_trial: meta.allow_trial,
+                    role_name,
                 }),
             }))
         }
@@ -329,7 +347,7 @@ async fn redeem(
         Ok(redemption) => {
             if redemption.fresh {
                 announce_spent(&state, &code).await;
-                state.hub.publish(Event::MemberJoined(ctx.user_id));
+                tell(&state, Event::MemberJoined(ctx.user_id)).await;
                 if let Some(role_id) = redemption.granted {
                     announce_role_granted(&state, ctx.user_id, role_id).await;
                 }
@@ -343,6 +361,57 @@ async fn redeem(
     }
 }
 
+/// Bots and trial accounts take no role from an invite.
+async fn may_take_role(state: &AppState, user_id: UserId) -> Result<(), ApiError> {
+    if state.store.is_bot(user_id).await? {
+        return Err(ApiError::Forbidden);
+    }
+    super::trial_accounts::forbid_trial(state, user_id, "trial accounts cannot redeem invites")
+        .await
+}
+
+async fn role_on_offer(
+    state: &AppState,
+    code: &str,
+    user_id: UserId,
+) -> Result<Option<String>, ApiError> {
+    if may_take_role(state, user_id).await.is_err()
+        || require_admitted(state, user_id).await.is_err()
+        || require_not_timed_out(state, user_id).await.is_err()
+    {
+        return Ok(None);
+    }
+    let Some(role_id) = state.store.invite_role_on_offer(code, user_id).await? else {
+        return Ok(None);
+    };
+    Ok(state.store.role(role_id).await?.map(|role| role.name))
+}
+
+/// Gives the signed-in member the role of a valid invite: a use of the code, but no join.
+async fn take_role(
+    Authed(ctx): Authed,
+    parts: Parts,
+    Path(code): Path<String>,
+    State(state): State<AppState>,
+) -> Result<(Option<Extension<RoleGiven>>, StatusCode), ApiError> {
+    enforce(&state, &parts, Some(&ctx), Class::Write)?;
+    require_admitted(&state, ctx.user_id).await?;
+    require_not_timed_out(&state, ctx.user_id).await?;
+    may_take_role(&state, ctx.user_id).await?;
+    let code = invite_code_key(&code);
+    match state.store.take_invite_role(&code, ctx.user_id).await {
+        Ok(Some(role_id)) => {
+            announce_spent(&state, &code).await;
+            announce_role_granted(&state, ctx.user_id, role_id).await;
+            Ok((Some(Extension(RoleGiven(role_id))), StatusCode::NO_CONTENT))
+        }
+        Ok(None) => Ok((None, StatusCode::NO_CONTENT)),
+        Err(TakeRoleError::Unusable) => Err(ApiError::BadRequest("that invite cannot be used")),
+        Err(TakeRoleError::NoRole) => Err(ApiError::BadRequest("that invite gives no role")),
+        Err(TakeRoleError::Internal(err)) => Err(err.into()),
+    }
+}
+
 /// Tells the member's other devices about the role, so they refetch the channels it opens.
 /// The redemption has committed, so a failed name lookup still announces, without the name.
 async fn announce_role_granted(state: &AppState, user_id: UserId, role_id: RoleId) {
@@ -353,12 +422,13 @@ async fn announce_role_granted(state: &AppState, user_id: UserId, role_id: RoleI
             None
         }
     };
-    state.hub.publish(Event::MemberRoleChanged {
+    let news = Event::MemberRoleChanged {
         user_id,
         role_id,
         granted: true,
         role_name,
-    });
+    };
+    tell(state, news).await;
 }
 
 /// Says that `code` is over when the person who just came in took its last use. Before their

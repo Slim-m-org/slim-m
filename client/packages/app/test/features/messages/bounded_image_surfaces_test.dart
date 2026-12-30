@@ -13,7 +13,7 @@ import 'package:slimm_app/src/features/emoji/providers/emoji_catalog_provider.da
 import 'package:slimm_app/src/features/emoji/widgets/custom_emoji_image.dart';
 import 'package:slimm_app/src/features/messages/providers/attachment_preview_bytes.dart';
 import 'package:slimm_app/src/features/messages/providers/link_preview.dart';
-import 'package:slimm_app/src/features/messages/widgets/cover_resize_image.dart';
+import 'package:slimm_app/src/widgets/cover_resize_image.dart';
 import 'package:slimm_app/src/features/messages/widgets/link_preview_thumbnail.dart';
 import 'package:slimm_app/src/features/messages/widgets/reply_target_summary.dart';
 import 'package:slimm_app/src/widgets/space_banner.dart';

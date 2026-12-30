@@ -10,9 +10,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'call_tile_label.dart';
 import 'call_tile_parts.dart';
+import 'raised_hand_pill.dart';
 import 'stream_watch_marks.dart';
 import '../providers/video_pause.dart';
 import '../../../widgets/context_menu_region.dart';
@@ -28,17 +31,6 @@ export 'call_tile_badges.dart'
         poorConnectionBadgeKey,
         poorConnectionLabel,
         poorConnectionMessage;
-
-/// What an encrypted call does to one person's tile.
-enum TilePrivacy {
-  fine(null),
-  connecting('Connecting'),
-  unheard("Can't be heard");
-
-  const TilePrivacy(this.caption);
-
-  final String? caption;
-}
 
 /// The caption a tile shows while its camera is on but has no frame yet.
 const cameraStartingKey = Key('call_tile_camera_starting');
@@ -57,9 +49,6 @@ const double kCallTileMaxWidth = 320;
 /// The tile's height as a fraction of its width: 320x200 at the ceiling.
 const double _kCallTileAspect = 0.625;
 
-/// Below this a tile has no room for "(you)" beside a name.
-const double _kYouLabelMinWidth = 112;
-
 /// One participant as a tile: a large avatar with the speaking ring, the
 /// name beneath, and the mute or share state as a small badge - or, once a
 /// camera is actually on, the live feed in place of the avatar. [cameraView]
@@ -77,7 +66,6 @@ class CallParticipantTile extends StatelessWidget {
     this.height,
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
-    this.privacy = TilePrivacy.fine,
     this.shareHidden = false,
     this.isBot = false,
     this.cameraHidden = false,
@@ -91,9 +79,6 @@ class CallParticipantTile extends StatelessWidget {
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
-
-  /// Whether an encrypted call leaves them unheard here.
-  final TilePrivacy privacy;
 
   /// Whether this person is sharing a screen the viewer stopped watching.
   final bool shareHidden;
@@ -146,10 +131,12 @@ class CallParticipantTile extends StatelessWidget {
     final parts = <String>[
       participant.isLocal ? '${participant.name}, you' : participant.name,
       if (isBot) 'bot',
-      if (participant.presence == CallPresence.unconfirmed) 'reconnecting',
-      participant.isMuted ? 'muted' : 'microphone on',
-      if (participant.isDeafened) 'deafened',
-      if (privacy.caption case final caption?) caption.toLowerCase(),
+      for (final fact in participant.callFacts) ...[
+        // Said where "muted" would be, so it stays ahead of "deafened".
+        if (fact == CallFact.deafened && !participant.isMuted) 'microphone on',
+        fact.word.toLowerCase(),
+      ],
+      if (!participant.isMuted && !participant.isDeafened) 'microphone on',
       if (_botHears) 'can hear this call',
       if (poorConnection) poorConnectionLabel(participant),
       if (participant.isSpeaking) 'speaking',
@@ -165,86 +152,22 @@ class CallParticipantTile extends StatelessWidget {
 
   bool get _botHears => botHears(participant, isBot: isBot);
 
-  /// What the corner says while the call does not vouch for them.
-  String? get _presenceCaption => switch (participant.presence) {
-    CallPresence.live => privacy.caption,
-    CallPresence.connecting => 'Connecting',
-    CallPresence.unconfirmed => 'Reconnecting',
-  };
-
   /// A live feed is only worth showing - and expanding - while the flag it
   /// answers for is itself true; a stale `cameraView` handed down the frame
   /// a camera turned off would otherwise still render.
   bool get _showsCamera => cameraView != null && participant.isCameraOn;
 
-  // The name gives way before "(you)" does, so a long name still says whose tile it is.
-  Widget _label(
-    Color colour, {
-    required bool onVideo,
-    Widget? caption,
-    bool hears = false,
-  }) {
-    final nameStyle = AppText.ui.copyWith(color: colour);
-    final name = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(
-          child: Text(
-            participant.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: nameStyle,
-          ),
-        ),
-        if (participant.isLocal)
-          Builder(
-            // Larger text needs a wider tile for it.
-            builder: (context) =>
-                width >=
-                    MediaQuery.textScalerOf(context).scale(_kYouLabelMinWidth)
-                ? Text(' (you)', style: nameStyle)
-                : const SizedBox.shrink(),
-          ),
-        if (isBot) ...[
-          const SizedBox(width: AppSpacing.s4),
-          const TileBotTag(),
-        ],
-        if (caption != null) ...[
-          const SizedBox(width: AppSpacing.s8),
-          Flexible(child: caption),
-        ],
-      ],
-    );
-    if (hears) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          name,
-          Text(
-            kBotHearsLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(color: colour),
-          ),
-        ],
-      );
-    }
-    if (!onVideo) return name;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [Flexible(child: VideoLabelPill(child: name))],
-    );
-  }
-
   /// [feed] is whether a decoded camera frame is showing; until then the camera
-  /// stays mounted under a [fill] cover so it can start, and the avatar stays.
+  /// stays mounted under the [ground] so it can start, and the avatar stays.
+  ///
+  /// Somebody not vouched for is dimmed, not hidden: they are probably there, but nothing this
+  /// device hears says so. Words on a pill stay whole, for a dimmed pill lets the picture through.
   Widget _face(
     AppTokens tokens, {
-    required Color onFace,
-    required Color fill,
+    required CallTileGroundLook ground,
     required CallTileLayout layout,
     required bool feed,
+    required TextScaler textScaler,
   }) {
     final CallTileLayout(
       :avatarSize,
@@ -257,77 +180,149 @@ class CallParticipantTile extends StatelessWidget {
       :lift,
       :labelBand,
     ) = layout;
-    final caption = nameFits ? _stateCaption(onFace, feed: feed) : null;
+    // Words over a picture, a banner's or a camera's, stand on a pill that fits any of them.
+    final pilled = _showsCamera || ground.isPicture;
+    final captionPilled = captionInLabel ? pilled : feed || ground.isPicture;
+    final words = nameFits
+        ? _stateCaption(
+            captionPilled ? tokens.textPrimary : ground.onFill,
+            feed: feed,
+          )
+        : null;
+    final pillCaption = words != null && !captionInLabel && captionPilled;
+    final caption = pillCaption ? VideoLabelPill(child: words) : words;
+    final handRoom = participant.handRaised ? raisedHandRoom : 0.0;
     final captionTop = caption == null || captionInLabel ? 0.0 : captionRow;
+    final captionInset = pillCaption ? AppSpacing.s4 : AppSpacing.s8;
+    final room = (
+      width: width,
+      faceHeight: _height - labelBand,
+      avatarSize: avatarSize,
+    );
+    final state = (
+      isBot: isBot,
+      hears: _botHears && !hearsRow,
+      feed: feed,
+      shareHidden: shareHidden,
+      poorConnection: poorConnection,
+      pending: _pending,
+    );
+    final beside = _besideBadges(layout, room, state, textScaler);
+    Widget dimmed(Widget child, {bool unless = false}) => Opacity(
+      opacity: participant.vouchedFor || unless ? 1 : unvouchedOpacity,
+      child: child,
+    );
     return Stack(
       children: [
-        if (_showsCamera)
-          Positioned.fill(
-            child: CameraFitScope(
-              fit: CameraFit.coverUnlessPortrait,
-              child: cameraView!,
+        Positioned.fill(
+          child: dimmed(
+            Stack(
+              children: [
+                if (_showsCamera)
+                  Positioned.fill(
+                    child: CameraFitScope(
+                      fit: CameraFit.coverUnlessPortrait,
+                      child: cameraView!,
+                    ),
+                  ),
+                if (_showsCamera && !feed) Positioned.fill(child: ground.fill),
+                if (!feed && avatarFits)
+                  Positioned(
+                    left: nameFits ? 0 : AppSpacing.s4,
+                    right: nameFits ? 0 : null,
+                    top: captionTop,
+                    bottom: labelBand,
+                    child: Center(
+                      child: _EdgedAvatar(
+                        edge: ground.avatarEdge,
+                        child: UserAvatar(
+                          key: callTileAvatarKey,
+                          name: participant.name,
+                          userId: participant.userId,
+                          size: avatarSize,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        if (_showsCamera && !feed)
-          Positioned.fill(child: ColoredBox(color: fill)),
-        if (!feed && avatarFits)
-          Positioned(
-            left: nameFits ? 0 : AppSpacing.s4,
-            right: nameFits ? 0 : null,
-            top: captionTop,
-            bottom: labelBand,
-            child: Center(
-              child: UserAvatar(
-                key: callTileAvatarKey,
-                name: participant.name,
-                userId: participant.userId,
-                size: avatarSize,
-              ),
-            ),
-          ),
+        ),
         if (caption != null && !captionInLabel)
           Positioned(
-            left: AppSpacing.s8,
-            top: AppSpacing.s8,
-            width: width - 4 * AppSpacing.s8 - AppSpacing.s16,
-            child: caption,
+            left: captionInset + handRoom,
+            top: captionInset,
+            width: width - 4 * AppSpacing.s8 - AppSpacing.s16 - handRoom,
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: dimmed(caption, unless: pillCaption),
+            ),
           ),
         if (nameFits)
           Positioned(
-            left: AppSpacing.s8,
-            right: AppSpacing.s8,
+            left: AppSpacing.s8 + beside.left,
+            right: AppSpacing.s8 + beside.right,
             bottom: AppSpacing.s12 + lift,
-            child: _label(
-              _showsCamera ? tokens.textPrimary : onFace,
-              onVideo: _showsCamera,
-              caption: captionBesideName ? caption : null,
-              hears: hearsRow,
+            child: dimmed(
+              CallTileLabel(
+                participant: participant,
+                isBot: isBot,
+                tileWidth: width,
+                colour: pilled ? tokens.textPrimary : ground.onFill,
+                pilled: pilled,
+                caption: captionBesideName ? caption : null,
+                hears: hearsRow,
+              ),
+              unless: pilled,
             ),
           ),
-        ...callTileBadges(
-          participant,
-          room: (
-            width: width,
-            faceHeight: _height - labelBand,
-            avatarSize: avatarSize,
-          ),
-          state: (
-            isBot: isBot,
-            hears: _botHears && !hearsRow,
-            feed: feed,
-            shareHidden: shareHidden,
-            poorConnection: poorConnection,
-            pending: _pending,
+        Positioned.fill(
+          child: dimmed(
+            Stack(
+              children: callTileBadges(participant, room: room, state: state),
+            ),
           ),
         ),
       ],
     );
   }
 
+  /// What the name gives up where large text or a short tile brings the badges down to it.
+  ({double left, double right}) _besideBadges(
+    CallTileLayout layout,
+    CallTileRoom room,
+    CallTileState state,
+    TextScaler scaler,
+  ) {
+    final line = scaler.scale(
+      AppText.ui.fontSize! * (AppText.ui.height ?? 1.2),
+    );
+    // At the usual text size every tile stays as it was.
+    final isEnlarged =
+        scaler.scale(AppText.ui.fontSize!) > AppText.ui.fontSize!;
+    if (_pending || !isEnlarged) return (left: 0, right: 0);
+    final (:stacked, :hearingLeft) = tileBadgePlacement(
+      participant,
+      room: room,
+      state: state,
+    );
+    final under = layout.hearsRow ? layout.hearsBand : 0;
+    return nameRoomBesideBadges(
+      // A fifth of a line is the space above its letters, which a badge may lie in.
+      _height - AppSpacing.s12 - layout.lift - line * 0.8 - under,
+      participant,
+      stacked: stacked,
+      hears: state.hears,
+      hearingLeft: hearingLeft,
+      shareHidden: shareHidden,
+      poor: state.poorConnection && !participant.isLocal,
+    );
+  }
+
   /// What the tile says about its own state, or null when it has nothing to say.
   Widget? _stateCaption(Color onFace, {required bool feed}) {
     final style = AppText.caption.copyWith(color: onFace);
-    if (_presenceCaption case final caption?) {
+    if (participant.awayWord case final caption?) {
       return Text(
         caption,
         maxLines: 1,
@@ -341,19 +336,16 @@ class CallParticipantTile extends StatelessWidget {
     return null;
   }
 
-  Widget _body(AppTokens tokens, CallTileLayout layout) {
-    // Dimmed, not hidden: they are probably there, but nothing this device hears says so.
+  Widget _body(AppTokens tokens, CallTileLayout layout, TextScaler textScaler) {
     Widget backdrop({required bool feed}) => CallTileBackdrop(
       identity: participant.identity,
-      builder: (_, onFace, fill) => Opacity(
-        opacity: participant.presence == CallPresence.live ? 1 : 0.55,
-        child: _face(
-          tokens,
-          onFace: onFace,
-          fill: fill,
-          layout: layout,
-          feed: feed,
-        ),
+      behindCamera: _showsCamera,
+      builder: (_, ground) => _face(
+        tokens,
+        ground: ground,
+        layout: layout,
+        feed: feed,
+        textScaler: textScaler,
       ),
     );
     if (!_showsCamera) return backdrop(feed: false);
@@ -367,7 +359,7 @@ class CallParticipantTile extends StatelessWidget {
     final layout = CallTileLayout.of(
       width: width,
       height: height,
-      hasCaption: _presenceCaption != null || _showsCamera,
+      hasCaption: participant.awayWord != null || _showsCamera,
       touch: AppTouchTargets.of(context),
       marks: marks,
       hears: _botHears && !_showsCamera,
@@ -395,7 +387,11 @@ class CallParticipantTile extends StatelessWidget {
                   ringed: participant.isSpeaking,
                   width: width,
                   height: height,
-                  child: _body(tokens, layout),
+                  child: _body(
+                    tokens,
+                    layout,
+                    MediaQuery.textScalerOf(context),
+                  ),
                 ),
               ),
             ),
@@ -423,6 +419,30 @@ class CallParticipantTile extends StatelessWidget {
     }
     return tile;
   }
+}
+
+/// [child] with [edge] showing around it, taking no room for it.
+class _EdgedAvatar extends StatelessWidget {
+  const _EdgedAvatar({required this.edge, required this.child});
+
+  final Decoration? edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      if (edge case final edge?)
+        Positioned.fill(
+          left: -avatarEdgeWidth,
+          top: -avatarEdgeWidth,
+          right: -avatarEdgeWidth,
+          bottom: -avatarEdgeWidth,
+          child: DecoratedBox(decoration: edge),
+        ),
+      child,
+    ],
+  );
 }
 
 /// What a camera tile with no frame yet says; your own preview may instead be paused while the window is away.

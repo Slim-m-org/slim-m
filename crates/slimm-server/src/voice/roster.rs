@@ -33,9 +33,8 @@ pub struct RoomParticipant {
     /// it stays correct even on a deployment with no LiveKit webhook
     /// configured; see `docs/decisions/0032-voice-participant-webhooks.md`.
     pub is_sharing_screen: bool,
-    /// Whether any of this participant's published tracks is video, camera
-    /// or screen share alike - free from the same response as
-    /// `is_sharing_screen`.
+    /// Whether this participant's camera is on. A screen share is told by
+    /// `is_sharing_screen` alone, and a camera switched off stays published, muted.
     pub has_video: bool,
     /// When this participant joined the room, in unix milliseconds, as the
     /// SFU reports it. `None` when the SFU predates the field.
@@ -50,6 +49,8 @@ pub struct RoomParticipant {
     pub is_muted: bool,
     /// Whether the server published this participant's deafened attribute.
     pub is_deafened: bool,
+    /// When this participant's raised hand went up, in unix milliseconds; `None` while it is down.
+    pub hand_raised_at: Option<i64>,
 }
 
 /// How long a roster read is reused. Webhook events drop it sooner, so this only bounds a missed webhook.
@@ -184,6 +185,10 @@ fn is_active_state(state: &serde_json::Value) -> bool {
     }
 }
 
+fn is_live_camera(track: &TrackInfo) -> bool {
+    track.track_type == "VIDEO" && !track.muted && !is_screen_share_source(&track.source)
+}
+
 fn has_no_live_audio(tracks: &[TrackInfo]) -> bool {
     tracks
         .iter()
@@ -258,7 +263,7 @@ impl VoiceService {
                 // Parsed back rather than trusted: mint() set it to this user's id.
                 let user_id = UserId(p.identity.parse().ok()?);
                 let is_sharing_screen = p.tracks.iter().any(|t| is_screen_share_source(&t.source));
-                let has_video = p.tracks.iter().any(|t| t.track_type == "VIDEO");
+                let has_video = p.tracks.iter().any(is_live_camera);
                 Some(RoomParticipant {
                     user_id,
                     sid: p.sid,
@@ -275,6 +280,10 @@ impl VoiceService {
                         .get(super::DEAFENED_ATTRIBUTE)
                         .map(String::as_str)
                         == Some(super::DEAFENED_ATTRIBUTE_ON),
+                    hand_raised_at: p
+                        .attributes
+                        .get(super::HAND_ATTRIBUTE)
+                        .and_then(|at| at.parse().ok()),
                 })
             })
             .collect())

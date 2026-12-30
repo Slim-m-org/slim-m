@@ -184,9 +184,7 @@ void main() {
     await rig.hear();
     expect(rig.player.played, isEmpty);
 
-    await rig.container
-        .read(soundboardSoundsProvider.notifier)
-        .setEnabled(true);
+    await rig.container.read(soundboardSoundsProvider.notifier).select(true);
     await rig.hear();
     expect(rig.player.played, hasLength(1));
   });
@@ -232,11 +230,11 @@ void main() {
   test('muting keeps the volume, and unmuting plays at it again', () async {
     final rig = await _rig(volume: 0.5);
     final sounds = rig.container.read(soundboardSoundsProvider.notifier);
-    await sounds.setEnabled(false);
+    await sounds.select(false);
     await rig.hear();
     expect(rig.player.played, isEmpty);
 
-    await sounds.setEnabled(true);
+    await sounds.select(true);
     await rig.hear();
     expect(rig.player.played.single.volume, closeTo(0.125, 1e-9));
   });

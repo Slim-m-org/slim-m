@@ -19,6 +19,7 @@ import '../providers/member_presence.dart'
         refreshRostersAfterModeration;
 import '../../voice/providers/voice_controller.dart';
 import 'member_actions.dart';
+import 'member_card_auto_close.dart';
 import 'member_moderate_view.dart';
 import 'member_moderation_gates.dart';
 import 'member_profile_cards.dart';
@@ -289,15 +290,19 @@ class _MemberProfileBodyState extends ConsumerState<MemberProfileBody>
       // One scroll view for the whole sheet; the inset keeps a field above the keyboard.
       return SingleChildScrollView(
         padding: EdgeInsets.only(
-          bottom: AppSpacing.s8 + MediaQuery.viewInsetsOf(context).bottom,
+          // No room of its own: the sheet keeps the safe area and the last row has its own.
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       );
     }
-    return AppMenu(
-      width: memberPopoverWidth,
-      padding: EdgeInsets.zero,
-      children: rows,
+    return MemberCardAutoClose(
+      onClose: widget.onDone,
+      child: AppMenu(
+        width: memberPopoverWidth,
+        padding: EdgeInsets.zero,
+        children: rows,
+      ),
     );
   }
 }

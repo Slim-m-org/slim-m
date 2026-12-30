@@ -29,6 +29,7 @@ impl Class {
             Class::Ring => "ring",
             Class::Soundboard => "soundboard",
             Class::Tts => "tts",
+            Class::RaisedHand => "raised_hand",
             Class::ScreenStamp => "screen_stamp",
             Class::GroupDmCreate => "group_dm_create",
             Class::PrivateThread => "private_thread",

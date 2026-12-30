@@ -27,7 +27,6 @@ import 'canvas_paint_order.dart';
 import 'canvas_placement_picks.dart';
 import 'canvas_removed_ids.dart';
 import 'canvas_scene.dart';
-import 'canvas_smooth_path.dart';
 import 'canvas_snap.dart';
 import 'canvas_stroke.dart';
 import 'canvas_text_box.dart';
@@ -101,6 +100,7 @@ class CanvasDocument extends ChangeNotifier {
 
   /// Marks a stroke as waiting on a retry, or as settled; repaints only on a change.
   void setUnsaved(String id, {required bool unsaved}) {
+    if (_isDisposed) return;
     if (!unsavedInk.set(id, unsaved: unsaved)) return;
     _changed(_strokeById(id));
     notifyListeners();
@@ -220,6 +220,7 @@ class CanvasDocument extends ChangeNotifier {
     bool overwrite = false,
     int? snapshotSeq,
   }) {
+    if (_isDisposed) return null;
     if (_removed.contains(input.id)) {
       if (!_restoredBefore(input.id, snapshotSeq)) return null;
       forgetRemoved([input.id]);
@@ -269,12 +270,8 @@ class CanvasDocument extends ChangeNotifier {
   }
 
   int _addStroke(CanvasStrokeInput input) {
-    final path = smoothPolyline(input.points);
-    final points = Float32List(input.points.length);
-    for (var i = 0; i + 1 < input.points.length; i += 2) {
-      points[i] = input.points[i] + input.x;
-      points[i + 1] = input.points[i + 1] + input.y;
-    }
+    // Built first: a throw after `scene.add` would leave the scene one slot ahead of `_strokes`.
+    final stroke = CanvasStroke.fromInput(input);
     final slot = scene.add(
       input.x,
       input.y,
@@ -282,34 +279,7 @@ class CanvasDocument extends ChangeNotifier {
       input.y + input.h,
     );
     // `scene.add` hands out a dense slot in lockstep with `_strokes`.
-    _strokes.add(
-      CanvasStroke(
-        id: input.id,
-        x: input.x,
-        y: input.y,
-        path: path,
-        points: points,
-        width: input.width,
-        colorKey: input.colorKey,
-        zIndex: input.zIndex,
-        seq: input.seq,
-        authorId: input.authorId,
-        kind: input.kind,
-        w: input.w,
-        h: input.h,
-        attachmentId: input.attachmentId,
-        text: input.text,
-        textSize: input.textSize,
-        shapeKind: input.shapeKind,
-        groupId: input.groupId,
-        flipX: input.flipX,
-        flipY: input.flipY,
-        fontSize: input.fontSize,
-        tileKey: input.tileKey,
-        noteStyle: input.noteStyle,
-        frameId: input.frameId,
-      ),
-    );
+    _strokes.add(stroke);
     if (input.groupId case final group?) {
       (_slotsByGroup[group] ??= <int>[]).add(slot);
     }
@@ -362,6 +332,7 @@ class CanvasDocument extends ChangeNotifier {
   /// than freeing it, since a failed commit never occupied a real object's
   /// address the server could later name.
   void kill(String id) {
+    if (_isDisposed) return;
     final slot = _slotById[id];
     final stroke = slot == null ? null : _strokes[slot];
     if (slot == null || stroke == null || !stroke.alive) return;
@@ -381,6 +352,7 @@ class CanvasDocument extends ChangeNotifier {
   /// Removes a placed object by id, or records the id as removed even if never held, closing the in-flight-viewport-page race.
   /// A no-op for an id already removed or never placed, so a replayed batch costs nothing.
   void removeObject(String id, {int? seq}) {
+    if (_isDisposed) return;
     _removed.add(id, seq: seq);
     edges.objectRemoved(id, seq);
     final slot = _slotById[id];
@@ -410,13 +382,6 @@ class CanvasDocument extends ChangeNotifier {
     edges.cleared(cleared, beforeSeq, kinds, authorId, opSeq, spare);
   }
 
-  /// Everyone who authored an object still on the board.
-  Set<String> authorIds() => {
-        for (final stroke in _strokes)
-          if (stroke != null && stroke.alive && stroke.authorId != null)
-            stroke.authorId!,
-      };
-
   /// Records that the server numbered the removal of [ids] as [seq].
   void confirmRemoved(Iterable<String> ids, int seq) {
     _removed.confirm(ids, seq);
@@ -442,6 +407,7 @@ class CanvasDocument extends ChangeNotifier {
   /// is deliberately untouched, so a reset does not also throw the person's
   /// pan and zoom away.
   void reset() {
+    if (_isDisposed) return;
     _disposeImages();
     _strokes.clear();
     _slotById.clear();
@@ -503,6 +469,7 @@ class CanvasDocument extends ChangeNotifier {
   void refresh() => _reculled();
 
   void _reculled() {
+    if (_isDisposed) return;
     final board = _board;
     final view = board == null ? worldView : worldView.intersect(board);
     final pad = cullPad;
@@ -513,6 +480,13 @@ class CanvasDocument extends ChangeNotifier {
       view.bottom + pad,
     );
     notifyListeners();
+  }
+
+  /// A closed board takes no more writes: a server answer can still be on its
+  /// way when the canvas closes, and lands here.
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) super.notifyListeners();
   }
 
   @override

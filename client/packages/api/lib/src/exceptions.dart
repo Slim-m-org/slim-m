@@ -95,7 +95,21 @@ class ForbiddenException extends ApiException {
     this.code,
     this.timedOutUntil,
     this.timeoutReason,
+    this.unexplained = false,
   });
+
+  /// No slim-m error body came with it, so [message] is the app's own word for it.
+  final bool unexplained;
+
+  /// The server's own sentence for why, or null when it gave none worth showing.
+  String? get reason =>
+      unexplained || _bareRefusals.contains(message) ? null : message;
+
+  /// Mirrors the two 403 sentences in the server's `http/error.rs` that name no reason.
+  static const _bareRefusals = {
+    'insufficient permissions',
+    'cannot grant a permission you do not hold',
+  };
 
   /// The permission bits the server says the caller lacked, when it names any
   /// (a channel overwrite write that would grant more than the caller holds).
@@ -167,6 +181,9 @@ class ConflictException extends ApiException {
 
   /// The server's stable reason, such as [onCallElsewhereCode], when it names one.
   final String? code;
+
+  /// A press or a form for a bot that has no session with the server.
+  static const botAwayCode = 'bot_away';
 
   /// An automatic rejoin refused: the account is on a call elsewhere by now.
   bool get isOnCallElsewhere => code == onCallElsewhereCode;
@@ -246,7 +263,11 @@ class ItemRefusal {
 
 /// Over the rate budget for this traffic class. Back off before retrying.
 class RateLimitedException extends ApiException {
-  const RateLimitedException(super.message, {this.retryAfter});
+  const RateLimitedException(
+    super.message, {
+    this.retryAfter,
+    this.waitedOut = false,
+  });
 
   /// How long the response itself said to wait: a `Retry-After` header in
   /// seconds, else the body's `retry_after_seconds`. The body is read too
@@ -254,6 +275,9 @@ class RateLimitedException extends ApiException {
   /// server exposes it. Null when neither is present or parseable, in which
   /// case a caller falls back to its own backoff.
   final Duration? retryAfter;
+
+  /// Whether the client already waited and asked again as often as it does, so a caller need not start over.
+  final bool waitedOut;
 }
 
 /// The server shed the request under load. Retry shortly.

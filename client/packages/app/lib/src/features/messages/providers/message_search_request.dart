@@ -5,6 +5,7 @@
 library;
 
 import 'message_search_query.dart';
+import '../../../format.dart';
 
 class MessageSearchRequest {
   const MessageSearchRequest({
@@ -104,7 +105,4 @@ MessageSearchRequest messageSearchRequest(ParsedSearchQuery parsed) {
 }
 
 /// [day] as `YYYY-MM-DD`.
-String searchDayText(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-'
-    '${day.month.toString().padLeft(2, '0')}-'
-    '${day.day.toString().padLeft(2, '0')}';
+String searchDayText(DateTime day) => formatDay(day.millisecondsSinceEpoch);

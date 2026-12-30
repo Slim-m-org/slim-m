@@ -317,7 +317,7 @@ async fn deleting_an_account_that_is_already_gone_is_a_success() {
 }
 
 #[tokio::test]
-async fn a_reaction_must_be_an_emoji_a_shortcode_or_a_custom_emoji_id() {
+async fn a_reaction_must_be_an_emoji_or_name_one_that_is_here() {
     let w = world().await;
     let channel = support::overwrite_harness::general_channel_id(&w.store).await;
     let (status, sent) = w
@@ -339,13 +339,13 @@ async fn a_reaction_must_be_an_emoji_a_shortcode_or_a_custom_emoji_id() {
         "\u{1F1E8}\u{1F1E6}",
         "1\u{FE0F}\u{20E3}",
         ":smile:",
-        &uuid::Uuid::now_v7().to_string(),
     ];
     for emoji in accepted {
         let (status, body) = w.as_admin("PUT", &react(emoji), None).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{emoji:?} {body}");
     }
     let refused = [
+        &uuid::Uuid::now_v7().to_string(),
         "hello world",
         "hello",
         "\u{1F44D}\u{1F44D}",

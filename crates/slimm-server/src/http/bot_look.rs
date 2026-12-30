@@ -11,13 +11,13 @@ use super::AppState;
 use super::bots::guard_over_bot;
 use super::error::ApiError;
 use super::extract::{Bytes, Json, PROFILE_EDIT, UPLOAD, require_human, require_manage_server};
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::user_banners::{banner_was_cleared, fitted_banner};
 use super::users::{AVATAR_MAX_BYTES, UserDto, to_dto};
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::store::SessionContext;
 
@@ -86,7 +86,7 @@ async fn set_look(
         return Err(NO_BOT);
     }
     show(state, turn, picture).await?;
-    state.hub.publish(Event::ProfileChanged(bot));
+    profile_changed(state, bot).await;
     let user = state.store.user_profile(bot).await?.ok_or(NO_BOT)?;
     Ok(Json(to_dto(&state.store, user).await?))
 }

@@ -6,7 +6,8 @@ use std::sync::Arc;
 use super::{CallRingOutcome, OpenCall, VoiceService};
 use crate::hub::{Event, Hub, MessageEvent};
 use crate::ids::{CallRingId, ChannelId, UserId};
-use crate::push::{PushSender, SentMessage};
+use crate::message_stored::{Reach, Shown, announce, show};
+use crate::push::PushSender;
 use crate::store::{Store, Wake, now_ms};
 
 /// The sender for a finished ring's pushes: none when nobody was told about it, so they are not disturbed after all.
@@ -69,39 +70,27 @@ pub(crate) async fn record_finished_call(
             return None;
         }
     };
-    if is_missed {
-        push.notify_message(
-            store.clone(),
-            SentMessage {
-                channel_id,
-                author_id: caller_id,
-                message_id: sent.message.id,
-                seq: sent.message.seq,
-                content: sent.message.content.clone(),
-                presence: hub.presence(),
-                reply_ping: None,
-                mass_authority: Some(caller_id),
-                mention_only: None,
-            },
-        );
-    }
     crate::read_announce::announce_author_read(hub, caller_id, &sent);
     let open = OpenCall {
         message_id: sent.message.id,
         answered_at_ms: record.created_at,
     };
-    hub.publish(Event::Message(MessageEvent::Created {
-        message: Arc::new(sent.message),
-        attachments: Arc::new(Vec::new()),
-        forwarded: None,
-        app_surface: None,
-        code_run: None,
-        poll: None,
-        embeds: Arc::new(Vec::new()),
-        call: Some(Arc::new(record)),
-        components: Arc::new(Vec::new()),
-        lookups: Default::default(),
-    }));
+    let shown = Shown {
+        call: Some(record),
+        ..Shown::default()
+    };
+    match is_missed {
+        true => {
+            announce(
+                (store, hub, push),
+                sent.message,
+                shown,
+                Reach::of(caller_id),
+            )
+            .await
+        }
+        false => show(hub, sent.message, shown),
+    }
     (outcome == CallRingOutcome::Answered).then_some(open)
 }
 

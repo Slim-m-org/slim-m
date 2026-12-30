@@ -7,10 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../format.dart';
 import '../../../providers/providers.dart';
+import '../../../widgets/confirm_dialog.dart';
 import '../../members/providers/blocks_controller.dart';
-import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../providers/canvas_comments.dart';
 import '../providers/canvas_typed_text.dart';
@@ -92,14 +93,24 @@ class _CanvasCommentsPanelState extends ConsumerState<CanvasCommentsPanel> {
     }
   }
 
-  Future<void> _delete(String commentId) => _run(() async {
-    _deleting = commentId;
-    try {
-      await ref.read(canvasThreadProvider(_key).notifier).remove(commentId);
-    } finally {
-      _deleting = null;
-    }
-  });
+  /// Asks first: a comment goes for everyone, and unlike a canvas object it has no undo.
+  Future<void> _delete(String commentId) async {
+    final confirmed = await confirmDangerousAction(
+      context,
+      title: 'Delete comment?',
+      message: 'This removes it for everyone. This cannot be undone.',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !mounted) return;
+    await _run(() async {
+      _deleting = commentId;
+      try {
+        await ref.read(canvasThreadProvider(_key).notifier).remove(commentId);
+      } finally {
+        _deleting = null;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,12 +253,7 @@ class _CommentRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final authorId = comment.authorId;
-    final profile = authorId == null
-        ? null
-        : ref.watch(userProfileProvider(authorId)).valueOrNull;
-    final name = authorId == null
-        ? 'Deleted user'
-        : profile?.displayName ?? 'Unknown';
+    final name = watchPersonName(ref, authorId);
     final editing = canEdit ? this.editing : null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

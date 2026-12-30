@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"count!: i64\" FROM member_roles mr WHERE role_id = ?\n               AND NOT EXISTS (SELECT 1 FROM held_members h\n                                 WHERE h.user_id = mr.user_id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "count!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1ba889b0fc0aed7540be387e65cb92538d97e46eec7e954310f14cca32f577f8"
+}

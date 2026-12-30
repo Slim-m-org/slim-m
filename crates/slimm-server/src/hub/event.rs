@@ -17,8 +17,10 @@ mod message;
 mod module_room;
 mod notification_reason;
 mod presence_change;
+mod ring_decline;
 mod role_change;
 mod spoken_confirm;
+mod watch_tick;
 
 pub use call_keys::{CallCardNews, CallKeyNews, CardChange, KeyNotice, SealedFor};
 pub use canvas::{CanvasEvent, CommentChange};
@@ -27,8 +29,10 @@ pub use message::MessageEvent;
 pub use module_room::{ModuleRoomChange, RoomJson};
 pub use notification_reason::{AccountNotificationScope, VoiceRemovalReason};
 pub use presence_change::PresenceChange;
+pub use ring_decline::RingDecline;
 pub use role_change::{RoleChange, RoleLook};
 pub use spoken_confirm::{SpokenAct, SpokenCandidate, SpokenConfirm};
+pub use watch_tick::WatchTickNews;
 
 /// Something that happened and should reach interested connections.
 #[derive(Debug, Clone)]
@@ -44,12 +48,10 @@ pub enum Event {
         user_id: UserId,
         kept: Option<SessionId>,
     },
-    /// A user's live connection count transitioned to or from zero, or their
-    /// visibility preference changed while connected. Carries only the user
-    /// id: each connection derives its own per-viewer status at delivery time
-    /// (see `http::ws::authorize`), so a hidden user's true state is never
-    /// present in the event payload, only in the answer computed for one
-    /// specific viewer.
+    /// A user's live connection count transitioned to or from zero, or their visibility preference
+    /// changed while connected. Carries only the user id: each connection derives its own per-viewer
+    /// status at delivery time (see `http::ws::authorize`), so a hidden user's true state is never
+    /// present in the event payload, only in the answer computed for one specific viewer.
     PresenceChanged(PresenceChange),
     /// A member was timed out, or their timeout was lifted. `until` is Unix
     /// milliseconds, or `None` for a lift.
@@ -77,9 +79,8 @@ pub enum Event {
     /// deletion, which unlike a removal cannot be undone, so a bot may purge what it holds.
     MemberRemoved { user_id: UserId, deleted: bool },
     /// A removed member was let back in. The mirror of
-    /// [`Event::MemberRemoved`], for the session that watched them vanish:
-    /// without it a remove-then-restore leaves the member invisible in every
-    /// already-open client until an unrelated refetch.
+    /// [`Event::MemberRemoved`]: without it a remove-then-restore leaves the member
+    /// invisible in every already-open client until an unrelated refetch.
     MemberRestored(UserId),
     /// Somebody actually joined the Space: registration, an existing
     /// account spending an invite code (`Store::redeem_invite`), or somebody
@@ -124,9 +125,8 @@ pub enum Event {
         channel_id: ChannelId,
         user_id: UserId,
     },
-    /// A typing state ended, either by lapsing on its own without a refresh
-    /// or an explicit end; the two are indistinguishable on the wire. See
-    /// `crate::typing`.
+    /// A typing state ended, lapsed or ended on purpose, which the wire does not tell apart.
+    /// See `crate::typing`.
     TypingStopped {
         channel_id: ChannelId,
         user_id: UserId,
@@ -196,6 +196,8 @@ pub enum Event {
     /// all and names none. `in_space` is false for one that belongs to a bot, which other bots
     /// are not told of.
     EmojiChanged { in_space: bool },
+    /// Copied people's names or authorship changed in bulk; a client reads profiles and history again.
+    ImportedPeopleChanged,
     /// A channel permission overwrite was set or cleared for one role or one
     /// member. Carries only the channel id: the allow/deny mask is exactly
     /// the kind of privileged detail [`Event::RoleChanged`] withholds, and for
@@ -253,27 +255,8 @@ pub enum Event {
         channel_id: ChannelId,
         user_id: UserId,
     },
-    /// The room's watch position, re-sampled by the bot running the watch
-    /// party about every 5 seconds and on every play, pause or seek.
-    ///
-    /// Ephemeral by the reasons [`CanvasEvent::CursorMoved`] gives: no `seq`,
-    /// never persisted, and a receiver that misses one is corrected by the
-    /// next. The durable copy is `watch_sessions`, which a late joiner or a
-    /// reconnect reads over REST. `ended` marks the bot's own end of the
-    /// session; a bot that just stops ticking is over once the session's
-    /// lifetime passes, so a receiver still treats silence as the end.
-    /// `bot_user_id` and the epoch together name which session this belongs to.
-    WatchTick {
-        channel_id: ChannelId,
-        bot_user_id: UserId,
-        ended: bool,
-        item_id: String,
-        playing: bool,
-        position_ms: i64,
-        sampled_at_ms: i64,
-        epoch: i64,
-        revision: i64,
-    },
+    /// A watch party's position; see [`WatchTickNews`].
+    WatchTick(WatchTickNews),
     /// A participant started or stopped sharing their screen, per LiveKit's
     /// `track_published`/`track_unpublished` webhooks. See
     /// `docs/decisions/0032-voice-participant-webhooks.md`.
@@ -352,6 +335,8 @@ pub enum Event {
         ring_id: CallRingId,
         outcome: CallRingOutcome,
     },
+    /// One callee declined; see [`RingDecline`].
+    CallRingDeclined(RingDecline),
     /// A group DM's roster or custom name changed. Carries only the channel
     /// id: a receiving client re-reads its DM list, which already applies
     /// per-viewer nicknames. Reaches the current participants through the
@@ -376,6 +361,8 @@ pub enum Event {
     /// deployment-wide event here (`RoleChanged`, `CategoryChanged`,
     /// `MemberTimeoutChanged`) is already fine to broadcast unfiltered.
     ReportsChanged,
+    /// Who waits to be let in changed. Reaches whoever holds KICK_MEMBERS and carries nothing.
+    JoinRequestsChanged,
     /// An operator alert opened or recovered. Carries nothing: a holder of
     /// `MANAGE_SERVER` who has not muted alerts refetches `GET /space/alerts`.
     /// `http::ws::authorization` withholds it from everyone else.
@@ -487,9 +474,8 @@ pub enum Event {
         client_kind: Option<String>,
         signed_in_at: i64,
     },
-    /// A moderator moved `user_id` from one call to another. Private to the
-    /// moved account, whose clients switch rooms; everyone else learns of it
-    /// from the ordinary join and leave events.
+    /// A moderator moved `user_id` from one call to another. Private to the moved account, whose
+    /// clients switch rooms; everyone else learns of it from the ordinary join and leave events.
     VoiceMoved {
         user_id: UserId,
         from_channel_id: ChannelId,

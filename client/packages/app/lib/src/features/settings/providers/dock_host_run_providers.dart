@@ -8,20 +8,24 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_api/api.dart' show SlimmApiDockHostRun;
 
 import '../../../providers/providers.dart';
+import '../../../providers/live_events.dart';
 
 final connectorRuntimeProvider =
     FutureProvider.autoDispose<api.ConnectorRuntimeStatus>(
-      (ref) => ref.watch(apiProvider).getConnectorRuntime(),
+      (ref) => rereadFailedOnLive(ref).watch(apiProvider).getConnectorRuntime(),
     );
 
 final connectorHostRunProvider = FutureProvider.autoDispose
     .family<api.ConnectorHostRun, String>(
-      (ref, moduleId) => ref.watch(apiProvider).getConnectorHostRun(moduleId),
+      (ref, moduleId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getConnectorHostRun(moduleId),
     );
 
 /// The newest lines, fewest first, as the panel shows them.
 final connectorHostRunLogsProvider = FutureProvider.autoDispose
     .family<List<api.HostRunLogLine>, String>(
-      (ref, moduleId) =>
-          ref.watch(apiProvider).getConnectorHostRunLogs(moduleId, tail: 50),
+      (ref, moduleId) => rereadFailedOnLive(
+        ref,
+      ).watch(apiProvider).getConnectorHostRunLogs(moduleId, tail: 50),
     );

@@ -59,6 +59,15 @@ class CustomEmoji {
           _ => null,
         },
       );
+
+  /// The wire form [CustomEmoji.fromJson] reads, for keeping the list on a device.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'uploader_id': uploaderId,
+        'created_at': createdAt,
+        if (bot case final bot?) 'bot': {'id': bot.id, 'name': bot.name},
+      };
 }
 
 /// The bot an emoji belongs to, and what that bot calls it.

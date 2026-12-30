@@ -11,7 +11,6 @@ import 'package:slimm_api/api.dart'
 
 import 'audio_event_scope.dart';
 import 'audio_gain.dart' as rtc_gain;
-import 'call_seal.dart';
 import 'join_failure.dart';
 import 'join_timings.dart';
 import 'video_orphans.dart';
@@ -92,7 +91,7 @@ class VoiceCallFlow {
   /// Whether the SFU lets this client publish, each time it changes mid-call.
   Stream<bool> get publishPermission => _publishPermission.stream;
 
-  /// Joins a room with a server-minted token, encrypted with [seal] when there is one; [canPublish] only stops a listen-only join from opening the microphone, and rejoining leaves the old connection first.
+  /// Joins a room with a server-minted token; [canPublish] only stops a listen-only join from opening the microphone, and rejoining leaves the old connection first.
   /// Overlapping calls serialize, so a second tap or a channel switch mid-connect waits and the state ends as the last caller asked.
   /// A join also waits, up to [kJoinWaitsForLeave], for a leave still tearing down: livekit's cleanup of that room stops the platform audio session.
   /// A leave asked after this join, while it still waits its turn, is the newer ask: the join then opens nothing.
@@ -103,7 +102,6 @@ class VoiceCallFlow {
     bool cameraEnabled = false,
     bool canPublish = true,
     CallAudioPlan audio = CallAudioPlan.standard,
-    CallSeal? seal,
   }) {
     final leavesAtAsk = _leavesAsked;
     final previous = _joining ?? Future<void>.value();
@@ -118,7 +116,6 @@ class VoiceCallFlow {
             cameraEnabled: cameraEnabled,
             canPublish: canPublish,
             audio: audio,
-            seal: seal,
             leavesAtAsk: leavesAtAsk,
           ),
         );
@@ -207,7 +204,6 @@ class VoiceCallFlow {
     required bool cameraEnabled,
     required bool canPublish,
     required CallAudioPlan audio,
-    required CallSeal? seal,
     required int leavesAtAsk,
   }) async {
     // A leave asked while this queued behind another join is the newer ask.
@@ -236,16 +232,11 @@ class VoiceCallFlow {
       unawaited(_core.audioSession.end(owner: sessionOwner));
       return;
     }
-    final joining =
-        seal == null ? _core.createRoom() : _core.createSealedRoom(seal);
+    final joining = _core.createRoom();
     room = joining;
     _listen(joining);
     _core.setupLog.start();
     try {
-      if (seal != null) {
-        await seal.ready();
-        if (!identical(room, joining)) return;
-      }
       _core.joinTimings.mark(JoinStage.connectStarted);
       _core.healthWatch.health.signalUrl = Uri.tryParse(url);
       await joining.connect(url, token);
@@ -309,7 +300,7 @@ class VoiceCallFlow {
           audio.refsOf(joining), trackId, rtc_gain.holdArrivedAudio),
     );
     _cancelEvents = joining.events.listen((event) {
-      noteTransport(_core.healthWatch.health.reconnect, event);
+      _noteTransport(event);
       _core.mic.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
@@ -379,6 +370,26 @@ class VoiceCallFlow {
           (await track.getReceiverStats())?.packetsReceived,
       onAudio: () => _core.joinTimings.mark(JoinStage.firstRemoteAudio),
     );
+  }
+
+  /// Folds the SDK's reconnect events into [VoiceHealth.reconnect]; observation only.
+  void _noteTransport(lk.RoomEvent event) {
+    final tracker = _core.healthWatch.health.reconnect;
+    switch (event) {
+      case lk.RoomReconnectingEvent():
+        tracker.started(ReconnectKind.restart);
+      case lk.RoomResumingEvent():
+        tracker.started(ReconnectKind.resume);
+      case lk.RoomAttemptReconnectEvent():
+        tracker.attempted(
+          event.attempt,
+          event.maxAttemptsRetry,
+          event.nextRetryDelaysInMs,
+        );
+      case lk.RoomReconnectedEvent():
+        tracker.ended('reconnected');
+      default:
+    }
   }
 
   /// Pauses what a half-repaired transport would only mislead, and rebuilds the roster from the live room once it is back.

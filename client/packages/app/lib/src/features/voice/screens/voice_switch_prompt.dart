@@ -19,9 +19,13 @@ class VoiceSwitchPrompt extends StatelessWidget {
     required this.onSwitch,
     this.onCancel,
     this.errorMessage,
+    this.busy = false,
   });
 
   final VoidCallback onSwitch;
+
+  /// The switch was pressed and waits on its checks.
+  final bool busy;
 
   /// Why the switch did not go ahead; shown with a retry of [onSwitch].
   final String? errorMessage;
@@ -38,6 +42,7 @@ class VoiceSwitchPrompt extends StatelessWidget {
     cancelLabel: onCancel == null ? null : 'Cancel',
     onCancel: onCancel,
     errorMessage: errorMessage,
+    busy: busy,
   );
 }
 
@@ -68,72 +73,6 @@ class VoiceJoinHerePrompt extends ConsumerWidget {
   }
 }
 
-/// Shown before a normal call that its person has to agree to.
-class VoiceAskFirstPrompt extends StatelessWidget {
-  const VoiceAskFirstPrompt({
-    super.key,
-    required this.onJoin,
-    required this.onCancel,
-  });
-
-  final VoidCallback onJoin;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.s24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.callNotEncrypted,
-              size: AppSizes.icon24,
-              color: tokens.textSecondary,
-            ),
-            const SizedBox(height: AppSpacing.s12),
-            Text(
-              askFirstTitle,
-              textAlign: TextAlign.center,
-              style: AppText.heading.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              askFirstMessage,
-              textAlign: TextAlign.center,
-              style: AppText.ui.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s24),
-            // Neither stands out: both answers are fine.
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppSpacing.s8,
-              runSpacing: AppSpacing.s8,
-              children: [
-                AppButton(
-                  label: 'Cancel',
-                  variant: AppButtonVariant.ghost,
-                  onPressed: onCancel,
-                ),
-                AppButton(
-                  label: askFirstConfirm,
-                  variant: AppButtonVariant.secondary,
-                  onPressed: onJoin,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _VoicePrompt extends StatelessWidget {
   const _VoicePrompt({
     required this.title,
@@ -143,6 +82,7 @@ class _VoicePrompt extends StatelessWidget {
     this.cancelLabel,
     this.onCancel,
     this.errorMessage,
+    this.busy = false,
   });
 
   final String title;
@@ -152,6 +92,7 @@ class _VoicePrompt extends StatelessWidget {
   final String? cancelLabel;
   final VoidCallback? onCancel;
   final String? errorMessage;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -193,13 +134,29 @@ class _VoicePrompt extends StatelessWidget {
                 const SizedBox(height: AppSpacing.s16),
               ],
               FilledButton(
-                onPressed: onConfirm,
+                onPressed: busy ? null : onConfirm,
                 style: FilledButton.styleFrom(
                   backgroundColor: tokens.accentFill,
+                  disabledBackgroundColor: tokens.accentFill,
                   foregroundColor: tokens.accentOn,
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
                 ),
-                child: Text(confirmLabel),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: busy ? 0 : 1,
+                      alwaysIncludeSemantics: true,
+                      child: Text(confirmLabel),
+                    ),
+                    if (busy)
+                      AppSpinner(
+                        key: const ValueKey('busy'),
+                        size: AppSpinnerSize.sm,
+                        color: tokens.accentOn,
+                      ),
+                  ],
+                ),
               ),
               if (cancelLabel != null) ...[
                 const SizedBox(height: AppSpacing.s8),

@@ -180,6 +180,8 @@ pub struct User {
     /// A custom colour as 0xRRGGBB, or `None` to use [`Self::profile_color`];
     /// see migration 0120.
     pub profile_color_rgb: Option<i64>,
+    /// The ring on their card and their call tile; see migration 0446.
+    pub look: super::ProfileLook,
     /// Whether this account is a bot rather than a person, so a reader can be
     /// told without inspecting anything. See
     /// `docs/decisions/0028-bot-accounts.md`; it changes how the account

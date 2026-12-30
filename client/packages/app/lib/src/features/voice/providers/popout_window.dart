@@ -22,6 +22,9 @@ final popOutSupportedProvider = Provider<bool>(
   (ref) => ref.watch(popOutWindowFactoryProvider) != null,
 );
 
+/// Asks whether a pop-out has the focus; whoever owns windows adds its own answer.
+final popOutFocusProvider = Provider<Set<bool Function()>>((ref) => {});
+
 /// What the user asked to pop out, one entry per feed; any may have ended
 /// since, see [popOutLiveFeedsProvider].
 class PopOutFeeds extends Notifier<List<MiniPlayerFeed>> {

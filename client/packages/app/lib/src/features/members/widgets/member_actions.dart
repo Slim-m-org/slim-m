@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../providers/member_moderation_error.dart';
 import '../../channels/providers/dms.dart' show openDirectMessage;
 import '../providers/member_presence.dart' show refreshRostersAfterModeration;
@@ -24,6 +25,7 @@ import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/menu_outcome.dart';
 import '../../../widgets/confirm_dialog.dart';
+import 'ban_confirm.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../voice/providers/dm_call_start.dart';
 import 'safety_actions.dart';
@@ -87,8 +89,11 @@ Future<void> callMember(
     whatFailed: 'call ${api.notForLog(profile.displayName)}',
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
-      if (!(host.mounted && routerPosition(router) == where)) return;
+      final waited = host.mounted && routerPosition(router) == where;
+      if (!waited && channelOnTop(router) != channelId) return;
       router.go(Routes.channel(channelId));
+      // Nobody rings from a phone that was locked meanwhile.
+      if (container.read(phonePutAwayProvider)) return;
       startDmCall(container.read, channelId);
     },
   );
@@ -154,18 +159,7 @@ Future<void> banMemberFromSpace(
   api.UserProfile profile,
 ) async {
   final name = profile.displayName;
-  final reason = await confirmDangerousActionWithReason(
-    host,
-    title: 'Ban $name from this Space?',
-    message:
-        'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. They lose their private '
-        'threads. Everything they wrote stays, '
-        'still shown as theirs. You can let them back in later. '
-        'This does not stop them making a new account and rejoining, '
-        'especially if this Space is open to anyone with a link.',
-    confirmLabel: 'Ban',
-  );
+  final reason = await confirmBan(host, name);
   if (reason == null) return;
   await _putOut(
     container,

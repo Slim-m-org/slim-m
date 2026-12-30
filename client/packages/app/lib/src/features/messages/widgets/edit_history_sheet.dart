@@ -47,7 +47,6 @@ class _EditHistorySheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final history = ref.watch(
       messageEditHistoryProvider((channelId: channelId, messageId: messageId)),
     );
@@ -56,31 +55,7 @@ class _EditHistorySheet extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s16,
-            0,
-            AppSpacing.s16,
-            AppSpacing.s12,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                AppIcons.activityLog,
-                size: AppSizes.icon16,
-                color: tokens.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              Text(
-                'Edit history',
-                style: AppText.body.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: AppWeights.semi,
-                ),
-              ),
-            ],
-          ),
-        ),
+        const AppSheetHeader('Edit history'),
         Flexible(
           child: KeyedSubtree(
             key: editHistoryBodyBoxKey,

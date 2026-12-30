@@ -12,10 +12,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart' show storeProvider;
 import '../../../push/providers/push_content_preview_settings.dart';
+import '../../../routing/router.dart';
+import '../../../routing/routes.dart';
 import '../../channels/providers/channel_by_id_provider.dart';
 import 'other_audio_setting.dart';
 
 final dmCallOpenProvider = StateProvider<String?>((ref) => null);
+
+/// Shows [channelId] with its call pane open, for an answer given outside the page.
+void openDmCall(Ref ref, String channelId) {
+  ref.read(dmCallOpenProvider.notifier).state = channelId;
+  ref.read(routerProvider).go(Routes.channel(channelId));
+}
 
 /// Whether [channelId] is a DM, judged from what the app already holds so a read never starts a fetch.
 bool isDirectCall(Ref ref, String channelId) =>

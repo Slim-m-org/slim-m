@@ -27,7 +27,6 @@ import 'audio_glitch_watch.dart';
 import 'broadcast_bridge.dart';
 import 'call_diagnostics.dart';
 import 'call_stats_sampler.dart';
-import 'call_seal.dart';
 import 'camera_devices.dart';
 import 'camera_join.dart';
 import 'camera_switching.dart';
@@ -59,7 +58,7 @@ import 'voice_processing.dart';
 import 'voice_session_core.dart';
 
 export 'voice_first_audio.dart' show watchFirstAudio;
-export 'voice_session_core.dart' show RoomFactory, SealedRoomFactory;
+export 'voice_session_core.dart' show RoomFactory;
 
 /// A voice call in one channel.
 ///
@@ -70,7 +69,6 @@ export 'voice_session_core.dart' show RoomFactory, SealedRoomFactory;
 class VoiceSession {
   VoiceSession({
     RoomFactory? roomFactory,
-    SealedRoomFactory? sealedRoomFactory,
     BroadcastBridge? broadcast,
     DesktopSources? desktopSources,
     CameraDevices? cameraDevices,
@@ -96,7 +94,6 @@ class VoiceSession {
     ReplacedCaptures? replacedCaptures,
   }) : _core = VoiceSessionCore(
           roomFactory: roomFactory,
-          sealedRoomFactory: sealedRoomFactory,
           broadcast: broadcast,
           desktopSources: desktopSources,
           cameraDevices: cameraDevices,
@@ -158,26 +155,6 @@ class VoiceSession {
         cameraEnabled: cameraEnabled,
         canPublish: canPublish,
         audio: audio,
-      );
-
-  /// [join] for an encrypted call: everything goes through [seal], or the join fails before it dials.
-  Future<void> joinSealed(
-    CallSeal seal, {
-    required String url,
-    required String token,
-    bool microphoneEnabled = true,
-    bool cameraEnabled = false,
-    bool canPublish = true,
-    CallAudioPlan audio = CallAudioPlan.standard,
-  }) =>
-      _core.flow.join(
-        url: url,
-        token: token,
-        microphoneEnabled: microphoneEnabled,
-        cameraEnabled: cameraEnabled,
-        canPublish: canPublish,
-        audio: audio,
-        seal: seal,
       );
 
   /// Brings the call's audio back after a phone call or alarm let go of the session.
@@ -446,6 +423,9 @@ class VoiceSession {
   /// Silences or restores the share's audio while it keeps running.
   Future<bool> setScreenShareAudioMuted(bool muted) =>
       _core.share.setAudioMuted(muted);
+
+  /// Forgets that the last share was silenced, for one someone starts anew.
+  void forgetShareSoundOff() => _core.share.forgetSoundOff();
 
   /// The widget that renders [identity]'s shared screen; a plain [Widget] so no LiveKit type crosses the package seam.
   Widget screenShareViewFor(String identity) =>

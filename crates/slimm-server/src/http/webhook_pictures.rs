@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use super::embeds;
 use super::link_preview::LinkPreviews;
 use super::own_pictures;
+use super::post_commit::after_commit;
 use crate::ids::MessageId;
 use crate::store::Store;
 
@@ -42,4 +43,22 @@ pub(crate) async fn of(
 /// [`of`] for one message.
 pub(crate) async fn of_one(store: &Store, id: MessageId) -> anyhow::Result<Option<String>> {
     Ok(of(store, &[id]).await?.remove(&id).flatten())
+}
+
+/// Stores the name and picture a message is shown with instead of its author's. Before the live
+/// frame, which reads both.
+pub(super) async fn keep_face(
+    store: &Store,
+    id: MessageId,
+    name: Option<&str>,
+    picture: Option<&str>,
+) {
+    if let Some(name) = name {
+        let stored = store.set_webhook_message_username(id, name).await;
+        after_commit("its name", stored);
+    }
+    if let Some(url) = picture {
+        let stored = store.set_webhook_message_picture(id, url).await;
+        after_commit("its picture", stored);
+    }
 }

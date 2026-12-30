@@ -10,8 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
+import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
-import 'call_encryption.dart';
+import '../../../routing/router.dart';
+import '../../../routing/router_position.dart';
+import '../../../routing/routes.dart';
 import 'voice_controller.dart';
 
 class VoiceMoveFollower {
@@ -23,10 +26,16 @@ class VoiceMoveFollower {
   final Ref _ref;
 
   void _onEvent(api.ServerEvent event) {
+    if (event is api.MemberTimeoutChanged &&
+        event.userId == _ref.read(sessionProvider).tokens?.userId) {
+      final voice = _ref.read(voiceControllerProvider.notifier);
+      voice.serverWord.noteTimeout(event.until);
+    }
     if (event is api.VoiceRemoved &&
         event.reason == api.VoiceRemovalReason.otherDevice) {
       _ref
           .read(voiceControllerProvider.notifier)
+          .serverWord
           .noteMovedAway(event.channelId);
     }
     if (event is api.VoiceRemoved &&
@@ -39,8 +48,13 @@ class VoiceMoveFollower {
     if (_ref.read(voiceControllerProvider).channelId != event.fromChannelId) {
       return;
     }
-    _ref.read(callEncryptionProvider.notifier).movesTo(event.toChannelId);
+    // Joined first, so the new call's page finds its call under way instead of asking to switch.
     unawaited(controller.joinMoved(event.toChannelId));
+    // Whoever looks at something else stays there.
+    final router = _ref.read(routerProvider);
+    if (channelOnTop(router) == event.fromChannelId) {
+      router.go(Routes.channel(event.toChannelId));
+    }
     _ref
         .read(toastsProvider.notifier)
         .show('${event.movedByName} moved you to ${event.toChannelName}.');
@@ -50,7 +64,7 @@ class VoiceMoveFollower {
   void _onAfkDisconnect(String channelId) {
     final controller = _ref.read(voiceControllerProvider.notifier);
     if (_ref.read(voiceControllerProvider).channelId != channelId) return;
-    controller.noteMovedAway(channelId);
+    controller.serverWord.noteMovedAway(channelId);
     _ref
         .read(toastsProvider.notifier)
         .show('You were disconnected for being silent too long.');

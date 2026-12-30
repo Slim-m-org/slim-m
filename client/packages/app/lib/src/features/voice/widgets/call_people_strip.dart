@@ -11,8 +11,10 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../members/widgets/user_avatar.dart';
 import '../providers/call_arrivals.dart';
+import '../providers/hand_news.dart';
 import '../providers/voice_flags.dart';
 import 'call_arrivals_notice.dart';
+import 'call_facts.dart';
 
 const double _size = AppAvatarSize.s24;
 const double _gap = AppSpacing.s8;
@@ -41,11 +43,12 @@ class FullscreenHeaderTitle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final speaking =
         noticeInline &&
-        ref.watch(
-          callArrivalsProvider.select(
-            (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
-          ),
-        );
+        (ref.watch(
+              callArrivalsProvider.select(
+                (a) => a.joined.isNotEmpty || a.left.isNotEmpty,
+              ),
+            ) ||
+            ref.watch(handNewsProvider.select((n) => n.people.isNotEmpty)));
     final pictures = ref.watch(
       voiceSilentRosterProvider.select(
         (roster) => roster.where((p) => !p.isSpeechSynth).length,
@@ -132,7 +135,11 @@ class _Person extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final speaking = ref.watch(participantSpeakingProvider(person.identity));
-    final words = person.isMuted ? '${person.name}, muted' : person.name;
+    final words = [
+      person.name,
+      for (final fact in person.callFacts) fact.word.toLowerCase(),
+    ].join(', ');
+    final glyph = person.callGlyph;
     return Tooltip(
       message: words,
       excludeFromSemantics: true,
@@ -141,14 +148,17 @@ class _Person extends ConsumerWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            UserAvatar(
-              name: person.name,
-              userId: person.identity,
-              size: _size,
-              speaking: speaking,
-              semanticLabel: speaking ? '$words, speaking' : words,
+            Opacity(
+              opacity: person.vouchedFor ? 1 : unvouchedOpacity,
+              child: UserAvatar(
+                name: person.name,
+                userId: person.identity,
+                size: _size,
+                speaking: speaking,
+                semanticLabel: speaking ? '$words, speaking' : words,
+              ),
             ),
-            if (person.isMuted)
+            if (glyph != null)
               Positioned(
                 right: -AppSpacing.s4,
                 bottom: -AppSpacing.s4,
@@ -160,7 +170,7 @@ class _Person extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(2),
                     child: Icon(
-                      AppIcons.micOff,
+                      glyph,
                       size: AppSpacing.s8 + 2,
                       color: tokens.textSecondary,
                     ),

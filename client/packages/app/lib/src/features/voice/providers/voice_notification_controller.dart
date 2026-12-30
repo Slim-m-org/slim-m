@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 class VoiceNotificationState {
   const VoiceNotificationState({this.byChannel = const {}});
@@ -29,21 +30,25 @@ class VoiceNotificationState {
 }
 
 class VoiceNotificationController extends Notifier<VoiceNotificationState> {
-  var _disposed = false;
+  /// Moves when what is held stops being anyone's here, so a late answer is dropped.
+  var _generation = 0;
   final _editedChannels = <String>[];
 
   @override
   VoiceNotificationState build() {
-    ref.onDispose(() => _disposed = true);
+    followSession(ref);
+    _editedChannels.clear();
+    ref.onDispose(() => _generation++);
     unawaited(Future.microtask(refresh));
     return const VoiceNotificationState();
   }
 
   Future<void> refresh() async {
     final editsAtStart = _editedChannels.length;
+    final generation = _generation;
     try {
       final choices = await ref.read(apiProvider).listVoiceNotifications();
-      if (_disposed) return;
+      if (generation != _generation) return;
       // A channel edited while this was in flight keeps the edit; every other one takes the server's answer.
       final edited = _editedChannels.skip(editsAtStart).toSet();
       state = VoiceNotificationState(
@@ -76,6 +81,7 @@ class VoiceNotificationController extends Notifier<VoiceNotificationState> {
     bool? streams,
   }) async {
     _editedChannels.add(channelId);
+    final generation = _generation;
     final before = state.byChannel[channelId];
     final current = state.forChannel(channelId);
     final next = api.VoiceNotification(
@@ -91,16 +97,35 @@ class VoiceNotificationController extends Notifier<VoiceNotificationState> {
     }
     state = VoiceNotificationState(byChannel: after);
     try {
-      await ref
-          .read(apiProvider)
-          .setVoiceNotification(
-            channelId,
-            joins: next.joins,
-            streams: next.streams,
-          );
+      await _send(next, joins: joins, streams: streams);
     } catch (_) {
-      if (!_disposed) _rollBack(channelId, from: after[channelId], to: before);
+      if (generation == _generation) {
+        _rollBack(channelId, from: after[channelId], to: before);
+      }
       rethrow;
+    }
+  }
+
+  /// Sends what was pressed, so another device's other choice stays.
+  Future<void> _send(
+    api.VoiceNotification next, {
+    api.VoiceJoinMode? joins,
+    bool? streams,
+  }) async {
+    final client = ref.read(apiProvider);
+    try {
+      await client.setVoiceNotification(
+        next.channelId,
+        joins: joins,
+        streams: streams,
+      );
+    } on api.BadRequestException {
+      // An older server takes the choice only whole.
+      await client.setVoiceNotification(
+        next.channelId,
+        joins: next.joins,
+        streams: next.streams,
+      );
     }
   }
 

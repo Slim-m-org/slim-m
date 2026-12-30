@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../format.dart';
-import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../messages/widgets/message_transcript_dividers.dart'
     show messageGroupWindow;
@@ -43,12 +43,7 @@ class TranscriptLineRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final line = block.first;
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final name =
-        ref
-            .watch(userProfileProvider(line.speakerId))
-            .valueOrNull
-            ?.displayName ??
-        'Someone';
+    final name = watchPersonName(ref, line.speakerId);
     final time = formatClock(
       DateTime.fromMillisecondsSinceEpoch(line.at),
       use24Hour: watchUse24Hour(ref, context),

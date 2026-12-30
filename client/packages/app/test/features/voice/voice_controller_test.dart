@@ -248,7 +248,10 @@ void main() {
       await controller.join('channel-1');
 
       expect(controller.state.state, VoiceSessionState.failed);
-      expect(controller.state.error, contains('permission'));
+      expect(
+        controller.state.error,
+        'You do not have permission to join this channel.',
+      );
       expect(
         controller.state.retryable,
         isFalse,
@@ -256,6 +259,26 @@ void main() {
       );
     },
   );
+
+  for (final (code, reason) in [
+    ('timed_out', 'you are timed out.'),
+    ('blocked', 'one of you has blocked the other.'),
+    ('left_group', 'you are no longer in this group.'),
+  ]) {
+    test('a call refused with the code $code says why', () async {
+      final refusal = {'error': 'refused', 'code': code};
+      final controller = harness.controllerWith(
+        FakeSession(),
+        voiceApi(status: 403, refusal: refusal),
+      );
+
+      await controller.join('channel-1');
+
+      expect(controller.state.state, VoiceSessionState.failed);
+      expect(controller.state.error, 'Could not join the call: $reason');
+      expect(controller.state.retryable, isFalse);
+    });
+  }
 
   /// The flagship regression this pass closes: `client_transport.dart` wraps
   /// any dropped connection in a string carrying the method, the path and the

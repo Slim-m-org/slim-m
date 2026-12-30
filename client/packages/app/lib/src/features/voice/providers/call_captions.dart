@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../permissions.dart';
 import '../../channels/providers/channel_permissions.dart';
 import 'call_audio.dart';
-import 'call_privacy.dart';
 import 'live_call_transcript.dart';
 import 'voice_settings_controller.dart';
 
@@ -26,9 +25,6 @@ enum CaptionsControl {
 
   /// Nothing runs and the Space allows asking; turning captions on asks everyone.
   startable,
-
-  /// The Space would allow it, but nobody outside an encrypted call can hear it to write it down.
-  notInEncrypted,
 }
 
 final captionsControlProvider = Provider.autoDispose
@@ -41,13 +37,6 @@ final captionsControlProvider = Provider.autoDispose
         return CaptionsControl.running;
       }
       final model = ref.watch(callAudioProvider(channelId));
-      if (ref.watch(
-        channelCallPrivacyProvider(channelId).select((p) => p.isEncrypted),
-      )) {
-        return model.status.isTranscribingSpace
-            ? CaptionsControl.notInEncrypted
-            : CaptionsControl.hidden;
-      }
       final session = model.session;
       if (session != null) {
         return session.isServerTranscript && !session.isOn

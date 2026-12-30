@@ -33,7 +33,11 @@ const partyEmojiId = '01900000-0000-7000-8000-00000000e001';
 
 /// The server side of `/soundboard`, `/emoji` and `/users`, recording each write.
 class SoundboardWire {
-  SoundboardWire({bool seeded = false, this.custom = false}) {
+  SoundboardWire({
+    bool seeded = false,
+    this.custom = false,
+    this.switchable = true,
+  }) {
     if (seeded) {
       clips.add({
         'id': 'clip-0',
@@ -47,6 +51,9 @@ class SoundboardWire {
 
   /// Answers `/emoji` with one custom emoji, so the picker opens on it.
   final bool custom;
+
+  /// False answers like a server older than the soundboard switch.
+  final bool switchable;
 
   final clips = <Map<String, Object?>>[
     {'id': 'clip-1', 'name': 'Air horn', 'duration_ms': 1500, 'created_at': 1},
@@ -66,6 +73,25 @@ class SoundboardWire {
     final path = request.url.path;
     if (request.method == 'GET' && path == '/soundboard') {
       return http.Response(jsonEncode(clips), 200, headers: _json);
+    }
+    if (request.method == 'GET' && path == '/version') {
+      return http.Response(
+        jsonEncode({
+          'name': 'slim-m',
+          'version': '0.0.0',
+          'protocol': 1,
+          'soundboard_enabled': ?(switchable ? true : null),
+        }),
+        200,
+        headers: _json,
+      );
+    }
+    if (request.method == 'GET' && path == '/space/settings') {
+      return http.Response(
+        jsonEncode({'join_policy': 'invite', 'soundboard_enabled': true}),
+        200,
+        headers: _json,
+      );
     }
     if (request.method == 'GET' && path == '/emoji') {
       return http.Response(
@@ -160,11 +186,16 @@ Future<void> pumpSoundboard(
   SoundClipPlayer? player,
   SoundClipPicker? picker,
   double width = 1280,
+  double textScale = 1,
+  ThemeData? theme,
+  Key? boundary,
 }) async {
   final queue = [...?picks];
   tester.view.physicalSize = Size(width, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -175,9 +206,13 @@ Future<void> pumpSoundboard(
         ),
         if (player != null) soundClipPlayerProvider.overrideWithValue(player),
       ],
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const SoundboardScreen(),
+      child: RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: theme ?? buildTheme(Brightness.light, AppTokens.light),
+          home: const SoundboardScreen(),
+        ),
       ),
     ),
   );

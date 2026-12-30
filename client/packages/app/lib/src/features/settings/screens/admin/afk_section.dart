@@ -83,10 +83,9 @@ class _AfkSectionState extends ConsumerState<AfkSection>
                       label: _timeoutLabel(minutes),
                     ),
                 ],
-                onChanged: saving
-                    ? (_) {}
-                    : (minutes) =>
-                          _save(current.copyWith(timeoutMinutes: minutes)),
+                enabled: !saving,
+                onChanged: (minutes) =>
+                    _save(current.copyWith(timeoutMinutes: minutes)),
               ),
               if (current.timeoutMinutes > 0) ...[
                 SettingsSegmentedRow<String>(
@@ -112,13 +111,12 @@ class _AfkSectionState extends ConsumerState<AfkSection>
                         ? current.channelId ?? _noChannel
                         : _noChannel,
                     choices: voiceChannels,
-                    onChanged: saving
-                        ? (_) {}
-                        : (id) => _save(
-                            id == _noChannel
-                                ? current.copyWith(clearChannel: true)
-                                : current.copyWith(channelId: id),
-                          ),
+                    enabled: !saving,
+                    onChanged: (id) => _save(
+                      id == _noChannel
+                          ? current.copyWith(clearChannel: true)
+                          : current.copyWith(channelId: id),
+                    ),
                   ),
               ],
             ],

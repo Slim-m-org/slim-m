@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/widgets.dart';
 
 import '../../composer/providers/composer_attachment_drop.dart';
-import '../../composer/widgets/composer_attachments.dart';
+import '../../composer/widgets/attachment_intake.dart';
 import '../../composer/widgets/composer_clipboard_image.dart';
 import '../../composer/widgets/composer_clipboard_paste.dart';
 
@@ -39,11 +39,12 @@ class _BotFormPasteState extends State<BotFormPaste> {
   }
 
   void _image(Uint8List bytes, String filename) =>
-      unawaited(widget.target()?.stage(bytes, filename));
+      unawaited(widget.target()?.staging.stage(bytes, filename));
 
   void _files(List<DropItem> files) {
-    for (final file in files) {
-      unawaited(widget.target()?.stageFile(dropFileSource(file)));
+    final target = widget.target();
+    if (target != null) {
+      unawaited(stageDropped(target, files, verb: 'paste'));
     }
   }
 
@@ -52,10 +53,11 @@ class _BotFormPasteState extends State<BotFormPaste> {
     if (target != null) {
       unawaited(
         pasteClipboardImageFromKeystroke(
-          target.stage,
+          target.staging.stage,
           target.setError,
           textWins: true,
-          stageFile: target.stageFile,
+          stageFiles: (files, notes) =>
+              stageAll(target.staging, files, notes: notes),
         ),
       );
     }

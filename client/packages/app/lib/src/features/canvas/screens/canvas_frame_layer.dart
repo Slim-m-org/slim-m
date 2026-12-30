@@ -68,9 +68,9 @@ class _CanvasFrameLayerState extends ConsumerState<CanvasFrameLayer> {
     super.dispose();
   }
 
-  bool _mayEdit(String id) =>
-      !_ops.isLocked(id) &&
-      (widget.canManage || widget.document.authorIdOf(id) == widget.selfId);
+  bool _mayEdit(String id) => _ops
+      .rights(manageCanvas: widget.canManage, selfId: widget.selfId)
+      .mayChange(id);
 
   void _onRequest() {
     final id = widget.document.frameTitleEdit.value;

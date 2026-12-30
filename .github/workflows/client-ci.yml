@@ -31,6 +31,7 @@ on:
       - "packaging/linux/**"
       # The smoke job runs this script, so a change to it must trigger the job that exercises it.
       - "scripts/desktop-shell-smoke.sh"
+      - "scripts/capture-tests.sh"
       - "scripts/chrome-tests.sh"
       # The test jobs run these to bundle, deal and retry test files.
       - "scripts/lib/chrome_*"
@@ -74,6 +75,7 @@ on:
       - "packaging/linux/**"
       # The smoke job runs this script, so a change to it must trigger the job that exercises it.
       - "scripts/desktop-shell-smoke.sh"
+      - "scripts/capture-tests.sh"
       - "scripts/chrome-tests.sh"
       # The test jobs run these to bundle, deal and retry test files.
       - "scripts/lib/chrome_*"
@@ -197,10 +199,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The two longest legs come first: include order is how GitHub tends to hand out runners.
+        # The longest legs come first: include order is how GitHub tends to hand out runners.
         include:
-          - label: ui-snapshots
+          - label: ui-snapshots-1
             shard: ""
+            captures: "0"
+          - label: ui-snapshots-2
+            shard: ""
+            captures: "1"
           - label: other-packages
             shard: ""
           - label: app-1
@@ -269,12 +275,9 @@ jobs:
 
       # Capture mode builds the real mic preview and runs timers on real time; it rotted unseen for 12 tests once.
       - name: packages/app UI snapshots in capture mode
-        if: matrix.label == 'ui-snapshots'
+        if: matrix.captures != ''
         timeout-minutes: 10
-        working-directory: client/packages/app
-        env:
-          SLIMM_UI_SNAPSHOTS: "1"
-        run: flutter test test/ui_snapshot_*_test.dart test/snapshots/ui_snapshot_*_test.dart
+        run: scripts/capture-tests.sh ${{ matrix.captures }}
 
       # Every package with a test/ directory EXCEPT app, which the shards above
       # own. The exclusion is by name here and the shards are named explicitly,
@@ -380,6 +383,7 @@ jobs:
           flutter-version: 3.47.0
           cache: true
 
+      - uses: ./.github/actions/native-hooks-cache
       - name: resolve workspace dependencies
         working-directory: client
         run: flutter pub get --enforce-lockfile

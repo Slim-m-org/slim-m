@@ -23,6 +23,7 @@ class VoiceToken {
     required this.token,
     required this.expiresAt,
     required this.canPublish,
+    this.isAfkChannel = false,
     this.call,
   });
 
@@ -31,6 +32,9 @@ class VoiceToken {
   final String token;
   final int expiresAt;
   final bool canPublish;
+
+  /// Whether this is the Space's AFK channel, where nobody speaks or raises a hand.
+  final bool isAfkChannel;
 
   /// The call this is for; null from a server without encrypted calls.
   final TokenCall? call;
@@ -41,6 +45,7 @@ class VoiceToken {
         token: json['token'] as String,
         expiresAt: json['expires_at'] as int,
         canPublish: json['can_publish'] as bool,
+        isAfkChannel: json['is_afk_channel'] as bool? ?? false,
         call: TokenCall.tryParse(json['call']),
       );
 }
@@ -65,6 +70,7 @@ class VoiceRosterParticipant {
     this.hasVideo = false,
     this.isMuted = false,
     this.isDeafened = false,
+    this.handRaisedAt,
     this.thisDevice,
   });
 
@@ -78,6 +84,9 @@ class VoiceRosterParticipant {
 
   final bool isDeafened;
 
+  /// When their hand went up, in the server's milliseconds; null while it is down or from a server without raised hands.
+  final int? handRaisedAt;
+
   /// The caller's own connection from this device, which a reload or crash can leave behind; never another device's call. Null from a server that predates the field and so cannot say.
   final bool? thisDevice;
 
@@ -89,6 +98,7 @@ class VoiceRosterParticipant {
         hasVideo: json['has_video'] as bool? ?? false,
         isMuted: json['is_muted'] as bool? ?? false,
         isDeafened: json['is_deafened'] as bool? ?? false,
+        handRaisedAt: json['hand_raised_at'] as int?,
         thisDevice: json['this_device'] as bool?,
       );
 }
@@ -285,7 +295,6 @@ class CallAudioStatus {
     this.session,
     this.startable = const [],
     this.transcribable = false,
-    this.isTranscribingSpace = false,
   });
 
   final CallAudioState? session;
@@ -293,9 +302,6 @@ class CallAudioStatus {
 
   /// The Space transcribes on request and nothing is hearing this call yet (decision 0113).
   final bool transcribable;
-
-  /// The Space writes transcripts, on request or always, whatever this call allows.
-  final bool isTranscribingSpace;
 
   factory CallAudioStatus.fromJson(Map<String, dynamic> json) =>
       CallAudioStatus(
@@ -307,7 +313,5 @@ class CallAudioStatus {
             CallAudioModule.fromJson(m as Map<String, dynamic>),
         ],
         transcribable: json['transcribable'] as bool? ?? false,
-        isTranscribingSpace:
-            (json['transcription'] as String? ?? 'off') != 'off',
       );
 }

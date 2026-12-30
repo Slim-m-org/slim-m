@@ -26,6 +26,7 @@ import '../../support/async_wait.dart';
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../ui_snapshot_fonts.dart';
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -180,6 +181,9 @@ void _phone(WidgetTester tester) {
 }
 
 void main() {
+  // The name column follows its longest word, which the square test font overstates.
+  setUpAll(loadRealFonts);
+
   testWidgets('a multi-cell save across principals lands and the grid shows '
       'the saved state', (tester) async {
     _phone(tester);

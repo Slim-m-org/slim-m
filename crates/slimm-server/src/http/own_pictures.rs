@@ -159,8 +159,14 @@ pub(super) async fn serve(state: &AppState, picture: OwnPicture) -> Result<Respo
         OwnPicture::Banner(user, at) => {
             super::banner_of(state, user, &super::PictureAddress::of(at)).await?
         }
-        OwnPicture::SpaceIcon(_) => super::space_icon_image(state).await.into_response(),
-        OwnPicture::SpaceBanner(_) => super::space_banner_image(state).await.into_response(),
+        OwnPicture::SpaceIcon(_) => super::space_picture_image(state, super::SpacePicture::Icon)
+            .await
+            .into_response(),
+        OwnPicture::SpaceBanner(_) => {
+            super::space_picture_image(state, super::SpacePicture::Banner)
+                .await
+                .into_response()
+        }
         OwnPicture::Emoji(id) => super::emoji_image(state, id).await.into_response(),
         OwnPicture::StandIn(number) => crate::discord::cdn::stand_in(number),
         OwnPicture::Post(id) => post_picture(state, id).await?,

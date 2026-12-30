@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +22,7 @@ import 'package:slimm_app/src/features/settings/widgets/settings_section_header.
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
+import '../../ui_snapshot_support.dart' show loadRealFonts;
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -79,6 +81,8 @@ String _past(String code, {required bool revoked}) => jsonEncode({
 });
 
 void main() {
+  setUpAll(loadRealFonts);
+
   testWidgets('used and revoked invites are set apart from the active ones', (
     tester,
   ) async {
@@ -106,6 +110,40 @@ void main() {
       findsOneWidget,
       reason: 'only the invite still in force can be revoked',
     );
+  });
+
+  testWidgets('a past code is read in full on the smallest phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final (width, code) in [
+      (320.0, 'AB12CD34EF'),
+      (320.0, 'summer-festival-2026'),
+      (900.0, 'AB12CD34EF'),
+    ]) {
+      tester.view.physicalSize = Size(width, 1600);
+      await _pump(tester, (request) async {
+        return http.Response(
+          '[${_past(code, revoked: false)}]',
+          200,
+          headers: _json,
+        );
+      });
+      final shown = tester.renderObject<RenderParagraph>(find.text(code));
+      expect(shown.overflow, TextOverflow.clip, reason: code);
+      expect(shown.didExceedMaxLines, isFalse, reason: code);
+      final badge = tester.getRect(find.text('FULLY USED'));
+      final text = tester.getRect(find.text(code));
+      if (width < 600) {
+        expect(badge.top, greaterThanOrEqualTo(text.bottom), reason: code);
+      } else {
+        expect(badge.left, greaterThan(text.right), reason: code);
+        expect(badge.center.dy, moreOrLessEquals(text.center.dy, epsilon: 1));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets(

@@ -15,7 +15,7 @@ import 'package:slimm_app/src/features/canvas/screens/canvas_people_panel.dart';
 import 'package:slimm_app/src/features/channels/widgets/rail_voice_participants.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
 import 'package:slimm_app/src/features/members/widgets/member_pane_rows.dart';
-import 'package:slimm_app/src/features/members/widgets/member_voice_chip.dart';
+import 'package:slimm_app/src/features/members/widgets/member_card_chips.dart';
 import 'package:slimm_app/src/features/voice/providers/bot_in_call.dart';
 import 'package:slimm_app/src/features/voice/providers/member_voice_channel.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
@@ -214,11 +214,7 @@ void main() {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final who in [_hears, _deaf])
-            MemberProfileVoice(
-              key: ValueKey(who.id),
-              userId: who.id,
-              isBot: true,
-            ),
+            MemberCardChips(key: ValueKey(who.id), userId: who.id, isBot: true),
         ],
       ),
       width: 320,

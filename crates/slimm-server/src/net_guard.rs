@@ -99,7 +99,7 @@ pub fn is_blocked(ip: IpAddr) -> bool {
 /// space, across IPv4 and IPv6. Mapped and translated IPv6 forms are unpacked
 /// to their embedded IPv4 and re-checked, since an attacker can wear an
 /// internal v4 address inside a v6 one.
-fn is_reserved(ip: IpAddr) -> bool {
+pub(crate) fn is_reserved(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => is_blocked_v4(v4),
         IpAddr::V6(v6) => {

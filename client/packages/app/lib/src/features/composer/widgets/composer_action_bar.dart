@@ -18,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/anchored_menu.dart';
 import '../../../widgets/animated_menu_portal.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../../channels/providers/threads.dart';
 import '../providers/voice_recording.dart';
 import 'composer_extras.dart';
@@ -119,6 +120,8 @@ class ComposerActionBar extends ConsumerWidget {
     final recording = ref.watch(
       voiceRecorderProvider(channelId).select((s) => s.isActive),
     );
+    // Where no file may be attached, neither the file button nor the mic is offered.
+    final files = ref.watch(mayAttachProvider(channelId));
     // A line break grows the bar over a beat, earlier lines holding still.
     return ComposerShortcodes(
       controller: controller,
@@ -129,6 +132,7 @@ class ComposerActionBar extends ConsumerWidget {
           ref,
           isThread: isThread,
           recording: recording,
+          files: files,
           folded: touch || box.maxWidth < kComposerFoldWidth,
         ),
       ),
@@ -140,6 +144,7 @@ class ComposerActionBar extends ConsumerWidget {
     WidgetRef ref, {
     required bool isThread,
     required bool recording,
+    required bool files,
     required bool folded,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -167,8 +172,11 @@ class ComposerActionBar extends ConsumerWidget {
                     // Top, not centred: a centred icon drifts as the field grows.
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _leadingButton(context, folded: folded),
-                      const SizedBox(width: AppSpacing.s8),
+                      // With nothing to add, the field starts the row.
+                      if (folded || files) ...[
+                        _leadingButton(context, folded: folded, files: files),
+                        const SizedBox(width: AppSpacing.s8),
+                      ],
                       // Keyed: a fold changes the leading button's type, which would remount the field and drop its keyboard.
                       Expanded(
                         key: const ValueKey('composer-field'),
@@ -191,7 +199,7 @@ class ComposerActionBar extends ConsumerWidget {
                         if (!folded) ..._extraButtons(context),
                         _pickerButton(),
                       ],
-                      if (canRecord && !canSend)
+                      if (canRecord && files && !canSend)
                         ComposerMicButton(
                           onPressed: () => unawaited(
                             ref
@@ -220,12 +228,16 @@ class ComposerActionBar extends ConsumerWidget {
     );
   }
 
-  Widget _leadingButton(BuildContext context, {required bool folded}) {
+  Widget _leadingButton(
+    BuildContext context, {
+    required bool folded,
+    required bool files,
+  }) {
     if (touch) return _addButton('More actions', onOpenActions);
     if (!folded) return _addButton('Attach a file', onPickFile);
     return _FoldedActionsButton(
       actions: [
-        (AppIcons.attachFile, 'Attach a file', onPickFile),
+        if (files) (AppIcons.attachFile, 'Attach a file', onPickFile),
         ..._extras(context),
       ],
     );

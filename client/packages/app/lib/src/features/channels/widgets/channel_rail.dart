@@ -21,7 +21,8 @@ import '../../../providers/store_stream.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../sync/providers/sync_failure.dart';
 import '../../../routing/routes.dart';
-import '../../accounts/providers/account_services.dart' show signOutVia;
+import '../../accounts/providers/account_services.dart'
+    show signOutHere, signOutVia;
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../admin_setup/widgets/owner_checklist.dart';
 import 'channel_rail_failure.dart';
@@ -41,16 +42,6 @@ import 'rail_notes_button.dart';
 import 'rail_participant_drag.dart';
 import 'rail_pending_order.dart';
 import 'rail_place_physics.dart';
-
-/// The channel id in [path], or null when [path] is not a channel route.
-///
-/// Only the first segment: `/channels/<channel>/m/<message>` is that channel.
-String? channelIdInPath(String path) {
-  const prefix = '${Routes.channels}/';
-  if (!path.startsWith(prefix)) return null;
-  final id = path.substring(prefix.length).split('/').first;
-  return id.isEmpty ? null : id;
-}
 
 /// The channel [router] shows now; unlike [selectedChannelId], readable from a sheet or overlay.
 String? routedChannelId(GoRouter router) =>
@@ -293,13 +284,14 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
 
   Future<void> _signInAgain() async {
     final read = ProviderScope.containerOf(context, listen: false).read;
-    final choice = await askSignOut(context, read, keepsUnsent: true);
-    if (choice == SignOutChoice.cancel) return;
-    final deleteTrial = choice == SignOutChoice.deleteTrial;
-    await signOutVia(
+    await askAndSignOut(
+      context,
       read,
-      deleteTrial: deleteTrial,
-      end: deleteTrial ? SessionEnd.byUser : SessionEnd.signInAgain,
+      // A deleted trial has nothing to sign in to again, so it moves on.
+      ({required deleteTrial}) => deleteTrial
+          ? signOutHere(read, deleteTrial: true)
+          : signOutVia(read, end: SessionEnd.signInAgain),
+      keepsUnsent: true,
     );
   }
 

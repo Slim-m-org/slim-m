@@ -34,7 +34,7 @@
 openapi: 3.1.0
 info:
   title: slim-m API
-  version: 0.137.0 # x-release-please-version
+  version: 0.141.0 # x-release-please-version
   description: >
     The server surface: liveness, auth with opaque rotating tokens, channel
     management, text messaging with reactions, polls, deletion, and full-text
@@ -407,6 +407,8 @@ paths:
       operationId: keepTrialAccount
       tags: [auth]
       summary: Set a password on a trial account, making it a normal account.
+      description: >
+        What a Discord or Slack account linked during the trial proves is claimed now.
       requestBody:
         required: true
         content:
@@ -1093,8 +1095,8 @@ paths:
         - name: people_only
           in: query
           description: >
-            Leaves out bots and people banned on Discord, whom no claim code can be
-            made for.
+            Leaves out bots and people banned on Discord or by this Space, whom no
+            claim code can be made for.
           schema:
             type: boolean
             default: false
@@ -1495,6 +1497,59 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /members/{user_id}/new-account:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The member asked about.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getNewAccountLimits
+      tags: [users]
+      summary: How long a member is still held to the new account limits.
+      description: Requires KICK_MEMBERS.
+      responses:
+        "200":
+          description: The seconds left.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [seconds_left]
+                properties:
+                  seconds_left:
+                    type: [integer, "null"]
+                    format: int64
+                    description: Null when the limits do not apply to this member.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: liftNewAccountLimits
+      tags: [users]
+      summary: Lift the new account limits from one member.
+      description: >-
+        Requires KICK_MEMBERS. One way and idempotent: the member is not
+        limited again.
+      responses:
+        "204":
+          description: The member is not limited.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /members/{user_id}/hidden-channels:
     get:
       operationId: getMemberHiddenChannels
@@ -1938,7 +1993,11 @@ paths:
         when the caller is the member who started the link: any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
-        minutes; dashes, spaces and letter case in it are ignored.
+        minutes; dashes, spaces and letter case in it are ignored. If that
+        account was copied, what it wrote becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted; the link is saved in both
+        cases.
       requestBody:
         required: true
         content:
@@ -2108,7 +2167,9 @@ paths:
         client) beside the code to paste. This links that account, and only
         when the caller is the member who started the link. If a Slack
         workspace was copied and its export says the same person belongs to the
-        same workspace, what they wrote there becomes the caller's. Any other caller
+        same workspace, what they wrote there becomes the caller's. A trial account
+        claims nothing until it is kept (`keepTrialAccount`), and nobody becomes
+        a person who is banned until the ban is lifted. Any other caller
         gets 404 and the code is spent, as does a code that is wrong, expired
         or used; the cases are not told apart. The code works once, for ten
         minutes; dashes, spaces and letter case in it are ignored.
@@ -3527,6 +3588,35 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /invites/{code}/role:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: The invite code.
+        schema:
+          type: string
+    post:
+      operationId: takeInviteRole
+      tags: [invites]
+      summary: Take the role of a valid invite, as somebody who is already a member.
+      description: >
+        Counts as a use of the invite and nothing else: no join, no welcome message. Refused for
+        bots, trial accounts, members waiting to be let in and members who are timed out. The
+        invite must still be usable and both its maker and the caller must pass the checks a
+        sign-up with the role makes. A caller who already holds the role gets 204 without a use.
+      responses:
+        "204":
+          description: The caller holds the role.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /channels:
     get:
       operationId: listChannels
@@ -4681,11 +4771,16 @@ paths:
     get:
       operationId: listRoles
       tags: [roles]
-      summary: List every role. Requires MANAGE_ROLES or VIEW_MODERATION_HISTORY.
+      summary: >
+        List every role. Requires MANAGE_ROLES (in the Space or in one channel)
+        or VIEW_MODERATION_HISTORY.
       description: >
         VIEW_MODERATION_HISTORY is the read-only bit for moderation history; it
         lets a log bot read a role's permission bits without being able to
-        change any role.
+        change any role. A caller who holds neither bit Space-wide, but holds
+        MANAGE_ROLES by an overwrite in a channel they can view, is answered for
+        that channel's permission grid: `permissions` keeps only the
+        ADMINISTRATOR bit and `member_count` reads 0.
       responses:
         "200":
           description: All roles.
@@ -5314,7 +5409,9 @@ paths:
       summary: Every member removed from the Space. Requires BAN_MEMBERS.
       description: >
         The only place a removed member is still nameable: `GET /members`
-        drops them, which is the point of a removal.
+        drops them, which is the point of a removal. A deleted account is
+        listed only while its ban still covers a copied person, named as
+        that copied person or else as a deleted user, so it can be lifted.
       responses:
         "200":
           description: The removals in force, newest first.
@@ -5510,9 +5607,9 @@ paths:
       tags: [moderation]
       summary: Time a member out. Requires KICK_MEMBERS.
       description: >
-        A timeout takes away sending, reacting, attaching, and joining or
-        speaking in voice, and takes away nothing else: the member keeps
-        reading. It lapses on its own at `until` with nothing needing to run.
+        A timeout takes away sending, reacting, attaching, joining or
+        speaking in voice, and moving others between calls, and takes away
+        nothing else: the member keeps reading. It lapses on its own at `until` with nothing needing to run.
         Re-issuing replaces any timeout already in force, which is also how
         one is shortened. Refused on yourself, and on a member whose granted
         permissions the caller's own do not contain. Role ladder: the target's highest role must also sit strictly below the caller's own, and nobody but the Space owner acts on the owner; refused as a 403 with `code` `role_hierarchy`, the equal-rank case with the reason `you cannot act on someone of equal rank`.
@@ -7271,6 +7368,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "413":
@@ -8287,8 +8386,10 @@ paths:
         required: true
         description: >
           The reaction, URL-encoded: one emoji, the `:shortcode:` of a custom
-          emoji, or a custom emoji's id. Anything else is refused with 400 when
-          adding; removing is not checked, so an old reaction can always go.
+          emoji, or a custom emoji's id, which is the same reaction as its
+          name. Anything else, and a name or id of an emoji that is not here,
+          is refused with 400 when adding; removing is not checked, so an old
+          reaction can always go.
           An emoji is stored in the form the app's picker uses whether or not
           it was sent with U+FE0F, so U+2764 and U+2764 U+FE0F are one
           reaction keyed `\u2764\ufe0f`, on add, remove and this list alike.
@@ -8911,7 +9012,9 @@ paths:
       tags: [push]
       summary: Choose whether to hear when this voice channel's call starts, grows or goes live.
       description: >
-        Off by default. `joins` is `first` for the join that starts a call in an empty channel
+        Off by default. Each field is written on its own, and an absent one is left as it is.
+        The caller's other devices get `notifications.changed` with scope `voice`.
+        `joins` is `first` for the join that starts a call in an empty channel
         and `every` for each join; `streams` asks to hear when someone starts sharing their
         screen. Off with no streaming clears the choice. A notice reaches the caller as a
         `voice.notice` frame and as a push, at most once per channel per ten minutes, and never
@@ -11970,6 +12073,137 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /channels/{channelId}/voice/hand:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setHandRaised
+      tags: [voice]
+      summary: Raise or lower the caller's hand in the call they are in.
+      description: >
+        Sets or clears the `hand_raised_at` attribute everyone in the call
+        reads, in unix milliseconds of the server's clock, which is the order
+        the hands went up in. Raising again keeps the place, and so does
+        coming back within a minute after a connection dropped and raising
+        again. Needs VIEW_CHANNEL and CONNECT, never SPEAK. Leaving the call
+        lowers it. Nothing is stored. A raise has its own limit, three at once
+        and then one every two seconds. Refused with `not_in_call` (409) for a
+        caller who is not in the call, with 409 in a direct message between
+        two people, and with 403 in the AFK channel or on a timeout. Served
+        where `/version` lists `raised_hands`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [raised]
+              properties:
+                raised:
+                  type: boolean
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerAllHands
+      tags: [voice]
+      summary: Lower every raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /channels/{channelId}/voice/hands/{userId}:
+    parameters:
+      - name: channelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: lowerHand
+      tags: [voice]
+      summary: Lower one member's raised hand in a call.
+      description: >
+        Needs VIEW_CHANNEL and KICK_MEMBERS in the channel, the right that
+        mutes others. Rank does not count, since it takes nothing away.
+        Idempotent.
+      responses:
+        "204":
+          description: The call has been told.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "501":
+          description: This deployment has no voice configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /channels/{channelId}/voice/deafened:
     parameters:
       - name: channelId
@@ -12453,7 +12687,7 @@ paths:
         With `enabled`, an account that registers can view only
         `rules_channel_id` (or nothing, when it is null) until it accepts the
         rules; the owner, bots and earlier members are never gated. Turning
-        the gate off lets everyone waiting in. `joins_paused` refuses every
+        the gate off lets in everyone who waited for nothing else. `joins_paused` refuses every
         new registration, invite or not. `rules` is required to turn the gate
         on, at most 4000 characters, and may hold line breaks but no other
         control or invisible character. A refused request changes nothing.
@@ -12482,6 +12716,269 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /space/join-checks:
+    get:
+      operationId: getJoinChecks
+      tags: [space]
+      summary: What a new account has to do before it is in.
+      description: >
+        Gated on MANAGE_SERVER. The rules are a step as well, and keep their own
+        settings in `getJoinGate`. See docs/join-checks.md.
+      responses:
+        "200":
+          description: The current settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinChecks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: patchJoinChecks
+      tags: [space]
+      summary: Change what a new account has to do before it is in.
+      description: >
+        Gated on MANAGE_SERVER. Absent fields stay as they are. Turning a step on
+        never touches anybody who is a member already, and turning one off lets in
+        whoever waited for nothing else. 409 for a step that is not available
+        here. A refused request changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJoinChecks"
+      responses:
+        "200":
+          description: The settings as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinChecks"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/status:
+    get:
+      operationId: getJoinStatus
+      tags: [auth]
+      summary: Whether the caller is in, and what is still to do.
+      description: >
+        For the account itself, waiting or not. While somebody waits for more than
+        the rules, every other route except the few a waiting account needs answers
+        403 with `code` `join_pending`, also `createWsTicket`, so a client asks here
+        again now and then: every 10 seconds for two minutes, then every 30, and
+        only while its screen is seen. It never says that somebody was recognised.
+      responses:
+        "200":
+          description: What is still to do.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/email:
+    post:
+      operationId: sendJoinEmailCode
+      tags: [auth]
+      summary: Send a code to the caller's mail address.
+      description: >
+        Only while the step `email` is open; 409 otherwise. The answer is the same
+        whether or not the address belongs to an account here already and whether or
+        not a mail goes out, so nobody learns anything about an address that is not
+        theirs. A new code ends the one before. The server does not keep the
+        address; see docs/join-checks.md for what it keeps and for the limits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendJoinEmailCode"
+      responses:
+        "202":
+          description: If the address can be used, a code is on its way.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinEmailSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          description: >
+            Too many codes were asked for by this account, from this network, or by
+            everybody together; `retry_after_seconds` says when to try again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501":
+          description: No mail server is set up any more. An administrator can still let the person in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /join/email/confirm:
+    post:
+      operationId: confirmJoinEmailCode
+      tags: [auth]
+      summary: Prove the mail address with the code.
+      description: >
+        400 for a code that is wrong, expired, used or tried too often; the cases
+        are not told apart. 409 with `code` `email_taken` when another account
+        proved the same address in the meantime. Spaces and dashes are ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmJoinEmailCode"
+      responses:
+        "200":
+          description: Proven. What is still to do, if anything.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests:
+    get:
+      operationId: listJoinRequests
+      tags: [moderation]
+      summary: The people who wait to be let in, longest first.
+      description: >
+        Requires KICK_MEMBERS. Everybody who waits for more than the rules, also
+        those who only have to finish a step themselves. An account that waits for
+        30 days is deleted, counted from the first `patchJoinChecks` here at the
+        earliest.
+      parameters:
+        - name: after
+          in: query
+          description: The `next` of the page before.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinRequests"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests/{user_id}/accept:
+    post:
+      operationId: acceptJoinRequest
+      tags: [moderation]
+      summary: Let somebody in.
+      description: >
+        Requires KICK_MEMBERS. Ends every step but the rules, which are the
+        person's own to accept. Written to the moderation audit log as
+        `join_accept`. Letting in somebody who is in already changes nothing; 404
+        for an account that is gone. 403 with `code` `join_role_needed` when they
+        hold a role over others that the caller could not give by hand.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: They are in.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /join/requests/{user_id}/decline:
+    post:
+      operationId: declineJoinRequest
+      tags: [moderation]
+      summary: Turn somebody down.
+      description: >
+        Requires KICK_MEMBERS, and BAN_MEMBERS as well with `ban`. Without `ban`
+        the account is deleted, and the person may register again; with it the
+        account stays banned like any other. Written to the moderation audit log as
+        `join_decline`, or as `remove`. 409 when somebody else let them in
+        meanwhile. Turning down somebody who is gone changes nothing.
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineJoinRequest"
+      responses:
+        "204":
+          description: They are out.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /space/rules:
     get:
       operationId: getSpaceRules
@@ -12506,7 +13003,8 @@ paths:
       summary: Accept the rules, which lets a pending member in.
       description: >
         Idempotent: accepting again, or with no gate on, changes nothing.
-        A real acceptance broadcasts `join_gate.changed`.
+        A real acceptance broadcasts `join_gate.changed`. It ends the step
+        `rules` alone; whoever has another step open goes on waiting.
       responses:
         "204":
           description: Accepted.
@@ -13007,7 +13505,8 @@ paths:
         `VIEW_CHANNEL`, must not be a bot, and the message must be a live bot
         message carrying an enabled, non-link button with that `custom_id`.
         Every refusal that depends on the message or the button is the same
-        404. The `id` is chosen by the caller, so a retry is the same press;
+        404. A bot written for Discord that has no session is refused with 409
+        and the code `bot_away`, and nothing is recorded. The `id` is chosen by the caller, so a retry is the same press;
         an id already used by another account is a 409. Charged to its own
         per-caller rate limit class.
       requestBody:
@@ -13189,7 +13688,9 @@ paths:
         `interaction.created` of kind `form_submit`; nothing but the short-lived
         interaction row is stored. The `id` is chosen by the caller, so a retry
         with the same answers is the same submission. A press accepts one
-        submission; any other gets 409. Charged to the same rate limit class as a press.
+        submission; any other gets 409. A bot written for Discord that has no
+        session is refused with 409 and the code `bot_away`, and the submission
+        is not used up. Charged to the same rate limit class as a press.
       requestBody:
         required: true
         content:
@@ -15093,7 +15594,8 @@ paths:
         A timeout above 240 minutes, an action other than disconnect or move,
         or a channel that is not a voice channel is refused rather than
         clamped. A move with no channel set, or whose channel has since been
-        deleted, disconnects instead. Members in the AFK channel are muted
+        deleted, disconnects instead. While the AFK channel's call is full,
+        silent members stay in theirs. Members in the AFK channel are muted
         there.
       requestBody:
         required: true
@@ -15389,8 +15891,9 @@ paths:
       tags: [space]
       summary: Turn link previews on or off for the whole space.
       description: >
-        Overrides the operator's default. Off, the unfurl route answers as if
-        previews were not configured; links already posted keep their text.
+        Limited by the operator's setting: on takes effect only where the
+        operator allows previews. Off, the unfurl route answers as if previews
+        were not configured; links already posted keep their text.
       requestBody:
         required: true
         content:
@@ -17460,6 +17963,8 @@ paths:
         `soundboard.played` frame and plays its own cached copy; nobody outside
         the call receives it. One play per caller every 3 seconds; a faster
         caller gets 429 with `retry_after_seconds`.
+        Refused with `soundboard_off` (403) for everyone, whatever their
+        rights, while the Space has switched the soundboard off.
       responses:
         "204":
           description: The call has been told.
@@ -18335,6 +18840,8 @@ paths:
         erased and when a copy is taken out. Written to the moderation audit log as
         `discord_claim_code_issue`. Refused with 409 for a bot or webhook, a banned
         person, an account that is claimed already, and while a copy is being taken out.
+        Banned counts a ban or kick of this Space on the copied account or on a member
+        who was that person, until it is lifted.
       parameters:
         - name: user_id
           in: path
@@ -19393,7 +19900,8 @@ components:
             caller's own highest role, or the member is the Space owner.
             `role_follows_bot` on a 409 from granting or revoking by hand a role
             a bot holds by being a bot. On a 403 from sending, editing,
-            reacting or making a poll in a channel the caller can see:
+            reacting, making a poll, launching an app, drawing, joining or
+            ringing a call or playing a clip in it, in a channel the caller can see:
             `timed_out` (with `timed_out_until` and `timeout_reason`),
             `blocked` in a direct message where either side blocked the other,
             and `left_group` for a group the caller posted in and is no longer
@@ -19428,7 +19936,12 @@ components:
             `session_unknown` and `session_cookie_missing`, which that route
             explains. The two token codes also send `WWW-Authenticate: Bearer
             error="invalid_token"`; the `error` text stays `invalid credentials`
-            throughout. Absent on every
+            throughout. On a 400 from any write: `new_account`, when an account
+            in its first hours tries to show a link, send a file or picture,
+            add a webhook, mention everyone or more than 8 names, or message
+            somebody it has not talked with (the Space's `new_account_limit_seconds`); `error` says
+            which and how long, and `retry_after_seconds` is what is left.
+            Absent on every
             other error; read an unknown value as a refusal for another reason.
         timed_out_until:
           type: integer
@@ -19573,6 +20086,12 @@ components:
             client caps its own capture parameters before starting a share,
             not only one with MANAGE_SERVER. Absent on servers older than
             this field, which a client must treat as no ceiling.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether calls have a soundboard. When false nobody can play a
+            clip, while the clips and their management stay. Absent on older
+            servers, where every call has one.
         strong_noise_suppression:
           type: boolean
           description: >
@@ -19607,6 +20126,8 @@ components:
           description: >
             Whether module sections show on profile cards, for everyone. On
             by default; absent on older servers, read as true.
+        join_checks:
+          $ref: "#/components/schemas/JoinChecksAhead"
         claim_token_required:
           type: boolean
           description: >
@@ -19705,7 +20226,7 @@ components:
           type: array
           items:
             type: string
-            enum: [block, report, webhooks, upload_sessions, screen_stamps, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
+            enum: [block, report, webhooks, upload_sessions, screen_stamps, raised_hands, username_check, canvas_viewers, canvas_export, canvas_comments, discord_api, discord_claim_codes, claim_requests, slack_import, history_copy, audit_log_filters, member_kick, theme_picture_placement]
           description: >
             The optional features this build serves, read off the router at
             runtime rather than declared, so the list cannot drift from what
@@ -20157,6 +20678,29 @@ components:
             A custom colour as 0xRRGGBB (0 to 16777215) that wins over
             `profile_color`, or null for the preset. `profile_color` then holds
             the nearest preset, for a client older than this field.
+        profile_ring:
+          type: boolean
+          description: >
+            Whether the profile card draws a ring in the member's colour around
+            their picture. True for an account that never chose. Absent on
+            servers older than this field, which reads as true.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            What the member's tile stands on in a call, the same for everybody
+            in it. `banner` is their banner picture, or a soft wash of their
+            colour without one; `color` is one full colour, `call_tile_rgb`;
+            `plain` is the theme's own surface. `banner` for an account that
+            never chose. Absent on servers older than this field, where the
+            tile is the profile colour. Read an unknown value as `banner`.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The colour of a `color` tile as 0xRRGGBB (0 to 16777215), or null
+            for the profile colour. Kept while `call_tile` is something else.
         is_bot:
           type: boolean
           description: >
@@ -20268,6 +20812,11 @@ components:
         may_return:
           type: boolean
           description: A kick, which ends by itself when they sign in again.
+        account_deleted:
+          type: boolean
+          description: >
+            The account is deleted already, so it cannot be deleted again;
+            lifting its ban is still possible. Absent from an older server.
         invite_code:
           type: [string, "null"]
           description: >
@@ -20344,6 +20893,12 @@ components:
             or the moderator left no reason. Self-view only: moderation
             information about the caller, never exposed on `UserProfile`
             (which other members read) - only this endpoint may return it.
+        new_account_seconds_left:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Seconds, by the server's clock, the caller is still held to the new
+            account limits, or null when they are not.
         status_text:
           type: [string, "null"]
           maxLength: 80
@@ -20365,6 +20920,20 @@ components:
           format: int64
           nullable: true
           description: The caller's own custom colour, or null; see `UserProfile.profile_color_rgb`.
+        profile_ring:
+          type: boolean
+          description: The caller's own ring; see `UserProfile.profile_ring`.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            The caller's own call tile; see `UserProfile.call_tile`. Absent on
+            servers that cannot keep it or the ring.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          nullable: true
+          description: The colour of the caller's own `color` tile, or null; see `UserProfile.call_tile_rgb`.
         presence_visibility:
           type: string
           enum: [online, away, dnd, hidden]
@@ -20446,6 +21015,21 @@ components:
             A custom colour as 0xRRGGBB (0 to 16777215; outside it is a 400).
             A `profile_color` sent without this drops any custom colour back to
             that preset, which is also how an older client clears it.
+        profile_ring:
+          type: boolean
+          description: Whether the profile card draws the ring; see `UserProfile.profile_ring`.
+        call_tile:
+          type: string
+          enum: [banner, color, plain]
+          description: >
+            What the call tile stands on; see `UserProfile.call_tile`. Any other
+            word is a 400.
+        call_tile_rgb:
+          type: integer
+          format: int64
+          description: >
+            The colour of a `color` tile as 0xRRGGBB (0 to 16777215; outside it
+            is a 400). Sending `call_tile` without it keeps the colour held.
 
     TotpChallenge:
       type: object
@@ -20601,11 +21185,28 @@ components:
           type: [integer, "null"]
           format: int64
           description: When the icon was set, or null for none.
+        soundboard_enabled:
+          type: boolean
+          description: >
+            Whether clips can be played into calls; see the same field on
+            `/version`.
         strong_noise_suppression:
           type: boolean
           description: >
             What "Space default" means for members' noise suppression; see
             the same field on `/version`.
+        new_account_limit_seconds:
+          type: integer
+          format: int32
+          enum: [0, 3600, 86400, 259200, 604800]
+          description: >
+            How long a new account is limited, 0 for off. While automatic,
+            86400 where anybody may join and 0 where an invite is needed.
+        new_account_limit_automatic:
+          type: boolean
+          description: >
+            Whether nothing is chosen, so `new_account_limit_seconds` follows
+            who may join.
         members_can_invite:
           type: boolean
           description: Whether every member may create invites; see `/version`.
@@ -20657,6 +21258,9 @@ components:
         call_transcription_available:
           type: boolean
           description: False when the call audio listener is not configured, so transcription cannot be turned on.
+        link_previews_allowed:
+          type: boolean
+          description: False when the operator has not allowed link previews, so they cannot be turned on.
         transcribe_voice_messages:
           type: boolean
           description: Whether the server turns voice messages into text; off by default.
@@ -20709,6 +21313,260 @@ components:
         joins_paused:
           type: boolean
           description: Raid mode; registration is refused while this is on.
+    JoinChecks:
+      type: object
+      required: [approval, invite_counts, returning, returning_active, known_account, known_account_available, email, email_available]
+      properties:
+        approval:
+          type: boolean
+          description: Somebody with KICK_MEMBERS lets every new person in. Off by default.
+        invite_counts:
+          type: boolean
+          description: >
+            Invited people skip the approval, when whoever made the invite may let
+            people in and is not timed out. Off by default, so that `approval` means
+            everybody. It stands in for `approval` alone, never for another step.
+        returning:
+          type: string
+          enum: [auto, "on", "off"]
+          description: >
+            Whether a new account from the same device or address as somebody banned
+            in the last 30 days waits for approval. `auto` is on while anybody may
+            join without an invite. `off` by default.
+        returning_active:
+          type: boolean
+          readOnly: true
+          description: What `returning` comes to right now.
+        known_account:
+          type: boolean
+          description: >
+            New people link a Discord or Slack account that was in the copied place,
+            or wait for approval. Off by default.
+        known_account_available:
+          type: boolean
+          readOnly: true
+          description: Whether a copied place exists and accounts can be linked here.
+        email:
+          type: boolean
+          description: New people prove a mail address with a code. Off by default.
+        email_available:
+          type: boolean
+          readOnly: true
+          description: Whether the operator set up a mail server (`SLIMM_SMTP_HOST`).
+        email_failing:
+          type: boolean
+          readOnly: true
+          description: >
+            Whether the mail server takes no mails. One refused recipient is not
+            enough for that.
+    UpdateJoinChecks:
+      type: object
+      minProperties: 1
+      properties:
+        approval:
+          type: boolean
+        invite_counts:
+          type: boolean
+        returning:
+          type: string
+          enum: [auto, "on", "off"]
+        known_account:
+          type: boolean
+        email:
+          type: boolean
+    JoinStep:
+      type: string
+      enum: [rules, link, email, approval]
+      description: >
+        `rules` ends with `acceptSpaceRules`, `email` with `confirmJoinEmailCode`,
+        `link` by linking an account that was in the copied place, and `approval`
+        when somebody lets the person in, which ends `link` and `email` too.
+    JoinStatus:
+      type: object
+      required: [waiting, steps]
+      properties:
+        waiting:
+          type: boolean
+          description: Whether any step is open. False for every member.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinStep"
+          description: >
+            The open steps, in the order to show them; they can be done in any
+            order. With `link`, `approval` is listed too once waiting is all that is
+            left: the linked account was not in the copied place, or nothing can be
+            linked here.
+        since:
+          type: integer
+          format: int64
+          description: When they registered, in Unix milliseconds. Absent when not waiting.
+        expires_at:
+          type: integer
+          format: int64
+          description: >
+            When the account is deleted if nobody lets them in, in Unix milliseconds.
+            Absent when only the rules are left, and until somebody has saved the
+            settings of `patchJoinChecks` for the first time.
+        link:
+          $ref: "#/components/schemas/JoinLinkStep"
+        email:
+          $ref: "#/components/schemas/JoinEmailStep"
+    JoinLinkStep:
+      type: object
+      required: [providers, not_found]
+      description: Present while the step `link` is open.
+      properties:
+        providers:
+          type: array
+          items:
+            type: string
+            enum: [discord, slack]
+          description: What can be linked, for `startDiscordLink` and `startSlackLink`.
+        not_found:
+          type: boolean
+          description: >
+            An account is linked and does not count: it was not in the copied place,
+            or somebody else came in with it.
+    JoinEmailStep:
+      type: object
+      required: [available, code_sent]
+      description: Present while the step `email` is open.
+      properties:
+        available:
+          type: boolean
+          description: Whether mails can be sent at all right now.
+        code_sent:
+          type: boolean
+          description: Whether a code was asked for that has not run out.
+        code_expires_at:
+          type: integer
+          format: int64
+          description: Unix milliseconds. Absent without a code.
+    SendJoinEmailCode:
+      type: object
+      required: [address]
+      properties:
+        address:
+          type: string
+          maxLength: 254
+    JoinEmailSent:
+      type: object
+      required: [expires_at, resend_after_seconds]
+      properties:
+        expires_at:
+          type: integer
+          format: int64
+          description: When the code runs out, in Unix milliseconds.
+        resend_after_seconds:
+          type: integer
+          format: int32
+          description: How long before another code can be asked for.
+    ConfirmJoinEmailCode:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 32
+    JoinRequests:
+      type: object
+      required: [requests, total, next]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinRequest"
+        total:
+          type: integer
+          format: int64
+          description: How many wait altogether.
+        next:
+          type: [string, "null"]
+          description: For `after`, or null on the last page.
+    JoinRequest:
+      type: object
+      required: [user_id, username, display_name, since, expires_at, reasons, is_trial, invited_by, powerful_role, can_accept]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        since:
+          type: integer
+          format: int64
+        expires_at:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            When the account is deleted if nobody answers, in Unix milliseconds. Null
+            until somebody has saved the settings of `patchJoinChecks`.
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/JoinReason"
+        is_trial:
+          type: boolean
+          description: Whether it is a trial account.
+        invited_by:
+          type: [string, "null"]
+          description: The display name of whoever made the invite they came with.
+        powerful_role:
+          type: [string, "null"]
+          description: >
+            The name of the highest role they come in with that lets them manage or
+            moderate, or null. Show it before somebody lets them in.
+        can_accept:
+          type: boolean
+          description: >
+            Whether the caller may let them in. False when they hold a role that the
+            caller could not give by hand, which takes MANAGE_ROLES, a higher role
+            and the rights of that role.
+    JoinReason:
+      type: string
+      enum: [approval, returning, link, not_found, email]
+      description: >
+        `approval`: everybody is let in by hand. `returning`: may be somebody who
+        was banned, never more than that, since families and schools share devices
+        and addresses. `link`: has not linked an account yet. `not_found`: linked
+        one that was not in the copied place. `email`: has not proven a mail address
+        yet. A client shows a value it does not know as "waits to be let in".
+    DeclineJoinRequest:
+      type: object
+      properties:
+        ban:
+          type: boolean
+          default: false
+        reason:
+          type: [string, "null"]
+          description: For the moderation audit log. The person never sees it.
+    JoinChecksAhead:
+      type: object
+      required: [rules, link, email, approval, link_providers]
+      description: >
+        What a new account has to expect here, for the sign-up screen. Absent on
+        older servers, which have the rules alone.
+      properties:
+        rules:
+          type: boolean
+        link:
+          type: boolean
+        email:
+          type: boolean
+        approval:
+          type: string
+          enum: [never, sometimes, always]
+          description: >
+            `sometimes` covers invites that count as the approval and the check for
+            people who come back after a ban, without saying which.
+        link_providers:
+          type: array
+          items:
+            type: string
+            enum: [discord, slack]
     SpaceRules:
       type: object
       required: [rules, rules_channel_id, pending]
@@ -20737,8 +21595,17 @@ components:
         description:
           type: string
           description: At most 280 characters, no control or invisible characters.
+        soundboard_enabled:
+          type: boolean
         strong_noise_suppression:
           type: boolean
+        new_account_limit_seconds:
+          type: [integer, "null"]
+          format: int32
+          enum: [0, 3600, 86400, 259200, 604800, null]
+          description: >
+            How long a new account is limited, 0 for off, null for automatic.
+            Members who are there when it goes up are not limited.
         members_can_invite:
           type: boolean
         trial_accounts:
@@ -21483,7 +22350,8 @@ components:
           enum: [disconnect, move]
           description: >
             disconnect ends the call; move puts the member in the AFK channel,
-            muted, and falls back to disconnect when none is usable.
+            muted, and falls back to disconnect for whom there is none. While
+            its call is full, they stay where they are.
         channel_id:
           type: [string, "null"]
           format: uuid
@@ -23443,6 +24311,8 @@ components:
             - bot_items_revoked
             - claim_request_accept
             - claim_request_decline
+            - join_accept
+            - join_decline
           description: >
             `owner_handoff` means ownership passed to the subject, and
             `owner_timeout_ended` that the subject's timeout ended because
@@ -23461,6 +24331,8 @@ components:
             `claim_request_accept` is a yes to a member who asked for the
             subject, a copied account, and `claim_request_decline` a no to the
             subject, who asked.
+            `join_accept` let the subject in, and `join_decline` turned them down
+            and deleted their account.
             `discord_claim_code_issue` is a code for the subject, an account
             copied from Discord, and `discord_claim` that the actor used it.
         reason:
@@ -23632,6 +24504,11 @@ components:
               description: >-
                 Whether this code may create a trial account; the space's
                 `trial_accounts` on `/version` must also be on.
+            role_name:
+              type: string
+              description: >-
+                The role `takeInviteRole` would give. Present only when the request carried
+                the token of a member who does not hold it and may take it.
 
     TrialRequest:
       type: object
@@ -23665,6 +24542,14 @@ components:
           type: string
           nullable: true
           description: See `RegisterRequest.install_id`.
+        signup_key:
+          type: string
+          nullable: true
+          description: >
+            A secret the app makes for this sign-up, 32 to 128 printable characters. The same
+            request with the same key, username and invite code, within ten minutes and before a
+            password is set, gets a new session for the account already made, without spending
+            the invite again. Only its hash is stored.
 
     KeepAccountRequest:
       type: object
@@ -27162,7 +28047,7 @@ components:
         deleted:
           type: boolean
           description: >-
-            Only on the answer to `sendMessage`, and left out when false: nobody
+            Only on the answer to a send, and left out when false: nobody
             can read this message, because it was deleted since it was first
             sent, or because its text was a command and went to a bot. A client
             drops its own copy.
@@ -28016,6 +28901,31 @@ components:
           description: >
             Where people who can still be claimed were copied from, empty when there are none.
             Absent from a server older than this.
+        copied_from:
+          type: array
+          description: >
+            The places this Space was copied from and still has the copy of, one for each
+            service at most. Empty without a copy and while one is taken out. Only members
+            are told; `/version` says nothing about copies. Absent from a server older than this.
+          items:
+            type: object
+            required: [service, name, claimed]
+            properties:
+              service:
+                type: string
+                enum: [discord, slack]
+              name:
+                type: string
+                description: What the Discord server or Slack workspace was called; may be empty.
+              claimed:
+                type: [object, "null"]
+                description: Null until the caller is somebody from there.
+                required: [messages]
+                properties:
+                  messages:
+                    type: [integer, "null"]
+                    format: int64
+                    description: How many old messages became theirs, null when nobody counted.
         request:
           type: [object, "null"]
           required: [person_id, display_name, state, created_at]
@@ -28563,6 +29473,11 @@ components:
             Whether this token grants publishing audio, mirroring the SPEAK
             grant inside it, so the UI can show a listen-only state up front
             instead of after the SFU refuses a track.
+        is_afk_channel:
+          type: boolean
+          description: >-
+            Set for the Space's AFK channel, where nobody speaks or raises a
+            hand. Absent everywhere else.
         call:
           $ref: "#/components/schemas/CallMode"
     CallMode:
@@ -28858,8 +29773,8 @@ components:
         has_video:
           type: boolean
           description: >-
-            Whether any of this participant's published tracks is video,
-            camera or screen share alike.
+            Whether this participant's camera is on. A screen share does not
+            count; `is_sharing_screen` tells of that.
         is_muted:
           type: boolean
           description: >-
@@ -28871,6 +29786,12 @@ components:
           description: >-
             Whether this participant has deafened themselves
             (setVoiceDeafened).
+        hand_raised_at:
+          type: integer
+          format: int64
+          description: >-
+            When this participant raised their hand (setHandRaised), in unix
+            milliseconds of the server's clock. Absent while it is down.
         this_device:
           type: boolean
           description: >-
@@ -28886,7 +29807,9 @@ components:
       properties:
         emoji:
           type: string
-          description: The reaction emoji itself. User content, never chrome.
+          description: >-
+            The reaction emoji itself, a custom one as its `:shortcode:`. User
+            content, never chrome.
         count:
           type: integer
           format: int64
@@ -29054,6 +29977,13 @@ components:
           description: >-
             On a reply, ping the replied-to author, as `sendMessage` does.
             Ignored without reply_to_id. Defaults to false.
+        interaction_id:
+          type: string
+          format: uuid
+          description: >-
+            The press or command this poll of a bot answers, by the rule of
+            `sendMessage`. One that is not this bot's, or is in another
+            channel, is a 404.
 
     LaunchAppRequest:
       type: object
@@ -29805,7 +30735,7 @@ components:
 
     VoiceNotificationRequest:
       type: object
-      required: [joins, streams]
+      description: An absent field is left as it is, so one device cannot wipe what another set.
       properties:
         joins:
           type: string
@@ -30633,6 +31563,7 @@ components:
         - $ref: "#/components/schemas/MemberTimeout"
         - $ref: "#/components/schemas/VoiceSilence"
         - $ref: "#/components/schemas/JoinGateChanged"
+        - $ref: "#/components/schemas/JoinRequestsChanged"
         - $ref: "#/components/schemas/MemberRemoved"
         - $ref: "#/components/schemas/MemberRestored"
         - $ref: "#/components/schemas/MemberJoined"
@@ -30690,6 +31621,7 @@ components:
         - $ref: "#/components/schemas/CanvasCommentChanged"
         - $ref: "#/components/schemas/CanvasTileSceneChanged"
         - $ref: "#/components/schemas/CanvasViewerChanged"
+        - $ref: "#/components/schemas/ImportedPeopleChanged"
         - $ref: "#/components/schemas/ReportsChanged"
         - $ref: "#/components/schemas/AdminAlertsChanged"
         - $ref: "#/components/schemas/ReadStateChanged"
@@ -32133,6 +33065,18 @@ components:
           type: [string, "null"]
           format: uuid
 
+    JoinRequestsChanged:
+      type: object
+      required: [type]
+      description: >
+        Somebody began or ended waiting to be let in, or did one of their steps.
+        Carries no fields, and is delivered only to a connection whose user holds
+        KICK_MEMBERS, who re-fetches `listJoinRequests`.
+      properties:
+        type:
+          type: string
+          enum: [join_requests.changed]
+
     MemberRemoved:
       type: object
       required: [type, user_id]
@@ -32476,10 +33420,12 @@ components:
       required: [type]
       description: >
         A Space setting that `/version` shows changed: the name, description
-        or icon, a Space-wide display switch, the default theme, or the
-        per-file attachment limit (`max_attachment_bytes`). Carries no fields;
-        a receiving client re-reads `/version` and `/space/themes`, which
-        every member can read.
+        or icon, a Space-wide display switch, the default theme, the
+        per-file attachment limit (`max_attachment_bytes`), link previews, or
+        the video and screen share limits. Also sent when a module is
+        installed, switched, removed or has its rights changed. Carries no
+        fields; a receiving client re-reads `/version`, `/space/themes` and its
+        module lists, which every member can read.
       properties:
         type:
           type: string
@@ -32509,6 +33455,19 @@ components:
         type:
           type: string
           enum: [emoji.changed]
+
+    ImportedPeopleChanged:
+      type: object
+      required: [type]
+      description: >
+        People copied from Discord or Slack changed in bulk: their names were
+        hidden or shown again, or claimed messages have another author now.
+        Carries no fields; a client reads profiles and message history again.
+        Several changes within a few seconds are told as one.
+      properties:
+        type:
+          type: string
+          enum: [imported_people.changed]
 
     ReportsChanged:
       type: object
@@ -32579,8 +33538,8 @@ components:
       type: object
       required: [type, scope]
       description: >
-        This account's notification schedule, snooze, allow-lists or account
-        default changed on one of its devices. Delivered only to the account's
+        This account's notification schedule, snooze, allow-lists, account
+        default or voice channel notices changed on one of its devices. Delivered only to the account's
         own connections; refetch the named state.
       properties:
         type:
@@ -32588,7 +33547,7 @@ components:
           enum: [account_notifications.changed]
         scope:
           type: string
-          description: "`schedule` or `preference`; ignore any other value."
+          description: "`schedule`, `preference` or `voice`; ignore any other value."
 
     CategoryMuteChanged:
       type: object

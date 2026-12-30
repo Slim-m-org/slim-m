@@ -346,6 +346,7 @@ void main() {
     ProviderContainer container({
       required String Function(int i) authorOf,
       bool reposts = true,
+      Duration named = const Duration(seconds: 2),
     }) {
       asked = [];
       refused = 0;
@@ -389,7 +390,7 @@ void main() {
           refused++;
           return json({
             'error': {'code': 'rate_limited', 'message': 'slow down'},
-            'retry_after_seconds': 2,
+            'retry_after_seconds': named.inSeconds,
           }, 429);
         }
         left--;
@@ -449,7 +450,12 @@ void main() {
     testWidgets('rows on screen are asked about before rows scrolled past', (
       tester,
     ) async {
-      final app = container(authorOf: (_) => 'bot', reposts: false);
+      const named = Duration(seconds: 6); // Past what the client waits itself.
+      final app = container(
+        authorOf: (_) => 'bot',
+        reposts: false,
+        named: named,
+      );
       await _pump(tester, app, 'c1');
       await tester.tap(find.text('open'));
       left = 0;
@@ -465,13 +471,12 @@ void main() {
       expect(asked, isEmpty);
 
       left = repostCheckConcurrency;
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(named);
       await pumpFrames(tester);
       expect(asked, contains('m${count - 1}'));
       expect(asked, isNot(contains('m0')));
-
       left = count;
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(named);
       await pumpFrames(tester);
       expect(asked, contains('m0'), reason: 'passed rows still get their turn');
     });

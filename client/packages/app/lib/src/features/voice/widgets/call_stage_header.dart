@@ -12,6 +12,7 @@ import '../../../widgets/status_pill.dart';
 import '../../modules/widgets/call_scene_launcher.dart';
 import 'call_header_facts.dart';
 import 'call_notice.dart';
+import 'raised_hands_list.dart';
 
 /// From this width a notice sits beside the facts; under it, it takes their place.
 const double kCallNoticeBesideFrom = 720;
@@ -66,11 +67,16 @@ class CallStageHeader extends StatelessWidget {
                     id: _Part.mark,
                     child: CallTranscribedMark(channelId: channelId),
                   ),
-                if (!isDm)
-                  LayoutId(
-                    id: _Part.launcher,
-                    child: CallSceneLauncher(channelId: channelId),
+                LayoutId(
+                  id: _Part.launcher,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      RaisedHandsChip(channelId: channelId),
+                      if (!isDm) CallSceneLauncher(channelId: channelId),
+                    ],
                   ),
+                ),
               ],
               LayoutId(
                 id: _Part.notice,
@@ -115,7 +121,7 @@ class _ScaledToRoom extends StatelessWidget {
   const _ScaledToRoom({required this.child});
 
   /// The count, timer, ping and marks laid out without squeezing.
-  static const _factsWidth = 264.0;
+  static const _factsWidth = 240.0;
 
   final Widget child;
 

@@ -11,30 +11,16 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../providers/providers.dart';
+import '../../../providers/preference_controller.dart';
 
 const messageSoundsEnabledKey = 'slimm.notifications.message_sounds_enabled';
 
-class MessageSoundSettingsController extends StateNotifier<bool> {
-  MessageSoundSettingsController(this._ref) : super(true) {
-    _load();
-  }
-
-  final Ref _ref;
-
-  Future<void> _load() async {
-    final prefs = await _ref.read(preferencesProvider.future);
-    state = prefs.getBool(messageSoundsEnabledKey) ?? true;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    state = enabled;
-    final prefs = await _ref.read(preferencesProvider.future);
-    await prefs.setBool(messageSoundsEnabledKey, enabled);
-  }
+class MessageSoundSettingsController extends BoolPreferenceController {
+  MessageSoundSettingsController()
+    : super(storageKey: messageSoundsEnabledKey, fallback: true);
 }
 
 final messageSoundSettingsProvider =
-    StateNotifierProvider<MessageSoundSettingsController, bool>(
-      (ref) => MessageSoundSettingsController(ref),
+    NotifierProvider<MessageSoundSettingsController, bool>(
+      MessageSoundSettingsController.new,
     );

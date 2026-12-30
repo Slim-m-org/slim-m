@@ -15,36 +15,29 @@ import '../providers/connection_report.dart';
 
 const double _popoverWidth = 320;
 
-/// [note] stands under the legs, in their shape, for what the opener has to add about its call.
-Future<void> showConnectionDetails(BuildContext anchor, {Widget? note}) =>
+Future<void> showConnectionDetails(BuildContext anchor) =>
     showAnchoredPopoverOrSheet<void>(
       anchor,
       semanticLabel: 'Connection details',
-      sheetBuilder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(
+      sheetBuilder: (_) => const Padding(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.s16,
           AppSpacing.s8,
           AppSpacing.s16,
           AppSpacing.s16,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [ConnectionDetailsBody(note: note)],
-        ),
+        child: ConnectionDetailsBody(),
       ),
-      popoverBuilder: (_) => AppMenu(
+      popoverBuilder: (_) => const AppMenu(
         width: _popoverWidth,
-        padding: const EdgeInsets.all(AppSpacing.s12),
-        children: [ConnectionDetailsBody(note: note)],
+        padding: EdgeInsets.all(AppSpacing.s12),
+        children: [ConnectionDetailsBody()],
       ),
     );
 
 /// The legs, the concern when there is one, and how fresh it all is; measures the server leg on open.
 class ConnectionDetailsBody extends ConsumerStatefulWidget {
-  const ConnectionDetailsBody({super.key, this.inline = false, this.note});
-
-  final Widget? note;
+  const ConnectionDetailsBody({super.key, this.inline = false});
 
   /// True inside a settings row, which names it already and is on screen
   /// whenever the pane is, so showing it costs no request.
@@ -97,8 +90,7 @@ class _ConnectionDetailsBodyState extends ConsumerState<ConnectionDetailsBody> {
               ),
             ),
           ),
-        for (final leg in connectionLegs(status.report)) ConnectionLegLine(leg),
-        ?widget.note,
+        for (final leg in connectionLegs(status.report)) _LegLine(leg),
         if (status.concern case final concern?) _Concern(concern),
         if (checked != null)
           Text(
@@ -111,8 +103,8 @@ class _ConnectionDetailsBodyState extends ConsumerState<ConnectionDetailsBody> {
 }
 
 /// One leg: its name, then how it travels and how long a round trip takes.
-class ConnectionLegLine extends StatelessWidget {
-  const ConnectionLegLine(this.leg, {super.key});
+class _LegLine extends StatelessWidget {
+  const _LegLine(this.leg);
 
   final ConnectionLeg leg;
 

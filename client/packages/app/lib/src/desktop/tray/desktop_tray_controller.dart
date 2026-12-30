@@ -32,6 +32,8 @@ import '../../features/accounts/providers/account_host.dart';
 import '../../features/members/providers/presence_controller.dart';
 import '../../features/members/providers/presence_view.dart';
 import '../../providers/providers.dart';
+import '../../features/voice/providers/mic_button.dart';
+import '../../features/voice/providers/mic_status.dart';
 import '../../features/voice/providers/voice_controller.dart';
 import '../../features/voice/providers/voice_flags.dart';
 import '../../routing/router.dart';
@@ -83,7 +85,9 @@ class DesktopTrayController with TrayListener {
   ProviderContainer? _boundCall;
   ProviderContainer? _boundScreen;
 
-  ProviderSubscription<(VoiceSessionState, bool, bool)>? _voiceSubscription;
+  ProviderSubscription<(VoiceSessionState, bool, bool, bool)>?
+  _voiceSubscription;
+  ProviderSubscription<Object?>? _micSubscription;
   ProviderSubscription<AppPresence>? _presenceSubscription;
 
   Future<void> start() async {
@@ -105,14 +109,19 @@ class DesktopTrayController with TrayListener {
 
   void _bind() {
     _voiceSubscription?.close();
+    _micSubscription?.close();
     _presenceSubscription?.close();
     _boundCall = _callContainer;
     _boundScreen = _screenContainer;
     // Off the controller itself: a derived provider waits for a frame, and the tray draws none.
     _voiceSubscription = _boundCall!.listen(
       voiceControllerProvider.select(
-        (s) => (s.state, s.microphoneEnabled, s.deafened),
+        (s) => (s.state, s.microphoneEnabled, s.deafened, s.canPublish),
       ),
+      (previous, next) => _rebuildMenu(),
+    );
+    _micSubscription = _boundCall!.listen(
+      micStatusProvider,
       (previous, next) => _rebuildMenu(),
     );
     _presenceSubscription = _boundScreen!.listen<AppPresence>(
@@ -172,6 +181,7 @@ class DesktopTrayController with TrayListener {
     host?.removeListener(_onHostChanged);
     TrayManager.instance.removeListener(this);
     _voiceSubscription?.close();
+    _micSubscription?.close();
     _presenceSubscription?.close();
   }
 
@@ -264,14 +274,7 @@ class DesktopTrayController with TrayListener {
         ],
       ),
     ),
-    TrayMenuActionKind.muteMicrophone => MenuItem(
-      label: voiceState.microphoneEnabled
-          ? 'Mute microphone'
-          : 'Unmute microphone',
-      onClick: (_) => _callContainer
-          .read(voiceControllerProvider.notifier)
-          .toggleMicrophone(),
-    ),
+    TrayMenuActionKind.muteMicrophone => _muteItem(voiceState),
     TrayMenuActionKind.toggleDeafen => MenuItem(
       label: voiceState.deafened ? 'Undeafen' : 'Deafen',
       onClick: (_) =>
@@ -294,16 +297,35 @@ class DesktopTrayController with TrayListener {
     ),
   };
 
+  MenuItem _muteItem(VoiceFlags voice) {
+    final call = _callContainer;
+    final controller = call.read(voiceControllerProvider.notifier);
+    final mic = MicButtonFacts.of(
+      voice,
+      status: controller.devices.micStatus,
+      timedOutUntil: voice.canPublish
+          ? null
+          : call.read(meProvider).valueOrNull?.timedOutUntil,
+    );
+    final words = mic.micOn ? 'Mute microphone' : 'Unmute microphone';
+    return MenuItem(
+      label: mic.listenOnly ?? mic.trouble ?? words,
+      disabled: !mic.allowed,
+      onClick: (_) => unawaited(mic.press(controller)),
+    );
+  }
+
   Future<void> _toggleVisibility() async {
-    if (await port.isVisible()) {
+    // A minimised window answers "visible" on Windows and Linux, so that alone would hide it.
+    if (await port.isVisible() && !await port.isMinimized()) {
       await (requestHide ?? port.hide)();
     } else {
-      await port.show();
+      await _raiseWindow();
     }
   }
 
   Future<void> _openSettings() async {
-    await port.show();
+    await _raiseWindow();
     unawaited(
       _screenContainer.read(routerProvider).push(Routes.personalSettings),
     );

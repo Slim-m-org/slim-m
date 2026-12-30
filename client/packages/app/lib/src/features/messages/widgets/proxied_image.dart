@@ -20,7 +20,7 @@ import '../providers/link_preview.dart';
 import '../providers/media_preferences.dart';
 import 'attachment_reveal.dart';
 import 'attachment_view.dart' show kInlineImageMax;
-import 'cover_resize_image.dart';
+import '../../../widgets/cover_resize_image.dart';
 import 'fullscreen_image_viewer.dart';
 
 class ProxiedImage extends ConsumerStatefulWidget {

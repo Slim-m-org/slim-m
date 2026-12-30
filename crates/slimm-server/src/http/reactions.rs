@@ -87,7 +87,7 @@ async fn add(
     if !super::reaction_emoji::is_reaction(&emoji) {
         return Err(ApiError::BadRequest("that is not a usable emoji"));
     }
-    let emoji = canonical(&emoji).into_owned();
+    let emoji = state.store.shown_reaction_key(&canonical(&emoji)).await?;
     let on = (emoji.as_str(), Some(message_id));
     super::bot_emoji::require_usable(&state, ctx.user_id, on).await?;
 
@@ -136,7 +136,7 @@ async fn remove(
         .await?
         .0
         .channel_id;
-    let emoji = canonical(&emoji).into_owned();
+    let emoji = state.store.shown_reaction_key(&canonical(&emoji)).await?;
 
     let removed = state
         .store
@@ -174,7 +174,10 @@ async fn clear(
     let user_id = params.user_id.as_deref().map(parse_uuid).transpose()?;
     let user_id = user_id.map(UserId);
     may_clear(&state, ctx.user_id, message_id).await?;
-    let emoji = params.emoji.map(|emoji| canonical(&emoji).into_owned());
+    let emoji = match params.emoji {
+        Some(emoji) => Some(state.store.shown_reaction_key(&canonical(&emoji)).await?),
+        None => None,
+    };
     let (judge, turn) = turn_for(&state, &ctx).await?;
     let message = may_clear(&judge, ctx.user_id, message_id).await?;
     let gone = judge

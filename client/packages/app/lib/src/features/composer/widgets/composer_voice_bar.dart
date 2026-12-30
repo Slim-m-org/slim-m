@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../widgets/voice_waveform.dart';
 import '../providers/voice_recording.dart';
 import 'composer_attachments.dart';
+import '../../../format.dart';
 
 /// Called with the staging of the channel the voice message was recorded in,
 /// which now holds it, uploaded, and the send taken when Send was pressed, if any.
@@ -172,8 +173,8 @@ class _Body extends StatelessWidget {
     final label = switch (state.phase) {
       VoicePhase.uploading => state.reconnecting ? 'Reconnecting' : 'Sending',
       VoicePhase.starting => 'Starting',
-      _ when state.hitCap => '${formatVoiceDuration(state.elapsed)} limit',
-      _ => formatVoiceDuration(state.elapsed),
+      _ when state.hitCap => '${formatPlaybackTime(state.elapsed)} limit',
+      _ => formatPlaybackTime(state.elapsed),
     };
     return Row(
       children: [

@@ -15,12 +15,20 @@ import 'permissions.dart';
 /// Whether a failed load is worth retrying on its own: a 403 is a lost permission, which a retry only meets again.
 bool loadFailureRetries(Object error) => error is! api.ForbiddenException;
 
+/// Whether [error] says that nobody answered for the server, as while it restarts: no connection, or a proxy's word for that.
+bool isServerAway(Object error) => switch (error) {
+  api.TransportException() || api.UnavailableException() => true,
+  api.ServerException(:final statusCode) =>
+    statusCode == 502 || statusCode == 504,
+  _ => false,
+};
+
 /// Turns [e] into a plain sentence for [whatFailed] ("join the call"),
 /// never the raw transport string a [api.TransportException] carries.
 ///
-/// A [api.BadRequestException] or [api.ConflictException] appends the
-/// server's own reason, which is worth reading; every other case names only
-/// what is safe to say without it.
+/// A [api.BadRequestException], [api.ConflictException] or explained
+/// [api.ForbiddenException] appends the server's own reason, which is worth
+/// reading; every other case names only what is safe to say without it.
 String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
   api.BadRequestException() =>
     'Could not $whatFailed. ${sentenceCase(e.message)}',
@@ -62,6 +70,9 @@ String describeApiFailure(String whatFailed, api.ApiException e) => switch (e) {
     'Could not $whatFailed: only its author can edit it.',
   api.ForbiddenException(code: api.ForbiddenException.voiceMutedCode) =>
     'Could not $whatFailed: a moderator muted you in calls.',
+  // A module's word filter, a trial account, a missing second factor: the server says which.
+  api.ForbiddenException(reason: final String reason) =>
+    'Could not $whatFailed. ${sentenceCase(reason)}',
   api.ForbiddenException() =>
     'Could not $whatFailed: you are not allowed to do that.',
   api.UnauthorizedException() =>

@@ -108,6 +108,7 @@ String _shortName(AppAction action) => switch (action) {
   AppAction.toggleDeafenCall => 'Deafen',
   AppAction.toggleCameraCall => 'Camera',
   AppAction.toggleShareCall => 'Share',
+  AppAction.toggleHandCall => 'Raise hand',
   AppAction.leaveCall => 'Leave',
   AppAction.toggleCallOverlay => 'Call overlay',
   AppAction.markCallMoment => 'Mark the moment',

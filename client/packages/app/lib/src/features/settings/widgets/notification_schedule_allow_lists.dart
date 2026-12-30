@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'admin/overwrite_target_picker_sheets.dart';
 import 'package:slimm_data/data.dart' show Channel;
+import '../../members/providers/avatar_subject.dart';
+import '../../members/providers/person_name.dart';
 import '../../channels/widgets/channel_kind_icon.dart' show ChannelGlyphKind;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -24,7 +26,7 @@ import 'notification_schedule_write.dart';
 import 'settings_hairline.dart';
 import 'settings_section_header.dart';
 import '../../members/widgets/user_avatar.dart';
-import '../../members/widgets/profile_colour.dart';
+import '../../members/providers/profile_colour.dart';
 
 /// "Always notify me about" - People: the member card's own shortcut
 /// (`member_card_notification_schedule_action.dart`) writes to the same
@@ -73,22 +75,34 @@ class _NotificationScheduleAllowedPeopleState
     return SettingsRowGroup(
       children: [
         const _ListLabel('PEOPLE'),
-        for (final id in widget.allowedUserIds)
-          AppListRow(
-            leading: UserAvatar.known(
-              name: byId[id]?.displayName ?? 'Former member',
-              userId: id,
-              avatarUpdatedAt: byId[id]?.avatarUpdatedAt,
-              profileColour: switch (byId[id]) {
-                final member? => profileColourOfUser(member),
-                null => null,
-              },
-              size: AppAvatarSize.s28,
+        for (final (id, name) in [
+          for (final id in widget.allowedUserIds)
+            (
+              id,
+              byId[id]?.displayName ??
+                  watchPersonName(ref, id, unanswered: 'Former member'),
             ),
-            label: byId[id]?.displayName ?? 'Former member',
+        ])
+          AppListRow(
+            leading: switch (byId[id]) {
+              final member? => UserAvatar.known(
+                name: name,
+                userId: id,
+                avatarUpdatedAt: member.avatarUpdatedAt,
+                subject: AvatarSubject.of(member),
+                profileColour: profileColourOfUser(member),
+                size: AppAvatarSize.s28,
+              ),
+              null => UserAvatar(
+                name: name,
+                userId: id,
+                size: AppAvatarSize.s28,
+              ),
+            },
+            label: name,
             trailing: AppIconButton(
               icon: AppIcons.dismiss,
-              semanticLabel: 'Remove ${byId[id]?.displayName ?? 'member'}',
+              semanticLabel: 'Remove $name',
               onPressed: () => _remove(id),
             ),
           ),

@@ -212,6 +212,18 @@ class _CheckByIdSectionState extends ConsumerState<_CheckByIdSection> {
         // Same wording either way; the server route refuses to tell those apart.
         _notFound = 'No report found with that ID.';
       });
+    } on api.BadRequestException catch (error, stack) {
+      api.AppLog.swallowed(
+        api.LogTag.ui,
+        'The typed report ID was refused as malformed',
+        error,
+        stack,
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _notFound = 'That is not a report ID.';
+      });
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.ui, 'check the report status', e, stack);
       if (!mounted) return;
@@ -249,13 +261,16 @@ class _CheckByIdSectionState extends ConsumerState<_CheckByIdSection> {
                     semanticLabel: _reportIdLabel,
                     mono: true,
                     invalid: _notFound != null,
-                    onChanged: (_) {
-                      if (_notFound != null) setState(() => _notFound = null);
-                    },
+                    // Rebuilds for the button too, which is off while the field is empty.
+                    onChanged: (_) => setState(() => _notFound = null),
                     onSubmitted: (_) => _check(),
                   ),
                 ),
-                AppButton(label: 'Check', disabled: _busy, onPressed: _check),
+                AppButton(
+                  label: 'Check',
+                  disabled: _busy || _idController.text.trim().isEmpty,
+                  onPressed: _check,
+                ),
               ],
             ),
             if (_result case final status?)

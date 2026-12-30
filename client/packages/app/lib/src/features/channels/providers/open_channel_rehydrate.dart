@@ -24,6 +24,13 @@ void rehydrateOpenChannels(ProviderReader read) {
   }
 }
 
+/// Run on every connection, the first included: each open channel asks again for what had failed.
+void recoverOpenChannels(ProviderReader read) {
+  for (final id in read(mountedChannelsProvider).openChannelIds) {
+    unawaited(read(channelHistoryProvider(id).notifier).recover());
+  }
+}
+
 /// [rehydrateOpenChannels] once `/version` says the Space transcribes voice
 /// messages again: messages read while it was off carry no transcript.
 Future<void> rehydrateIfTranscriptsTurnedOn(Ref ref) async {

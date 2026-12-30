@@ -30,6 +30,7 @@ import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
+import 'package:slimm_data/data.dart' as data;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -162,7 +163,11 @@ class CardPerson {
     this.moderator = true,
     this.blocked = false,
     this.inCall = false,
+    this.voiceChannel,
   });
+
+  /// The voice channel their chip names, or null for none.
+  final String? voiceChannel;
 
   final api.UserProfile profile;
   final List<api.PresenceActivity> activities;
@@ -232,6 +237,23 @@ class CardPerson {
               _seat(profile.id, profile.displayName),
             ],
           ),
+        ),
+      ),
+    if (voiceChannel case final name?)
+      memberVoiceChannelProvider.overrideWith(
+        (ref, id) => data.Channel(
+          // The channel of the viewer's own call, when they are in one.
+          id: inCall ? 'c-main' : 'c-voice',
+          name: name,
+          kind: 'voice',
+          createdAt: 0,
+          cursor: 0,
+          lastReadSeq: 0,
+          mentionedSeq: 0,
+          isPersonalSpace: false,
+          joinMuted: false,
+          position: 0,
+          slowModeSeconds: 0,
         ),
       ),
     mockApiOverride(_answer),
@@ -336,6 +358,48 @@ final cardPeople = <String, CardPerson>{
         ),
       ),
     ],
+  ),
+  'full': CardPerson(
+    _person(
+      'user-juniper',
+      'Juniper Vale',
+      'junivale',
+      roles: 4,
+      status: 'back after lunch',
+      picture: true,
+      banner: true,
+    ),
+    activities: const [_game],
+    links: const [_discord],
+    voiceChannel: 'voice',
+  ),
+  'long': CardPerson(
+    _person(
+      'user-ada',
+      'Ada Brook',
+      'adabrook',
+      roles: 2,
+      status:
+          'writing the last chapter of the long report about the tides and '
+          'the harbour, answering slowly until Monday morning at the latest',
+      picture: true,
+    ),
+    voiceChannel: 'The long harbour planning room',
+    links: const [_discord],
+  ),
+  'deleted': CardPerson(_person('user-gone', 'Deleted user', 'deleted-7f3a')),
+  'together': CardPerson(
+    _person(
+      'user-juniper',
+      'Juniper Vale',
+      'junivale',
+      roles: 4,
+      picture: true,
+      banner: true,
+    ),
+    links: const [_discord],
+    inCall: true,
+    voiceChannel: 'voice',
   ),
   'bot': CardPerson(
     _person('user-bot', 'Tidebot', 'tidebot', roles: 1, isBot: true, colour: 1),

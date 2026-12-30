@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.175.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.174.0...client-v0.175.0) (2026-12-30)
+
+
+### Features
+
+* tidy the profile card, call tiles and permission names ([#2761](https://github.com/Slim-m-org/slim-m/issues/2761)) ([6510940](https://github.com/Slim-m-org/slim-m/commit/65109400b3e0dd25878edf3580e4d611e842845c))
+
+## [0.174.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.173.0...client-v0.174.0) (2026-12-29)
+
+
+### Features
+
+* raise a hand in calls and choose what your call tile shows ([#2758](https://github.com/Slim-m-org/slim-m/issues/2758)) ([59f8520](https://github.com/Slim-m-org/slim-m/commit/59f85209a23e0c348c5ff23d04a3df8bdc53f314))
+
+## [0.173.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.172.0...client-v0.173.0) (2026-12-29)
+
+
+### Features
+
+* let a space choose who comes in ([#2755](https://github.com/Slim-m-org/slim-m/issues/2755)) ([07b2917](https://github.com/Slim-m-org/slim-m/commit/07b2917279cc98e4ce5802533ccc7b33b63585b7))
+
+## [0.172.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.171.0...client-v0.172.0) (2026-12-28)
+
+
+### Features
+
+* let bots post without pinging anybody ([#2751](https://github.com/Slim-m-org/slim-m/issues/2751)) ([2db0fed](https://github.com/Slim-m-org/slim-m/commit/2db0fedf157b063de8b54648a49355e7b7604f94))
+* **server:** agent names on bot messages, and keys for encrypted calls (off by default) ([#2745](https://github.com/Slim-m-org/slim-m/issues/2745)) ([03a447f](https://github.com/Slim-m-org/slim-m/commit/03a447f0d06502f8a055ac08b09d648f420bc742))
+* shorter profile card, easier roles, steadier calls ([#2752](https://github.com/Slim-m-org/slim-m/issues/2752)) ([42dee32](https://github.com/Slim-m-org/slim-m/commit/42dee32bef66a932bf30c8a35fcc10ad33f0cf67))
+
 ## [0.171.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.170.0...client-v0.171.0) (2026-12-28)
 
 

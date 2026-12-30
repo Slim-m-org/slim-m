@@ -44,6 +44,8 @@ struct Minted {
     /// Their part in the call ended since, so the token no longer says that they are coming.
     is_used_up: bool,
     grants: Grants,
+    /// Whether the app that asked can take part in an encrypted call.
+    can_encrypt: bool,
 }
 
 #[derive(Default)]
@@ -58,8 +60,9 @@ pub struct AskedCalls {
 }
 
 impl AskedCalls {
-    /// Records that `user_id` was handed a token for `channel_id` carrying `grants`.
-    pub fn note(&self, user_id: UserId, channel_id: ChannelId, grants: Grants) {
+    /// Records that `user_id` was handed a token for `channel_id` carrying `grants`, for an app
+    /// that `can_encrypt` or not.
+    pub fn note(&self, user_id: UserId, channel_id: ChannelId, grants: Grants, can_encrypt: bool) {
         let mut state = self.lock();
         state.last.insert(user_id, channel_id);
         let now = Instant::now();
@@ -73,8 +76,18 @@ impl AskedCalls {
                 token_at: Some(now),
                 is_used_up: false,
                 grants,
+                can_encrypt,
             },
         );
+    }
+
+    /// Whether the app they last asked with for this call can encrypt. False while nothing is on
+    /// record, such as after a restart.
+    pub fn can_encrypt(&self, user_id: UserId, channel_id: ChannelId) -> bool {
+        self.lock()
+            .minted
+            .get(&(user_id, channel_id))
+            .is_some_and(|minted| minted.can_encrypt)
     }
 
     /// The channel `user_id` last asked a token for, if any since startup.
@@ -146,6 +159,7 @@ impl AskedCalls {
                 token_at: None,
                 is_used_up: false,
                 grants,
+                can_encrypt: false,
             });
     }
 

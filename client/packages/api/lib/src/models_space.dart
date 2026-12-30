@@ -54,6 +54,10 @@ class SpaceSettings {
     this.debugLogging = ServerLogMode.off,
     this.voiceCommands = false,
     this.voiceCommandPhrase = 'hey space',
+    this.newAccountLimitSeconds,
+    this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled = true,
+    this.linkPreviewsAllowed = true,
   });
 
   /// The Space's name, shown in the channel list header and on invites.
@@ -123,6 +127,19 @@ class SpaceSettings {
   final bool voiceCommands;
   final String voiceCommandPhrase;
 
+  /// How long a new account is limited, 0 for off; null from a server
+  /// without the limits.
+  final int? newAccountLimitSeconds;
+
+  /// Nothing was chosen, so the limit follows who may join.
+  final bool newAccountLimitAutomatic;
+
+  /// Whether anybody can play clips into a call; the clips stay either way.
+  final bool soundboardEnabled;
+
+  /// False when whoever runs the server has not allowed link previews.
+  final bool linkPreviewsAllowed;
+
   /// `totp_policy` is absent from a server older than decision 0048, which
   /// reads as [TotpPolicy.optional] rather than failing the whole settings load
   /// over a field the rest of the screen does not need.
@@ -164,6 +181,11 @@ class SpaceSettings {
         voiceCommands: json['voice_commands'] as bool? ?? false,
         voiceCommandPhrase:
             json['voice_command_phrase'] as String? ?? 'hey space',
+        newAccountLimitSeconds: json['new_account_limit_seconds'] as int?,
+        newAccountLimitAutomatic:
+            json['new_account_limit_automatic'] as bool? ?? false,
+        soundboardEnabled: json['soundboard_enabled'] as bool? ?? true,
+        linkPreviewsAllowed: json['link_previews_allowed'] as bool? ?? true,
       );
 }
 
@@ -190,6 +212,9 @@ class SpaceSettingsUpdate {
     this.debugLogging,
     this.voiceCommands,
     this.voiceCommandPhrase,
+    this.newAccountLimitSeconds,
+    this.newAccountLimitAutomatic = false,
+    this.soundboardEnabled,
   });
 
   final String? name;
@@ -213,4 +238,9 @@ class SpaceSettingsUpdate {
   final ServerLogMode? debugLogging;
   final bool? voiceCommands;
   final String? voiceCommandPhrase;
+  final int? newAccountLimitSeconds;
+
+  /// Sends null for the limit, which goes back to following who may join.
+  final bool newAccountLimitAutomatic;
+  final bool? soundboardEnabled;
 }

@@ -144,14 +144,15 @@ Then create your account. That first registration claims the deployment and make
 
 The join policy defaults to invite-only, so your friends need a code rather than just the address.
 
-In the app, open the Space menu and choose **Invite a friend**, which copies a link good for one person for 24 hours.
+In the app, open a channel and press **Invite a friend** at the top of the member list.
+A window shows the link, who it lets in and for how long, and you copy it from there.
 **Space settings → Invites** makes longer-lived ones.
 Send them the invite link, which carries both the server address and the code, so they do not have to type either.
 
 They install a client the same way, open the link, and land on the join screen with both fields filled in.
 If their app ever warns that the server changed, they will be asked to check five words with you, so keep your server's five words somewhere you can read them out.
 
-If you would rather let anyone with the address sign up, there is a **Who can join** pane in settings. Only do that if you are comfortable with strangers registering.
+If you would rather let anyone with the address sign up, there is **Who can join** in **Space settings → Joining**. Only do that if you are comfortable with strangers registering.
 
 ## Phone notifications
 

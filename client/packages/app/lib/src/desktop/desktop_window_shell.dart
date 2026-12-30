@@ -238,8 +238,20 @@ class DesktopWindowShell {
         error: error,
         stack: stack,
       );
+      await _restoreSystemTitleBar();
     }
     await _revealNativeWindow();
+  }
+
+  /// The Linux runner shows no title bar of its own until asked, and with [frameless] unset none is drawn either.
+  Future<void> _restoreSystemTitleBar() async {
+    final platform = _chromePlatform ?? currentDesktopPlatform();
+    if (_framelessApplied || platform != DesktopPlatform.linux) return;
+    try {
+      await port.showTitleBar().timeout(_setupTimeout);
+    } catch (error, stack) {
+      AppLog.swallowed(LogTag.platform, 'No system title bar', error, stack);
+    }
   }
 
   /// Uncloaks the native main window once the frame after a size or frame
@@ -360,31 +372,8 @@ class DesktopWindowShell {
   /// straight to the tray.
   Future<void> revealAfterHandoff({bool startHidden = false}) async {
     if (currentDesktopPlatform() == null || startHidden) return;
-    await _reveal();
-  }
-
-  Future<void> _reveal() async {
-    try {
-      await port.show();
-    } catch (error, stack) {
-      AppLog.warning(
-        LogTag.platform,
-        'Could not show the main window after startup',
-        error: error,
-        stack: stack,
-      );
-    }
-    try {
-      await SchedulerBinding.instance.endOfFrame.timeout(_setupTimeout);
-    } catch (error, stack) {
-      AppLog.warning(
-        LogTag.platform,
-        'The first frame took too long to appear after the window opened',
-        error: error,
-        stack: stack,
-      );
-    }
-    await awaitViewAtHandoffSize(
+    await showAndAwaitPaint(
+      port,
       target: _handoffTargetSize,
       fillsDisplay: _handoffFillsDisplay,
       timeout: _setupTimeout,

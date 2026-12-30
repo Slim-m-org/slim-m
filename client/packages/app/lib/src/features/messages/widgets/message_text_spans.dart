@@ -19,6 +19,7 @@ import '../../emoji/widgets/emoji_names.dart';
 import '../../members/providers/mention_names.dart';
 import '../../members/widgets/member_profile.dart';
 import '../../../widgets/link_destination.dart';
+import '../../../widgets/copied_as.dart';
 import '../../../widgets/text_link.dart';
 import 'message_inline.dart';
 import 'message_spoiler.dart';
@@ -265,7 +266,7 @@ InlineSpan _emojiSpan(String raw, InlineContext ctx) {
   final leadsTo = ctx.leadsTo;
   final size = _emojiSizeIn(ctx.ambientStyle);
   if (id == null && isBotEmojiToken(raw)) {
-    return _pictureSpan(BotEmoji(raw, size: size), ctx);
+    return _pictureSpan(raw, BotEmoji(raw, size: size), ctx);
   }
   if (id == null) {
     return leadsTo == null ? TextSpan(text: raw) : _linkSpan(raw, ctx, leadsTo);
@@ -282,15 +283,16 @@ InlineSpan _emojiSpan(String raw, InlineContext ctx) {
     },
     child: CustomEmojiImage(emojiId: id, label: raw, size: size),
   );
-  return _pictureSpan(image, ctx);
+  return _pictureSpan(raw, image, ctx);
 }
 
-InlineSpan _pictureSpan(Widget image, InlineContext ctx) {
+/// An emoji's picture, which a selection copies as [raw].
+InlineSpan _pictureSpan(String raw, Widget image, InlineContext ctx) {
   final leadsTo = ctx.leadsTo;
-  if (leadsTo == null) return inlineWidgetSpan(image);
-  return inlineWidgetSpan(
-    TextLink(onOpen: ctx.makeLinkRecognizer(leadsTo).onTap!, child: image),
-  );
+  final shown = leadsTo == null
+      ? image
+      : TextLink(onOpen: ctx.makeLinkRecognizer(leadsTo).onTap!, child: image);
+  return inlineWidgetSpan(CopiedAs(raw, child: shown));
 }
 
 /// The first codepoint a catalog emoji can start with; below it is plain text

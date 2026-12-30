@@ -5,7 +5,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::super::reaction_emoji::is_reaction;
-use crate::ids::{EmojiId, UserId};
+use crate::ids::UserId;
 
 /// The smallest and largest longest side, as a fraction of the shared screen's height.
 pub(super) const SIZE_RANGE: (f64, f64) = (0.04, 0.30);
@@ -71,11 +71,6 @@ pub(super) fn check(req: StampRequest) -> Result<Checked, &'static str> {
         size: req.size.clamp(SIZE_RANGE.0, SIZE_RANGE.1),
         content,
     })
-}
-
-/// The custom emoji an emoji stamp names by id, which must exist in this Space.
-pub(super) fn custom_emoji_id(key: &str) -> Option<EmojiId> {
-    Uuid::parse_str(key).ok().map(EmojiId)
 }
 
 #[cfg(test)]
@@ -146,13 +141,5 @@ mod tests {
             off.y = y;
             assert!(check(off).is_err(), "({x}, {y})");
         }
-    }
-
-    #[test]
-    fn only_a_uuid_key_names_a_custom_emoji() {
-        let id = Uuid::now_v7();
-        assert_eq!(custom_emoji_id(&id.to_string()), Some(EmojiId(id)));
-        assert_eq!(custom_emoji_id(":party:"), None);
-        assert_eq!(custom_emoji_id("\u{1F389}"), None);
     }
 }

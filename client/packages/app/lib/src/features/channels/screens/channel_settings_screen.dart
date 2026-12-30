@@ -16,8 +16,11 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_data/data.dart' show Channel, ChannelKinds;
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
+import '../providers/channel_permissions.dart';
+import '../../settings/providers/space_settings_access.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
@@ -27,7 +30,6 @@ import '../../settings/screens/admin/channel_permissions_screen.dart';
 import '../widgets/channel_settings_audit_row.dart';
 import '../widgets/channel_settings_danger_zone.dart';
 import '../providers/canvas_channels_supported.dart';
-import '../widgets/channel_settings_call_encryption_section.dart';
 import '../widgets/channel_settings_call_section.dart';
 import '../widgets/channel_settings_canvas_section.dart';
 import '../widgets/channel_settings_default_notification_section.dart';
@@ -95,8 +97,7 @@ class ChannelSettingsScreen extends StatelessWidget {
 /// A temporary room has no overwrites of its own (decision 0065), so it says
 /// so where the permissions would be.
 ///
-/// These are the same coarse, deployment-wide bits the row's own kebab
-/// already gated each half on before this screen existed
+/// These are the same bits the row's own kebab gates each half on
 /// (`channel_row_menu.dart`), so a member holding only one sees exactly the
 /// section their old, separate entry point would have shown them - never an
 /// empty frame, and never the other half's controls.
@@ -146,8 +147,6 @@ class ChannelSettingsPane extends ConsumerWidget {
       if (isVoice && canvasKinds) ChannelCanvasSection(channel: channel),
       if (channel.isCanvasChannel && canvasKinds)
         ChannelCallSection(channel: channel),
-      if (channel.hostsCall && !isDm && !_isRoom)
-        ChannelCallEncryptionSection(channelId: channel.id),
       if (auditLink) ChannelAuditRow(channelId: channel.id),
     ];
   }
@@ -169,7 +168,10 @@ class ChannelSettingsPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final permissions = ref.watch(myPermissionsProvider);
     final canManageChannels = permissions.hasPermission(Perm.manageChannels);
-    final canManageRoles = permissions.hasPermission(Perm.manageRoles);
+    // This channel's own rows may give Manage roles to someone without the deployment-wide bit.
+    final canManageRoles =
+        permissions.hasPermission(Perm.manageRoles) ||
+        ref.watch(channelsManagedByOverwriteProvider).contains(channel.id);
     final canManageServer = permissions.hasPermission(Perm.manageServer);
     final canvasKinds = ref.watch(canvasChannelsSupportedProvider);
     final auditLink =
@@ -182,6 +184,9 @@ class ChannelSettingsPane extends ConsumerWidget {
       return _people(canManage: false);
     }
     if (!canManageChannels && !canManageRoles) {
+      if (ref.watch(listedChannelRightsProvider) == null) {
+        return const Center(child: AppSpinner(size: AppSpinnerSize.lg));
+      }
       return const SettingsNotice(
         message: "None of your roles grant access to this channel's settings.",
       );

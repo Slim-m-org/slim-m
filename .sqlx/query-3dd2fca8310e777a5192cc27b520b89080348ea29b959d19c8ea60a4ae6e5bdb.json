@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM join_addresses WHERE user_id = ?\n            AND NOT EXISTS (SELECT 1 FROM space_removals r\n                             WHERE r.user_id = join_addresses.user_id AND r.may_return = 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "3dd2fca8310e777a5192cc27b520b89080348ea29b959d19c8ea60a4ae6e5bdb"
+}

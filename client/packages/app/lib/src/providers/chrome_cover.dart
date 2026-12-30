@@ -27,10 +27,15 @@ final gateCoversPageProvider = Provider<bool>(
       ref.watch(pictureInPictureFeedProvider) != null,
 );
 
+/// Whether the app itself is out of reach: locked, or behind one of those gates.
+final appShutProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(gateCoversPageProvider) || ref.watch(appLockControllerProvider),
+);
+
 final appChromeCoversPageProvider = Provider<bool>(
   (ref) =>
-      ref.watch(gateCoversPageProvider) ||
-      ref.watch(appLockControllerProvider) ||
+      ref.watch(appShutProvider) ||
       ref.watch(
             dmCallRingControllerProvider.select((s) => s.visibleIncoming),
           ) !=

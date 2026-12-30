@@ -263,6 +263,7 @@ class _DestinationBody extends StatelessWidget {
       return UserAvatar.known(
         userId: userId,
         avatarUpdatedAt: target.avatarUpdatedAt,
+        subject: target.subject,
         name: target.label,
         size: AppAvatarSize.s28,
       );

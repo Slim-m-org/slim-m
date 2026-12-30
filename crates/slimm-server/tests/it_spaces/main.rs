@@ -91,6 +91,7 @@ mod removal_minted_credentials;
 mod removed_messages;
 mod reorder_commit;
 mod replay_idempotency;
+mod report_copy;
 mod report_idempotency;
 mod report_metadata;
 mod report_own_status;

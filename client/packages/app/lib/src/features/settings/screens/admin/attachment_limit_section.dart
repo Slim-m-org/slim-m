@@ -18,6 +18,7 @@ import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_section_header.dart';
 import '../../widgets/settings_segmented_block.dart';
 import '../../../../widgets/load_error_block.dart';
+import '../../../../format.dart';
 
 const _mib = 1024 * 1024;
 const _gib = 1024 * _mib;
@@ -32,12 +33,6 @@ const _attachmentLimitOptions = <(String, int)>[
   ('10 GB', 10 * _gib),
 ];
 
-String _sizeLabel(int bytes) {
-  if (bytes >= _gib && bytes % _gib == 0) return '${bytes ~/ _gib} GB';
-  if (bytes >= _gib) return '${(bytes / _gib).toStringAsFixed(1)} GB';
-  return '${(bytes / _mib).round()} MB';
-}
-
 /// The presets that fit under [serverMax], [current] included when it is none
 /// of them, and the no-admin-limit choice (0) last.
 List<(String, int)> attachmentLimitChoices({
@@ -50,7 +45,7 @@ List<(String, int)> attachmentLimitChoices({
   ];
   final withCurrent = current == null || current == 0
       ? presets
-      : presetsIncluding(presets, current, _sizeLabel);
+      : presetsIncluding(presets, current, formatByteSize);
   return [...withCurrent, ('Server maximum', 0)];
 }
 

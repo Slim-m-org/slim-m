@@ -11,10 +11,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../../api_failure.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_status.dart';
 import 'dms.dart';
 
 /// Most people a group holds, the creator included.
@@ -58,14 +56,6 @@ api.Channel channelFromGroupDm(
     dmMemberIds: [for (final m in group.members) m.id],
   );
 }
-
-/// A refused group action says the server's own reason (a block, the rules
-/// not accepted, a removal) instead of the generic "not allowed"; a timeout
-/// keeps its own wording, with the time left.
-String describeGroupDmFailure(String whatFailed, api.ForbiddenException e) =>
-    e.code == api.ForbiddenException.timedOutCode
-    ? describeApiFailure(whatFailed, e)
-    : 'Could not $whatFailed. ${sentenceCase(e.message)}';
 
 Future<void> _store(
   ProviderContainer container,
@@ -137,13 +127,10 @@ Future<void> deleteGroupDm(
 /// caller is no longer in it. Re-read when the roster or name changes.
 final groupDmProvider = FutureProvider.autoDispose
     .family<api.DmConversation?, String>((ref, channelId) async {
-      ref.watch(syncResyncProvider);
-      final sub = ref.read(liveEventsProvider).listen((event) {
-        if (event is api.DmChanged && event.channelId == channelId) {
-          ref.invalidateSelf();
-        }
-      });
-      ref.onDispose(sub.cancel);
+      followLive(
+        ref,
+        (event) => event is api.DmChanged && event.channelId == channelId,
+      );
       final all = await ref.read(apiProvider).listDirectMessages();
       for (final dm in all) {
         if (dm.channelId == channelId && dm.isGroup) return dm;

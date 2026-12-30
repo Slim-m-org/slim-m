@@ -38,7 +38,6 @@ List<Widget> captionsMenuItems(
       children: switch (inner.watch(captionsControlProvider(channelId))) {
         CaptionsControl.hidden => const [],
         CaptionsControl.pending => [CaptionsPendingRow(channelId: channelId)],
-        CaptionsControl.notInEncrypted => const [CaptionsNotHereRow()],
         CaptionsControl.startable => [
           _switchRow(
             inner.watch(captionsOnProvider(channelId)),
@@ -116,17 +115,6 @@ void _viewTranscript(WidgetRef ref, String channelId) {
   ref.read(callCaptionsProvider(channelId).notifier).showTranscript();
   ref.read(voiceTextTabProvider.notifier).state = VoiceTextTab.transcript;
   ref.read(voiceChatPaneVisibleProvider.notifier).state = true;
-}
-
-/// Why captions cannot be turned on in an encrypted call.
-class CaptionsNotHereRow extends StatelessWidget {
-  const CaptionsNotHereRow({super.key});
-
-  @override
-  Widget build(BuildContext context) => const AppMenuItem(
-    label: 'Not available in encrypted calls',
-    leading: AppIcons.callEncrypted,
-  );
 }
 
 class CaptionsPendingRow extends ConsumerWidget {

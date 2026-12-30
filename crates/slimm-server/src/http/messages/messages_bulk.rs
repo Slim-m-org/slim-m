@@ -26,8 +26,6 @@
 //! channel is [`MAX_BULK_DELETE_IDS`], sized against the op stream rather than
 //! against politeness - see its own doc.
 
-use std::sync::Arc;
-
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -38,8 +36,8 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::parse_uuid;
-use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::message_removed::RemovedMessages;
 use crate::permissions::Permissions;
 use crate::store::BulkDeleteError;
 
@@ -120,8 +118,7 @@ async fn bulk_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Deletes `ids` in one transaction, then fans the result out: one event per
-/// message, the cascades, one reply-summary refresh, and the freed files.
+/// Deletes `ids` in one transaction, then tells of them all.
 pub(in crate::http) async fn delete_and_publish(
     state: &AppState,
     channel_id: ChannelId,
@@ -133,31 +130,9 @@ pub(in crate::http) async fn delete_and_publish(
         .bulk_delete_messages(channel_id, ids, actor_id)
         .await?;
 
-    // One event per message, each with its own seq; see this module's doc.
-    let all: Vec<MessageId> = outcome.deleted.iter().map(|one| one.message_id).collect();
-    let batch = (all.len() > 1).then(|| Arc::new(all));
-    for deleted in &outcome.deleted {
-        state.hub.publish(Event::Message(MessageEvent::Deleted {
-            op_seq: Some(deleted.op_seq),
-            channel_id,
-            message_id: deleted.message_id,
-            batch: batch.clone(),
-        }));
-        // The DB trigger already dropped the pin row; tell live clients too.
-        if deleted.was_pinned {
-            state.hub.publish(Event::Message(MessageEvent::Unpinned {
-                channel_id,
-                message_id: deleted.message_id,
-            }));
-        }
-    }
-    super::message_forwards::publish_cascaded(state, outcome.cascade).await;
-    // One reply-summary refresh for the whole batch; see `threads::notify_reply`.
-    if !outcome.deleted.is_empty() {
-        super::super::threads::notify_reply(state, channel_id).await;
-    }
-    for hex in &outcome.freed_attachments {
-        crate::blobs::release(&state.store, &state.media, hex).await;
-    }
+    let removed = RemovedMessages::several(channel_id, outcome);
+    removed
+        .announce(&state.store, &state.hub, &state.media)
+        .await;
     Ok(())
 }

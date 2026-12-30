@@ -117,6 +117,28 @@ pub(super) async fn invite_calls(c: &mut Contract, root: &str, bob_token: &str) 
     .await;
     c.bare("revokeInvite", "DELETE", &format!("/invites/{spare}"), root)
         .await;
+
+    let named = c
+        .json(
+            "createRole",
+            "POST",
+            "/roles",
+            root,
+            json!({ "name": "invited", "permissions": 0 }),
+        )
+        .await;
+    let grant = json!({ "role_grant": text(&named, "id") });
+    let granting = c
+        .json("createInvite", "POST", "/invites", root, grant)
+        .await;
+    let granting = text(&granting, "code");
+    c.bare(
+        "takeInviteRole",
+        "POST",
+        &format!("/invites/{granting}/role"),
+        bob_token,
+    )
+    .await;
 }
 
 /// A channel's own retention, set and cleared again so the rest of the pass keeps following the Space.

@@ -105,7 +105,7 @@ void main() {
 
   test('the command palette offers the direct messages screen', () {
     expect(
-      [for (final item in buildActionItems('direct mess', 0)) item.label],
+      [for (final item in buildActionItems('direct mess', false)) item.label],
       ['Open direct messages'],
     );
   });

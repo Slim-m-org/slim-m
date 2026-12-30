@@ -54,12 +54,14 @@ import '../../members/widgets/member_pane.dart'
 import '../../../routing/breakpoints.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../providers/canvas_open.dart';
+import '../providers/canvas_rights.dart';
 import '../providers/canvas_self_presence.dart';
 import '../providers/canvas_spectating.dart';
 import '../providers/canvas_tools_hidden.dart';
 import '../../composer/widgets/composer_clipboard_image.dart'
     show pasteKeystrokeReadsClipboardImage;
 import '../widgets/armed_pen.dart';
+import '../widgets/canvas_join_call.dart';
 import '../widgets/canvas_clear_scope.dart' show CanvasScopedClear;
 import '../widgets/canvas_note_blocks.dart';
 import '../widgets/canvas_note_spans.dart';
@@ -77,6 +79,8 @@ import '../../../providers/providers.dart';
 import '../../voice/providers/share_watch.dart';
 import '../../voice/providers/video_interest_relay.dart';
 import '../../voice/providers/voice_controller.dart';
+import '../../voice/providers/voice_elsewhere.dart'
+    show voiceRejoinRequestProvider;
 import '../../voice/providers/voice_flags.dart';
 import '../../voice/widgets/participant_call_menu.dart';
 import '../../voice/widgets/unwatched_feed.dart';
@@ -298,6 +302,11 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
       objectPreviewGlideDuration,
     );
     ref.listen(voiceFlagsProvider, _closeWhenCallEnds);
+    ref.listen(voiceRejoinRequestProvider, (_, request) {
+      final (channelId, press) = (request?.channelId, request?.press);
+      if (channelId != widget.channelId) return;
+      unawaited(joinCanvasCall(context, ref, widget.channelId, press: press));
+    });
     // The fitted board sits above the floating dock, so its foot is never hidden at fit.
     ref.listen(
       bottomDockReservationProvider,
@@ -306,6 +315,8 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     final noteSpanStyle = _noteSpanStyle(context);
     final focusedTile = _focusedTileKey;
     final voiceFlags = ref.watch(voiceFlagsProvider);
+    final joinHold = ref.watch(canvasJoinHoldProvider(widget.channelId));
+    final joinBusy = ref.watch(canvasJoinBusyProvider(widget.channelId));
     final partialClear = ref.watch(
       serverInfoProvider.select(
         (info) => info.valueOrNull?.supportsPartialClear ?? false,
@@ -320,7 +331,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
     return CanvasPaneScopes(
       realWindow: ref.watch(portraitLockedPhoneProvider) && focusedTile != null,
       locks: _engine.objectLocks,
-      groupActions: _groupActions(manageCanvas),
+      groupActions: _groupActions(),
       channelId: widget.channelId,
       onPlaceModuleTile: canDraw ? _placeModuleTile : null,
       child: CanvasPaneInput(
@@ -387,7 +398,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           onSelectEnd: () => unawaited(_select.end()),
           onSelectTap: _select.tap,
           grabsHandleAt: _select.grabsHandleAt,
-          onEditNote: _typing.edit,
+          onEditNote: _onEditObject,
           onStyleNote: _typing.notes.focusBar,
           noteSpans: _useNoteSpans(noteSpanStyle),
           textSpans: _useTextSpans(noteSpanStyle),
@@ -399,7 +410,7 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
             onTextStyle: _typing.text.restyle,
             textEditing: _typing.text.active,
             textEditor: _typing.text.editor(onEscape: _typing.escape),
-            groupBar: _groupBar(manageCanvas),
+            groupBar: _groupBar(),
           ),
           onNotePlace: _typing.notes.placeDraft,
           onTextPlace: _typing.text.place,
@@ -457,14 +468,16 @@ class _CanvasPaneState extends ConsumerState<CanvasPane> {
           toolsHidden: ref.watch(canvasToolsHiddenProvider),
           onToggleToolsHidden: _onToggleToolsHidden,
           readOnly: spectating,
-          callError: _callFailure(voiceFlags),
-          onRetryCall: voiceFlags.retryable
-              ? () => unawaited(
-                  ref
-                      .read(voiceControllerProvider.notifier)
-                      .join(widget.channelId),
-                )
+          callError: joinHold?.message ?? _callFailure(voiceFlags),
+          onRetryCall: _callFailure(voiceFlags) != null && voiceFlags.retryable
+              ? () => unawaited(joinCanvasCall(context, ref, widget.channelId))
               : null,
+          callRetrying: joinBusy,
+          onDismissCall: () =>
+              ref
+                      .read(canvasJoinHoldProvider(widget.channelId).notifier)
+                      .state =
+                  null,
           callDock: callDockDataFor(
             ref.watch(voiceFlagsProvider),
             ref.read(voiceControllerProvider.notifier),

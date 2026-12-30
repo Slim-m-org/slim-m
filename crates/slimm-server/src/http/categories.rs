@@ -15,8 +15,8 @@ use super::category_sight::CategorySight;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::first_overwrites;
-use super::hidden_chars::{draws_nothing, is_hidden_char};
 use super::messages::parse_uuid;
+use super::names::validate_name;
 use super::overwrites::BatchOverwriteEntry;
 use crate::hub::Event;
 use crate::ids::ChannelCategoryId;
@@ -27,7 +27,6 @@ use crate::store::{CategoryUpdate, CategoryWriteError, ChannelCategory};
 const CATEGORY_BODY_LIMIT: usize = 16 * 1024;
 /// The highest position a client may set; sibling positions only order a short list.
 const CATEGORY_POSITION_MAX: i64 = 100_000;
-const CATEGORY_NAME_MAX_CHARS: usize = crate::limits::MAX_NAME_CHARS;
 
 /// The category routes, mounted by [`super::router`].
 pub fn routes() -> Router<AppState> {
@@ -158,7 +157,7 @@ async fn create(
 ) -> Result<Json<CategoryDto>, ApiError> {
     require_manage_channels(&state, ctx.user_id).await?;
 
-    let name = validate_category_name(&req.name)?;
+    let name = validate_name(&req.name)?;
     let id = parse_category_id(req.id.as_deref())?.unwrap_or_else(ChannelCategoryId::generate);
     let parent = parse_category_id(req.parent_id.as_deref())?;
     // A retry answers the stored row, which must not hand a hidden category's name to someone else.
@@ -195,11 +194,7 @@ async fn update(
     require_manage_channels(&state, ctx.user_id).await?;
     let category_id = ChannelCategoryId(parse_uuid(&category_id)?);
 
-    let name = req
-        .name
-        .as_deref()
-        .map(validate_category_name)
-        .transpose()?;
+    let name = req.name.as_deref().map(validate_name).transpose()?;
     let parent = req
         .parent_id
         .as_ref()
@@ -276,20 +271,4 @@ pub(super) async fn require_manage_channels(
         return Err(ApiError::Forbidden);
     }
     Ok(())
-}
-
-fn validate_category_name(name: &str) -> Result<&str, ApiError> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > CATEGORY_NAME_MAX_CHARS {
-        return Err(ApiError::BadRequest("name must be 1 to 64 characters"));
-    }
-    if trimmed.chars().any(is_hidden_char) {
-        return Err(ApiError::BadRequest(
-            "name must not contain control or invisible characters",
-        ));
-    }
-    if draws_nothing(trimmed) {
-        return Err(ApiError::BadRequest("name must not be blank"));
-    }
-    Ok(trimmed)
 }

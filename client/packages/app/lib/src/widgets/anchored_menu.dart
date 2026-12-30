@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'animated_menu_portal.dart';
+import 'close_hold.dart';
 import 'context_menu_focus.dart';
 
 class AnchoredMenu extends StatefulWidget {
@@ -52,6 +53,22 @@ Alignment _flipped(Alignment a) => Alignment(a.x, -a.y);
 
 class _AnchoredMenuState extends State<AnchoredMenu> {
   final _link = LayerLink();
+  late final VoidCallback _release;
+
+  @override
+  void initState() {
+    super.initState();
+    _release = CloseHoldScope.register(
+      context,
+      () => widget.controller.isShowing,
+    );
+  }
+
+  @override
+  void dispose() {
+    _release();
+    super.dispose();
+  }
 
   /// Which side of the trigger the menu opens on, how tall it may be there, and
   /// how far it may reach to either side of the point it hangs from.

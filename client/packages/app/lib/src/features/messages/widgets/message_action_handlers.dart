@@ -16,7 +16,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -24,6 +23,7 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../message_link.dart';
+import '../../channels/providers/channel_permissions.dart';
 import '../providers/message_actions.dart';
 import '../../../providers/providers.dart';
 import '../providers/message_api_actions.dart';
@@ -46,6 +46,7 @@ import 'message_context_menu.dart';
 import 'message_link_urls.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/widgets/safety_actions.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// Runs [action], and on a refusal from the server says so.
 ///
@@ -224,11 +225,7 @@ Future<void> copyMessageLink(
     channelId: channelId,
     messageId: message.id,
   );
-  await Clipboard.setData(ClipboardData(text: link));
-  if (!context.mounted) return;
-  ref
-      .read(toastsProvider.notifier)
-      .show('Link copied.', severity: AppToastSeverity.success);
+  await copyWithNotice(ref.read(toastsProvider.notifier), link, 'Link copied.');
 }
 
 /// Copies the web address [url] itself, as written in a message.
@@ -237,11 +234,11 @@ Future<void> copyLinkAddress(
   BuildContext context,
   String url,
 ) async {
-  await Clipboard.setData(ClipboardData(text: url));
-  if (!context.mounted) return;
-  ref
-      .read(toastsProvider.notifier)
-      .show('Link address copied.', severity: AppToastSeverity.success);
+  await copyWithNotice(
+    ref.read(toastsProvider.notifier),
+    url,
+    'Link address copied.',
+  );
 }
 
 /// Pins or unpins, [pinned] being what it is now rather than what to make it.
@@ -359,6 +356,7 @@ MessageActions messageActionsFor(
   final pinned = pinnedIds.contains(message.id);
   return MessageActions(
     canReply: canReplyToMessage(message, myPermissions),
+    canReact: ref.read(mayReactProvider(channelId)),
     onReply: () => onReply(message),
     canEdit:
         !inPlace &&

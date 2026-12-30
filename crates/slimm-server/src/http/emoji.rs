@@ -372,7 +372,11 @@ pub(crate) async fn image_of(state: &AppState, id: EmojiId) -> Result<Response, 
         .ok_or(ApiError::NotFound("emoji not found"))?;
     let bytes = state.media.read_attachment(&hex).await.map_err(|err| {
         tracing::error!(error = %err, "failed to read a stored emoji");
-        ApiError::Internal
+        match err.kind() {
+            // A lost file stays lost, so a client must not keep asking.
+            std::io::ErrorKind::NotFound => ApiError::NotFound("emoji not found"),
+            _ => ApiError::Internal,
+        }
     })?;
 
     // serve already applies the immutable cache header, right for a content-addressed emoji.

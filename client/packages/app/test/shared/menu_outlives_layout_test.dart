@@ -7,10 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
+import 'package:slimm_app/src/features/voice/providers/popout_window.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
+import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
 import 'package:slimm_app/src/features/canvas/providers/canvas_open.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../support/dead_voice_session.dart';
+import '../support/fake_voice.dart';
 import '../ui_snapshot_fixture.dart';
 
 typedef _App = ({GoRouter router, ProviderContainer container});
@@ -24,16 +32,20 @@ Future<void> _frames(WidgetTester tester) async {
 /// Opens a menu on a phone, widens the window under it, presses [item].
 void _widenThenPress(
   String item, {
-  required Finder Function() opener,
+  Finder Function()? opener,
+  Offset? pressAt,
   required void Function(_App app) expectDone,
   bool tapOpens = false,
+  String route = '/channels',
+  double phoneWidth = 390,
+  List<Override> overrides = const [],
 }) {
   testWidgets('"$item" still works after the window widens', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = Size(phoneWidth, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final fixture = await fixtureContainer();
-    final router = fixtureRouter('/channels');
+    final fixture = await fixtureContainer(extraOverrides: overrides);
+    final router = fixtureRouter(route);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: fixture.container,
@@ -48,7 +60,11 @@ void _widenThenPress(
       ),
     );
     await _frames(tester);
-    tapOpens ? await tester.tap(opener()) : await tester.longPress(opener());
+    if (pressAt != null) {
+      await tester.longPressAt(pressAt);
+    } else {
+      await (tapOpens ? tester.tap(opener!()) : tester.longPress(opener!()));
+    }
     await _frames(tester);
     tester.view.physicalSize = const Size(900, 844);
     await _frames(tester);
@@ -119,4 +135,89 @@ void main() {
     opener: () => find.text('Voice'),
     expectDone: (_) => expect(voiceRow(), findsNothing),
   );
+
+  _widenThenPress(
+    'Create channel',
+    // The blank band under the last row has no words to find it by.
+    pressAt: const Offset(195, 700),
+    expectDone: (_) => expect(find.text('Channel name'), findsWidgets),
+  );
+  _widenThenPress(
+    'Pinned messages',
+    route: '/channels/c-general',
+    phoneWidth: 320,
+    opener: () => find.bySemanticsLabel('Conversation actions'),
+    tapOpens: true,
+    expectDone: (_) => expect(find.text('Pinned messages'), findsOneWidget),
+  );
+
+  _widenThenPress(
+    'View profile',
+    opener: () => find.text('Grace'),
+    overrides: [
+      _graceProfile,
+      voiceRosterProvider('c-main').overrideWith(
+        (ref) => Stream.value(const [
+          api.VoiceRosterParticipant(userId: 'grace', displayName: 'Grace'),
+        ]),
+      ),
+    ],
+    expectDone: (_) =>
+        expect(find.textContaining('gracehopper'), findsOneWidget),
+  );
+  for (final (item, check) in <(String, void Function(_App))>[
+    (
+      'Camera full screen',
+      (_) => expect(find.bySemanticsLabel('Exit full screen'), findsOneWidget),
+    ),
+    (
+      'Pop out camera',
+      (app) => expect(app.container.read(popOutFeedsProvider), isNotEmpty),
+    ),
+  ]) {
+    _widenThenPress(
+      item,
+      opener: () => find.text('Grace'),
+      overrides: [
+        _graceProfile,
+        popOutSupportedProvider.overrideWithValue(true),
+        voiceControllerProvider.overrideWith(
+          (ref) => FakeVoiceController(
+            ref,
+            session: _CameraSession(),
+            initial: const VoiceState(
+              state: VoiceSessionState.connected,
+              channelId: 'c-main',
+              participants: [
+                VoiceParticipant(
+                  identity: 'grace',
+                  name: 'Grace',
+                  isSpeaking: false,
+                  isMuted: false,
+                  isLocal: false,
+                  isScreenSharing: false,
+                  isCameraOn: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      expectDone: check,
+    );
+  }
 }
+
+class _CameraSession extends DeadVoiceSession {
+  @override
+  Widget cameraViewFor(String identity) => const SizedBox.expand();
+}
+
+final _graceProfile = userProfileProvider('grace').overrideWith(
+  (ref) async => const api.UserProfile(
+    id: 'grace',
+    username: 'gracehopper',
+    displayName: 'Grace',
+    createdAt: 0,
+  ),
+);

@@ -29,7 +29,9 @@ use super::auth::validate_label;
 use super::discord_rights::require_webhook_manager;
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Bytes, Json, UPLOAD, WRITE, enforce};
+use super::joining::profile_changed;
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::space_owner::turn_for;
 use super::user_avatars::{avatar_was_cleared, fitted_avatar, not_kept, show};
 use super::users::AVATAR_MAX_BYTES;
@@ -208,6 +210,7 @@ async fn create(
     Json(body): Json<CreateWebhookDto>,
 ) -> Result<(StatusCode, Json<NewWebhookDto>), ApiError> {
     require_webhook_manager(&state, &parts, ctx.user_id).await?;
+    new_account::ask(&state, ctx.user_id, Act::Webhook).await?;
 
     let label = body.label.trim();
     validate_label(label, "label must be 1 to 64 characters")?;
@@ -259,6 +262,7 @@ async fn rename(
     Json(body): Json<RenameWebhookDto>,
 ) -> Result<Json<WebhookDto>, ApiError> {
     require_webhook_manager(&state, &parts, ctx.user_id).await?;
+    new_account::ask(&state, ctx.user_id, Act::Webhook).await?;
     let webhook_id = WebhookId(parse_uuid(&webhook_id)?);
 
     let label = body.label.trim();
@@ -298,6 +302,7 @@ async fn set_picture(
     Path(webhook_id): Path<String>,
     Bytes(body): Bytes,
 ) -> Result<Json<WebhookDto>, ApiError> {
+    new_account::ask(&state, ctx.user_id, Act::Webhook).await?;
     let account = to_picture(&state, &parts, ctx.user_id, &webhook_id)
         .await?
         .principal_id;
@@ -313,7 +318,7 @@ async fn set_picture(
         return Err(ApiError::NotFound("no such webhook"));
     }
     show(&state, turn, picture).await?;
-    state.hub.publish(Event::ProfileChanged(account));
+    profile_changed(&state, account).await;
     changed(&state, &webhook);
     let webhook = state.store.webhook_by_id(webhook.id).await?;
     let webhook = webhook.ok_or(ApiError::NotFound("no such webhook"))?;

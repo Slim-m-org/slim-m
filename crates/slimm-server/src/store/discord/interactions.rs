@@ -21,6 +21,26 @@ pub struct Answer {
 }
 
 impl Store {
+    /// Whether `bot` is one written for Discord, as far as what it left behind here says:
+    /// a command or an answer of its own, or what only that API keeps beside `message`.
+    pub async fn speaks_discord(
+        &self,
+        bot: UserId,
+        message: Option<MessageId>,
+    ) -> anyhow::Result<bool> {
+        let found: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM discord_commands WHERE bot_id = ?1)
+                 OR EXISTS (SELECT 1 FROM discord_message_extras WHERE message_id = ?2)
+                 OR EXISTS (SELECT 1 FROM discord_interactions d
+                            JOIN interactions i ON i.id = d.interaction_id WHERE i.bot_id = ?1)",
+        )
+        .bind(bot)
+        .bind(message)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(found)
+    }
+
     /// Claims the one first answer an interaction may have. False when it was already given.
     pub async fn claim_discord_answer(
         &self,
@@ -178,6 +198,7 @@ impl Store {
             session_id,
             device_id,
             connector: None,
+            held: false,
         }))
     }
 }

@@ -9,7 +9,12 @@ import 'package:go_router/go_router.dart';
 import 'routes.dart';
 
 /// Top-level pages that are a whole screen rather than a panel over the app.
-const _ownScreens = {Routes.onboarding, Routes.signIn, Routes.share};
+const _ownScreens = {
+  Routes.onboarding,
+  Routes.signIn,
+  Routes.joinWait,
+  Routes.share,
+};
 
 /// Once, for the page a load on [launch] first shows: when it is a panel with
 /// no shell beneath, the channels shell takes its place in history and the

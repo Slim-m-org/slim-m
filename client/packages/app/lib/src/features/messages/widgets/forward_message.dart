@@ -26,6 +26,7 @@ import '../providers/posted_as.dart';
 import '../providers/forward_targets.dart';
 import '../providers/message_api_actions.dart';
 import '../providers/message_extras.dart';
+import '../providers/send_answer.dart';
 import 'author_avatar.dart';
 import 'author_label.dart';
 import 'destination_picker.dart';
@@ -81,8 +82,11 @@ Future<void> _sendForward(
         forwardedFromId: forwardedFromId,
       );
   final store = await container.read(storeProvider.future);
-  await store.applyMessage(sent);
-  container.read(messageExtrasProvider.notifier).applyMessage(sent);
+  await applySendAnswer(
+    sent,
+    store: store,
+    extras: container.read(messageExtrasProvider.notifier),
+  );
 }
 
 @visibleForTesting

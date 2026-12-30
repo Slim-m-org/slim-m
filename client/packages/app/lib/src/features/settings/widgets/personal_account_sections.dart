@@ -15,8 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../api_failure.dart';
 import '../../accounts/providers/account_services.dart';
+import '../../accounts/providers/person_departure.dart';
+import '../../../providers/providers.dart';
 import '../../accounts/widgets/sign_out_confirm.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../../push/providers/push_controller.dart';
@@ -106,16 +109,16 @@ class _BlockedRowState extends ConsumerState<_BlockedRow>
   Widget build(BuildContext context) {
     final profile = ref.watch(userProfileProvider(widget.userId));
     // A deleted account resolves to null, and its id is all there is left of it.
-    final name =
-        profile.valueOrNull?.displayName ?? profile.valueOrNull?.username;
+    final gone = profile.hasValue && profile.valueOrNull == null;
+    final name = watchPersonName(ref, widget.userId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsDetailRow(
           icon: AppIcons.account,
-          title: name ?? 'Deleted account',
-          detail: name == null ? widget.userId : null,
+          title: name,
+          detail: gone ? widget.userId : null,
           monoDetail: true,
           trailing: AppButton(
             label: 'Unblock',
@@ -142,7 +145,9 @@ class _BlockedRowState extends ConsumerState<_BlockedRow>
 }
 
 class AccountSection extends ConsumerStatefulWidget {
-  const AccountSection({super.key});
+  const AccountSection({super.key, this.hasTitle = true});
+
+  final bool hasTitle;
 
   @override
   ConsumerState<AccountSection> createState() => _AccountSectionState();
@@ -159,7 +164,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.s12),
       child: SettingsDangerCard(
-        title: 'Delete account',
+        title: widget.hasTitle ? 'Delete account' : null,
         message: accountDeletionDescription,
         // The ellipsis says a confirmation follows, as every other
         // destructive action in this app does.
@@ -255,6 +260,9 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     final sync = ref.read(syncControllerProvider.notifier);
     final push = ref.read(pushControllerProvider.notifier);
     final keepPushKey = otherAccountNeedsPushKey(ref.read);
+    final read = ProviderScope.containerOf(context, listen: false).read;
+    // The answer clears the session, so who is leaving is read before it.
+    final userId = ref.read(sessionProvider).tokens?.userId;
     // Otherwise a live call keeps heartbeating a session about to be deleted.
     await voice.leave();
     await sync.stop();
@@ -263,6 +271,8 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
       await ref
           .read(settingsActionsProvider)
           .deleteAccount(password: password, code: code);
+      await forgetPersonOnDevice(read, userId);
+      await unlistHere(read);
       return null;
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'delete the account', e, stack);
@@ -311,7 +321,7 @@ class SignOutRow extends ConsumerWidget {
   /// is app-lifetime, not scoped to a session, so nothing else would ever
   /// stop it POSTing a heartbeat, on a cleared session, for the rest of the
   /// process's life.
-  static Future<void> signOut(WidgetRef ref) => signOutVia(ref.read);
+  static Future<void> signOut(WidgetRef ref) => signOutHere(ref.read);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -329,11 +339,11 @@ class SignOutRow extends ConsumerWidget {
 
   Future<void> _confirmAndSignOut(BuildContext context, WidgetRef ref) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final choice = await askSignOut(context, container.read);
-    if (choice == SignOutChoice.cancel) return;
-    await signOutVia(
+    await askAndSignOut(
+      context,
       container.read,
-      deleteTrial: choice == SignOutChoice.deleteTrial,
+      ({required deleteTrial}) =>
+          signOutHere(container.read, deleteTrial: deleteTrial),
     );
   }
 }

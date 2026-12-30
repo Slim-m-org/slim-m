@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../providers/bot_in_call.dart';
-import '../providers/call_privacy.dart';
 import '../providers/share_watch.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
@@ -55,15 +54,6 @@ Widget participantTile(
           poorConnectionsProvider.select(
             (s) => s.contains(participant.identity),
           ),
-        ),
-        privacy: ref.watch(
-          callPrivacyProvider.select((call) {
-            final id = participant.identity;
-            if (call.unheard.contains(id)) return TilePrivacy.unheard;
-            return call.connecting.contains(id)
-                ? TilePrivacy.connecting
-                : TilePrivacy.fine;
-          }),
         ),
         shareHidden: streamUnwatched(
           ref,

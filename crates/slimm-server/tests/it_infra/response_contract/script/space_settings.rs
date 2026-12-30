@@ -28,6 +28,8 @@ pub(super) async fn space_settings_calls(c: &mut Contract, root: &str) {
     c.bare("acceptSpaceRules", "POST", "/space/rules/accept", root)
         .await;
 
+    super::join_checks::join_checks(c, root).await;
+
     // Off by default, exercising the `stats: null` branch before it is on.
     c.bare("getSpaceAnalytics", "GET", "/space/analytics", root)
         .await;

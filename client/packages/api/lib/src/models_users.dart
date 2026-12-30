@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Profiles: a public [UserProfile] and the caller's own richer [Me].
+/// Public profiles: a [UserProfile] as other members see one. The caller's
+/// own richer view is in models_me.dart, exported here.
 ///
 /// Split out of models.dart purely to stay under this repo's line budget; see
 /// that file for how the pieces are recombined into one import.
 library;
 
 import 'text_marks.dart';
+
+export 'models_me.dart';
 
 /// A user's public profile, visible to anyone signed in to the same
 /// deployment: the shape returned for another member, never the caller's own
@@ -37,6 +40,9 @@ class UserProfile {
     this.about,
     this.profileColor,
     this.profileColorRgb,
+    this.profileRing = true,
+    this.callTile,
+    this.callTileRgb,
     this.isBot = false,
     this.isWebhook = false,
     this.inviteCode,
@@ -146,6 +152,18 @@ class UserProfile {
   /// the preset (and on a server older than this field).
   final int? profileColorRgb;
 
+  /// Whether their card draws a ring in their colour around the picture. True
+  /// on a server older than this field, which always drew one.
+  final bool profileRing;
+
+  /// What their call tile stands on, or null on a server older than this
+  /// field, where it is their colour at full strength.
+  final CallTileGround? callTile;
+
+  /// The colour of [CallTileGround.color] as 0xRRGGBB, or null for the
+  /// profile colour itself.
+  final int? callTileRgb;
+
   /// Whether this account is a bot rather than a person, which the interface
   /// draws a badge from. False on a server older than this field: an older
   /// deployment has no bots to mistake anyone for, so reading absent as "not a
@@ -200,6 +218,9 @@ class UserProfile {
         about: _capped(json['about']),
         profileColor: json['profile_color'] as int?,
         profileColorRgb: json['profile_color_rgb'] as int?,
+        profileRing: json['profile_ring'] as bool? ?? true,
+        callTile: CallTileGround.fromWire(json['call_tile']),
+        callTileRgb: json['call_tile_rgb'] as int?,
         isBot: json['is_bot'] as bool? ?? false,
         isWebhook: json['is_webhook'] as bool? ?? false,
         inviteCode: json['invite_code'] as String?,
@@ -237,6 +258,9 @@ class UserProfile {
           about == other.about &&
           profileColor == other.profileColor &&
           profileColorRgb == other.profileColorRgb &&
+          profileRing == other.profileRing &&
+          callTile == other.callTile &&
+          callTileRgb == other.callTileRgb &&
           inviteCode == other.inviteCode &&
           _listEquals(roles, other.roles) &&
           _listEquals(roleIds, other.roleIds) &&
@@ -273,6 +297,9 @@ class UserProfile {
           accountDisplayName,
           isBot,
           isWebhook,
+          profileRing,
+          callTile,
+          callTileRgb,
         ),
       );
 }
@@ -289,158 +316,21 @@ bool _listEquals<T>(List<T> a, List<T> b) {
   return true;
 }
 
-/// The caller's own profile plus their effective base (deployment-level)
-/// permissions.
-///
-/// Base permissions ignore any per-channel overwrite. They are a UI nicety
-/// for deciding what to show; every write is still re-authorized server-side
-/// from scratch regardless of what this says.
-class Me {
-  const Me({
-    required this.id,
-    required this.username,
-    required this.displayName,
-    required this.createdAt,
-    required this.permissions,
-    this.avatarUpdatedAt,
-    this.bannerUpdatedAt,
-    this.timedOutUntil,
-    this.timeoutReason,
-    this.statusText,
-    this.pronouns,
-    this.about,
-    this.profileColor,
-    this.profileColorRgb,
-    this.presenceVisibility,
-    this.isOwner = false,
-    this.trial = false,
-    this.topRolePosition,
-    this.reportsRoleLadder = false,
-    this.roles = const [],
-    this.roleIds = const [],
-    this.roleColors = const [],
-  });
+/// What a member's call tile stands on, their own choice and the same for
+/// everybody in the call.
+enum CallTileGround {
+  /// Their banner: the picture, else the soft wash of their colour a card has.
+  banner,
 
-  final String id;
-  final String username;
-  final String displayName;
+  /// One full colour.
+  color,
 
-  /// Unix milliseconds.
-  final int createdAt;
+  /// The theme's own surface.
+  plain;
 
-  /// The raw permission bitmask; see the server's `Permissions` type for what
-  /// each bit means.
-  final int permissions;
-
-  /// The caller's role names, ids and colours; same meaning and order as on
-  /// [UserProfile]. Empty from a server that predates them.
-  final List<String> roles;
-  final List<String> roleIds;
-  final List<int?> roleColors;
-
-  /// Same meaning as [UserProfile.avatarUpdatedAt].
-  final int? avatarUpdatedAt;
-
-  /// Same meaning as [UserProfile.bannerUpdatedAt].
-  final int? bannerUpdatedAt;
-
-  /// When the caller's own timeout lifts, or null.
-  ///
-  /// [permissions] already has the timeout subtracted, so a UI hiding actions
-  /// on a missing bit needs no separate rule; this is what lets it say why
-  /// rather than leaving somebody with a dead composer and no explanation.
-  final int? timedOutUntil;
-
-  /// Why the caller was timed out, or null if they are not timed out, or the
-  /// moderator left no reason. Self-view only: the server never puts this on
-  /// [UserProfile], which other members can read.
-  final String? timeoutReason;
-
-  /// The caller's own status line; same meaning as [UserProfile.statusText].
-  final String? statusText;
-
-  /// Same meaning as [UserProfile.pronouns].
-  final String? pronouns;
-
-  /// Same meaning as [UserProfile.about].
-  final String? about;
-
-  /// Same meaning as [UserProfile.profileColor].
-  final int? profileColor;
-
-  /// Same meaning as [UserProfile.profileColorRgb].
-  final int? profileColorRgb;
-
-  /// The caller's own stored presence choice: online, away, dnd or hidden.
-  /// Null from a server that predates the field. Self-view only.
-  final String? presenceVisibility;
-
-  /// Whether the caller is the Space owner, who stands above every role.
-  final bool isOwner;
-
-  /// Whether the caller is a passwordless trial account; see [keepTrialAccount].
-  final bool trial;
-
-  /// The position of the caller's highest role, or null for none: where the
-  /// server's role ladder stands them. Null too on a server older than it.
-  final int? topRolePosition;
-
-  /// Whether the server reports the role ladder at all; false from one older
-  /// than it, which enforces none.
-  final bool reportsRoleLadder;
-
-  factory Me.fromJson(Map<String, dynamic> json) => Me(
-        id: json['id'] as String,
-        username: json['username'] as String,
-        displayName: capCombiningMarks(json['display_name'] as String),
-        createdAt: json['created_at'] as int,
-        permissions: json['permissions'] as int,
-        avatarUpdatedAt: json['avatar_updated_at'] as int?,
-        bannerUpdatedAt: json['banner_updated_at'] as int?,
-        timedOutUntil: json['timed_out_until'] as int?,
-        timeoutReason: json['timeout_reason'] as String?,
-        statusText: _capped(json['status_text']),
-        pronouns: json['pronouns'] as String?,
-        about: _capped(json['about']),
-        profileColor: json['profile_color'] as int?,
-        profileColorRgb: json['profile_color_rgb'] as int?,
-        presenceVisibility: json['presence_visibility'] as String?,
-        isOwner: json['is_owner'] as bool? ?? false,
-        trial: json['trial'] as bool? ?? false,
-        topRolePosition: json['top_role_position'] as int?,
-        reportsRoleLadder: json.containsKey('is_owner'),
-        roles: _strings(json['roles']),
-        roleIds: _strings(json['role_ids']),
-        roleColors: ((json['role_colors'] as List<dynamic>?) ?? const [])
-            .map((c) => c as int?)
-            .toList(growable: false),
-      );
-}
-
-List<String> _strings(Object? json) => ((json as List<dynamic>?) ?? const [])
-    .map((v) => v as String)
-    .toList(growable: false);
-
-/// The caller's own resolved permissions: the bitmask and the name of every
-/// set bit, deployment-wide or in one channel.
-class OwnPermissions {
-  const OwnPermissions({
-    required this.permissions,
-    required this.names,
-    this.channelId,
-  });
-
-  final int permissions;
-  final List<String> names;
-
-  /// The channel the answer is scoped to; null for the deployment-wide one.
-  final String? channelId;
-
-  factory OwnPermissions.fromJson(Map<String, dynamic> json) => OwnPermissions(
-        permissions: json['permissions'] as int,
-        names: _strings(json['names']),
-        channelId: json['channel_id'] as String?,
-      );
+  /// Null when absent; a value from a newer server reads as [banner], the default.
+  static CallTileGround? fromWire(Object? wire) =>
+      wire == null ? null : values.asNameMap()[wire] ?? CallTileGround.banner;
 }
 
 String? _capped(Object? text) =>

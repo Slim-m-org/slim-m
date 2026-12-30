@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::registry::{Held, RoomKey};
+use crate::call_audio::session::EndReason;
 use crate::http::AppState;
 use crate::hub::{Event, ModuleRoomChange};
 use crate::ids::ChannelId;
@@ -49,8 +50,13 @@ pub(super) fn end_where(
         .end_where(which, |key, held| announce(state, key, held, Some(why)));
 }
 
-/// Ends every room `module_id` keeps: it was turned off, uninstalled or installed again.
-pub(crate) fn end_module(state: &AppState, module_id: &str) {
+/// Ends what `module_id` holds in the running server, because it was turned off, uninstalled or
+/// installed again: its badges, rooms, games and the calls it hears. Whoever is in a heard call
+/// agreed to the words of the old build, so hearing starts again only when they are asked anew.
+pub(crate) async fn module_went_off(state: &AppState, module_id: &str) {
+    state.dock.slot_cache().invalidate_module(module_id);
+    crate::call_audio::runtime::end_module_sessions(state, module_id, EndReason::ModuleDisabled)
+        .await;
     state.dock.web_relay().end_module(module_id);
     state.dock.web_pages().forget(module_id);
     end_where(state, |k, _| k.module_id == module_id, "module_off");

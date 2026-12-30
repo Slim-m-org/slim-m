@@ -102,7 +102,10 @@ mod interaction_forms;
 mod interactions;
 mod invite_page;
 mod invites;
+mod join_checks;
 mod join_gate;
+pub mod join_requests;
+mod joining;
 mod link_handoff;
 pub mod link_preview;
 mod link_proof;
@@ -139,6 +142,7 @@ mod module_commands;
 pub mod module_compat;
 pub(crate) mod module_events;
 pub(crate) mod module_hooks;
+pub(crate) use voice::voice_sent;
 pub(crate) mod module_host;
 mod module_logs;
 mod module_mentions;
@@ -152,13 +156,15 @@ mod module_slot_cache;
 mod module_slot_nodes;
 mod module_slots;
 pub(crate) mod module_timers;
+mod names;
+pub(crate) mod new_account;
 pub(crate) mod scene_refresh;
 pub use canvas::canvas_export::hold_export_slot;
 pub use canvas::canvas_render::{
     hold_render_slots, set_picture_budget, set_render_deadline, try_hold_render_slots,
 };
 pub use members::hold_removal_places;
-pub(crate) use members::{AtOnce, log_what_is_left};
+pub(crate) use members::{AtOnce, announce_cleared_account, log_what_is_left};
 pub(crate) use messages::message_layouts::{PieceDto, dtos as layout_dtos};
 pub(crate) use module_breaker::FAILURE_LIMIT;
 pub use module_events::{EventConsumer, spawn_module_events};
@@ -194,11 +200,9 @@ mod push;
 mod reaction_emoji;
 pub(crate) mod read_only;
 pub(crate) use channels::channel_is_gone;
-pub(crate) use messages::announce_deletion;
-pub(crate) use messages::message_forwards::publish_cascaded;
+pub(crate) use joining::profile_changed;
 pub(crate) use module_rooms::end_channel as end_module_rooms;
 pub(crate) use reaction_emoji::reaction_key;
-pub(crate) use threads::notify_reply;
 mod reactions;
 mod read_states;
 mod read_sync;
@@ -206,6 +210,7 @@ mod reauth;
 mod recovery;
 mod reports;
 mod role_ladder;
+mod role_list;
 mod roles;
 use roles::{role_preview, role_reorder};
 mod call_stats;
@@ -236,11 +241,10 @@ mod slack_imports;
 mod slow_store;
 mod space;
 mod space_afk;
-mod space_banner;
 mod space_encrypted_calls;
-mod space_icon;
 mod space_link_previews;
 mod space_owner;
+mod space_picture;
 pub(crate) use space_owner::turn_of_owner;
 mod space_setup;
 mod space_themes;
@@ -258,6 +262,7 @@ mod totp;
 mod transport_check;
 mod user_avatars;
 mod user_banners;
+mod user_look;
 mod user_notes;
 mod user_status;
 mod users;
@@ -272,6 +277,7 @@ use voice::{
     voice_rooms, voice_transcription, voice_transcripts, voice_tts, voice_webhook,
 };
 pub mod trial_accounts;
+mod waiting;
 mod watch_seek;
 mod watch_session;
 pub(crate) mod web_app_messages;
@@ -288,8 +294,7 @@ pub(crate) use asset_response::{PictureAddress, only_as_download};
 pub(crate) use emoji::image_of as emoji_image;
 pub(crate) use extract::user_limit_key;
 pub(crate) use own_pictures::OwnPicture;
-pub(crate) use space_banner::banner_response as space_banner_image;
-pub(crate) use space_icon::icon_response as space_icon_image;
+pub(crate) use space_picture::{SpacePicture, picture_response as space_picture_image};
 pub(crate) use user_avatars::avatar_of;
 pub(crate) use user_banners::banner_of;
 
@@ -405,6 +410,7 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(server_logs::routes())
         .merge(space_setup::routes())
         .merge(members::routes())
+        .merge(new_account::routes())
         .merge(member_permissions::routes())
         .merge(member_activity::routes())
         .merge(member_last_online::routes())
@@ -450,11 +456,13 @@ pub fn router_with_slow_body_timeout(state: AppState, slow_body_timeout: Duratio
         .merge(search::routes())
         .merge(space::routes())
         .merge(join_gate::routes())
-        .merge(space_banner::routes())
+        .merge(join_checks::routes())
+        .merge(join_requests::routes())
+        .merge(waiting::routes())
         .merge(space_afk::routes())
         .merge(space_encrypted_calls::routes())
         .merge(space_video_limits::routes())
-        .merge(space_icon::routes())
+        .merge(space_picture::routes())
         .merge(totp::routes())
         .merge(storage::routes())
         .merge(admin_alerts::routes())

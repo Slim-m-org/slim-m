@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../providers/session_scope.dart';
 
 /// How the connection is doing, for the UI to show honestly rather than
 /// pretending everything is fine while messages silently stop arriving.
@@ -25,7 +26,10 @@ final syncResyncProvider = StateProvider<int>((ref) => 0);
 /// needs to become true once and stay true for the session, since a
 /// reconnect's catch-up can only confirm history already known, never
 /// un-confirm it.
-final initialSyncCompleteProvider = StateProvider<bool>((ref) => false);
+final initialSyncCompleteProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
 
 /// Whether this session has had a connect attempt actually fail since it was
 /// last [SyncStatus.live]: latched true the moment [start]'s catch block
@@ -38,7 +42,10 @@ final initialSyncCompleteProvider = StateProvider<bool>((ref) => false);
 /// and "Offline" on every retry - once a session has genuinely failed to
 /// connect, the reader has already seen that, and re-announcing it every
 /// backoff cycle tells them nothing new.
-final hasFailedSinceLiveProvider = StateProvider<bool>((ref) => false);
+final hasFailedSinceLiveProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
 
 /// The [SyncStatus] to actually show, collapsing a retry's
 /// [SyncStatus.connecting] attempt into [SyncStatus.offline] once

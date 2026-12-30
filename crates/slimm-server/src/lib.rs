@@ -45,14 +45,19 @@ pub mod http;
 pub mod hub;
 pub mod identity;
 pub mod ids;
+mod ignored_settings;
 mod jobs;
+pub mod join_notice;
 mod lazy_client;
 pub mod limits;
 pub mod logging;
 pub(crate) mod look_alike;
+pub mod mailer;
 pub mod media;
 mod mention_directness_backfill;
 pub mod mentions;
+mod message_removed;
+mod message_stored;
 pub mod module_runtime;
 mod moving;
 mod net_guard;
@@ -86,6 +91,7 @@ pub mod sleep;
 pub mod state;
 pub mod store;
 mod sweeps;
+mod thread_events;
 pub mod totp;
 pub mod tts;
 pub mod voice;
@@ -102,14 +108,16 @@ pub use portal_links_cli::portal_links;
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
-    afk_pass_at, flush_canvas_viewers, flush_canvas_viewers_at, run_attachment_sweep_pass,
-    run_audit_log_sweep_pass, run_message_retention_sweep_pass, run_poll_end_sweep_pass,
-    run_token_sweep_pass, run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush,
-    sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
-    sweep_stale_voice_calls_at, sweep_voice_calls,
+    afk_pass_at, afk_pass_for, flush_canvas_viewers, flush_canvas_viewers_at,
+    run_attachment_sweep_pass, run_audit_log_sweep_pass, run_call_history_sweep_pass,
+    run_message_retention_sweep_pass, run_poll_end_sweep_pass, run_token_sweep_pass,
+    run_transcript_retention_sweep_pass, spawn_canvas_viewer_flush, sweep_stale_call_rings,
+    sweep_stale_call_rings_at, sweep_stale_voice_calls, sweep_stale_voice_calls_at,
+    sweep_voice_calls,
 };
 pub use voice_session_sweeps::{
     close_stale_sessions, reconcile_on_startup, reopen_deferred, retry_deferred_reopens,
+    run_voice_session_sweep_pass,
 };
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -181,6 +189,7 @@ pub async fn run() -> anyhow::Result<()> {
         return one_task::check(&config).await;
     }
     let logging = logging::install(&logging::LogSettings::from_config(&config))?;
+    ignored_settings::warn();
     let served = match task {
         Some(_) => one_task::migrate(&config).await,
         None => serve(config, logging).await,
@@ -287,7 +296,6 @@ async fn serve(
     }
     let moving = store.clone();
     sleep::work::spawn("start_up", async move { moving.move_the_rest().await });
-    sweeps::spawn_token_sweep(store.clone());
     let (media, state) = blob_sealing::media_for(&config, &store).await?;
     tracing::info!(state = state.as_str(), "blob sealing");
     let sealing = media.sealing().clone();
@@ -416,6 +424,9 @@ async fn serve(
     let (mut router, links) = http::LinkedServices::mount(router, &config, steam)?;
     if let Some(token) = &config.claim_token {
         router = router.layer(axum::Extension(http::ClaimToken::new(token)));
+    }
+    if let Some(mailer) = mailer::Mailer::new(&config.smtp)? {
+        router = router.layer(axum::Extension(mailer));
     }
     if config.managed {
         router = router.layer(axum::Extension(http::Managed));

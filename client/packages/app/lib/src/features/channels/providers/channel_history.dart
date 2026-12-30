@@ -23,6 +23,7 @@ import '../../../providers/providers.dart';
 import '../../../providers/rate_limit_retry.dart';
 import '../../messages/providers/retention_policy.dart';
 import 'mounted_channels.dart';
+import '../../../providers/session_scope.dart';
 
 /// The transcript's opening window, matching [MessageStore.watchChannel]'s
 /// own default so a channel that has never been paged reads exactly as it
@@ -209,6 +210,9 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
     return page;
   }
 
+  /// The newest page or one the window shows never arrived, so rows stand without their extras.
+  bool _isHydrateOwed = false;
+
   /// Queued so two callers wanting the same pages fetch them once.
   Future<void> _hydrating = Future.value();
 
@@ -229,13 +233,16 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
     return _queued(() async {
       try {
         if (!refetchAll) _restartIfForgotten();
+        _isHydrateOwed = false;
         if (await _fetchPage(limit: _recentPage) == null) return;
         final store = await _ref.read(storeProvider.future);
         if (!mounted) return;
         final floor = await store.oldestSeqInWindow(_channelId, state.window);
         if (floor == null) return;
-        await _hydrateDownTo(floor, () => _isClosed);
+        final isFilled = await _hydrateDownTo(floor, () => _isClosed);
+        _isHydrateOwed = !isFilled && !_isClosed;
       } catch (error, stack) {
+        _isHydrateOwed = true;
         api.reportFailure(
           api.LogTag.ui,
           'load recent channel messages',
@@ -304,7 +311,16 @@ class ChannelHistoryController extends StateNotifier<ChannelHistory> {
   Future<void> retry() async {
     if (!state.failed) return;
     state = state.copyWith(failed: false);
-    await loadOlder();
+    if (_isHydrateOwed) await hydrate();
+    if (mounted) await loadOlder();
+  }
+
+  /// Once the server is reached: asks again for what had failed, and for nothing else.
+  Future<void> recover() async {
+    await _hydrating;
+    if (!mounted) return;
+    if (state.failed) return retry();
+    if (_isHydrateOwed) await hydrate();
   }
 }
 
@@ -324,7 +340,10 @@ final channelHistoryProvider =
       ChannelHistoryController,
       ChannelHistory,
       String
-    >((ref, channelId) => ChannelHistoryController(ref, channelId));
+    >((ref, channelId) {
+      followSession(ref);
+      return ChannelHistoryController(ref, channelId);
+    });
 
 /// The smallest `seq` among the delivered rows in [rows], or null when none
 /// are delivered.

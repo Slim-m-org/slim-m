@@ -19,6 +19,7 @@ use super::canvas::canvas_write::ensure_may_mark_screen;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, SCREEN_STAMP};
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use crate::hub::{
     CanvasEvent, Event, ScreenAnnotationEvent, ScreenAnnotationKind, Stamp, StampContent,
 };
@@ -27,7 +28,7 @@ use crate::media::{self, ImageHeader};
 use crate::permissions::Permissions;
 use crate::store::{NewScreenStamp, SCREEN_STAMP_TTL_MS, ScreenStamp, StampInsert, now_ms};
 use crate::voice::VoiceError;
-use stamp_checks::{Checked, Content, StampRequest, check, custom_emoji_id};
+use stamp_checks::{Checked, Content, StampRequest, check};
 
 pub(in crate::http) mod stamp_access;
 mod stamp_checks;
@@ -79,14 +80,11 @@ async fn place(
     if let Content::Emoji(key) = &stamp.content {
         super::bot_emoji::require_usable(&state, ctx.user_id, (key, None)).await?;
     }
-    if let Content::Emoji(key) = &stamp.content
-        && let Some(emoji_id) = custom_emoji_id(key)
-        && state.store.custom_emoji_sha256(emoji_id).await?.is_none()
-    {
-        return Err(ApiError::BadRequest("that custom emoji does not exist"));
-    }
     let permissions = ensure_may_mark_screen(&state, ctx.user_id, channel_id).await?;
     let picture = matches!(stamp.content, Content::Picture(_));
+    if picture {
+        new_account::ask(&state, ctx.user_id, Act::Attach).await?;
+    }
     if picture && !permissions.contains(Permissions::ATTACH_FILES) {
         return Err(ApiError::Forbidden);
     }

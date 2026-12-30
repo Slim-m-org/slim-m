@@ -12,11 +12,13 @@ import 'package:slimm_api/api.dart';
 
 import '../../first_run/providers/first_run_controller.dart'
     show firstRunInviterProvider;
+import '../../join_wait/providers/join_wait_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../push/providers/push_controller.dart';
 import '../providers/claim_token.dart';
 import '../providers/own_server.dart';
 import '../providers/sign_in_identity.dart';
+import '../providers/signup_keys.dart';
 import '../../../providers/web_session.dart';
 import '../../../server_address_reduction.dart';
 import '../../../whats_new/providers/whats_new_controller.dart';
@@ -84,8 +86,10 @@ Future<ConnectResult> connectAndSignIn(
   final invitedTo = ref.read(pendingInviteCommunityProvider.notifier);
   final pendingTrial = ref.read(pendingTrialChoiceProvider.notifier);
   final justRegistered = ref.read(justRegisteredProvider.notifier);
+  final signupKeys = ref.read(signupKeysProvider);
   final push = ref.read(pushControllerProvider.notifier);
   final firstContact = ref.read(firstContactServersProvider.notifier);
+  final joinWait = ref.read(joinWaitProvider.notifier);
   final reduced = reduceServerAddress(address);
   // The claim link belongs to the page's own server and goes nowhere else.
   final claimToken = isPageServer(reduced, ref.read(webPageProvider))
@@ -101,6 +105,8 @@ Future<ConnectResult> connectAndSignIn(
   }
   if (!context.mounted) return ConnectResult.backedOut;
 
+  // The code in the form belongs to this address; an older one must not follow to another Space.
+  pendingInvite.state = invite;
   ref.read(chosenServerProvider.notifier).choose(reduced);
   final api = ref.read(apiProvider);
   final identity = await signInIdentity(
@@ -108,6 +114,7 @@ Future<ConnectResult> connectAndSignIn(
     appInfo: ref.read(appInfoProvider.future),
     server: reduced,
   );
+  joinWait.signingIn();
   if (trial && invite != null) {
     await registerTrialAccount(
       api,
@@ -115,6 +122,7 @@ Future<ConnectResult> connectAndSignIn(
       justRegistered: justRegistered,
       username: credentials.username,
       invite: invite,
+      signupKeys: signupKeys,
     );
   } else if (creatingAccount) {
     final inviter = ref.read(firstRunInviterProvider.notifier);

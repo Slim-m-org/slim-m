@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/messages/widgets/message_fences.dart';
+import 'package:slimm_app/src/features/messages/widgets/message_inline.dart';
 import 'package:slimm_test_support/source_gates.dart';
 
 void main() {
@@ -26,5 +27,16 @@ void main() {
       ];
       expect(got, v['blocks']);
     });
+    if (v['inline'] case final List<dynamic> expected) {
+      test('inline code vector: ${v['name']}', () {
+        final got = [
+          for (final b in splitMessageBlocks(v['content'] as String))
+            if (b is TextBlock)
+              for (final node in parseInline(b.text))
+                if (node is InlineCode) node.text,
+        ];
+        expect(got, expected);
+      });
+    }
   }
 }

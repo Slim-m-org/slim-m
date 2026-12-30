@@ -11,6 +11,7 @@ use super::space_owner::turn_for;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use serde::{Deserialize, Serialize};
@@ -20,11 +21,10 @@ use super::error::ApiError;
 use super::extract::{AuthedLimited, Bytes, Json, PASSWORD, RateLimited, TOTP, WRITE};
 use super::messages::parse_uuid;
 use super::reauth::require_password;
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::push::AdminAlertPush;
-use crate::store::{ChallengeError, TotpError, TotpProof};
+use crate::store::{Arrival, ChallengeError, TotpError, TotpProof};
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -232,7 +232,7 @@ async fn disable(
 async fn verify(
     _limited: RateLimited<TOTP>,
     State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
+    parts: Parts,
     Json(body): Json<VerifyRequest>,
 ) -> Result<axum::response::Response, ApiError> {
     let install_id = super::auth::parse_install_id(body.install_id.as_deref())?;
@@ -247,8 +247,13 @@ async fn verify(
     let tokens = &signed_in.tokens;
     super::session_revocation::sessions_revoked(&state, tokens.user_id, &tokens.replaced);
     if tokens.returned {
-        state.hub.publish(Event::MemberJoined(tokens.user_id));
+        super::joining::arrived(&state, tokens.user_id).await;
     }
+    let arrival = Arrival {
+        device_id: Some(tokens.device_id),
+        ..super::auth::arrival(&state, &parts, install_id.as_deref())
+    };
+    super::auth::note_arrival(&state, tokens.user_id, &arrival).await;
 
     super::sign_in_alert::announce(
         &state,
@@ -266,7 +271,7 @@ async fn verify(
         );
     }
     Ok(super::auth::web_session::session_response(
-        &headers,
+        &parts.headers,
         &signed_in.tokens,
     ))
 }

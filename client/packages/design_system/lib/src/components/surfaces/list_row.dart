@@ -65,7 +65,12 @@ class AppListRow extends StatefulWidget {
     this.subtitleColor,
     this.detail,
     this.content,
+    this.wraps = false,
   });
+
+  /// The label and [meta] run onto more lines instead of being cut, and the row
+  /// grows with them; its usual height is then the least it takes.
+  final bool wraps;
 
   final String label;
 
@@ -357,6 +362,7 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
               subtitleColor: widget.subtitleColor,
               labelStyle: labelStyle,
               detail: widget.detail,
+              wraps: widget.wraps,
             ),
         },
       ),
@@ -370,8 +376,9 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
             excluding: widget.semanticLabel?.contains(widget.meta!) ?? false,
             child: Text(
               widget.meta!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: widget.wraps ? null : 1,
+              overflow: widget.wraps ? null : TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
           ),
@@ -415,8 +422,11 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
     final hoverColor = AppRaisedSurfaceScope.of(context)
         ? AppRaisedSurfaceScope.wash(tokens, pressed: pressed)
         : tokens.surfaceRaised;
-    return SizedBox(
-      height: rowHeight,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: rowHeight,
+        maxHeight: widget.wraps ? double.infinity : rowHeight,
+      ),
       child: AnimatedContainer(
         duration: AppMotion.reduced(context, AppMotion.base),
         curve: AppMotion.entrance,
@@ -434,17 +444,29 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
           // Expand, or the row's content takes its intrinsic height and a Stack
           // aligns it top-start: the icon, label and unread dot all sat above
           // the centre of a 30pt row, and higher still on a 44pt touch one.
-          fit: StackFit.expand,
+          // A wrapping row has no height to expand into, so its content sets it.
+          fit: widget.wraps ? StackFit.passthrough : StackFit.expand,
           children: [
-            AnimatedContainer(
-              duration: AppMotion.reduced(context, AppMotion.fast),
-              curve: AppMotion.entrance,
-              decoration: BoxDecoration(
-                color: hoverFill ? hoverColor : Colors.transparent,
-                borderRadius: radius,
+            Positioned.fill(
+              child: AnimatedContainer(
+                duration: AppMotion.reduced(context, AppMotion.fast),
+                curve: AppMotion.entrance,
+                decoration: BoxDecoration(
+                  color: hoverFill ? hoverColor : Colors.transparent,
+                  borderRadius: radius,
+                ),
               ),
             ),
-            content,
+            if (widget.wraps)
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: rowHeight),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
+                  child: content,
+                ),
+              )
+            else
+              content,
             if (widget.selected && !AppSelectionMarkerScope.ownedAbove(context))
               _selectionMarker(tokens),
           ],

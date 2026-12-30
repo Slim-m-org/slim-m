@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Bytes, Json, WRITE, enforce};
+use super::super::joining::tell;
 use super::super::messages::parse_uuid;
 use super::super::safety::validate_reason;
 use super::super::session_revocation;
@@ -132,6 +133,8 @@ struct RemovalDto {
     removed_at: i64,
     /// A kick, which ends when they sign in again.
     may_return: bool,
+    /// The account is gone already, so there is only its ban to lift.
+    account_deleted: bool,
     /// The invite this member registered through, or `null` if they had none or the caller
     /// may not read it; see [`list_removed`].
     invite_code: Option<String>,
@@ -147,6 +150,7 @@ impl From<SpaceRemoval> for RemovalDto {
             removed_by: removal.removed_by.map(|id| id.to_string()),
             removed_at: removal.removed_at,
             may_return: removal.may_return,
+            account_deleted: removal.account_deleted,
             invite_code: removal.invite_code,
         }
     }
@@ -228,11 +232,14 @@ async fn restore_member(
     authorize(&judging, ctx.user_id, target, Permissions::BAN_MEMBERS).await?;
 
     let lifted = state.store.lift_removal_in(turn, target, ctx.user_id);
-    match lifted.await? {
-        Some(false) => state.hub.publish(Event::MemberRestored(target)),
-        Some(true) => state.hub.publish(Event::MemberJoined(target)),
+    let lifted = lifted.await?;
+    match lifted.as_ref().map(|lifted| lifted.is_kick) {
+        Some(false) => tell(&state, Event::MemberRestored(target)).await,
+        Some(true) => tell(&state, Event::MemberJoined(target)).await,
         None => {}
     }
+    let people = lifted.map_or_else(Vec::new, |lifted| lifted.people);
+    crate::discord::import::claim_waiting(&state, target, &people).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

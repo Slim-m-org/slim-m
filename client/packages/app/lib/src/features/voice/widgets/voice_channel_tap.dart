@@ -20,11 +20,12 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../providers/join_press.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_elsewhere.dart';
 import '../providers/voice_flags.dart';
@@ -45,6 +46,8 @@ void openVoiceChannel(
   final uri = router.routerDelegate.currentConfiguration.uri;
   final looking = Routes.opensChat(uri) || Routes.opensDetails(uri);
   router.go(Routes.channel(channelId));
+  // The drawer closes by itself only when another channel is picked.
+  if (alreadySelected) Scaffold.maybeOf(context)?.closeDrawer();
   if (voiceChannelTapShouldRejoin(
     voice: container.read(voiceFlagsProvider),
     channelId: channelId,
@@ -55,6 +58,7 @@ void openVoiceChannel(
 }
 
 Future<void> _rejoinOrAsk(ProviderContainer container, String channelId) async {
+  final press = JoinPress();
   // The one-time transcription notice needs a screen to show on, so a due notice goes through the open voice screen.
   final noticeDue = await container
       .read(transcriptionNoticeActionsProvider)
@@ -62,7 +66,14 @@ Future<void> _rejoinOrAsk(ProviderContainer container, String channelId) async {
   final elsewhere = noticeDue
       ? null
       : await container.read(voiceElsewhereCheckProvider)(channelId);
-  if (!noticeDue && elsewhere == null) {
+  // Only the open page knows whether the person still looks at it, so after a wait the join is its to make.
+  if (!noticeDue && elsewhere == null && press.isFresh) {
+    // A call that came up while this was checking wins over the tap.
+    final voice = container.read(voiceFlagsProvider);
+    if (voice.inCallStageFor(channelId) ||
+        callBusyElsewhere(voice, channelId)) {
+      return;
+    }
     await container.read(voiceControllerProvider.notifier).join(channelId);
     return;
   }
@@ -70,6 +81,7 @@ Future<void> _rejoinOrAsk(ProviderContainer container, String channelId) async {
   container.read(voiceRejoinRequestProvider.notifier).state = (
     channelId: channelId,
     n: (last?.n ?? 0) + 1,
+    press: press,
   );
 }
 

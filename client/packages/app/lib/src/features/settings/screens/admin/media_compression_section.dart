@@ -13,6 +13,7 @@ import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
 import '../../../../widgets/optimistic_setting_state.dart';
 import '../../../../widgets/run_guarded.dart';
+import '../../widgets/settings_draft_guard.dart';
 import '../../widgets/settings_save_feedback.dart';
 import '../../widgets/settings_search.dart';
 import '../../widgets/settings_section_header.dart';
@@ -57,6 +58,8 @@ class _MediaCompressionSectionState
     _types.dispose();
     super.dispose();
   }
+
+  bool _savingTypes = false;
 
   Future<void> _save(
     api.SpaceMediaCompression next, {
@@ -106,6 +109,21 @@ class _MediaCompressionSectionState
       _types.text = current.extensions.join(', ');
     }
 
+    return ListenableBuilder(
+      listenable: _types,
+      builder: (context, child) => DraftLeaveScope(
+        saving: _savingTypes,
+        dirty: current != null && current.enabled && _typesDiffer(current),
+        child: child!,
+      ),
+      child: _cards(setting, current),
+    );
+  }
+
+  Widget _cards(
+    AsyncValue<api.SpaceMediaCompression> setting,
+    api.SpaceMediaCompression? current,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -242,8 +260,10 @@ class _MediaCompressionSectionState
     );
   }
 
-  Future<void> _submitTypes(api.SpaceMediaCompression current) {
+  Future<void> _submitTypes(api.SpaceMediaCompression current) async {
     final typed = parseExtensions(_types.text);
-    return _save(current.copyWith(extensions: typed), extensions: typed);
+    setState(() => _savingTypes = true);
+    await _save(current.copyWith(extensions: typed), extensions: typed);
+    if (mounted) setState(() => _savingTypes = false);
   }
 }

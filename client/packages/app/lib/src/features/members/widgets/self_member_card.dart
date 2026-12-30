@@ -15,9 +15,11 @@ import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../routing/routes.dart';
 import '../../app_commands/widgets/app_command_menu.dart';
+import 'member_card_chips.dart';
 import 'member_card_parts.dart';
 import 'member_profile_activity.dart';
 import 'member_profile_identity.dart';
+import 'member_profile_roles.dart';
 import 'member_profile_sections.dart';
 import 'member_rename_sheet.dart';
 import 'member_voice_silence_badge.dart';
@@ -64,10 +66,8 @@ class SelfMemberCard extends ConsumerWidget {
         ),
         if (about.isNotEmpty) MemberProfileAbout(about: about),
         MemberProfileActivity(userId: profile.id),
-        MemberCardLinksAndRoles(
-          profile: profile,
-          canManageRoles: canManageRoles,
-        ),
+        MemberCardChips(userId: profile.id, showCall: false),
+        MemberProfileRoles(profile: profile, canManageRoles: canManageRoles),
         if (profile.voiceMuted || profile.voiceDeafened)
           MemberVoiceSilenceBadge(
             muted: profile.voiceMuted,

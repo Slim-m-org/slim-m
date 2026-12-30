@@ -20,7 +20,9 @@ mod sweep;
 pub use creation::InviteTerms;
 pub use redemption::Redemption;
 use redemption::maker_still_invites;
-pub(super) use redemption::{apply_role_grant, record_redemption, spend_invite};
+pub(super) use redemption::{
+    apply_role_grant, maker_lets_people_in, record_redemption, spend_invite,
+};
 
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, RoleId, UserId};
@@ -143,6 +145,28 @@ pub enum InviteCheck {
 pub enum RedeemError {
     Unusable,
     Internal(anyhow::Error),
+}
+
+/// Why [`Store::take_invite_role`] gave nothing.
+#[derive(Debug)]
+pub enum TakeRoleError {
+    /// As [`RedeemError::Unusable`], or its maker or taker may not pass the role on.
+    Unusable,
+    /// The code is for joining only.
+    NoRole,
+    Internal(anyhow::Error),
+}
+
+impl From<sqlx::Error> for TakeRoleError {
+    fn from(err: sqlx::Error) -> Self {
+        TakeRoleError::Internal(err.into())
+    }
+}
+
+impl From<anyhow::Error> for TakeRoleError {
+    fn from(err: anyhow::Error) -> Self {
+        TakeRoleError::Internal(err)
+    }
 }
 
 impl From<sqlx::Error> for RedeemError {

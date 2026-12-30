@@ -7,6 +7,7 @@
 /// presentation itself; this covers the route that gets a cold open there.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -94,6 +95,13 @@ Future<void> _teardown(
   await db.close();
 }
 
+Future<void> _resize(WidgetTester tester, double width) async {
+  tester.view.physicalSize = Size(width, 900);
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 /// The signed-in app at a width that fits the thread pane.
 Future<GoRouter> _pumpWide(
   WidgetTester tester,
@@ -102,6 +110,9 @@ Future<GoRouter> _pumpWide(
   tester.view.physicalSize = const Size(1400, 900);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   container.read(chosenServerProvider.notifier).restore(Uri.parse(_server));
   container.read(sessionProvider).set(_tokens);
 
@@ -109,15 +120,9 @@ Future<GoRouter> _pumpWide(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MediaQuery(
-        data: const MediaQueryData(
-          size: Size(1400, 900),
-          disableAnimations: true,
-        ),
-        child: MaterialApp.router(
-          theme: buildTheme(Brightness.light, AppTokens.light),
-          routerConfig: router,
-        ),
+      child: MaterialApp.router(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        routerConfig: router,
       ),
     ),
   );
@@ -126,6 +131,102 @@ Future<GoRouter> _pumpWide(
 }
 
 void main() {
+  testWidgets('a thread page docked by widening is a page again once the pane '
+      'no longer fits', (tester) async {
+    final (:container, :db) = _setup();
+    final router = await _pumpWide(tester, container);
+    await _resize(tester, 955);
+    router.go(Routes.channel('c1'));
+    await _resize(tester, 955);
+    unawaited(router.push(Routes.thread('c-thread')));
+    await _resize(tester, 955);
+    expect(router.state.uri.path, Routes.thread('c-thread'));
+
+    await _resize(tester, 1100);
+    expect(container.read(dockedThreadsProvider), {'c1': 'c-thread'});
+
+    await _resize(tester, 955);
+    expect(router.state.uri.path, Routes.thread('c-thread'));
+    expect(container.read(dockedThreadsProvider), isEmpty);
+
+    await _resize(tester, 1100);
+    expect(container.read(dockedThreadsProvider), {'c1': 'c-thread'});
+
+    await _teardown(tester, container, db);
+  });
+
+  /// A page docked beside c1, with [act] run before the window narrows.
+  Future<void> narrowAfter(
+    WidgetTester tester,
+    Future<void> Function(GoRouter router, ProviderContainer container) act, {
+    required String path,
+  }) async {
+    final (:container, :db) = _setup();
+    final router = await _pumpWide(tester, container);
+    await _resize(tester, 955);
+    router.go(Routes.channel('c1'));
+    await _resize(tester, 955);
+    unawaited(router.push(Routes.thread('c-thread')));
+    await _resize(tester, 955);
+    await _resize(tester, 1100);
+    await act(router, container);
+    await _resize(tester, 1100);
+    await _resize(tester, 955);
+
+    expect(
+      router.routerDelegate.currentConfiguration.last.matchedLocation,
+      path,
+    );
+    expect(
+      container.read(threadsFromPageProvider),
+      isEmpty,
+      reason: 'the thread is no longer owed a page',
+    );
+    await _teardown(tester, container, db);
+  }
+
+  testWidgets('narrowing under settings leaves settings on top', (tester) {
+    return narrowAfter(tester, (router, _) async {
+      unawaited(router.push(Routes.personalSettings));
+    }, path: Routes.personalSettings);
+  });
+
+  testWidgets('narrowing under a dialog opens nothing over it', (tester) {
+    return narrowAfter(tester, (router, _) async {
+      unawaited(
+        showDialog<void>(
+          context: router.routerDelegate.navigatorKey.currentContext!,
+          builder: (_) => const SizedBox(),
+        ),
+      );
+    }, path: Routes.channel('c1'));
+  });
+
+  for (final (name, link) in [
+    ('tapping back into c1', Routes.channel('c1')),
+    ('a message link into c1', '${Routes.channel('c1')}?message=m1'),
+  ]) {
+    testWidgets('$name on a narrow window shows the channel', (tester) async {
+      final (:container, :db) = _setup();
+      final router = await _pumpWide(tester, container);
+      await _resize(tester, 955);
+      router.go(Routes.channel('c1'));
+      await _resize(tester, 955);
+      unawaited(router.push(Routes.thread('c-thread')));
+      await _resize(tester, 955);
+      await _resize(tester, 1100);
+      router.go(Routes.channel('c2'));
+      await _resize(tester, 1100);
+      await _resize(tester, 955);
+      router.go(link);
+      await _resize(tester, 955);
+
+      expect(router.state.uri.path, Routes.channel('c1'));
+      expect(container.read(threadsFromPageProvider), isEmpty);
+      await _teardown(tester, container, db);
+    });
+  }
+
   testWidgets(
     'a cold /thread/:id on a wide viewport docks beside its parent, landing '
     'on the parent channel with the thread open',

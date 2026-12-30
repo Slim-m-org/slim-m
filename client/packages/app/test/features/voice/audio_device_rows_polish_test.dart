@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The microphone and speaker rows read cleanly: the Windows note is whole,
 /// Test speaker is there only when it can play where you chose, and a long
-/// device name leaves its label in place.
+/// device name goes under its label.
 library;
 
 import 'package:flutter/material.dart';
@@ -96,17 +96,24 @@ void main() {
     expect(find.byKey(speakerTestButtonKey), findsNothing);
   });
 
-  testWidgets('a long speaker name leaves the label its room', (tester) async {
+  testWidgets('a long speaker name goes under its label, whole', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'slimm.voice.audio_output_device_id': 'spk-long',
     });
     await _open(tester, part: AudioDevicePart.speaker);
     final label = find.text('Output device');
-    final value = tester.getRect(find.textContaining('SteelSeries Sonar'));
-    expect(value.left, greaterThan(_pane * 0.4), reason: 'value capped');
+    final value = find.textContaining('SteelSeries Sonar');
     expect(
-      tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
-      isFalse,
+      tester.getTopLeft(value).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(label).dy),
     );
+    for (final text in [label, value]) {
+      expect(
+        tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+        isFalse,
+      );
+    }
   });
 }

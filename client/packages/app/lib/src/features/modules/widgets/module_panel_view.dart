@@ -63,17 +63,23 @@ class _ModulePanelViewState extends ConsumerState<ModulePanelView> {
     final run = ref.watch(
       modulePanelRunsProvider.select((runs) => runs[panel.key]),
     );
-    if (run == null) {
+    // Only a list that answered and lacks it says so; while it loads or fails the panel stays.
+    final listed = ref.watch(
+      modulePanelsProvider.select(
+        (list) => list.valueOrNull?.any((p) => p.key == panel.key) ?? true,
+      ),
+    );
+    if (listed && run == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_runs.open(panel));
       });
     }
-    _keepTicking(run?.refreshEvery);
+    _keepTicking(listed ? run?.refreshEvery : null);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _PanelHeader(name: panel.name, onClose: widget.onClose),
-        Expanded(child: _body(run)),
+        Expanded(child: listed ? _body(run) : const ModulePanelUnavailable()),
       ],
     );
   }
@@ -106,6 +112,20 @@ class _ModulePanelViewState extends ConsumerState<ModulePanelView> {
     }
     return const Center(child: AppSpinner(size: AppSpinnerSize.md));
   }
+}
+
+/// What stands where a panel was once its module or the right to it is gone.
+class ModulePanelUnavailable extends StatelessWidget {
+  const ModulePanelUnavailable({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(AppSpacing.s12),
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: AppErrorState(message: 'This panel is not available.'),
+    ),
+  );
 }
 
 class _PanelHeader extends StatelessWidget {

@@ -17,6 +17,8 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../providers/dock_reservation.dart';
 import '../../../widgets/status_banner.dart';
 import '../../../widgets/status_pill.dart';
+import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/raised_hand_notices.dart';
 import '../providers/canvas_open.dart';
 import '../providers/canvas_spectating.dart';
 import 'canvas_forbidden_message.dart';
@@ -27,6 +29,8 @@ class CanvasNotice extends ConsumerStatefulWidget {
     required this.channelId,
     required this.callError,
     required this.onRetryCall,
+    required this.callRetrying,
+    required this.onDismissCall,
     required this.error,
     required this.onDismissError,
     required this.onRetryError,
@@ -38,6 +42,12 @@ class CanvasNotice extends ConsumerStatefulWidget {
 
   /// Null when the call cannot be retried, which gives its notice a close button instead.
   final VoidCallback? onRetryCall;
+
+  /// Whether the press of Rejoin is still being answered.
+  final bool callRetrying;
+
+  /// Forgets why the last join did not start, so the same answer shows again next time.
+  final VoidCallback? onDismissCall;
   final String? error;
   final VoidCallback onDismissError;
 
@@ -117,13 +127,33 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
         key: const ValueKey('call'),
         severity: BannerSeverity.error,
         message: message,
-        action: _action('Rejoin', AppIcons.startCall, retry),
+        action: _action(
+          'Rejoin',
+          AppIcons.startCall,
+          retry,
+          busy: widget.callRetrying,
+        ),
         onDismiss: retry != null
             ? null
-            : () => setState(() => _closedCallError = message),
+            : () {
+                setState(() => _closedCallError = message);
+                widget.onDismissCall?.call();
+              },
       );
     }
-    return _spectatorNotice();
+    return _handNotice() ?? _spectatorNotice();
+  }
+
+  /// About one's own raised hand in the call on this board, which has no other place for it.
+  Widget? _handNotice() {
+    final callHere = ref.watch(
+      voiceFlagsProvider.select((v) => v.channelId == widget.channelId),
+    );
+    if (!callHere) return null;
+    final notice = ownHandNotice(ref);
+    return notice == null
+        ? null
+        : KeyedSubtree(key: ValueKey(notice.id), child: notice.child);
   }
 
   /// A canvas channel's viewer who may not draw, told once in the dock's place that the board is theirs to watch.
@@ -151,13 +181,18 @@ class _CanvasNoticeState extends ConsumerState<CanvasNotice> {
     );
   }
 
-  Widget? _action(String label, IconData icon, VoidCallback? onPressed) =>
-      onPressed == null
+  Widget? _action(
+    String label,
+    IconData icon,
+    VoidCallback? onPressed, {
+    bool busy = false,
+  }) => onPressed == null
       ? null
       : StatusAction(
           label: label,
           icon: icon,
           variant: AppButtonVariant.soft,
+          busy: busy,
           onPressed: onPressed,
         );
 }

@@ -3,11 +3,14 @@
 /// use, and a trailing group for report, block and delete that never moves.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
 import '../../composer/widgets/channel_links.dart';
 import '../../channels/providers/linkable_channels.dart';
 import '../../members/widgets/bot_menu_sections.dart';
@@ -50,18 +53,21 @@ class MessageMenuBody extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        QuickReactionRow(
-          reacted: reacted,
-          onPick: onPickReaction,
-          onMore: onAddReaction,
-          close: close,
-        ),
-        for (final group in [
+        if (_a.canReact)
+          QuickReactionRow(
+            reacted: reacted,
+            onPick: onPickReaction,
+            onMore: onAddReaction,
+            close: close,
+          ),
+        for (final (i, group) in [
           _replyGroup(tokens),
-          _keepGroup(channels),
+          _keepGroup(channels, ref),
           _lastGroup(),
-        ])
-          if (group.isNotEmpty) ...[const AppMenuDivider(), ...group],
+        ].where((g) => g.isNotEmpty).indexed) ...[
+          if (i > 0 || _a.canReact) const AppMenuDivider(),
+          ...group,
+        ],
         ...botMenuItems(_a.botSections, close),
       ],
     );
@@ -103,18 +109,19 @@ class MessageMenuBody extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _keepGroup(List<LinkableChannel> channels) {
+  List<Widget> _keepGroup(List<LinkableChannel> channels, WidgetRef ref) {
     return [
       if (content.isNotEmpty)
         AppMenuItem(
           label: 'Copy text',
           leading: AppIcons.copy,
           // Channels go by name, as people do, so a paste links them again.
-          onTap: () => _run(
-            () => Clipboard.setData(
-              ClipboardData(text: channelFieldText(content, channels).text),
-            ),
-          ),
+          onTap: () {
+            // Taken before the menu closes, which may take this widget with it.
+            final toasts = ref.read(toastsProvider.notifier);
+            final text = channelFieldText(content, channels).text;
+            _run(() => unawaited(copyWithNotice(toasts, text, 'Text copied.')));
+          },
         ),
       if (_a.canCopyLink)
         AppMenuItem(

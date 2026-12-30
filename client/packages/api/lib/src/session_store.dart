@@ -73,6 +73,20 @@ class SessionStore {
   }
 
   final DateTime Function() _now;
+
+  bool _clockRunsAhead = false;
+
+  /// Whether the held access token is past its time, so a call carrying it would only be refused.
+  ///
+  /// Always false once a token fresh from the server looked past its time too: this device's clock is
+  /// ahead, and believing it would rotate before every call.
+  bool get accessLapsed => !_clockRunsAhead && _isPast(_tokens);
+
+  bool _isPast(TokenPair? tokens) =>
+      tokens != null &&
+      tokens.accessExpiresAt > 0 &&
+      tokens.accessExpiresAt <= _now().millisecondsSinceEpoch;
+
   UnauthorizedException? _refusal;
   DateTime? _refusedAt;
 
@@ -171,9 +185,9 @@ class SessionStore {
   bool _lastRotationPersisted = false;
 
   /// Records that a refresh rotation completed, and whether its new pair
-  /// reached storage before [settled]'s deadline. Only [describeRejection]
-  /// reads this.
+  /// reached storage before [settled]'s deadline, for [describeRejection].
   void noteRotation({required bool persisted}) {
+    _clockRunsAhead = _isPast(_tokens);
     _lastRotationAt = DateTime.now();
     _lastRotationPersisted = persisted;
   }

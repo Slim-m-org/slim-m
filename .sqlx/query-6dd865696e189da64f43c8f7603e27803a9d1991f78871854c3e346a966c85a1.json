@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji IN (?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6dd865696e189da64f43c8f7603e27803a9d1991f78871854c3e346a966c85a1"
+}

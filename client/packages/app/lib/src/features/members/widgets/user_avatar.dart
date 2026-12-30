@@ -3,6 +3,7 @@
 /// their presence dot, resolved from the same providers on every surface.
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,13 +12,14 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/app_lifecycle.dart';
 import '../providers/avatar_bytes.dart';
+import '../providers/avatar_subject.dart';
 import '../providers/avatar_version.dart';
 import '../providers/presence_devices.dart';
 import '../providers/presence_view.dart';
 import '../providers/profile_colour_key.dart';
 import '../providers/user_profiles.dart';
 import '../../../widgets/image_decode.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 
 /// [bytes] decoded for an avatar drawn at [size].
 ImageProvider avatarPicture(
@@ -38,6 +40,9 @@ ImageProvider avatarPicture(
 /// A person's picture, or their initials when they have none (or no [userId]:
 /// a deleted account), at one of the [AppAvatarSize] steps.
 ///
+/// A bot or a webhook is square, and no caller picks the shape: it comes from
+/// [userId], or on [UserAvatar.known] from the required [AvatarSubject].
+///
 /// [presence] adds the dot from [presenceForProvider], the single answer the
 /// footer, the rows and the card all share; leave it off where the dot would
 /// only repeat something beside it. It needs at least [AppAvatarSize.s24].
@@ -53,44 +58,63 @@ class UserAvatar extends ConsumerWidget {
     required this.name,
     required this.userId,
     this.size = AppAvatarSize.s36,
-    this.shape = AppAvatarShape.circle,
     this.presence = false,
     this.badge,
     this.speaking = false,
     this.ringColor,
     this.semanticLabel,
     this.speakingLabel = 'speaking',
-    this.placeholder,
     this.image,
     this.profileColour,
     this.surfaceColor,
-  }) : _known = null;
+    this.subject,
+  }) : _known = null,
+       _posted = false;
 
   const UserAvatar.known({
     super.key,
     required this.name,
     required this.userId,
     required int? avatarUpdatedAt,
+    required AvatarSubject this.subject,
     this.size = AppAvatarSize.s36,
-    this.shape = AppAvatarShape.circle,
     this.presence = false,
     this.badge,
     this.speaking = false,
     this.ringColor,
     this.semanticLabel,
     this.speakingLabel = 'speaking',
-    this.placeholder,
     this.image,
     this.profileColour,
     this.surfaceColor,
-  }) : _known = (avatarUpdatedAt,);
+  }) : _known = (avatarUpdatedAt,),
+       _posted = false;
+
+  /// The picture and name one webhook or bot post was made under, never an
+  /// account's own.
+  const UserAvatar.posted({
+    super.key,
+    required this.name,
+    required this.size,
+    this.image,
+  }) : userId = null,
+       presence = false,
+       badge = null,
+       speaking = false,
+       ringColor = null,
+       semanticLabel = null,
+       speakingLabel = 'speaking',
+       profileColour = null,
+       surfaceColor = null,
+       subject = null,
+       _known = null,
+       _posted = true;
 
   final String name;
 
   /// Null for a deleted or never-attributed author: renders initials only.
   final String? userId;
   final double size;
-  final AppAvatarShape shape;
   final bool presence;
 
   /// Drawn in the presence dot's place; [presence] is then not shown or looked up.
@@ -102,9 +126,6 @@ class UserAvatar extends ConsumerWidget {
   /// How the accessible name reads the [speaking] ring.
   final String speakingLabel;
 
-  /// Drawn instead of initials on a square avatar with no picture (a bot).
-  final Widget? placeholder;
-
   /// A picture that is not this person's own, such as a linked account's; skips the avatar lookup.
   final ImageProvider? image;
 
@@ -115,22 +136,40 @@ class UserAvatar extends ConsumerWidget {
   /// The surface under the avatar, when not the base one; see [AppAvatar.surfaceColor].
   final Color? surfaceColor;
 
+  /// Who it is, where the caller already knows; null looks it up.
+  final AvatarSubject? subject;
+
   final (int?,)? _known;
+  final bool _posted;
+
+  /// A webhook's mark in place of initials: its name is whatever a post claimed.
+  Widget? _placeholder(BuildContext context, AvatarSubject subject) {
+    if (subject != AvatarSubject.webhook) return null;
+    return Icon(
+      AppIcons.code,
+      size: math.min(AppSizes.icon20, size * 0.6),
+      color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+    );
+  }
 
   /// One colour per person: theirs, else the preset the server would give them.
   Color? _tint(WidgetRef ref, String? id) {
     if (profileColour != null || id == null) return profileColour;
-    if (shape != AppAvatarShape.circle) return null;
     final key = _known != null || image != null
         ? null
         : ref.watch(profileColourKeyProvider(id));
-    return profileColourOf(index: key?.index, rgb: key?.rgb) ??
-        defaultProfileColour(id);
+    return personColour(id, key);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = userId;
+    final AvatarSubject who =
+        subject ??
+        (id == null
+            ? AvatarSubject.person
+            : ref.watch(avatarSubjectProvider(id)));
+    final shape = _posted ? AppAvatarShape.square : who.shape;
     final version = id == null || image != null
         ? null
         : _known != null
@@ -165,7 +204,7 @@ class UserAvatar extends ConsumerWidget {
       ringColor: ringColor,
       semanticLabel: semanticLabel,
       speakingLabel: speakingLabel,
-      placeholder: placeholder,
+      placeholder: _placeholder(context, who),
       surfaceColor: surfaceColor,
     );
     // The ring's pulse is a ticker; a hidden window should not run it, but an unfocused one is still watched.

@@ -105,8 +105,6 @@ class _NameEntrySheetState extends State<NameEntrySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -119,21 +117,11 @@ class _NameEntrySheetState extends State<NameEntrySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppSheetHeader(
               widget.title,
-              style: AppText.heading.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption: widget.subtitle,
+              padding: const EdgeInsets.only(bottom: AppSpacing.s16),
             ),
-            if (widget.subtitle != null) ...[
-              const SizedBox(height: AppSpacing.s4),
-              Text(
-                widget.subtitle!,
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.s16),
             AppInput(
               counterMax: entityNameMaxChars,
               controller: _name,

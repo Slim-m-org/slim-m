@@ -16,7 +16,6 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -31,12 +30,13 @@ import '../../voice/widgets/voice_chat_unread_dot.dart';
 import '../widgets/canvas_clear_scope.dart';
 import '../widgets/canvas_clear_sheet.dart';
 import 'canvas_export_entry.dart' show openCanvasExport;
+import 'canvas_group_actions.dart';
 import 'canvas_overflow_sections.dart';
 import 'canvas_people_sheet.dart';
 import '../../../widgets/covers_page.dart';
 import '../../../widgets/context_menu_focus.dart';
 import '../../../widgets/dock_collapse.dart' show DockPopupPin;
-import 'canvas_tools_row.dart' show CanvasHiddenTile;
+import 'canvas_dock_data.dart';
 
 /// The bar's own overflow trigger and the confirm dialog behind Clear.
 ///
@@ -50,104 +50,18 @@ import 'canvas_tools_row.dart' show CanvasHiddenTile;
 class CanvasOverflowMenu extends StatefulWidget {
   const CanvasOverflowMenu({
     super.key,
-    this.onAddImageFile,
-    required this.canDraw,
-    required this.canManage,
-    required this.onClear,
-    required this.selection,
-    required this.onBringToFront,
-    required this.onSendToBack,
-    required this.onDeleteSelected,
-    required this.activityLogOpen,
-    required this.onToggleActivityLog,
-    required this.onToggleFullscreen,
-    this.fullscreen = false,
-    required this.tool,
-    required this.shapeKind,
-    required this.onShapeKindChanged,
-    required this.hasSelfBubble,
-    required this.selfBubbleHidden,
-    required this.onToggleSelfBubbleHidden,
-    required this.hiddenTiles,
-    required this.onShowTile,
+    required this.data,
     this.opensBelow = false,
-    this.scopedClear,
     this.chatChannelId,
-    this.toolsHidden = false,
-    this.onToggleToolsHidden,
-    this.readOnly = false,
   });
+
+  final CanvasDockData data;
 
   /// The voice channel whose text chat a row here opens, for a header with no room for its own toggle; null for none.
   final String? chatChannelId;
 
-  /// Null hides "Clear part of the canvas".
-  final CanvasScopedClear? scopedClear;
-
   /// Opens under the button rather than over it, for a trigger in the header.
   final bool opensBelow;
-
-  /// Picks an image file to place; null where the canvas cannot place one.
-  final VoidCallback? onAddImageFile;
-
-  /// False while the pane's own error banner is up - see
-  /// `canvas_tools_row.dart`'s `canDraw` for the full reasoning; this is the
-  /// same signal reaching the CTA's other named affordance, "paste an
-  /// image".
-  final bool canDraw;
-
-  final bool canManage;
-  final Future<void> Function() onClear;
-
-  /// The bar's own current tool, read only to decide whether the shape-kind
-  /// rows below apply - this menu never changes it.
-  final CanvasTool tool;
-  final CanvasShapeKind shapeKind;
-  final ValueChanged<CanvasShapeKind> onShapeKindChanged;
-
-  /// The one object currently selected for a resize or reorder, or null.
-  /// "Bring to front"/"Send to back" appear only while this holds an id,
-  /// the same "no button that would just do nothing" choice
-  /// `AppSegmentedOption.disabled` already makes elsewhere on this canvas.
-  final ValueListenable<String?> selection;
-  final ValueChanged<String> onBringToFront;
-  final ValueChanged<String> onSendToBack;
-
-  /// Removes the current selection outright - an image, note, shape, or a
-  /// reorder-selected stroke - with no confirm dialog, the same immediacy
-  /// the eraser tool already gives a stroke it hit-tests directly. Undo
-  /// reverses it exactly the way it reverses an erase.
-  final ValueChanged<String> onDeleteSelected;
-
-  /// The accessibility fallback's own open state, so the item's label says
-  /// which way a tap goes rather than a bare "Activity log" that reads the
-  /// same whether it opens or closes the panel.
-  final bool activityLogOpen;
-  final VoidCallback onToggleActivityLog;
-
-  /// Drops the pane's chrome, or restores it while [fullscreen] is on.
-  final VoidCallback onToggleFullscreen;
-  final bool fullscreen;
-
-  /// Whether the caller has a camera bubble on this canvas at all right now
-  /// - see `canvas_bar.dart`'s own doc on why the toggle below is absent
-  /// rather than merely disabled when this is false.
-  final bool hasSelfBubble;
-  final bool selfBubbleHidden;
-  final VoidCallback onToggleSelfBubbleHidden;
-
-  /// Every remote tile hidden on this viewer's own canvas this call, and
-  /// the recovery action for each - see [CanvasHiddenTile]'s own doc for
-  /// why a hide must stay reversible.
-  final List<CanvasHiddenTile> hiddenTiles;
-  final ValueChanged<String> onShowTile;
-
-  /// Whether the drawing tools are folded away, and the item that flips it; null offers none.
-  final bool toolsHidden;
-  final VoidCallback? onToggleToolsHidden;
-
-  /// A spectator: only the items that change this viewer's own view.
-  final bool readOnly;
 
   @override
   State<CanvasOverflowMenu> createState() => _CanvasOverflowMenuState();
@@ -193,7 +107,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
       builder: (sheet) {
         _sheet = sheet;
         return ValueListenableBuilder<String?>(
-          valueListenable: widget.selection,
+          valueListenable: widget.data.selection,
           builder: (context, selected, _) =>
               AppSheetMenu(children: _menuItems(context, selected)),
         );
@@ -213,17 +127,17 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
 
   void _toggleActivityLog() {
     _hide();
-    widget.onToggleActivityLog();
+    widget.data.onToggleActivityLog();
   }
 
   void _enterFullscreen() {
     _hide();
-    widget.onToggleFullscreen();
+    widget.data.onToggleFullscreen();
   }
 
   void _toggleSelfBubble() {
     _hide();
-    widget.onToggleSelfBubbleHidden();
+    widget.data.onToggleSelfBubbleHidden();
   }
 
   /// Opens a modal once the menu is gone: its closing focus scope would otherwise take focus back from the new route.
@@ -242,7 +156,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
 
   void _showTile(String key) {
     _hide();
-    widget.onShowTile(key);
+    widget.data.onShowTile(key);
   }
 
   /// The confirmation names the real Undo path rather than claiming
@@ -266,7 +180,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
       confirmLabel: 'Clear canvas',
       cancelLabel: 'Keep canvas',
     );
-    if (confirmed) await widget.onClear();
+    if (confirmed) await widget.data.onClear();
   }
 
   @override
@@ -310,22 +224,22 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
 
   void _bringToFront(String objectId) {
     _hide();
-    widget.onBringToFront(objectId);
+    widget.data.onBringToFront(objectId);
   }
 
   void _sendToBack(String objectId) {
     _hide();
-    widget.onSendToBack(objectId);
+    widget.data.onSendToBack(objectId);
   }
 
   void _delete(String objectId) {
     _hide();
-    widget.onDeleteSelected(objectId);
+    widget.data.onDeleteSelected(objectId);
   }
 
   void _pickShapeKind(CanvasShapeKind kind) {
     _hide();
-    widget.onShapeKindChanged(kind);
+    widget.data.onShapeKindChanged(kind);
   }
 
   /// The height between the trigger and the screen edge the menu opens toward, so a short screen scrolls it instead of cutting rows off.
@@ -369,7 +283,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
               child: ContextMenuKeyboardScope(
                 onDismiss: _hide,
                 child: ValueListenableBuilder<String?>(
-                  valueListenable: widget.selection,
+                  valueListenable: widget.data.selection,
                   builder: (context, selected, _) => AppMenu(
                     width: 280,
                     maxHeight: _roomForMenu(),
@@ -385,11 +299,11 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
   }
 
   CanvasOverflowSections get _sections => CanvasOverflowSections(
-    hiddenTiles: widget.hiddenTiles,
-    tool: widget.tool,
-    shapeKind: widget.shapeKind,
-    canManage: widget.canManage,
-    scopedClear: widget.scopedClear,
+    hiddenTiles: widget.data.hiddenTiles,
+    tool: widget.data.tool,
+    shapeKind: widget.data.shapeKind,
+    canManage: widget.data.canManage,
+    scopedClear: widget.data.scopedClear,
     onShowTile: _showTile,
     onPickShapeKind: _pickShapeKind,
     onBringToFront: _bringToFront,
@@ -402,26 +316,27 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
 
   List<Widget> _menuItems(BuildContext context, String? selected) {
     return [
-      if (widget.onAddImageFile case final addImage? when !widget.readOnly)
+      if (widget.data.onAddImageFile case final addImage?
+          when !widget.data.readOnly)
         AppMenuItem(
           label: 'Add image from file',
           leading: AppIcons.image,
-          onTap: widget.canDraw
+          onTap: widget.data.canDraw
               ? () => _openAfterClose(() async => addImage())
               : null,
         ),
-      if (!widget.readOnly)
+      if (!widget.data.readOnly)
         CanvasModuleTileScope.menuItems(
           open: (place) => _openAfterClose(() async => place()),
         ),
       AppMenuItem(
-        label: widget.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen',
+        label: widget.data.fullscreen ? 'Exit fullscreen' : 'Enter fullscreen',
         leading: AppIcons.expand,
         onTap: _enterFullscreen,
       ),
-      if (widget.onToggleToolsHidden case final toggle?)
+      if (widget.data.offeredToolsToggle case final toggle?)
         AppMenuItem(
-          label: widget.toolsHidden
+          label: widget.data.toolsHidden
               ? 'Show drawing tools'
               : 'Hide drawing tools',
           leading: AppIcons.pen,
@@ -446,16 +361,16 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
         ),
       ..._withDivider([
         // A screen reader's fallback for the drawing; a sighted viewer already sees what it lists.
-        if (widget.activityLogOpen ||
+        if (widget.data.activityLogOpen ||
             MediaQuery.accessibleNavigationOf(context))
           AppMenuItem(
-            label: widget.activityLogOpen
+            label: widget.data.activityLogOpen
                 ? 'Hide activity log'
                 : 'Show activity log',
             leading: AppIcons.activityLog,
             onTap: _toggleActivityLog,
           ),
-        if (!widget.readOnly)
+        if (!widget.data.readOnly)
           Consumer(
             builder: (context, ref, _) => AppMenuItem(
               label: ref.watch(canvasGridSnapProvider)
@@ -468,7 +383,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
               },
             ),
           ),
-        if (widget.hasSelfBubble) ...[
+        if (widget.data.hasSelfBubble) ...[
           AppMenuItem(
             label: 'People here',
             leading: AppIcons.members,
@@ -478,9 +393,13 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
         ],
       ]),
       ..._sections.hiddenTileItems(),
-      if (!widget.readOnly) ...[
+      if (!widget.data.readOnly) ...[
         ..._sections.shapeKindItems(),
-        if (selected != null) ..._sections.selectionItems(selected),
+        if (selected != null)
+          ..._sections.selectionItems(
+            selected,
+            CanvasGroupActionsScope.maybeOf(this.context)?.rights(),
+          ),
         ..._sections.manageItems(),
       ],
     ];
@@ -491,7 +410,7 @@ class _CanvasOverflowMenuState extends State<CanvasOverflowMenu> {
       items.isEmpty ? const [] : [const AppMenuDivider(), ...items];
 
   Widget _selfBubbleItem() => AppMenuItem(
-    label: widget.selfBubbleHidden
+    label: widget.data.selfBubbleHidden
         ? 'Show my camera bubble'
         : 'Hide my camera bubble',
     leading: AppIcons.camera,

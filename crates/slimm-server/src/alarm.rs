@@ -26,4 +26,5 @@ pub(crate) struct Alarms {
     pub(crate) redraw: Alarm,
     pub(crate) module_timer: Alarm,
     pub(crate) poll_end: Alarm,
+    pub(crate) join_notice: Alarm,
 }

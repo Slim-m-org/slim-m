@@ -11,7 +11,8 @@ use tokio::sync::OnceCell;
 use super::Store;
 use crate::identity::purpose;
 
-/// Keys derived from the identity secret, read once: the secret never changes after first boot.
+/// Keys read once, since none changes while the server runs. All but `join_marks` are derived
+/// from the identity secret.
 #[derive(Default)]
 pub(in crate::store) struct DerivedKeys {
     module_caller: OnceCell<[u8; 32]>,
@@ -20,6 +21,7 @@ pub(in crate::store) struct DerivedKeys {
     discord: OnceCell<[u8; 32]>,
     push_send_id: OnceCell<[u8; 32]>,
     link_portal: OnceCell<[u8; 32]>,
+    pub(in crate::store) join_marks: OnceCell<[u8; 32]>,
 }
 
 impl Store {

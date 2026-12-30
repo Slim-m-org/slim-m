@@ -17,6 +17,8 @@ DELETE /channels/$channelId/messages/$messageId/pin
 DELETE /channels/$channelId/overwrites/${kind.wire}/$id
 DELETE /channels/$channelId/thread-members/$userId
 DELETE /channels/$channelId/voice/call-audio
+DELETE /channels/$channelId/voice/hands
+DELETE /channels/$channelId/voice/hands/$userId
 DELETE /channels/$channelId/voice/heartbeat
 DELETE /debug-logs/$id
 DELETE /devices/$deviceId
@@ -36,6 +38,7 @@ DELETE /me/links/slack
 DELETE /me/links/steam
 DELETE /me/nickname
 DELETE /members/$userId/account
+DELETE /members/$userId/new-account
 DELETE /members/$userId/nickname
 DELETE /members/$userId/removal
 DELETE /members/$userId/roles/$roleId
@@ -80,6 +83,7 @@ PUT /channels/$channelId/unread
 PUT /channels/$channelId/voice/call-audio/consent
 PUT /channels/$channelId/voice/card
 PUT /channels/$channelId/voice/deafened
+PUT /channels/$channelId/voice/hand
 PUT /channels/$channelId/voice/muted
 PUT /channels/$channelId/watch-session/viewing
 PUT /channels/order

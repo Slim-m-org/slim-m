@@ -11,13 +11,11 @@ import '../../channels/providers/channel_by_id_provider.dart';
 import '../../connection/providers/connection_report.dart';
 import '../providers/call_audio.dart';
 import '../providers/call_mark_chip.dart';
-import '../providers/call_privacy.dart';
 import '../providers/dm_call_ring_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_ping.dart';
 import 'call_mark_chip.dart';
 import 'call_duration.dart';
-import 'call_privacy_mark.dart';
 import 'voice_ping_readout.dart';
 
 /// Channel name, then [mode] when the canvas is open, then count and timer.
@@ -79,12 +77,6 @@ class CallHeaderLine extends ConsumerWidget {
     final factsRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (ref.watch(
-          channelCallPrivacyProvider(channelId).select((p) => p.isEncrypted),
-        )) ...[
-          CallPrivacyMark(channelId: channelId),
-          const SizedBox(width: AppSpacing.s8),
-        ],
         Text(calling ? 'Calling…' : '$count in call', style: facts),
         if (voice.connectedAt != null) ...[
           Text(' · ', style: facts),
@@ -94,7 +86,6 @@ class CallHeaderLine extends ConsumerWidget {
           Text(' · ', style: facts),
           VoicePingReadout(
             style: facts,
-            channelId: channelId,
             routeConcern:
                 live &&
                 ref.watch(

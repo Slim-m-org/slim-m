@@ -6,7 +6,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
@@ -19,9 +18,7 @@ import '../../../../widgets/run_guarded.dart';
 import '../../providers/debug_logs_controller.dart';
 import '../../providers/theme_file_io.dart';
 import '../../widgets/settings_entity_row.dart';
-
-String _size(int bytes) =>
-    bytes < 1024 ? '$bytes B' : '${(bytes / 1024).ceil()} KB';
+import '../../../../widgets/copy_with_notice.dart';
 
 String _fileName(api.DebugLogEntry entry) =>
     'debug-log-${entry.username}-${entry.id}.txt';
@@ -57,11 +54,8 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
       (await ref.read(apiProvider).getDebugLog(widget.entry.id)).log;
 
   Future<void> _copy() => _run('copy the debug log', () async {
-    await Clipboard.setData(ClipboardData(text: await _text()));
-    if (!mounted) return;
-    ref
-        .read(toastsProvider.notifier)
-        .show('Debug log copied', severity: AppToastSeverity.success);
+    final toasts = ref.read(toastsProvider.notifier);
+    await copyWithNotice(toasts, await _text(), 'Debug log copied');
   });
 
   Future<void> _download() => _run('download the debug log', () async {
@@ -99,7 +93,7 @@ class _DebugLogRowState extends ConsumerState<DebugLogRow> {
       headline: sender,
       details: [
         Text(
-          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} - ${_size(entry.sizeBytes)}',
+          '${formatRelativeAgeMs(entry.createdAt, weeks: true)} - ${formatByteSize(entry.sizeBytes)}',
           style: caption,
         ),
         Text('${entry.platform} - ${entry.appVersion}', style: caption),

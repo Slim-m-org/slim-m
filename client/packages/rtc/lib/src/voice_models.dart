@@ -54,6 +54,10 @@ enum VoiceDisconnect {
   /// on another device; the app layer reclassifies the SFU's own reason into this.
   movedToOtherDevice,
 
+  /// A moderator timed this account out, which takes it out of the call; the app layer
+  /// reclassifies [removed] into this from the server's own word.
+  timedOut,
+
   /// The connection dropped and reconnecting did not recover it.
   connectionLost,
 
@@ -66,6 +70,7 @@ enum VoiceDisconnect {
           'You joined this call from another device, so this one left it.',
         removed => "You're no longer in this call.",
         movedToOtherDevice => 'Your call moved to another device.',
+        timedOut => 'A moderator timed you out, so you left the call.',
         heartbeatLagEviction =>
           'The call dropped for a moment. Reconnecting...',
         connectionLost => 'The call disconnected and could not reconnect.',
@@ -93,6 +98,9 @@ enum CallPresence {
 /// The participant attribute that marks a deafened listener.
 const String kDeafenedAttribute = 'deafened';
 
+/// The attribute the server sets while a hand is up: when it went up, by the server's clock.
+const String kHandAttribute = 'hand_raised_at';
+
 /// The identity prefix of the participant that speaks a `/tts` line for someone.
 const String kSpeechIdentityPrefix = 'tts-';
 
@@ -109,6 +117,7 @@ class VoiceParticipant {
     this.shareSurface = ShareSurface.screen,
     this.audioLevel = 0,
     this.isDeafened = false,
+    this.handRaisedAt,
     this.presence = CallPresence.live,
   });
 
@@ -154,6 +163,12 @@ class VoiceParticipant {
   /// participant attribute, see [kDeafenedAttribute].
   final bool isDeafened;
 
+  /// When their hand went up, in the server's milliseconds, so every device
+  /// sorts the hands the same way; null while it is down. See [kHandAttribute].
+  final int? handRaisedAt;
+
+  bool get handRaised => handRaisedAt != null;
+
   /// Whether the call vouches for them right now; see [CallPresence].
   final CallPresence presence;
 
@@ -169,6 +184,7 @@ class VoiceParticipant {
     ShareSurface? shareSurface,
     double? audioLevel,
     bool? isDeafened,
+    int? handRaisedAt,
     CallPresence? presence,
   }) =>
       VoiceParticipant(
@@ -183,6 +199,7 @@ class VoiceParticipant {
         shareSurface: shareSurface ?? this.shareSurface,
         audioLevel: audioLevel ?? this.audioLevel,
         isDeafened: isDeafened ?? this.isDeafened,
+        handRaisedAt: handRaisedAt ?? this.handRaisedAt,
         presence: presence ?? this.presence,
       );
 
@@ -199,6 +216,7 @@ class VoiceParticipant {
       other.hasShareAudio == hasShareAudio &&
       other.shareSurface == shareSurface &&
       other.isDeafened == isDeafened &&
+      other.handRaisedAt == handRaisedAt &&
       other.presence == presence;
 
   @override
@@ -213,6 +231,7 @@ class VoiceParticipant {
         hasShareAudio,
         shareSurface,
         isDeafened,
+        handRaisedAt,
         presence,
       );
 }

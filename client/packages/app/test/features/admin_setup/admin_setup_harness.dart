@@ -21,6 +21,7 @@ import 'package:slimm_app/src/features/first_run/providers/first_run_controller.
 import 'package:slimm_app/src/features/first_run/widgets/first_run_gate.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/permissions.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_data/data.dart' hide Message;
 import 'package:slimm_design_system/design_system.dart';
@@ -58,6 +59,7 @@ class SetupFacts {
     this.failName = false,
     this.others = 0,
     this.capabilities = const [],
+    this.soundboardEnabled,
   });
 
   bool claimedByMe;
@@ -76,6 +78,9 @@ class SetupFacts {
   /// People besides the owner.
   int others;
   List<String> capabilities;
+
+  /// Null as from a server older than the switch.
+  bool? soundboardEnabled;
 
   Map<String, Object?> json() => {
     'claimed_by_me': claimedByMe,
@@ -154,6 +159,7 @@ http.Response _handle(
       'managed': facts.managed,
       'capabilities': facts.capabilities,
       'read_only': facts.readOnly,
+      'soundboard_enabled': ?facts.soundboardEnabled,
     });
   }
   if (path == '/me') {
@@ -166,7 +172,7 @@ http.Response _handle(
     });
   }
   if (path == '/space/retention/preview') return _json({'messages': 0});
-  final body = state.putIfAbsent(path, () => _defaults[path] ?? {});
+  final body = state.putIfAbsent(path, () => {...?_defaults[path]});
   if (request.method == 'PATCH' || request.method == 'PUT') {
     final sent = jsonDecode(request.body) as Map<String, dynamic>;
     if (path == '/space/settings' && facts.failName) {
@@ -174,6 +180,9 @@ http.Response _handle(
     }
     (body as Map).addAll(sent);
     if (sent['name'] case final String name) facts.spaceName = name;
+    if (sent['soundboard_enabled'] case final bool on) {
+      facts.soundboardEnabled = on;
+    }
   }
   if (path.endsWith('/avatar') || path == '/space/banner') {
     return http.Response('', 404);
@@ -233,6 +242,7 @@ Future<AdminSetupRig> pumpAdminSetup(
   final container = ProviderContainer(
     overrides: [
       ...overrides,
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       fakeMicPreview(FakeMicSource()),
       sessionProvider.overrideWithValue(
         api.SessionStore(

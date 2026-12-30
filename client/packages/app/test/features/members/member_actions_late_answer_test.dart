@@ -14,11 +14,14 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/widgets/member_actions.dart';
 import 'package:slimm_app/src/features/voice/providers/dm_call.dart';
+import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
+import '../../support/fake_sync.dart';
 
 const _bob = api.UserProfile(
   id: 'bob',
@@ -32,7 +35,10 @@ typedef _Rig = ({
   GoRouter router,
   BuildContext Function() host,
   Completer<void> answer,
+  StateController<bool> putAway,
 });
+
+final _putAway = StateProvider<bool>((ref) => false);
 
 Future<_Rig> _pump(WidgetTester tester) async {
   final db = SlimmDatabase(NativeDatabase.memory());
@@ -52,8 +58,17 @@ Future<_Rig> _pump(WidgetTester tester) async {
         ),
       ),
       storeProvider.overrideWith((ref) async => MessageStore(db)),
+      syncControllerProvider.overrideWith(NoopSyncController.new),
+      phonePutAwayProvider.overrideWith((ref) => ref.watch(_putAway)),
       mockApiOverride((request) async {
         await answer.future;
+        if (request.url.path.endsWith('/ring')) {
+          return http.Response(
+            jsonEncode({'ring_id': 'ring-1', 'timeout_ms': 45000}),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
         return http.Response(
           jsonEncode({
             'channel_id': 'dm1',
@@ -102,6 +117,7 @@ Future<_Rig> _pump(WidgetTester tester) async {
     router: router,
     host: () => host,
     answer: answer,
+    putAway: container.read(_putAway.notifier),
   );
 }
 
@@ -140,6 +156,39 @@ void main() {
       '/elsewhere',
     );
     expect(rig.container.read(dmCallOpenProvider), isNull);
+  });
+
+  testWidgets('a late answer rings nobody from a phone put away meanwhile', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+
+    final pending = callMember(rig.host(), rig.container, _bob);
+    rig.putAway.state = true;
+    rig.answer.complete();
+    await tester.runAsync(() => pending);
+    await tester.pump();
+
+    expect(
+      rig.router.routerDelegate.currentConfiguration.uri.path,
+      '/channels/dm1',
+    );
+    expect(rig.container.read(dmCallOpenProvider), isNull);
+  });
+
+  testWidgets('somebody who opens that chat meanwhile still calls', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+
+    final pending = callMember(rig.host(), rig.container, _bob);
+    rig.router.go('/channels/dm1');
+    await tester.pump();
+    rig.answer.complete();
+    await tester.runAsync(() => pending);
+    await tester.pump();
+
+    expect(rig.container.read(dmCallOpenProvider), 'dm1');
   });
 
   testWidgets('a page pushed over the chat is not taken over either', (

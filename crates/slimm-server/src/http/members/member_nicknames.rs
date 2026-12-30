@@ -21,9 +21,9 @@ use super::super::auth::validate_label;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
 use super::super::participant::{Participant, require_participant};
 use super::{authorize, require};
-use crate::hub::Event;
 use crate::ids::UserId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
@@ -82,6 +82,7 @@ async fn apply_set(
 ) -> Result<StatusCode, ApiError> {
     let caller = ctx.user_id;
     require_nickname_right(state, caller, target).await?;
+    new_account::ask(state, caller, Act::Show(&[raw])).await?;
     let (judging, turn) = turn_for(state, ctx).await?;
     authorize_nickname(&judging, caller, target).await?;
     let nickname = raw.trim();
@@ -92,7 +93,7 @@ async fn apply_set(
         .await?
     {
         None => return Err(ApiError::NotFound("no such member")),
-        Some(true) => state.hub.publish(Event::ProfileChanged(target)),
+        Some(true) => crate::http::joining::profile_changed(state, target).await,
         Some(false) => {}
     }
     Ok(StatusCode::NO_CONTENT)
@@ -108,7 +109,7 @@ async fn apply_clear(
     let (judging, turn) = turn_for(state, ctx).await?;
     authorize_nickname(&judging, caller, target).await?;
     if state.store.clear_nickname_in(turn, target, caller).await? {
-        state.hub.publish(Event::ProfileChanged(target));
+        crate::http::joining::profile_changed(state, target).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

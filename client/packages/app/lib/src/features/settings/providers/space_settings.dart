@@ -6,8 +6,12 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/live_events.dart';
 import 'settings_actions.dart';
 
-final spaceSettingsProvider = FutureProvider.autoDispose<api.SpaceSettings>(
-  (ref) => ref.watch(settingsActionsProvider).spaceSettings(),
-);
+final spaceSettingsProvider = FutureProvider.autoDispose<api.SpaceSettings>((
+  ref,
+) {
+  followLive(ref, (event) => event is api.SpaceSettingsChanged);
+  return ref.watch(settingsActionsProvider).spaceSettings();
+});

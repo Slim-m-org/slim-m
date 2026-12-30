@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query};
+use super::joining::is_shown;
 use super::messages::parse_uuid;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::names::names_of;
@@ -57,7 +58,9 @@ async fn get_permissions(
         .as_deref()
         .map(|raw| parse_uuid(raw).map(ChannelId))
         .transpose()?;
-    if state.store.user_profile(user_id).await?.is_none() {
+    if state.store.user_profile(user_id).await?.is_none()
+        || !is_shown(&state, ctx.user_id, user_id).await?
+    {
         return Err(ApiError::NotFound("no such member"));
     }
     let permissions = match channel_id {
@@ -143,6 +146,10 @@ async fn get_hidden_channels(
     Path(user_id): Path<String>,
 ) -> Result<Json<HiddenChannelsDto>, ApiError> {
     let user_id = UserId(parse_uuid(&user_id)?);
+    if !is_shown(&state, ctx.user_id, user_id).await? {
+        let channel_ids = Vec::new();
+        return Ok(Json(HiddenChannelsDto { channel_ids }));
+    }
     let managed = Permissions::VIEW_CHANNEL.union(Permissions::MANAGE_ROLES);
     // Anybody may ask, so somebody who could be told nothing costs next to nothing.
     let hidden = match state

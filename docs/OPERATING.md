@@ -50,6 +50,11 @@ To set one of those you need a compose override file that adds it to the `server
 | `SLIMM_LINK_PREVIEW_ALLOW` | unset | Comma-separated public IPs or CIDRs in this server's own IPv6 network that count as the open internet, for example a website on the same computer. Every member can make the server fetch from them with a link, and so can a module without the Private network approval, so name only what strangers may read too. Private addresses cannot be opened this way. Bad entries are logged at startup and ignored as above. | yes |
 | `SLIMM_DOCKER_HOST_ADDRESS` | unset | Comma-separated LAN IPs of the machine running docker, for example `192.168.1.50`. A module with the Private network approval may never reach them. Set it when you do not set `SLIMM_DIRECT_ADDRESSES`. | yes |
 | `SLIMM_CLAIM_TOKEN` | unset | While the server has no owner, registering needs this value; without it the answer is 403 `claim_token_required`. Make it long and random (`openssl rand -hex 16`) and open the web app as `https://<your address>/app/#claim=<value>` (leave out `/app` if the app sits at the root): the app sends it and takes it out of the address bar. Only the web app served from the server's own address reads it, so the first account cannot be made from the desktop or phone apps. The part after `#` never leaves the browser, so it is in no proxy log and no `Referer`. The older `?claim=` form is still read for one version, and a proxy may log that one. No effect once there is an owner. | yes |
+| `SLIMM_SMTP_HOST` | unset | The mail server that sends the codes for new members (see [Mail](#mail)). Unset, the server sends no mail and offers no step that needs one. | yes |
+| `SLIMM_SMTP_PORT` | by security | 587 for `starttls`, 465 for `tls`, 25 for `none`. | yes |
+| `SLIMM_SMTP_SECURITY` | `starttls` | `starttls`, `tls`, or `none` for a mail server on the same machine. Both kinds of TLS check the certificate and never fall back to plain text. `none` with a password stops startup. | yes |
+| `SLIMM_SMTP_USERNAME`, `SLIMM_SMTP_PASSWORD` | unset | The login at the mail server. Set both or neither. | yes |
+| `SLIMM_SMTP_FROM` | unset | The address the mails come from, for example `space@example.org`, without a name. Needed with `SLIMM_SMTP_HOST`. | yes |
 | `SLIMM_SPACE_NAME` | unset | The Space's name on a database nobody has registered on yet. It never changes a name that was already set, or any Space with an account. A name the settings page would refuse stops startup. | yes |
 | `SLIMM_MANAGED` | unset | `1` says somebody else runs this machine. `/version` reports it, the app leaves out what the machine can carry and its hardware tips, and the low disk, backup and data key storage alerts are not raised. Any word other than `1`, `0`, `on`, `off`, `true` or `false` stops startup. | yes |
 | `SLIMM_READ_ONLY` | unset | `1` lets everything be read and nothing changed. Signing in and out, password reset codes (issuing and using them), syncing, exporting, download links and deleting your own account keep working, and so does setting up a second factor while the Space requires one of administrators; every other change answers 403 `read_only`, from apps, bots and the socket alike. Retention and expiry keep deleting what was promised to go by a date (messages, attachments, call transcripts and history, idle trial accounts). Jobs that send or post (schedules, timers, polls ending, module events, alerts, waiting pushes, a Discord copy) rest until a start without it. Accepts the same words as `SLIMM_MANAGED`. | yes |
@@ -411,7 +416,7 @@ What was never encrypted stays readable: backups from before, attachments stored
 
 Members can turn on TOTP (an authenticator app) from their own settings, under Two-factor authentication.
 Enrolment is two steps: the server issues a secret, and only a confirmed code switches the factor on and returns ten one-time recovery codes.
-The operator sets the deployment policy in Space settings, under Invites, Two-factor authentication.
+The operator sets the deployment policy in Space settings, under Joining, Two-factor authentication.
 
 | Policy | Effect |
 | --- | --- |
@@ -552,6 +557,24 @@ What else is true here:
 Keep the recovery codes somewhere other than the phone, and give a second person ADMINISTRATOR before you enrol on the owner account.
 [deploy/README.md](../deploy/README.md) covers backups, and a restore from before you enrolled also removes the factor, along with everything else since.
 
+## Mail
+
+A Space can ask new members to prove a mail address (space settings, off by default).
+That needs a mail server of yours: set `SLIMM_SMTP_HOST` and `SLIMM_SMTP_FROM`, and a login if it asks for one.
+The settings page shows when the mail server takes no mails (a single refused recipient does not count), and the log says why, without the address.
+
+What is kept:
+
+- The address itself is never stored and never logged. It is in memory until the mail is handed over. Your mail server may log it on its own.
+- A keyed hash of the address stays with the account until the account is deleted, or until 30 days after a ban when the account was banned and is deleted. Switching the check off deletes every such hash at once. With it one address makes one account, and a banned person cannot use theirs again. Nobody can read the address back from it, but whoever has both the database and the data key can check a guess. Both lie in the data folder until you keep the key elsewhere (see "The data key").
+- The hash of the code, and how often somebody asked and from which network (also a keyed hash), are kept for a day at most.
+- When the data key is lost these hashes are worth nothing, and the server deletes them.
+
+A mail holds the code and the name of the Space, and nothing a stranger could have written.
+An account gets at most six codes a day, an address six mails a day, one network 20 codes an hour, and the server sends 100 mails an hour.
+Behind a public proxy that is not in `SLIMM_TRUSTED_PROXIES` everybody seems to come from one address, so this limit and the check for returning people do not work until you add it.
+Somebody who gets no mail can still be let in by hand.
+
 ## Usernames
 
 Usernames are unique without regard to letter case, so `Alice` cannot register beside `alice`, and sign-in ignores case.
@@ -560,6 +583,28 @@ A deployment that already held a colliding pair kept the name for the account th
 Every other account in the group was renamed to its own name plus `_` and the last eight hex digits of its id.
 `username_collision_renames` records the old and new name of each, so you can tell those members what to sign in with.
 Display names were not touched.
+
+## New account limits
+
+For a while a new account cannot send links, pictures or files, add webhooks, mention everyone, or start a private conversation or group with somebody it shares no conversation with.
+Plain text, reactions, calls, answering whoever wrote first and writing to moderators all work.
+The point is to make coming back with a fresh account after a ban dull, and to stop spam.
+
+A Space sets it under Invites, in Joining: automatic, off, 1 hour, 1 day, 3 days or 7 days.
+Automatic is 1 day where anybody may join without an invite, and off where an invite is needed.
+It is what a Space has until somebody picks something else.
+People who are already there are never limited: not the accounts that existed when the server was updated, and not the members a Space has when the limit is turned on or made longer, whether by this setting or by opening the Space.
+For somebody who had to wait to be let in, the time starts when the last step ended.
+
+Not limited: anybody with a moderating permission, bots and webhooks, anybody a person gave a role by hand, and anybody a moderator freed from the member's menu (Moderate, Lift limits, needs Kick members).
+A role that came with an invite, an import or a bot does not count.
+
+The server refuses with status 400 and `code: new_account`, so an older app shows the sentence as it is.
+A link means `http://` or `https://` outside code.
+While limited, one message may also name at most 8 different people or roles.
+The options of a bot's slash command are not checked, since only the bot reads them.
+What is given to a module, as a command, inside its app, in a shared room or on a canvas tile, is held like a message, since the module may post it again.
+What is typed into a bot's form is not checked.
 
 ## Push previews
 

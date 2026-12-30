@@ -16,7 +16,6 @@ import 'audio_engine_line.dart';
 import 'broadcast_bridge.dart';
 import 'camera_switching.dart' show CameraTrackFactory;
 import 'camera_devices.dart';
-import 'call_seal.dart';
 import 'camera_join.dart';
 import 'desktop_sources.dart';
 import 'input_gate.dart';
@@ -29,7 +28,6 @@ import 'mic_recovery.dart';
 import 'mic_release.dart';
 import 'pulse_audio.dart';
 import 'replaced_captures.dart';
-import 'sealed_room.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
 import 'start_bitrate_room.dart';
@@ -58,14 +56,10 @@ import 'audio_device_switching.dart';
 /// Builds the LiveKit room a session drives. The injection seam.
 typedef RoomFactory = lk.Room Function();
 
-/// Builds the room of an encrypted call around its [CallSeal].
-typedef SealedRoomFactory = lk.Room Function(CallSeal seal);
-
 /// Builds every collaborator of a [VoiceSession] and holds what they share.
 class VoiceSessionCore {
   VoiceSessionCore({
     RoomFactory? roomFactory,
-    SealedRoomFactory? sealedRoomFactory,
     BroadcastBridge? broadcast,
     DesktopSources? desktopSources,
     CameraDevices? cameraDevices,
@@ -94,7 +88,6 @@ class VoiceSessionCore {
         joinTimings = joinTimings ?? JoinTimings(),
         signal = SignalRoute(signalOpen ?? (_, __) async => null) {
     createRoom = roomFactory ?? _buildRoom;
-    createSealedRoom = sealedRoomFactory ?? _buildSealedRoom;
     listener = VoiceListenerAudio(
       VoiceListenerAudioHost(
         room: () => flow.room,
@@ -256,7 +249,6 @@ class VoiceSessionCore {
   Object? lastError;
 
   late final RoomFactory createRoom;
-  late final SealedRoomFactory createSealedRoom;
   late final VoiceCallFlow flow;
 
   /// Lets other audio keep playing in a call that asks for it.
@@ -312,12 +304,6 @@ class VoiceSessionCore {
   /// Settings has chosen; see [VoiceAudioDevices].
   lk.Room _buildRoom() => buildRoomWithStartBitrate(
         devices.switching.roomOptions(receiveRoomOptions()),
-        signal: signal,
-      );
-
-  lk.Room _buildSealedRoom(CallSeal seal) => buildSealedRoom(
-        devices.switching.roomOptions(receiveRoomOptions()),
-        seal,
         signal: signal,
       );
 

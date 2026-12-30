@@ -8,7 +8,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ use super::escalation::escalation_guard;
 use super::extract::{Authed, Query, enforce};
 use super::messages::parse_uuid;
 use super::role_ladder::Ladder;
+use super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -34,6 +35,7 @@ pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
 pub(super) mod voice_encryption;
 pub(super) mod voice_grants;
+mod voice_hands;
 mod voice_heartbeat;
 mod voice_held;
 pub(super) mod voice_join_gates;
@@ -45,6 +47,8 @@ pub(super) mod voice_one_call;
 pub(super) mod voice_ring;
 pub(super) mod voice_rooms;
 pub(super) mod voice_self_state;
+pub(crate) mod voice_sent;
+pub(super) mod voice_take_out;
 pub(super) mod voice_transcript_marks;
 pub(super) mod voice_transcription;
 pub(super) mod voice_transcripts;
@@ -105,6 +109,18 @@ pub fn routes() -> Router<AppState> {
             put(voice_self_state::set_deafened),
         )
         .route(
+            "/channels/{channel_id}/voice/hand",
+            put(voice_hands::set_own),
+        )
+        .route(
+            "/channels/{channel_id}/voice/hands",
+            delete(voice_hands::lower_all),
+        )
+        .route(
+            "/channels/{channel_id}/voice/hands/{user_id}",
+            delete(voice_hands::lower),
+        )
+        .route(
             "/channels/{channel_id}/voice/speaking",
             post(voice_afk::report_speaking),
         )
@@ -130,6 +146,9 @@ struct TokenResponse {
     token: String,
     expires_at: i64,
     can_publish: bool,
+    /// Set for the AFK channel, where nobody speaks or raises a hand.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_afk_channel: bool,
     /// What the call is; absent where encrypted calls are switched off.
     #[serde(skip_serializing_if = "Option::is_none")]
     call: Option<voice_encryption::CallModeDto>,
@@ -143,6 +162,7 @@ impl TokenResponse {
             token: t.token,
             expires_at: t.expires_at,
             can_publish: t.can_publish,
+            is_afk_channel: false,
             call: call.map(Into::into),
         }
     }
@@ -168,7 +188,8 @@ async fn join_rights(
     let permissions = voice_held::to_enter(state, user_id, channel_id).await?;
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
-        return Err(ApiError::Forbidden);
+        let missing = needed.remove(permissions);
+        return Err(write_refusal::refusal(state, user_id, channel_id, missing).await?);
     }
     let channel = callable_channel(state, channel_id).await?;
     // The draw grant follows the board, so a closed one hands out no data channel.
@@ -255,8 +276,11 @@ async fn token(
             state
                 .voice
                 .asked_calls()
-                .note(ctx.user_id, channel_id, grants);
-            Ok(Json(TokenResponse::new(token, call)))
+                .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
+            Ok(Json(TokenResponse {
+                is_afk_channel: voice_grants::is_afk_channel(&state, channel_id).await,
+                ..TokenResponse::new(token, call)
+            }))
         }
         // No SFU is a supported configuration, not a fault; say so plainly.
         Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
@@ -329,6 +353,9 @@ struct RosterParticipantDto {
     has_video: bool,
     is_muted: bool,
     is_deafened: bool,
+    /// When their raised hand went up, in unix milliseconds; absent while it is down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hand_raised_at: Option<i64>,
     /// Whether this is the caller's own connection from the device asking, so a leftover of it never reads as another device.
     this_device: bool,
 }
@@ -406,6 +433,7 @@ async fn roster(
             has_video: participant.has_video,
             is_muted: participant.is_muted,
             is_deafened: participant.is_deafened,
+            hand_raised_at: participant.hand_raised_at,
         });
     }
 
@@ -462,24 +490,12 @@ async fn kick(
             .await?;
     }
 
-    match state.voice.remove_participant(channel_id, target).await {
-        Ok(()) => {
-            if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await
-            {
-                tracing::warn!(
-                    ?err,
-                    "voice kick done, but its history entry was not written"
-                );
-            }
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Err(VoiceError::Unavailable) => Err(ApiError::NotConfigured(
-            "this server has no voice configured",
-        )),
-        // Unreachable SFU is a 503, not a 500; see the note on this function.
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not evict a voice participant");
-            Err(ApiError::Unavailable)
-        }
+    voice_take_out::take_out_or_fail(&state, channel_id, target).await?;
+    if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await {
+        tracing::warn!(
+            ?err,
+            "voice kick done, but its history entry was not written"
+        );
     }
+    Ok(StatusCode::NO_CONTENT)
 }

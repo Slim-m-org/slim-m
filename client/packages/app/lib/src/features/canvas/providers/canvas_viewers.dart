@@ -7,12 +7,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../members/providers/person_name.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../providers/sync_controller.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
+import '../../../providers/session_scope.dart';
 
 /// The roster as last read, and whether a read has landed at all.
 class CanvasViewersState {
@@ -38,8 +40,11 @@ class CanvasViewersController extends Notifier<CanvasViewersState> {
 
   @override
   CanvasViewersState build() {
-    ref.watch(sessionProvider);
+    followSession(ref);
     _disposed = false;
+    // A read still in flight was asked for whoever was here before.
+    _generation++;
+    _inFlight = null;
     final events = ref.read(liveEventsProvider).listen(_onEvent);
     ref.onDispose(() {
       _disposed = true;
@@ -195,9 +200,7 @@ final canvasViewerPeopleProvider =
         for (final v in viewers)
           CanvasViewerPerson(
             id: v.userId,
-            name: profiles.containsKey(v.userId)
-                ? profiles[v.userId]?.displayName ?? 'Deleted user'
-                : 'Someone',
+            name: personName(v.userId, authorResolution(profiles, v.userId)),
           ),
       ];
     });

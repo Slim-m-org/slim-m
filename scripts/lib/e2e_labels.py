@@ -41,9 +41,10 @@ DND = "Do not disturb"
 
 # Space settings
 INVITES = "Invites"
+JOINING = "Joining"
 CUSTOMIZE = "Customize"
-# The embedded pane's own row, distinct from the nav row by its value suffix.
-WHO_CAN_JOIN_ROW = "Who can join, currently"
+# The row on Joining; its accessible name goes on with the current value.
+WHO_CAN_JOIN_ROW = "Who can join"
 JOIN_OPEN = "Anyone with the address"
 JOIN_INVITE = "People with an invite"
 ROLES = "Roles"
@@ -152,6 +153,14 @@ MIC_ON = "microphone on"
 # The banner while the SDK repairs the call's transport (voice_reconnect_banner.dart).
 RECONNECTING_CALL = "Reconnecting to the call"
 LEAVE_CALL = "Leave call"
+# Raised hands: the dock's button, then the header's chip and the list it opens (raised_hands_list.dart).
+RAISE_HAND = "Raise hand"
+LOWER_HAND = "Lower hand"
+ONE_HAND_UP = "1 raised hand, show who"
+HAND_ORDER = "raised hands, show the order"
+LOWER_ALL_HANDS = "Lower all hands"
+LOWERING_HAND = "Lowering your hand."
+KEEP_HAND_UP = "Keep it up"
 # A share hidden from its tile menu, and watched again from the person's menu (participant_stream_menu.dart).
 HIDE_STREAM = "Hide stream"
 SHOW_STREAM = "Watch stream"

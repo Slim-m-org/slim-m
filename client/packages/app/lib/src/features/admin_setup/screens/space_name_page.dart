@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The one question a new owner is asked before they are in: what the Space is called.
+/// The first question a new owner is asked before they are in: what the Space is called.
 library;
 
 import 'dart:async';
@@ -14,7 +14,10 @@ import '../../first_run/widgets/first_run_frame.dart';
 import '../providers/admin_setup_controller.dart';
 
 class SpaceNamePage extends ConsumerStatefulWidget {
-  const SpaceNamePage({super.key});
+  const SpaceNamePage({super.key, this.steps = 1});
+
+  /// How many questions there are, this one first.
+  final int steps;
 
   @override
   ConsumerState<SpaceNamePage> createState() => _SpaceNamePageState();
@@ -59,7 +62,7 @@ class _SpaceNamePageState extends ConsumerState<SpaceNamePage> {
   @override
   Widget build(BuildContext context) => FirstRunFrame(
     step: 0,
-    stepCount: 1,
+    stepCount: widget.steps,
     title: 'Name your Space',
     subtitle: 'People see it when they join. You can change it later.',
     skipLabel: 'Skip',

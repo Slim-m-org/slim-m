@@ -52,6 +52,8 @@ pub(crate) struct Version {
     claimed: bool,
     /// Whether registering here needs `SLIMM_CLAIM_TOKEN`: it is set and nobody owns the server yet.
     claim_token_required: bool,
+    /// What a new account has to do here before it is in.
+    join_checks: super::join_checks::AheadDto,
     /// Whether this deployment can search and attach GIFs at all (both
     /// `SLIMM_GIF_PROVIDER` and `SLIMM_GIF_API_KEY` are set). The same
     /// two-state shape as `push_enabled`: absent is meaningless here since
@@ -96,6 +98,8 @@ pub(crate) struct Version {
     /// Whether members' microphones default to the stronger noise
     /// suppression, on `/version` for the reason `screen_share_max_height` is.
     strong_noise_suppression: bool,
+    /// Whether calls have a soundboard, on `/version` so that every member's app hides the button.
+    soundboard_enabled: bool,
     /// Whether any member may create invites, on `/version` so a member's
     /// client can offer the action without reading admin settings.
     members_can_invite: bool,
@@ -226,11 +230,30 @@ struct ServerIdentityDto {
 }
 
 /// Where a proof of an account elsewhere can come from on this server.
-type LinkSources = (
+pub(super) type LinkSources = (
     Option<axum::Extension<super::linked_accounts::DiscordLinks>>,
     Option<axum::Extension<super::slack_link::SlackLinks>>,
     Option<axum::Extension<PortalLinks>>,
 );
+
+/// The services whose accounts are compared with copied people.
+fn providers(is_offered: impl Fn(&str) -> bool) -> Vec<&'static str> {
+    [super::linked_accounts::DISCORD, super::slack_link::SLACK]
+        .into_iter()
+        .filter(|service| is_offered(service))
+        .collect()
+}
+
+/// What can be linked right now, by either way of proving an account.
+pub(super) fn link_providers((discord, slack, portal): &LinkSources) -> Vec<&'static str> {
+    providers(|service| {
+        let has_own = match service {
+            super::slack_link::SLACK => slack.is_some(),
+            _ => discord.is_some(),
+        };
+        has_own || portal.as_ref().is_some_and(|it| it.0.offers(service))
+    })
+}
 
 /// Build version, the wire-protocol envelope version a client negotiates,
 /// whether this deployment can deliver push at all, what optional features it
@@ -270,6 +293,12 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
     let display = state.store.module_display().await?;
     let claimed = state.store.is_bootstrapped().await?;
     let offered = |service| links.portal.as_ref().is_some_and(|it| it.offers(service));
+    let discord_link_enabled = links.discord || offered(super::linked_accounts::DISCORD);
+    let slack_link_enabled = links.slack || offered(super::slack_link::SLACK);
+    let to_link = providers(|service| match service {
+        super::slack_link::SLACK => slack_link_enabled,
+        _ => discord_link_enabled,
+    });
     Ok(Version {
         name: "slim-m",
         space_name: state.store.deployment_name().await?,
@@ -283,12 +312,13 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
         invite_required: state.store.join_policy().await? == JoinPolicy::Invite,
         claimed,
         claim_token_required: links.claim && !claimed,
+        join_checks: super::join_checks::ahead(state, to_link).await?,
         gif_search_enabled: state.gifs.is_enabled(),
         icon_updated_at: landing.icon_updated_at,
         link_previews_enabled: state.link_previews.is_enabled(),
         voice_enabled: state.voice.is_enabled(),
-        discord_link_enabled: links.discord || offered(super::linked_accounts::DISCORD),
-        slack_link_enabled: links.slack || offered(super::slack_link::SLACK),
+        discord_link_enabled,
+        slack_link_enabled,
         steam_link_enabled: links.steam,
         managed: links.managed,
         read_only: state.hub.is_read_only(),
@@ -296,6 +326,7 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
         video_codec_preference: video_limits.codec.as_str(),
         video_max_bitrate_kbps: video_limits.max_bitrate_kbps,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
+        soundboard_enabled: state.store.soundboard_enabled().await?,
         members_can_invite: state.store.members_can_invite().await?,
         trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,

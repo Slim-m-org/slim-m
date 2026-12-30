@@ -116,6 +116,61 @@ void main() {
     });
   });
 
+  group('what the Space is for', () {
+    const question = 'What is this Space for?';
+    SetupFacts fresh({int others = 0, bool? soundboard = true}) =>
+        SetupFacts(others: others, soundboardEnabled: soundboard);
+
+    testWidgets('Work starts without a soundboard and changes nothing else', (
+      tester,
+    ) async {
+      final rig = await _home(tester, setup: fresh());
+      expect(find.text(question), findsOneWidget);
+      await _tap(tester, 'Work');
+      expect(find.text('No soundboard in calls.'), findsOneWidget);
+      await _tap(tester, 'Continue');
+      expect(rig.lastBody('PATCH', '/space/settings'), {
+        'soundboard_enabled': false,
+      });
+      expect(find.text(question), findsNothing);
+      expect(find.text(_list), findsOneWidget);
+    });
+
+    for (final (answer, press) in const [
+      ('Friends', ['Friends', 'Continue']),
+      ('Skip', ['Skip']),
+    ]) {
+      testWidgets('$answer changes nothing and is not asked again', (
+        tester,
+      ) async {
+        final rig = await _home(tester, setup: fresh());
+        for (final label in press) {
+          await _tap(tester, label);
+        }
+        expect(rig.sent('PATCH', '/space/settings'), isEmpty);
+        expect(find.text(question), findsNothing);
+
+        rig.container.invalidate(adminSetupControllerProvider);
+        await settleSetup(tester);
+        expect(find.text(question), findsNothing);
+      });
+    }
+
+    testWidgets('nobody is asked in a Space people are in already', (
+      tester,
+    ) async {
+      await _home(tester, setup: fresh(others: 4));
+      expect(find.text(question), findsNothing);
+    });
+
+    testWidgets('an older server has nothing to set, so nothing is asked', (
+      tester,
+    ) async {
+      await _home(tester, setup: fresh(soundboard: null));
+      expect(find.text(question), findsNothing);
+    });
+  });
+
   group('the list', () {
     testWidgets('a member never sees it and never asks the server', (
       tester,

@@ -8,6 +8,7 @@
 use sqlx::SqliteConnection;
 
 use super::emoji::CreateEmojiError;
+use super::reaction_keys::spellings;
 use super::removals::bot_must_be_here;
 use super::{Store, now_ms};
 use crate::emoji::{MAX_NAME_LEN, normalize_name};
@@ -155,15 +156,18 @@ impl Store {
         Ok(owner.fetch_optional(&self.pool).await?)
     }
 
-    /// Whether somebody has already reacted to `message` with `emoji`, as it is stored.
+    /// Whether somebody has already reacted to `message` with `emoji`, under either of its keys.
     pub async fn has_reaction(&self, message: MessageId, emoji: &str) -> anyhow::Result<bool> {
+        let mut conn = self.pool.acquire().await?;
+        let [_, other] = spellings(&mut conn, emoji).await?;
         let found = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = ? AND emoji = ?)
+            r#"SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = ? AND emoji IN (?, ?))
                AS "found!: bool""#,
             message,
-            emoji
+            emoji,
+            other
         );
-        Ok(found.fetch_one(&self.pool).await?)
+        Ok(found.fetch_one(&mut *conn).await?)
     }
 }
 

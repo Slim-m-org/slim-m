@@ -10,11 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/widgets/call_facts.dart';
 import '../widgets/canvas_participant_menu.dart';
 import '../widgets/canvas_roster_avatar.dart';
 import 'canvas_follow_targets.dart';
@@ -155,16 +157,25 @@ class CanvasPersonRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final participant = person.participant;
-    if (participant == null) return _row(context, null, isBot: false);
+    final shape = watchAvatarShape(ref, person.id);
+    if (participant == null) {
+      return _row(context, null, isBot: false, shape: shape);
+    }
     final isBot = watchIsBot(ref, participant);
     return CanvasParticipantMenu(
       participant: participant,
       rootOverlay: rootOverlay,
-      builder: (context, open) => _row(context, open, isBot: isBot),
+      builder: (context, open) =>
+          _row(context, open, isBot: isBot, shape: shape),
     );
   }
 
-  Widget _row(BuildContext context, VoidCallback? open, {required bool isBot}) {
+  Widget _row(
+    BuildContext context,
+    VoidCallback? open, {
+    required bool isBot,
+    required AppAvatarShape shape,
+  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final participant = person.participant;
     final session = this.session;
@@ -181,6 +192,7 @@ class CanvasPersonRow extends ConsumerWidget {
       subtitle: state.isEmpty ? null : state.join(', '),
       stateDescription: spoken.isEmpty ? null : spoken.join(', '),
       leading: FollowRing(
+        shape: shape,
         color: followed ? session?.followedColor ?? tokens.accentFill : null,
         child: participant == null
             ? UserAvatar(
@@ -209,10 +221,7 @@ class CanvasPersonRow extends ConsumerWidget {
       if (person.isSelf) 'You',
       if (participant != null) ...[
         if (participant.isSpeaking) 'Speaking',
-        if (participant.isDeafened)
-          'Deafened'
-        else if (participant.isMuted)
-          'Muted',
+        for (final fact in participant.callFacts) fact.word,
         if (botHears(participant, isBot: isBot)) kBotHearsLabel,
       ],
       if (followed) 'Following',
@@ -270,16 +279,23 @@ class CanvasFollowButton extends StatelessWidget {
 
 /// An outline in the followed person's colour around their avatar; the space is kept when it is off so a row never shifts.
 class FollowRing extends StatelessWidget {
-  const FollowRing({super.key, required this.color, required this.child});
+  const FollowRing({
+    super.key,
+    required this.color,
+    required this.child,
+    this.shape = AppAvatarShape.circle,
+  });
 
   final Color? color;
   final Widget child;
+  final AppAvatarShape shape;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     key: color == null ? null : followRingKey,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
+    decoration: appAvatarFrame(
+      shape,
+      inset: 4,
       border: Border.all(color: color ?? Colors.transparent, width: 2),
     ),
     child: Padding(padding: const EdgeInsets.all(2), child: child),

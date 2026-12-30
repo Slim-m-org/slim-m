@@ -20,6 +20,9 @@ class MemberActions {
     String? about,
     int? profileColor,
     int? profileColorRgb,
+    bool? profileRing,
+    CallTileGround? callTile,
+    int? callTileRgb,
   }) => _api.updateMe(
     displayName: displayName,
     statusText: statusText,
@@ -27,6 +30,9 @@ class MemberActions {
     about: about,
     profileColor: profileColor,
     profileColorRgb: profileColorRgb,
+    profileRing: profileRing,
+    callTile: callTile,
+    callTileRgb: callTileRgb,
   );
 
   Future<UserProfile> uploadAvatar(List<int> bytes, {String? botId}) =>

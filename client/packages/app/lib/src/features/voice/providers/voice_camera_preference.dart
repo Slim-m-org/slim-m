@@ -5,6 +5,8 @@
 /// `VoiceState.cameraEnabled` is the live truth in a call and the carried
 /// preference between calls. The saved setting lives here, so a call that
 /// ends hands back the setting rather than the camera it ended with.
+///
+/// Its own file to keep `voice_controller.dart` under the line budget.
 library;
 
 import 'voice_state.dart';

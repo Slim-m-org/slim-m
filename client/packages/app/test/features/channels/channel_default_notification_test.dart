@@ -152,6 +152,17 @@ void main() {
       expect(find.bySemanticsLabel('Mentions only, default'), findsOneWidget);
       expect(checkIn('Mentions only'), findsOneWidget);
       expect(checkIn('All messages'), findsNothing);
+      final mark = tester.getRect(find.text('Default'));
+      expect(
+        tester.getRect(checkIn('Mentions only')).left - mark.right,
+        inInclusiveRange(AppSpacing.s4, AppSpacing.s12),
+      );
+      expect(
+        mark.left,
+        greaterThanOrEqualTo(
+          tester.getRect(find.text('Mentions only')).right + AppSpacing.s8,
+        ),
+      );
     });
 
     testWidgets('picking the marked level clears, another one is saved', (

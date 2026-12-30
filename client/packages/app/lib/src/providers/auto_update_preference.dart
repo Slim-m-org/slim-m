@@ -8,10 +8,9 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'providers.dart';
+import 'preference_controller.dart';
 
 const autoUpdateKey = 'slimm.updates.automatic';
 
@@ -21,39 +20,10 @@ const autoUpdateKey = 'slimm.updates.automatic';
 bool loadAutoUpdatePreference(SharedPreferences prefs) =>
     prefs.getBool(autoUpdateKey) ?? true;
 
-class AutoUpdateController extends StateNotifier<bool> {
-  AutoUpdateController(this._ref) : super(true) {
-    _load();
-  }
-
-  final Ref _ref;
-  var _answered = false;
-
-  /// The stored answer, unless one was given while this was still reading:
-  /// an answer made here and now is the newer truth, and letting the load
-  /// land on top of it would silently undo the switch the user just moved.
-  Future<void> _load() async {
-    try {
-      final prefs = await _ref.read(preferencesProvider.future);
-      if (!_answered && mounted) state = loadAutoUpdatePreference(prefs);
-    } catch (error, stack) {
-      AppLog.swallowed(
-        LogTag.data,
-        'Could not read the auto-update preference; keeping it on',
-        error,
-        stack,
-      );
-    }
-  }
-
-  Future<void> set(bool enabled) async {
-    _answered = true;
-    state = enabled;
-    final prefs = await _ref.read(preferencesProvider.future);
-    await prefs.setBool(autoUpdateKey, enabled);
-  }
+class AutoUpdateController extends BoolPreferenceController {
+  AutoUpdateController() : super(storageKey: autoUpdateKey, fallback: true);
 }
 
-final autoUpdateProvider = StateNotifierProvider<AutoUpdateController, bool>(
+final autoUpdateProvider = NotifierProvider<AutoUpdateController, bool>(
   AutoUpdateController.new,
 );

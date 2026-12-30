@@ -26,13 +26,11 @@ import 'package:livekit_client/src/support/region_url_provider.dart'
 import 'package:livekit_client/src/types/internal.dart' as lk_internal;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
-import 'call_seal.dart';
 import 'guarded_connectivity.dart';
 import 'owed_offer.dart';
 import 'publish_withdrawal.dart';
 import 'reach_return.dart';
 import 'readable_failure.dart';
-import 'sealed_codecs.dart';
 import 'signal_route.dart';
 import 'stereo_share_engine.dart';
 import 'stuck_offer.dart';
@@ -43,7 +41,6 @@ class CallEngine extends lk_engine.Engine {
     super.peerConnectionCreate,
     super.signalClient,
     super.connectOptions = const lk.ConnectOptions(),
-    this.seal,
     Duration stuckOfferGrace = kStuckOfferGrace,
     @visibleForTesting bool Function()? signalLive,
     HostReach reach = quietReach,
@@ -80,9 +77,6 @@ class CallEngine extends lk_engine.Engine {
       _reachReturn.cancel();
     });
   }
-
-  /// What encrypts this call's media; null in a call that is not encrypted.
-  final CallSeal? seal;
 
   /// LiveKit lets a dial run on after a leave, and it landed as somebody who had hung up.
   void _endDial() {
@@ -181,16 +175,8 @@ class CallEngine extends lk_engine.Engine {
   @override
   Future<lk_models.TrackInfo> addTrack(lk_rtc.AddTrackRequest req) async {
     markShareAudioStereo(req);
-    if (seal != null) {
-      req.encryption = lk_models.Encryption_Type.GCM;
-      refuseOpenCodecs([for (final codec in req.simulcastCodecs) codec.codec]);
-    }
     try {
-      final track = await super.addTrack(req);
-      if (seal != null) {
-        refuseOpenCodecs([for (final codec in track.codecs) codec.mimeType]);
-      }
-      return track;
+      return await super.addTrack(req);
     } catch (_) {
       await _withdraw(req.cid);
       rethrow;

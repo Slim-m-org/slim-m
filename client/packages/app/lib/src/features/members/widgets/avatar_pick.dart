@@ -20,6 +20,7 @@ Future<Uint8List?> pickAvatar(
   AvatarPhotoAction action, {
   required ValueChanged<String> onError,
   String title = 'Crop your picture',
+  bool circular = true,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
   final picked = switch (action) {
@@ -37,7 +38,13 @@ Future<Uint8List?> pickAvatar(
     AvatarPhotoAction.remove => null,
   };
   if (picked == null || !context.mounted) return null;
-  return croppedAvatar(context, picked, onError: onError, title: title);
+  return croppedAvatar(
+    context,
+    picked,
+    onError: onError,
+    title: title,
+    circular: circular,
+  );
 }
 
 /// Cropped before upload, not after: the server caps an avatar at 2 MB and a
@@ -47,13 +54,14 @@ Future<Uint8List?> croppedAvatar(
   Uint8List picked, {
   required ValueChanged<String> onError,
   String title = 'Crop your picture',
+  bool circular = true,
 }) async {
   if (!await canDecodeImage(picked)) {
     onError(unreadableImageMessage);
     return null;
   }
   if (!context.mounted) return null;
-  return showAvatarCropSheet(context, picked, title: title);
+  return showAvatarCropSheet(context, picked, title: title, circular: circular);
 }
 
 Future<Uint8List?> _taken(

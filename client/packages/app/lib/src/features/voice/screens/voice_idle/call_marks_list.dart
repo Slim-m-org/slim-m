@@ -11,12 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../members/providers/person_name.dart';
 import '../../../../format.dart';
 import '../../../../permissions.dart';
 import '../../../../providers/session_provider.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../channels/providers/channel_permissions.dart';
-import '../../../members/providers/user_profiles.dart';
 import '../../../settings/providers/display_preferences.dart';
 import '../../providers/call_transcript.dart';
 import '../../providers/call_transcript_marks.dart';
@@ -142,12 +142,7 @@ class _MarkRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final touch = AppTouchTargets.of(context);
-    final name =
-        ref
-            .watch(userProfileProvider(mark.authorId))
-            .valueOrNull
-            ?.displayName ??
-        'Someone';
+    final name = watchPersonName(ref, mark.authorId);
     final time = formatClock(
       DateTime.fromMillisecondsSinceEpoch(mark.at),
       use24Hour: watchUse24Hour(ref, context),

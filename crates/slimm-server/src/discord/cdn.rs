@@ -310,7 +310,9 @@ async fn icon(
     Path((_guild, picture)): Path<(String, String)>,
 ) -> Response {
     match is_ours(&discord, "icon", &picture).await {
-        Ok(Some(_)) => http::space_icon_image(&discord.app).await.into_response(),
+        Ok(Some(_)) => http::space_picture_image(&discord.app, http::SpacePicture::Icon)
+            .await
+            .into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -327,7 +329,9 @@ async fn banner(
             .into_response();
     }
     match is_ours(&discord, "banner", &picture).await {
-        Ok(Some(_)) => http::space_banner_image(&discord.app).await.into_response(),
+        Ok(Some(_)) => http::space_picture_image(&discord.app, http::SpacePicture::Banner)
+            .await
+            .into_response(),
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }

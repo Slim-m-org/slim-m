@@ -68,6 +68,7 @@ http.Response? noticeNotOwed(http.Request request) =>
 
 http.Client voiceApi({
   int status = 200,
+  Map<String, Object?>? refusal,
   bool canPublish = true,
   bool Function()? canPublishNow,
   String sfuUrl = 'wss://sfu.example.com',
@@ -114,9 +115,12 @@ http.Client voiceApi({
     }
     if (status != 200) {
       return http.Response(
-        jsonEncode({
-          'error': {'code': 'nope', 'message': 'refused'},
-        }),
+        jsonEncode(
+          refusal ??
+              {
+                'error': {'code': 'nope', 'message': 'refused'},
+              },
+        ),
         status,
         headers: {'content-type': 'application/json'},
       );

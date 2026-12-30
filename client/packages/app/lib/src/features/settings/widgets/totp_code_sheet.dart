@@ -113,7 +113,6 @@ class _TotpCodeSheetState extends State<_TotpCodeSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
@@ -126,19 +125,11 @@ class _TotpCodeSheetState extends State<_TotpCodeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppSheetHeader(
               widget.title,
-              style: AppText.body.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: AppWeights.semi,
-              ),
+              caption: widget.description,
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
             ),
-            const SizedBox(height: AppSpacing.s4),
-            Text(
-              widget.description,
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.s12),
             AppInput(
               controller: _controller,
               focusNode: _focus,

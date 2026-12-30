@@ -5,9 +5,9 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../screen_overlay/providers/stamp_content.dart';
+import '../../../providers/session_scope.dart';
 
 /// Pictures the Picture tab offers again.
 const recentStampPicturesKept = 8;
@@ -30,9 +30,7 @@ class ArmedStampController extends Notifier<ArmedStamp> {
   /// Dropped when the account signs out, signs in as someone else or changes server.
   @override
   ArmedStamp build() {
-    ref
-      ..watch(sessionProvider)
-      ..watch(serverUrlProvider);
+    followSession(ref);
     _heldSince = _asked;
     return const ArmedStamp();
   }

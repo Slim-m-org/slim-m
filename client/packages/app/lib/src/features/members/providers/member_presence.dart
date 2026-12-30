@@ -18,6 +18,8 @@ import '../../../providers/rate_limit_retry.dart';
 import 'presence_controller.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/sync_controller.dart';
+import '../../../providers/session_scope.dart';
+import '../../../sync/providers/sync_settling.dart';
 
 /// The server's own per-page ceiling (`MEMBERS_MAX_LIMIT` in
 /// `crates/slimm-server/src/http/users.rs`), requested explicitly on every
@@ -150,6 +152,8 @@ void refreshRostersAfterModeration(ProviderContainer container) {
 /// rather than fetching the deployment roster beside it: seeding from
 /// [membersProvider] while the pane read [channelMembersProvider] meant two
 /// full pagings of `/members` per mount for one pane.
+///
+/// While a connection is being made they are only noted, and going live asks about them.
 final presenceSeedProvider = FutureProvider.autoDispose.family<void, String?>((
   ref,
   channelId,
@@ -157,9 +161,11 @@ final presenceSeedProvider = FutureProvider.autoDispose.family<void, String?>((
   final members = channelId == null
       ? await ref.watch(membersProvider.future)
       : await ref.watch(channelMembersProvider(channelId).future);
-  await ref
-      .read(presenceControllerProvider.notifier)
-      .seed(members.map((m) => m.id));
+  final presence = ref.read(presenceControllerProvider.notifier);
+  final ids = members.map((m) => m.id).toList(growable: false);
+  presence.note(ids);
+  await syncSettled(ref);
+  await presence.seed(ids);
 });
 
 /// Refetches the roster when an event says one of its rows is now wrong:
@@ -448,7 +454,10 @@ final memberProfileOverridesProvider =
     StateNotifierProvider<
       MemberProfileOverridesController,
       Map<String, api.UserProfile>
-    >((ref) => MemberProfileOverridesController(ref));
+    >((ref) {
+      followSession(ref);
+      return MemberProfileOverridesController(ref);
+    });
 
 /// A stable, order-independent summary of who currently reads as reachable
 /// (online/away/dnd), meant for `presenceControllerProvider.select`. `Map`

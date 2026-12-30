@@ -86,7 +86,7 @@ final _namingPhrase = RegExp(
 );
 final _namedShare = RegExp('share "[^"]*"');
 final _sizedFile = RegExp(
-  r'^.* is ([\d.]+ \w+, over this server)',
+  r'^.* is ([\d.]+ \w+, over (?:this server|your trial account))',
   multiLine: true,
 );
 

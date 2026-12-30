@@ -15,10 +15,12 @@ class AppListRowLabel extends StatelessWidget {
     this.subtitleIcon,
     this.subtitleColor,
     this.detail,
+    this.wraps = false,
     super.key,
   });
 
   final String label;
+  final bool wraps;
   final String? subtitle;
   final IconData? subtitleIcon;
 
@@ -43,8 +45,8 @@ class AppListRowLabel extends StatelessWidget {
   Widget _words(BuildContext context) {
     final text = Text(
       label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: wraps ? null : 1,
+      overflow: wraps ? null : TextOverflow.ellipsis,
       style: labelStyle,
     );
     final subtitle = this.subtitle;

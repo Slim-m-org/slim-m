@@ -294,6 +294,8 @@ pub struct Config {
     pub discord_api_url: Option<String>,
     #[serde(default, deserialize_with = "blank_as_none")]
     pub discord_cdn_url: Option<String>,
+    #[serde(flatten)]
+    pub smtp: SmtpSettings,
     /// The gate of whoever hosts this server, through which it copies with their bot, and the key
     /// it is known by there. Both or neither (docs/discord-compat/hosted-move.md).
     #[serde(default, deserialize_with = "blank_as_none")]
@@ -470,6 +472,7 @@ mod defaults;
 mod deserialize;
 mod livekit;
 mod redacted;
+mod smtp;
 
 use defaults::{
     default_addons_repo, default_alert_min_disk_free_mb, default_attachment_max_bytes,
@@ -484,6 +487,7 @@ use deserialize::{slack_max_bytes, slack_max_bytes_or_blank};
 
 pub use deserialize::{EncryptedCalls, PreUpdateCopy};
 pub use livekit::MIN_LIVEKIT_SECRET_CHARS;
+pub use smtp::SmtpSettings;
 
 pub use call_sidecars::{BridgeSettings, ListenerSettings, MIN_SIDECAR_SECRET_CHARS};
 

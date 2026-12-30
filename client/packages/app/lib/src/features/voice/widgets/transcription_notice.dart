@@ -6,9 +6,10 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_api/api.dart' show ApiException;
+import 'package:slimm_api/api.dart' show ApiException, TranscriptionNotice;
 
 import '../../../widgets/confirm_dialog.dart';
+import '../providers/join_press.dart';
 import '../providers/transcription_notice.dart';
 
 const transcriptionNoticeJoinKey = Key('transcription-notice-join');
@@ -20,10 +21,24 @@ const transcriptionNoticeCancelKey = Key('transcription-notice-cancel');
 Future<bool> confirmTranscriptionNotice(
   BuildContext context,
   WidgetRef ref,
+  JoinPress press,
+) async {
+  final notice = await noticeForJoin(
+    ref.read(transcriptionNoticeActionsProvider),
+    dropped: () => !context.mounted,
+  );
+  if (notice == null || !context.mounted) return true;
+  return askTranscriptionNotice(context, ref, notice, press);
+}
+
+/// Shows a due [notice]: true when the member chose Join, which renews [press] and records the acknowledgement first.
+Future<bool> askTranscriptionNotice(
+  BuildContext context,
+  WidgetRef ref,
+  TranscriptionNotice notice,
+  JoinPress press,
 ) async {
   final actions = ref.read(transcriptionNoticeActionsProvider);
-  final notice = await actions.dueNotice();
-  if (notice == null || !context.mounted) return true;
   final joined = await confirmChoice(
     context,
     title: 'Calls in this Space are transcribed',
@@ -40,6 +55,7 @@ Future<bool> confirmTranscriptionNotice(
     cancelKey: transcriptionNoticeCancelKey,
   );
   if (!joined) return false;
+  press.renew();
   await actions.acknowledge();
   return true;
 }

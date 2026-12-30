@@ -4,6 +4,7 @@
 library;
 
 import 'models_identity.dart';
+import 'models_join_checks.dart';
 import 'models_server_logs.dart';
 import 'models_space_video_limits.dart';
 
@@ -44,9 +45,11 @@ class Version {
     this.voiceEnabled = true,
     this.readOnly = false,
     this.claimTokenRequired = false,
+    this.joinChecks,
     this.screenShareMaxHeight,
     this.videoLimits = const SpaceVideoLimits(),
     this.strongNoiseSuppression = false,
+    this.soundboardEnabled,
     this.membersCanInvite = false,
     this.trialAccounts = false,
     this.hideBotsInMemberList = false,
@@ -139,6 +142,9 @@ class Version {
   /// Whether registering needs the operator's claim token, because nobody owns the server yet.
   final bool claimTokenRequired;
 
+  /// What a new account has to expect here. Null on an older server, which has the rules alone and no `/join` routes.
+  final JoinChecksAhead? joinChecks;
+
   /// The tallest resolution a screen share may publish at. Null on servers
   /// older than this field, which a client must treat as no ceiling: this
   /// rides on `/version`, unauthenticated, so every client can cap its own
@@ -154,6 +160,9 @@ class Version {
   /// they leave Voice settings on "Space default". False on a server older
   /// than this field.
   final bool strongNoiseSuppression;
+
+  /// Whether calls here have a soundboard; null from a server older than the switch, where they always do.
+  final bool? soundboardEnabled;
 
   /// Whether any member may create invites; absent on older servers.
   final bool membersCanInvite;
@@ -242,6 +251,10 @@ class Version {
   bool get supportsScreenStamps =>
       capabilities?.contains('screen_stamps') ?? false;
 
+  /// Whether people in a call can raise a hand. False on older servers.
+  bool get supportsRaisedHands =>
+      capabilities?.contains('raised_hands') ?? false;
+
   /// Whether the server reports who is viewing a board. False on older servers.
   bool get supportsCanvasViewers =>
       capabilities?.contains('canvas_viewers') ?? false;
@@ -302,6 +315,10 @@ class Version {
         voiceEnabled: json['voice_enabled'] as bool? ?? true,
         readOnly: json['read_only'] as bool? ?? false,
         claimTokenRequired: json['claim_token_required'] as bool? ?? false,
+        joinChecks: switch (json['join_checks']) {
+          final Map<String, dynamic> ahead => JoinChecksAhead.fromJson(ahead),
+          _ => null,
+        },
         screenShareMaxHeight: json['screen_share_max_height'] as int?,
         videoLimits: SpaceVideoLimits(
           codec: json['video_codec_preference'] as String? ?? 'auto',
@@ -309,6 +326,7 @@ class Version {
         ),
         strongNoiseSuppression:
             json['strong_noise_suppression'] as bool? ?? false,
+        soundboardEnabled: json['soundboard_enabled'] as bool?,
         membersCanInvite: json['members_can_invite'] as bool? ?? false,
         trialAccounts: json['trial_accounts'] as bool? ?? false,
         hideBotsInMemberList:

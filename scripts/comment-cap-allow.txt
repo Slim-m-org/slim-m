@@ -6,7 +6,7 @@
 
 .github/workflows/client-ci.yml 19
 .github/workflows/client-ios-ci.yml 11
-.github/workflows/client-macos-ci.yml 1
+.github/workflows/client-macos-ci.yml 3
 .github/workflows/compose-smoke.yml 16
 .github/workflows/flatpak-ci.yml 4
 .github/workflows/hygiene.yml 3
@@ -33,7 +33,7 @@ client/packages/app/lib/src/features/channels/providers/pins_controller.dart 1
 client/packages/app/lib/src/push/providers/push_controller.dart 4
 client/packages/app/lib/src/features/voice/providers/voice_controller.dart 1
 client/packages/app/lib/src/routing/modal_page.dart 3
-client/packages/app/lib/src/routing/router.dart 4
+client/packages/app/lib/src/routing/router.dart 3
 client/packages/app/lib/src/features/settings/screens/admin/invite_role_grant_picker.dart 1
 client/packages/app/lib/src/features/channels/screens/channel_screen.dart 3
 client/packages/app/lib/src/screens/home_shell.dart 2
@@ -51,7 +51,6 @@ client/packages/app/lib/src/features/palette/widgets/command_palette.dart 1
 client/packages/app/lib/src/features/palette/widgets/command_palette_items.dart 1
 client/packages/app/lib/src/features/composer/widgets/composer_field.dart 3
 client/packages/app/lib/src/features/messages/widgets/fullscreen_image_viewer.dart 2
-client/packages/app/lib/src/features/settings/widgets/join_policy_row.dart 1
 client/packages/app/lib/src/features/members/widgets/member_pane.dart 1
 client/packages/app/lib/src/features/messages/widgets/message_edit_field.dart 2
 client/packages/app/lib/src/features/messages/widgets/message_row.dart 2
@@ -143,7 +142,7 @@ crates/slimm-server/src/cors.rs 4
 crates/slimm-server/src/emoji.rs 1
 crates/slimm-server/src/emoji/import.rs 4
 crates/slimm-server/src/http/attachments.rs 2
-crates/slimm-server/src/http/auth.rs 4
+crates/slimm-server/src/http/auth.rs 2
 crates/slimm-server/src/http/canvas.rs 3
 crates/slimm-server/src/http/channels.rs 1
 crates/slimm-server/src/http/dms.rs 1

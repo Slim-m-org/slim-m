@@ -32,6 +32,15 @@ import '../features/messages/providers/image_cache_preference.dart';
 import '../features/messages/providers/media_preferences.dart';
 import '../features/messages/providers/message_page_size.dart';
 import '../diagnostics/voice_choices_log.dart';
+import 'auto_update_preference.dart';
+import '../features/settings/providers/notification_sound_settings.dart';
+import '../features/settings/providers/ui_sound_settings.dart';
+import '../features/modules/providers/module_sound_settings.dart';
+import '../features/modules/providers/module_display_settings.dart';
+import '../desktop/providers/desktop_message_text_settings.dart';
+import '../features/messages/providers/reply_mention_preference.dart';
+import '../features/voice/providers/soundboard_settings.dart';
+import '../features/voice/providers/other_audio_setting.dart';
 import 'preference_controller.dart';
 import 'providers.dart';
 import '../features/channels/providers/dm_list.dart';
@@ -91,6 +100,17 @@ restorablePreferences = {
   'app lock': (c) => c.read(appLockPreferenceProvider.notifier),
   'rail width': (c) => c.read(railWidthControllerProvider.notifier),
   'close to tray': (c) => c.read(closeToTrayProvider.notifier),
+  'automatic updates': (c) => c.read(autoUpdateProvider.notifier),
+  'message sounds': (c) => c.read(messageSoundSettingsProvider.notifier),
+  'interface sounds': (c) => c.read(uiSoundSettingsProvider.notifier),
+  'haptics': (c) => c.read(hapticsSettingsProvider.notifier),
+  'module sound': (c) => c.read(moduleSoundSettingsProvider.notifier),
+  'desktop message text': (c) => c.read(desktopMessageTextProvider.notifier),
+  'reply mention': (c) => c.read(replyMentionProvider.notifier),
+  'soundboard sounds': (c) => c.read(soundboardSoundsProvider.notifier),
+  'other audio': (c) => c.read(letOtherAudioPlayProvider.notifier),
+  'member badges': (c) => c.read(personalMemberBadgesProvider.notifier),
+  'profile sections': (c) => c.read(personalProfileSectionsProvider.notifier),
 };
 
 /// Re-reads the shared appearance and behaviour preferences into a container

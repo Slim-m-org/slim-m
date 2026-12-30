@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `GET /roles` shows permission bits to `MANAGE_ROLES` and to the read-only
-//! `VIEW_MODERATION_HISTORY`, and to nobody else.
+//! `VIEW_MODERATION_HISTORY`. Somebody who manages roles in one channel only gets
+//! the names for its grid, and everybody else is refused.
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use serde_json::json;
 use slimm_server::http::{self};
 use slimm_server::ids::UserId;
 use slimm_server::permissions::Permissions;
@@ -11,7 +13,7 @@ use slimm_server::store::Store;
 use tower::ServiceExt;
 
 use crate::support;
-use support::app::json_body;
+use support::app::{TestApp, json_body};
 use support::ws::user_ticket;
 
 async fn grant(store: &Store, user: UserId, name: &str, bits: Permissions) {
@@ -114,4 +116,35 @@ async fn a_history_reader_still_cannot_change_roles() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn managing_roles_in_one_channel_reads_the_grid_columns_only() {
+    let app = TestApp::start("slimm-roles-one-channel").await;
+    let (_, channel) = app
+        .call(
+            "POST",
+            "/channels",
+            &app.admin.token,
+            Some(json!({"name": "project"})),
+        )
+        .await;
+    let id = channel["id"].as_str().expect("id").to_owned();
+    let (before, _) = app.call("GET", "/roles", &app.member.token, None).await;
+    assert_eq!(before, StatusCode::FORBIDDEN);
+
+    let uri = format!("/channels/{id}/overwrites/member/{}", app.member.id);
+    let allow = json!({"allow": Permissions::MANAGE_ROLES.bits()});
+    let (set, body) = app.call("PUT", &uri, &app.admin.token, Some(allow)).await;
+    assert!(set.is_success(), "{set} {body}");
+
+    let (status, roles) = app.call("GET", "/roles", &app.member.token, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let roles = roles.as_array().expect("a list");
+    assert!(roles.iter().any(|r| r["is_everyone"] == true));
+    for role in roles {
+        let bits = role["permissions"].as_i64().expect("bits");
+        assert_eq!(bits & !Permissions::ADMINISTRATOR.bits(), 0, "{role}");
+        assert_eq!(role["member_count"], 0, "{role}");
+    }
 }

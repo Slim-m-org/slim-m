@@ -42,6 +42,7 @@ class SettingsProfilePreview extends ConsumerWidget {
       about: about,
       profileColor: me.profileColor,
       profileColorRgb: me.profileColorRgb,
+      profileRing: me.profileRing,
     );
 
     return ProfileCardPreview(

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/soundboard_intake.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
@@ -41,14 +42,38 @@ void main() {
     expect(find.text('Clip 40', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('on a phone the clips start just under the title bar', (
+  testWidgets(
+    'on a phone the switch starts just under the title bar, the clips a section below it',
+    (tester) async {
+      await pumpSoundboard(tester, SoundboardWire(), width: 390);
+      double below(String heading, double from) =>
+          tester.getTopLeft(find.text(heading)).dy - from;
+
+      final bar = tester.getBottomLeft(soundboardTitleBar).dy;
+      expect(below('Calls', bar), AppSpacing.s16 + AppSpacing.s8);
+      final card = find.ancestor(
+        of: find.text('Soundboard in calls'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox && w.position == DecorationPosition.foreground,
+        ),
+      );
+      expect(
+        below('Clips', tester.getBottomLeft(card.first).dy),
+        kSettingsSectionTopGap,
+      );
+    },
+  );
+
+  testWidgets('a server without the switch shows the clips alone', (
     tester,
   ) async {
-    await pumpSoundboard(tester, SoundboardWire(), width: 390);
+    await pumpSoundboard(tester, SoundboardWire(switchable: false), width: 390);
     final gap =
         tester.getTopLeft(find.text('Clips')).dy -
         tester.getBottomLeft(soundboardTitleBar).dy;
 
+    expect(find.text('Soundboard in calls'), findsNothing);
     expect(gap, AppSpacing.s16 + AppSpacing.s8);
   });
 

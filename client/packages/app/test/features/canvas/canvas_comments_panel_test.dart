@@ -275,6 +275,38 @@ void main() {
     },
   );
 
+  for (final moderating in [false, true]) {
+    final whose = moderating ? 'k2' : 'k1';
+    testWidgets(
+      'deleting ${moderating ? "somebody else's" : 'your own'} comment asks first',
+      (tester) async {
+        final server = _Server();
+        await _open(tester, server, canModerate: moderating);
+        final bin = find.descendant(
+          of: find.byKey(ValueKey('canvas-comment-$whose')),
+          matching: find.byTooltip('Delete comment'),
+        );
+        bool deleted() => server.requests.any((r) => r.startsWith('DELETE'));
+
+        await tester.tap(bin);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Delete comment?'), findsOneWidget);
+        expect(deleted(), isFalse);
+        await tester.tap(find.text('Cancel'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(deleted(), isFalse);
+
+        await tester.tap(bin);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text('Delete'));
+        await waitUntil(tester, deleted);
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+
   testWidgets('a spectator reads the thread and has no box to type in', (
     tester,
   ) async {

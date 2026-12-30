@@ -100,8 +100,13 @@ pub(super) fn validate_profile_color(color: i64) -> Result<i64, ApiError> {
 
 /// A custom colour as 0xRRGGBB, with no alpha: a profile colour is always opaque.
 pub(super) fn validate_profile_color_rgb(rgb: i64) -> Result<i64, ApiError> {
+    validate_rgb(rgb, "profile_color_rgb is out of range")
+}
+
+/// `rgb` if it is a 0xRRGGBB colour, else a 400 saying `refusal`.
+pub(super) fn validate_rgb(rgb: i64, refusal: &'static str) -> Result<i64, ApiError> {
     if !(0..=0xFF_FF_FF).contains(&rgb) {
-        return Err(ApiError::BadRequest("profile_color_rgb is out of range"));
+        return Err(ApiError::BadRequest(refusal));
     }
     Ok(rgb)
 }

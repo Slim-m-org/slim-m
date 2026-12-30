@@ -28,6 +28,10 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+/// The server answers a change with both fields, whichever were sent.
+http.Response _saved(String channel, Map<String, dynamic> sent) =>
+    _json({'channel_id': channel, 'joins': 'off', 'streams': false, ...sent});
+
 ProviderContainer _container(Future<http.Response> Function(http.Request) h) {
   final container = ProviderContainer(
     overrides: [
@@ -48,9 +52,7 @@ void main() {
       final container = _container((request) {
         if (request.method == 'GET') return listing.future;
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        return Future.value(
-          _json({'channel_id': request.url.pathSegments.last, ...body}),
-        );
+        return Future.value(_saved(request.url.pathSegments.last, body));
       });
       container.listen(voiceNotificationProvider, (_, _) {});
       await pumpEventQueue();
@@ -72,9 +74,7 @@ void main() {
       final container = _container((request) {
         if (request.method == 'GET') return listing.future;
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        return Future.value(
-          _json({'channel_id': request.url.pathSegments.last, ...body}),
-        );
+        return Future.value(_saved(request.url.pathSegments.last, body));
       });
       container.listen(voiceNotificationProvider, (_, _) {});
       await pumpEventQueue();
@@ -100,7 +100,7 @@ void main() {
       if (request.method == 'GET') return Future.value(_json(<Object>[]));
       if (request.url.pathSegments.last == 'a') return failing.future;
       final body = jsonDecode(request.body) as Map<String, dynamic>;
-      return Future.value(_json({'channel_id': 'b', ...body}));
+      return Future.value(_saved('b', body));
     });
     container.listen(voiceNotificationProvider, (_, _) {});
     await pumpEventQueue();

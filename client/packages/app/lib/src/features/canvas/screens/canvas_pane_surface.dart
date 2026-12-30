@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../providers/canvas_rights.dart';
 import 'canvas_comment_badges.dart';
 import 'canvas_edge_layer.dart';
 import 'canvas_frame_layer.dart';
@@ -277,9 +278,9 @@ class CanvasPaneSurface extends StatelessWidget {
                   hitTestTopmost(
                     document,
                     world,
-                    allowed: (stroke) => canvasMayActOn(
-                      stroke,
-                      canManage: canManage,
+                    allowed: (stroke) => canvasOwns(
+                      stroke.authorId,
+                      manageCanvas: canManage,
                       selfId: selfId,
                     ),
                   ) !=

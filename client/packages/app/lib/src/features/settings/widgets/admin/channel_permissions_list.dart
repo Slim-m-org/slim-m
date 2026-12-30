@@ -14,6 +14,7 @@ import '../../../channels/providers/dms.dart' show dmChannelKind;
 import '../../../channels/widgets/category_tree.dart';
 import '../../../channels/widgets/channel_grouping.dart';
 import '../../../channels/widgets/channel_kind_icon.dart';
+import '../../providers/space_settings_access.dart';
 
 const double _rowHeight = 34;
 
@@ -26,6 +27,8 @@ class ChannelPermissionsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(storeProvider).valueOrNull;
     if (store == null) return const SizedBox.shrink();
+    // Named only for somebody without the deployment-wide bit, whom the server opens no other channel.
+    final only = ref.watch(channelsManagedByOverwriteProvider);
     return StreamBuilder<List<ChannelCategoryRow>>(
       stream: store.watchCategories(),
       builder: (context, categories) => StreamBuilder<List<Channel>>(
@@ -33,7 +36,8 @@ class ChannelPermissionsList extends ConsumerWidget {
         builder: (context, channels) {
           final groups = _groups([
             for (final c in channels.data ?? const <Channel>[])
-              if (c.kind != dmChannelKind &&
+              if ((only.isEmpty || only.contains(c.id)) &&
+                  c.kind != dmChannelKind &&
                   c.parentMessageId == null &&
                   c.roomOwnerId == null)
                 c,

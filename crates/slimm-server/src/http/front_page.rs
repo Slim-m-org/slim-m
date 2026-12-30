@@ -62,7 +62,7 @@ async fn page(
         matches!(door, Door::Open) && state.store.space_landing().await?.icon_updated_at.is_some();
     if asked.icon.is_some() {
         return if shows_icon {
-            super::space_icon::icon_response(&state).await
+            super::space_picture_image(&state, super::SpacePicture::Icon).await
         } else {
             Err(ApiError::NotFound("no icon"))
         };

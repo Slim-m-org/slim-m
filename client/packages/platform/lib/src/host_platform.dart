@@ -34,6 +34,14 @@ bool get isMacOSHost => !kIsWeb && Platform.isMacOS;
 /// True only for a native Windows build.
 bool get isWindowsHost => !kIsWeb && Platform.isWindows;
 
+/// Whether the Linux runner made a window the desktop shows through; see `splash_corners.cc`.
+bool get isSeeThroughLinuxWindow =>
+    isLinuxHost && seesThrough(Platform.environment);
+
+/// The runner's word for [isSeeThroughLinuxWindow].
+bool seesThrough(Map<String, String> environment) =>
+    environment['SLIMM_WINDOW_SEE_THROUGH'] == '1';
+
 /// Any of the three desktop targets, native builds only. A browser on a
 /// laptop is deliberately still false: this answers "does this build own a
 /// window it can move, resize and hide", and a tab in a browser owns none of

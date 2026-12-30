@@ -178,3 +178,5 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0169](0169-slack-names.md) | A linked Slack account shows its name and workspace | accepted |
 | [0170](0170-debug-reports-for-triage.md) | Debug reports that can be replayed, and a permission to read them | accepted |
 | [0171](0171-end-to-end-encrypted-calls.md) | Calls are end-to-end encrypted with keys that live as long as the call | accepted |
+| [0172](0172-join-checks.md) | A new account can wait on one or several steps before it is in | accepted |
+| [0173](0173-raised-hand-and-soundboard-switch.md) | Raised hands in order, a soundboard switch, and one question about what a Space is for | accepted |

@@ -16,17 +16,14 @@
 /// Each tick applies at once; it is not part of the Access Save.
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
 import '../../../../providers/providers.dart';
-import '../../../composer/providers/slash_command.dart';
 import '../../../../widgets/anchored_menu.dart';
 import '../../../../widgets/animated_menu_portal.dart';
 import '../../../../widgets/run_guarded.dart';
@@ -116,10 +113,7 @@ class _DockRoleAccessCardState extends ConsumerState<DockRoleAccessCard>
     if (ok && value) await _enableIfOff(steps);
     if (!mounted) return;
     // Invalidated after the enable, so the refetch sees the module as on.
-    ref.invalidate(codeBlockRunnerProvider);
-    ref.invalidate(slashCommandProvider);
-    ref.invalidate(appLaunchProvider);
-    ref.invalidate(modulePanelsProvider);
+    refreshModuleOffers(ProviderScope.containerOf(context, listen: false));
   }
 
   /// Turns the module on the first time somebody is granted it.

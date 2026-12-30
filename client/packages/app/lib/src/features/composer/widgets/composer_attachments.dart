@@ -2,13 +2,9 @@
 /// A picked attachment from the moment it appears in the composer, through
 /// its upload, to whichever of ready or failed resolves.
 ///
-/// Split out of `composer.dart`, already near its line budget: a picked file
-/// has to be visible the instant it is picked, never only once its upload
-/// succeeds, which needs a real model for "still uploading" and "failed,
-/// retryable" rather than the plain `Attachment` list plus an `uploading`
-/// bool a first version of this file held. `staged_attachment_tile.dart` is
-/// the widget this model renders into, split out on its own for the same
-/// line-budget reason.
+/// A picked file has to be visible the instant it is picked, never only once
+/// its upload succeeds, so "still uploading" and "failed, retryable" are real
+/// states (`staged_attachment_model.dart`) rather than a plain list and a bool.
 library;
 
 import 'dart:async';
@@ -16,11 +12,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:slimm_api/api.dart' as api;
 
-import '../../../api_failure.dart';
 import '../../../format.dart';
-import '../../../widgets/transfer_meter.dart';
+import 'attachment_limit.dart';
 import 'picker_temp_files.dart';
+import 'queued_send.dart';
 import 'staged_attachment_model.dart';
+import 'staged_uploads.dart';
 import 'unload_guard.dart';
 
 export 'attachment_staging_provider.dart';
@@ -39,25 +36,47 @@ const kMaxStagedAttachments = api.InputLimits.attachmentsPerMessage;
 /// own `TextEditingController`, since the composer is its only reader.
 class AttachmentStagingController extends ChangeNotifier {
   AttachmentStagingController({
-    required this.upload,
-    this.onFailure,
-    this.onAbandon,
+    required Future<api.Attachment> Function(
+      AttachmentBody body,
+      String filename,
+      UploadReport report,
+    )
+    upload,
+    void Function(String filename, Object error)? onFailure,
+    void Function(String resumeKey)? onAbandon,
     this.maxBytes,
     this.tempFiles,
-    this.holdKeepAlive,
+    void Function() Function()? holdKeepAlive,
     this.limit = kMaxStagedAttachments,
     this.holder = 'one message holds',
     this.swapsFor,
+    this.held,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  }) : _uploads = StagedUploads(
+         upload: upload,
+         onFailure: onFailure,
+         onAbandon: onAbandon,
+         clock: clock,
+       ),
+       _queued = QueuedSend(holdKeepAlive);
 
-  /// Holds the process alive while a queued send waits and runs; returns its release.
-  final void Function() Function()? holdKeepAlive;
-  void Function()? _releaseKeepAlive;
+  final StagedUploads _uploads;
+
+  final QueuedSend _queued;
 
   /// How many files are taken, and by what, as a refusal names it.
   final int limit;
   final String holder;
+
+  /// Why nothing may be added at all just now, or null.
+  final String? Function()? held;
+
+  /// Shows [held]'s sentence, and answers whether there was one.
+  bool refuseIfHeld() {
+    final message = held?.call();
+    if (message != null) refuse(message);
+    return message != null;
+  }
 
   /// Set where a new file takes the place of the one before, which stays until
   /// the new one is stored and this says it will do.
@@ -69,12 +88,12 @@ class AttachmentStagingController extends ChangeNotifier {
       .where((a) => swapsFor!(a.attachment))
       .firstOrNull;
 
-  /// Clears what a new file replaces at once: anything but [_standing].
-  void _makeRoom() {
+  /// Clears what [localId] replaces at once: anything else but [_standing].
+  void _makeRoom(String localId) {
     if (swapsFor == null) return;
     final standing = _standing;
     for (final a in [..._items]) {
-      if (a != standing) remove(a.localId);
+      if (a != standing && a.localId != localId) remove(a.localId);
     }
   }
 
@@ -84,15 +103,6 @@ class AttachmentStagingController extends ChangeNotifier {
       if (a.localId != localId) remove(a.localId);
     }
   }
-
-  void _releaseHold() {
-    final release = _releaseKeepAlive;
-    _releaseKeepAlive = null;
-    release?.call();
-  }
-
-  /// Told the resume key of a failed upload that was removed, not retried.
-  final void Function(String resumeKey)? onAbandon;
 
   /// Told when this list stops reading picked files, so their copies can go.
   final PickerTempFiles? tempFiles;
@@ -105,29 +115,9 @@ class AttachmentStagingController extends ChangeNotifier {
     reading: _staging > 0 || _items.any((a) => a is! UploadedAttachment),
   );
 
-  String _resumeKey(String localId) => '$_instance/$localId';
-
-  final DateTime Function() _clock;
-
-  /// Keeps resume keys from two controllers' `staged-1` apart.
-  final int _instance = _nextInstance++;
-  static int _nextInstance = 0;
-
-  /// The server's per-attachment limit, or null when it is unknown, in which
-  /// case the server is left to refuse an oversize upload itself.
-  final Future<int?> Function()? maxBytes;
-
-  /// Uploads [body], reporting bytes sent through the callback, and answers
-  /// the stored attachment, or throws [api.ApiException] on failure.
-  final Future<api.Attachment> Function(
-    AttachmentBody body,
-    String filename,
-    UploadReport report,
-  )
-  upload;
-
-  /// Told of every failed upload with the raw error, for the debug log.
-  final void Function(String filename, Object error)? onFailure;
+  /// The caller's per-file limit, or null when it is unknown, in which case
+  /// the server is left to refuse an oversize upload itself.
+  final Future<AttachmentLimit?> Function()? maxBytes;
 
   final List<StagedAttachment> _items = [];
   List<StagedAttachment> get items => List.unmodifiable(_items);
@@ -141,41 +131,14 @@ class AttachmentStagingController extends ChangeNotifier {
 
   int get uploadingCount => _items.whereType<UploadingAttachment>().length;
 
-  Future<void> Function(StagedSend staged)? _queuedSend;
-
-  /// The files that were staged when Send was pressed; later ones belong to the next message.
-  Set<String> _queuedFiles = const {};
-
   /// Whether a send was pressed while uploads ran and waits for them.
-  bool get hasQueuedSend => _queuedSend != null;
+  bool get hasQueuedSend => _queued.isWaiting;
 
   /// Sends through [send] once nothing staged is uploading or failed, with the
   /// files that uploaded; the closure carries its own text, so it outlives the composer.
   void queueSend(Future<void> Function(StagedSend staged) send) {
-    _queuedSend = send;
-    _queuedFiles = {for (final a in _items) a.localId};
-    _releaseKeepAlive ??= holdKeepAlive?.call();
+    _queued.hold(send, [for (final a in _items) a.localId]);
     notifyListeners();
-  }
-
-  void _flushQueuedSend() {
-    final send = _queuedSend;
-    if (send == null) return;
-    final waitedFor = _items
-        .where((a) => _queuedFiles.contains(a.localId))
-        .toList();
-    if (waitedFor.any((a) => a is! UploadedAttachment)) {
-      // Only a retry or a removal moves it on, so nothing needs the process kept alive.
-      if (uploadingCount == 0) _releaseHold();
-      return;
-    }
-    _queuedSend = null;
-    final files = _queuedFiles;
-    _queuedFiles = const {};
-    final done = waitedFor.isEmpty
-        ? send(const StagedSend.dropped())
-        : sendReady(send, only: files);
-    unawaited(done.whenComplete(_releaseHold));
   }
 
   int get failedCount => _items.whereType<FailedAttachment>().length;
@@ -266,19 +229,18 @@ class AttachmentStagingController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stages [bytes] and returns once it is in [items], before the upload
-  /// this starts has any chance to resolve - a caller awaiting this sees the
-  /// pending entry, never a gap where nothing is staged at all. Answers the
-  /// refusal sentence once [isFull], else null.
+  /// Stages [bytes]; see [stageBody].
   Future<String?> stage(Uint8List bytes, String filename) =>
       stageBody(AttachmentBody.memory(bytes), filename);
 
-  /// Stages [file], first refusing it when it is over the server's limit.
+  /// Stages [file], naming it when it cannot be read. One over the caller's
+  /// limit is refused, or counted in [oversize] to be told with the others.
   ///
   /// The tile is shown before the content is read, so a large pick appears at
-  /// once. Answers the refusal sentence, or null when it was staged.
-  Future<String?> stageFile(FileSource file) async {
+  /// once. Answers the refusal sentence, or null when nothing needs saying.
+  Future<String?> stageFile(FileSource file, {OversizeFiles? oversize}) async {
     if (_closed) return null;
+    if (refuseIfHeld()) return refusal;
     if (isFull && swapsFor == null) {
       _syncReading();
       return _fullRefusal(file.name);
@@ -286,62 +248,107 @@ class AttachmentStagingController extends ChangeNotifier {
     _staging += 1;
     _syncReading();
     try {
-      return await _stageChecked(file);
+      final length = await file.length();
+      return await stageBody(
+        AttachmentBody.stream(
+          length: length,
+          open: file.openRead,
+          openAt: file.openReadAt,
+        ),
+        file.name,
+        read: length > kInMemoryAttachmentBytes
+            ? null
+            : () async => AttachmentBody.memory(await file.readAll()),
+        oversize: oversize,
+      );
+    } on Object catch (error, stack) {
+      api.reportFailure(
+        api.LogTag.media,
+        'read a file to attach',
+        error,
+        stack,
+      );
+      return refuse('Could not read ${file.name}.');
     } finally {
       _staging -= 1;
       _syncReading();
     }
   }
 
-  Future<String?> _stageChecked(FileSource file) async {
-    final length = await file.length();
-    final limit = await maxBytes?.call();
-    if (limit != null && length > limit) {
-      final message =
-          '${file.name} is ${formatByteSize(length)}, over this server\'s '
-          'limit of ${formatByteSize(limit)} per file.';
-      onFailure?.call(
-        file.name,
-        'a file of ${formatByteSize(length)} is over the limit of '
-        '${formatByteSize(limit)}',
-      );
-      return refuse(message);
-    }
-    if (length <= kInMemoryAttachmentBytes) {
-      return stage(await file.readAll(), file.name);
-    }
-    return stageBody(
-      AttachmentBody.stream(
-        length: length,
-        open: file.openRead,
-        openAt: file.openReadAt,
-      ),
-      file.name,
-    );
-  }
-
-  /// [stage] for any [AttachmentBody], including a streamed one.
-  Future<String?> stageBody(AttachmentBody body, String filename) async {
+  /// Puts [body] in [items] before anything is waited for, so a send pressed
+  /// meanwhile waits for it, then checks the limit and uploads what [read]
+  /// answers. Answers the refusal sentence once [isFull] or over the limit.
+  Future<String?> stageBody(
+    AttachmentBody body,
+    String filename, {
+    Future<AttachmentBody> Function()? read,
+    OversizeFiles? oversize,
+  }) async {
     if (_closed) return null;
-    _makeRoom();
+    if (refuseIfHeld()) return refusal;
     if (isFull && swapsFor == null) return _fullRefusal(filename);
-    final item = _uploading('staged-${_nextLocalId++}', filename, body);
+    final item = _uploads.uploading('staged-${_nextLocalId++}', filename, body);
     _items.add(item);
     notifyListeners();
-    unawaited(_runUpload(item));
-    return null;
+    try {
+      final limit = maxBytes == null ? null : await maxBytes!();
+      // Removed while the limit was asked for: nothing is left to send.
+      if (!_items.contains(item)) return null;
+      final tooBig = oversizeRefusal(filename, body.length, limit);
+      if (tooBig != null) {
+        _refuseStaged(item, tooBig, limit!);
+        if (oversize == null) return refuse(tooBig);
+        oversize.add(filename, body.length, limit);
+        return null;
+      }
+      _makeRoom(item.localId);
+      final ready = read == null
+          ? item
+          : _uploads.uploading(item.localId, filename, await read());
+      final index = _items.indexOf(item);
+      if (index == -1) return null;
+      if (!identical(ready, item)) {
+        _items[index] = ready;
+        item.release();
+        notifyListeners();
+      }
+      unawaited(_runUpload(ready));
+      return null;
+    } on Object {
+      _items.remove(item);
+      notifyListeners();
+      rethrow;
+    }
   }
 
-  UploadingAttachment _uploading(
-    String localId,
-    String filename,
-    AttachmentBody body,
-  ) => UploadingAttachment(
-    localId: localId,
-    filename: filename,
-    body: body,
-    meter: TransferMeter(_clock),
-  );
+  /// Takes a refused tile out. One a queued send waits for stays as failed, so
+  /// the text does not go out without it unasked.
+  void _refuseStaged(
+    UploadingAttachment item,
+    String sentence,
+    AttachmentLimit limit,
+  ) {
+    _uploads.onFailure?.call(
+      item.filename,
+      'a file of ${formatByteSize(item.body.length)} is over the limit of '
+      '${formatByteSize(limit.bytes)}',
+    );
+    if (_queued.waitsFor(item.localId)) {
+      _replace(
+        item.localId,
+        FailedAttachment(
+          localId: item.localId,
+          filename: item.filename,
+          body: item.body,
+          message: sentence,
+        ),
+      );
+    } else {
+      _items.remove(item);
+      item.release();
+      notifyListeners();
+    }
+  }
 
   /// Restages a failed upload's own bytes, rather than asking the caller
   /// for a fresh pick: a browser or file-system picker cannot be replayed
@@ -350,9 +357,9 @@ class AttachmentStagingController extends ChangeNotifier {
     final index = _items.indexWhere((a) => a.localId == localId);
     final current = index == -1 ? null : _items[index];
     if (current is! FailedAttachment) return;
-    final item = _uploading(localId, current.filename, current.body);
+    final item = _uploads.uploading(localId, current.filename, current.body);
     _items[index] = item;
-    if (_queuedSend != null) _releaseKeepAlive ??= holdKeepAlive?.call();
+    _queued.keepAlive();
     notifyListeners();
     unawaited(_runUpload(item));
   }
@@ -423,17 +430,19 @@ class AttachmentStagingController extends ChangeNotifier {
   /// For an explicit remove, never teardown: a failed file's kept session goes.
   void _drop(StagedAttachment a) {
     _stopIfUploading(a);
-    // A retry still waiting for a slot has not taken its kept session yet.
-    if (a is FailedAttachment || a is UploadingAttachment) {
-      onAbandon?.call(_resumeKey(a.localId));
-    }
+    _uploads.abandon(a);
   }
 
   @override
   void notifyListeners() {
     guardUnload(this, active: _items.isNotEmpty);
     super.notifyListeners();
-    if (_queuedSend != null) scheduleMicrotask(_flushQueuedSend);
+    if (_queued.isWaiting) {
+      scheduleMicrotask(
+        () =>
+            _queued.flush(_items, (send, only) => sendReady(send, only: only)),
+      );
+    }
   }
 
   /// Set once the account or thread this belonged to is gone, so a pick that lands late stages nothing.
@@ -442,8 +451,7 @@ class AttachmentStagingController extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    _queuedSend = null;
-    _releaseHold();
+    _queued.cancel();
     _items.forEach(_stopIfUploading);
     guardUnload(this, active: false);
     _items.clear();
@@ -452,8 +460,7 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   void clear() {
-    _queuedSend = null;
-    _releaseHold();
+    _queued.cancel();
     _items.forEach(_drop);
     _items.clear();
     _spoilers.clear();
@@ -463,47 +470,18 @@ class AttachmentStagingController extends ChangeNotifier {
   }
 
   Future<void> _runUpload(UploadingAttachment item) async {
-    final UploadingAttachment(:localId, :filename, :body) = item;
-    try {
-      final attachment = await upload(
-        body,
-        filename,
-        UploadReport.into(item, resumeKey: _resumeKey(localId)),
-      );
-      if (_isStaged(attachment.id)) {
-        // Content addressing: the same bytes came back as an id already here.
-        remove(localId);
-        _duplicateRefusal(attachment.filename);
-        return;
-      }
-      _replace(
-        localId,
-        UploadedAttachment(
-          localId: localId,
-          // The server's own name: content addressing can answer with a different one.
-          filename: attachment.filename,
-          body: body,
-          attachment: attachment,
-        ),
-      );
-      _swapIn(localId, attachment);
-    } on api.UploadCancelled catch (_) {
-      api.AppLog.debug(api.LogTag.media, 'An upload was cancelled');
+    final outcome = await _uploads.run(item);
+    if (outcome == null) return;
+    if (outcome is! UploadedAttachment) return _replace(item.localId, outcome);
+    final attachment = outcome.attachment;
+    if (_isStaged(attachment.id)) {
+      // Content addressing: the same bytes came back as an id already here.
+      remove(item.localId);
+      _duplicateRefusal(attachment.filename);
       return;
-    } on Object catch (e) {
-      onFailure?.call(filename, e);
-      _replace(
-        localId,
-        FailedAttachment(
-          localId: localId,
-          filename: filename,
-          body: body,
-          message: e is api.ApiException
-              ? describeApiFailure('attach the file', e)
-              : 'Could not attach the file.',
-        ),
-      );
     }
+    _replace(item.localId, outcome);
+    _swapIn(item.localId, attachment);
   }
 
   /// A no-op if [localId] was removed while its upload was still in flight.

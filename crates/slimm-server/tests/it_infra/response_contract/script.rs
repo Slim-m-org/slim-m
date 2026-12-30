@@ -33,6 +33,7 @@ mod dock;
 mod exports;
 mod farewell;
 mod gifs;
+mod join_checks;
 mod link_preview;
 mod member_account;
 mod members_bulk;

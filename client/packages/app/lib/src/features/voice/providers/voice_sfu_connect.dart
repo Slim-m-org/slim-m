@@ -14,10 +14,9 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 import 'bluetooth_permission_provider.dart';
 import 'call_connect_failure.dart';
-import 'call_encryption.dart';
-import 'call_refusal.dart';
 import 'call_owner.dart';
 import 'dm_call.dart';
 import 'join_timings_provider.dart';
@@ -60,6 +59,12 @@ VoiceSession callSession(
   mayConfigureInputGate: () => !otherAccountInCall(ref),
 );
 
+/// The channel of the call this device joined last if that is the Space's AFK channel, as its join token said.
+final afkCallProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
+
 class VoiceSfuConnect {
   VoiceSfuConnect(
     this._session,
@@ -69,7 +74,6 @@ class VoiceSfuConnect {
     this._input,
     this._rejoin, {
     required this.onSpeakLost,
-    required this.forgetCall,
   });
 
   final VoiceSession _session;
@@ -82,34 +86,7 @@ class VoiceSfuConnect {
   /// Told of a revoke mid-call, so a camera or share between two steps does not go on.
   final void Function() onSpeakLost;
 
-  /// Tells the server this device is out of its call.
-  final Future<void> Function() forgetCall;
-
   VoiceState get _current => _access.state;
-
-  late final CallEncryptionController _encryption =
-      _ref.read(callEncryptionProvider.notifier)
-        ..host = CallEncryptionHost(
-          end: _endCall,
-          joinAgain: _joinAgain,
-          movedAway: _rejoin.noteMovedAway,
-        );
-
-  /// Leaves a call whose encryption is over, and shows why in its place.
-  Future<void> _endCall(String channelId, String message) async {
-    if (_current.channelId != channelId) return;
-    await _session.leave();
-    if (_current.channelId != channelId || _current.joining) return;
-    unawaited(forgetCall());
-    failJoin(() => false, message);
-  }
-
-  /// Joins again in place of a call that went deaf; a refused join must not leave the old room open.
-  Future<void> _joinAgain(String channelId) async {
-    await _rejoin.joinAgain(channelId);
-    bool superseded() => _current.channelId != channelId || _current.joining;
-    if (await endCallSwitchedFrom(superseded)) unawaited(forgetCall());
-  }
 
   /// Follows a Speak grant or revoke the server pushes to a call in progress.
   StreamSubscription<bool> watchPublishPermission() =>
@@ -156,21 +133,17 @@ class VoiceSfuConnect {
       failJoin(superseded, 'This Space has no voice configured.');
     } on api.ForbiddenException catch (error, stack) {
       api.reportFailure(api.LogTag.voice, _joinCallTask, error, stack);
-      failJoin(superseded, 'You do not have permission to join this channel.');
-    } on CallNotJoined catch (refused) {
-      failJoin(superseded, refused.message);
+      // An older server sends a bare refusal here; a newer one says why.
+      final unsaid = error.reason == null && error.code == null;
+      failJoin(
+        superseded,
+        unsaid
+            ? 'You do not have permission to join this channel.'
+            : describeApiFailure(_joinCallTask, error),
+      );
     } on api.ApiException catch (e, stack) {
       if (e is api.ConflictException && e.isOnCallElsewhere) {
         return _yieldComeback(channelId, superseded);
-      }
-      if (e is api.ConflictException) {
-        final canEncrypt = _encryption.version != null;
-        final refusal = callRefusalMessage(e, canEncrypt: canEncrypt);
-        // Somebody may leave a full call, but no second try makes this app encrypt.
-        final retryable = e.code == api.CallRefusal.isFull;
-        if (refusal != null) {
-          return failJoin(superseded, refusal, retryable: retryable);
-        }
       }
       api.reportFailure(api.LogTag.voice, _joinCallTask, e, stack);
       failJoin(
@@ -208,7 +181,6 @@ class VoiceSfuConnect {
     bool mutedByCaller,
     bool Function() superseded,
   ) async {
-    final hasAgreed = _encryption.takeAgreement(channelId);
     final timings = _ref.read(joinTimingsProvider)
       ..mark(JoinStage.tokenRequested);
     final token = await _ref
@@ -216,8 +188,6 @@ class VoiceSfuConnect {
         .voiceToken(
           channelId,
           automatic: _rejoin.autoAttemptChannel == channelId,
-          encryption: _encryption.version,
-          agreesToNormal: hasAgreed,
         );
     timings.mark(JoinStage.tokenReceived);
     final mutedByChannel = await _joinMuted.asksFor(_ref, channelId);
@@ -232,6 +202,9 @@ class VoiceSfuConnect {
       return;
     }
     _applyPublishRight(token.canPublish);
+    _ref.read(afkCallProvider.notifier).state = token.isAfkChannel
+        ? channelId
+        : null;
     if (mutedByChannel || mutedByCaller) {
       _access.state = _joinMuted.showMuted(_current);
     }
@@ -251,50 +224,15 @@ class VoiceSfuConnect {
       letOthersPlay: await loadLetOtherAudioPlay(_ref),
     );
     if (superseded()) return;
-    final seal = _encryption.concerns(channelId, token)
-        ? await _encryption.prepare(
-            channelId,
-            token,
-            hasAgreed: hasAgreed,
-            isRejoin: _rejoin.autoAttemptChannel == channelId,
-          )
-        : null;
-    // A token that cannot publish gets no mic or camera request, which would only fail.
-    final cameraAtJoin = _current.cameraEnabled && token.canPublish;
-    if (seal == null) {
-      if (superseded()) return;
-      await _session.join(
-        url: token.url,
-        token: token.token,
-        audio: audio,
-        microphoneEnabled: microphoneAtJoin,
-        cameraEnabled: cameraAtJoin,
-        canPublish: token.canPublish,
-      );
-    } else {
-      if (!superseded()) {
-        await _session.joinSealed(
-          seal,
-          url: token.url,
-          token: token.token,
-          audio: audio,
-          microphoneEnabled: microphoneAtJoin,
-          cameraEnabled: cameraAtJoin,
-          canPublish: token.canPublish,
-        );
-      }
-      if (superseded() || _session.state != VoiceSessionState.connected) {
-        _encryption.abandon(seal);
-      } else {
-        _encryption.connected(
-          seal,
-          until: _session.states.firstWhere(
-            (s) => s != VoiceSessionState.connected,
-            orElse: () => VoiceSessionState.idle,
-          ),
-        );
-      }
-    }
+    await _session.join(
+      url: token.url,
+      token: token.token,
+      audio: audio,
+      // A token that cannot publish gets no mic or camera request, which would only fail.
+      microphoneEnabled: microphoneAtJoin,
+      cameraEnabled: _current.cameraEnabled && token.canPublish,
+      canPublish: token.canPublish,
+    );
     if (superseded()) return;
     // Show the push-to-talk-closed mic in the button; scoped to PTT so the canPublish path is untouched.
     if (_input.pushToTalkEnabled && _current.microphoneEnabled) {

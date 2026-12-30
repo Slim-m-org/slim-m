@@ -10,6 +10,7 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../api_failure.dart';
 import 'linked_accounts.dart';
 import 'settings_actions.dart';
+import '../../../providers/session_scope.dart';
 
 class SteamConnectionState {
   const SteamConnectionState({this.sharing, this.sharingError});
@@ -22,7 +23,10 @@ class SteamConnectionState {
 
 class SteamConnection extends Notifier<SteamConnectionState> {
   @override
-  SteamConnectionState build() => const SteamConnectionState();
+  SteamConnectionState build() {
+    followSession(ref);
+    return const SteamConnectionState();
+  }
 
   void dismissSharingError() =>
       state = SteamConnectionState(sharing: state.sharing);

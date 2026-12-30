@@ -7,9 +7,10 @@ use std::time::Duration;
 use slimm_discord::ids::Snowflake;
 
 use crate::forward_events::publish_detached;
-use crate::http::announce_deletion;
+use crate::http::profile_changed;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
+use crate::message_removed::RemovedMessages;
 use crate::state::AppState;
 use crate::store::Turn;
 use crate::store::discord_import::Claim;
@@ -29,28 +30,52 @@ pub async fn claimed(
     let Some(claim) = state.store.claim_discord_person(member, id).await? else {
         return Ok(Vec::new());
     };
-    Ok(announce_claim(state, member, claim))
+    Ok(announce_claim(state, member, claim).await)
+}
+
+/// Claims what a refusal left waiting, now that `user` and a ban on `people` are no longer in the
+/// way. A failure is
+/// only logged: what was asked for is done, and linking again claims as well.
+pub(crate) async fn claim_waiting(state: &AppState, user: UserId, people: &[i64]) {
+    match state.store.claim_waiting(user, people).await {
+        Ok(claims) => {
+            for (member, claim) in claims {
+                announce_claim(state, member, claim).await;
+            }
+        }
+        Err(err) => tracing::error!(error = %err, %user, "a copied account was not claimed"),
+    }
 }
 
 /// Tells everybody that `member` is somebody from Discord now, and moves their messages.
-pub(crate) fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
+pub(crate) async fn announce_claim(state: &AppState, member: UserId, claim: Claim) -> Vec<String> {
     for role_id in claim.roles.iter().chain(&claim.sees_more) {
         state.hub.publish(Event::RoleChanged {
             role_id: *role_id,
             change: None,
         });
     }
-    state.hub.publish(Event::ProfileChanged(member));
+    profile_changed(state, member).await;
     if claim.renumbered {
         state.discord_renumbered(Renumbered::Person);
     }
-    let store = state.store.clone();
+    let background = state.clone();
     crate::sleep::work::spawn("discord_import", async move {
-        if let Err(err) = store.move_claimed_messages().await {
+        if let Err(err) = move_claimed(&background).await {
             tracing::error!(error = %err, "copied messages were not all moved to who claimed them; the next start goes on");
         }
     });
     claim.held_back.into_iter().map(|(_, name)| name).collect()
+}
+
+/// Moves what claimed accounts wrote, and tells open apps to read it again once that is done.
+async fn move_claimed(state: &AppState) -> anyhow::Result<()> {
+    let moved = state.store.move_claimed_messages().await;
+    // A move that failed part way has moved some of them already.
+    if !matches!(moved, Ok(0)) {
+        state.hub.imported_people_changed();
+    }
+    moved.map(drop)
 }
 
 /// Removes an imported person with everything they wrote, for good. False when the account
@@ -103,7 +128,7 @@ async fn forget_mentions(state: &AppState, user: UserId) -> anyhow::Result<()> {
 /// not heard of one yet may have added to it, so this runs at the end of each copy as well.
 pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
     let store = &state.store;
-    store.move_claimed_messages().await?;
+    move_claimed(state).await?;
     for user in store.blocked_imported_accounts().await? {
         loop {
             let some = store.some_messages_of(user).await?;
@@ -116,7 +141,9 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
                 // Forwards of their words by others go along, as with any deleted message.
                 state.hub.wait_for_publish_headroom().await;
                 let gone = store.erase_discord_message(channel_id, message_id).await?;
-                announce_deletion(state, (channel_id, message_id), gone).await;
+                RemovedMessages::one((channel_id, message_id), gone)
+                    .announce(store, &state.hub, &state.media)
+                    .await;
             }
         }
         store.empty_deleted_messages_of(user).await?;
@@ -125,7 +152,7 @@ pub async fn sweep(state: &AppState) -> anyhow::Result<()> {
             Ok(_) => {
                 let _guard = state.media.profile_guard().await;
                 state.media.delete_avatar(&user.to_string()).await?;
-                state.hub.publish(Event::ProfileChanged(user));
+                profile_changed(state, user).await;
             }
             Err(err) => {
                 tracing::error!(error = ?err, "an imported account could not be removed; the next start tries again")

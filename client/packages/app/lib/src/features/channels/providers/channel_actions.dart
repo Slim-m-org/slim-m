@@ -26,7 +26,6 @@ class ChannelActions {
     bool createsRooms = false,
     bool? canvasEnabled,
     bool? voiceEnabled,
-    bool? callEncrypted,
     NotificationPreference defaultNotification =
         NotificationPreference.everything,
     String? id,
@@ -40,7 +39,6 @@ class ChannelActions {
       createsRooms: createsRooms,
       canvasEnabled: canvasEnabled,
       voiceEnabled: voiceEnabled,
-      callEncrypted: callEncrypted,
       defaultNotification: defaultNotification,
       id: id,
     );

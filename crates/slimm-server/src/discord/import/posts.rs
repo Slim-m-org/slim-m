@@ -84,7 +84,7 @@ pub(super) async fn show_loose_threads(job: &Job, parent: &ChannelRow) -> Result
     for thread in loose {
         let id = ChannelId(thread.imported_uuid(Kind::Channel, &job.key));
         job.state.hub.wait_for_publish_headroom().await;
-        crate::http::notify_reply(&job.state, id).await;
+        crate::thread_events::notify_reply(store, &job.state.hub, id).await;
     }
     Ok(())
 }

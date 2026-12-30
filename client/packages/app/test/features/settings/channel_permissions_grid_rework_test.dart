@@ -19,6 +19,7 @@ import 'package:slimm_app/src/features/settings/widgets/admin/channel_permission
 import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../ui_snapshot_fonts.dart';
 
 const _everyone = api.Role(
   id: 'role-everyone',
@@ -84,6 +85,9 @@ const _desktop = Size(880, 900);
 const _phone = Size(390, 844);
 
 void main() {
+  // The name column follows its longest word, which the square test font overstates.
+  setUpAll(loadRealFonts);
+
   testWidgets('the filter keeps only matching permissions and says so when '
       'nothing matches', (tester) async {
     await _open(tester, _desktop);

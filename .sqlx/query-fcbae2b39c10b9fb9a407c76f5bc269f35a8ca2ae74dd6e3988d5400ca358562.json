@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM join_marks WHERE user_id = ? AND banned_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "fcbae2b39c10b9fb9a407c76f5bc269f35a8ca2ae74dd6e3988d5400ca358562"
+}

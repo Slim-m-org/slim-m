@@ -19,6 +19,13 @@ Widget _host(Widget child, {double scale = 1}) => MaterialApp(
 bool _cutOff(WidgetTester tester, String text) =>
     tester.renderObject<RenderParagraph>(find.text(text)).didExceedMaxLines;
 
+/// Where the words of [text] end; its box goes on to the mark.
+double _wordsEnd(WidgetTester tester, Finder text) =>
+    tester.getTopLeft(text).dx +
+    tester
+        .renderObject<RenderParagraph>(text)
+        .getMaxIntrinsicWidth(double.infinity);
+
 void main() {
   // The test font is as wide as it is high, so nothing would fit as it does in the app.
   setUpAll(() async {
@@ -43,6 +50,49 @@ void main() {
       tester.getSize(find.text('Default')).height,
       lessThan(tester.getSize(find.text('Muted')).height),
     );
+  });
+
+  testWidgets('the mark ends the row, before a check that ends it', (
+    tester,
+  ) async {
+    Rect rect(String text) => tester.getRect(find.text(text));
+    for (final selected in [false, true]) {
+      await tester.pumpWidget(
+        _host(
+          AppMenuItem(
+            label: 'Muted',
+            isDefault: true,
+            selected: selected,
+            touch: false,
+            onTap: () {},
+          ),
+        ),
+      );
+      final row = tester.getRect(find.bySemanticsLabel('Muted, default'));
+      final end = selected
+          ? tester.getRect(find.byIcon(AppIcons.check)).left - AppSpacing.s8
+          : row.right - 10;
+      expect(rect('Default').right, moreOrLessEquals(end), reason: '$selected');
+      final words = _wordsEnd(tester, find.text('Muted'));
+      expect(rect('Default').left - words, greaterThan(60));
+    }
+  });
+
+  testWidgets('a name with no room beside the mark goes on, uncut', (
+    tester,
+  ) async {
+    const name = 'Only when somebody mentions me';
+    Widget item({required bool isDefault}) => _host(
+          AppMenuItem(label: name, isDefault: isDefault, onTap: () {}),
+          scale: 1.3,
+        );
+    await tester.pumpWidget(item(isDefault: true));
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(paragraph.size.height, greaterThan(30));
+    final row = tester.getRect(find.bySemanticsLabel('$name, default'));
+    expect(row.height, greaterThanOrEqualTo(paragraph.size.height));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an unmarked menu item says its name alone', (tester) async {

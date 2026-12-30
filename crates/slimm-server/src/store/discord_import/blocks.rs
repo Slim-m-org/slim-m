@@ -128,18 +128,25 @@ impl<'a> LeftOut<'a> {
 
 /// Everybody copied an account stands for: who it was made for, or who linked theirs. A Slack
 /// account counts once a copy confirmed its workspace; [`block_slack_link`] sees to the others.
+/// Unless it asks itself (`own_request`), a trial or removed account that never became that person
+/// does not speak for them, or removing it would erase their history.
 pub(crate) async fn discord_ids_of(
     conn: &mut SqliteConnection,
     user: UserId,
+    own_request: bool,
 ) -> anyhow::Result<Vec<Snowflake>> {
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT snowflake FROM imported_people WHERE user_id = ?1
          UNION SELECT CAST(external_id AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND provider = 'discord'
+                  AND (?2 OR user_id NOT IN (SELECT user_id FROM barred_members))
          UNION SELECT CAST(person AS INTEGER) FROM linked_accounts WHERE user_id = ?1 AND person IS NOT NULL
+                  AND (?2 OR user_id NOT IN (SELECT user_id FROM barred_members))
+         UNION SELECT CAST(external_id AS INTEGER) FROM counted_links WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_vouched WHERE user_id = ?1
          UNION SELECT snowflake FROM discord_id_overrides WHERE kind = 4 AND id = ?1",
     )
     .bind(user)
+    .bind(own_request)
     .fetch_all(&mut *conn)
     .await?;
     Ok(ids.into_iter().map(from_column).collect())
@@ -172,11 +179,14 @@ pub(crate) async fn block_slack_link(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
     user: UserId,
+    own_request: bool,
 ) -> anyhow::Result<()> {
     let linked: Option<String> = sqlx::query_scalar(
-        "SELECT external_id FROM linked_accounts WHERE user_id = ? AND provider = 'slack'",
+        "SELECT external_id FROM linked_accounts WHERE user_id = ?1 AND provider = 'slack'
+            AND (?2 OR user_id NOT IN (SELECT user_id FROM barred_members))",
     )
     .bind(user)
+    .bind(own_request)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(linked) = linked else {
@@ -234,7 +244,7 @@ impl Store {
             .await?;
             return Ok(is_gone.is_some());
         }
-        let ids = discord_ids_of(&mut tx, user).await?;
+        let ids = discord_ids_of(&mut tx, user, false).await?;
         block_people(&mut tx, &key, &ids).await?;
         for id in ids {
             forget_codes(&mut tx, Some(id)).await?;

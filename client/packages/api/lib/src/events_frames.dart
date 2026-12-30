@@ -226,6 +226,11 @@ class JoinGateChanged extends ServerEvent {
   final String? userId;
 }
 
+/// Somebody began or ended waiting to be let in. Only whoever holds KICK_MEMBERS gets it, and reads `joinRequests` again.
+class JoinRequestsChanged extends ServerEvent {
+  const JoinRequestsChanged();
+}
+
 /// A member was removed from the Space.
 ///
 /// The removed member's own sockets close on the accompanying session
@@ -361,6 +366,11 @@ class CategoryChanged extends ServerEvent {
 /// A Space setting `/version` shows changed, the attachment limit included; a receiver re-reads `/version`.
 class SpaceSettingsChanged extends ServerEvent {
   const SpaceSettingsChanged();
+}
+
+/// Copied people were hidden, shown or claimed; a receiver reads their names and messages again.
+class ImportedPeopleChanged extends ServerEvent {
+  const ImportedPeopleChanged();
 }
 
 /// A theme was published to or removed from the Space store; a receiver re-reads `/space/themes`.

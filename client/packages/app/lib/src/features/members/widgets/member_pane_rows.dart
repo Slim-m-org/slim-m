@@ -17,13 +17,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/admin_providers.dart' show roleLadderProvider;
+import '../providers/avatar_subject.dart';
 import '../providers/member_presence.dart';
 import '../providers/module_badges.dart';
 import '../providers/member_selection.dart';
 import '../providers/presence_activity.dart';
 import '../providers/presence_view.dart';
 import '../providers/status_text.dart';
+import 'member_moderation_gates.dart';
 import 'member_profile.dart';
 import 'member_row_badges.dart';
 import 'module_row_badges.dart';
@@ -32,7 +33,7 @@ import '../../modules/providers/module_display_settings.dart';
 import '../../voice/providers/member_voice_channel.dart';
 import 'member_voice_chip.dart';
 import 'user_avatar.dart';
-import 'profile_colour.dart';
+import '../providers/profile_colour.dart';
 
 /// Test-only: how many times each member's row has actually run `build`,
 /// keyed by user id. A rendered frame looks the same whether or not a
@@ -164,11 +165,9 @@ class MemberRow extends ConsumerWidget {
     final (selecting, selected) = ref.watch(
       memberSelectionProvider.select((s) => (s.active, s.contains(profile.id))),
     );
-    // The server refuses a batch holding anyone the viewer does not outrank, so such a row cannot be ticked.
-    final outranked = ref.watch(
-      roleLadderProvider.select((ladder) => !ladder.outranks(profile)),
-    );
-    final selectable = selecting && !isSelf && !outranked;
+    // The server refuses a batch holding anyone not outranked, but a tick already there can still come off.
+    final selectable =
+        selecting && !isSelf && (selected || !memberOutranked(ref, profile));
 
     void open() => unawaited(
       showMemberProfile(context, profile: displayed, channelId: channelId),
@@ -238,6 +237,7 @@ class MemberRow extends ConsumerWidget {
           leading: UserAvatar.known(
             userId: profile.id,
             avatarUpdatedAt: displayed.avatarUpdatedAt,
+            subject: AvatarSubject.of(displayed),
             profileColour: profileColourOfUser(displayed),
             name: displayed.displayName,
             size: AppAvatarSize.s32,

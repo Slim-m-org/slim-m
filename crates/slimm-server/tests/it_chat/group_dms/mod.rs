@@ -5,6 +5,7 @@
 
 mod calls;
 mod create_errors;
+mod decline_devices;
 mod delete;
 mod departed;
 mod lifecycle;

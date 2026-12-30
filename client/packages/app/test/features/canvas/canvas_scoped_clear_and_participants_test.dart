@@ -22,6 +22,8 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../voice/voice_call_controls_harness.dart' show InertSession;
 
+import '../../support/canvas_tools_row_fixtures.dart';
+
 const _ann = api.UserProfile(
   id: 'ann',
   username: 'ann',
@@ -76,25 +78,27 @@ Future<void> _pump(
       alignment: Alignment.topRight,
       child: CanvasOverflowMenu(
         opensBelow: true,
-        canDraw: true,
-        onToggleFullscreen: () {},
-        canManage: true,
-        onClear: () async {},
-        scopedClear: scopedClear,
-        selection: ValueNotifier(null),
-        onBringToFront: (_) {},
-        onSendToBack: (_) {},
-        onDeleteSelected: (_) {},
-        activityLogOpen: false,
-        onToggleActivityLog: () {},
-        tool: CanvasTool.pan,
-        shapeKind: CanvasShapeKind.rectangle,
-        onShapeKindChanged: (_) {},
-        hasSelfBubble: inCall,
-        selfBubbleHidden: false,
-        onToggleSelfBubbleHidden: () {},
-        hiddenTiles: const [],
-        onShowTile: (_) {},
+        data: buildToolsRowData(
+          canDraw: true,
+          onToggleFullscreen: () {},
+          canManage: true,
+          onClear: () async {},
+          scopedClear: scopedClear,
+          selection: ValueNotifier(null),
+          onBringToFront: (_) {},
+          onSendToBack: (_) {},
+          onDeleteSelected: (_) {},
+          activityLogOpen: false,
+          onToggleActivityLog: () {},
+          tool: CanvasTool.pan,
+          shapeKind: CanvasShapeKind.rectangle,
+          onShapeKindChanged: (_) {},
+          hasSelfBubble: inCall,
+          selfBubbleHidden: false,
+          onToggleSelfBubbleHidden: () {},
+          hiddenTiles: const [],
+          onShowTile: (_) {},
+        ),
       ),
     ),
   );

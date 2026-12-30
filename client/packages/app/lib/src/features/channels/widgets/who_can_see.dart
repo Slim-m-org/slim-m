@@ -15,7 +15,6 @@ import '../../../providers/providers.dart' show meProvider, sessionProvider;
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
-import '../../members/widgets/bot_avatar_placeholder.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../settings/widgets/admin/channel_permissions_columns.dart';
 import '../../settings/widgets/admin/channel_permissions_grid_rows.dart';
@@ -240,11 +239,8 @@ class _Row extends StatelessWidget {
       return UserAvatar(
         name: column.label,
         userId: column.id,
+        subject: column.subject,
         size: AppAvatarSize.s20,
-        shape: column.isBot ? AppAvatarShape.square : AppAvatarShape.circle,
-        placeholder: column.isBot
-            ? botAvatarPlaceholder(context, column.label)
-            : null,
       );
     }
     // As wide as an avatar, so every name starts at one x.

@@ -18,8 +18,8 @@ use super::error::ApiError;
 use super::extract::{INTERACTION, Json, WRITE};
 use super::form_choices::Asking;
 use super::hidden_chars::is_hidden_char;
-use super::interactions::require_live_bot;
 use super::interactions::{InteractionDto, answer, own_interaction, record_and_publish};
+use super::interactions::{require_listening_bot, require_live_bot};
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::components::form::{self, Answers, Form};
@@ -119,6 +119,7 @@ async fn submit(
     let form = state.store.interaction_form(origin_id).await?;
     let mut form = form.ok_or(GONE)?;
     require_live_bot(&state, origin.bot_id, channel_id).await?;
+    require_listening_bot(&state, origin.bot_id, channel_id, (id, origin.message_id)).await?;
     let asking = Asking {
         state: &state,
         person: ctx.user_id,

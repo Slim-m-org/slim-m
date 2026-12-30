@@ -195,8 +195,8 @@ void main() {
       expect(auditSaid('#stale'), findsNothing);
       expect(
         rig.seen.last.queryParameters['text_actions'],
-        'discord_import.code,discord_import.token',
-        reason: 'the sentences of a new code and a new token hold it',
+        'member.new_account_lift,discord_import.code,discord_import.token',
+        reason: 'every sentence that says new holds it',
       );
     });
 

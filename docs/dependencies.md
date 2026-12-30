@@ -85,6 +85,16 @@ Its ring crypto provider needs only a C compiler, not cmake, so it fits the exis
 `url` is already pulled in transitively by reqwest.
 It is named explicitly so the push relay URL's scheme and host can be validated at startup without hand-rolled parsing.
 
+## lettre
+
+SMTP, for the codes of the mail step ([decision 0172](decisions/0172-join-checks.md)).
+Speaking SMTP oneself is a small job until STARTTLS, logins and dot stuffing come in, and each of those has been a security hole in other clients.
+
+Default features are off.
+What is on is the SMTP transport over tokio and rustls with `ring` and `webpki-roots`, all of which reqwest brings anyway.
+The message builder is left out, since our mails are two fixed texts and `mailer.rs` writes their few headers.
+The connection pool is left out too: a Space sends a mail now and then.
+
 ## ed25519-dalek
 
 The server's long-lived identity keypair, behind the trust-on-first-use fingerprint.
@@ -466,7 +476,7 @@ The audio session's ducking opt-out is what stops Windows turning every other ap
 On Linux it lets the portal's chooser offer windows beside monitors, never reuses an earlier choice, and says which kind was picked; on X11 it lists windows with a picture each and reports a minimized shared window as a pause.
 It is an override rather than a dependency of `slimm_rtc` because `livekit_client` requires `flutter_webrtc` from pub.dev, and pub refuses two sources for one package.
 An override also ignores the version `livekit_client` asks for; 2.13.2 names `1.6.3`, while the fork is based on `1.6.2+hotfix.4` since 0078.
-On Android the newest WebRTC build that any plugin names wins: 150.7871.10 from the fork, above the 150.7871.04 that `livekit_client` 2.13.2 names. iPhone and Mac use the build the fork names, 150.7871.10 as well.
+On Android the newest WebRTC build that any plugin names wins, so 150.7871.04 from `livekit_client` 2.13.2 is the one in the app; iPhone and Mac use the build the fork names.
 `scripts/check-dart-licenses.py` reads the fork's LICENSE (MIT) from the pub cache's checkout, so it is classified like a hosted package.
 Rebase steps are in `docs/research/linux-wayland-share-switch-2026-09-29/README.md`.
 

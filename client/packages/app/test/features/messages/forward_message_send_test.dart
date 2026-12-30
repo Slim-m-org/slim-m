@@ -115,7 +115,10 @@ class _Harness {
               throw http.ClientException('connection closed');
             }
             if (sendStatus != 200) {
-              return http.Response('{"error":"nope"}', sendStatus);
+              return http.Response(
+                '{"error":"insufficient permissions"}',
+                sendStatus,
+              );
             }
             return http.Response(
               jsonEncode({
@@ -126,6 +129,7 @@ class _Harness {
                 'seq': 2,
                 'content': body['content'],
                 'created_at': 2000,
+                if (deletedSince) 'deleted': true,
                 'edited_at': null,
                 'attachment_ids': body['attachment_ids'],
               }),
@@ -165,6 +169,9 @@ class _Harness {
 
   /// The server takes the next send but its reply never arrives.
   bool dropNextReply = false;
+
+  /// Somebody deleted the forward before the retry reached the server.
+  bool deletedSince = false;
 
   /// Holds every send's reply until completed.
   Completer<void>? sendGate;
@@ -307,6 +314,35 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(landed, isTrue);
+  });
+
+  testWidgets('a retry of a forward deleted since leaves nothing on screen', (
+    tester,
+  ) async {
+    final harness = _Harness()
+      ..dropNextReply = true
+      ..deletedSince = true;
+    addTearDown(harness.dispose);
+    await _pump(tester, harness);
+
+    await _tapTarget(tester, harness, 'general');
+    await waitUntil(
+      tester,
+      () => find.text(_unreachable).evaluate().isNotEmpty,
+    );
+    await _tapTarget(tester, harness, 'general');
+    await waitUntil(
+      tester,
+      () => find.text('Forward message').evaluate().isEmpty,
+    );
+    await tester.pump(const Duration(seconds: 5));
+
+    final id = harness.postedBodies.first['id'] as String;
+    expect(harness.postedBodies.last['id'], id);
+    expect(
+      await tester.runAsync(() => harness.store.hasMessage('c2', id)),
+      isFalse,
+    );
   });
 
   testWidgets('a forward that fails shows an AppErrorState, never a '

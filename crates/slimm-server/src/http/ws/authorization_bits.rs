@@ -63,7 +63,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::VoiceParticipantJoined { .. }
         | Event::VoiceParticipantLeft { .. }
         | Event::VoiceScreenShareChanged { .. }
-        | Event::WatchTick { .. }
+        | Event::WatchTick(_)
         | Event::CallAudioChanged { .. }
         | Event::CallTranscriptChanged { .. }
         | Event::ModuleRoomChanged(_)
@@ -91,7 +91,9 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
@@ -110,6 +112,7 @@ pub(super) fn extra_bit(event: &Event) -> Option<Permissions> {
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }

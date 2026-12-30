@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:slimm_design_system/design_system.dart' show AppSizes;
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-import 'canvas_edge_label.dart';
+import 'canvas_object_words.dart';
 import 'canvas_object_locks.dart';
 
 /// More nodes than this in view is a wall of noise; the board's own label still counts them all.
@@ -100,8 +100,8 @@ class _CanvasBoardObjectSemanticsState
                       child: Semantics(
                         container: true,
                         label: locks?.isLocked(id) == true
-                            ? '${_labelFor(document, id)}, locked'
-                            : _labelFor(document, id),
+                            ? '${canvasObjectWords(document, id)}, locked'
+                            : canvasObjectWords(document, id),
                         onTap: () => document.selectedObjectId.value = id,
                         onLongPress: () => widget.onOpenActions(id),
                         child: const SizedBox.expand(),
@@ -120,17 +120,4 @@ class _CanvasBoardObjectSemanticsState
     width: math.max(rect.width, AppSizes.rowTouch),
     height: math.max(rect.height, AppSizes.rowTouch),
   );
-
-  static String _labelFor(CanvasDocument document, String id) =>
-      switch (document.kindOf(id)) {
-        CanvasObjectKind.note => 'Note: ${document.textOf(id) ?? ''}',
-        CanvasObjectKind.image => 'Image',
-        CanvasObjectKind.emoji => 'Emoji stamp',
-        CanvasObjectKind.tile => 'Module tile',
-        CanvasObjectKind.shape => 'Shape',
-        CanvasObjectKind.frame => 'Frame: ${document.textOf(id) ?? ''}',
-        CanvasObjectKind.text => 'Text: ${document.textOf(id) ?? ''}',
-        CanvasObjectKind.edge => edgeSemanticLabel(document, id),
-        CanvasObjectKind.stroke || null => 'Drawing',
-      };
 }

@@ -84,6 +84,8 @@ fn scanned_tables(plan: &[String]) -> Vec<String> {
         .filter(|step| {
             step.starts_with("SCAN") || (step.contains("USING PRIMARY KEY") && !step.contains('('))
         })
+        // "SCAN CONSTANT ROW" is a `SELECT ?1` without any table behind it.
+        .filter(|step| *step != "SCAN CONSTANT ROW")
         .filter_map(|step| step.split_whitespace().nth(1).map(str::to_owned))
         .collect()
 }

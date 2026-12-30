@@ -13,18 +13,24 @@ import 'package:slimm_platform/platform.dart';
 
 import '../providers/channel_by_id_provider.dart';
 import '../providers/dms.dart';
-import 'channel_rail.dart' show channelIdInPath;
 import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../../widgets/shortcut_label.dart';
+import '../../../providers/session_scope.dart';
 
 /// Why the last attempt to open Notes failed, shown over the rail until dismissed.
-final notesOpenFailureProvider = StateProvider<String?>((ref) => null);
+final notesOpenFailureProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// Where this visit to Notes was opened from, so a second press goes back
 /// there; cleared once the visit ends any other way.
-final notesReturnLocationProvider = StateProvider<String?>((ref) => null);
+final notesReturnLocationProvider = StateProvider<String?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// Toggles Notes in [router]: opens it, creating it on the server the first
 /// time this account has none, or leaves it for where it was opened from.

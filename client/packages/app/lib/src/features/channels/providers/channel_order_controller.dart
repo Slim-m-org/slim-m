@@ -18,6 +18,7 @@ import 'package:slimm_data/data.dart' show CategoryStore;
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 import 'category_nesting.dart';
+import '../../../providers/session_scope.dart';
 
 /// A store or parse failure has no API wording, and its raw text is a log line.
 String _failureMessage(String whatFailed, Object e) => e is api.ApiException
@@ -88,9 +89,10 @@ class ChannelOrderController extends StateNotifier<ChannelOrderState> {
 }
 
 final channelOrderControllerProvider =
-    StateNotifierProvider<ChannelOrderController, ChannelOrderState>(
-      (ref) => ChannelOrderController(ref),
-    );
+    StateNotifierProvider<ChannelOrderController, ChannelOrderState>((ref) {
+      followSession(ref);
+      return ChannelOrderController(ref);
+    });
 
 /// What the rail should show while a category arrangement is in flight or
 /// has failed.
@@ -251,6 +253,7 @@ class CategoryOrderController extends StateNotifier<CategoryOrderState> {
 }
 
 final categoryOrderControllerProvider =
-    StateNotifierProvider<CategoryOrderController, CategoryOrderState>(
-      (ref) => CategoryOrderController(ref),
-    );
+    StateNotifierProvider<CategoryOrderController, CategoryOrderState>((ref) {
+      followSession(ref);
+      return CategoryOrderController(ref);
+    });

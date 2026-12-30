@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The overflow's "hidden tiles" recovery section: a hide must stay
 /// reversible without leaving the call, or it is a delete wearing a softer
-/// name - see `canvas_call_dock.dart`'s own doc on [CanvasHiddenTile].
+/// name - see [CanvasDockData.hiddenTiles].
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/canvas/screens/canvas_tools_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/canvas_tools_row_fixtures.dart';
+import 'package:slimm_app/src/features/canvas/screens/canvas_dock_data.dart';
 
 void main() {
   testWidgets('nothing hidden shows no recovery section at all', (

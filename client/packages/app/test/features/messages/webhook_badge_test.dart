@@ -125,7 +125,7 @@ void main() {
       (tester) async {
         await pumpRow(tester, _profile(isWebhook: true));
 
-        expect(find.byType(AppAvatar), findsNothing);
+        expect(find.byIcon(AppIcons.code), findsOneWidget);
         expect(
           find.text('WEBHOOK'),
           findsOneWidget,

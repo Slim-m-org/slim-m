@@ -15,6 +15,7 @@ import 'package:slimm_app/src/downloads/downloads_controller.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/toast_host.dart';
 import 'voice_player_fakes.dart';
 
 class _RecordingDownloads extends DownloadsController {
@@ -175,6 +176,8 @@ void main() {
     await tester.tap(find.text('Copy transcript'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(copied, ['meet me at the lighthouse']);
+    expect(toastMessages(tester), ['Transcript copied.']);
+    await expireToasts(tester);
     await tester.tap(chip, buttons: kSecondaryButton);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Save voice message'));

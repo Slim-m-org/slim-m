@@ -26,6 +26,7 @@ class UnlistedChannel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final parent = ref.watch(threadParentProvider(channelId));
     return parent.when(
+      skipError: true,
       loading: () => const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
       // The server refuses an id that is not one at all; that is as missing as an unknown one.
       error: (error, _) => error is api.BadRequestException

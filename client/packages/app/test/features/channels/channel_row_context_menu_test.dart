@@ -211,6 +211,17 @@ void main() {
           _router(channel, canManage: false),
           overrides: [
             meProvider.overrideWith((ref) async => me(Perm.manageRoles)),
+            // The gate counts a profile only for the signed-in account.
+            sessionProvider.overrideWithValue(
+              api.SessionStore(
+                tokens: const api.TokenPair(
+                  userId: 'self',
+                  accessToken: 'access',
+                  refreshToken: 'refresh',
+                  accessExpiresAt: 0,
+                ),
+              ),
+            ),
           ],
         ),
       );

@@ -70,4 +70,135 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.173.0',
+    headline: 'You choose who comes in',
+    points: [
+      WhatsNewPoint(
+        'A Space can let new people wait until somebody lets them in. It can '
+        'also ask for an email address or an old account. You find this in '
+        'Space settings, under Joining.',
+      ),
+      WhatsNewPoint(
+        'Somebody who may have been banned before can be made to wait too.',
+      ),
+      WhatsNewPoint(
+        'Where anyone can join, new accounts cannot send links or files on '
+        'their first day. You can change that under Joining.',
+      ),
+      WhatsNewPoint(
+        'In a Space copied from Discord or Slack, new people are shown how to '
+        'get their old messages back.',
+      ),
+      WhatsNewPoint(
+        'If the server is away when you join a call, the app joins by itself '
+        'once it is back.',
+      ),
+      WhatsNewPoint(
+        'Opening the app after a long break no longer shows errors in voice '
+        'channels, and joining a call works right away.',
+      ),
+      WhatsNewPoint(
+        'Joining a call from a canvas always shows the transcription notice '
+        'first.',
+      ),
+      WhatsNewPoint(
+        'A picture sent behind a spoiler stays hidden in replies and forwards.',
+      ),
+      WhatsNewPoint(
+        "A video's play button stays in the middle when the controls show.",
+      ),
+      WhatsNewPoint('You are told when a reaction could not be changed.'),
+      WhatsNewPoint(
+        'A thread stays open, and a settings search keeps its words, when you '
+        'make the window narrower.',
+      ),
+      WhatsNewPoint(
+        'Settings show their names and values in full on a small phone.',
+      ),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.174.0',
+    headline: 'Raise a hand, and make your call tile yours',
+    points: [
+      WhatsNewPoint(
+        'You can raise a hand in a call. Everyone sees who was first, and it '
+        'goes down by itself after you have talked for a while.',
+      ),
+      WhatsNewPoint(
+        'Your tile in calls can show your banner, a colour, or nothing. '
+        'Everyone in the call sees it.',
+      ),
+      WhatsNewPoint('You can switch off the ring around your picture.'),
+      WhatsNewPoint(
+        'Admins can switch the soundboard off for the whole Space.',
+      ),
+      WhatsNewPoint('A new Space asks once whether it is for friends or work.'),
+      WhatsNewPoint('Invite a friend from the top of the member list.'),
+      WhatsNewPoint(
+        "Reactions copied from Discord or Slack now show the emoji's picture "
+        'and count together with yours.',
+      ),
+      WhatsNewPoint(
+        'Custom emoji appear as soon as the app starts, even if the server is '
+        'slow or away. A slow Space no longer holds up the others.',
+      ),
+      WhatsNewPoint('Copying text now keeps custom emoji whole, as :name:.'),
+      WhatsNewPoint(
+        'If the app starts while your Space is away, reactions, pictures and '
+        'polls now appear once it is back.',
+      ),
+      WhatsNewPoint(
+        'Opening an invite to a Space you are already in now asks whether you '
+        'want the role it gives.',
+      ),
+      WhatsNewPoint(
+        'Tapping a notification for a thread or a new conversation opens the '
+        'right Space.',
+      ),
+      WhatsNewPoint(
+        'A conversation set to Nothing no longer rings. Declining a group call '
+        'stops the ringing on your other devices too.',
+      ),
+      WhatsNewPoint(
+        'The AFK timeout no longer takes you out of a call when the AFK '
+        'channel is full or cannot be joined.',
+      ),
+      WhatsNewPoint('Many buttons now say why something was refused.'),
+      WhatsNewPoint(
+        'Settings switches change at once and say when they are saved. Forms '
+        'ask before dropping your changes.',
+      ),
+      WhatsNewPoint("A Space's address is shown in full when you sign in."),
+      WhatsNewPoint('On Linux, the loading screen has clean round corners.'),
+    ],
+  ),
+  WhatsNewEntry(
+    version: '0.175.0',
+    headline: 'Tidier profile cards, call tiles and permissions',
+    points: [
+      WhatsNewPoint(
+        'Profile cards have even spacing and a taller banner, and show a call '
+        'once.',
+      ),
+      WhatsNewPoint(
+        'On computers a profile card closes by itself once the window has been '
+        'out of use for 30 seconds.',
+      ),
+      WhatsNewPoint(
+        'With large text, names on small call tiles stay clear of the badges.',
+      ),
+      WhatsNewPoint(
+        'Admin lists that failed to load now try again once you are connected.',
+      ),
+      WhatsNewPoint(
+        'Long permission names are shown whole, also with large text and on '
+        'phones.',
+      ),
+      WhatsNewPoint(
+        'A status you are typing is kept when the window gets narrow.',
+      ),
+    ],
+  ),
 ];

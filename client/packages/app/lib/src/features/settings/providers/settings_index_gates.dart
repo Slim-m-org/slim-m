@@ -23,6 +23,12 @@ enum SettingsGate {
   steamLinked,
   spaceDefaultTheme,
 
+  /// The Connections page lists accounts to link, or linked ones.
+  linkedAccounts,
+
+  /// The Connections page has a Discord row.
+  discordLink,
+
   /// The Connections page has a Slack row.
   slackLink,
 
@@ -37,9 +43,6 @@ enum SettingsGate {
 
   /// Left out where no listener can be had, see [listenerLeftOutProvider].
   callListener,
-
-  /// The server has encrypted calls to allow or forbid.
-  encryptedCalls,
 }
 
 bool _open(Ref ref, SettingsGate gate) => switch (gate) {
@@ -51,6 +54,12 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
     ref.watch(myLinkedAccountsProvider).valueOrNull?.any((l) => l.isSteam) ??
         false,
   SettingsGate.spaceDefaultTheme => ref.watch(spaceDefaultSlotProvider) != null,
+  SettingsGate.linkedAccounts => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.accounts),
+  ),
+  SettingsGate.discordLink => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.discord),
+  ),
   SettingsGate.slackLink => ref.watch(
     connectionsOfferedProvider.select((offered) => offered.slack),
   ),
@@ -61,8 +70,6 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
   SettingsGate.manageServer =>
     ref.watch(myPermissionsProvider) & Perm.manageServer != 0,
   SettingsGate.callListener => !ref.watch(listenerLeftOutProvider),
-  SettingsGate.encryptedCalls =>
-    ref.watch(spaceEncryptedCallsProvider).valueOrNull != null,
 };
 
 bool _spotifyConfigured(Ref ref) =>

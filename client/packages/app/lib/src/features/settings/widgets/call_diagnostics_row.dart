@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, redactText;
 import 'package:slimm_design_system/design_system.dart';
@@ -18,6 +17,7 @@ import '../../../providers/toasts.dart';
 import '../../voice/providers/join_timings_provider.dart';
 import '../../voice/providers/voice_controller.dart';
 import 'settings_detail_row.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// The report as text: this install, the devices, then the call's numbers.
 Future<String> callDiagnosticsText(WidgetRef ref) async {
@@ -82,19 +82,17 @@ class CallDiagnosticsRow extends ConsumerWidget {
 
   Future<void> _copy(BuildContext context, WidgetRef ref) async {
     final text = await callDiagnosticsText(ref);
-    await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
     final inCall = ref
         .read(voiceControllerProvider.notifier)
         .diagnostics
         .active;
-    ref
-        .read(toastsProvider.notifier)
-        .show(
-          inCall
-              ? 'Call diagnostics copied'
-              : 'Call diagnostics copied. No call is active.',
-          severity: AppToastSeverity.success,
-        );
+    await copyWithNotice(
+      ref.read(toastsProvider.notifier),
+      text,
+      inCall
+          ? 'Call diagnostics copied'
+          : 'Call diagnostics copied. No call is active.',
+    );
   }
 }

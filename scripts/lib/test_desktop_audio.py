@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 import json
 import os
+import re
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 import desktop_audio as da
 
@@ -101,7 +103,29 @@ class NestedCompositorIsolation(unittest.TestCase):
             self.assertNotIn("WAYLAND_DISPLAY", env)
 
     def test_the_compositor_runs_on_its_own_session_bus(self):
-        self.assertEqual(da.kwin_command()[:2], ["dbus-run-session", "--"])
+        self.assertEqual(da.kwin_command("/private/bus.conf")[:4],
+                         ["dbus-run-session", "--config-file=/private/bus.conf", "--", "kwin_wayland"])
+
+    def test_the_compositor_bus_can_start_no_service(self):
+        started = {}
+
+        def popen(command, **_):
+            config = command[1].removeprefix("--config-file=")
+            with open(config) as fh:
+                services = re.findall("<servicedir>(.*)</servicedir>", fh.read())
+            started["services"] = [name for folder in services for name in os.listdir(folder)]
+            started["folders"] = len(services)
+            raise OSError("not starting a compositor here")
+
+        with tempfile.TemporaryDirectory() as private, \
+                mock.patch.object(da.tempfile, "mkdtemp", return_value=private), \
+                mock.patch.object(da, "_socket_answers", return_value=False), \
+                mock.patch.object(da, "SOCKET", "wayland-never-opened"), \
+                mock.patch.object(da.subprocess, "Popen", popen), \
+                self.assertRaisesRegex(OSError, "not starting"), \
+                da.nested_compositor(os.devnull):
+            pass
+        self.assertEqual(started, {"services": [], "folders": 1})
 
     def test_the_app_bus_activates_no_portal_backend(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as system:

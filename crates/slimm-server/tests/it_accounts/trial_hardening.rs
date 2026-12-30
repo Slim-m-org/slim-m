@@ -162,7 +162,7 @@ async fn a_removed_trial_stops_counting_toward_the_cap() {
         let name = format!("t{n}");
         let account = w
             .store
-            .register_trial_account(&name, &name, &code)
+            .register_trial_account(&name, &name, &code, &Default::default(), None)
             .await
             .unwrap();
         first.get_or_insert(account.id);

@@ -189,7 +189,7 @@ void main() {
       focus: focus,
       isMounted: () => true,
       onPickerFailed: () => fail('the pick succeeded'),
-      stage: (file) async => staged.add(file.name),
+      stageAll: (files) async => staged.addAll(files.map((f) => f.name)),
     );
     expect(staged, ['a.png', 'b.png']);
   });
@@ -201,7 +201,6 @@ void main() {
     final temp = PickerTempFiles(() async => clears++);
     final owner = Object();
     final clearsSeen = <int>[];
-    final failed = <String>[];
     await runAttachmentPick(
       pick: () async => [
         FakePlatformFile('a.png', Uint8List(1)),
@@ -212,16 +211,15 @@ void main() {
       isMounted: () => true,
       onPickerFailed: () => fail('the pick succeeded'),
       tempFiles: temp,
-      onStageFailed: failed.add,
-      stage: (file) async {
-        clearsSeen.add(clears);
-        temp.update(owner, reading: true);
-        temp.update(owner, reading: false);
-        if (file.name == 'b.png') throw StateError('gone');
+      stageAll: (files) async {
+        for (final _ in files) {
+          clearsSeen.add(clears);
+          temp.update(owner, reading: true);
+          temp.update(owner, reading: false);
+        }
       },
     );
     expect(clearsSeen, [0, 0, 0]);
-    expect(failed, ['b.png']);
     expect(clears, 1, reason: 'cleared once, after the last file');
   });
 

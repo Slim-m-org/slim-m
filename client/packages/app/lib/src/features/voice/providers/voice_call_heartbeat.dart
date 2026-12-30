@@ -27,8 +27,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
 import '../../../providers/providers.dart';
-import 'call_encryption.dart';
-import 'call_readmission.dart';
 
 class VoiceCallHeartbeat {
   VoiceCallHeartbeat(
@@ -45,9 +43,6 @@ class VoiceCallHeartbeat {
   final DateTime Function() _now;
   Timer? _timer;
   final Set<Future<void>> _inFlight = {};
-
-  CallEncryptionController get _encryption =>
-      _ref.read(callEncryptionProvider.notifier);
 
   /// Runs after a beat the server recorded, with the call it was for.
   void Function(String channelId)? onBeat;
@@ -89,9 +84,6 @@ class VoiceCallHeartbeat {
     _toldLive = channelId;
     // Optimistic: a call that just connected has not failed anything yet.
     _lastSuccessAt = _now();
-    _encryption.beatNow = () {
-      if (_timer != null) unawaited(_send(channelId));
-    };
     unawaited(_send(channelId));
     _timer = Timer.periodic(interval, (_) => unawaited(_send(channelId)));
   }
@@ -110,24 +102,11 @@ class VoiceCallHeartbeat {
   }
 
   Future<void> _post(String channelId) async {
-    final card = _encryption.cardIn(channelId);
-    final readmission = card == null ? null : _encryption.readmissionOf(card);
-    final sentIn = readmission?.turn;
     try {
-      if (card == null) {
-        await _ref.read(apiProvider).sendVoiceHeartbeat(channelId);
-      } else {
-        final pulse = await _ref
-            .read(apiProvider)
-            .sendCallHeartbeat(channelId, card);
-        _encryption.onPulse(channelId, pulse);
-      }
+      await _ref.read(apiProvider).sendVoiceHeartbeat(channelId);
       _lastSuccessAt = _now();
       onBeat?.call(channelId);
     } catch (e) {
-      if (sentIn != null && isNotInCall(e)) {
-        unawaited(readmission!.refused(sentIn));
-      }
       // Best-effort, but a run of failures is worth seeing in diagnostics.
       _log('Could not tell the server this call is still going', detail: e);
     }
@@ -138,31 +117,27 @@ class VoiceCallHeartbeat {
   /// until the staleness window catches up on its own.
   Future<void> forget(String channelId) async {
     if (_toldLive == channelId) _toldLive = null;
-    // Read now: after the wait a call joined meanwhile may have a card of its own here.
-    final card = _encryption.cardIn(channelId);
     // A beat still on the wire would otherwise be recorded after this and re-register the member.
     final beats = _inFlight.toList();
     await Future.wait(
       beats,
     ).timeout(forgetWait, onTimeout: () => const <void>[]);
-    await _sendForget(channelId, card);
+    await _sendForget(channelId);
     // A beat that outlasted the wait can still land after that request, and the server reads it as a join.
     for (final beat in beats.where(_inFlight.contains)) {
-      unawaited(beat.whenComplete(() => _forgetAgain(channelId, card)));
+      unawaited(beat.whenComplete(() => _forgetAgain(channelId)));
     }
   }
 
-  Future<void> _forgetAgain(String channelId, String? card) async {
+  Future<void> _forgetAgain(String channelId) async {
     // A call begun since owns the server's record of the channel now.
     if (_toldLive == channelId) return;
-    await _sendForget(channelId, card);
+    await _sendForget(channelId);
   }
 
-  Future<void> _sendForget(String channelId, String? card) async {
+  Future<void> _sendForget(String channelId) async {
     try {
-      await _ref
-          .read(apiProvider)
-          .forgetVoiceHeartbeat(channelId, cardId: card);
+      await _ref.read(apiProvider).forgetVoiceHeartbeat(channelId);
     } catch (e) {
       _log('Could not tell the server this call was left', detail: e);
     }

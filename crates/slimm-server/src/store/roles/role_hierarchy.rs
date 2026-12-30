@@ -22,12 +22,15 @@ impl Store {
     /// returns them, in three queries total regardless of how many roles
     /// exist: the role list itself, one grouped count over `member_roles`,
     /// and [`Store::member_count`] for `@everyone`, which every live member
-    /// holds without an explicit row in that table.
+    /// holds without an explicit row in that table. Whoever waits to be let in counts nowhere.
     pub async fn list_roles_with_member_counts(&self) -> anyhow::Result<Vec<RoleWithCount>> {
         let roles = self.list_roles().await?;
         let rows = sqlx::query!(
             r#"SELECT role_id AS "role_id!: RoleId", COUNT(*) AS "count!: i64"
-               FROM member_roles GROUP BY role_id"#
+               FROM member_roles mr
+               WHERE NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = mr.user_id)
+               GROUP BY role_id"#
         )
         .fetch_all(&self.pool)
         .await?;
@@ -58,7 +61,9 @@ impl Store {
             return self.member_count().await;
         }
         let count = sqlx::query_scalar!(
-            r#"SELECT COUNT(*) AS "count!: i64" FROM member_roles WHERE role_id = ?"#,
+            r#"SELECT COUNT(*) AS "count!: i64" FROM member_roles mr WHERE role_id = ?
+               AND NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = mr.user_id)"#,
             role.id
         )
         .fetch_one(&self.pool)

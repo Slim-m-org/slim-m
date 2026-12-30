@@ -72,12 +72,12 @@ class _RoleDetailState extends ConsumerState<RoleDetail> {
   @override
   void initState() {
     super.initState();
-    _pane?.setPaneGuard(_draft);
+    _pane?.addPaneGuard(_draft);
   }
 
   @override
   void dispose() {
-    _pane?.releasePaneGuard(_draft);
+    _pane?.removePaneGuard(_draft);
     _draft.dispose();
     super.dispose();
   }

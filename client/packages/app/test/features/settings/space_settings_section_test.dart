@@ -25,7 +25,7 @@ import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart'
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_notice.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes_chrome.dart';
-import 'package:slimm_app/src/features/settings/screens/space_settings_section.dart'
+import 'package:slimm_app/src/features/settings/providers/space_settings_access.dart'
     show spaceSettingsReachable;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -55,6 +55,7 @@ List<Override> _overrides(int permissions) => [
   sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
   myPermissionsProvider.overrideWithValue(permissions),
   myVisibleChannelsProvider.overrideWith((ref) async => const []),
+  listedChannelRightsProvider.overrideWith((ref) => const {}),
   mockApiOverride((request) async => _respond(request)),
 ];
 
@@ -238,16 +239,8 @@ void main() {
         tester,
         permissions: Perm.createInvite,
         extraOverrides: [
-          myVisibleChannelsProvider.overrideWith(
-            (ref) async => const [
-              api.Channel(
-                id: 'c1',
-                name: 'general',
-                kind: 'text',
-                createdAt: 0,
-                permissions: Perm.manageRoles,
-              ),
-            ],
+          listedChannelRightsProvider.overrideWith(
+            (ref) => const {'c1': Perm.manageRoles},
           ),
         ],
       );
@@ -320,12 +313,11 @@ void main() {
     expect(find.textContaining('None of your roles'), findsNothing);
   });
 
-  testWidgets('the join-policy row still opens its picker, from Invites', (
+  testWidgets('the join-policy row opens its picker, from Joining', (
     tester,
   ) async {
     await _pump(tester, permissions: -1);
-    // Who can join moved in with the invites; it is a row there, not a pane.
-    await tester.tap(find.text('Invites'));
+    await tester.tap(find.text('Joining'));
     await tester.pumpAndSettle();
     // Tapping the row opens the picker directly; there is no pane to enter.
     await tester.tap(find.text('Who can join'));

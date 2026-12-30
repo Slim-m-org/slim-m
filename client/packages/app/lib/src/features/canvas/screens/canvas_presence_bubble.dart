@@ -8,6 +8,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../messages/widgets/media_label.dart';
+import '../../voice/widgets/call_facts.dart';
 import 'canvas_presence_geometry.dart' show presenceScreenLabel;
 
 /// A camera tile's live video in its tile chrome. A tile only exists while the
@@ -51,13 +52,18 @@ class CanvasCameraBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final name = participant.isLocal
+        ? '${participant.name} (you)'
+        : participant.name;
+    final away = participant.awayWord;
+    final glyph = participant.callGlyph;
     return _BadgeCorner(
       child: MediaLabelChip(
-        label: participant.isLocal
-            ? '${participant.name} (you)'
-            : participant.name,
-        icon: participant.isMuted ? AppIcons.micOff : AppIcons.mic,
-        iconColor: participant.isMuted ? tokens.textSecondary : tokens.accent,
+        label: away == null ? name : '$name, ${away.toLowerCase()}',
+        icon: glyph ?? AppIcons.mic,
+        iconColor: glyph == null && away == null
+            ? tokens.accent
+            : tokens.textSecondary,
       ),
     );
   }

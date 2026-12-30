@@ -95,9 +95,13 @@ class VoiceScreenShare {
     int? maxHeight,
     ScreenShareSource? source,
     bool restart = false,
+    bool keepSound = false,
   }) async {
     final ask = _latestCall = ++_asks;
-    if (enabled && !restart) _shares++;
+    if (enabled && !restart) {
+      _shares++;
+      if (!keepSound) _session.forgetShareSoundOff();
+    }
     cancelBroadcastDeadline();
     if (enabled) dismissNothingShared();
     if (enabled && sourceId != null) lastShareSourceId = sourceId;

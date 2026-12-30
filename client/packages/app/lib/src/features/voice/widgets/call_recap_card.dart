@@ -14,18 +14,6 @@ import '../../../format.dart';
 import '../providers/call_recap.dart';
 import '../../members/widgets/user_avatar.dart';
 
-/// `1 hr 4 min`-style, for a call that has already ended - unlike
-/// `CallDuration`, a fixed string rather than a ticking clock.
-String formatCallDuration(Duration d) {
-  final parts = decomposeDuration(d);
-  if (parts.hours > 0) {
-    final plural = parts.hours == 1 ? '' : 's';
-    return '${parts.hours} hr$plural ${parts.minutes} min';
-  }
-  if (parts.minutes > 0) return '${parts.minutes} min';
-  return '${parts.seconds} sec';
-}
-
 /// "Your last call" labels the card: without it, the card sat directly
 /// under the present-tense "Nobody is in this call yet." with nothing
 /// marking it as a summary of the call that just ended, not who is in it
@@ -61,14 +49,14 @@ class CallRecapCard extends StatelessWidget {
             children: [
               _RecapStat(
                 icon: AppIcons.clock,
-                value: formatCallDuration(recap.yourDuration),
+                value: formatCallRecapLength(recap.yourDuration),
                 label: 'you were in',
               ),
               if (recap.callEnded && _callLonger) ...[
                 const SizedBox(width: AppSpacing.s24),
                 _RecapStat(
                   icon: AppIcons.voice,
-                  value: formatCallDuration(recap.duration),
+                  value: formatCallRecapLength(recap.duration),
                   label: 'call length',
                 ),
               ],

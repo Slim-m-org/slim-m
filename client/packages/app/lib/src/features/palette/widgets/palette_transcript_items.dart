@@ -11,8 +11,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../routing/routes.dart';
-import '../../members/providers/user_profiles.dart';
 import '../../messages/widgets/message_row_identity.dart' show formatMessageDay;
 import '../../voice/providers/call_transcript.dart';
 import 'command_palette_items.dart';
@@ -70,12 +70,7 @@ class PaletteTranscriptBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final name =
-        ref
-            .watch(userProfileProvider(hit.speakerId))
-            .valueOrNull
-            ?.displayName ??
-        'Someone';
+    final name = watchPersonName(ref, hit.speakerId);
     final day = formatMessageDay(hit.at);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -91,6 +91,20 @@ void main() {
     await teardownFixture(tester, rig.container, rig.db);
   });
 
+  testWidgets('the host answers whether a pop-out has the focus', (
+    tester,
+  ) async {
+    final rig = await pumpPopOut(tester, supported: true);
+    bool focused() =>
+        rig.container.read(popOutFocusProvider).any((focused) => focused());
+    await tester.tap(popOutButton);
+    await tester.pump();
+    expect(focused(), isFalse);
+    rig.windows.single.isActivated = true;
+    expect(focused(), isTrue);
+    await teardownFixture(tester, rig.container, rig.db);
+  });
+
   testWidgets('the window closes when the share stops', (tester) async {
     final rig = await pumpPopOut(tester, supported: true);
     await tester.tap(popOutButton);

@@ -48,6 +48,7 @@ Map<ShortcutActivator, VoidCallback> shellShortcutBindings(
   final deafenCall = activatorFor(AppAction.toggleDeafenCall);
   final cameraCall = activatorFor(AppAction.toggleCameraCall);
   final shareCall = activatorFor(AppAction.toggleShareCall);
+  final handCall = activatorFor(AppAction.toggleHandCall);
   final leaveCall = activatorFor(AppAction.leaveCall);
   final markCall = activatorFor(AppAction.markCallMoment);
   // Reads the row's handlers when a key arrives, so these are live only while a call row is on screen.
@@ -84,6 +85,7 @@ Map<ShortcutActivator, VoidCallback> shellShortcutBindings(
           .toggleDeafen(HoldSource.inWindow, () => call()?.toggleDeafen()),
     if (cameraCall != null) cameraCall: () => call()?.toggleCamera(),
     if (shareCall != null) shareCall: () => call()?.toggleShare(),
+    if (handCall != null) handCall: () => call()?.toggleHand(),
     if (leaveCall != null) leaveCall: () => call()?.leave(),
     if (markCall != null)
       markCall: () => ref

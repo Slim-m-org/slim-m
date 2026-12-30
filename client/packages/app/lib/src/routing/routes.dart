@@ -40,6 +40,9 @@ const desktopPane = 'desktop';
 
 abstract final class Routes {
   static const onboarding = '/join';
+
+  /// Where an account stays until it is let into the Space.
+  static const joinWait = '/waiting';
   static const signIn = '/sign-in';
   static const channels = '/channels';
 
@@ -70,6 +73,7 @@ abstract final class Routes {
   static String spaceSettingsPane(String paneId) =>
       '$spaceSettings?$settingsPaneQuery=$paneId';
   static const adminReports = '/settings/reports';
+  static const adminJoining = '/settings/joining';
   static const adminInvites = '/settings/invites';
   static const adminRoles = '/settings/roles';
 
@@ -179,4 +183,14 @@ abstract final class Routes {
       '/play/$channelId/$moduleId';
 
   static const webAppPattern = '/play/:channelId/:moduleId';
+}
+
+/// The channel id in [path], or null when [path] is not a channel route.
+///
+/// Only the first segment: `/channels/<channel>/m/<message>` is that channel.
+String? channelIdInPath(String path) {
+  const prefix = '${Routes.channels}/';
+  if (!path.startsWith(prefix)) return null;
+  final id = path.substring(prefix.length).split('/').first;
+  return id.isEmpty ? null : id;
 }

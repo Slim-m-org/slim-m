@@ -95,9 +95,6 @@ class SettingsActions {
   Future<void> setSteamSharing({required bool enabled}) =>
       _api.setSteamSharing(enabled: enabled);
 
-  Future<void> setSpaceEncryptedCalls(bool allowed) =>
-      _api.setSpaceEncryptedCalls(allowed: allowed);
-
   Future<List<Device>> listDevices() => _api.listDevices();
 
   Future<void> removeDevice(String deviceId) => _api.removeDevice(deviceId);

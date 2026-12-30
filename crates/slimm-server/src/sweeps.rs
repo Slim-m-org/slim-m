@@ -13,6 +13,7 @@
 mod asleep_tests;
 mod canvas_viewers;
 mod poll_ends;
+mod schedule;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -23,6 +24,10 @@ pub use canvas_viewers::{
 };
 pub use poll_ends::run_poll_end_sweep_pass;
 pub(crate) use poll_ends::{spawn_poll_end_sweep, tell_poll_end};
+#[cfg(test)]
+use schedule::{OVERDUE_START_DELAY, first_delay};
+pub(crate) use schedule::{spawn_recorded_sweep, spawn_sweep, spawn_sweep_after};
+pub use voice::run_call_history_sweep_pass;
 pub(crate) use voice::{
     resume_running_calls, spawn_call_history_sweep, spawn_call_sweep, spawn_ring_sweep,
     spawn_room_sweep,
@@ -31,11 +36,12 @@ pub use voice::{
     sweep_stale_call_rings, sweep_stale_call_rings_at, sweep_stale_voice_calls,
     sweep_stale_voice_calls_at, sweep_voice_calls,
 };
-pub use voice_afk::afk_pass_at;
 pub(crate) use voice_afk::spawn_afk_sweep;
+pub use voice_afk::{afk_pass_at, afk_pass_for};
 pub(crate) use when_due::{Ticks, due_at, spawn_when_due, spawn_while_busy};
 
 use crate::sleep::work;
+use crate::state::AppState;
 use crate::{hub, media, store};
 
 /// A cutoff for [`run_audit_log_sweep_pass`]; no background sweep runs it until the owner decides a retention.
@@ -52,7 +58,7 @@ pub async fn run_audit_log_sweep_pass(store: &store::Store) -> anyhow::Result<u6
 ///
 /// Lives beside the intervals so the admin alerts, which read a missed run as a failing sweep,
 /// cannot drift from the schedule.
-pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
+pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 9] = [
     ("token", TOKEN_SWEEP_INTERVAL),
     ("attachments", ATTACHMENT_SWEEP_INTERVAL),
     ("screen_stamps", ATTACHMENT_SWEEP_INTERVAL),
@@ -60,12 +66,17 @@ pub(crate) const RECORDED_SWEEPS: [(&str, std::time::Duration); 7] = [
     ("message_retention", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("call_transcripts", MESSAGE_RETENTION_SWEEP_INTERVAL),
     ("trial_accounts", TRIAL_SWEEP_INTERVAL),
+    ("call_history", voice::CALL_HISTORY_SWEEP_INTERVAL),
+    (
+        "voice_sessions",
+        crate::voice_session_sweeps::SWEEP_INTERVAL,
+    ),
 ];
 
 /// How often the sweep that is recorded under `name` looks for what is too old to keep.
 pub(crate) fn retention_interval(name: &str) -> std::time::Duration {
     let recorded = RECORDED_SWEEPS.iter().find(|(sweep, _)| *sweep == name);
-    // Only the call history, which is not on that list, and what is retried until it works.
+    // Only what is retried until it works is not on that list.
     recorded.map_or(UNLISTED_SWEEP_INTERVAL, |(_, interval)| *interval)
 }
 
@@ -80,130 +91,9 @@ pub(crate) const TRIAL_SWEEP_INTERVAL: std::time::Duration =
 /// `GET /space/storage`. Best-effort: a failure here is only ever logged,
 /// never allowed to affect the sweep it is called from, since the sweep's
 /// own work already committed before this runs.
-async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
+pub(crate) async fn record_sweep_run(store: &store::Store, name: &str, reclaimed: i64) {
     if let Err(err) = store.record_sweep_run(name, reclaimed).await {
         tracing::warn!(error = %err, sweep = name, "failed to record sweep run status");
-    }
-}
-
-/// Spawns one background sweep on the model every sweep in this file follows.
-///
-/// Detached and best-effort: a failed pass is logged where it failed and
-/// retried on the next tick, never propagated, because nothing a request does
-/// depends on it.
-///
-/// Wait-first: the leading `tick` waits out the interval rather than firing at
-/// startup, so a container that crash-loops does not hammer the same delete on
-/// every boot.
-///
-/// A combinator rather than six copies of the same five lines, because the
-/// part worth not getting wrong is the shape and not the bodies. A sweep that
-/// forgot the leading `tick` would run on every boot and nothing would say so;
-/// written this way it cannot be forgotten. Each caller hands over a closure
-/// rather than a future, since the pass runs again on every tick - the handles
-/// these capture (`Store`, `Hub`, `VoiceService`, `Media`, `PushSender`) are
-/// `Arc` clones, bar `Media`'s two owned `PathBuf`s - and that one is captured
-/// only by the hourly and six-hourly sweeps, never the two-second ring.
-pub(crate) fn spawn_sweep<F, Fut>(interval: std::time::Duration, pass: F)
-where
-    F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send + 'static,
-{
-    spawn_sweep_after(std::future::ready(interval), interval, pass);
-}
-
-/// How long a sweep that is already overdue at boot waits before its first pass.
-///
-/// Short rather than zero so a crash loop still gets its work done between crashes without
-/// every boot starting a delete at once.
-const OVERDUE_START_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// [`spawn_sweep`] for a sweep that records its runs under `name`: the first pass is timed from
-/// the recorded `last_run_at`, so a server that restarts more often than `interval` still
-/// sweeps. A recent run or started pass keeps the crash-loop protection, so a pass that crashes
-/// the process still waits its interval; an overdue or unrecorded one runs after [`OVERDUE_START_DELAY`].
-pub(crate) fn spawn_recorded_sweep<F, Fut>(
-    store: store::Store,
-    name: &'static str,
-    interval: std::time::Duration,
-    pass: F,
-) where
-    F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send + 'static,
-{
-    let attempts = store.clone();
-    let first = async move {
-        let last_run_at = match store.last_sweep_activity(name).await {
-            Ok(last) => last,
-            Err(err) => {
-                tracing::warn!(error = %err, sweep = name, "could not read the last sweep run");
-                return interval;
-            }
-        };
-        first_delay(last_run_at, store::now_ms(), interval)
-    };
-    spawn_sweep_after(first, interval, move || {
-        let stamped = stamp_attempt(attempts.clone(), name);
-        let running = pass();
-        async move {
-            stamped.await;
-            running.await;
-        }
-    });
-}
-
-/// Stamps a pass as started, so a pass that crashes the process still waits its interval after the next boot.
-async fn stamp_attempt(store: store::Store, name: &'static str) {
-    if let Err(err) = store.record_sweep_attempt(name).await {
-        tracing::warn!(error = %err, sweep = name, "could not stamp a sweep attempt");
-    }
-}
-
-/// When the first pass is due given the last recorded run, if any.
-fn first_delay(
-    last_run_at: Option<i64>,
-    now_ms: i64,
-    interval: std::time::Duration,
-) -> std::time::Duration {
-    let at_least = crate::sleep::unless_woken(OVERDUE_START_DELAY);
-    let Some(last) = last_run_at else {
-        return at_least;
-    };
-    let elapsed = std::time::Duration::from_millis(now_ms.saturating_sub(last).max(0) as u64);
-    interval.saturating_sub(elapsed).max(at_least).min(interval)
-}
-
-pub(crate) fn spawn_sweep_after<F, Fut>(
-    first_delay: impl std::future::Future<Output = std::time::Duration> + Send + 'static,
-    interval: std::time::Duration,
-    pass: F,
-) where
-    F: Fn() -> Fut + Send + 'static,
-    Fut: std::future::Future<Output = ()> + Send + 'static,
-{
-    let pass = move || -> Boxed<()> { Box::pin(pass()) };
-    tokio::spawn(sweep_forever(
-        Box::pin(first_delay),
-        interval,
-        Box::new(pass),
-    ));
-}
-
-type Boxed<T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send>>;
-
-/// Boxed, so that the binary holds this loop once and not once for every sweep.
-async fn sweep_forever(
-    first_delay: Boxed<std::time::Duration>,
-    interval: std::time::Duration,
-    pass: Box<dyn Fn() -> Boxed<()> + Send>,
-) {
-    let start = tokio::time::Instant::now() + first_delay.await;
-    let mut ticker = tokio::time::interval_at(start, interval);
-    loop {
-        ticker.tick().await;
-        let _pass = work::pass().await;
-        let running = pass();
-        running.await;
     }
 }
 
@@ -225,23 +115,43 @@ pub(crate) const INTERRUPTED_PURGE_AFTER_MS: i64 = 10 * 60 * 1000;
 
 /// Runs the token sweep in the background for the life of the process; see
 /// [`spawn_sweep`] for the model all six follow.
-pub(crate) fn spawn_token_sweep(store: store::Store) {
-    let sweep_store = store.clone();
-    spawn_recorded_sweep(sweep_store, "token", TOKEN_SWEEP_INTERVAL, move || {
-        let store = store.clone();
-        async move { run_token_sweep_pass(&store).await }
+pub(crate) fn spawn_token_sweep(state: AppState) {
+    let store = state.store.clone();
+    spawn_recorded_sweep(store, "token", TOKEN_SWEEP_INTERVAL, move || {
+        let state = state.clone();
+        async move {
+            for cleared in run_token_sweep_pass(&state.store).await {
+                crate::http::announce_cleared_account(&state, cleared).await;
+            }
+        }
     });
 }
 
-/// One pass of the token sweep, callable without the timer.
-pub async fn run_token_sweep_pass(store: &store::Store) {
+/// One pass of the token sweep, callable without the timer. The run is recorded only when every
+/// deletion with a promised date worked, so that admins hear of one that keeps failing.
+pub async fn run_token_sweep_pass(store: &store::Store) -> Vec<store::Cleared> {
+    let mut promises_kept = true;
+    let mut cleared = Vec::new();
     match store
         .finish_interrupted_account_purges(INTERRUPTED_PURGE_AFTER_MS)
         .await
     {
-        Ok(0) => {}
-        Ok(finished) => tracing::info!(finished, "finished interrupted account deletions"),
-        Err(err) => tracing::warn!(error = %err, "finishing interrupted account deletions failed"),
+        Ok(purges) => {
+            if purges.failed > 0 {
+                promises_kept = false;
+            }
+            cleared = purges.cleared;
+            if !cleared.is_empty() {
+                tracing::info!(
+                    finished = cleared.len(),
+                    "finished interrupted account deletions"
+                );
+            }
+        }
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "finishing interrupted account deletions failed");
+        }
     }
     // A deleted account's Discord number is gone from the tables, and so from memory by now.
     store.forget_discord_numbers();
@@ -254,7 +164,10 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     match store.sweep_debug_logs().await {
         Ok(0) => {}
         Ok(swept) => tracing::info!(swept, "swept expired debug logs"),
-        Err(err) => tracing::warn!(error = %err, "debug log sweep failed"),
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "debug log sweep failed");
+        }
     }
     match store.sweep_dead_invites().await {
         Ok(0) => {}
@@ -263,6 +176,14 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
     }
     if let Err(err) = store.sweep_portal_proofs().await {
         tracing::warn!(error = %err, "portal proof sweep failed");
+    }
+    match store.sweep_join_marks(store::now_ms()).await {
+        Ok(0) => {}
+        Ok(swept) => tracing::info!(swept, "swept what the join checks keep for a while"),
+        Err(err) => {
+            promises_kept = false;
+            tracing::warn!(error = %err, "join check sweep failed");
+        }
     }
     match store.sweep_login_throttle().await {
         Ok(0) => {}
@@ -280,7 +201,9 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
                     "swept expired token rows"
                 );
             }
-            record_sweep_run(store, "token", swept.total() as i64).await;
+            if promises_kept {
+                record_sweep_run(store, "token", swept.total() as i64).await;
+            }
         }
         Err(err) => tracing::warn!(error = %err, "token sweep failed"),
     }
@@ -297,6 +220,7 @@ pub async fn run_token_sweep_pass(store: &store::Store) {
         tracing::warn!(error = %err, "refreshing the query statistics failed");
     }
     checkpoint_wal(store).await;
+    cleared
 }
 
 /// How often an uploaded-but-never-attached attachment is swept. Uploading is
@@ -508,27 +432,8 @@ pub async fn run_message_retention_sweep_pass(
                 );
             }
             record_sweep_run(store, "message_retention", pruned_count as i64).await;
-            crate::forward_events::publish_detached(store, hub, &swept.detached).await;
-            let mut paced = true;
-            for message in swept.pruned {
-                // A stalled subscriber would cost the full wait per message, so stop pacing for it.
-                paced = paced && hub.wait_for_publish_headroom().await;
-                if message.was_pinned {
-                    hub.publish(hub::Event::Message(hub::MessageEvent::Unpinned {
-                        channel_id: message.channel_id,
-                        message_id: message.message_id,
-                    }));
-                }
-                hub.publish(hub::Event::Message(hub::MessageEvent::Deleted {
-                    channel_id: message.channel_id,
-                    message_id: message.message_id,
-                    op_seq: message.op_seq,
-                    batch: None,
-                }));
-                for hex in message.freed_attachments {
-                    crate::blobs::release(store, media, &hex).await;
-                }
-            }
+            let removed = crate::message_removed::RemovedMessages::expired(swept);
+            removed.announce_paced(store, hub, media).await;
         }
         Err(err) => tracing::warn!(error = %err, "message retention sweep failed"),
     }

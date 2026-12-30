@@ -3,167 +3,22 @@
 //! both channels, who may be moved where, the audit entry, and the frame
 //! that reaches only the moved account.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use axum::extract::State;
 use axum::http::StatusCode;
-use axum::routing::post;
-use axum::{Json, Router};
-use futures_util::{SinkExt, StreamExt};
-use serde_json::{Value, json};
-use slimm_server::http::{self, AppState};
-use slimm_server::ids::{ChannelId, UserId};
+use serde_json::json;
+use slimm_server::http;
 use slimm_server::permissions::Permissions;
 use slimm_server::store::ChannelPatch;
-use slimm_server::voice::{VoiceService, room_for_channel};
 use tokio::net::TcpListener;
-use tokio_tungstenite::connect_async;
-use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tower::ServiceExt;
 
 use crate::support;
 use support::app::{json_body, request_json};
+use world::{connect, frames, world};
 
-type Rooms = Arc<Mutex<HashMap<String, Vec<String>>>>;
-type Fake = (Rooms, Arc<AtomicBool>);
-
-/// A room service whose rooms are whatever `rooms` holds, and which removes who it is told to
-/// unless `failing` is set.
-async fn fake_livekit(rooms: Rooms, failing: Arc<AtomicBool>) -> String {
-    async fn list(State((rooms, _)): State<Fake>, Json(body): Json<Value>) -> Json<Value> {
-        let room = body["room"].as_str().unwrap().to_owned();
-        let ids = rooms
-            .lock()
-            .unwrap()
-            .get(&room)
-            .cloned()
-            .unwrap_or_default();
-        let participants: Vec<Value> = ids
-            .into_iter()
-            .map(|id| json!({ "identity": id, "name": id, "joined_at": 0, "tracks": [] }))
-            .collect();
-        Json(json!({ "participants": participants }))
-    }
-    async fn remove(
-        State((rooms, failing)): State<Fake>,
-        Json(body): Json<Value>,
-    ) -> Result<Json<Value>, StatusCode> {
-        if failing.load(Ordering::SeqCst) {
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
-        }
-        let room = body["room"].as_str().unwrap().to_owned();
-        let identity = body["identity"].as_str().unwrap();
-        if let Some(list) = rooms.lock().unwrap().get_mut(&room) {
-            list.retain(|id| id != identity);
-        }
-        Ok(Json(json!({})))
-    }
-    let router = Router::new()
-        .route("/twirp/livekit.RoomService/ListParticipants", post(list))
-        .route("/twirp/livekit.RoomService/RemoveParticipant", post(remove))
-        .with_state((rooms, failing));
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        axum::serve(listener, router).await.unwrap();
-    });
-    format!("http://{addr}")
-}
-
-struct World {
-    state: AppState,
-    rooms: Rooms,
-    sfu_failing: Arc<AtomicBool>,
-    admin: String,
-    mover: (UserId, String),
-    bob: (UserId, String),
-    carol: (UserId, String),
-    lobby: ChannelId,
-    games: ChannelId,
-    _guard: support::TestDbGuard,
-}
-
-async fn world() -> World {
-    let (store, guard) = support::new_store("slimm-voice-move").await;
-    let admin = support::app::register_token(&store, "owner").await;
-    let movers = store
-        .create_role("movers", Permissions::MOVE_MEMBERS, false)
-        .await
-        .unwrap();
-    let mover = support::app::register_id_token(&store, "mover").await;
-    store.assign_role(mover.0, movers).await.unwrap();
-    let bob = support::app::register_id_token(&store, "bob").await;
-    let carol = support::app::register_id_token(&store, "carol").await;
-    let lobby = store.create_channel("lobby", "voice").await.unwrap().id;
-    let games = store.create_channel("games", "voice").await.unwrap().id;
-    let rooms: Rooms = Arc::default();
-    let sfu_failing = Arc::new(AtomicBool::new(false));
-    let voice = VoiceService::for_test(
-        &fake_livekit(rooms.clone(), sfu_failing.clone()).await,
-        "APItestkey",
-        "a-test-secret-of-at-least-32-characters",
-    );
-    let state = support::app::builder(store).voice(voice).build();
-    let w = World {
-        state,
-        rooms,
-        sfu_failing,
-        admin,
-        mover,
-        bob,
-        carol,
-        lobby,
-        games,
-        _guard: guard,
-    };
-    w.put(w.lobby, &[w.bob.0, w.carol.0]);
-    w
-}
-
-impl World {
-    fn put(&self, channel: ChannelId, who: &[UserId]) {
-        self.rooms.lock().unwrap().insert(
-            room_for_channel(channel),
-            who.iter().map(ToString::to_string).collect(),
-        );
-    }
-
-    fn present(&self, channel: ChannelId) -> Vec<String> {
-        let rooms = self.rooms.lock().unwrap();
-        rooms
-            .get(&room_for_channel(channel))
-            .cloned()
-            .unwrap_or_default()
-    }
-
-    async fn move_to(
-        &self,
-        token: &str,
-        from: ChannelId,
-        who: UserId,
-        to: ChannelId,
-    ) -> StatusCode {
-        self.move_raw(
-            token,
-            &from.to_string(),
-            &who.to_string(),
-            json!({ "to_channel_id": to.to_string() }),
-        )
-        .await
-    }
-
-    async fn move_raw(&self, token: &str, from: &str, who: &str, body: Value) -> StatusCode {
-        let uri = format!("/channels/{from}/voice/participants/{who}/move");
-        http::router(self.state.clone())
-            .oneshot(request_json("POST", &uri, token, body))
-            .await
-            .unwrap()
-            .status()
-    }
-}
+mod world;
 
 #[tokio::test]
 async fn a_mover_takes_someone_to_the_other_call_and_it_is_audited() {
@@ -223,6 +78,32 @@ async fn moving_needs_the_permission_in_both_channels() {
             .unwrap();
     }
     assert_eq!(w.present(w.lobby).len(), 2, "nothing moved");
+}
+
+#[tokio::test]
+async fn a_timeout_takes_the_right_to_move_people_away() {
+    let w = world().await;
+    let store = &w.state.store;
+    let actor = store.authenticate(&w.admin).await.unwrap().unwrap().user_id;
+    let far = std::time::UNIX_EPOCH.elapsed().unwrap() + Duration::from_secs(60);
+    let until = far.as_millis() as i64;
+    store
+        .set_member_timeout(w.mover.0, until, None, actor)
+        .await
+        .unwrap();
+    let uri = format!("/channels/{}/voice/participants/{}/move", w.lobby, w.bob.0);
+    let body = json!({ "to_channel_id": w.games.to_string() });
+    let response = http::router(w.state.clone())
+        .oneshot(request_json("POST", &uri, &w.mover.1, body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(response).await["code"], "timed_out");
+    assert_eq!(w.present(w.lobby).len(), 2, "nobody moved");
+
+    store.clear_member_timeout(w.mover.0, actor).await.unwrap();
+    let status = w.move_to(&w.mover.1, w.lobby, w.bob.0, w.games).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
 #[tokio::test]
@@ -368,41 +249,6 @@ async fn only_the_moved_account_hears_about_it() {
     assert_eq!(heard[0]["to_channel_name"], "games");
     assert_eq!(heard[0]["moved_by_name"], "mover");
     assert!(frames(&mut carol).await.is_empty());
-}
-
-type Client =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
-
-async fn connect(w: &World, addr: std::net::SocketAddr, token: &str) -> Client {
-    let ctx = w.state.store.authenticate(token).await.unwrap().unwrap();
-    let ticket = w.state.store.mint_ws_ticket(&ctx).await.unwrap().0;
-    let (mut ws, _) = connect_async(format!("ws://{addr}/ws")).await.unwrap();
-    ws.send(WsMessage::Text(
-        json!({ "type": "hello", "ticket": ticket, "protocol": 1 }).to_string(),
-    ))
-    .await
-    .unwrap();
-    while let Some(Ok(WsMessage::Text(text))) = ws.next().await {
-        let frame: Value = serde_json::from_str(text.as_str()).unwrap();
-        if frame["type"] == "hello" {
-            return ws;
-        }
-    }
-    panic!("no hello ack");
-}
-
-/// Every `voice.moved` frame that arrives before the socket goes quiet.
-async fn frames(ws: &mut Client) -> Vec<Value> {
-    let mut found = Vec::new();
-    while let Ok(Some(Ok(WsMessage::Text(text)))) =
-        tokio::time::timeout(Duration::from_millis(500), ws.next()).await
-    {
-        let frame: Value = serde_json::from_str(text.as_str()).unwrap();
-        if frame["type"] == "voice.moved" {
-            found.push(frame);
-        }
-    }
-    found
 }
 
 #[tokio::test]

@@ -10,6 +10,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../providers/providers.dart';
+import '../../../providers/session_scope.dart';
 
 const shareListeningKey = 'slimm.presence.share_listening';
 
@@ -54,7 +55,7 @@ final activitySwitchProvider =
       ref,
       key,
     ) {
-      ref.watch(sessionProvider);
+      followSession(ref);
       return ActivitySwitchController(ref, key);
     });
 

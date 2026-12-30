@@ -195,7 +195,7 @@ pub(super) async fn still_open(
 ) -> Result<(), NoCode> {
     let known: Option<(i64, bool, bool)> = sqlx::query_as(
         "SELECT p.snowflake, p.is_bot OR p.is_webhook,
-                p.is_banned OR EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = p.user_id)
+                EXISTS (SELECT 1 FROM barred_people b WHERE b.snowflake = p.snowflake)
            FROM imported_people p JOIN users u ON u.id = p.user_id
           WHERE p.user_id = ? AND u.is_webhook = 1 AND u.deleted_at IS NULL",
     )
@@ -236,8 +236,9 @@ async fn holder(
                 (SELECT COUNT(*) FROM messages m WHERE m.author_id = p.user_id AND m.deleted_at IS NULL) AS messages
            FROM discord_claim_codes c JOIN imported_people p ON p.user_id = c.imported_id
            JOIN users u ON u.id = p.user_id JOIN users i ON i.id = c.issued_by
-          WHERE c.code_hash = ? AND c.expires_at > ? AND i.deleted_at IS NULL AND p.is_banned = 0
-            AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id IN (c.issued_by, p.user_id))",
+          WHERE c.code_hash = ? AND c.expires_at > ? AND i.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM barred_people b WHERE b.snowflake = p.snowflake)
+            AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = c.issued_by)",
     )
     .bind(hash_secret(&normalize_handoff(code)))
     .bind(now_ms())

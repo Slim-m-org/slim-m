@@ -4,11 +4,11 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/toasts.dart';
+import '../../../widgets/copy_with_notice.dart';
 
 /// The copy icon shows on hover or focus, and always at touch density, where
 /// there is no hover to reveal it. It stays focusable while hidden.
@@ -44,12 +44,11 @@ class _MemberHandleLineState extends ConsumerState<MemberHandleLine> {
   bool _hovered = false;
   bool _focused = false;
 
-  Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: '@${widget.username}'));
-    ref
-        .read(toastsProvider.notifier)
-        .show('Username copied.', severity: AppToastSeverity.success);
-  }
+  Future<void> _copy() => copyWithNotice(
+    ref.read(toastsProvider.notifier),
+    '@${widget.username}',
+    'Username copied.',
+  );
 
   @override
   Widget build(BuildContext context) {

@@ -32,6 +32,8 @@ pub enum Capability {
     /// Whether viewers can stamp an emoji or picture on a shared screen, and the
     /// board takes the `emoji` object kind (decision 0121).
     ScreenStamps,
+    /// Whether somebody in a call can raise a hand (decision 0173).
+    RaisedHands,
     /// Whether `POST /auth/username/check` exists, so the sign-in screen can
     /// ask before choosing between signing in and creating an account.
     UsernameCheck,
@@ -62,12 +64,13 @@ pub enum Capability {
 
 impl Capability {
     /// Every capability `/version` speaks about, in the order it reports them.
-    pub const ALL: [Capability; 17] = [
+    pub const ALL: [Capability; 18] = [
         Capability::Block,
         Capability::Report,
         Capability::Webhook,
         Capability::UploadSessions,
         Capability::ScreenStamps,
+        Capability::RaisedHands,
         Capability::UsernameCheck,
         Capability::CanvasViewers,
         Capability::CanvasExport,
@@ -90,6 +93,7 @@ impl Capability {
             Capability::Webhook => "webhooks",
             Capability::UploadSessions => "upload_sessions",
             Capability::ScreenStamps => "screen_stamps",
+            Capability::RaisedHands => "raised_hands",
             Capability::UsernameCheck => "username_check",
             Capability::CanvasViewers => "canvas_viewers",
             Capability::CanvasExport => "canvas_export",
@@ -124,6 +128,10 @@ impl Capability {
             Capability::ScreenStamps => (
                 Method::POST,
                 "/channels/00000000-0000-0000-0000-000000000000/voice/screen-stamps",
+            ),
+            Capability::RaisedHands => (
+                Method::PUT,
+                "/channels/00000000-0000-0000-0000-000000000000/voice/hand",
             ),
             Capability::UsernameCheck => (Method::POST, "/auth/username/check"),
             Capability::CanvasViewers => (Method::GET, "/presence/canvas-viewers"),

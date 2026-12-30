@@ -43,16 +43,16 @@ bool isClipboardPasteChord(KeyEvent event) {
 /// address to every "Copy image".
 /// The "Paste image" row still forces the picture.
 ///
-/// With [stageFile], files on the clipboard (Windows Explorer's Copy) are
+/// With [stageFiles], files on the clipboard (Windows Explorer's Copy) are
 /// attached first, the way a drop of them would be, and nothing else is read.
 Future<void> pasteClipboardImageFromKeystroke(
   Future<void> Function(Uint8List bytes, String filename) stage,
   void Function(String? message) setError, {
   bool textWins = false,
-  Future<void> Function(FileSource file)? stageFile,
+  Future<void> Function(List<FileSource> files, List<String> notes)? stageFiles,
 }) async {
   if (!pasteKeystrokeReadsClipboardImage) return;
-  if (stageFile != null && await _pasteClipboardFiles(stageFile, setError)) {
+  if (stageFiles != null && await _pasteClipboardFiles(stageFiles, setError)) {
     return;
   }
   if (!await hasClipboardImage()) return;
@@ -62,18 +62,16 @@ Future<void> pasteClipboardImageFromKeystroke(
 
 /// Whether the clipboard held files, which are then staged or refused here.
 Future<bool> _pasteClipboardFiles(
-  Future<void> Function(FileSource file) stageFile,
+  Future<void> Function(List<FileSource> files, List<String> notes) stageFiles,
   void Function(String? message) setError,
 ) async {
   try {
     final (:files, :hadFolder) = await readClipboardFiles();
     if (files.isEmpty && !hadFolder) return false;
-    setError(
-      hadFolder ? "Folders can't be attached - paste a file instead." : null,
-    );
-    for (final file in files) {
-      await stageFile(file);
-    }
+    setError(null);
+    await stageFiles(files, [
+      if (hadFolder) "Folders can't be attached - paste a file instead.",
+    ]);
     return true;
   } on ClipboardImageReadException catch (e, stack) {
     AppLog.swallowed(

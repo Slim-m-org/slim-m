@@ -29,7 +29,7 @@ class SoundboardVolumeRow extends ConsumerWidget {
             tooltip: on ? 'Mute soundboard' : 'Unmute soundboard',
             size: AppIconButtonSize.sm,
             onPressed: () =>
-                ref.read(soundboardSoundsProvider.notifier).setEnabled(!on),
+                ref.read(soundboardSoundsProvider.notifier).select(!on),
           ),
           Expanded(
             child: AppSlider(

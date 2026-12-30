@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
+use super::super::joining::require_shown;
 use super::super::messages::parse_uuid;
 use super::canvas_write::{canvas_read_access, ensure_may_draw};
 use crate::hub::{CanvasEvent, Event};
@@ -134,6 +135,7 @@ async fn upsert(
     if state.store.user_profile(user_id).await?.is_none() {
         return Err(ApiError::NotFound("user not found"));
     }
+    require_shown(&state, ctx.user_id, user_id).await?;
 
     let slot = state
         .store

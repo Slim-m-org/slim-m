@@ -27,8 +27,8 @@ use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{
     DEFAULT_WELCOME_MESSAGE, JoinPolicy, MAX_SPACE_DESCRIPTION_CHARS, MAX_SPACE_NAME_CHARS,
-    MAX_TRANSCRIPT_RETENTION_DAYS, MAX_WELCOME_MESSAGE_CHARS, SpaceSettingsPatch, SpaceWelcome,
-    TotpPolicy, TranscriptionMode,
+    MAX_TRANSCRIPT_RETENTION_DAYS, MAX_WELCOME_MESSAGE_CHARS, NEW_ACCOUNT_LIMIT_CHOICES,
+    SpaceSettingsPatch, SpaceWelcome, TotpPolicy, TranscriptionMode,
 };
 
 const BODY_LIMIT: usize = 4 * 1024;
@@ -57,6 +57,8 @@ struct SpaceSettingsDto {
     icon_updated_at: Option<i64>,
     /// What "Space default" means for members' noise suppression.
     strong_noise_suppression: bool,
+    /// Whether clips can be played into calls.
+    soundboard_enabled: bool,
     /// Whether every member may create invites, not only holders of CREATE_INVITE.
     members_can_invite: bool,
     /// Whether invites that allow it may create passwordless trial accounts.
@@ -81,6 +83,8 @@ struct SpaceSettingsDto {
     call_transcript_retention_days: Option<i64>,
     /// False when the call audio listener is not configured, so transcription cannot be turned on.
     call_transcription_available: bool,
+    /// False when whoever runs the server has not allowed link previews, so they cannot be turned on.
+    link_previews_allowed: bool,
     /// Whether the server turns voice messages into text.
     transcribe_voice_messages: bool,
     /// False when the speech listener is not configured, so voice transcripts cannot be turned on.
@@ -90,6 +94,10 @@ struct SpaceSettingsDto {
     /// Whether a transcribed call acts on its wake phrase, such as "hey space, mark that".
     voice_commands: bool,
     voice_command_phrase: String,
+    /// How long a new account is limited, in seconds; 0 is off.
+    new_account_limit_seconds: i64,
+    /// Whether nothing was chosen, so the limit above follows the join policy.
+    new_account_limit_automatic: bool,
 }
 
 /// The PATCH body: only the fields present are written.
@@ -100,6 +108,7 @@ struct UpdateSpaceSettingsDto {
     totp_policy: Option<String>,
     description: Option<String>,
     strong_noise_suppression: Option<bool>,
+    soundboard_enabled: Option<bool>,
     members_can_invite: Option<bool>,
     trial_accounts: Option<bool>,
     hide_bots_in_member_list: Option<bool>,
@@ -117,6 +126,9 @@ struct UpdateSpaceSettingsDto {
     debug_logging: Option<String>,
     voice_commands: Option<bool>,
     voice_command_phrase: Option<String>,
+    /// Null goes back to automatic.
+    #[serde(default, deserialize_with = "present")]
+    new_account_limit_seconds: Option<Option<i64>>,
 }
 
 /// Tells a null field from an absent one, which `#[serde(default)]` leaves as `None`.
@@ -171,6 +183,7 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         banner_updated_at: landing.banner_updated_at,
         icon_updated_at: landing.icon_updated_at,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
+        soundboard_enabled: state.store.soundboard_enabled().await?,
         members_can_invite: state.store.members_can_invite().await?,
         trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,
@@ -183,11 +196,14 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         call_transcription: state.store.call_transcription().await?.as_str(),
         call_transcript_retention_days: state.store.call_transcript_retention_days().await?,
         call_transcription_available: state.call_audio.is_enabled(),
+        link_previews_allowed: state.link_previews.is_allowed(),
         transcribe_voice_messages: state.store.transcribe_voice_messages().await?,
         transcribe_voice_messages_available: state.call_audio.is_enabled(),
         debug_logging: state.store.log_mode().await?.as_str(),
         voice_commands: commands.on,
         voice_command_phrase: commands.phrase,
+        new_account_limit_seconds: state.store.new_account_limit_seconds().await?,
+        new_account_limit_automatic: state.store.new_account_limit_is_automatic().await?,
     })
 }
 
@@ -360,6 +376,7 @@ async fn update(
         && body.totp_policy.is_none()
         && body.description.is_none()
         && body.strong_noise_suppression.is_none()
+        && body.soundboard_enabled.is_none()
         && body.members_can_invite.is_none()
         && body.trial_accounts.is_none()
         && body.hide_bots_in_member_list.is_none()
@@ -374,14 +391,24 @@ async fn update(
         && body.debug_logging.is_none()
         && body.voice_commands.is_none()
         && body.voice_command_phrase.is_none()
+        && body.new_account_limit_seconds.is_none()
     {
         return Err(ApiError::BadRequest(
-            "send name, join_policy, totp_policy, description, strong_noise_suppression, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging or a voice command setting",
+            "send name, join_policy, totp_policy, description, strong_noise_suppression, soundboard_enabled, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging, new_account_limit_seconds or a voice command setting",
         ));
     }
     if body.transcribe_voice_messages == Some(true) && !state.call_audio.is_enabled() {
         return Err(ApiError::Conflict(
             "voice message transcripts need the speech listener, which this server does not have",
+        ));
+    }
+    if body
+        .new_account_limit_seconds
+        .flatten()
+        .is_some_and(|s| !NEW_ACCOUNT_LIMIT_CHOICES.contains(&s))
+    {
+        return Err(ApiError::BadRequest(
+            "new_account_limit_seconds must be 0, 3600, 86400, 259200 or 604800",
         ));
     }
     let log_mode = match body.debug_logging.as_deref() {
@@ -403,8 +430,10 @@ async fn update(
     let changes_version = name.is_some()
         || body.description.is_some()
         || body.strong_noise_suppression.is_some()
+        || body.soundboard_enabled.is_some()
         || body.members_can_invite.is_some()
         || body.trial_accounts.is_some()
+        || body.new_account_limit_seconds.is_some()
         || body.hide_bots_in_member_list.is_some()
         || body.module_member_badges.is_some()
         || body.module_profile_sections.is_some()
@@ -442,6 +471,7 @@ async fn update(
         totp_policy: totp.map(TotpPolicy::as_str),
         description,
         strong_noise_suppression: body.strong_noise_suppression,
+        soundboard_enabled: body.soundboard_enabled,
         members_can_invite: body.members_can_invite,
         trial_accounts: body.trial_accounts,
         hide_bots_in_member_list: body.hide_bots_in_member_list,
@@ -454,6 +484,7 @@ async fn update(
         voice_command_phrase: commands.as_ref().and_then(|c| c.phrase.as_deref()),
         log_mode: log_mode.map(LogMode::as_str),
         welcome: welcome.as_ref(),
+        new_account_limit_seconds: body.new_account_limit_seconds,
     };
     state.store.apply_space_settings(&patch).await?;
     if let Some(mode) = log_mode {

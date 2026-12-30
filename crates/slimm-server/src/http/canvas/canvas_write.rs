@@ -49,6 +49,8 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
+use super::super::participant::require_not_timed_out;
 use super::CanvasObjectDto;
 use crate::hub::{CanvasEvent, Event};
 use crate::ids::{CanvasObjectId, ChannelId};
@@ -137,8 +139,8 @@ pub(in crate::http) struct PlaceParams {
 pub(super) struct ValidatedPlace {
     kind: String,
     bounds: (f64, f64, f64, f64),
-    props: String,
-    attachment: Option<Vec<u8>>,
+    pub(super) props: String,
+    pub(super) attachment: Option<Vec<u8>>,
     /// What a `module` object names, which the place route authorizes before it writes.
     pub(super) module_tile: Option<ModuleTileRef>,
 }
@@ -305,9 +307,7 @@ pub(in crate::http) async fn ensure_may_draw(
     channel_id: ChannelId,
 ) -> Result<Permissions, ApiError> {
     let permissions = canvas_access(state, user_id, channel_id).await?;
-    if state.store.timed_out_until(user_id).await?.is_some() {
-        return Err(ApiError::Forbidden);
-    }
+    require_not_timed_out(state, user_id).await?;
     Ok(permissions)
 }
 
@@ -329,9 +329,7 @@ pub(in crate::http) async fn ensure_may_mark_screen(
     if !permissions.contains(Permissions::USE_CANVAS) {
         return Err(ApiError::Lacks(Permissions::USE_CANVAS));
     }
-    if state.store.timed_out_until(user_id).await?.is_some() {
-        return Err(ApiError::Forbidden);
-    }
+    require_not_timed_out(state, user_id).await?;
     Ok(permissions)
 }
 
@@ -353,6 +351,10 @@ pub(in crate::http) async fn place(
     ensure_may_draw(&state, ctx.user_id, channel_id).await?;
 
     let place = validate_place(params)?;
+    new_account::ask(&state, ctx.user_id, Act::Show(&[&place.props])).await?;
+    if place.attachment.is_some() {
+        new_account::ask(&state, ctx.user_id, Act::Attach).await?;
+    }
     if let Some(tile) = &place.module_tile {
         super::canvas_module_tiles::authorize_place(&state, ctx.user_id, tile).await?;
     }

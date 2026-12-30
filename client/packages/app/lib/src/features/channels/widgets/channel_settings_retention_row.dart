@@ -19,12 +19,14 @@ import '../../settings/widgets/settings_save_feedback.dart';
 import '../providers/channel_actions.dart';
 import '../../settings/screens/admin/performance_screen.dart'
     show retentionConfirmMessage, retentionDeletesHistory;
+import '../../../providers/live_events.dart';
 
 /// The channel's own window and the Space's, refetched each time settings open.
 final channelRetentionProvider = FutureProvider.autoDispose
     .family<api.ChannelRetention, String>(
-      (ref, channelId) =>
-          ref.watch(channelActionsProvider).retention(channelId),
+      (ref, channelId) => rereadFailedOnLive(
+        ref,
+      ).watch(channelActionsProvider).retention(channelId),
     );
 
 const _dayChoices = [30, 90, 365];

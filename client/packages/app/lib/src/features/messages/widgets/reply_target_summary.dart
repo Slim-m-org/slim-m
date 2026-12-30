@@ -15,7 +15,7 @@ import '../providers/media_preferences.dart';
 import '../../../message_preview.dart';
 import '../../../providers/bounded_image_decode.dart';
 import '../../../widgets/animation_gate.dart';
-import 'cover_resize_image.dart';
+import '../../../widgets/cover_resize_image.dart';
 import 'attachment_view.dart' show isInlineImage, isVideo;
 import 'message_inline.dart' show rewriteMentions;
 import '../../../widgets/image_decode.dart';
@@ -67,8 +67,8 @@ IconData _glyphFor(List<api.Attachment> attachments) {
 
 /// A small rounded thumbnail of a text-less reply target.
 ///
-/// Stays a glyph, never a fetch, for anything the transcript would not decode
-/// inline and for a reader who turned off auto-download.
+/// Stays a glyph, never a fetch, for a spoiler, for anything the transcript would
+/// not decode inline and for a reader who turned off auto-download.
 class ReplyAttachmentThumb extends ConsumerWidget {
   const ReplyAttachmentThumb({
     super.key,
@@ -97,7 +97,7 @@ class ReplyAttachmentThumb extends ConsumerWidget {
 
     final fallback = _glyphFor(attachments);
     final sole = attachments.length == 1 ? attachments.single : null;
-    if (sole == null || !isInlineImage(sole.contentType)) {
+    if (sole == null || sole.spoiler || !isInlineImage(sole.contentType)) {
       return frame(glyph(fallback));
     }
     if (ref.watch(mediaAutoDownloadControllerProvider) ==

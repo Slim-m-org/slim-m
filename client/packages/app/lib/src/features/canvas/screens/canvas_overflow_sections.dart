@@ -7,10 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
+import '../providers/canvas_rights.dart';
 import '../widgets/canvas_clear_scope.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_export_entry.dart';
 import 'canvas_shape_icons.dart';
-import 'canvas_tools_row.dart' show CanvasHiddenTile;
 
 /// Menu rows that depend on the tool, the selection and the viewer's rights.
 class CanvasOverflowSections {
@@ -71,25 +72,31 @@ class CanvasOverflowSections {
     ];
   }
 
-  List<Widget> selectionItems(String selected) => [
-    const AppMenuDivider(),
-    AppMenuItem(
-      label: 'Bring to front',
-      leading: AppIcons.bringToFront,
-      onTap: () => onBringToFront(selected),
-    ),
-    AppMenuItem(
-      label: 'Send to back',
-      leading: AppIcons.sendToBack,
-      onTap: () => onSendToBack(selected),
-    ),
-    AppMenuItem(
-      label: 'Delete',
-      leading: AppIcons.delete,
-      tone: AppMenuItemTone.danger,
-      onTap: () => onDelete(selected),
-    ),
-  ];
+  /// Only what this person may do with [selected]; no section at all for somebody else's.
+  List<Widget> selectionItems(String selected, CanvasRights? rights) {
+    final items = [
+      if (rights?.mayChange(selected) ?? true) ...[
+        AppMenuItem(
+          label: 'Bring to front',
+          leading: AppIcons.bringToFront,
+          onTap: () => onBringToFront(selected),
+        ),
+        AppMenuItem(
+          label: 'Send to back',
+          leading: AppIcons.sendToBack,
+          onTap: () => onSendToBack(selected),
+        ),
+      ],
+      if (rights?.mayDelete(selected) ?? true)
+        AppMenuItem(
+          label: 'Delete',
+          leading: AppIcons.delete,
+          tone: AppMenuItemTone.danger,
+          onTap: () => onDelete(selected),
+        ),
+    ];
+    return [if (items.isNotEmpty) const AppMenuDivider(), ...items];
+  }
 
   /// Export for anyone who can draw on an exportable board, then Clear for those who manage it; one block, so no divider stands alone.
   List<Widget> manageItems() => [

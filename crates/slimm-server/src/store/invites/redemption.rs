@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::{QueryBuilder, SqliteConnection};
 
-use super::{InviteScope, RedeemError};
+use super::{InviteScope, RedeemError, TakeRoleError};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::{Permissions, evaluate};
 use crate::store::space_owner::live_owner;
@@ -75,6 +75,34 @@ impl Store {
             fresh: true,
             granted,
         })
+    }
+
+    /// Gives a member who is already here the role `code` grants, at the price of one use and
+    /// under the checks a sign-up with that code meets. `None` when they hold the role already.
+    pub async fn take_invite_role(
+        &self,
+        code: &str,
+        user_id: UserId,
+    ) -> Result<Option<RoleId>, TakeRoleError> {
+        let mut tx = self.begin_write().await?;
+        let taken = take_role(&mut tx, code, user_id).await?;
+        tx.commit().await?;
+        Ok(taken)
+    }
+
+    /// The role [`Self::take_invite_role`] would give right now, spending nothing.
+    pub async fn invite_role_on_offer(
+        &self,
+        code: &str,
+        user_id: UserId,
+    ) -> anyhow::Result<Option<RoleId>> {
+        let mut tx = self.begin_write().await?;
+        // Tried in full and rolled back when `tx` drops, so the two cannot disagree.
+        match take_role(&mut tx, code, user_id).await {
+            Ok(role) => Ok(role),
+            Err(TakeRoleError::Internal(err)) => Err(err),
+            Err(_) => Ok(None),
+        }
     }
 
     /// The invite each of `ids` first registered through, for surfacing to a
@@ -157,6 +185,48 @@ impl Store {
     }
 }
 
+/// The body of [`Store::take_invite_role`], for the caller to commit or to drop.
+async fn take_role(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    code: &str,
+    user_id: UserId,
+) -> Result<Option<RoleId>, TakeRoleError> {
+    let grant: Option<Option<RoleId>> =
+        sqlx::query_scalar("SELECT role_grant FROM invites WHERE code = ?")
+            .bind(code)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let role_id = grant
+        .ok_or(TakeRoleError::Unusable)?
+        .ok_or(TakeRoleError::NoRole)?;
+    let held: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = ?")
+            .bind(user_id)
+            .bind(role_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    if held.is_some() {
+        return Ok(None);
+    }
+    // A code gives one person its role once, so a role taken away again stays away.
+    let used: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM invite_redemptions WHERE code = ? AND user_id = ?")
+            .bind(code)
+            .bind(user_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    let now = now_ms();
+    if used.is_some()
+        || spend_invite(tx, code, now).await?.is_none()
+        || !redeemer_may_take(tx, user_id, role_id).await?
+        || !apply_role_grant(tx, code, user_id, role_id).await?
+    {
+        return Err(TakeRoleError::Unusable);
+    }
+    record_redemption(tx, code, user_id, now).await?;
+    Ok(Some(role_id))
+}
+
 /// Whether the maker of `code` may still invite: a code whose maker lost the right is dead
 /// whatever its row says. A code with no row, or no maker on record, is left to the spend itself.
 pub(in crate::store) async fn maker_still_invites(
@@ -188,6 +258,31 @@ pub(in crate::store) async fn maker_still_invites(
     }
     let standing = Standing::of(conn, maker).await?;
     Ok(standing.granted.contains(Permissions::CREATE_INVITE))
+}
+
+/// Whether the maker of `code` is somebody who may let people in right now, so that the code
+/// itself is an approval.
+pub(in crate::store) async fn maker_lets_people_in(
+    conn: &mut SqliteConnection,
+    code: &str,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let maker: Option<UserId> = sqlx::query_scalar(
+        "SELECT u.id FROM invites i JOIN users u ON u.id = i.created_by
+          WHERE i.code = ? AND u.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM space_removals r WHERE r.user_id = u.id)
+            AND NOT EXISTS (SELECT 1 FROM member_timeouts t WHERE t.user_id = u.id AND t.until > ?)
+            AND NOT EXISTS (SELECT 1 FROM pending_members p WHERE p.user_id = u.id)",
+    )
+    .bind(code)
+    .bind(now)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(maker) = maker else {
+        return Ok(false);
+    };
+    let standing = Standing::of(conn, maker).await?;
+    Ok(standing.granted.contains(Permissions::KICK_MEMBERS))
 }
 
 /// Spends one use of `code` inside an open transaction.

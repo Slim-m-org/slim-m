@@ -46,21 +46,6 @@ String formatMessageStamp(int epochMs, {required bool use24Hour}) {
   return day == 'Today' ? time : '$day $time';
 }
 
-const List<String> _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 /// The label a [DayDivider] carries: "Today" and "Yesterday" for the two days
 /// a reader thinks of by name, an absolute date otherwise, and the year only
 /// when it is not the current one. [now] is injectable so the relative days
@@ -68,12 +53,10 @@ const List<String> _monthNames = [
 String formatMessageDay(int epochMs, {DateTime? now}) {
   final dt = DateTime.fromMillisecondsSinceEpoch(epochMs);
   final today = now ?? DateTime.now();
-  final thatDay = DateTime.utc(dt.year, dt.month, dt.day);
-  final todayDay = DateTime.utc(today.year, today.month, today.day);
-  final daysApart = todayDay.difference(thatDay).inDays;
+  final daysApart = calendarDaysBetween(dt, today);
   if (daysApart == 0) return 'Today';
   if (daysApart == 1) return 'Yesterday';
-  final month = _monthNames[dt.month - 1];
+  final month = monthName(dt);
   return dt.year == today.year
       ? '$month ${dt.day}'
       : '$month ${dt.day}, ${dt.year}';

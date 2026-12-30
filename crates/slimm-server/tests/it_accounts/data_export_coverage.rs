@@ -51,6 +51,11 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         Fate::Excluded(KEPT_FOR_BLOCKERS),
     ),
     (
+        "new_account_freed",
+        "user_id",
+        Fate::Excluded("when the new account limits ended for the member; nothing they wrote"),
+    ),
+    (
         "blocked_author_canvas_objects",
         "author_id",
         Fate::Excluded(KEPT_FOR_BLOCKERS),
@@ -249,6 +254,20 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
         "user_id",
         Fate::Excluded(CREDENTIAL),
     ),
+    ("join_addresses", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("join_codes", "user_id", Fate::Excluded(CREDENTIAL)),
+    (
+        "join_dropped_links",
+        "user_id",
+        Fate::Excluded("what a waiting account no longer has linked, kept for 30 days for a ban"),
+    ),
+    ("join_mails", "user_id", Fate::Excluded(CREDENTIAL)),
+    ("join_marks", "user_id", Fate::Excluded(CREDENTIAL)),
+    (
+        "join_people",
+        "user_id",
+        Fate::Excluded("which copied person let them in; their linked accounts are exported"),
+    ),
     ("pending_members", "user_id", Fate::Excluded(DERIVED)),
     ("pinned_messages", "pinned_by", Fate::Excluded(SPACE_RECORD)),
     (
@@ -333,7 +352,7 @@ const DECISIONS: &[(&str, &str, Fate)] = &[
     (
         "voice_sessions",
         "user_id",
-        Fate::Excluded("the same joins and leaves as call_events.jsonl, kept for modules"),
+        Fate::Exported("call_times.jsonl"),
     ),
     ("watch_sessions", "bot_user_id", Fate::Excluded(BOT_CONFIG)),
     (

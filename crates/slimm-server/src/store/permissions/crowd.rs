@@ -44,7 +44,7 @@ impl Barred {
         let pending = store.pending_among(people).await?;
         let rules_channel = match pending.is_empty() {
             true => None,
-            false => store.join_gate().await?.rules_channel_id,
+            false => store.join_gate().await?.open_channel(),
         };
         Ok(Self {
             timed_out,

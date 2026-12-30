@@ -9,11 +9,6 @@ import 'package:clock/clock.dart';
 import '../../../format.dart';
 import 'message_inline_nodes.dart';
 
-const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June', //
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
 final _timePattern = RegExp(r'<t:(-?[0-9]{1,17})(?::([tTdDfFsSR]))?>');
 
 /// As far as a date reaches, 100 million days either side of 1970.
@@ -29,7 +24,7 @@ const _maxSeconds = 8640000000000;
   return (node: InlineTime(seconds, match.group(2) ?? 'f'), end: match.end);
 }
 
-String _day(DateTime at) => '${_months[at.month - 1]} ${at.day}, ${at.year}';
+String _day(DateTime at) => '${monthName(at)} ${at.day}, ${at.year}';
 
 /// [time] as its style has it. Without [use24Hour] it follows the device.
 String describeTime(InlineTime time, {bool? use24Hour, DateTime? now}) {
@@ -38,8 +33,7 @@ String describeTime(InlineTime time, {bool? use24Hour, DateTime? now}) {
   String hours({bool seconds = false}) =>
       formatClock(at, use24Hour: is24, seconds: seconds);
   // The app writes a date in numbers this way everywhere, for 04/05 is two days.
-  String numbers() =>
-      '${at.year}-${'${at.month}'.padLeft(2, '0')}-${'${at.day}'.padLeft(2, '0')}';
+  String numbers() => formatDay(at.millisecondsSinceEpoch);
   return switch (time.style) {
     't' => hours(),
     'T' => hours(seconds: true),

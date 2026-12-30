@@ -42,6 +42,10 @@ http.Response _json(Object body) => http.Response(
 class _Server {
   final List<http.Request> puts = [];
   bool failPuts = false;
+  bool takesWholeOnly = false;
+
+  /// What another device left, so a partial change answers like the server's merge.
+  final held = <String, dynamic>{'joins': 'first', 'streams': false};
 
   Future<http.Response> handle(http.Request request) async {
     if (request.method == 'GET') {
@@ -52,7 +56,11 @@ class _Server {
     puts.add(request);
     if (failPuts) return http.Response('{"error":"no"}', 500);
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    return _json({'channel_id': request.url.pathSegments.last, ...body});
+    if (takesWholeOnly && body.length < 2) {
+      return http.Response('{"error":"missing field"}', 400);
+    }
+    held.addAll(body);
+    return _json({'channel_id': request.url.pathSegments.last, ...held});
   }
 }
 
@@ -90,24 +98,37 @@ void main() {
     expect(state.forChannel('other').streams, isFalse);
   });
 
-  test('a change is sent whole and a channel left off is dropped', () async {
-    final server = _Server();
+  test(
+    'only the pressed field is sent and a channel left off is dropped',
+    () async {
+      final server = _Server();
+      final container = _container(server);
+      await _loaded(container);
+      final notifier = container.read(voiceNotificationProvider.notifier);
+
+      await notifier.setStreams('lounge', streams: true);
+      expect(jsonDecode(server.puts.last.body), {'streams': true});
+
+      await notifier.setJoins('lounge', api.VoiceJoinMode.off);
+      expect(jsonDecode(server.puts.last.body), {'joins': 'off'});
+      await notifier.setStreams('lounge', streams: false);
+      expect(container.read(voiceNotificationProvider).byChannel, isEmpty);
+    },
+  );
+
+  test('a server that takes the choice only whole is sent it whole', () async {
+    final server = _Server()..takesWholeOnly = true;
     final container = _container(server);
     await _loaded(container);
-    final notifier = container.read(voiceNotificationProvider.notifier);
 
-    await notifier.setStreams('lounge', streams: true);
+    await container
+        .read(voiceNotificationProvider.notifier)
+        .setStreams('lounge', streams: true);
+
+    expect(server.puts, hasLength(2));
     expect(jsonDecode(server.puts.last.body), {
       'joins': 'first',
       'streams': true,
-    });
-
-    await notifier.setJoins('lounge', api.VoiceJoinMode.off);
-    await notifier.setStreams('lounge', streams: false);
-    expect(container.read(voiceNotificationProvider).byChannel, isEmpty);
-    expect(jsonDecode(server.puts.last.body), {
-      'joins': 'off',
-      'streams': false,
     });
   });
 
@@ -167,10 +188,7 @@ void main() {
       entries.first.onTap!();
       await tester.pump();
       await tester.pump();
-      expect(jsonDecode(server.puts.last.body), {
-        'joins': 'off',
-        'streams': false,
-      });
+      expect(jsonDecode(server.puts.last.body), {'joins': 'off'});
     },
   );
 

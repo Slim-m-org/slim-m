@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.id AS \"id: UserId\",\n                      MAX(COALESCE(u.last_online_at, 0),\n                          COALESCE((SELECT MAX(d.last_seen_at) FROM devices d WHERE d.user_id = u.id), 0))\n                          AS \"seen!: i64\"\n               FROM users u WHERE u.deleted_at IS NULL AND u.is_bot = 0\n                 AND NOT EXISTS (SELECT 1 FROM held_members h\n                                 WHERE h.user_id = u.id)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "seen!: i64",
+        "ordinal": 1,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "3e93acb827d40285210614096134cc5f7971eb5394e32772b3cd45989f5c3d33"
+}

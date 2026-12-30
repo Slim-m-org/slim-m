@@ -79,7 +79,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::VoiceParticipantJoined { .. }
         | Event::VoiceParticipantLeft { .. }
         | Event::VoiceScreenShareChanged { .. }
-        | Event::WatchTick { .. }
+        | Event::WatchTick(_)
         | Event::CallAudioChanged { .. }
         | Event::CallTranscriptChanged { .. }
         | Event::ModuleRoomChanged(_)
@@ -94,8 +94,10 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         // A report being filed or resolved changes no permission's answer either.
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         // Private notices and read markers move no permission and need no fan-out ordering.
         | Event::ReadStateChanged { .. }
@@ -114,6 +116,7 @@ pub(crate) fn moves_permissions(event: &Event) -> bool {
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
@@ -178,7 +181,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::Canvas(CanvasEvent::MediaSlotPreview { .. })
         | Event::Canvas(CanvasEvent::ScreenAnnotation(_))
         | Event::Canvas(CanvasEvent::View { .. })
-        | Event::WatchTick { .. }
+        | Event::WatchTick(_)
         | Event::EphemeralMessage { .. }
         | Event::SoundboardPlayed { .. }
         | Event::TtsFailed { .. }
@@ -228,6 +231,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::Canvas(CanvasEvent::ObjectPlaced { .. })
         | Event::Canvas(CanvasEvent::ObjectsRemoved { .. })
         | Event::Canvas(CanvasEvent::Cleared { .. })
@@ -258,6 +262,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::DmChanged { .. }
         | Event::DmLeft { .. }
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         // Private notices and read markers move no permission and need no fan-out ordering.
         | Event::ReadStateChanged { .. }
@@ -272,6 +277,7 @@ pub(super) fn is_ephemeral(event: &Event) -> bool {
         | Event::ThreadMembersChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::VoiceSessionClosed { .. }
         | Event::Park(_) => false,

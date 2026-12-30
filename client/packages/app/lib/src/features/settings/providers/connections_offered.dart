@@ -44,19 +44,20 @@ class ConnectionsOffered {
   int get hashCode => Object.hash(discord, slack, steam, spotify, claim);
 }
 
-/// An account that is linked already stays listed, to be unlinked. Slack shows
-/// on no profile, so it is offered only where there is something to claim with it.
+/// An account that is linked already stays listed, to be unlinked. Discord and
+/// Slack are offered only where there is something to claim with them.
 final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
   ref,
 ) {
   final server = ref.watch(serverInfoProvider).valueOrNull;
   final links = ref.watch(myLinkedAccountsProvider).valueOrNull ?? const [];
-  final hasNoDiscord =
-      server?.discordLinkEnabled == false ||
-      ref.watch(discordLinkUnavailableProvider);
   final openings = ref.watch(claimOpeningsProvider);
   return ConnectionsOffered(
-    discord: !hasNoDiscord || links.any((link) => link.isDiscord),
+    discord:
+        links.any((link) => link.isDiscord) ||
+        server?.discordLinkEnabled != false &&
+            openings.allows(api.ImportOrigin.discord) &&
+            !ref.watch(discordLinkUnavailableProvider),
     slack:
         links.any((link) => link.isSlack) ||
         server?.slackLinkEnabled == true &&

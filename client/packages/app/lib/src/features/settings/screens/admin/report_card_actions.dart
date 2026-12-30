@@ -17,6 +17,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../../providers/providers.dart';
 import '../../../members/providers/reports_controller.dart';
+import '../../../members/widgets/ban_confirm.dart';
 import '../../../../widgets/confirm_dialog.dart';
 import '../../../../widgets/run_guarded.dart';
 
@@ -152,19 +153,7 @@ Future<void> removeReportedAuthor(
   required String name,
   required String reportId,
 }) async {
-  final reason = await confirmDangerousActionWithReason(
-    context,
-    title: 'Ban $name from this Space?',
-    // "cannot sign in again" is about this account, not this person.
-    message:
-        'They will be signed out and cannot sign in again, and any '
-        'invites they handed out stop working. Everything they wrote stays, '
-        'still shown as theirs. You can let them back in later. '
-        'This does not stop them making a new account and rejoining, '
-        'especially if this Space is open to anyone with a link.',
-    confirmLabel: 'Ban',
-    fieldNote: 'Others who can ban, and bots, can read this reason.',
-  );
+  final reason = await confirmBan(context, name);
   if (reason == null || !context.mounted) return;
   await _actThenClose(
     container,

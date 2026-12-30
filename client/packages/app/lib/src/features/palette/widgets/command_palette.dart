@@ -26,7 +26,6 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
-import '../../../providers/admin_providers.dart';
 import '../../../routing/modal_page.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -42,13 +41,14 @@ import '../providers/conversation_search_memory.dart';
 import '../../messages/providers/author_is_bot.dart';
 import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
-import '../providers/palette_transcript_search.dart';
+import 'palette_searches.dart';
 import '../providers/palette_query.dart';
 import '../providers/person_names.dart';
 import 'command_palette_compact.dart';
 import 'command_palette_items.dart';
 import 'command_palette_results.dart';
 import 'command_palette_sections.dart';
+import '../../settings/providers/space_settings_access.dart';
 import 'palette_message_menu.dart' show PaletteMenuHandle;
 import 'palette_section_builder.dart';
 import 'command_palette_rows.dart';
@@ -56,24 +56,7 @@ import 'palette_filter_chips.dart';
 import '../../../widgets/rise_fade_transition.dart';
 import '../../members/providers/mention_names.dart' show mentionNamesProvider;
 
-const double _resultsMaxHeight = 420;
-
-/// The card's field, rules and footer, which a short window has to fit beside the results.
-const double _paletteChrome = 160;
-
-double _resultsRoom(BuildContext context) {
-  final left =
-      MediaQuery.sizeOf(context).height -
-      MediaQuery.viewInsetsOf(context).bottom -
-      MediaQuery.textScalerOf(context).scale(_paletteChrome);
-  return left.clamp(AppSizes.rowTouch * 2, _resultsMaxHeight);
-}
-
-/// How many message hits a filtered search fetches at a time.
-const int paletteMessagePage = 25;
-
-/// How long a filtered search waits for typing to pause, well inside the read limit.
-const paletteSearchDebounce = Duration(milliseconds: 250);
+export 'palette_searches.dart' show paletteSearchDebounce;
 
 /// Opens the palette over whatever is on screen and restores focus to
 /// wherever it was once the palette closes, unless that would bring back an
@@ -168,16 +151,11 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   final _categories = StoreStream<List<ChannelCategoryRow>>(
     (s) => s.watchCategories(),
   );
-  late final _messages = PaletteMessageSearch(ref.read)
-    ..addListener(() => setState(() {}));
+  late final _searches = PaletteSearches(ref.read, () => setState(() {}));
+  PaletteMessageSearch get _messages => _searches.messages;
   String _query = '';
   int _highlighted = 0;
   bool _fullResults = false;
-  late final _transcripts = PaletteTranscriptSearch(
-    ref.read,
-    limit: paletteResultLimit,
-    pause: paletteSearchDebounce,
-  )..addListener(() => setState(() {}));
 
   /// The last frame's flat result list, for key handlers, which run outside build.
   List<PaletteResultItem> _visible = const [];
@@ -198,8 +176,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   @override
   void dispose() {
     _copiedPeople.dispose();
-    _transcripts.dispose();
-    _messages.dispose();
+    _searches.dispose();
     _field.dispose();
     super.dispose();
   }
@@ -251,42 +228,12 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     _search();
   }
 
-  void _search() {
-    _transcripts.clear();
-    if (_field.typingValue) {
-      _messages.clear();
-    } else if (_messagesOnly) {
-      final parsed = parseSearchQuery(_query, filters: _field.filters);
-      final scopeOnly =
-          parsed.text.isEmpty &&
-          parsed.filters.every((f) => f.key == SearchKey.inChannel);
-      if (scopeOnly) {
-        _messages.clear();
-      } else {
-        unawaited(
-          _messages.run(
-            parsed,
-            limit: paletteMessagePage,
-            debounce: paletteSearchDebounce,
-          ),
-        );
-      }
-    } else {
-      final text = parsePaletteQuery(_query);
-      if (text.text.trim().isEmpty || text.scope != PaletteScope.all) {
-        _messages.clear();
-      } else {
-        unawaited(
-          _messages.run(
-            parseSearchQuery(text.text),
-            limit: paletteResultLimit,
-            debounce: paletteSearchDebounce,
-          ),
-        );
-        _transcripts.schedule(text.text);
-      }
-    }
-  }
+  void _search() => _searches.search(
+    _query,
+    _field.filters,
+    typingValue: _field.typingValue,
+    messagesOnly: _messagesOnly,
+  );
 
   void _close() => Navigator.of(context).pop();
 
@@ -323,8 +270,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       unawaited(_runHighlighted());
       return;
     }
-    _transcripts.flush(parsePaletteQuery(_query).text);
-    unawaited(_messages.flush());
+    unawaited(_searches.flush(_query));
     _field.focusNode.unfocus();
   }
 
@@ -335,8 +281,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     var item = _visible.elementAtOrNull(_highlighted);
     final hit = item == null || item.kind == PaletteKind.message;
     if (hit && !_messages.current) {
-      _transcripts.flush(parsePaletteQuery(_query).text);
-      await _messages.flush();
+      await _searches.flush(_query);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       item = _visible.where((i) => i.kind == PaletteKind.message).firstOrNull;
@@ -383,7 +328,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final storeAsync = ref.watch(storeProvider);
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
     final me = ref.watch(meProvider).valueOrNull;
-    final permissions = ref.watch(myPermissionsProvider);
+    final spaceSettings = ref.watch(spaceSettingsReachableProvider);
     // Re-read every build, so a resize crossing it while open swaps shells live.
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     final touch = AppTouchTargets.of(context);
@@ -437,7 +382,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
               ),
               members: members,
               me: me,
-              permissions: permissions,
+              spaceSettings: spaceSettings,
               compact: compact,
             )),
           );
@@ -498,7 +443,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         authors: _authors,
         fullResults: _fullResults,
         messages: _messages,
-        transcriptHits: _transcripts.results,
+        transcriptHits: _searches.transcripts.results,
         currentChannelId: widget.currentChannelId,
         apps: ref.watch(appLaunchProvider).valueOrNull ?? const [],
         mentionNames: ref.watch(mentionNamesProvider),
@@ -539,7 +484,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       compact: inputs.compact,
       maxHeight: inputs.compact
           ? MediaQuery.sizeOf(context).height * 0.7
-          : _resultsRoom(context),
+          : paletteResultsRoom(context),
       onRun: _run,
       menuHandle: _menu,
       notice: (

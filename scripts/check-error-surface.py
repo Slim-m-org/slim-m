@@ -30,6 +30,8 @@ EXCEPTIONS: dict[tuple[str, int], str] = {}
 _MEMBER_ACTIONS = "client/packages/app/lib/src/features/members/widgets/member_actions.dart"
 
 GUARDED_EXCEPTIONS: dict[tuple[str, str], str] = {
+    ("client/packages/app/lib/src/features/accounts/widgets/member_invite_gate.dart", "_answer"):
+        "an invite opens from a link, so no surface of its own is there to hold the failure",
     ("client/packages/app/lib/src/features/accounts/widgets/account_switcher.dart", "_markRead"):
         "the server row's context menu has closed before the request answers",
     ("client/packages/app/lib/src/features/messages/widgets/message_action_handlers.dart", "_reporting"):

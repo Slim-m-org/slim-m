@@ -78,26 +78,16 @@ class _BotPrefixSheetState extends ConsumerState<_BotPrefixSheet>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "${widget.bot.displayName}'s prefix",
-                  style: AppText.heading.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-              ),
-              AppIconButton(
-                icon: AppIcons.dismiss,
-                semanticLabel: 'Close',
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
+          AppSheetHeader(
+            "${widget.bot.displayName}'s prefix",
+            padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+            trailing: AppIconButton(
+              icon: AppIcons.dismiss,
+              semanticLabel: 'Close',
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
           ),
-          const SizedBox(height: AppSpacing.s8),
           LabeledField(
             label: 'Command prefix',
             helper: 'Bots can share one while their commands differ.',

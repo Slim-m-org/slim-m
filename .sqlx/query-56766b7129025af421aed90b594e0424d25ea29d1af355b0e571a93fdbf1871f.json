@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at)\n             SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS\n                 (SELECT 1 FROM reactions WHERE message_id = ?1 AND user_id = ?2 AND emoji = ?5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "56766b7129025af421aed90b594e0424d25ea29d1af355b0e571a93fdbf1871f"
+}

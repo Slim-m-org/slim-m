@@ -28,6 +28,8 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, CANVAS, Json};
 use super::super::messages::parse_uuid;
+use super::super::new_account::{self, Act};
+use super::super::participant::require_not_timed_out;
 use super::canvas_write::canvas_access;
 use crate::hub::{CanvasEvent, Event, Hub};
 use crate::ids::{CanvasObjectId, CanvasOpId, ChannelId, Seq, UserId};
@@ -112,6 +114,9 @@ pub(in crate::http) async fn submit_op(
     let may_moderate = permissions.contains(Permissions::MANAGE_CANVAS);
 
     let request = parse_request(params)?;
+    if let CanvasOpRequest::Edit { props, .. } = &request {
+        new_account::ask(&state, ctx.user_id, Act::Show(&[props])).await?;
+    }
     // See the module doc: only `remove` and `clear` stay open under a timeout.
     if matches!(
         request,
@@ -119,9 +124,8 @@ pub(in crate::http) async fn submit_op(
             | CanvasOpRequest::Reorder { .. }
             | CanvasOpRequest::Edit { .. }
             | CanvasOpRequest::Restore { .. }
-    ) && state.store.timed_out_until(ctx.user_id).await?.is_some()
-    {
-        return Err(ApiError::Forbidden);
+    ) {
+        require_not_timed_out(&state, ctx.user_id).await?;
     }
 
     let outcome = state

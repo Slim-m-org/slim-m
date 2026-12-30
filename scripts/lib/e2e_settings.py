@@ -127,8 +127,8 @@ def space_settings_reachable(client):
     """The Space menu opens Space settings, which personal settings is not."""
     _open_space(client)
     client.wait_url('#/settings/space')
-    # Who can join is a row inside Invites now, not a pane; see #1256.
-    for label in ('Reports', L.INVITES, L.ROLES):
+    # Who can join is a row inside Joining, not a pane.
+    for label in ('Reports', L.JOINING, L.INVITES, L.ROLES):
         client.wait_for(label)
     assert not client.find(L.CHANGE_AVATAR), \
         'Space settings is showing personal settings'
@@ -140,8 +140,8 @@ def change_join_policy(client, api):
     """Who can join is one row in the database and the whole security model."""
     _open_space(client)
     before = api.space_settings()['join_policy']
-    # Through Invites since #1256; the row inside it opens the picker.
-    client.click(L.INVITES, settle=2)
+    # The row inside Joining opens the picker.
+    client.click(L.JOINING, settle=2)
     client.wait_for(L.WHO_CAN_JOIN_ROW)
     client.click(L.WHO_CAN_JOIN_ROW, settle=2)
     client.wait_for(L.JOIN_OPEN)

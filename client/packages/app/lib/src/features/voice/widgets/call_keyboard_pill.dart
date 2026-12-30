@@ -19,10 +19,12 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../accounts/providers/account_providers.dart';
 import '../../accounts/widgets/call_elsewhere_view.dart';
+import '../providers/mic_button.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import 'call_duration.dart';
 import 'call_strip_press_area.dart';
+import 'mic_trouble_badge.dart';
 import 'voice_strip_indicator.dart';
 
 /// Whether the pill belongs above the composer of [channelId] right now.
@@ -75,7 +77,7 @@ class CallKeyboardPill extends ConsumerWidget {
             community: call.community,
             since: call.voice.connectedAt,
           ),
-          voice: call.voice,
+          mic: call.mic,
           controller: call.controller,
         ),
       );
@@ -93,7 +95,7 @@ class CallKeyboardPill extends ConsumerWidget {
       summary: since == null
           ? const SizedBox.shrink()
           : CallDuration(since: since),
-      voice: voice,
+      mic: ref.watch(micButtonProvider),
       controller: ref.read(voiceControllerProvider.notifier),
     );
   }
@@ -105,19 +107,18 @@ class _Pill extends StatelessWidget {
   const _Pill({
     required this.press,
     required this.summary,
-    required this.voice,
+    required this.mic,
     required this.controller,
   });
 
   final Widget? press;
   final Widget summary;
-  final VoiceFlags voice;
+  final MicButtonFacts mic;
   final VoiceController controller;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final muteLabel = voice.microphoneEnabled ? 'Mute' : 'Unmute';
     return Padding(
       key: CallKeyboardPill.pillKey,
       padding: const EdgeInsets.symmetric(
@@ -150,13 +151,16 @@ class _Pill extends StatelessWidget {
                         child: ExcludeSemantics(child: summary),
                       ),
                     ),
-                    AppIconButton(
-                      icon: voice.microphoneEnabled
-                          ? AppIcons.mic
-                          : AppIcons.micOff,
-                      semanticLabel: muteLabel,
-                      tooltip: muteLabel,
-                      onPressed: controller.toggleMicrophone,
+                    MicTroubleMarked(
+                      marked: mic.trouble != null,
+                      child: AppIconButton(
+                        icon: mic.icon,
+                        semanticLabel: mic.label,
+                        tooltip: mic.label,
+                        onPressed: mic.allowed
+                            ? () => unawaited(mic.press(controller))
+                            : null,
+                      ),
                     ),
                     AppIconButton(
                       icon: AppIcons.leaveCall,

@@ -8,7 +8,6 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../connection/widgets/connection_details.dart';
 import '../providers/voice_ping.dart';
-import 'normal_call_note.dart';
 
 /// Tints [style] by [voicePingTier], or amber when [routeConcern] says the route is far
 /// or slow; empty until the first sample lands.
@@ -16,12 +15,10 @@ class VoicePingReadout extends ConsumerStatefulWidget {
   const VoicePingReadout({
     super.key,
     required this.style,
-    required this.channelId,
     this.routeConcern = false,
   });
 
   final TextStyle style;
-  final String channelId;
   final bool routeConcern;
 
   @override
@@ -43,10 +40,7 @@ class _VoicePingReadoutState extends ConsumerState<VoicePingReadout> {
       VoicePingTier.good when widget.routeConcern => tokens.warnText,
       VoicePingTier.good => tokens.textSecondary,
     };
-    void open() => showConnectionDetails(
-      context,
-      note: NormalCallNote(channelId: widget.channelId),
-    );
+    void open() => showConnectionDetails(context);
     // The highlight is an underline, not a ring: a ring's room would push the header's line apart.
     return Semantics(
       // The tier, not the number: a figure that moves every sample would churn what a screen reader hears.

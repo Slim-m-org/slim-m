@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.rules_channel_id AS \"rules_channel_id: ChannelId\"\n               FROM pending_members p LEFT JOIN space_settings s ON s.id = 1 AND s.join_gate = 1\n               WHERE p.user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "rules_channel_id: ChannelId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_settings",
+            "name": "rules_channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "25e0c81a5e9a3633d1fa890880e48c813f9022feaa4ee41ba8a5c9ed624b6b7e"
+}

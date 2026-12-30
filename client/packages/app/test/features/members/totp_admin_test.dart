@@ -203,7 +203,7 @@ void main() {
     final server = _Server();
     await _pump(tester, server, const TotpPolicyRow());
 
-    await tester.tap(find.text('Anyone who wants to'));
+    await tester.tap(find.text('Optional'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nobody new can turn it on'));
     await tester.pumpAndSettle();

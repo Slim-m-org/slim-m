@@ -7,50 +7,35 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart' show AppHaptics;
 
-import '../../../providers/providers.dart';
+import '../../../providers/preference_controller.dart';
 
 const uiSoundsEnabledKey = 'slimm.notifications.ui_sounds_enabled';
 const hapticsEnabledKey = 'slimm.notifications.haptics_enabled';
 
-class _BoolPreference extends StateNotifier<bool> {
-  _BoolPreference(this._ref, this._key) : super(true) {
-    _load();
-  }
-
-  final Ref _ref;
-  final String _key;
-
-  Future<void> _load() async {
-    final prefs = await _ref.read(preferencesProvider.future);
-    if (!mounted) return;
-    state = prefs.getBool(_key) ?? true;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    state = enabled;
-    final prefs = await _ref.read(preferencesProvider.future);
-    await prefs.setBool(_key, enabled);
-  }
-}
-
-class UiSoundSettingsController extends _BoolPreference {
-  UiSoundSettingsController(Ref ref) : super(ref, uiSoundsEnabledKey);
+class UiSoundSettingsController extends BoolPreferenceController {
+  UiSoundSettingsController()
+    : super(storageKey: uiSoundsEnabledKey, fallback: true);
 }
 
 /// Mirrors its state into [AppHaptics.enabled], which every haptic call reads.
-class HapticsSettingsController extends _BoolPreference {
-  HapticsSettingsController(Ref ref) : super(ref, hapticsEnabledKey) {
-    addListener((enabled) => AppHaptics.enabled = enabled);
+class HapticsSettingsController extends BoolPreferenceController {
+  HapticsSettingsController()
+    : super(storageKey: hapticsEnabledKey, fallback: true);
+
+  @override
+  bool build() {
+    listenSelf((_, enabled) => AppHaptics.enabled = enabled);
+    return super.build();
   }
 }
 
 final uiSoundSettingsProvider =
-    StateNotifierProvider<UiSoundSettingsController, bool>(
+    NotifierProvider<UiSoundSettingsController, bool>(
       UiSoundSettingsController.new,
     );
 
 final hapticsSettingsProvider =
-    StateNotifierProvider<HapticsSettingsController, bool>(
+    NotifierProvider<HapticsSettingsController, bool>(
       HapticsSettingsController.new,
     );
 

@@ -31,6 +31,11 @@ impl VoiceService {
             .is_some_and(|call| call.is_encrypted())
     }
 
+    /// Whether `user_id`'s app in the call on `channel_id` is known to be able to encrypt.
+    pub fn is_known_to_encrypt(&self, user_id: UserId, channel_id: ChannelId) -> bool {
+        self.is_encrypted_call(channel_id) || self.asked_calls.can_encrypt(user_id, channel_id)
+    }
+
     /// The running call, or one that begins now as `mode`; the flag says whether it began.
     pub fn begin_call(&self, channel_id: ChannelId, mode: Mode) -> (RunningCall, bool) {
         let is_live = self.has_anyone(channel_id);

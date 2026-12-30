@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'call_restore.dart' show forgetCallToRestore;
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_elsewhere.dart';
@@ -30,6 +31,29 @@ class VoiceRejoin {
   final VoiceCallClock _callClock;
   final Ref _ref;
   final Future<void> Function(String channelId) _join;
+
+  /// Whether a timeout of this account is on, so a removal is read as that timeout. A connected
+  /// call ends it, since the server lets nobody timed out connect; the device's clock has no say.
+  bool get timedOut => _timedOut;
+  bool _timedOut = false;
+
+  /// The server's word on this account's timeout; it can land after the drop is already shown.
+  void noteTimeout(int? until) {
+    _timedOut = until != null;
+    final shown = _current.error;
+    final bare =
+        shown == VoiceDisconnect.removed.message || shown == _checkingMessage;
+    final over = _current.state == VoiceSessionState.failed;
+    if (!timedOut || !bare || !over || _current.joining) return;
+    _attempts.cancelPending();
+    _forgetCallToRestore();
+    _access.state = _current.copyWith(
+      error: VoiceDisconnect.timedOut.message,
+      rejoining: false,
+    );
+  }
+
+  void _forgetCallToRestore() => unawaited(forgetCallToRestore(_ref));
 
   /// The channel whose drop the SFU blamed on another device, until the room confirms or clears it.
   String? _blamedOnOtherDevice;
@@ -58,6 +82,7 @@ class VoiceRejoin {
     _blamedOnOtherDevice = null;
     _heldElsewhere = null;
     _movedAway = null;
+    _timedOut = false;
   }
 
   /// The server refused this device's own comeback to [channelId]: the account's call is elsewhere by now.
@@ -82,6 +107,7 @@ class VoiceRejoin {
   }
 
   void _holdElsewhere(String channelId, String message) {
+    _forgetCallToRestore();
     _blamedOnOtherDevice = null;
     _heldElsewhere = channelId;
     onHeldElsewhere?.call();
@@ -129,6 +155,13 @@ class VoiceRejoin {
       rejoinable: rejoinable,
     );
     final moved = dropped == VoiceDisconnect.movedToOtherDevice;
+    // A decision ended these, so the next start has no call to offer back.
+    if (dropped == VoiceDisconnect.removed ||
+        dropped == VoiceDisconnect.timedOut ||
+        moved ||
+        dropped == VoiceDisconnect.replacedByOtherDevice && !blamed) {
+      _forgetCallToRestore();
+    }
     _blamedOnOtherDevice = blamed ? channelId : null;
     _heldElsewhere = moved ? channelId : null;
     if (blamed || moved) onHeldElsewhere?.call();
@@ -161,6 +194,7 @@ class VoiceRejoin {
     if (!replaced || _current.channelId != channelId) return false;
     _heldElsewhere = channelId;
     _callClock.forget();
+    _forgetCallToRestore();
     _access.state = _current.copyWith(
       error: VoiceDisconnect.replacedByOtherDevice.message,
       rejoining: false,
@@ -200,9 +234,6 @@ class VoiceRejoin {
     });
   }
 
-  /// Joins the call in [channelId] again now, as after a drop, because it cannot go on as it is.
-  Future<void> joinAgain(String channelId) => _attemptAutoRejoin(channelId);
-
   /// One attempt, and the decision about the next one.
   ///
   /// Chained from its own outcome rather than from the session's state
@@ -227,6 +258,7 @@ class VoiceRejoin {
     if (_heldElsewhere == channelId) return;
     // A refusal that cannot change (forbidden, no voice, insecure SFU) is the person's to act on.
     if (!_current.retryable) {
+      _forgetCallToRestore();
       _access.state = _current.copyWith(rejoining: false);
       return;
     }

@@ -26,9 +26,7 @@ pub const CARD_BYTES: usize = 86;
 pub const KEY_PLAIN_BYTES: usize = 134;
 pub const KEY_BOX_BYTES: usize = 24 + 16 + KEY_PLAIN_BYTES;
 pub const KEY_RING: u32 = 16;
-pub const CODE_WORDS: usize = 5;
-/// Every try of somebody who looks for two calls with the same words costs this much.
-const CODE_PASSES: u32 = 16;
+pub const CODE_WORDS: usize = 8;
 
 pub const ROLE_PERSON: u8 = 1;
 pub const ROLE_BOT: u8 = 2;
@@ -275,7 +273,7 @@ fn counted_and_sorted(card_ids: &[[u8; 32]]) -> Vec<u8> {
 pub fn call_code(card_ids: &[[u8; 32]], words: &[&str]) -> ([u8; 32], Vec<String>) {
     let digest = hash(LABEL_CODE, &counted_and_sorted(card_ids));
     let salt = hash(LABEL_CODE_SALT, b"");
-    let params = Params::new(64 * 1024, CODE_PASSES, 1, Some(16)).expect("fixed parameters");
+    let params = Params::new(64 * 1024, 2, 1, Some(16)).expect("fixed parameters");
     let mut out = [0u8; 16];
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(&digest, &salt[..16], &mut out)

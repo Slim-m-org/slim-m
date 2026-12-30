@@ -71,6 +71,9 @@ abstract final class InputLimits {
   /// `attachments::MAX_ATTACHMENTS_PER_MESSAGE`: files one message carries.
   static const int attachmentsPerMessage = 10;
 
+  /// `trial_accounts::TRIAL_ATTACHMENT_MAX_BYTES`: a trial account's largest file.
+  static const int trialAttachmentBytes = 8388608;
+
   /// `voice_transcript_marks::MAX_NOTE_CHARS`: a note left on a call's transcript.
   static const int callNote = 500;
 

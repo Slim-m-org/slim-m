@@ -15,6 +15,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/bounded_image_decode.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_landing_card.dart';
 import 'package:slimm_app/src/features/members/widgets/invite_landing_section.dart';
+import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
@@ -84,6 +85,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
+      liveEventsProvider.overrideWithValue(const Stream.empty()),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(
         SessionStore(

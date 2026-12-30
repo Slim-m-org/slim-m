@@ -26,6 +26,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, UPLOAD, WRITE};
 use super::message_dto::AttachmentDto;
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::storage_room::{Incoming, ensure_room, reserve_room};
 use super::upload_errors::{body_cut, storage_error};
 use crate::ids::{ChannelId, UserId};
@@ -107,6 +108,7 @@ pub(super) async fn may_attach(
     channel: Option<&str>,
 ) -> Result<(), ApiError> {
     holds_attach(state, user_id, channel).await?;
+    new_account::ask(state, user_id, Act::Attach).await?;
     let named = channel.and_then(|raw| uuid::Uuid::parse_str(raw).ok().map(ChannelId));
     super::module_hooks::check_permission(
         state,

@@ -10,42 +10,38 @@ import '../../backoff.dart';
 /// How long a connection must stay live before the backoff forgets its failures.
 const connectionStableAfter = Duration(seconds: 30);
 
-/// Exponential backoff with jitter, so a server restart does not bring every
-/// client back online in the same instant (a thundering herd).
+/// Backoff with jitter, so a server restart does not bring every client back
+/// online in the same instant (a thundering herd).
 ///
-/// Attempt N (1-indexed) waits `2^(N-1)` seconds, capped at [maxSeconds] once
-/// [maxAttempt] is reached, plus a uniformly random jitter in
-/// `[0, jitterMs)` milliseconds. [random] is injectable so a test can seed
-/// or fake the draw; production leaves it as the real `Random()`.
+/// Attempt N waits [waits] steps, the last one from then on, stretched by a
+/// uniformly random draw to at most twice that: a fixed second of jitter kept
+/// everybody a stopping server let go at once together through every later
+/// attempt. [random] is injectable so a test can seed or fake the draw;
+/// production leaves it as the real `Random()`.
 class ReconnectBackoff {
-  ReconnectBackoff({
-    Random? random,
-    this.maxAttempt = 6,
-    this.maxSeconds = 32,
-    this.jitterMs = 1000,
-    this.step = const Duration(seconds: 1),
-  }) : _random = random ?? Random();
+  ReconnectBackoff({Random? random, this.step = const Duration(seconds: 1)})
+    : _random = random ?? Random();
+
+  /// Stays at four through the first minute, in which a restarted server is
+  /// back: doubling on at once left some waiting 20 seconds past its return.
+  static const waits = [1, 2, 4, 4, 4, 4, 4, 4, 8, 16];
 
   final Random _random;
-  final int maxAttempt;
-  final int maxSeconds;
-  final int jitterMs;
 
   /// The length of one backoff "second"; a test shrinks it to skip real waits.
   final Duration step;
   int _attempt = 0;
 
-  Backoff get _policy => Backoff(
-    base: step,
-    cap: step * maxSeconds,
-    jitter: Duration(milliseconds: jitterMs),
-  );
-
   /// The delay before the next reconnect attempt. Advances the sequence, so
-  /// each call backs off further until [maxSeconds] is reached.
+  /// each call backs off further until the last of [waits] is reached.
   Duration next() {
-    _attempt = (_attempt + 1).clamp(1, maxAttempt);
-    return _policy.delay(_attempt - 1, random: _random);
+    final wait = step * waits[_attempt];
+    _attempt = min(_attempt + 1, waits.length - 1);
+    return Backoff(
+      base: wait,
+      cap: wait,
+      jitterFraction: 1,
+    ).delay(0, random: _random);
   }
 
   Timer? _stableTimer;

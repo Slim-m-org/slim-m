@@ -188,6 +188,20 @@ impl Space {
         person
     }
 
+    /// Somebody who waits for approval since `since`.
+    pub async fn keep_waiting(&self, name: &str, since: i64) {
+        let (person, _) = self.add_person(name).await;
+        let (store, pool) = self.open().await;
+        sqlx::query("INSERT INTO pending_members (user_id, since, approval_due) VALUES (?, ?, 1)")
+            .bind(person)
+            .bind(since)
+            .execute(&pool)
+            .await
+            .unwrap();
+        store.close().await;
+        pool.close().await;
+    }
+
     pub async fn device_of(&self, user: &str) -> uuid::Uuid {
         let (_, pool) = self.open().await;
         let device = sqlx::query_scalar("SELECT device_id FROM sessions WHERE user_id = ?")

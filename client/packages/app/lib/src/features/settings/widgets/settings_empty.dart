@@ -44,45 +44,52 @@ class SettingsEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 10,
-        children: [
-          ExcludeSemantics(
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: tokens.surfaceBase,
-                shape: BoxShape.circle,
-                border: Border.all(color: tokens.borderSubtle),
-              ),
-              child: Icon(icon, size: 20, color: tokens.textSecondary),
-            ),
-          ),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: AppText.ui.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.medium,
-            ),
-          ),
-          if (detail != null)
-            Text(
-              detail!,
-              textAlign: TextAlign.center,
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
-          if (action case final action?)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.s8),
-              child: action,
-            ),
-        ],
+    // Takes the width it is offered, or a start-aligned parent leaves it at the left.
+    return Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
+        child: _body(tokens),
       ),
     );
   }
+
+  Widget _body(AppTokens tokens) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 10,
+    children: [
+      ExcludeSemantics(
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: tokens.surfaceBase,
+            shape: BoxShape.circle,
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+          child: Icon(icon, size: 20, color: tokens.textSecondary),
+        ),
+      ),
+      Text(
+        title,
+        textAlign: TextAlign.center,
+        style: AppText.ui.copyWith(
+          color: tokens.textPrimary,
+          fontWeight: AppWeights.medium,
+        ),
+      ),
+      if (detail != null)
+        Text(
+          detail!,
+          textAlign: TextAlign.center,
+          style: AppText.caption.copyWith(color: tokens.textSecondary),
+        ),
+      if (action case final action?)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.s8),
+          child: action,
+        ),
+    ],
+  );
 }

@@ -65,12 +65,12 @@ class _DraftedPaneState extends State<_DraftedPane> {
   @override
   void initState() {
     super.initState();
-    _stack.setPaneGuard(widget.guard);
+    _stack.addPaneGuard(widget.guard);
   }
 
   @override
   void dispose() {
-    _stack.releasePaneGuard(widget.guard);
+    _stack.removePaneGuard(widget.guard);
     super.dispose();
   }
 

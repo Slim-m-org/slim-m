@@ -9,17 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
-import '../../../providers/providers.dart';
-import '../../../sync/providers/sync_status.dart';
 import '../../settings/providers/settings_actions.dart';
+import '../../../providers/preference_controller.dart';
 
 final moduleDisplayProvider = FutureProvider<api.Version>((ref) {
-  ref.watch(syncResyncProvider);
-  final sub = ref
-      .watch(liveEventsProvider)
-      .where((e) => e is api.SpaceSettingsChanged)
-      .listen((_) => ref.invalidateSelf());
-  ref.onDispose(sub.cancel);
+  followLive(ref, (event) => event is api.SpaceSettingsChanged);
   return ref.watch(settingsActionsProvider).version();
 });
 
@@ -27,33 +21,8 @@ const moduleMemberBadgesKey = 'slimm.modules.show_member_badges';
 const moduleProfileSectionsKey = 'slimm.modules.show_profile_sections';
 
 /// One person's own switch, on until they turn it off; kept per Space and device.
-class PersonalModuleDisplay extends Notifier<bool> {
-  PersonalModuleDisplay(this.key);
-
-  final String key;
-  var _disposed = false;
-  var _touched = false;
-
-  @override
-  bool build() {
-    ref.onDispose(() => _disposed = true);
-    final loaded = ref.read(preferencesProvider).valueOrNull;
-    if (loaded == null) _load();
-    return loaded?.getBool(key) ?? true;
-  }
-
-  Future<void> _load() async {
-    final prefs = await ref.read(preferencesProvider.future);
-    if (_disposed || _touched) return;
-    state = prefs.getBool(key) ?? true;
-  }
-
-  Future<void> setShown(bool shown) async {
-    _touched = true;
-    state = shown;
-    final prefs = await ref.read(preferencesProvider.future);
-    await prefs.setBool(key, shown);
-  }
+class PersonalModuleDisplay extends BoolPreferenceController {
+  PersonalModuleDisplay(String key) : super(storageKey: key, fallback: true);
 }
 
 final personalMemberBadgesProvider =

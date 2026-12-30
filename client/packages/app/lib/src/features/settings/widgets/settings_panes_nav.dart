@@ -23,12 +23,14 @@ class SettingsPanesNav extends StatelessWidget {
     required this.showSelection,
     required this.onSelect,
     required this.searchEntries,
+    required this.searchText,
     required this.onSearchOpen,
     this.footer,
   });
 
   final List<SettingsPaneGroup> groups;
   final List<SettingsEntry> searchEntries;
+  final TextEditingController searchText;
   final ValueChanged<SettingsEntry> onSearchOpen;
 
   /// Inside the wide layout's nav column, which already pads and titles it.
@@ -47,6 +49,7 @@ class SettingsPanesNav extends StatelessWidget {
           child: searchEntries.isEmpty
               ? list
               : SettingsSearchArea(
+                  controller: searchText,
                   entries: searchEntries,
                   paneLabels: {
                     for (final group in groups)
@@ -118,6 +121,7 @@ class SettingsPanesNav extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppListRow(
       label: pane.label,
+      wraps: true,
       height: rail ? 32 : null,
       // Sized and colored to match the trailing chevron below, not Flutter's ~24px default.
       leading: pane.icon == null

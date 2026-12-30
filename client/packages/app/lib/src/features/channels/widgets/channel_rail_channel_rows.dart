@@ -31,13 +31,14 @@ import 'rail_call_length.dart';
 import 'rail_voice_participants.dart';
 import '../../voice/widgets/voice_channel_tap.dart';
 import '../../../routing/routes.dart';
+import '../../settings/providers/space_settings_access.dart';
 
 /// Pairs a channel row with its kebab, handed to
 /// [AppListRow.trailingExtra] (via [row]'s own builder) rather than composed
 /// as a plain sibling: a sibling sits outside the tinted container the row's
 /// hover and press highlight paints into, so the highlight visibly stopped
 /// short of the kebab and the row read as two pieces.
-class ManagedChannelRow extends StatefulWidget {
+class ManagedChannelRow extends ConsumerStatefulWidget {
   const ManagedChannelRow({
     super.key,
     required this.canManage,
@@ -73,10 +74,10 @@ class ManagedChannelRow extends StatefulWidget {
   final Widget Function(Widget? kebab) row;
 
   @override
-  State<ManagedChannelRow> createState() => _ManagedChannelRowState();
+  ConsumerState<ManagedChannelRow> createState() => _ManagedChannelRowState();
 }
 
-class _ManagedChannelRowState extends State<ManagedChannelRow> {
+class _ManagedChannelRowState extends ConsumerState<ManagedChannelRow> {
   /// Reached by the kebab too (see [build]'s `onPressed`), so a tap there
   /// opens the exact same menu a right-click or long-press would rather than
   /// the separate "manage" sheet the kebab used to jump to directly.
@@ -95,10 +96,15 @@ class _ManagedChannelRowState extends State<ManagedChannelRow> {
         widget.channel,
         widget.canManage,
         moveToCategory: widget.moveToCategory,
+        managesRolesHere: ref
+            .read(channelsManagedByOverwriteProvider)
+            .contains(widget.channel.id),
       );
 
   @override
   Widget build(BuildContext context) {
+    // Held while the row stands, so the menu has the answer the moment it opens.
+    ref.watch(channelsManagedByOverwriteProvider);
     if (!widget.canManage) {
       return ContextMenuRegion(
         itemsBuilder: _menuItems,
@@ -364,4 +370,5 @@ VoiceParticipant voiceRosterAsParticipant(api.VoiceRosterParticipant p) =>
       isScreenSharing: p.isSharingScreen,
       isCameraOn: p.hasVideo,
       isDeafened: p.isDeafened,
+      handRaisedAt: p.handRaisedAt,
     );

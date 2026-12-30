@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE reports SET snapshot = NULL WHERE id IN (\n                 SELECT r.id FROM reports r\n                   LEFT JOIN channels c ON c.id = r.channel_id\n                   LEFT JOIN messages pm ON pm.id = c.parent_message_id\n                   LEFT JOIN channels above ON above.id = COALESCE(pm.channel_id, c.private_under)\n                   LEFT JOIN channel_retention cr\n                          ON cr.channel_id = COALESCE(pm.channel_id, c.private_under, c.id)\n                         AND c.deleted_at IS NULL AND above.deleted_at IS NULL\n                  WHERE r.snapshot IS NOT NULL AND r.resolved_at IS NOT NULL\n                    AND COALESCE(cr.retention_days, ?1) > 0\n                    AND r.resolved_at < ?2 - COALESCE(cr.retention_days, ?1) * ?3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "8d51e00459018f6e59cb0d7ef025aeb5188bb19994f0a15f99306372385bfa4c"
+}

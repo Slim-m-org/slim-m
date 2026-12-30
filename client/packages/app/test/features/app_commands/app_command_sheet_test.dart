@@ -210,6 +210,11 @@ void main() {
     );
     await tester.tap(fieldOf('role'));
     await settle(tester);
+    await tester.enterText(fieldOf('role'), 'zzz');
+    await settle(tester);
+    expect(find.text('Nothing matches.'), findsOneWidget);
+    await tester.enterText(fieldOf('role'), '');
+    await settle(tester);
     await tester.tap(find.text('Helpers'));
     await settle(tester);
     await tester.tap(fieldOf('where'));

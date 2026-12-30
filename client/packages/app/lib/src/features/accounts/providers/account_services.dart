@@ -10,7 +10,6 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../desktop/providers/desktop_call_notifier.dart';
 import '../../../desktop/providers/desktop_spoken_confirm_notifier.dart';
-import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../diagnostics/debug_log_detail.dart';
 import '../../../diagnostics/step_trail.dart';
 import '../../../desktop/providers/desktop_message_notifier.dart';
@@ -21,6 +20,7 @@ import '../../messages/providers/retention_sweep.dart';
 import 'account_providers.dart';
 import 'account_runtime.dart';
 import 'account_slot.dart';
+import 'person_departure.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../providers/viewing_reporter.dart';
 import '../../../providers/web_session.dart';
@@ -34,6 +34,7 @@ import '../../members/providers/presence_activity_reporter.dart';
 import '../../screen_overlay/providers/screen_overlay_controller.dart';
 import '../../voice/providers/call_restore.dart';
 import '../../voice/providers/soundboard_player.dart';
+import '../../voice/providers/own_hand.dart';
 import '../../voice/providers/voice_move_follower.dart';
 import '../../voice/providers/voice_server_presence.dart';
 import '../../voice/providers/voice_notice_controller.dart';
@@ -44,7 +45,6 @@ import '../../settings/providers/notification_schedule_zone_sync.dart';
 import '../../settings/providers/notification_sound_controller.dart';
 import '../../voice/providers/hold_music_controller.dart';
 import '../../voice/providers/hold_music_sync.dart';
-import '../../voice/providers/jellyfin_credential_store.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../../providers/admin_providers.dart';
 
@@ -70,6 +70,7 @@ void startAccountServices(ProviderContainer container) {
   container.listen(activityPublisherProvider, (_, _) {});
   container.listen(voiceMoveFollowerProvider, (_, _) {});
   container.listen(voiceServerPresenceProvider, (_, _) {});
+  container.listen(ownHandProvider, (_, _) {});
   container.listen(soundboardPlayerProvider, (_, _) {});
   container.listen(voiceNoticeProvider, (_, _) {});
   container.listen(voiceNotificationProvider, (_, _) {});
@@ -82,6 +83,7 @@ void startAccountServices(ProviderContainer container) {
   container.listen(stepTrailProvider, (_, _) {});
   container.listen(newDeviceAlertProvider, (_, _) {});
   container.listen(sessionEndedProvider, (_, _) {});
+  container.listen(personDepartureProvider, (_, _) {});
   container.listen(rememberUsernameProvider, (_, _) {});
   // Only a browser signs out in a way it cannot finish alone.
   if (container.read(webPageProvider) != null) {
@@ -127,6 +129,8 @@ Future<void> replaceDevicePushKey(ProviderReader read) async {
 /// POSTing a heartbeat, on a cleared session, for the rest of the process's life.
 ///
 /// [deleteTrial] ends a trial account instead, which has no password to ask for.
+/// Nobody can sign back in to one, so a deletion the server did not confirm
+/// leaves the person signed in, and this answers false.
 ///
 /// The server is waited on for [signOutDeadline] at most, then the person is signed out here regardless.
 ///
@@ -134,7 +138,7 @@ Future<void> replaceDevicePushKey(ProviderReader read) async {
 /// every call until somebody chose, so the session is cleared here instead.
 /// That includes a mismatch found while the calls are already waiting.
 /// [end] is [api.SessionEnd.signInAgain] when the same person means to come straight back.
-Future<void> signOutVia(
+Future<bool> signOutVia(
   ProviderReader read, {
   bool deleteTrial = false,
   api.SessionEnd end = api.SessionEnd.byUser,
@@ -148,7 +152,6 @@ Future<void> signOutVia(
     // Both at once, so a stop abandoned here can never land after the next sign-in has started.
     final left = read(voiceControllerProvider.notifier).leave();
     final stopped = read(syncControllerProvider.notifier).stop();
-    await JellyfinCredentialStore(read(keyStoreProvider)).forgetAll(userId);
     await Future.wait([left, stopped]).timeout(
       _teardownWait,
       onTimeout: () {
@@ -162,6 +165,12 @@ Future<void> signOutVia(
     final answer = _mismatchedHere(read)
         ? _End.mismatched
         : await ended.run(outOfTime.future);
+    if (deleteTrial && !ended.over) {
+      ended.abandon();
+      unawaited(read(syncControllerProvider.notifier).start());
+      unawaited(read(pushControllerProvider.notifier).register());
+      return false;
+    }
     if (answer != _End.answered) {
       ended.abandon();
       if (answer == _End.outOfTime) await ended.rememberUnfinished();
@@ -177,7 +186,30 @@ Future<void> signOutVia(
   if (!ended.confirmed && otherAccountNeedsPushKey(read)) {
     await replaceDevicePushKey(read);
   }
-  await read(debugLogProvider.notifier).erase();
+  await forgetPersonOnDevice(
+    read,
+    userId,
+    returning: end == api.SessionEnd.signInAgain,
+  );
+  return true;
+}
+
+/// [signOutVia] for the account [read] belongs to, then on to another listed one, as from the switcher.
+Future<bool> signOutHere(ProviderReader read, {bool deleteTrial = false}) {
+  final host = read(accountHostProvider);
+  final origin = read(accountSlotProvider)?.account?.origin;
+  if (host == null || origin == null) {
+    return signOutVia(read, deleteTrial: deleteTrial);
+  }
+  return host.signOut(origin, deleteTrial: deleteTrial);
+}
+
+/// Takes a deleted account off the list, when there is another to move to.
+Future<void> unlistHere(ProviderReader read) async {
+  final host = read(accountHostProvider);
+  final origin = read(accountSlotProvider)?.account?.origin;
+  if (host == null || origin == null || host.accounts.length < 2) return;
+  await host.removeAccount(origin);
 }
 
 /// The whole of a sign-out's wait on the server, three requests one after another.
@@ -209,6 +241,9 @@ class _EndOnServer {
 
   /// Whether the server is known to have ended the session, and with it the push registration.
   bool confirmed = false;
+
+  /// Whether nothing is left to end: [confirmed], or the server had ended the session before.
+  bool get over => confirmed || !_read(sessionProvider).isSignedIn;
 
   /// Stops the calls that have not started; one already held by the identity gate carries on alone.
   void abandon() => _abandoned = true;
@@ -270,6 +305,7 @@ class _EndOnServer {
       confirmed =
           error is api.UnauthorizedException &&
           !_read(sessionProvider).isSignedIn;
+      if (deleteTrial) return;
       if (!confirmed) await rememberUnfinished();
       // The session may already be gone; clear locally either way.
       _read(sessionProvider).clear(end: end);

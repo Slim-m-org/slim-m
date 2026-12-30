@@ -15,6 +15,7 @@ import '../providers/call_captions.dart';
 import '../providers/voice_flags.dart';
 import 'captions_menu.dart';
 import 'dock_item.dart';
+import 'raise_hand_button.dart';
 import 'soundboard_button.dart';
 import 'soundboard_picker.dart';
 
@@ -30,11 +31,13 @@ List<DockItem> buildDockItems(
   required bool canSwitch,
   required Widget switchCameraButton,
   required VoidCallback switchCamera,
+  HandSlot hand = HandSlot.more,
 }) {
   final channelId = voice.channelId;
   final captionsOn =
       channelId != null && ref.watch(captionsOnProvider(channelId));
   return [
+    ?raiseHandItem(ref, channelId, slot: hand),
     if (canUseSoundboard(ref, channelId))
       DockItem(
         id: 'soundboard',
@@ -67,13 +70,6 @@ List<DockItem> buildDockItems(
           ],
           CaptionsControl.pending => [
             ControlInline((_) => CaptionsPendingRow(channelId: channelId)),
-          ],
-          CaptionsControl.notInEncrypted => [
-            ControlSubmenu(
-              label: 'Captions',
-              icon: AppIcons.callCaptions,
-              panel: (_, _) => const CaptionsNotHereRow(),
-            ),
           ],
           _ => [
             ControlSubmenu(

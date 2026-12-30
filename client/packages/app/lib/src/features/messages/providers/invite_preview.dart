@@ -18,6 +18,7 @@ import '../../../routing/router.dart' show showJoinFlow;
 import '../../../server_address_reduction.dart';
 import '../../accounts/providers/account.dart' show originOf;
 import '../../accounts/providers/account_providers.dart';
+import '../../../providers/session_scope.dart';
 
 /// Longest a foreign server may take to answer before the card is dropped.
 const inviteEmbedTimeout = Duration(seconds: 8);
@@ -75,7 +76,7 @@ bool mayPreviewFrom(Uri server, Uri home) =>
 /// The invites the reader asked to see: never stored, and theirs alone.
 final shownInvitesProvider = StateProvider<Set<InviteEmbedKey>>((ref) {
   // The next person signed in here has asked for nothing.
-  ref.watch(sessionProvider.select((s) => s.tokens?.userId));
+  followSession(ref);
   return const {};
 });
 

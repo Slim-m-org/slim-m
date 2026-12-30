@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/accounts/providers/account.dart' show originOf;
 import 'features/accounts/providers/account_host.dart';
 import 'features/accounts/providers/account_providers.dart';
+import 'features/accounts/providers/member_invite.dart';
 import 'invite_link.dart';
+import 'providers/providers.dart';
 import 'routing/routes.dart';
 
 /// The invite a tapped or opened link carried, waiting for the onboarding
@@ -38,6 +40,24 @@ String? claimWebInvite(Ref ref, Uri uri) {
   return '/join';
 }
 
+/// Moves an invite waiting for a sign-in to the container of the account already listed for its Space.
+/// A signed-out one signs in with it; a signed-in one answers it as a member.
+void carryPendingInvite(ProviderContainer from, ProviderContainer to) {
+  final code = from.read(pendingInviteProvider);
+  if (code == null) return;
+  if (to.read(sessionProvider).isSignedIn) {
+    to.read(memberInviteProvider.notifier).state = code;
+    return;
+  }
+  to.read(pendingInviteProvider.notifier).state = code;
+  to.read(pendingInviteCommunityProvider.notifier).state = from.read(
+    pendingInviteCommunityProvider,
+  );
+  to.read(pendingTrialChoiceProvider.notifier).state = from.read(
+    pendingTrialChoiceProvider,
+  );
+}
+
 /// Opens an invite for a signed-in person: the account that already holds that server, or a new one added beside this one.
 ///
 /// [showJoin] sends the account it hands the invite to into the join flow, which consumes it.
@@ -49,6 +69,7 @@ Future<void> openInvite(
   final existing = host.runtimeFor(originOf(invite.server));
   if (existing != null && existing.signedIn) {
     await host.switchTo(existing.account!.origin);
+    existing.container.read(memberInviteProvider.notifier).state = invite.code;
     return;
   }
   if (host.active?.signedIn ?? false) await host.beginAdd();

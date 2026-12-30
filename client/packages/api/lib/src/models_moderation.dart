@@ -270,6 +270,7 @@ class InviteCommunity {
     this.iconUpdatedAt,
     this.allowTrial = false,
     this.onlineCount,
+    this.roleName,
   });
 
   /// This deployment's display name.
@@ -304,6 +305,9 @@ class InviteCommunity {
   /// Members connected now; null from a server that predates the field.
   final int? onlineCount;
 
+  /// The role the invite gives, told only to a signed-in member.
+  final String? roleName;
+
   factory InviteCommunity.fromJson(Map<String, dynamic> json) =>
       InviteCommunity(
         name: json['name'] as String,
@@ -316,6 +320,7 @@ class InviteCommunity {
         iconUpdatedAt: json['icon_updated_at'] as int?,
         allowTrial: json['allow_trial'] as bool? ?? false,
         onlineCount: json['online_count'] as int?,
+        roleName: json['role_name'] as String?,
       );
 }
 
@@ -334,6 +339,7 @@ class SpaceRemoval {
     this.removedBy,
     this.inviteCode,
     this.mayReturn = false,
+    this.accountDeleted = false,
   });
 
   final String userId;
@@ -354,6 +360,9 @@ class SpaceRemoval {
   /// A kick, which ends by itself when they sign in again.
   final bool mayReturn;
 
+  /// The account is gone already, and only its ban is left to lift.
+  final bool accountDeleted;
+
   factory SpaceRemoval.fromJson(Map<String, dynamic> json) => SpaceRemoval(
         userId: json['user_id'] as String,
         username: json['username'] as String,
@@ -363,5 +372,6 @@ class SpaceRemoval {
         removedBy: json['removed_by'] as String?,
         inviteCode: json['invite_code'] as String?,
         mayReturn: json['may_return'] as bool? ?? false,
+        accountDeleted: json['account_deleted'] as bool? ?? false,
       );
 }

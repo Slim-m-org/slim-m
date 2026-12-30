@@ -90,7 +90,7 @@ void main() {
     final state = container.read(reportsControllerProvider);
     expect(state.loading, isFalse);
     expect(state.error, isNull);
-    expect(state.reports.map((r) => r.id), ['r0', 'r1']);
+    expect(state.items.map((r) => r.id), ['r0', 'r1']);
     expect(
       state.more,
       isFalse,
@@ -116,7 +116,7 @@ void main() {
     await pumpEventQueue();
 
     final state = container.read(reportsControllerProvider);
-    expect(state.reports, hasLength(reportsPageSize));
+    expect(state.items, hasLength(reportsPageSize));
     expect(state.more, isTrue);
   });
 
@@ -137,8 +137,8 @@ void main() {
     await pumpEventQueue();
 
     final state = container.read(reportsControllerProvider);
-    expect(state.reports, hasLength(reportsPageSize + 1));
-    expect(state.reports.last.id, 'tail');
+    expect(state.items, hasLength(reportsPageSize + 1));
+    expect(state.items.last.id, 'tail');
     expect(state.more, isFalse);
 
     expect(seen, hasLength(2));
@@ -177,7 +177,7 @@ void main() {
     final container = _container(
       seen,
       (_) async => http.Response(
-        jsonEncode({'error': 'you may not moderate here'}),
+        jsonEncode({'error': 'insufficient permissions'}),
         403,
         headers: {'content-type': 'application/json'},
       ),
@@ -188,7 +188,7 @@ void main() {
     await pumpEventQueue();
 
     final state = container.read(reportsControllerProvider);
-    expect(state.reports, isEmpty);
+    expect(state.items, isEmpty);
     expect(
       state.error,
       'Could not load the reports: you are not allowed to do that.',
@@ -224,7 +224,7 @@ void main() {
 
     final state = container.read(reportsControllerProvider);
     expect(
-      state.reports,
+      state.items,
       hasLength(reportsPageSize),
       reason: 'a failed load must not throw away the page already on screen',
     );
@@ -276,7 +276,7 @@ void main() {
 
       final state = container.read(reportsControllerProvider);
       expect(
-        state.reports.map((r) => r.id),
+        state.items.map((r) => r.id),
         ['fresh'],
         reason:
             'the superseded first response must never overwrite the newer one',
@@ -303,7 +303,7 @@ void main() {
     final state = container.read(reportsControllerProvider);
     expect(state.loading, isFalse, reason: 'the spinner must clear');
     expect(state.error, 'Could not load the reports.');
-    expect(state.reports, isEmpty);
+    expect(state.items, isEmpty);
   });
 
   test('an unreachable server reads as a sentence, never the transport '
@@ -337,7 +337,7 @@ void main() {
     container.listen(reportsControllerProvider, (_, __) {});
     container.read(reportsControllerProvider.notifier);
     await pumpEventQueue();
-    expect(container.read(reportsControllerProvider).reports, hasLength(1));
+    expect(container.read(reportsControllerProvider).items, hasLength(1));
 
     events.add(const ReportsChanged());
     await pumpEventQueue();
@@ -345,7 +345,7 @@ void main() {
     var state = container.read(reportsControllerProvider);
     expect(state.loading, isTrue);
     expect(
-      state.reports,
+      state.items,
       hasLength(1),
       reason: 'the queue stays readable while the refresh is in flight',
     );
@@ -355,7 +355,7 @@ void main() {
 
     state = container.read(reportsControllerProvider);
     expect(state.loading, isFalse);
-    expect(state.reports.map((r) => r.id), ['r0', 'r1']);
+    expect(state.items.map((r) => r.id), ['r0', 'r1']);
     expect(call, 2);
   });
 
@@ -378,7 +378,7 @@ void main() {
     await pumpEventQueue();
     expect(container.read(reportsControllerProvider).error, isNotNull);
     expect(
-      container.read(reportsControllerProvider).reports,
+      container.read(reportsControllerProvider).items,
       hasLength(reportsPageSize),
       reason: 'a failed refresh keeps the stale queue readable',
     );

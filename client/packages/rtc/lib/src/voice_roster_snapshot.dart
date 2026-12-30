@@ -74,12 +74,17 @@ VoiceParticipant _toParticipant(
     audioLevel: p.audioLevel,
     // The local flag is known at once; the attribute only comes back from the server.
     isDeafened: deafened ?? deafenedFromAttributes(p.attributes),
+    handRaisedAt: handFromAttributes(p.attributes),
   );
 }
 
 /// Whether a participant's published attributes say they are deafened.
 bool deafenedFromAttributes(Map<String, String> attributes) =>
     attributes[kDeafenedAttribute] == 'true';
+
+/// When a participant's published attributes say their hand went up; null for down or unreadable.
+int? handFromAttributes(Map<String, String> attributes) =>
+    int.tryParse(attributes[kHandAttribute] ?? '');
 
 /// Whether a participant shows as speaking. [voice], the local input gate's
 /// own reading, wins over the SFU's lagging report whenever it is known.

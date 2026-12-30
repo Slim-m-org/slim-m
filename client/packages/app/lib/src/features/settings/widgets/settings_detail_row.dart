@@ -81,7 +81,11 @@ class SettingsDetailRow extends StatelessWidget {
     this.stackTrailingWhenNarrow = false,
     this.stackBelowWidth = 520,
     this.detailMaxLines,
+    this.below,
   });
+
+  /// A last line under the text, for a value with no room beside it.
+  final Widget? below;
 
   /// Caps [detail] at this many lines, ellipsized; null lets it wrap.
   final int? detailMaxLines;
@@ -179,6 +183,7 @@ class SettingsDetailRow extends StatelessWidget {
           ],
         ),
         if (detailLine != null) unsaid(detailLine),
+        ?below,
       ],
     );
     final trailing = switch (this.trailing) {

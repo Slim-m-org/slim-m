@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use anyhow::Context;
 
 use super::invites::{record_redemption, spend_invite};
+use super::join_checks::{Arrival, NewArrival, begin};
 use super::{Account, Store, now_ms};
 use crate::ids::UserId;
 
@@ -63,7 +64,11 @@ impl Store {
         username: &str,
         display_name: &str,
         invite_code: &str,
+        arrival: &Arrival,
+        signup_key_hash: Option<&str>,
     ) -> Result<Account, TrialSignupError> {
+        // Before the turn: its first use is a write.
+        let marks_key = self.join_marks_key().await?;
         let id = UserId::generate();
         let now = now_ms();
         let mut tx = self.begin_write().await?;
@@ -119,9 +124,6 @@ impl Store {
             Err(e) => return Err(e.into()),
         }
         super::read_state::start_caught_up(&mut tx, id, now).await?;
-        if gate.enabled {
-            super::member_gate::mark_pending(&mut tx, id, now).await?;
-        }
         if spend_invite(&mut tx, invite_code, now).await?.is_none() {
             return Err(TrialSignupError::InviteUnusable);
         }
@@ -134,10 +136,26 @@ impl Store {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        if let Some(key_hash) = signup_key_hash {
+            super::trial_signup_retry::keep_signup_key(&mut tx, id, key_hash).await?;
+        }
+        let policy = super::space::read_join_policy(&mut *tx).await?;
+        let new = NewArrival {
+            user: id,
+            invite: Some(invite_code),
+            policy,
+            arrival,
+            now,
+        };
+        let held = begin(&mut tx, &marks_key, &gate, new).await?;
         tx.commit().await?;
+        if held {
+            self.alarms.join_notice.ring();
+        }
         Ok(Account {
             id,
             username: username.to_owned(),
+            held,
         })
     }
 
@@ -218,7 +236,7 @@ impl Store {
 
     /// Trial accounts whose last visit is more than [`TRIAL_IDLE_MS`] before `now`.
     pub async fn idle_trial_accounts(&self, now: i64) -> anyhow::Result<Vec<UserId>> {
-        sqlx::query_scalar("SELECT user_id FROM trial_accounts WHERE last_seen_at < ?")
+        sqlx::query_scalar("SELECT user_id FROM sweepable_trials WHERE last_seen_at < ?")
             .bind(now - TRIAL_IDLE_MS)
             .fetch_all(&self.pool)
             .await

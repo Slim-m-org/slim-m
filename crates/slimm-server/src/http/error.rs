@@ -76,6 +76,8 @@ pub(crate) enum ApiError {
         until: i64,
         reason: Option<String>,
     },
+    /// What an account cannot do in its first hours, with the seconds left; see `super::new_account`.
+    NewAccount(String, i64),
     NotFound(&'static str),
     Conflict(&'static str),
     /// Like [`ApiError::Conflict`], naming the other party, which is only known at request time.
@@ -238,6 +240,7 @@ impl IntoResponse for ApiError {
             ApiError::RateLimited {
                 retry_after_seconds,
             } => i64::try_from(*retry_after_seconds).ok(),
+            ApiError::NewAccount(_, left) => Some(*left),
             _ => None,
         };
         let missing_permissions = match &self {
@@ -258,6 +261,7 @@ impl IntoResponse for ApiError {
             ApiError::Coded { code, .. } | ApiError::Later { code, .. } => Some(*code),
             ApiError::TimedOut { .. } => Some(TIMED_OUT_CODE),
             ApiError::CommandRefused { .. } => Some(COMMAND_REFUSED_CODE),
+            ApiError::NewAccount(..) => Some("new_account"),
             _ => None,
         };
         let (timed_out_until, timeout_reason) = match &self {
@@ -277,6 +281,7 @@ impl IntoResponse for ApiError {
             ),
             ApiError::ForbiddenBecause(message) => (StatusCode::FORBIDDEN, message.into()),
             ApiError::TimedOut { .. } => (StatusCode::FORBIDDEN, "you are timed out".into()),
+            ApiError::NewAccount(message, _) => (StatusCode::BAD_REQUEST, message.into()),
             ApiError::NotFound(message) => (StatusCode::NOT_FOUND, message.into()),
             ApiError::Conflict(message) => (StatusCode::CONFLICT, message.into()),
             ApiError::ForbiddenDetail(message) => (StatusCode::FORBIDDEN, message.into()),

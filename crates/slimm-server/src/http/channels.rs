@@ -31,9 +31,8 @@ use self::channel_managers::{require_deleter, sees_channel};
 use self::channel_slow_mode::validate_slow_mode_seconds;
 use self::channel_update_checks::{KindSensitive, names_only};
 use self::channel_validation::{
-    CreateFlags, canvas_enabled_at_create, validate_channel_name, validate_channel_topic,
-    validate_create_kind, validate_default_notification, validate_user_limit,
-    voice_enabled_at_create,
+    CreateFlags, canvas_enabled_at_create, validate_channel_topic, validate_create_kind,
+    validate_default_notification, validate_user_limit, voice_enabled_at_create,
 };
 use super::AppState;
 use super::category_sight::CategorySight;
@@ -41,6 +40,8 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::first_overwrites;
 use super::messages::parse_uuid;
+use super::names::validate_name;
+use super::new_account::{self, Act};
 use super::overwrites::BatchOverwriteEntry;
 use super::private_threads::made_private_thread;
 use super::voice::voice_encryption::switch_at_create;
@@ -235,7 +236,7 @@ async fn create(
         return Err(ApiError::Forbidden);
     }
 
-    let name = validate_channel_name(&req.name)?;
+    let name = validate_name(&req.name)?;
     let kind = req.kind.as_deref().unwrap_or("text");
     validate_create_kind(
         kind,
@@ -366,7 +367,12 @@ async fn update(
         require_manager_who_sees(&state, ctx.user_id, channel_id).await?;
     }
 
-    let name = req.name.as_deref().map(validate_channel_name).transpose()?;
+    let shown: Vec<&str> = [req.name.as_deref(), req.topic.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&shown)).await?;
+    let name = req.name.as_deref().map(validate_name).transpose()?;
     let topic = req
         .topic
         .as_deref()

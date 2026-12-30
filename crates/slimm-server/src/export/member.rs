@@ -112,6 +112,13 @@ pub(super) async fn collect(b: &mut Builder<'_>, user: UserId) -> anyhow::Result
     )
     .await?;
     b.jsonl(
+        "call_times.jsonl",
+        "When each of your calls began and ended for you",
+        store.export_member_call_times(user),
+        PLAIN,
+    )
+    .await?;
+    b.jsonl(
         "transcript_lines.jsonl",
         "What you said on calls that were transcribed",
         store.export_member_transcript_lines(user),

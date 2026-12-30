@@ -7,15 +7,18 @@
 
 use crate::support;
 use slimm_server::ids::UserId;
-use slimm_server::store::ProfileUpdate;
+use slimm_server::store::{CallTile, ProfileLook, ProfileUpdate};
 use sqlx::{AssertSqlSafe, Row};
 
-const PROFILE_COLUMNS: [&str; 7] = [
+const PROFILE_COLUMNS: [&str; 10] = [
     "status_text",
     "pronouns",
     "about",
     "profile_color",
     "profile_color_rgb",
+    "profile_ring",
+    "call_tile",
+    "call_tile_rgb",
     "avatar_updated_at",
     "banner_updated_at",
 ];
@@ -56,6 +59,11 @@ async fn deleting_an_account_clears_every_free_text_profile_column() {
                 about: Some(Some("Nia Example, Springfield")),
                 profile_color: Some(3),
                 profile_color_rgb: Some(Some(0x00ff_8800)),
+                look: ProfileLook {
+                    ring: Some(false),
+                    call_tile: Some(CallTile::Color),
+                    call_tile_rgb: Some(0x0033_66ff),
+                },
                 ..Default::default()
             },
         )

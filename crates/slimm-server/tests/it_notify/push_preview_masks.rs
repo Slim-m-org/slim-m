@@ -151,3 +151,34 @@ async fn a_poll_without_a_caption_previews_its_question() {
     .await;
     assert_eq!(preview_body(&world, &secret).await, "lunch at noon?");
 }
+
+/// The app keeps the number out of everything it draws; a lock screen has only the words.
+#[tokio::test]
+async fn a_bots_emoji_has_the_bots_name_for_it_in_the_preview() {
+    let world = world().await;
+    let secret = reader(&world).await;
+    let owner = world.store.create_user("owner", "Owner").await.unwrap();
+    let rights = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
+    let bot = world.store.create_bot("racer", "Racer", rights, owner.id);
+    let bot = bot.await.unwrap();
+    let sha = [7u8; 32];
+    let stored = world
+        .store
+        .store_attachment(&sha, 1, "image/png", "a.img", None);
+    stored.await.unwrap();
+    let id = slimm_server::ids::EmojiId::generate();
+    let made = world
+        .store
+        .create_bot_emoji(id, (bot.bot.user_id, "flag"), &sha);
+    made.await.unwrap().unwrap();
+    let list = world.store.list_custom_emoji().await.unwrap();
+    let said = format!("go :{}: go", list[0].name);
+    post_as(
+        &world,
+        &bot.token,
+        "/messages",
+        json!({ "id": uuid::Uuid::now_v7().to_string(), "content": said }),
+    )
+    .await;
+    assert_eq!(preview_body(&world, &secret).await, "go :flag: go");
+}

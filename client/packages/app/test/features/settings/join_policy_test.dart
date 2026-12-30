@@ -4,6 +4,7 @@
 /// just refusing the account.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show SocketException;
 
@@ -17,6 +18,8 @@ import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/settings/widgets/join_policy_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
 
 const _tokens = api.TokenPair(
@@ -83,6 +86,55 @@ void main() {
 
     // The wire value, not the label: the server only accepts these two.
     expect(patched, ['open']);
+  });
+
+  testWidgets('the row does not open again while the choice is saving', (
+    tester,
+  ) async {
+    final saved = Completer<http.Response>();
+    final answer = http.Response(
+      jsonEncode({'join_policy': 'invite'}),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+    final container = ProviderContainer(
+      overrides: [
+        keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        mockApiOverride(
+          (request) async => request.method == 'GET' ? answer : saved.future,
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: const Scaffold(body: JoinPolicyRow()),
+        ),
+      ),
+    );
+    Future<void> frames() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    await frames();
+    await tester.tap(find.text('Who can join'));
+    await frames();
+    await tester.tap(find.text('Anyone with the address'));
+    await frames();
+
+    await tester.tap(find.text('Who can join'));
+    await frames();
+    // The row already shows the pick, so an open menu is told by the others.
+    expect(find.text('People with an invite'), findsNothing);
+
+    saved.complete(answer);
+    await frames();
   });
 
   /// `join_policy_row.dart:59` used to render `e.message` verbatim in a

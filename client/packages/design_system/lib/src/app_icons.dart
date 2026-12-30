@@ -17,7 +17,8 @@ abstract final class AppIcons {
   /// A voice lobby that makes everyone a room of their own (decision 0065).
   static const IconData voiceLobby = LucideIcons.circlePlus300;
 
-  /// A temporary room its owner locked; [restrictedChannel] is one some cannot see.
+  /// A temporary room its owner locked; not [restrictedChannel], which means
+  /// a channel some people cannot see at all.
   static const IconData roomLocked = LucideIcons.userLock300;
   static const IconData settings = LucideIcons.settings300;
   static const IconData members = LucideIcons.users300;
@@ -26,12 +27,10 @@ abstract final class AppIcons {
   /// [hash]/[voice]. Shares its glyph with [permissions] and [tileLocked].
   static const IconData restrictedChannel = LucideIcons.lock300;
 
-  /// A performance settings pane, personal or the Space's: a gauge, distinct
-  /// from [settings]'s gear.
+  /// A performance settings pane, personal or the Space's; never [settings]'s gear.
   static const IconData performance = LucideIcons.gauge300;
 
-  /// The operator storage view: disk usage and sweep health. Distinct from
-  /// [performance]'s gauge - this is what is on disk, not how fast it runs.
+  /// The operator storage view: what is on disk, where [performance] is how fast it runs.
   static const IconData storage = LucideIcons.hardDrive300;
 
   /// The server metrics screen: a pulse for traffic over time, distinct from
@@ -77,8 +76,11 @@ abstract final class AppIcons {
   /// The trigger for an overflow menu sitting in a horizontal run of controls.
   static const IconData moreHorizontal = LucideIcons.moreHorizontal300;
 
-  /// The grab zone of a row that holds a text field, where a drag on the whole
-  /// row would contest the field's own long press.
+  /// A dedicated grab zone for a row whose primary control is an editable
+  /// text field: unlike a channel row's held-press drag, wrapping the whole
+  /// row here would contest the field's own long-press text selection for
+  /// the same gesture, so this needs its own glyph rather than reusing that
+  /// pattern.
   static const IconData dragHandle = LucideIcons.gripVertical300;
 
   /// A menu's own reorder pair, for a list too short-lived a drag to be
@@ -289,6 +291,8 @@ abstract final class AppIcons {
 
   /// The canvas's pan tool; a hand, because the four-way arrows read as "move this object".
   static const IconData pan = LucideIcons.hand300;
+  static const IconData raiseHand = pan;
+  static const IconData work = LucideIcons.briefcase300;
 
   /// The canvas's z-order actions, for a selected image overlapping another.
   static const IconData bringToFront = LucideIcons.bringToFront300;
@@ -521,8 +525,6 @@ abstract final class AppIcons {
   static const IconData callShuffle = LucideIcons.shuffle300;
   static const IconData callList = LucideIcons.listMusic300;
   static const IconData callCaptions = LucideIcons.captions300;
-  static const IconData callEncrypted = LucideIcons.lock300;
-  static const IconData callNotEncrypted = LucideIcons.lockOpen300;
 
   /// The player's own 10 second jumps, drawn by the app and not named by a bot.
   static const IconData callBack10 = LucideIcons.rotateCcw300;

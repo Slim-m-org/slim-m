@@ -93,19 +93,11 @@ class _SaveSheetState extends State<_SaveSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          AppSheetHeader(
             'Save this picture?',
-            style: AppText.heading.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: AppWeights.semi,
-            ),
+            caption: '$gameTitle wants to save ${offer.name}.',
+            padding: const EdgeInsets.only(bottom: AppSpacing.s12),
           ),
-          const SizedBox(height: AppSpacing.s4),
-          Text(
-            '$gameTitle wants to save ${offer.name}.',
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.s12),
           _Preview(offer: offer, state: _preview),
           if (_preview.value == _PreviewState.failed) ...[
             const SizedBox(height: AppSpacing.s8),

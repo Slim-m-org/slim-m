@@ -27,7 +27,7 @@ use crate::hub::Event;
 use crate::ids::{ChannelId, InteractionId, MessageId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{Interaction, InteractionInput, InteractionKind, now_ms};
+use crate::store::{DM_CHANNEL_KIND, Interaction, InteractionInput, InteractionKind, now_ms};
 
 /// Every body here is a small JSON document; refused well before axum's 2 MB default.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -83,6 +83,7 @@ async fn click(
     }
     let (bot_id, rows) = pressable(&state, ctx.user_id, channel_id, message_id).await?;
     require_live_bot(&state, bot_id, channel_id).await?;
+    require_listening_bot(&state, bot_id, channel_id, (id, Some(message_id))).await?;
     let pressed = (req.custom_id.as_str(), req.values);
     let asking = Asking {
         state: &state,
@@ -155,6 +156,32 @@ pub(super) async fn require_live_bot(
         ));
     }
     Ok(())
+}
+
+/// A bot written for Discord that has no session here never learns of a press or a form, so
+/// either is refused before anything is used up. A bot with a socket of ours open takes them,
+/// whatever it was before; a Discord session opens none.
+pub(super) async fn require_listening_bot(
+    state: &AppState,
+    bot_id: UserId,
+    channel_id: ChannelId,
+    (id, message_id): (InteractionId, Option<MessageId>),
+) -> Result<(), ApiError> {
+    let channel = state.store.channel(channel_id).await?;
+    let is_private = channel.is_some_and(|c| c.kind == DM_CHANNEL_KIND);
+    if state.hub.listening_bots().hears(bot_id, is_private)
+        || state.hub.presence().has_socket(bot_id)
+        || !state.store.speaks_discord(bot_id, message_id).await?
+        // A retry of one that arrived is answered as it was.
+        || state.store.interaction(id).await?.is_some()
+    {
+        return Ok(());
+    }
+    Err(ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message: "that bot is offline right now",
+        code: "bot_away",
+    })
 }
 
 /// What the press is: a button, or a choice from a menu that must be a legal one.

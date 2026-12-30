@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../members/widgets/user_avatar.dart';
 
@@ -38,6 +39,7 @@ class GroupAvatarStack extends ConsumerWidget {
       return _Face(userId: memberIds.firstOrNull, size: size, badge: badge);
     }
     const ring = 1.0;
+    final backing = watchAvatarShape(ref, memberIds[1]);
     final face =
         faceSize ??
         (size <= AppAvatarSize.s28 ? AppAvatarSize.s16 : AppAvatarSize.s24);
@@ -55,8 +57,9 @@ class GroupAvatarStack extends ConsumerWidget {
             bottom: 0,
             child: Container(
               padding: const EdgeInsets.all(ring),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
+              decoration: appAvatarFrame(
+                backing,
+                inset: ring,
                 color: tokens.surfaceBase,
               ),
               child: _Face(userId: memberIds[1], size: face),

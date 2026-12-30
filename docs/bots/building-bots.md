@@ -47,6 +47,7 @@ Call `GET /me` first. It returns the bot's own id and its effective base permiss
 `PUT /me/nickname` with `{"nickname": "..."}` sets the bot's own space-local name and `DELETE /me/nickname` clears it; both need the `change_nickname` permission, which `@everyone` holds by default.
 `POST /me/avatar` and `POST /me/banner` take the raw picture bytes (at most 2 MiB and 4096 pixels on a side; an avatar is a still picture, a banner may be a gif), and `DELETE` on the same paths removes it.
 `PATCH /me` with `profile_color_rgb` sets the colour behind a card with no banner.
+The same call takes `profile_ring` (the ring around the picture on the card), `call_tile` (`banner`, `color` or `plain`, what the bot's tile stands on in a call) and `call_tile_rgb`.
 Whoever manages the bot can set the same picture and banner in Space settings, and the last upload wins, so upload only when your file has changed rather than at every start.
 The account's own name stays in `account_display_name`.
 
@@ -149,7 +150,7 @@ Authorized exactly like any other channel event: you only see one for a channel 
 
 **These only fire if the deployment's LiveKit is configured with a webhook pointed at the server** - see `docs/decisions/0032-voice-participant-webhooks.md`. A deployment that has not set that up sends none of the three; poll the roster instead if you need to work on both. `voice.activity` (a bare "something changed, go re-fetch" nudge with no `user_id`) keeps firing either way, so it is still the one signal every deployment gives you.
 
-A "who is on this call right now" snapshot at any time - not just at connect - is still `GET /channels/{channelId}/voice/roster`, whose entries also carry `is_sharing_screen` and `has_video`.
+A "who is on this call right now" snapshot at any time - not just at connect - is still `GET /channels/{channelId}/voice/roster`, whose entries also carry `is_sharing_screen` and `has_video` (the camera, not the share).
 
 If you are using a bot framework, this is the natural place for it to expose `on_voice_join` / `on_voice_leave` / `on_screen_share` callbacks built on top of these three frames; slim-m itself only guarantees the wire shape above.
 

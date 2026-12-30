@@ -202,23 +202,35 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     if (_tool != CanvasTool.pan) _onToolChanged(CanvasTool.pan);
   }
 
-  bool _mayRestyleHere(String id) => _mayRestyle(
-    id,
-    ref
+  CanvasRights _rightsNow() => _ops.rights(
+    manageCanvas: ref
         .read(myChannelPermissionsProvider(widget.channelId))
         .hasPermission(Perm.manageCanvas),
-    ref.read(meProvider).valueOrNull?.id,
+    selfId: ref.read(meProvider).valueOrNull?.id,
   );
+
+  bool _mayRestyleHere(String id) {
+    final may = _rightsNow();
+    return _mayRestyle(id, may.manageCanvas, may.selfId);
+  }
+
+  /// Enter, a double click and the menu all type into an object through here; a lock is said by the editor itself.
+  void _onEditObject(String id) {
+    if (_rightsNow().owns(id)) _typing.edit(id);
+  }
 
   /// Whether the note or text box [id] takes a style from this person: their own, or any with MANAGE_CANVAS.
   bool _mayRestyle(String id, bool manageCanvas, String? selfId) {
-    final author = _document.authorIdOf(id);
     return !_spectating &&
         const {
           CanvasObjectKind.note,
           CanvasObjectKind.text,
         }.contains(_document.kindOf(id)) &&
-        (manageCanvas || (author != null && author == selfId));
+        canvasOwns(
+          _document.authorIdOf(id),
+          manageCanvas: manageCanvas,
+          selfId: selfId,
+        );
   }
 
   NoteSpanStyle _noteSpanStyle(BuildContext context) {
@@ -260,24 +272,25 @@ extension _CanvasPaneGestures on _CanvasPaneState {
       ref.read(memberPaneVisibleProvider.notifier).state = false;
 
   Future<void> _onBringToFront(String objectId) async {
+    if (!_rightsNow().mayChange(objectId)) return;
     await _ops.bringToFront(objectId);
     _refresh();
   }
 
   Future<void> _onSendToBack(String objectId) async {
+    if (!_rightsNow().mayChange(objectId)) return;
     await _ops.sendToBack(objectId);
     _refresh();
   }
 
   Future<void> _onDeleteSelected(String objectId) async {
+    final may = _rightsNow();
+    if (!may.mayDelete(objectId)) return;
     if (_document.edges.holdRemoval(objectId)) return _refresh();
-    final manageCanvas = ref
-        .read(myChannelPermissionsProvider(widget.channelId))
-        .hasPermission(Perm.manageCanvas);
     await _ops.deleteSelected(
       objectId,
-      manageCanvas: manageCanvas,
-      selfId: ref.read(meProvider).valueOrNull?.id,
+      manageCanvas: may.manageCanvas,
+      selfId: may.selfId,
     );
     _refresh();
   }
@@ -313,12 +326,10 @@ extension _CanvasPaneGestures on _CanvasPaneState {
   }
 
   Future<void> _onBringIntoBoard() async {
-    final manageCanvas = ref
-        .read(myChannelPermissionsProvider(widget.channelId))
-        .hasPermission(Perm.manageCanvas);
+    final may = _rightsNow();
     final result = await _ops.bringIntoBoard(
-      manageCanvas: manageCanvas,
-      selfId: ref.read(meProvider).valueOrNull?.id,
+      manageCanvas: may.manageCanvas,
+      selfId: may.selfId,
     );
     // The undo entry lands after the document's own refresh, so the dock's Undo needs this rebuild.
     _refresh();
@@ -354,32 +365,31 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     );
   }
 
-  Widget _groupBar(bool manageCanvas) => CanvasMultiSelectionBar(
+  Widget _groupBar() => CanvasMultiSelectionBar(
     document: _document,
     armed: _tool == CanvasTool.pan,
-    mayDelete: () => _groupMayDelete(manageCanvas),
+    mayDelete: _groupMayDelete,
     onDelete: () => unawaited(_onDeletePicked()),
     onAlign: (mode) => unawaited(_onAlignPicked(mode)),
   );
 
   Future<void> _onAlignPicked(CanvasAlign mode) async {
     final picked = _document.multiSelection.ids.value.toList();
-    final manageCanvas = ref
-        .read(myChannelPermissionsProvider(widget.channelId))
-        .hasPermission(Perm.manageCanvas);
+    final may = _rightsNow();
     await _ops.alignObjects(
       picked,
       mode,
-      manageCanvas: manageCanvas,
-      selfId: ref.read(meProvider).valueOrNull?.id,
+      manageCanvas: may.manageCanvas,
+      selfId: may.selfId,
     );
     _refresh();
   }
 
-  CanvasGroupActions _groupActions(bool manageCanvas) => CanvasGroupActions(
+  CanvasGroupActions _groupActions() => CanvasGroupActions(
+    rights: _rightsNow,
     onAlign: (mode) => unawaited(_onAlignPicked(mode)),
     onDelete: () => unawaited(_onDeletePicked()),
-    mayDelete: () => _groupMayDelete(manageCanvas),
+    mayDelete: _groupMayDelete,
     onRemoveFrame: (id) => unawaited(_onRemoveFrame(id)),
   );
 
@@ -388,23 +398,19 @@ extension _CanvasPaneGestures on _CanvasPaneState {
     _refresh();
   }
 
-  bool _groupMayDelete(bool manageCanvas) =>
+  bool _groupMayDelete() =>
       !_spectating &&
-      _document.multiSelection.ids.value.any(
-        (id) => manageCanvas || !_ops.isLocked(id),
-      );
+      _document.multiSelection.ids.value.any(_rightsNow().mayDelete);
 
   /// Deletes everything picked together by the drag box or a modifier click, as one undo step.
   Future<void> _onDeletePicked() async {
     final picked = _document.multiSelection.ids.value.toList();
     if (picked.isEmpty) return;
-    final manageCanvas = ref
-        .read(myChannelPermissionsProvider(widget.channelId))
-        .hasPermission(Perm.manageCanvas);
+    final may = _rightsNow();
     await _ops.deleteObjects(
       picked,
-      manageCanvas: manageCanvas,
-      selfId: ref.read(meProvider).valueOrNull?.id,
+      manageCanvas: may.manageCanvas,
+      selfId: may.selfId,
     );
     _refresh();
   }

@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart' show Channel;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/person_name.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/close_screen.dart';
 import '../../../routing/routes.dart';
@@ -94,7 +95,9 @@ class _ThreadPeopleSectionState extends ConsumerState<ThreadPeopleSection>
   }
 
   Widget _row(String userId, api.UserProfile? member) {
-    final name = member?.displayName ?? 'Someone who left';
+    final name =
+        member?.displayName ??
+        watchPersonName(ref, userId, unanswered: 'Someone who left');
     return SettingsEntityRow(
       dense: true,
       leading: UserAvatar(userId: userId, name: name, size: AppAvatarSize.s28),

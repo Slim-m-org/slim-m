@@ -42,24 +42,15 @@ class _BotLookSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "${bot.displayName}'s picture and banner",
-                  style: AppText.heading.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-              ),
-              AppIconButton(
-                icon: AppIcons.dismiss,
-                semanticLabel: 'Close',
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
+          AppSheetHeader(
+            "${bot.displayName}'s picture and banner",
+            padding: EdgeInsets.zero,
+            trailing: AppIconButton(
+              icon: AppIcons.dismiss,
+              semanticLabel: 'Close',
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
           ),
           Flexible(
             child: SingleChildScrollView(

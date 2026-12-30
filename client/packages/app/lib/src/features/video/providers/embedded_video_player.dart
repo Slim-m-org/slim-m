@@ -40,7 +40,17 @@ final class VideoFailed extends VideoPlayerEvent {
 
   /// Whether the video's owner turned embedding off, so only the site plays it.
   bool get embeddingRefused => code == 101 || code == 150;
+
+  /// What the person is told, beside [openOnYoutubeLabel].
+  String get message => embeddingRefused
+      ? 'This video can only be watched on YouTube.'
+      : unplayableVideoMessage;
 }
+
+/// Said when there is no player, or it failed for no reason the owner chose.
+const unplayableVideoMessage = 'This video could not be played here.';
+
+const openOnYoutubeLabel = 'Open on YouTube';
 
 /// The page entered or left fullscreen; the host's window should follow.
 final class VideoFullscreenChanged extends VideoPlayerEvent {

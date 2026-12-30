@@ -49,7 +49,8 @@ mixin OptimisticSettingState<T extends ConsumerStatefulWidget, V>
 
   /// Call from a `ref.listen` on the provider [saveOptimistic] refreshes.
   void retireOptimistic(AsyncValue<Object?> fresh) {
-    if (_optimistic == null) return;
+    // Mid-save, a neighbour's re-read still carries the old value.
+    if (_optimistic == null || _saving) return;
     if (!fresh.hasValue || fresh.hasError || fresh.isLoading) return;
     setState(() => _optimistic = null);
   }

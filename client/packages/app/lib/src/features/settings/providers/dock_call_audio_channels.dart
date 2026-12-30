@@ -6,6 +6,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../providers/live_events.dart';
 import '../../../api_failure.dart';
 import '../../../providers/providers.dart';
 
@@ -32,6 +33,7 @@ class DockCallAudioChannelsController
   Future<DockCallAudioChannels> build(String moduleId) async {
     _disposed = false;
     ref.onDispose(() => _disposed = true);
+    rereadFailedOnLive(ref);
     final ids = await ref.watch(apiProvider).callAudioChannels(moduleId);
     return DockCallAudioChannels(ids: ids);
   }

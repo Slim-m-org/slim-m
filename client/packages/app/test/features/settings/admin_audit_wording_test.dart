@@ -42,6 +42,15 @@ void main() {
       'changed space settings: name, description',
     ),
     (_change('space.update'), 'changed space settings'),
+    (
+      _change(
+        'space.update',
+        detail: {
+          'fields': ['soundboard_enabled'],
+        },
+      ),
+      'changed space settings: soundboard enabled',
+    ),
     (_change('space.join_gate'), 'changed who can join'),
     (_change('space.analytics'), 'changed usage analytics'),
     (_change('space.retention'), 'changed message retention'),
@@ -61,6 +70,17 @@ void main() {
       'created role Helpers',
     ),
     (_change('role.reorder'), 'reordered roles'),
+    (
+      _change(
+        'invite.role',
+        target: 'abc',
+        detail: {
+          'params': {'role_id': 'r1'},
+        },
+      ),
+      'took role Moderators with invite abc',
+    ),
+    (_change('invite.role'), 'took a role with an invite'),
     (
       _change(
         'role.update',

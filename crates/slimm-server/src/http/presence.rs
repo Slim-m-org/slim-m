@@ -21,6 +21,7 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, Json, PRESENCE_ACTIVITY, Query, WRITE, enforce,
 };
 use super::messages::parse_uuid;
+use super::new_account::{self, Act};
 use super::participant::Participant;
 use crate::hub::Event;
 use crate::ids::UserId;
@@ -178,6 +179,9 @@ async fn set_activity(
     activity
         .validate_from_client()
         .map_err(ApiError::BadRequest)?;
+    let said = [Some(activity.title.as_str()), activity.subtitle.as_deref()];
+    let said: Vec<&str> = said.into_iter().flatten().collect();
+    new_account::ask(&state, ctx.user_id, Act::Show(&said)).await?;
     let changed = state
         .hub
         .presence()

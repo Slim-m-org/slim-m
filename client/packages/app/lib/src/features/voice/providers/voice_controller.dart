@@ -31,15 +31,18 @@ import 'voice_audio_devices.dart';
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_call_heartbeat.dart';
+import 'voice_camera_failure.dart';
 import 'voice_video_blocking.dart';
 import 'voice_server_presence.dart';
+import 'voice_camera_preference.dart';
 import 'voice_input_settings.dart';
 import 'voice_join_muted.dart';
-import 'voice_own_camera.dart';
 import 'voice_participant_volumes.dart';
 import 'voice_rejoin.dart';
 import 'voice_screen_share.dart';
 import 'voice_self_toggles.dart';
+import 'voice_settings_controller.dart'
+    show loadCameraDeviceId, loadCameraOnJoinPreference;
 import 'voice_reconnect_display.dart';
 import 'voice_session_sync.dart';
 import 'voice_speaking_report.dart';
@@ -92,13 +95,6 @@ class VoiceController extends StateNotifier<VoiceState> {
       devices,
       () => _callGeneration,
     );
-    _camera = VoiceOwnCamera(
-      _session,
-      _ref,
-      access,
-      _log,
-      () => _callGeneration,
-    );
     volumes = VoiceParticipantVolumes(_session, _ref, _log);
     blocking = VoiceVideoBlocking(_session);
     serverPresence = VoiceServerPresence(_session, access);
@@ -125,7 +121,6 @@ class VoiceController extends StateNotifier<VoiceState> {
       _joinMuted,
       input,
       _rejoin,
-      forgetCall: _heartbeat.forgetLast,
       onSpeakLost: () {
         video.noteSpeakLost();
         share.noteSpeakLost();
@@ -187,6 +182,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     _shareSentNothing = _session.screenShareSentNothing.listen(
       (_) => share.reportShareSentNothing(),
     );
+    _cameraJoinOpens = _session.cameraJoinOpens.listen(_onCameraJoinOpen);
     _participants = _session.participantChanges.listen((p) {
       if (_rosterHeld) return;
       _activity.observe(p);
@@ -216,7 +212,6 @@ class VoiceController extends StateNotifier<VoiceState> {
   /// Microphone and speaker selection, and the microphone's own health.
   late final VoiceAudioDevices devices;
   late final VoiceSelfToggles _selfToggles;
-  late final VoiceOwnCamera _camera;
 
   /// Per-participant playback volume.
   late final VoiceParticipantVolumes volumes;
@@ -246,6 +241,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final _speakingReport = VoiceSpeakingReport(_ref, now: _now);
   final VoiceCallClock _callClock;
   final VoiceJoinMuted _joinMuted = VoiceJoinMuted();
+  final VoiceCameraPreference _cameraPreference = VoiceCameraPreference();
   final DateTime Function() _now;
   final CallActivityTracker _activity;
   late final StreamSubscription<VoiceSessionState> _states;
@@ -254,6 +250,7 @@ class VoiceController extends StateNotifier<VoiceState> {
   late final StreamSubscription<List<VoiceParticipant>> _participants;
   late final StreamSubscription<bool> _shareSourceLost;
   late final StreamSubscription<void> _shareSentNothing;
+  late final StreamSubscription<CameraJoinOpen> _cameraJoinOpens;
   late final StreamSubscription<void> _endCallRequests;
   late final void Function() _disposeBridges;
   late final StreamSubscription<String> _callSystemEvents;
@@ -268,10 +265,14 @@ class VoiceController extends StateNotifier<VoiceState> {
   int get callGeneration => _callGeneration;
 
   /// Sets the camera preference before joining; use [toggleCamera] in a call.
-  void setCameraPreference(bool enabled) => _camera.setPreference(enabled);
+  void setCameraPreference(bool enabled) =>
+      state = _cameraPreference.apply(state, enabled);
 
   /// Seeds [setCameraPreference] from the saved setting, awaited once from bootstrap.
-  Future<void> restoreCameraPreference() => _camera.restorePreference();
+  Future<void> restoreCameraPreference() async {
+    setCameraPreference(await loadCameraOnJoinPreference(_ref));
+    _session.setPreferredCameraId(await loadCameraDeviceId(_ref));
+  }
 
   /// [join] with the mic off for this call, whatever the saved preference;
   /// the idle pane's "Join muted".
@@ -296,8 +297,8 @@ class VoiceController extends StateNotifier<VoiceState> {
 
   bool _keepMicNextJoin = false;
 
-  /// The server ended this device's call in [channelId] for one on another device.
-  void noteMovedAway(String channelId) => _rejoin.noteMovedAway(channelId);
+  /// Where the server's word on why it ended a call goes.
+  VoiceRejoin get serverWord => _rejoin;
 
   /// A channel switch (or a [leave]) mid-join starts or ends a newer call on
   /// this same instance, so every write below is guarded by [superseded]:
@@ -408,7 +409,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     final left = VoiceState(
       microphoneEnabled: _joinMuted.preferenceAtLeave(state.microphoneEnabled),
       // A call never hands its live camera to the next one, only the saved preference.
-      cameraEnabled: _camera.atLeave(),
+      cameraEnabled: _cameraPreference.atLeave(),
       recap: recap,
       justLeftChannelId: channelId,
       justLeftAt: channelId == null ? null : _now(),
@@ -434,8 +435,43 @@ class VoiceController extends StateNotifier<VoiceState> {
     return _selfToggles.toggleMicrophone();
   }
 
-  /// Enables or disables the local camera mid-call; see [VoiceOwnCamera].
-  Future<void> toggleCamera() => _camera.toggle();
+  /// Enables or disables the local camera mid-call, [toggleMicrophone]'s
+  /// exact counterpart. The participant listener above corrects this from
+  /// the session's own truth regardless, so a refusal here still repaints
+  /// as off rather than lying that the toggle worked.
+  ///
+  /// The cause is included and logged rather than dropped, [setScreenShare]'s
+  /// own reasoning: a bare "could not turn the camera on" gives whoever hits
+  /// this nothing to act on. [cameraFailureMessage] says the specific thing
+  /// where the platform actually distinguished it, and the raw cause
+  /// otherwise, rather than inventing a distinction it did not give us.
+  Future<void> toggleCamera() async {
+    if (state.cameraPending) return;
+    final generation = _callGeneration;
+    final want = !state.cameraEnabled;
+    state = state.copyWith(cameraPending: true);
+    final (got, cause) = await setCameraWithin(_session, want);
+    if (generation != _callGeneration) return;
+    if (cause != null) {
+      _log('Could not turn the camera ${want ? 'on' : 'off'}', detail: cause);
+    }
+    state = state.copyWith(
+      cameraPending: false,
+      cameraEnabled: got ? want : state.cameraEnabled,
+      error: got ? null : cameraFailureMessage(want, cause),
+      clearError: got,
+    );
+  }
+
+  /// The camera a join asked for opens after connected: pending while it does, and a persistent error when it cannot.
+  void _onCameraJoinOpen(CameraJoinOpen open) {
+    final failure = open.failure;
+    if (failure != null) _log('Could not turn the camera on', detail: failure);
+    state = state.copyWith(
+      cameraPending: open.pending,
+      error: failure == null ? null : cameraFailureMessage(true, failure),
+    );
+  }
 
   /// Clears what last failed, so the same failure later is a new one to show.
   void dismissError() => state = state.copyWith(clearError: true);
@@ -508,7 +544,7 @@ class VoiceController extends StateNotifier<VoiceState> {
     unawaited(_participants.cancel());
     unawaited(_shareSourceLost.cancel());
     unawaited(_shareSentNothing.cancel());
-    _camera.dispose();
+    unawaited(_cameraJoinOpens.cancel());
     unawaited(_endCallRequests.cancel());
     _disposeBridges();
     unawaited(_callSystemEvents.cancel());

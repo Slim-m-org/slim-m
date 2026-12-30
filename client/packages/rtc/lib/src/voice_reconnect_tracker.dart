@@ -8,7 +8,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:livekit_client/livekit_client.dart' as lk;
 
 /// How long the SDK may stay silent before a reconnect is treated as stuck.
 ///
@@ -164,24 +163,5 @@ class ReconnectTracker {
     _stuck?.cancel();
     _stuck = Timer(
         quiet, () => ended('no reconnect event for ${quiet.inSeconds} s'));
-  }
-}
-
-/// Folds the SDK's reconnect events into [tracker]; observation only.
-void noteTransport(ReconnectTracker tracker, lk.RoomEvent event) {
-  switch (event) {
-    case lk.RoomReconnectingEvent():
-      tracker.started(ReconnectKind.restart);
-    case lk.RoomResumingEvent():
-      tracker.started(ReconnectKind.resume);
-    case lk.RoomAttemptReconnectEvent():
-      tracker.attempted(
-        event.attempt,
-        event.maxAttemptsRetry,
-        event.nextRetryDelaysInMs,
-      );
-    case lk.RoomReconnectedEvent():
-      tracker.ended('reconnected');
-    default:
   }
 }

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Unprefixed extension methods need the declaring library imported - see api.dart's own `show` list comment.
 import 'package:slimm_api/api.dart';
 
+import '../../members/providers/avatar_subject.dart';
 import '../../../permissions.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../channels/providers/dms.dart' show personalSpaceName;
@@ -35,6 +36,7 @@ class ForwardTarget {
     this.userId,
     this.username,
     this.avatarUpdatedAt,
+    this.subject = AvatarSubject.person,
     this.groupMemberIds,
   });
 
@@ -73,6 +75,9 @@ class ForwardTarget {
   /// without it a changed picture keeps showing the old bytes here.
   final int? avatarUpdatedAt;
 
+  /// What the DM partner is, which shapes their picture.
+  final AvatarSubject subject;
+
   /// The other people in a group DM, which the picker draws as a stack of
   /// faces. Null for every target that is not a group.
   final List<String>? groupMemberIds;
@@ -82,12 +87,8 @@ class ForwardTarget {
   /// Whether a send here should land on the chat rather than the call or board.
   bool get opensChat => kind == 'voice' || kind == 'canvas';
 
-  /// Whether this target answers to [query], which callers pass already
-  /// trimmed and lower-cased. Lives here rather than in the picker so the
-  /// rule and the fields it reads stay in one place.
-  bool matches(String query) =>
-      label.toLowerCase().contains(query) ||
-      (username?.toLowerCase().contains(query) ?? false);
+  /// Whether this target answers to what was typed in the picker.
+  bool matches(String query) => nameMatches(query, [label, username]);
 }
 
 /// Whether the thing being sent carries attachments: a channel that grants
@@ -134,6 +135,7 @@ final forwardTargetsProvider = FutureProvider.autoDispose
               userId: dm.user.id,
               username: dm.user.username,
               avatarUpdatedAt: dm.user.avatarUpdatedAt,
+              subject: AvatarSubject.of(dm.user),
             ),
       ];
     });

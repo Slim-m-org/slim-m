@@ -24,6 +24,8 @@ const REPORT_FEED: &str = "report resolution is its own history feed entry";
 const OWN_ACCOUNT: &str = "the caller's own account or session";
 const THREAD_PEOPLE: &str = "who is in a thread, all of whom see its channel anyway";
 const PART_OF_A_COPY: &str = "a part of the file whose copy POST /slack-import began";
+const HANDS: &str =
+    "lowers raised hands in a running call; no setting or member changes, and nothing is stored";
 const CALL_KEYS: &str = "the caller's own key in a call; nothing is stored";
 const OWN_DATA: &str = "the caller's own data or content";
 
@@ -33,6 +35,12 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         "POST",
         "/channels/{channel_id}/voice/participants/{user_id}/kick",
         MOD_VOICE_KICK,
+    ),
+    ("DELETE", "/channels/{channel_id}/voice/hands", HANDS),
+    (
+        "DELETE",
+        "/channels/{channel_id}/voice/hands/{user_id}",
+        HANDS,
     ),
     ("POST", "/voice/webhook", LIVEKIT),
     ("POST", "/hosted/move", HOST),
@@ -116,6 +124,10 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ),
     ("DELETE", "/messages/{message_id}/reactions", REACTIONS),
     ("PATCH", "/reports/{report_id}", REPORT_FEED),
+    ("POST", "/join/requests/{user_id}/accept", MOD_LOG),
+    ("POST", "/join/requests/{user_id}/decline", MOD_LOG),
+    ("POST", "/join/email", OWN_ACCOUNT),
+    ("POST", "/join/email/confirm", OWN_ACCOUNT),
     ("DELETE", "/account", OWN_ACCOUNT),
     ("DELETE", "/devices/{device_id}", OWN_ACCOUNT),
     ("DELETE", "/me/avatar", OWN_ACCOUNT),
@@ -436,6 +448,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         OWN_DATA,
     ),
     ("PUT", "/channels/{channel_id}/voice/deafened", OWN_DATA),
+    ("PUT", "/channels/{channel_id}/voice/hand", OWN_DATA),
     ("PUT", "/channels/{channel_id}/voice/muted", OWN_DATA),
     ("PUT", "/channels/{channelId}/watch-session", OWN_DATA),
     (

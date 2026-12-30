@@ -17,6 +17,7 @@ use crate::config::EncryptedCalls;
 use crate::ids::{ChannelId, UserId};
 use crate::ratelimit::Class;
 use crate::store::{Channel, DM_CHANNEL_KIND, TranscriptionMode};
+use crate::voice::encrypted_join::{KeptOut, Newcomer, kept_out, wanted};
 use crate::voice::{Mode, NormalBecause, RunningCall};
 
 const SWITCHED_OFF: &str = "this server has no encrypted calls";
@@ -81,7 +82,7 @@ async fn show(
     let running = state.voice.running_call(channel_id);
     let mode = match running {
         Some(call) => call.mode,
-        None => wanted(&state, &channel).await?,
+        None => wanted(&state.store, &state.voice, &channel).await?,
     };
     Ok(Json(EncryptionDto {
         encrypted: mode.is_none(),
@@ -92,19 +93,6 @@ async fn show(
 
 fn is_off(state: &AppState) -> bool {
     state.voice.encrypted_calls().level() == EncryptedCalls::Off
-}
-
-/// What the next call here is to be, for an app that can encrypt.
-async fn wanted(state: &AppState, channel: &Channel) -> Result<Mode, ApiError> {
-    let is_wanted = channel.kind == DM_CHANNEL_KIND
-        || channel.call_encrypted && state.voice.encrypted_calls().level() == EncryptedCalls::All;
-    if !is_wanted {
-        return Ok(Some(NormalBecause::Channel));
-    }
-    if !state.store.encrypted_calls_allowed().await? {
-        return Ok(Some(NormalBecause::Space));
-    }
-    Ok(None)
 }
 
 /// The call `joining` comes into: the running one, or one that begins now. Refused with a reason
@@ -123,7 +111,7 @@ pub(super) async fn settle(
     if let Some(call) = state.voice.running_call(channel.id) {
         admit(state, channel, call.mode, joining, is_bot)?;
     }
-    let mut mode = wanted(state, channel).await?;
+    let mut mode = wanted(&state.store, &state.voice, channel).await?;
     if mode.is_none() && channel.kind == DM_CHANNEL_KIND && !is_bot {
         if !joining.can_encrypt {
             mode = Some(NormalBecause::App);
@@ -154,45 +142,41 @@ fn admit(
     joining: Joining,
     is_bot: bool,
 ) -> Result<(), ApiError> {
-    if mode.is_some() {
-        return Ok(());
-    }
-    let refused = |message, code| {
-        Err(ApiError::Coded {
-            status: StatusCode::CONFLICT,
-            message,
-            code,
-        })
+    let who = Newcomer {
+        user_id: joining.user_id,
+        is_bot,
+        can_encrypt: joining.can_encrypt,
     };
-    if is_bot {
-        return refused(
+    let Some(why) = kept_out(&state.voice, channel.id, mode, who, 0) else {
+        return Ok(());
+    };
+    let (message, code) = match why {
+        KeptOut::Bot => (
             "Bots can't join end-to-end encrypted calls yet.",
             "bots_kept_out",
-        );
-    }
-    if !joining.can_encrypt {
-        if channel.kind == DM_CHANNEL_KIND {
-            state
-                .voice
-                .encrypted_calls()
-                .tell_kept_out(channel.id, joining.user_id);
+        ),
+        KeptOut::App => {
+            if channel.kind == DM_CHANNEL_KIND {
+                state
+                    .voice
+                    .encrypted_calls()
+                    .tell_kept_out(channel.id, joining.user_id);
+            }
+            (
+                "This call is end-to-end encrypted. Update the app to join; in a browser, open the installed app.",
+                "call_is_encrypted",
+            )
         }
-        return refused(
-            "This call is end-to-end encrypted. Update the app to join; in a browser, open the installed app.",
-            "call_is_encrypted",
-        );
-    }
-    if !state
-        .voice
-        .encrypted_calls()
-        .has_room(channel.id, joining.user_id)
-    {
-        return refused(
+        KeptOut::Full => (
             "This call is full. Encrypted calls hold 50 people.",
             "encrypted_call_full",
-        );
-    }
-    Ok(())
+        ),
+    };
+    Err(ApiError::Coded {
+        status: StatusCode::CONFLICT,
+        message,
+        code,
+    })
 }
 
 /// Refuses whatever needs the server to hear or speak in the call: captions, transcripts, modules

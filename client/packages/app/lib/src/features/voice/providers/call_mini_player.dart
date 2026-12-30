@@ -57,7 +57,7 @@ enum FeedKind { screenShare, camera }
 typedef MiniPlayerFeed = ({String identity, String name, FeedKind kind});
 
 /// A remote screen share first, then a remote camera; null when there is
-/// nothing to look at. Phone picture-in-picture and pop-outs use this pick.
+/// nothing to look at.
 ///
 /// The local participant is excluded: previewing your own share inside the app
 /// that is sharing it is a hall of mirrors. It is the first remote publisher in
@@ -83,15 +83,6 @@ MiniPlayerFeed? pickMiniPlayerFeed(
   return null;
 }
 
-/// The share or camera a floating OS window carries; records compare by value.
-final floatingFeedProvider = Provider<MiniPlayerFeed?>(
-  (ref) => pickMiniPlayerFeed(
-    ref.watch(voiceParticipantsProvider),
-    stoppedShares: ref.watch(shareWatchProvider.select((s) => s.stopped)),
-    stoppedCameras: ref.watch(cameraWatchProvider.select((s) => s.stopped)),
-  ),
-);
-
 final _miniPlayerFollowerProvider =
     NotifierProvider<MiniPlayerFollower, String?>(MiniPlayerFollower.new);
 
@@ -111,6 +102,18 @@ final miniPlayerFeedProvider = Provider<MiniPlayerFeed?>((ref) {
     kind: FeedKind.screenShare,
   );
 });
+
+/// The share or camera a floating OS window carries: the mini-player's own
+/// share, or a camera when nothing is shared (decision 0040). Records compare by value.
+final floatingFeedProvider = Provider<MiniPlayerFeed?>(
+  (ref) =>
+      ref.watch(miniPlayerFeedProvider) ??
+      pickMiniPlayerFeed(
+        ref.watch(voiceParticipantsProvider),
+        stoppedShares: ref.watch(shareWatchProvider.select((s) => s.stopped)),
+        stoppedCameras: ref.watch(cameraWatchProvider.select((s) => s.stopped)),
+      ),
+);
 
 /// Space the player must never enter, measured in from each edge of the pane
 /// it floats over.

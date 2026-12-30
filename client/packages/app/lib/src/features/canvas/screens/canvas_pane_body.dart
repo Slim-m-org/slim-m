@@ -25,6 +25,7 @@ import 'canvas_activity_log.dart';
 import 'canvas_activity_panel.dart';
 import 'canvas_bar.dart';
 import 'canvas_call_dock.dart';
+import 'canvas_dock_data.dart';
 import 'canvas_compact_dock.dart';
 import 'canvas_forbidden_message.dart';
 import 'canvas_hidden_tiles.dart';
@@ -126,6 +127,8 @@ class CanvasPaneBody extends StatefulWidget {
     this.callDock,
     this.callError,
     this.onRetryCall,
+    this.callRetrying = false,
+    this.onDismissCall,
     this.participantMenuItemsBuilder,
     this.unwatchedTileCard,
     this.onSelectTap,
@@ -325,6 +328,8 @@ class CanvasPaneBody extends StatefulWidget {
   /// Why this device's call in this channel failed or dropped, with the way to join again; null while it is not failed.
   final String? callError;
   final VoidCallback? onRetryCall;
+  final bool callRetrying;
+  final VoidCallback? onDismissCall;
 
   /// Forwarded straight to [CanvasPresenceLayer.participantMenuItemsBuilder]
   /// - see that field's own doc.
@@ -471,6 +476,8 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
             channelId: widget.channelId,
             callError: widget.callError,
             onRetryCall: widget.onRetryCall,
+            callRetrying: widget.callRetrying,
+            onDismissCall: widget.onDismissCall,
             error: widget.error,
             onDismissError: widget.onDismissError,
             onRetryError: widget.onRetryError,

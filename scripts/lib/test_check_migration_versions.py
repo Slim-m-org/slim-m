@@ -95,6 +95,35 @@ class CheckMigrationVersionsTest(unittest.TestCase):
         shutil.rmtree(self.migrations)
         self.assertEqual(self._run().returncode, 1)
 
+    def test_a_generated_column_fails_and_names_its_line(self):
+        for column in ("b GENERATED ALWAYS AS (a + 1) VIRTUAL", "b generated always as (a) stored",
+                       "b AS (a + (1)) STORED", "b INTEGER\n AS\n (a)"):
+            with self.subTest(column):
+                self._migration("0001_init.sql", f"-- one\nCREATE TABLE t (a, {column});")
+                result = self._run()
+                self.assertEqual(result.returncode, 1)
+                self.assertRegex(result.stdout, r"0001_init\.sql:[23] declares a generated column")
+
+    def test_a_generated_column_fails_beside_a_lockfile_too(self):
+        body = "ALTER TABLE t ADD COLUMN b AS (a) VIRTUAL;"
+        self._migration("0001_init.sql", body)
+        self._lock(**{"0001_init.sql": digest(body)})
+        self.assertEqual(self._run().returncode, 1)
+
+    def test_what_only_reads_like_a_generated_column_passes(self):
+        self._migration("0001_init.sql", """
+            -- GENERATED ALWAYS AS (a) VIRTUAL
+            /* b AS (a) STORED,
+               more */
+            CREATE TABLE t (a TEXT DEFAULT 'x AS (a) VIRTUAL, it''s');
+            CREATE VIRTUAL TABLE f USING fts5(a);
+            CREATE VIEW v AS SELECT a AS b, CAST(a AS INTEGER) FROM t;
+            CREATE TABLE u AS (SELECT a FROM t);
+            WITH w AS ( SELECT 1), y AS (VALUES (1)) INSERT INTO t SELECT * FROM w;
+        """)
+        result = self._run()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

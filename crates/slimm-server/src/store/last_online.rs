@@ -25,14 +25,16 @@ impl Store {
     }
 
     /// Each live, non-bot account's latest known connection time in Unix milliseconds, `None` for
-    /// one that has never connected.
+    /// one that has never connected. Whoever waits to be let in is left out.
     pub async fn last_online_all(&self) -> anyhow::Result<Vec<(UserId, Option<i64>)>> {
         let rows = sqlx::query!(
             r#"SELECT u.id AS "id: UserId",
                       MAX(COALESCE(u.last_online_at, 0),
                           COALESCE((SELECT MAX(d.last_seen_at) FROM devices d WHERE d.user_id = u.id), 0))
                           AS "seen!: i64"
-               FROM users u WHERE u.deleted_at IS NULL AND u.is_bot = 0"#
+               FROM users u WHERE u.deleted_at IS NULL AND u.is_bot = 0
+                 AND NOT EXISTS (SELECT 1 FROM held_members h
+                                 WHERE h.user_id = u.id)"#
         )
         .fetch_all(&self.pool)
         .await

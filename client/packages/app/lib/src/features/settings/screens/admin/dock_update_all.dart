@@ -7,6 +7,7 @@
 /// (docs/design/desktop-vs-mobile.md, rule 4: a short task with a submit).
 library;
 
+import '../../../modules/providers/module_offers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -14,11 +15,10 @@ import 'package:slimm_api/api.dart' as api;
 import '../../../../api_failure.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../providers/providers.dart';
-import '../../../composer/providers/slash_command.dart';
-import '../../../modules/providers/app_launch.dart';
-import '../../../modules/providers/module_panels.dart';
-import '../../../modules/providers/code_block_runner.dart';
+import '../../providers/dock_connector_token.dart';
 import '../../widgets/admin_token_password.dart';
+import 'dock_connector_consent.dart';
+import 'dock_connector_install.dart';
 import 'dock_host_access_card.dart';
 import 'dock_install_consent.dart';
 import 'dock_update_report.dart';
@@ -56,10 +56,18 @@ _UpdateAsk _updateAsk(
 enum _Outcome { updated, skipped, needsPassword, failed }
 
 class _Turn {
-  const _Turn(this.outcome, {this.failure, this.declined = const []});
+  const _Turn(
+    this.outcome, {
+    this.failure,
+    this.declined = const [],
+    this.newToken = false,
+  });
 
   final _Outcome outcome;
   final String? failure;
+
+  /// The connector is offline until it is given the token the update made.
+  final bool newToken;
 
   /// Access the server withdrew after the update that the admin did not give back.
   final List<String> declined;
@@ -68,13 +76,6 @@ class _Turn {
 /// The access an install replaces what the module held with, and whether the
 /// private-network yes goes with it.
 typedef _Grant = ({Set<String> host, bool localNetwork});
-
-/// The admin's password for the run: asked for at the first Administrator
-/// connector, reused for the rest, and never asked again once dismissed.
-class _AdminPassword {
-  String? value;
-  bool dismissed = false;
-}
 
 /// Updates [outdated] one at a time, the sequence that keeps a partial result
 /// easy to explain: each install is a write against one space.
@@ -89,7 +90,8 @@ Future<DockUpdateReport?> updateAllDockModules({
   var updated = 0;
   final skipped = <api.DockIndexEntry>[];
   final needPassword = <api.DockIndexEntry>[];
-  final password = _AdminPassword();
+  final password = DockAdminPassword();
+  final newTokens = <api.DockIndexEntry>[];
   final failures = <String>[];
   final withoutAccess = <DockLeftBare>[];
   for (final item in outdated) {
@@ -104,6 +106,7 @@ Future<DockUpdateReport?> updateAllDockModules({
         failures.add(turn.failure!);
       case _Outcome.updated:
         updated++;
+        if (turn.newToken) newTokens.add(item.entry);
         if (turn.failure case final note?) failures.add(note);
         if (turn.declined.isNotEmpty) {
           withoutAccess.add((entry: item.entry, lost: turn.declined));
@@ -116,6 +119,7 @@ Future<DockUpdateReport?> updateAllDockModules({
     updated: updated,
     skipped: skipped,
     needPassword: needPassword,
+    newTokens: newTokens,
     failures: failures,
     withoutAccess: withoutAccess,
   );
@@ -125,10 +129,7 @@ Future<DockUpdateReport?> updateAllDockModules({
 void _refreshAfterInstall(WidgetRef ref) {
   ref.invalidate(dockCatalogProvider);
   ref.invalidate(modulePermissionsProvider);
-  ref.invalidate(codeBlockRunnerProvider);
-  ref.invalidate(slashCommandProvider);
-  ref.invalidate(appLaunchProvider);
-  ref.invalidate(modulePanelsProvider);
+  refreshModuleOffers(ProviderScope.containerOf(ref.context, listen: false));
 }
 
 /// The record the server holds for [moduleId] now, or null once it is gone.
@@ -147,7 +148,7 @@ Future<_Turn?> _updateOne(
   BuildContext context,
   WidgetRef ref,
   DockOutdated item,
-  _AdminPassword password,
+  DockAdminPassword password,
 ) async {
   try {
     final current = await _heldNow(ref, item.entry.id);
@@ -156,6 +157,16 @@ Future<_Turn?> _updateOne(
         .read(apiProvider)
         .getDockModule(item.entry.id, source: item.source);
     if (!context.mounted) return null;
+    if (manifest.isConnector) {
+      return await _updateConnector(
+        context,
+        ref,
+        item,
+        manifest,
+        current,
+        password,
+      );
+    }
     final ask = _updateAsk(manifest, current);
     _Grant? grant;
     if (ask.capabilities.isNotEmpty) {
@@ -170,29 +181,8 @@ Future<_Turn?> _updateOne(
         ...ask.capabilities,
       }, ask.capabilities);
     }
-    // A connector keeps what it was approved; asking for more is its own page's consent.
-    final connector = manifest.isConnector
-        ? (current.connectorPermissions ?? 0) & manifest.connectorPermissions!
-        : null;
-    final installed = holdsAdministrator(connector)
-        ? await _installAsAdministrator(
-            context,
-            ref,
-            item,
-            manifest,
-            connector,
-            password,
-          )
-        : await _install(
-            context,
-            ref,
-            item,
-            manifest,
-            grant,
-            connector: connector,
-          );
+    final installed = await _install(context, ref, item, manifest, grant);
     if (!context.mounted) return null;
-    if (installed == null) return const _Turn(_Outcome.needsPassword);
     final lost = grant == null
         ? _lostAccess(manifest, current, installed)
         : const <String>[];
@@ -242,44 +232,63 @@ Future<_Turn?> _updateOne(
   }
 }
 
-/// Installs an Administrator connector with the run's password, asking for it
-/// the first time. Null when the admin dismissed the prompt, now or earlier.
-Future<api.InstalledDockModule?> _installAsAdministrator(
+/// A connector's turn: asked only when the new version wants more than it was
+/// approved for, then installed the same way its own page installs it.
+Future<_Turn?> _updateConnector(
   BuildContext context,
   WidgetRef ref,
   DockOutdated item,
   api.DockManifest manifest,
-  int? connector,
-  _AdminPassword password,
+  api.InstalledDockModule current,
+  DockAdminPassword password,
 ) async {
-  if (password.dismissed) return null;
-  Future<api.InstalledDockModule> install(String? typed) => _install(
-    context,
-    ref,
-    item,
-    manifest,
-    null,
-    connector: connector,
-    password: typed,
+  final client = ref.read(apiProvider);
+  // No consent is asked for an install the closed password prompt already ruled out.
+  if (password.dismissed && holdsAdministrator(manifest.connectorPermissions)) {
+    return const _Turn(_Outcome.needsPassword);
+  }
+  final asks = await dockConnectorAsksForMore(client, manifest, current);
+  if (!context.mounted) return null;
+  if (asks) {
+    final agreed = await showDockConnectorConsent(
+      context,
+      manifest: manifest,
+      verified: dockIsVerified(item.source),
+      isUpdate: true,
+      cancelLabel: 'Skip',
+    );
+    if (!context.mounted) return null;
+    if (!agreed) return const _Turn(_Outcome.skipped);
+    final held = await _heldNow(ref, item.entry.id);
+    if (!context.mounted) return null;
+    if (held == null) return const _Turn(_Outcome.skipped);
+  }
+  final tokenSlot = ref.read(
+    dockConnectorTokenProvider(item.entry.id).notifier,
   );
-  final known = password.value;
-  if (known != null) return install(known);
-  api.InstalledDockModule? installed;
-  final done = await runWithAdminPassword(
-    context,
-    needed: true,
-    title: 'Confirm with your password',
-    description:
-        'Connectors with Administrator keep their power past any password change.',
-    submitLabel: 'Update',
-    whatFailed: 'update ${api.notForLog(item.entry.name)}',
-    run: (typed) async {
-      installed = await install(typed);
-      password.value = typed;
-    },
-  );
-  if (!done) password.dismissed = true;
-  return installed;
+  var newToken = false;
+  try {
+    final installed = await installDockConnector(
+      context,
+      client: client,
+      manifest: manifest,
+      source: item.source,
+      isUpdate: true,
+      password: password,
+      onToken: (token) {
+        tokenSlot.state = token;
+        newToken = true;
+      },
+    );
+    if (installed != null) return _Turn(_Outcome.updated, newToken: newToken);
+    // Thrown on, so it reads as this connector's failure and not as a password nobody gave.
+    if (password.failure case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    return const _Turn(_Outcome.needsPassword);
+  } finally {
+    if (context.mounted) _refreshAfterInstall(ref);
+  }
 }
 
 /// The consent step for [ask]. With [updated] the install already happened and
@@ -336,10 +345,8 @@ Future<api.InstalledDockModule> _install(
   WidgetRef ref,
   DockOutdated item,
   api.DockManifest manifest,
-  _Grant? grant, {
-  int? connector,
-  String? password,
-}) async {
+  _Grant? grant,
+) async {
   try {
     return await ref
         .read(apiProvider)
@@ -354,10 +361,6 @@ Future<api.InstalledDockModule> _install(
               : grant.localNetwork,
           reviewedDigest: manifest.reviewDigest,
           source: item.source,
-          connector: api.ConnectorApproval(
-            permissions: connector,
-            password: password,
-          ),
         );
   } finally {
     if (context.mounted) _refreshAfterInstall(ref);

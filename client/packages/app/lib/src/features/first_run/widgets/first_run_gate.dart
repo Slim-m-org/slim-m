@@ -11,6 +11,7 @@ import '../../../routing/routes.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../providers/first_run_controller.dart';
 import 'first_run_flow.dart';
+import 'old_messages_page.dart';
 
 /// What a screen reader calls the setup while it covers the shell.
 const firstRunDialogLabel = 'Account setup';
@@ -58,8 +59,13 @@ class FirstRunGate extends ConsumerWidget {
               scopesRoute: true,
               namesRoute: true,
               explicitChildNodes: true,
-              label: firstRunDialogLabel,
-              child: const AppFadeIn(offset: 0, child: FirstRunFlow()),
+              label: state.oldMessages ? oldMessagesTitle : firstRunDialogLabel,
+              child: AppFadeIn(
+                offset: 0,
+                child: state.oldMessages
+                    ? const OldMessagesPage()
+                    : const FirstRunFlow(),
+              ),
             ),
           ),
       ],

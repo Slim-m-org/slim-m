@@ -21,6 +21,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::require_manage_server;
 use super::extract::{Authed, AuthedLimited, Json, Query, WRITE, enforce};
+use crate::hub::Event;
 use crate::process_metrics::current_rss_bytes;
 use crate::ratelimit::Class;
 use crate::store::{
@@ -336,6 +337,7 @@ async fn update_screen_share_cap(
         .store
         .set_screen_share_max_height(body.max_height)
         .await?;
+    state.hub.publish(Event::SpaceSettingsChanged);
     Ok(Json(ScreenShareCapDto {
         max_height: body.max_height,
     }))

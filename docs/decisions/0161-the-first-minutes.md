@@ -18,6 +18,10 @@ Walking them as a new owner and as an invited friend showed where they did:
 ### An invite link says who it is for
 
 The button opens a sheet with a link already in it.
+
+Changed on 2026-12-29: that button is the one at the top of the member list, and the Space menu entry is gone, because the owner found two of them.
+"My invites" stays in the menu.
+Opening the sheet copies nothing; copying is a press inside it.
 Under the link stands who it lets in and until when, and both can be changed there.
 
 - With `CREATE_INVITE` it starts on everybody for seven days.
@@ -56,6 +60,9 @@ The four steps are unchanged and wait on the home, under "Get started".
 
 There is one exception.
 Where messages copied from Discord wait for the people who wrote them, the welcome step still opens, because it is what tells a newcomer that their old messages can be theirs.
+
+Changed on 2026-12-27: that is one page of its own now, not a line in the setup ([onboarding.md](../design/onboarding.md#old-messages)).
+It asks one question, links the account on the spot and leads into the conversation, and setup waits on the home as for everybody.
 
 ### A new owner is asked for one thing at most
 

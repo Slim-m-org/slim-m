@@ -3,11 +3,16 @@
 /// one made on request for anything else that collects files.
 library;
 
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
+import '../../channels/providers/channel_permissions.dart';
+import '../../settings/providers/display_preferences.dart';
 import '../providers/composer_actions.dart';
+import '../providers/new_account.dart';
 import '../providers/upload_activity.dart';
 import 'composer_attachment_server.dart';
 import 'composer_attachments.dart';
@@ -43,6 +48,13 @@ typedef AttachmentStagingFactory =
       bool Function(api.Attachment file)? swapsFor,
     });
 
+bool _use24Hour(Ref ref) => switch (ref.read(timeFormatControllerProvider)) {
+  TimeFormatPreference.h24 => true,
+  TimeFormatPreference.h12 => false,
+  TimeFormatPreference.system =>
+    PlatformDispatcher.instance.alwaysUse24HourFormat,
+};
+
 /// Makes a staging whose files upload to the server for a channel. Whoever
 /// asks for one disposes it.
 final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
@@ -54,6 +66,15 @@ final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
         swapsFor,
       }) => AttachmentStagingController(
         swapsFor: swapsFor,
+        held: () {
+          final until = ref.read(newAccountUntilProvider);
+          if (until != null) {
+            return newAccountFileSentence(until, use24Hour: _use24Hour(ref));
+          }
+          return ref.read(mayAttachProvider(channelId))
+              ? null
+              : noFilesHereNotice;
+        },
         limit: limit,
         holder: holder,
         holdKeepAlive: () => ref.read(uploadActivityProvider.notifier).hold(),
@@ -87,7 +108,7 @@ final attachmentStagingFactoryProvider = Provider<AttachmentStagingFactory>(
         onAbandon: (key) =>
             ref.read(composerActionsProvider).abandonUpload(key),
         tempFiles: ref.read(pickerTempFilesProvider),
-        maxBytes: () => serverAttachmentLimit(ref),
+        maxBytes: ref.read(attachmentLimitProvider),
         onFailure: (_, error) => api.AppLog.warning(
           api.LogTag.media,
           'Could not upload a file',

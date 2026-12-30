@@ -116,3 +116,23 @@ async fn a_push_is_never_lost_to_a_sleep() {
     assert_eq!(relay.delivered.load(Ordering::SeqCst), 1);
     assert_eq!(space.number("SELECT COUNT(*) FROM push_outbox").await, 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sleep_ends_for_the_notice_that_somebody_waits() {
+    let space = Space::new("slimm-sleep-notice").await;
+    let since = now_ms() + 60 * 60 * 1000;
+    space.keep_waiting("bob", since).await;
+    let (url, _relay) = relay().await;
+    let settings = [
+        ("SLIMM_PUSH_RELAY_URL", url.as_str()),
+        ("SLIMM_PUSH_RELAY_KEY", "key"),
+    ];
+    let mut server = space.start_with(&settings);
+    let mut verdict = Value::Null;
+    rig::wait_until("it sleeps", || {
+        verdict = ask_in_a_hurry(&mut server);
+        verdict["sleep"] == true
+    });
+    server.ended();
+    assert_eq!(verdict["next_due_at"], since + 30 * 1000);
+}

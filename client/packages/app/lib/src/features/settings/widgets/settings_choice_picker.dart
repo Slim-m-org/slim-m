@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_select_row.dart';
+import 'package:slimm_api/api.dart' as api;
 
 /// More choices than this get a search field and a bounded scrolling list.
 const int kSearchableChoiceThreshold = 8;
@@ -97,11 +98,11 @@ class _SearchableChoiceListState<T> extends State<SearchableChoiceList<T>> {
   }
 
   List<SettingsChoice<T>> get _matches {
-    final q = _query.text.trim().toLowerCase();
+    final q = _query.text.trim();
     if (q.isEmpty) return widget.choices;
     return [
       for (final c in widget.choices)
-        if (c.label.toLowerCase().contains(q)) c,
+        if (api.nameMatches(q, [c.label])) c,
     ];
   }
 
@@ -183,4 +184,61 @@ class _SearchableEntryState<T> extends State<_SearchableEntry<T>> {
     value: widget.value,
     onPick: (v) => Navigator.of(context).pop(v),
   );
+}
+
+/// One value in [SettingsSelectRow]'s desktop dropdown: a leading check on the
+/// current choice, aligned so the labels line up whether ticked or not.
+class SettingsDropdownItem extends StatelessWidget {
+  const SettingsDropdownItem({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.isDefault,
+    this.leading,
+  });
+
+  final String label;
+  final Widget? leading;
+  final bool selected;
+  final bool isDefault;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Row(
+      children: [
+        SizedBox(
+          width: AppSizes.icon16 + AppSpacing.s8,
+          child: selected
+              ? Icon(
+                  AppIcons.check,
+                  size: AppSizes.icon16,
+                  color: tokens.textPrimary,
+                )
+              : null,
+        ),
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppSpacing.s8),
+        ],
+        Expanded(
+          child: Semantics(
+            label: defaultChoiceSemantics(label, isDefault: isDefault),
+            excludeSemantics: true,
+            child: AppDefaultMarked(
+              isDefault: isDefault,
+              name: Text(
+                label,
+                // Material's own menu style would make it bold, unlike a phone's list.
+                style: AppText.body.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: AppWeights.regular,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

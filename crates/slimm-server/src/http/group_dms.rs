@@ -11,19 +11,19 @@ use axum::routing::{patch, post};
 use serde::Deserialize;
 
 use super::AppState;
-use super::channels::channel_validation::validate_channel_name;
 use super::dms::{DmConversationDto, with_nicknames};
 use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
+use super::names::validate_name;
+use super::new_account::{self, Act};
 use super::participant::require_participant;
-use super::voice::voice_ring::finish_call;
+use super::voice::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::{GroupDmError, LeftGroup};
-use crate::voice::VoiceError;
 
 const BODY_LIMIT: usize = 4 * 1024;
 
@@ -85,7 +85,7 @@ impl From<GroupDmError> for ApiError {
 fn optional_name(name: Option<&str>) -> Result<Option<&str>, ApiError> {
     match name.map(str::trim) {
         None | Some("") => Ok(None),
-        Some(_) => name.map(validate_channel_name).transpose(),
+        Some(_) => name.map(validate_name).transpose(),
     }
 }
 
@@ -129,6 +129,8 @@ async fn create(
         .iter()
         .map(|id| parse_uuid(id).map(UserId))
         .collect::<Result<Vec<_>, _>>()?;
+    new_account::ask(&state, ctx.user_id, Act::Reach(&others)).await?;
+    new_account::ask(&state, ctx.user_id, Act::Show(name.as_slice())).await?;
 
     let (channel, created) = state
         .store
@@ -158,6 +160,7 @@ async fn add_member(
     super::trial_accounts::forbid_trial(&state, ctx.user_id, TRIAL_GROUP_REFUSED).await?;
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let new_member = UserId(parse_uuid(&req.user_id)?);
+    new_account::ask(&state, ctx.user_id, Act::Reach(&[new_member])).await?;
     state
         .store
         .add_group_dm_member(ctx.user_id, channel_id, new_member)
@@ -175,6 +178,7 @@ async fn rename(
 ) -> Result<Json<DmConversationDto>, ApiError> {
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let name = optional_name(req.name.as_deref())?;
+    new_account::ask(&state, ctx.user_id, Act::Show(name.as_slice())).await?;
     // Roster, timeout and join gate in one answer; anyone short of it gets the not-found a stranger gets.
     if !state
         .store
@@ -213,17 +217,7 @@ async fn leave(
         channel_id,
     });
     // Best effort and after the news: the roster change has committed, so a leaver must not stay on the call.
-    match state
-        .voice
-        .remove_participant(channel_id, ctx.user_id)
-        .await
-    {
-        Ok(()) => finish_call(&state, channel_id).await,
-        Err(VoiceError::Unavailable) => {}
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, %channel_id, "could not remove a leaver from a group call");
-        }
-    }
+    take_out(&state, channel_id, ctx.user_id, "they left the group").await;
     Ok(StatusCode::NO_CONTENT)
 }
 

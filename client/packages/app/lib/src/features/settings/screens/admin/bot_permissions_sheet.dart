@@ -91,24 +91,15 @@ class _BotPermissionsSheetState extends ConsumerState<_BotPermissionsSheet>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  "${widget.bot.displayName}'s permissions",
-                  style: AppText.heading.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: AppWeights.semi,
-                  ),
-                ),
-              ),
-              AppIconButton(
-                icon: AppIcons.dismiss,
-                semanticLabel: 'Close',
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ],
+          AppSheetHeader(
+            "${widget.bot.displayName}'s permissions",
+            padding: EdgeInsets.zero,
+            trailing: AppIconButton(
+              icon: AppIcons.dismiss,
+              semanticLabel: 'Close',
+              tooltip: 'Close',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
           ),
           Flexible(
             child: SingleChildScrollView(

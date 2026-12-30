@@ -79,8 +79,8 @@ fn describe_forward(forward: &ForwardSummary) -> String {
     }
 }
 
-/// [`preview_text`] with spoilers hidden, times written out, since a lock screen draws none, and each `@username` of a live member written as the name
-/// the member list shows (nickname, else account name).
+/// [`preview_text`] with spoilers hidden, times written out and a bot's emoji under the bot's own name for it, since a lock screen draws none, and each
+/// `@username` of a live member written as the name the member list shows (nickname, else account name).
 ///
 /// A lookup failure leaves the text as typed: a preview is a nicety.
 pub(super) async fn preview_with_names(
@@ -90,7 +90,7 @@ pub(super) async fn preview_with_names(
     content: &str,
 ) -> String {
     let text = mask_spoilers(&preview_text(store, message_id, viewer, content).await);
-    let text = with_written_times(&text);
+    let text = with_bots_emoji_names(store, with_written_times(&text)).await;
     let usernames: Vec<String> = mentioned_usernames(&text).into_iter().collect();
     match mention_names(store, &usernames).await {
         Ok(names) if !names.is_empty() => rewrite_mentions(&text, &names),
@@ -100,6 +100,24 @@ pub(super) async fn preview_with_names(
             text
         }
     }
+}
+
+/// A bot's emoji is written with a number after its name, which the apps never show.
+async fn with_bots_emoji_names(store: &Store, mut text: String) -> String {
+    if !text.contains("_z") {
+        return text;
+    }
+    match store.list_custom_emoji().await {
+        Ok(all) => {
+            for emoji in all {
+                if let Some(bot) = emoji.bot {
+                    text = text.replace(&format!(":{}:", emoji.name), &format!(":{}:", bot.name));
+                }
+            }
+        }
+        Err(err) => tracing::warn!(error = %err, "push: failed to name a bot's emoji"),
+    }
+    text
 }
 
 /// Lower-cased username to shown name, left out where the two are equal.

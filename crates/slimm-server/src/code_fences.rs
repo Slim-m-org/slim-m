@@ -9,8 +9,10 @@
 //! a line. Two marks that each begin a line belong together, whatever is in the lines between.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 const FENCE: &str = "```";
+const MESSAGE_LINK: &str = "slimm://message?";
 
 /// Whitespace as the client's regex engine reads `\s`, which is wider than
 /// `char::is_whitespace` (it takes U+FEFF and leaves out U+0085).
@@ -172,7 +174,7 @@ fn is_in_passing(content: &str, at: usize) -> bool {
 /// Where the marks for bold and struck through words are, in one line at a time.
 #[derive(Default)]
 struct Emphasis {
-    line: std::ops::Range<usize>,
+    line: Range<usize>,
     marks: [Vec<usize>; 2],
 }
 
@@ -252,7 +254,7 @@ pub(crate) fn fenced_blocks(content: &str) -> Vec<FencedBlock> {
 }
 
 /// Where the fenced blocks of `content` are, in order.
-pub(crate) fn fenced_ranges(content: &str) -> Vec<std::ops::Range<usize>> {
+pub(crate) fn fenced_ranges(content: &str) -> Vec<Range<usize>> {
     let spans = fence_spans(content).into_iter();
     spans.map(|span| span.start..span.end).collect()
 }
@@ -265,41 +267,103 @@ pub(crate) fn cuts_a_block(content: &str, at: usize) -> bool {
         .any(|block| block.start < at && at < block.end)
 }
 
-/// `content` with every fenced block and inline code span replaced by a space,
-/// so a scan for `@name` sees only what a reader sees as prose. Inline spans
-/// follow `message_inline.dart`: one pair of backticks on one line, non-empty.
+/// `content` with every fenced block replaced by a line break, as the client draws the text on
+/// either side apart, and every inline code span by a space, so a scan for `@name` sees only what
+/// a reader sees as prose.
 pub(crate) fn prose_outside_code(content: &str) -> String {
-    let mut prose = String::with_capacity(content.len());
-    let mut from = 0;
-    for block in fenced_ranges(content) {
-        prose.push_str(&content[from..block.start]);
-        prose.push(' ');
-        from = block.end;
-    }
-    prose.push_str(&content[from..]);
+    let prose = prose_outside_blocks(content);
     let lines: Vec<String> = prose.split('\n').map(without_inline_code).collect();
     lines.join("\n")
 }
 
+/// [`prose_outside_code`] for a refusal, which must miss no link the client draws. Styling around a
+/// role mention or a message link can move the backtick in it, so such a line counts whole.
+pub(crate) fn prose_with_every_link(content: &str) -> String {
+    let prose = prose_outside_blocks(content);
+    let lines = prose
+        .split('\n')
+        .map(|line| match has_loose_backtick(line) {
+            true => line.to_owned(),
+            false => without_inline_code(line),
+        });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// Whether what could be a role mention or a message link in `line` holds a backtick.
+fn has_loose_backtick(line: &str) -> bool {
+    let in_role = line.split("@[").skip(1).any(|rest| {
+        let name = rest.split_once(']').map_or(rest, |(name, _)| name);
+        name.contains('`')
+    });
+    let in_link = line.split(MESSAGE_LINK).skip(1).any(|rest| {
+        let address = rest.split(is_fence_space).next();
+        address.is_some_and(|address| address.contains('`'))
+    });
+    in_role || in_link
+}
+
+fn prose_outside_blocks(content: &str) -> String {
+    let mut prose = String::with_capacity(content.len());
+    let mut from = 0;
+    for block in fenced_ranges(content) {
+        prose.push_str(&content[from..block.start]);
+        prose.push('\n');
+        from = block.end;
+    }
+    prose.push_str(&content[from..]);
+    prose
+}
+
 fn without_inline_code(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(open) = rest.find('`') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        match after.find('`') {
-            Some(close) if close > 0 => {
-                out.push(' ');
-                rest = &after[close + 1..];
-            }
-            _ => {
-                out.push('`');
-                rest = after;
-            }
-        }
+    let mut from = 0;
+    for span in inline_code(line) {
+        out.push_str(&line[from..span.start]);
+        out.push(' ');
+        from = span.end;
     }
-    out.push_str(rest);
+    out.push_str(&line[from..]);
     out
+}
+
+/// The inline code spans of `line`, as `message_inline.dart` reads them: one pair of backticks,
+/// non-empty. A backtick inside a role mention or a message link belongs to that.
+fn inline_code(line: &str) -> Vec<Range<usize>> {
+    let mut spans = Vec::new();
+    let last_bracket = line.rfind(']').unwrap_or(0);
+    let mut at = 0;
+    while let Some(found) = line[at..].find(['`', '@', 's']) {
+        at += found;
+        let rest = &line[at..];
+        let whole = match rest.as_bytes()[0] {
+            b's' => message_link_len(line, at),
+            _ if is_escaped(line, at) => None,
+            b'@' if at < last_bracket => role_mention_len(rest),
+            b'`' => code_span_len(rest).inspect(|length| spans.push(at..at + length)),
+            _ => None,
+        };
+        at += whole.unwrap_or(1);
+    }
+    spans
+}
+
+/// How long the `@[Name]` opening `text` is; the name holds more than whitespace.
+fn role_mention_len(text: &str) -> Option<usize> {
+    let name = text.strip_prefix("@[")?;
+    let end = name.find(']')?;
+    let is_blank = |c: char| c.is_whitespace() || c == '\u{FEFF}';
+    (!name[..end].chars().all(is_blank)).then_some("@[".len() + end + 1)
+}
+
+/// How long the message link at `at` is, which starts no link in the middle of a word.
+fn message_link_len(line: &str, at: usize) -> Option<usize> {
+    let before = line.as_bytes()[..at].last();
+    if before.is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_') {
+        return None;
+    }
+    let address = line[at..].strip_prefix(MESSAGE_LINK)?;
+    let length = address.find(is_fence_space).unwrap_or(address.len());
+    (length > 0).then_some(MESSAGE_LINK.len() + length)
 }
 
 /// The code of the `index`th fenced block, or `None` when there is no such block.
@@ -343,6 +407,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn inline_code_matches_the_shared_vectors_the_client_asserts() {
+        let vectors: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/fixtures/code_fence_vectors.json"))
+                .unwrap();
+        let mut checked = 0;
+        for v in vectors.iter().filter(|v| v.get("inline").is_some()) {
+            let prose = prose_outside_blocks(v["content"].as_str().unwrap());
+            let mut got = Vec::new();
+            for line in prose.split('\n') {
+                let spans = inline_code(line).into_iter();
+                got.extend(spans.map(|span| line[span.start + 1..span.end - 1].to_owned()));
+            }
+            assert_eq!(serde_json::json!(got), v["inline"], "vector: {}", v["name"]);
+            checked += 1;
+        }
+        assert!(checked >= 8);
+    }
+
     /// One search to the end per opener takes minutes on the megabyte a module may answer with.
     #[test]
     fn many_opening_fences_are_read_in_one_pass() {
@@ -353,6 +436,9 @@ mod tests {
         assert_eq!(fenced_blocks(&text).len(), 20_000);
         let line = "**```a``` ".repeat(40_000);
         assert!(!fenced_blocks(&line).is_empty());
+        for part in ["@[", "@[`", "s`", "slimm://message?` "] {
+            assert!(!prose_outside_code(&part.repeat(200_000)).is_empty());
+        }
         assert!(began.elapsed() < std::time::Duration::from_secs(5));
     }
 

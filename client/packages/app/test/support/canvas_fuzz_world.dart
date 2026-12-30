@@ -12,6 +12,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_api/src/rate_limit_wait.dart' show refusalSpread;
 import 'package:slimm_app/src/features/canvas/screens/canvas_engine.dart';
 import 'package:slimm_app/src/features/canvas/screens/canvas_people_panel.dart'
     show canvasCallPeopleProvider;
@@ -239,6 +240,7 @@ class FuzzClient {
 class FuzzWorld {
   FuzzWorld(this.seed, this.async, this.config, {int clientCount = 2})
     : rng = math.Random(seed) {
+    refusalSpread = math.Random(seed);
     server = FuzzServer(channelId: fuzzChannel, publish: _publish)
       ..resetGap = config.resetGap
       ..moderators.add('mod');

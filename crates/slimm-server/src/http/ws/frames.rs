@@ -257,6 +257,9 @@ pub(super) enum ServerFrame {
     /// See [`crate::hub::Event::WebhooksChanged`].
     #[serde(rename = "webhooks.changed")]
     WebhooksChanged { channel_id: String },
+    /// See [`crate::hub::Event::ImportedPeopleChanged`].
+    #[serde(rename = "imported_people.changed")]
+    ImportedPeopleChanged,
     #[serde(rename = "category.changed")]
     CategoryChanged,
     #[serde(rename = "space.settings_changed")]
@@ -441,6 +444,9 @@ pub(super) enum ServerFrame {
     /// boundary, not a visibility nicety.
     #[serde(rename = "reports.changed")]
     ReportsChanged,
+    /// Who waits to be let in changed; see [`crate::hub::Event::JoinRequestsChanged`].
+    #[serde(rename = "join_requests.changed")]
+    JoinRequestsChanged,
     /// An operator alert opened or recovered; see [`crate::hub::Event::AdminAlertsChanged`].
     /// Delivered only to unmuted holders of `MANAGE_SERVER`.
     #[serde(rename = "admin_alerts.changed")]

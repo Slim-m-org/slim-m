@@ -266,7 +266,7 @@ pub(super) fn to_frame(
             (transcript_id, mark_id),
             mark.as_deref(),
         )),
-        Event::WatchTick {
+        Event::WatchTick(crate::hub::WatchTickNews {
             channel_id,
             bot_user_id,
             ended,
@@ -276,7 +276,7 @@ pub(super) fn to_frame(
             sampled_at_ms,
             epoch,
             revision,
-        } => ServerFrame::WatchTick {
+        }) => ServerFrame::WatchTick {
             channel_id: channel_id.to_string(),
             bot_user_id: bot_user_id.to_string(),
             ended,
@@ -356,7 +356,9 @@ pub(super) fn to_frame(
         | Event::SpaceSettingsChanged
         | Event::SpaceThemesChanged
         | Event::EmojiChanged { .. }
+        | Event::ImportedPeopleChanged
         | Event::ReportsChanged
+        | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
@@ -375,6 +377,7 @@ pub(super) fn to_frame(
         | Event::NewDeviceSignIn { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
+        | Event::CallRingDeclined(_)
         | Event::VoiceNotice { .. }
         | Event::DmLeft { .. }
         | Event::SoundboardPlayed { .. }

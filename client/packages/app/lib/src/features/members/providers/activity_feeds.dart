@@ -15,6 +15,7 @@ import '../../../hidden_characters.dart';
 import '../../../spotify/spotify_config.dart';
 import '../../../spotify/spotify_link.dart';
 import 'activity_sharing_settings.dart';
+import '../../../providers/session_scope.dart';
 
 /// The platform's now-playing source, or null where there is none. Overridden
 /// in tests with a fake.
@@ -147,9 +148,13 @@ final availableActivityFeedsProvider = Provider<List<ActivityFeed>>((ref) {
 
 /// What the server last accepted as this device's activity, so Settings can
 /// show exactly what others can read. Null when nothing is shared.
-final sharedActivityProvider = StateProvider<api.PresenceActivity?>(
-  (ref) => null,
-);
+final sharedActivityProvider = StateProvider<api.PresenceActivity?>((ref) {
+  followSession(ref);
+  return null;
+});
 
 /// The feed [sharedActivityProvider] came from, null when nothing is shared.
-final sharedFeedProvider = StateProvider<ActivityFeed?>((ref) => null);
+final sharedFeedProvider = StateProvider<ActivityFeed?>((ref) {
+  followSession(ref);
+  return null;
+});

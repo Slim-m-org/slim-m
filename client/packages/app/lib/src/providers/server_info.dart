@@ -24,6 +24,16 @@ final voiceEnabledProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(serverInfoProvider).valueOrNull?.voiceEnabled ?? true,
 );
 
+/// Whether calls here have a soundboard; true until the server has said otherwise.
+final soundboardEnabledProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(serverInfoProvider).valueOrNull?.soundboardEnabled ?? true,
+);
+
+/// Whether the server can switch the soundboard off; false until it has said so.
+final soundboardSwitchableProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(serverInfoProvider).valueOrNull?.soundboardEnabled != null,
+);
+
 /// The name every Space starts with, so an owner is asked for one only while it is still there.
 const unnamedSpace = 'slim-m';
 

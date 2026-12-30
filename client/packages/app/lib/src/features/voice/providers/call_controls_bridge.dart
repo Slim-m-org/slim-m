@@ -153,6 +153,7 @@ void Function() attachSystemCallBridges(
           ref.read(voiceSettingsControllerProvider).speakerPreferred,
       isSystemCall: (id) => isDirectCall(ref, id),
       watchTitle: (id, onTitle) => watchCallTitle(ref, id, onTitle),
+      // Only ever mutes: this surface cannot show a microphone's trouble, so it never restarts one.
       toggleMicrophone: controller.toggleMicrophone,
       setSpeaker: (on) => ref
           .read(voiceSettingsControllerProvider.notifier)

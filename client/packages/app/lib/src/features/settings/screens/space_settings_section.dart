@@ -23,7 +23,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart';
-import '../../channels/providers/channel_permissions.dart';
+import '../../join_wait/providers/join_requests.dart';
 import '../../move_server/providers/import_offer.dart';
 import '../../move_server/providers/move_server_news.dart';
 import '../../move_server/screens/move_server_screen.dart';
@@ -42,6 +42,7 @@ import 'admin/soundboard_create.dart';
 import 'admin/soundboard_screen.dart';
 import 'admin/export_screen.dart';
 import 'admin/invites_screen.dart';
+import 'admin/joining_screen.dart';
 import '../widgets/customize_pane.dart';
 import 'admin/performance_screen.dart';
 import 'admin/space_voice_screen.dart';
@@ -55,20 +56,8 @@ import 'admin/storage_screen.dart';
 import 'admin/webhooks_screen.dart';
 import '../widgets/settings_pane_body.dart' show kSettingsWidePaneInset;
 import '../widgets/settings_panes.dart';
+import '../providers/space_settings_access.dart';
 import '../../../action_labels.dart';
-
-/// Whether [permissions] carries any of the bits that gate a pane here.
-/// Shared with the rail's Space menu, which must hide its own entry point on
-/// exactly this condition rather than open onto a screen with nothing on it.
-bool spaceSettingsReachable(int permissions) =>
-    permissions.hasPermission(Perm.manageMessages) ||
-    permissions.hasPermission(Perm.viewModerationHistory) ||
-    permissions.hasPermission(Perm.createInvite) ||
-    permissions.hasPermission(Perm.manageRoles) ||
-    permissions.hasPermission(Perm.manageServer) ||
-    permissions.hasPermission(Perm.manageChannels) ||
-    permissions.hasPermission(Perm.banMembers) ||
-    permissions.hasPermission(Perm.readDebugLogs);
 
 /// Each pane is gated on the server bit its surface requires, per `GET /me`'s
 /// base permissions, rather than shown and left to answer 403: a member
@@ -79,9 +68,6 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
   WidgetRef ref,
 ) {
   final permissions = ref.watch(myPermissionsProvider);
-  // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
-  final visibleChannels =
-      ref.watch(myVisibleChannelsProvider).valueOrNull ?? const [];
   final isOwner = ref.watch(roleLadderProvider).isOwner;
   final hasImport = isOwner && ref.watch(hasImportProvider);
   // Search finds an import while the Space is new, in case "Next steps" was hidden.
@@ -91,9 +77,9 @@ List<SettingsPaneGroup> spaceSettingsPaneGroups(
     permissions,
     hasImport: hasImport,
     canImport: canImport,
-    rolesViaOverwrite: visibleChannels.any(
-      (c) => (c.permissions ?? 0).hasPermission(Perm.manageRoles),
-    ),
+    waiting: ref.watch(joinRequestCountProvider),
+    // Unlike Roles (deployment-wide), this pane also opens via one overwrite.
+    rolesViaOverwrite: ref.watch(channelsManagedByOverwriteProvider).isNotEmpty,
   );
 
   final groups = [
@@ -116,12 +102,16 @@ class _SpaceAccess {
     this.permissions, {
     required this.hasImport,
     required this.canImport,
+    required this.waiting,
     required this.rolesViaOverwrite,
   });
 
   final int permissions;
   final bool hasImport;
   final bool canImport;
+
+  /// How many people wait to be let in, as far as the viewer may know.
+  final int waiting;
   final bool rolesViaOverwrite;
 
   bool get canModerate =>
@@ -130,6 +120,7 @@ class _SpaceAccess {
   bool get canInvite => permissions.hasPermission(Perm.createInvite);
   bool get canManageRoles => permissions.hasPermission(Perm.manageRoles);
   bool get canManageServer => permissions.hasPermission(Perm.manageServer);
+  bool get canLetIn => permissions.hasPermission(Perm.kickMembers);
   bool get canReadDebugLogs =>
       canManageServer || permissions.hasPermission(Perm.readDebugLogs);
   bool get canBan => permissions.hasPermission(Perm.banMembers);
@@ -169,7 +160,18 @@ SettingsPaneGroup _accessGroup(_SpaceAccess access) {
   return SettingsPaneGroup(
     label: 'Access',
     panes: [
-      // MANAGE_SERVER too: who may join lives in this pane now, gated inside.
+      // Whoever may let people in reads the list, and MANAGE_SERVER the settings; gated inside.
+      if (access.canLetIn || access.canManageServer)
+        SettingsPane(
+          id: 'joining',
+          wide: true,
+          label: 'Joining',
+          icon: AppIcons.members,
+          badge: access.waiting > 0 ? '${access.waiting}' : null,
+          compactRoute: Routes.adminJoining,
+          builder: (_) => const JoiningPane(),
+        ),
+      // MANAGE_SERVER too: who may invite lives in this pane, gated inside.
       if (access.canInvite || access.canManageServer)
         SettingsPane(
           id: 'invites',

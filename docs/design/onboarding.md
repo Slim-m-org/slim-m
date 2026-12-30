@@ -31,7 +31,20 @@ That covers a returning member who signs in on a new device.
 - From "Get started" on the home, for as long as it was not finished or skipped.
 - From Settings.
 - By itself when a trial account is kept.
-- By itself for a new member of a Space where messages copied from Discord wait for the people who wrote them.
+
+## Old messages
+
+Where a Space was copied from Discord or Slack and somebody from there can still be claimed, a new member sees one page before the conversation.
+It names the place, links the account they had there, and says how many messages became theirs, or that none came with that account.
+The other ways, "This was me" and a claim code, stand under it, alone where the server cannot link accounts.
+A trial account is asked for a password first.
+
+- It is not shown to somebody who has linked, claimed or asked already, or where nothing was copied.
+- It comes back after a restart, and after a sign-in in the browser, until "Not now" or "Continue".
+- Somebody who joined before the page existed gets one line above the shell instead, which "Dismiss" ends.
+
+`GET /me/claim-request` says where the Space came from (`copied_from`), to members only.
+The answer is kept on the device under `slimm.old_messages.<space>|<account>`, so another device asks once more unless something was linked or claimed.
 
 ## What is remembered
 

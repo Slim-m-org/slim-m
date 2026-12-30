@@ -20,8 +20,8 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/live_events.dart';
 import 'hydrated_ranges.dart';
+import 'message_extras_merge.dart';
 import 'message_extras_model.dart';
-import 'posted_as.dart';
 import 'poll_local_vote.dart';
 import 'poll_vote_failure.dart' show pollVotesInFlightProvider;
 import 'reaction_tally.dart';
@@ -91,10 +91,7 @@ class MessageExtrasController
         _set(
           messageId,
           known.copyWith(
-            attachments: _keepFurtherTranscripts(
-              attachments,
-              known.attachments,
-            ),
+            attachments: keepFurtherTranscripts(attachments, known.attachments),
           ),
         );
       case api.MessageLinkPreviewsRemoved(:final messageId):
@@ -145,7 +142,7 @@ class MessageExtrasController
   /// live socket frame that may have omitted all three fields.
   void applyMessage(api.Message message) {
     if (message.linkPreviewsRemoved) _unconfirmedRemovals.remove(message.id);
-    _set(message.id, _merged(message, state[message.id]));
+    _set(message.id, mergedExtras(message, state[message.id]));
   }
 
   /// Applies a fetched page in one state write. A fetch is authoritative for
@@ -156,7 +153,7 @@ class MessageExtrasController
     var changed = false;
     for (final message in messages) {
       if (message.linkPreviewsRemoved) _unconfirmedRemovals.remove(message.id);
-      next[message.id] = _merged(
+      next[message.id] = mergedExtras(
         message,
         next[message.id],
         authoritative: true,
@@ -174,19 +171,10 @@ class MessageExtrasController
         if (op case api.MessageEditOp(:final messageId, :final call?))
           messageId: extrasFor(
             messageId,
-          ).copyWith(call: _furthestCall(call, extrasFor(messageId).call)),
+          ).copyWith(call: furthestCall(call, extrasFor(messageId).call)),
     };
     if (calls.isNotEmpty) state = {...state, ...calls};
   }
-
-  /// [fresh], unless [known] has a longer length: a page read before the call ended must
-  /// not take it back.
-  static api.CallRecord? _furthestCall(
-    api.CallRecord? fresh,
-    api.CallRecord? known,
-  ) => (known?.durationMs ?? -1) > (fresh?.durationMs ?? -1)
-      ? known
-      : fresh ?? known;
 
   /// [applyMessages] for a page fetched below [before] (the newest when null),
   /// recording the seqs it covered: to its oldest row, or the start if short.
@@ -211,78 +199,12 @@ class MessageExtrasController
   /// Forgets which seqs of [channelId] a page covered, once its rows were dropped.
   void forgetPages(String channelId) => _hydrated.remove(channelId);
 
+  /// Forgets every channel's, so each is read again from the server when next shown.
+  void forgetAllPages() => _hydrated.clear();
+
   /// The highest seq at or above [floor] no page covered; see [HydratedRanges].
   int? highestUnhydrated(String channelId, int floor) =>
       (_hydrated[channelId] ?? HydratedRanges()).highestGap(floor);
-
-  /// Whatever [message] carries, over whatever is already known. See the file
-  /// doc comment for why this can only ever add information; the three
-  /// thread fields follow [poll]'s own rule for the same reason - a bare live
-  /// frame carries none of them, so `??` can only add, never clobber.
-  ///
-  /// [authoritative] is set only by [applyMessages]: a REST fetch's empty
-  /// reaction list means every reaction is gone and must replace, where a live
-  /// frame's empty one only means the frame omitted them.
-  MessageExtras _merged(
-    api.Message message,
-    MessageExtras? existing, {
-    bool authoritative = false,
-  }) => MessageExtras(
-    reactions: _list(
-      message.reactions,
-      existing?.reactions,
-      replace: authoritative,
-    ),
-    attachments: _keepFurtherTranscripts(
-      // Same rule as embeds: a bot can take a file off its message.
-      _list(message.attachments, existing?.attachments, replace: authoritative),
-      existing?.attachments,
-    ),
-    // Same rule as reactions: a REST fetch replaces; a bare live frame (no code_runs) cannot clobber a result already held.
-    codeRuns: _list(
-      message.codeRuns,
-      existing?.codeRuns,
-      replace: authoritative,
-    ),
-    poll: message.poll ?? existing?.poll,
-    appSurface: message.appSurface ?? existing?.appSurface,
-    call: _furthestCall(message.call, existing?.call),
-    // Same rule as components: a bot can replace or clear them, so a REST fetch replaces.
-    embeds: _list(message.embeds, existing?.embeds, replace: authoritative),
-    webhookUsername: message.webhookUsername ?? existing?.webhookUsername,
-    // Replaced by a fetch: a webhook's own picture gets a new token when it changes.
-    webhookAvatarToken: authoritative
-        ? message.webhookAvatarToken
-        : message.webhookAvatarToken ?? existing?.webhookAvatarToken,
-    forwardedAs: switch (message.forwarded) {
-      null => existing?.forwardedAs ?? postedAsNobody,
-      final original => postedAs(
-        name: original.webhookUsername,
-        picture: original.webhookAvatarToken,
-      ),
-    },
-    viaModule: message.viaModule ?? existing?.viaModule,
-    viaCommand: message.viaCommand ?? existing?.viaCommand,
-    repostOfAuthorId: message.repostOfAuthorId ?? existing?.repostOfAuthorId,
-    // Same rule as reactions: a REST fetch replaces, so buttons a bot cleared while this client was away go.
-    components: _list(
-      message.components,
-      existing?.components,
-      replace: authoritative,
-    ),
-    layout: _list(message.layout, existing?.layout, replace: authoritative),
-    threadChannelId: message.threadChannelId ?? existing?.threadChannelId,
-    threadReplyCount: message.threadReplyCount ?? existing?.threadReplyCount,
-    threadLastReplyAt: message.threadLastReplyAt ?? existing?.threadLastReplyAt,
-    threadUnreadCount: message.threadUnreadCount ?? existing?.threadUnreadCount,
-    // Only REST pages carry it per viewer; the author's own send and edit responses say false.
-    mentionsMe: authoritative
-        ? message.mentionsMe
-        : message.mentionsMe || (existing?.mentionsMe ?? false),
-    linkPreviewsRemoved:
-        message.linkPreviewsRemoved || (existing?.linkPreviewsRemoved ?? false),
-    fromMessage: true,
-  );
 
   /// A held message's voice attachment takes [transcript] unless it has
   /// already moved further along.
@@ -301,34 +223,6 @@ class MessageExtrasController
             : a,
     ];
     _set(messageId, held.copyWith(attachments: next));
-  }
-
-  /// [fresh], except that a transcript [known] already has further along
-  /// stays: a page fetched before a live frame landed must not undo it.
-  static List<api.Attachment> _keepFurtherTranscripts(
-    List<api.Attachment> fresh,
-    List<api.Attachment>? known,
-  ) {
-    if (known == null || identical(fresh, known)) return fresh;
-    return [
-      for (final a in fresh)
-        switch (known.where((k) => k.id == a.id).firstOrNull?.transcript) {
-          final kept?
-              when voiceTranscriptProgress(kept) >
-                  voiceTranscriptProgress(a.transcript) =>
-            a.withTranscript(kept),
-          _ => a,
-        },
-    ];
-  }
-
-  static List<T> _list<T>(
-    List<T> fresh,
-    List<T>? known, {
-    bool replace = false,
-  }) {
-    if (replace || fresh.isNotEmpty) return fresh;
-    return known ?? const [];
   }
 
   /// Replaces the cached tallies from a broadcast; see [reactionsFromFrame]
@@ -362,7 +256,7 @@ class MessageExtrasController
 
   /// Drops every cached run for a message whose content just changed: the
   /// explicit signal [api.CodeRunsCleared]'s own doc explains a bare
-  /// `message.edited` frame cannot give, since [_merged] only ever adds to
+  /// `message.edited` frame cannot give, since [mergedExtras] only ever adds to
   /// what this cache already holds. No block index to key off, on purpose -
   /// see that event's doc for why the whole message clears at once.
   void _applyCodeRunsCleared(String messageId) {

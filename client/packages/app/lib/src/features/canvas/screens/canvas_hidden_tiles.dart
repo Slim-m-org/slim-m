@@ -16,7 +16,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'canvas_presence_geometry.dart'
     show presenceScreenLabel, presenceTileIdentity, presenceTileKind;
-import 'canvas_tools_row.dart' show CanvasHiddenTile;
+import 'canvas_dock_data.dart';
 
 /// Every hidden tile belonging to somebody still on the call, sorted by the
 /// label a person reads rather than by the key it is stored under.

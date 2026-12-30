@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/features/members/providers/presence_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -46,6 +47,7 @@ void main() {
             theme: buildTheme(Brightness.light, AppTokens.light),
             home: const Scaffold(
               body: UserAvatar.known(
+                subject: AvatarSubject.person,
                 name: 'Dana',
                 userId: 'u2',
                 avatarUpdatedAt: null,

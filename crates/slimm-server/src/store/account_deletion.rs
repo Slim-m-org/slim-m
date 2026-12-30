@@ -23,6 +23,7 @@ mod anonymize;
 mod blocked_authorship;
 mod bot_role;
 mod bounded;
+mod closing;
 mod personal;
 mod welcome;
 
@@ -31,10 +32,9 @@ pub use bot_role::RetiredRole;
 pub use bounded::Cleared;
 
 use crate::ids::{ChannelId, MessageId, SessionId, UserId};
-use crate::store::Turn;
 
 use super::DetachedForward;
-use super::moderation_audit::{ModerationAction, ModerationAudit, record_moderation_audit};
+use super::moderation_audit::ModerationAction;
 use super::space_owner::Handoff;
 use super::{Store, now_ms};
 
@@ -60,10 +60,32 @@ pub struct DeletedAccount {
     pub bot_role: Option<RetiredRole>,
 }
 
-enum CloseAttempt {
-    Closed(ClosedAccount),
-    /// The welcome rewrite failed, so the transaction was dropped with nothing saved.
-    WelcomeFailed(sqlx::Error),
+/// What has to be so for an account to be closed, asked again inside the closing transaction.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum OnlyIf {
+    Anyway,
+    /// Still a trial last seen before this.
+    IdleTrial(i64),
+    /// Still waiting to be let in, since this or longer.
+    HeldSince(i64),
+}
+
+/// Whose act closing an account is, for the moderation audit log.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CloseAudit<'a> {
+    pub by: UserId,
+    pub action: ModerationAction,
+    pub reason: Option<&'a str>,
+}
+
+impl CloseAudit<'_> {
+    fn deletion_by(admin: UserId) -> Self {
+        Self {
+            by: admin,
+            action: ModerationAction::AccountDelete,
+            reason: None,
+        }
+    }
 }
 
 /// What closing an account leaves the caller to act on at once.
@@ -75,6 +97,8 @@ pub struct ClosedAccount {
     pub handoff: Option<Handoff>,
     /// Messages rewritten without this account's name.
     pub rewritten: Vec<DetachedForward>,
+    /// It still waited to be let in, so nobody ever heard of it.
+    pub was_held: bool,
 }
 
 /// Why deleting an account was refused.
@@ -99,6 +123,14 @@ impl From<anyhow::Error> for DeleteAccountError {
         DeleteAccountError::Internal(err)
     }
 }
+/// What one go at the interrupted deletions did.
+#[derive(Debug, Default)]
+pub struct FinishedPurges {
+    /// One for each account that is finished now, for open apps to hear of.
+    pub cleared: Vec<Cleared>,
+    pub failed: usize,
+}
+
 impl Store {
     /// Deletes an account end to end. Personal data (devices, sessions, tokens,
     /// reactions, read state, role memberships, member channel overwrites, reset
@@ -174,27 +206,6 @@ impl Store {
         })
     }
 
-    /// The first half of a deletion: the account is closed and its sessions revoked, and the
-    /// bounded clean-up is left for [`Store::clear_account`], which a caller can run apart.
-    pub async fn close_account_for_deletion(
-        &self,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-    ) -> Result<ClosedAccount, DeleteAccountError> {
-        self.close_account(user_id, audited_by).await
-    }
-
-    /// [`Self::close_account_for_deletion`] in a turn the caller judged under. Ask for
-    /// [`Store::discord_key`] before taking it: its first use is a write.
-    pub async fn close_account_for_deletion_in(
-        &self,
-        turn: Turn,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-    ) -> Result<ClosedAccount, DeleteAccountError> {
-        self.close_account_in(turn, user_id, audited_by, None).await
-    }
-
     /// The second half of a deletion. The account is already closed, so a failed clean-up is
     /// left to the sweep rather than reported as a failed delete.
     pub async fn clear_account(&self, user_id: UserId) -> Cleared {
@@ -207,19 +218,31 @@ impl Store {
         }
     }
 
-    /// Finishes every purge a stopped server left part way, once it has sat for `stale_ms`.
-    pub async fn finish_interrupted_account_purges(&self, stale_ms: i64) -> anyhow::Result<usize> {
+    /// Finishes every purge a stopped server left part way, once it has sat for `stale_ms`, the
+    /// oldest first. One that fails is logged and does not hold back the others.
+    pub async fn finish_interrupted_account_purges(
+        &self,
+        stale_ms: i64,
+    ) -> anyhow::Result<FinishedPurges> {
         let before = now_ms() - stale_ms;
         let pending = sqlx::query_scalar!(
-            r#"SELECT user_id AS "user_id!: UserId" FROM account_purges WHERE started_at <= ?"#,
+            r#"SELECT user_id AS "user_id!: UserId" FROM account_purges
+               WHERE started_at <= ? ORDER BY started_at"#,
             before
         )
         .fetch_all(&self.pool)
         .await?;
-        for user_id in &pending {
-            self.clear_closed_account(*user_id).await?;
+        let mut purges = FinishedPurges::default();
+        for user_id in pending {
+            match self.clear_closed_account(user_id).await {
+                Ok(cleared) => purges.cleared.push(cleared),
+                Err(err) => {
+                    purges.failed += 1;
+                    tracing::warn!(error = %err, %user_id, "could not finish an account deletion");
+                }
+            }
         }
-        Ok(pending.len())
+        Ok(purges)
     }
 
     /// Members whose module data has not been purged yet.
@@ -252,193 +275,5 @@ impl Store {
             .await?;
         tx.commit().await?;
         Ok(cleared)
-    }
-
-    /// Closes the account in one short transaction: sessions and credentials
-    /// gone, the user row tombstoned, ownership passed on, and the purge recorded
-    /// as pending.
-    async fn close_account(
-        &self,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-    ) -> Result<ClosedAccount, DeleteAccountError> {
-        self.close_account_if_idle(user_id, audited_by, None).await
-    }
-
-    /// [`Self::close_account`], first re-checking inside its transaction that the account is still a
-    /// trial last seen before `idle_before`; otherwise it answers `UserNotFound` and changes nothing.
-    pub(crate) async fn close_account_if_idle(
-        &self,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-        idle_before: Option<i64>,
-    ) -> Result<ClosedAccount, DeleteAccountError> {
-        self.discord_key().await?;
-        let turn = self.turn().await?;
-        self.close_account_in(turn, user_id, audited_by, idle_before)
-            .await
-    }
-
-    async fn close_account_in(
-        &self,
-        turn: Turn,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-        idle_before: Option<i64>,
-    ) -> Result<ClosedAccount, DeleteAccountError> {
-        let first = self
-            .try_close_account(turn, user_id, audited_by, idle_before, true)
-            .await?;
-        let err = match first {
-            CloseAttempt::Closed(closed) => return Ok(closed),
-            CloseAttempt::WelcomeFailed(err) => err,
-        };
-        // Nobody is kept from closing their account by the rewrite of a greeting.
-        tracing::warn!(%user_id, error = %err, "could not rewrite a closing account's welcome post");
-        let turn = self.turn().await?;
-        match self
-            .try_close_account(turn, user_id, audited_by, idle_before, false)
-            .await?
-        {
-            CloseAttempt::Closed(closed) => Ok(closed),
-            CloseAttempt::WelcomeFailed(err) => Err(err.into()),
-        }
-    }
-
-    /// One whole transaction of [`Self::close_account_if_idle`]. A failed welcome rewrite
-    /// saves nothing, because SQLite may have ended the transaction along with the statement.
-    async fn try_close_account(
-        &self,
-        turn: Turn,
-        user_id: UserId,
-        audited_by: Option<UserId>,
-        idle_before: Option<i64>,
-        rewrite_welcome: bool,
-    ) -> Result<CloseAttempt, DeleteAccountError> {
-        let discord_key = turn.store().discord_key().await?;
-        let Turn { mut tx, .. } = turn;
-        let now = now_ms();
-        if let Some(cutoff) = idle_before {
-            let still_idle: Option<i64> = sqlx::query_scalar(
-                "SELECT 1 FROM trial_accounts WHERE user_id = ? AND last_seen_at < ?",
-            )
-            .bind(user_id)
-            .bind(cutoff)
-            .fetch_optional(&mut *tx)
-            .await?;
-            if still_idle.is_none() {
-                return Err(DeleteAccountError::UserNotFound);
-            }
-        }
-
-        let live = sqlx::query_scalar!(
-            r#"SELECT 1 AS "one!: i64" FROM users WHERE id = ? AND deleted_at IS NULL"#,
-            user_id
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
-        if live.is_none() {
-            return Err(DeleteAccountError::UserNotFound);
-        }
-
-        // Already-revoked sessions are returned too: a quiet revoke leaves its socket open.
-        let revoked: Vec<SessionId> = sqlx::query!(
-            r#"UPDATE sessions SET revoked_at = ? WHERE user_id = ?
-               RETURNING id AS "id!: SessionId""#,
-            now,
-            user_id
-        )
-        .fetch_all(&mut *tx)
-        .await?
-        .into_iter()
-        .map(|row| row.id)
-        .collect();
-
-        personal::purge_credentials(&mut tx, user_id).await?;
-        // Whoever goes must not come back as a stranger with the next copy of their Discord server.
-        let discord_ids = super::discord_import::discord_ids_of(&mut tx, user_id).await?;
-        super::discord_import::block_people(&mut tx, &discord_key, &discord_ids).await?;
-        super::discord_import::block_slack_link(&mut tx, &discord_key, user_id).await?;
-
-        // Before the tombstone takes the username.
-        let rewritten = if rewrite_welcome {
-            match welcome::rewrite_welcome(&mut tx, user_id).await {
-                Ok(rewritten) => rewritten,
-                Err(err) => return Ok(CloseAttempt::WelcomeFailed(err)),
-            }
-        } else {
-            Vec::new()
-        };
-
-        // The live-username index excludes tombstones, so the name frees up.
-        let tombstone = format!("deleted-{user_id}");
-        sqlx::query!(
-            "UPDATE users
-             SET deleted_at = ?, is_anonymized = 1, password_hash = NULL,
-                 username = ?, display_name = 'Deleted User',
-                 status_text = NULL, pronouns = NULL, about = NULL,
-                 profile_color = NULL, profile_color_rgb = NULL,
-                 avatar_updated_at = NULL, banner_updated_at = NULL, last_online_at = NULL
-             WHERE id = ?",
-            now,
-            tombstone,
-            user_id
-        )
-        .execute(&mut *tx)
-        .await?;
-
-        // Refused only while somebody else would be stranded; see the note.
-        if super::roles::administrator_count(&mut tx).await? == 0 {
-            let others = sqlx::query_scalar!(
-                r#"SELECT COUNT(*) AS "n!: i64" FROM users
-                   WHERE deleted_at IS NULL AND is_bot = 0 AND is_webhook = 0 AND id != ?"#,
-                user_id
-            )
-            .fetch_one(&mut *tx)
-            .await?;
-            if others > 0 {
-                return Err(DeleteAccountError::WouldStrandDeployment);
-            }
-        }
-
-        let handoff = super::space_owner::hand_on_owner(&mut tx).await?.handoff;
-
-        if let Some(actor_id) = audited_by {
-            record_moderation_audit(
-                &mut tx,
-                ModerationAudit {
-                    actor_id,
-                    subject_id: user_id,
-                    action: ModerationAction::AccountDelete,
-                    reason: None,
-                    until: None,
-                    created_at: now,
-                },
-            )
-            .await?;
-        }
-
-        sqlx::query!(
-            "INSERT INTO account_purges (user_id, started_at) VALUES (?, ?)
-             ON CONFLICT (user_id) DO UPDATE SET started_at = excluded.started_at",
-            user_id,
-            now
-        )
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query!(
-            "INSERT INTO module_data_purges (user_id, started_at) VALUES (?, ?)
-             ON CONFLICT (user_id) DO UPDATE SET started_at = excluded.started_at",
-            user_id,
-            now
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(CloseAttempt::Closed(ClosedAccount {
-            revoked,
-            handoff,
-            rewritten,
-        }))
     }
 }

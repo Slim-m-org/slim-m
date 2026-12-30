@@ -75,6 +75,7 @@ class InviteRoleGrantPicker extends ConsumerWidget {
             Builder(
               builder: (row) => AppListRow(
                 label: 'Role granted',
+                wraps: true,
                 meta: chosen?.name ?? 'None',
                 semanticLabel:
                     'Role granted, currently ${chosen?.name ?? 'none'}',

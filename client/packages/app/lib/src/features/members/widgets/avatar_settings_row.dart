@@ -66,6 +66,7 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
         action,
         onError: setActionError,
         title: _cropTitle,
+        circular: widget.botId == null,
       ),
     );
   }
@@ -79,6 +80,7 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
       picked,
       onError: setActionError,
       title: _cropTitle,
+      circular: widget.botId == null,
     ),
   );
 

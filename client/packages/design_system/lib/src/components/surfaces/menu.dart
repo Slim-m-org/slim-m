@@ -194,9 +194,13 @@ class AppMenuLabel extends StatelessWidget {
       // Full width, or a menu's column centres it over the left-aligned rows.
       child: SizedBox(
         width: double.infinity,
-        child: Text(
-          text.toUpperCase(),
-          style: AppText.label.copyWith(color: tokens.textSecondary),
+        // Its own node, or a menu of one row reads title and row as one button.
+        child: Semantics(
+          container: true,
+          child: Text(
+            text.toUpperCase(),
+            style: AppText.label.copyWith(color: tokens.textSecondary),
+          ),
         ),
       ),
     );
@@ -288,7 +292,7 @@ class AppMenuItem extends StatefulWidget {
   /// a tint.
   final bool selected;
 
-  /// Carries the "Default" mark beside [label].
+  /// Carries the "Default" mark at the end of the row, before a trailing check or icon.
   final bool isDefault;
 
   /// Holds the hover fill while something this row opened is showing.
@@ -397,13 +401,14 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
         : ink;
     final trailing = _trailingIcon(tokens);
     final height = touch ? AppSizes.rowTouchMenu : AppSizes.controlMd;
+    final grows = widget.wraps || widget.isDefault;
 
     // The tint rides AppListRow's fast hover clock; density is still layout.
     return AnimatedContainer(
       duration: AppMotion.reduced(context, AppMotion.fast),
       curve: AppMotion.entrance,
-      height: widget.wraps ? null : height,
-      constraints: widget.wraps ? BoxConstraints(minHeight: height) : null,
+      height: grows ? null : height,
+      constraints: grows ? BoxConstraints(minHeight: height) : null,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: _fill(tokens),
@@ -430,8 +435,8 @@ class _AppMenuItemState extends State<AppMenuItem> with PressTracking {
                 isDefault: widget.isDefault,
                 name: Text(
                   widget.label,
-                  maxLines: widget.wraps ? 2 : null,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: widget.wraps && !widget.isDefault ? 2 : null,
+                  overflow: widget.isDefault ? null : TextOverflow.ellipsis,
                   style:
                       (touch ? AppText.body : AppText.ui).copyWith(color: ink),
                 ),
