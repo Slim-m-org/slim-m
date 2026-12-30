@@ -1,0 +1,110 @@
+--- a/common/darwin/Classes/FlutterRTCMediaStream.m
++++ b/common/darwin/Classes/FlutterRTCMediaStream.m
+@@ -1,3 +1,4 @@
++#import <QuartzCore/QuartzCore.h>
+ #import <objc/runtime.h>
+ #import "AudioUtils.h"
+ #import "CameraUtils.h"
+@@ -290,16 +291,9 @@
+       BOOL requestAccessForVideo = [videoConstraints isKindOfClass:[NSNumber class]]
+                                        ? [videoConstraints boolValue]
+                                        : [videoConstraints isKindOfClass:[NSDictionary class]];
+-#if !TARGET_IPHONE_SIMULATOR
+       if (requestAccessForVideo) {
+-        [self requestAccessForMediaType:AVMediaTypeVideo
+-                            constraints:constraints
+-                        successCallback:successCallback
+-                          errorCallback:errorCallback
+-                            mediaStream:mediaStream];
+-        return;
++        [self addMadeUpCameraTo:mediaStream];
+       }
+-#endif
+     }
+   }
+ 
+@@ -308,6 +302,71 @@
+   successCallback(mediaStream);
+ }
+ 
++/// Lab only: neither the simulator nor a rented Mac has a camera. Draws at 30 frames a second the pattern that
++/// scripts/lab/friend/pattern.py reads: the friend's number (LAB_NUMBER) and the clock in steps of 10 ms.
++- (void)addMadeUpCameraTo:(RTCMediaStream*)mediaStream {
++  const size_t width = 1280, height = 720, block = 72, columns = 16, left = 64, top = 216;
++  const int number = [NSProcessInfo.processInfo.environment[@"LAB_NUMBER"] intValue] & 3;
++  RTCVideoSource* videoSource = [self.peerConnectionFactory videoSource];
++  VideoProcessingAdapter* adapter = [[VideoProcessingAdapter alloc] initWithRTCVideoSource:videoSource];
++  RTCVideoCapturer* capturer = [[RTCVideoCapturer alloc] initWithDelegate:adapter];
++  dispatch_queue_t queue = dispatch_queue_create("lab.made-up-camera", DISPATCH_QUEUE_SERIAL);
++  dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
++  dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 30, NSEC_PER_MSEC);
++  dispatch_source_set_event_handler(timer, ^{
++    CVPixelBufferRef pixels = NULL;
++    NSDictionary* attributes = @{(id)kCVPixelBufferIOSurfacePropertiesKey : @{}};
++    if (CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
++                            (__bridge CFDictionaryRef)attributes, &pixels) != kCVReturnSuccess) {
++      return;
++    }
++    const int bits = number << 14 | (int)((long long)([NSDate date].timeIntervalSince1970 * 100) % 16384);
++    CVPixelBufferLockBaseAddress(pixels, 0);
++    uint8_t* bright = (uint8_t*)CVPixelBufferGetBaseAddressOfPlane(pixels, 0);
++    size_t brightRow = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0);
++    for (size_t y = 0; y < height; y++) {
++      uint8_t* line = bright + y * brightRow;
++      memset(line, 90, width);
++      if (y < top || y >= top + 4 * block) {
++        continue;
++      }
++      const size_t row = (y - top) / block;
++      for (size_t column = 0; column < columns; column++) {
++        const BOOL even = column % 2 == 0, on = bits >> (columns - 1 - column) & 1;
++        const BOOL white = row == 0 ? even : row == 1 ? on : row == 2 ? !on : !even;
++        memset(line + left + column * block, white ? 235 : 16, block);
++      }
++    }
++    memset(CVPixelBufferGetBaseAddressOfPlane(pixels, 1), 128, CVPixelBufferGetBytesPerRowOfPlane(pixels, 1) * (height / 2));
++    CVPixelBufferUnlockBaseAddress(pixels, 0);
++    RTCCVPixelBuffer* buffer = [[RTCCVPixelBuffer alloc] initWithPixelBuffer:pixels];
++    CVPixelBufferRelease(pixels);
++    int64_t now = (int64_t)(CACurrentMediaTime() * NSEC_PER_SEC);
++    [adapter capturer:capturer
++        didCaptureVideoFrame:[[RTCVideoFrame alloc] initWithBuffer:buffer rotation:RTCVideoRotation_0 timeStampNs:now]];
++  });
++  dispatch_resume(timer);
++
++  NSString* trackId = [[NSUUID UUID] UUIDString];
++  RTCVideoTrack* track = [self.peerConnectionFactory videoTrackWithSource:videoSource trackId:trackId];
++  self.videoCapturerStopHandlers[trackId] = ^(CompletionHandler handler) {
++    dispatch_source_cancel(timer);
++    if (handler) {
++      handler();
++    }
++  };
++  track.settings = @{
++    @"deviceId" : @"made-up",
++    @"kind" : @"videoinput",
++    @"width" : @(width),
++    @"height" : @(height),
++    @"frameRate" : @30,
++    @"facingMode" : @"user",
++  };
++  [mediaStream addVideoTrack:track];
++  [self.localTracks setObject:[[LocalVideoTrack alloc] initWithTrack:track videoProcessing:adapter] forKey:trackId];
++}
++
+ - (int)getConstrainInt:(NSDictionary*)constraints forKey:(NSString*)key {
+   if (![constraints isKindOfClass:[NSDictionary class]]) {
+     return 0;
+@@ -683,6 +742,12 @@
+ 
+ - (void)getSources:(FlutterResult)result {
+   NSMutableArray* sources = [NSMutableArray array];
++  [sources addObject:@{
++    @"facing" : @"front",
++    @"deviceId" : @"made-up",
++    @"label" : @"Made-up camera",
++    @"kind" : @"videoinput",
++  }];
+   NSArray* videoDevices =  [self captureDevices];
+   for (AVCaptureDevice* device in videoDevices) {
+     [sources addObject:@{

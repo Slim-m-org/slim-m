@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -15,9 +16,12 @@ from playwright.sync_api import sync_playwright
 from driver import Common
 
 HERE = Path(__file__).parent
+SIZE = [int(v) for v in os.environ.get("LAB_SIZE", "1280x800").split("x")]
 # Sound never leaves the browser: the page's own ears hear it (page_media.js), the machine's loudspeaker does not.
-FLAGS = ["--mute-audio", "--disable-audio-output", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-         "--disable-background-networking", "--disable-component-update", "--no-first-run"]
+FLAGS = ["--mute-audio", "--disable-audio-output", "--enable-unsafe-swiftshader", "--disable-background-networking", "--disable-component-update", "--no-first-run",
+         # A Mac has a graphics card for this; elsewhere nobody's card is touched.
+         *([] if sys.platform == "darwin" else ["--use-gl=angle", "--use-angle=swiftshader"])]
+CARD = "() => { const gl = document.createElement('canvas').getContext('webgl2'); return gl ? gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : 'none'; }"
 
 
 class Driver(Common):
@@ -28,7 +32,7 @@ class Driver(Common):
         self.lines = []
         self.profile = tempfile.mkdtemp(prefix="lab-chrome-")
 
-    def do_start(self, url, width=1280, height=800, reader=True, phone=False, scale=1):
+    def do_start(self, url, width=SIZE[0], height=SIZE[1], reader=True, phone=False, scale=1):
         self.reader, self.scale = reader, scale
         self.context = self.play.chromium.launch_persistent_context(
             self.profile, channel="chrome", headless=True, args=FLAGS, bypass_csp=True, env={**os.environ, "PULSE_SERVER": "unix:/nonexistent"},
@@ -65,7 +69,7 @@ class Driver(Common):
         self.context = self.page = None
 
     def do_browser(self):
-        return self.page.evaluate("navigator.userAgent")
+        return {"browser": self.page.evaluate("navigator.userAgent"), "draws with": self.page.evaluate(CARD)}
 
     def programs(self):
         """The driver's own child, which has the browser under it."""
@@ -143,6 +147,9 @@ class Driver(Common):
     def do_foreground(self):
         self.page.bring_to_front()
         self.other.close()
+
+    def do_shown(self):
+        return self.page.evaluate("document.visibilityState") == "visible"
 
     def do_turn(self):
         size = self.page.viewport_size

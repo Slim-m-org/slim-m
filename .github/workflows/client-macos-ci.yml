@@ -138,12 +138,6 @@ jobs:
           path: ${{ runner.temp }}/parts/*.tar
           retention-days: 5
           if-no-files-found: error
-      - name: every part is there
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/lab/phone"
-          for part in web servers app-iphone; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/lab"; done
-          python3 scripts/lab/iphone_story.py check "$RUNNER_TEMP/lab"
       - name: python for the friends
         run: |
           set -euo pipefail
@@ -151,6 +145,12 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.66.1 psutil==7.2.2 pillow==13.0.0 numpy==2.6.0 pyobjc-framework-Vision==13.1
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts/lab/friend/iphone
+      - name: every part is there
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lab/phone"
+          for part in web servers app-iphone; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/lab"; done
+          "$RUNNER_TEMP/venv/bin/python" scripts/lab/iphone_story.py check "$RUNNER_TEMP/lab"
       - name: silent wires for the simulator's microphone and loudspeaker
         timeout-minutes: 8
         run: |

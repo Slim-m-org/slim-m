@@ -142,11 +142,18 @@ class PhoneSteps(Steps):
         self.app.find(name="Leave call", role="button")
 
     def chat(self):
-        """In a call people write in the call's own chat. On a phone it takes the place of the pictures."""
+        """In a call people write in the call's own chat, which is another room than the text channel. On a phone it takes the place of the pictures."""
         for friend in self.both:
-            if not any("Message #" in name for name in acts.names(friend)):
+            if not any(name.startswith("Message #General") for name in acts.names(friend)):
+                self.pictures() if friend is self.app else acts.to_call(friend)
                 friend.tap(name="Toggle text chat")
-                friend.find(name="Message #general", role="field")
+                friend.find(name="Message #General", role="field")
+
+    def in_channel(self):
+        if any(acts.in_call(friend) for friend in self.both):
+            self.chat()
+        else:
+            super().in_channel()
 
     def reaction(self):
         """Each gives one to a message of the other, whose screen then shows one more than before."""
@@ -202,10 +209,11 @@ class PhoneSteps(Steps):
         beside(self.app)
         return {"ok": not nameless and not missing and any("Reply" in name for name in menu), "buttons": len(buttons), "nameless": nameless, "missing": missing, "message menu": menu[:14], "long presses": presses}
 
-    def seen(self, sender, seconds=6, **how):
+    def seen(self, sender, seconds=6):
         """The simulator's made-up camera draws a moving bar and no clock, so the browser's picture of it is told by its movement."""
         if sender is not self.app:
-            return super().seen(sender, seconds, **how)
+            return super().seen(sender, seconds)
+        acts.to_call(self.web)
         tile = max((i for i in self.web.visible() if i["name"].startswith(f"{sender.name},")), key=lambda i: i["w"] * i["h"])
         looks, path = [], str(self.web.recorder.private / "look.png")
         for _ in range(seconds * 2):
@@ -219,7 +227,7 @@ class PhoneSteps(Steps):
         self.pictures()
         return super().camera()
 
-    def share(self):
+    def screen(self):
         """The browser shows its screen and the phone watches. The other way is tried too and only told: sending needs iOS to record the screen for an app."""
         self.pictures()
         self.web.tap(name="Share a screen", role="button")
@@ -234,14 +242,6 @@ class PhoneSteps(Steps):
         self.app.look("asked-to-share")
         said = [name for name in acts.names(self.app) if "shar" in name.lower() or "broadcast" in name.lower()]
         return {**told, "the phone after asking to share": said[:4], "windows of iOS": [a["window"] for a in self.app.ask("answered")][-2:]}
-
-    def cut(self, how):
-        self.chat()
-        return super().cut(how)
-
-    def bad_line(self):
-        self.chat()
-        return super().bad_line()
 
     def locked(self):
         """In the pocket: the screen is off and the call goes on."""
@@ -366,7 +366,7 @@ def play(number, given):
         if not came:
             return
         plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away),
-                (11, steps.locked), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.share)]
+                (11, steps.locked), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.screen)]
         for step, act in plan:
             if step in wanted and (step <= 6 or time.time() < until):
                 if not story.steps[-1]["ok"]:
