@@ -35,7 +35,8 @@ def found_space(friend, password):
 
 
 def invite(friend):
-    friend.tap(name="Invite a friend", role="button")
+    # A narrow window has no list of members with its button, but the first page of a new Space offers the same.
+    friend.tap(name=friend.find_any(names=["Invite a friend", "Invite friends"]), role="button")
     friend.tap(name="Copy link", role="button")
     end = time.time() + 10
     while "/invite/" not in (link := friend.ask("clipboard") or ""):
@@ -71,10 +72,24 @@ def to_channels(friend):
         friend.gone(name="Back to channels")
 
 
+def on_call_screen(friend):
+    return any(n.startswith(("Turn on camera", "Turn off camera")) for n in names(friend))
+
+
 def to_call(friend, name="General"):
     """The screen of the call one is in, from wherever one is."""
-    if friend.phone and not any(n.startswith(("Turn on camera", "Turn off camera")) for n in names(friend)):
+    if on_call_screen(friend):
+        return
+    if any(n.startswith("Back to the call") for n in names(friend)):
+        friend.tap(name="Back to the call", role="button")
+    else:
         join_call(friend, name)
+    friend.find_any(names=["Turn on camera", "Turn off camera"])
+
+
+def in_call(friend):
+    """Whether the friend's screen says so, on the call's own screen or on another."""
+    return any(n.startswith(("Leave call", "Back to the call")) for n in names(friend))
 
 
 def camera(friend, on):
@@ -91,7 +106,9 @@ def recover(friend):
         friend.key(key="Escape")
 
 
-def open_channel(friend, name):
+def open_channel(friend, name="general"):
+    if any(n.startswith(f"Message #{name}") for n in names(friend)):
+        return
     to_channels(friend)
     friend.tap(name=name, role="button")
     friend.find(name=f"Message #{name}", role="field")
@@ -129,6 +146,36 @@ def send_picture(friend, channel, code, caption):
     friend.find(name="Remove attachment", timeout=15)
     friend.fill(name=f"Message #{channel}", role="field", text=caption)
     send(friend)
+
+
+def share_screen(friend, wanted=()):
+    """Shares the first of `wanted` that the app offers, or else whatever stands first in its list. A browser asks nothing here. Tells what was on offer."""
+    to_call(friend)
+    before = set(names(friend))
+    friend.tap(name="Share a screen", role="button")
+    if friend.platform == "web":
+        friend.find(name="Stop sharing", timeout=20)
+        return []
+    time.sleep(4)
+    friend.look("share-choice")
+    offered = [i["name"] for i in friend.visible() if i["role"] in ("button", "radio", "img") and i["name"] and i["name"] not in before and i["name"] not in ("Cancel", "Close", "Dismiss")]
+    pick = next((o for w in wanted for o in offered if w in o), offered[0] if offered else None)
+    if not pick:
+        raise FriendError(f"{friend.name}: tapped Share a screen, but nothing is on offer")
+    friend.tap(name=pick, exact=True)
+    return offered
+
+
+def stop_sharing(friend):
+    to_call(friend)
+    friend.tap(name="Stop sharing", role="button")
+    friend.gone(name="Stop sharing")
+
+
+def watch(friend, sharer):
+    """A shared screen is shown only to those who ask for it."""
+    to_call(friend)
+    friend.tap(name=f"Watch {sharer.name}'s screen", role="button", timeout=20)
 
 
 def join_call(friend, name="General"):

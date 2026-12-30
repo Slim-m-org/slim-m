@@ -6,7 +6,6 @@
 
 .github/workflows/client-ci.yml 19
 .github/workflows/client-ios-ci.yml 11
-.github/workflows/client-macos-ci.yml 3
 .github/workflows/compose-smoke.yml 16
 .github/workflows/flatpak-ci.yml 4
 .github/workflows/hygiene.yml 3

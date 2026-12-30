@@ -21,8 +21,13 @@ class Steps:
         return self.pick.randrange(10**6)
 
     # Messages.
+    def in_channel(self):
+        for friend in self.both:
+            acts.open_channel(friend)
+
     def messages(self, count=2):
         """Each writes in turn, and the other sees it."""
+        self.in_channel()
         took = {f.name: [] for f in self.both}
         for n in range(count * 2):
             writer, reader = self.both[n % 2], self.both[1 - n % 2]
@@ -35,6 +40,7 @@ class Steps:
     def reaction(self):
         """Each gives one to a message of the other, whose screen then shows one more than before."""
         shown = lambda friend: sum("reaction, " in name for name in acts.names(friend))
+        self.in_channel()
         told = {}
         for writer, reader in (self.both, reversed(self.both)):
             text, reaction = self.line(), self.pick.choice(acts.REACTIONS)
@@ -51,6 +57,7 @@ class Steps:
 
     def picture(self):
         """Each sends a picture with a pattern of its own, and the other's screen shows that very pattern."""
+        self.in_channel()
         told = {}
         for sender, reader in (self.both, reversed(self.both)):
             code, caption = self.pick.randrange(1, 16384), self.line()
@@ -78,20 +85,23 @@ class Steps:
             friend.ask("record_stop")
         return media.report(self.story.recorder, [f.name for f in self.both], part, cut)
 
+    def on_call(self):
+        """Steps during a call can be played alone, too."""
+        for friend in self.both:
+            if not acts.in_call(friend):
+                acts.join_call(friend)
+
     def call(self):
         for friend in self.both:
             acts.join_call(friend)
         time.sleep(3)
         return self.talk("call")
 
-    def talk_in_call(self, part, count=1):
-        return self.talk(part, count)
-
-    def seen(self, sender, seconds=6, **how):
+    def seen(self, sender, seconds=6):
         """How the sender's moving picture looks to the other."""
         other = self.both[1 - self.both.index(sender)]
         acts.to_call(other)
-        told = media.judge(other.ask("watch", who=sender.number, seconds=seconds), **how)
+        told = media.judge(other.ask("watch", who=sender.number, seconds=seconds))
         return {**told, "ok": told["picture"] == "moving"}
 
     def camera(self):
@@ -103,15 +113,45 @@ class Steps:
             acts.camera(sender, False)
         return {"ok": all(t.pop("ok") for t in told.values()), **told}
 
+    def share(self, sender, wanted=()):
+        """What the sender's screen shows moves on the other's screen too, and goes when the sender stops."""
+        other = self.both[1 - self.both.index(sender)]
+        offered = acts.share_screen(sender, wanted)
+        try:
+            acts.watch(other, sender)
+            time.sleep(4)
+            told = self.seen(sender)
+            other.look(f"{sender.name}-shares")
+        finally:
+            acts.stop_sharing(sender)
+        other.gone(name=f"Watch {sender.name}'s screen")
+        return {**told, **({"offered": [o[:40] for o in offered[:8]]} if offered else {})}
+
+    def screen(self):
+        """Each shares the whole screen. On the app's one stands a window with the lab's pattern."""
+        if self.app.platform != "web":
+            self.app.ask("show_pattern")
+        told = {f"{sender.name} shares": self.share(sender, ("Screen", "screen", "Display")) for sender in self.both}
+        return {"ok": all(t.pop("ok") for t in told.values()), **told}
+
+    def one_window(self):
+        self.app.ask("show_pattern")
+        return self.share(self.app, ("Lab pattern",))
+
     def cut(self, how):
         """The app's way to the Space is gone for a while. Nobody touches the app; then all has to be as before."""
+        self.on_call()
+        self.in_channel()
         text, own = self.line(), self.line()
         self.app.network("cut", how=how)
         gone = time.time()
         acts.write(self.web, "general", text)
         time.sleep(max(0, GONE_S / 2 - (time.time() - gone)))
         self.app.look("while-cut")
-        during = [n for n in acts.names(self.app) if any(word in n.lower() for word in ("connect", "offline", "waiting", "trying"))][:5]
+        shown = acts.names(self.app)
+        if any(text in n for n in shown):
+            raise RuntimeError("the way was to be cut, but a message came through")
+        during = [n for n in shown if any(word in n.lower() for word in ("connect", "offline", "waiting", "trying"))][:5]
         time.sleep(max(0, GONE_S - (time.time() - gone)))
         self.app.network("back")
         back = time.time()
@@ -119,23 +159,30 @@ class Steps:
         caught_up = round(time.time() - back, 1)
         acts.write(self.app, "general", own)
         self.web.find(name=own, timeout=20)
-        in_call = [any(n == "Leave call" for n in acts.names(f)) for f in self.both]
+        in_call = [acts.in_call(f) for f in self.both]
         heard = self.talk("after-the-cut", 1)
         return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}
 
     def bad_line(self):
         """Each kind of bad line for one sentence each way and one message. With 20 % lost only the message and the call itself must survive."""
+        self.on_call()
+        self.in_channel()
         told, good = {}, True
         for title, how in (("5 % lost", {"loss": 5}), ("20 % lost", {"loss": 20}), ("300 kbit", {"kbit": 300}), ("300 ms, unsteady", {"delay_ms": 300, "jitter_ms": 60})):
             self.app.network("slow", **how)
+            before = dict(self.app.way.line.passed)
             try:
                 heard = self.talk("bad-" + "".join(c for c in title if c.isalnum()), 1)
                 text = self.line()
                 sent = acts.write(self.web, "general", text)
                 self.app.find(name=text, timeout=30)
-                in_call = "Leave call" in acts.names(self.app)
+                in_call = acts.in_call(self.app)
+                moved = {key: now - before[key] for key, now in self.app.way.line.passed.items()}
+                if how.get("loss") and not moved["lost"]:
+                    raise RuntimeError(f"the relay was to lose packets but lost none: {moved}")
                 good = good and in_call and (heard["ok"] or how.get("loss") == 20)
-                told[title] = {"heard": {k: v for k, v in heard.items() if k != "ok"}, "message after s": round(time.time() - sent, 1), "in the call": in_call}
+                told[title] = {"heard": {k: v for k, v in heard.items() if k != "ok"}, "message after s": round(time.time() - sent, 1), "in the call": in_call,
+                               "on the way": {"kB": (moved["up"] + moved["down"]) // 1000, "packets lost": moved["lost"]}}
             except FriendError as error:
                 good, told[title] = False, str(error)
             finally:
@@ -144,6 +191,7 @@ class Steps:
 
     def away(self):
         """The app is put away in the middle of the call, everybody talks on, and it comes back."""
+        self.on_call()
         self.app.ask("background")
         time.sleep(2)
         shown = self.app.ask("shown")
@@ -151,18 +199,18 @@ class Steps:
             heard = self.talk("away", 1)
         finally:
             self.app.ask("foreground")
-        self.app.find(name="Leave call", role="button")
+        self.app.find_any(names=["Leave call", "Back to the call"])
         return {**heard, "ok": heard["ok"] and not shown, "app on the screen meanwhile": shown}
 
     def sizes(self, sizes):
-        """The window at several sizes: the call stays, and nothing with a name lies outside the window."""
+        """The window at several sizes: no button lies outside of it."""
         told, good = {}, True
         for width, height in sizes:
             real = self.app.ask("size", width=width, height=height)
             time.sleep(2)
             self.app.look(f"size-{width}x{height}")
             screen = self.app.ask("view", quiet=True)["screen"]
-            left, top = screen.get("x", 0), screen.get("y", 0)
+            left = screen.get("x", 0)
             items = self.app.visible()
             outside = [i["name"][:40] for i in items if i["role"] == "button" and (i["x"] + i["w"] > left + screen["width"] + 2 or i["x"] < left - 2)]
             told[f"{width}x{height}"] = {"really": real, "things": len(items), "buttons outside": outside[:5]}
@@ -170,26 +218,29 @@ class Steps:
         return {"ok": good, **told}
 
     def reader(self):
-        """What a screen reader is told: every button has a name, the call's buttons are there, and so is the message menu."""
-        told = self.app.tree("reader")
-        buttons = [i for i in told["items"] if i["role"] == "button" and i["w"] > 0 and i["h"] > 0]
-        nameless = [[round(i[k]) for k in "xywh"] for i in buttons if not i["name"].strip()]
-        names = [i["name"].split("\n")[0] for i in buttons]
-        wanted = {"leave": "Leave call", "camera": "Turn on camera", "screen": "Share a screen", "microphone": "Mute"}
-        missing = [key for key, name in wanted.items() if not any(name.lower() in n.lower() for n in names)]
+        """What a screen reader is told: every button has a name, the call's buttons are there, and so is the message menu. Fields without a name are told, too."""
+        acts.to_call(self.app)
+        on_call = self.app.tree("reader-call")["items"]
+        calls = [i["name"].split("\n")[0] for i in on_call if i["role"] == "button"]
+        missing = [name for name in ("Mute", "Deafen", "Turn on camera", "Share a screen", "Leave call") if name not in calls]
         text = self.line()
+        acts.open_channel(self.app)
         acts.write(self.app, "general", text)
+        in_channel = self.app.tree("reader-channel")["items"]
+        nameless = {role: list(dict.fromkeys(tuple(round(i[k]) for k in "xywh") for i in on_call + in_channel if i["role"] == role and not i["name"].strip())) for role in ("button", "field")}
+        before = set(acts.names(self.app))
         self.app.tap(name=text, button=3)
         time.sleep(1.5)
-        menu = [n for n in acts.names(self.app) if n and n not in names]
-        self.app.tree("message-menu")
+        menu = [n for n in acts.names(self.app) if n and n not in before and len(n) < 40]
+        self.app.tree("reader-menu")
         self.app.look("message-menu")
         self.app.key(key="Escape")
-        return {"ok": not nameless and not missing and any("Reply" in n for n in menu), "buttons": len(buttons), "nameless": nameless, "missing": missing,
-                "message menu": [n for n in menu if len(n) < 40][:14]}
+        return {"ok": not nameless["button"] and not missing and any("Reply" in n for n in menu), "things": [len(on_call), len(in_channel)], "missing in the call": missing,
+                "without a name": nameless, "message menu": menu[:14]}
 
     def cost(self, seconds=15):
         """Processor and memory of the app in the call, over some seconds."""
+        self.on_call()
         before, begin = {f.name: f.ask("cost") for f in self.both}, time.time()
         time.sleep(seconds)
         passed = time.time() - begin

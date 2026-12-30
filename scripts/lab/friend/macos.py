@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""The Mac app on the screen of a rented Mac. Things are found in the tree that macOS gives a screen reader; the pointer and the keys are the system's own input events."""
+import os
+import plistlib
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import psutil
+from PIL import Image
+
+import mac_api
+import mac_tree
+from driver import Common, NotSeen, run, tidy
+from mac_input import Hand, combination
+from mac_questions import Questions
+from mac_sound import Sound
+
+APP = Path(os.environ.get("LAB_APP", "/Applications/slim-m.app"))
+NAME, IDENTITY = "slimm_app", "top.npcserver.slimm"
+KEPT = Path.home() / "Library/Containers" / IDENTITY / "Data"
+HOLDS = ("Library/Application Support", "Library/Caches", "Library/HTTPStorages", "Library/Preferences", "Library/Saved Application State", "Documents", "tmp")
+WIDE = 500  # The start picture is narrower than this, the app never is.
+
+
+def forget():
+    """Makes the app as new as on the day it was bought: all that it kept goes."""
+    for folder in (KEPT / hold for hold in HOLDS):
+        for one in folder.iterdir() if folder.is_dir() else ():
+            shutil.rmtree(one) if one.is_dir() and not one.is_symlink() else one.unlink()
+    subprocess.run(["killall", "cfprefsd"], capture_output=True)  # It would write the old settings back.
+    while subprocess.run(["security", "delete-generic-password", "-s", "flutter_secure_storage_service"], capture_output=True).returncode == 0:
+        pass
+
+
+class Driver(Common):
+    def __init__(self):
+        super().__init__()
+        self.hand, self.sound, self.questions = Hand(mac_api), Sound(), Questions(mac_api, self)
+        self.folder = Path(tempfile.mkdtemp(prefix="lab-mac-"))
+        self.pid = self.app = self.pattern = None
+        self.log, self.since, self.asked_at = self.folder / "app.log", time.time(), 0
+        self.size = mac_api.enlarge(1280, 800)
+
+    # The app's life.
+    def do_start(self, width=None, height=None, fresh=True, path=None):
+        """Opens the app as a double click does, so that every question of the system is asked in the app's own name."""
+        self.path = Path(path) if path else getattr(self, "path", APP)
+        if self._find():
+            self.do_stop(hard=True)  # Left over from a helper that was ended.
+        if fresh:
+            forget()
+        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--stdout", self.log, "--stderr", self.log)
+        self._until(self._find, 60, "the app does not start")
+        self.app = mac_api.app(self.pid)
+        self._until(lambda: self.questions.answer() or self._window(), 60, "no window of the app")
+        time.sleep(1)
+        mac_api.put(self.app, "AXEnhancedUserInterface", True)  # What VoiceOver sets when it begins to read an app.
+        self._place(0, 25)
+        if width:
+            self.do_size(width, height)
+        return {"version": self.do_version(), "screen": self.size, "window": self.app_box(), "rights of this helper": mac_api.rights()}
+
+    def do_version(self):
+        path = self.path / "Contents/Info.plist"
+        return plistlib.loads(path.read_bytes())["CFBundleShortVersionString"] if path.exists() else None
+
+    def _find(self):
+        within = str(self.path / "Contents")
+        for one in psutil.process_iter(["pid", "name", "exe"]):
+            if one.info["name"] == NAME and (one.info["exe"] or "").startswith(within):
+                self.pid = one.info["pid"]
+                return True
+        return False
+
+    def do_alive(self):
+        return bool(self.pid) and psutil.pid_exists(self.pid) and psutil.Process(self.pid).status() != psutil.STATUS_ZOMBIE
+
+    def do_stop(self, hard=False):
+        """Command and Q as a person ends it; tells `stuck` when that was not enough."""
+        if not self.pid:
+            return None
+        if not hard and self.do_alive():
+            self.do_key("Control+q")
+        end, told = time.monotonic() + (0 if hard else 10), "ended"
+        while self.do_alive():
+            if time.monotonic() > end:
+                os.kill(self.pid, signal.SIGKILL)
+                told = "killed" if hard else "stuck"
+                end += 10
+            time.sleep(0.2)
+        self.pid = self.app = None
+        return told
+
+    def programs(self):
+        return [self.pid] if self.pid else []
+
+    def close(self):
+        self.sound.stop()
+        self.do_stop()
+        if self.pattern:
+            self.pattern.terminate()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    # Windows.
+    def _windows(self):
+        return [w for w in mac_api.windows() if w["pid"] == self.pid and w["w"] >= WIDE]
+
+    def _window(self):
+        return next(iter(self._windows()), None)
+
+    def _main(self):
+        """The window as the tree knows it, to be moved and sized."""
+        found = [w for w in mac_api.get(self.app, "AXWindows") or [] if (mac_api.get(w, "AXSize") or (0,))[0] >= WIDE]
+        if not found:
+            raise NotSeen("the app has no window")
+        return found[0]
+
+    def _place(self, x, y):
+        mac_api.put(self._main(), "AXPosition", (x, y))
+        time.sleep(0.5)
+
+    def do_size(self, width, height):
+        """Tells the size the window really took: the app has a smallest size, and the screen a largest."""
+        self._place(0, 25)
+        mac_api.put(self._main(), "AXSize", (width, height))
+        time.sleep(1.5)
+        return [round(v) for v in mac_api.get(self._main(), "AXSize")]
+
+    def do_shown(self):
+        return bool(self._window())
+
+    def do_background(self):
+        """Command and H, which hides the app."""
+        self.do_key("Control+h")
+        self._until(lambda: not self._window(), 5, "the app does not hide")
+
+    def do_foreground(self):
+        run("open", "-a", self.path)
+        self._until(self._window, 10, "the app does not come back")
+        time.sleep(1)
+
+    def _to_front(self):
+        """Keys go to the window in front, so that must be the app's."""
+        front = next((w for w in mac_api.windows() if w["layer"] == 0), None)
+        if front and front["pid"] != self.pid:
+            self.do_foreground()
+
+    # Seeing.
+    def elements(self, every=False):
+        if not self.app:
+            raise NotSeen("the app does not run")
+        if time.monotonic() > self.asked_at + 1:
+            self.questions.answer()
+            self.asked_at = time.monotonic()
+        focus = mac_api.get(self.app, "AXFocusedUIElement")
+        found = mac_tree.walk(mac_api.get(self.app, "AXWindows") or [], mac_api.attributes, lambda one: bool(mac_api.get(one, "AXFocused")) or one == focus, every)
+        box = self.app_box()
+        return found if every or not box else mac_tree.inside(found, box)
+
+    def matches(self, name=None, role=None, exact=False, seen=None):
+        """The tree gives text fields no name of their own (Flutter leaves it out on a Mac), so those are told apart by the words a person sees in or above them."""
+        seen = self.seen() if seen is None else seen
+        found = super().matches(name, role, exact, seen)
+        if found or role != "field" or not name or self.by_picture:
+            return found
+        fields = [i for i in seen if i["role"] == "field" and not i["name"]]
+        return mac_tree.by_hint(fields, self.words(), name) if fields else []
+
+    def picture(self):
+        path = self.folder / "screen.png"
+        run("screencapture", "-x", "-t", "png", path)
+        with Image.open(path) as image:
+            image.load()
+        wide, high = mac_api.display()
+        return image if image.width == wide else image.resize((wide, high))
+
+    def screen(self):
+        left, top, right, bottom = self.app_box() or (0, 0, *mac_api.display())
+        return {"width": right - left, "height": bottom - top, "x": left, "y": top, "scale": 1}
+
+    def app_box(self):
+        window = self._window() if self.pid else None
+        if not window:
+            return None
+        wide, high = mac_api.display()
+        return max(0, round(window["x"])), max(0, round(window["y"])), min(wide, round(window["x"] + window["w"])), min(high, round(window["y"] + window["h"]))
+
+    def do_around(self):
+        """What else is on the screen, and what the system has asked so far."""
+        return {"windows": mac_api.windows(), "asked": self.questions.told, "sizes the screen has": mac_api.displays()}
+
+    # Doing.
+    def click(self, x, y, button=1, hold=0.05):
+        over = next((w for w in mac_api.windows() if w["layer"] < 1000 and w["x"] <= x < w["x"] + w["w"] and w["y"] <= y < w["y"] + w["h"]), None)
+        self.hand.click(x, y, button == 3, hold)
+        return {} if over and over["pid"] == self.pid else {"under": over and over["owner"]}
+
+    def do_hover(self, **what):
+        item = self.locate(**what)
+        mac_api.pointer("move", item["x"] + item["w"] / 2, item["y"] + item["h"] / 2)
+
+    def do_type(self, text, delay=0.02):
+        self._to_front()
+        self.hand.type(text, delay)
+
+    def do_key(self, key):
+        self._to_front()
+        held, code = combination(key)
+        self.hand.press(code, held)
+
+    def do_scroll(self, dy, x=None, y=None):
+        left, top, right, bottom = self.app_box()
+        mac_api.pointer("move", x or (left + right) / 2, y or (top + bottom) / 2)
+        mac_api.wheel(-dy)
+
+    def do_fill(self, text, secret=False, delay=0.02, **what):
+        """When the tree does not tell of the cursor or of what was typed, the picture has to show the text."""
+        try:
+            return super().do_fill(text, secret, delay, **what)
+        except NotSeen as error:
+            told = str(error)
+            if "no cursor" not in told and "does not stand" not in told:
+                raise
+            if "no cursor" in told:
+                self.do_type(text, delay)
+            if not secret:
+                want = tidy(text).lower()
+                self._until(lambda: any(want in tidy(w["name"]).lower() for w in self.words()), 8, f"{told}, and the text is not in the picture either")
+            return {"by": "blind", "told": told}
+
+    def copy(self, text):
+        subprocess.run(["pbcopy"], input=text.encode(), check=True, env={**os.environ, "LANG": "en_US.UTF-8"})
+
+    def do_clipboard(self):
+        """macOS may first ask whether what another program copied may be read here."""
+        with subprocess.Popen(["pbpaste"], stdout=subprocess.PIPE, env={**os.environ, "LANG": "en_US.UTF-8"}) as reading:
+            for _ in range(15):
+                try:
+                    return reading.communicate(timeout=1)[0].decode()
+                except subprocess.TimeoutExpired:
+                    self.questions.answer()
+            reading.kill()
+        raise NotSeen("the clipboard could not be read")
+
+    def do_paste_file(self, path):
+        if not mac_api.copy_png(Path(path).read_bytes()):
+            raise RuntimeError("the picture did not get onto the clipboard")
+        self.do_key("Control+v")
+
+    def do_show_pattern(self):
+        """A window of another program with the lab's clock pattern, below the app, for sharing the screen."""
+        if not self.pattern or self.pattern.poll() is not None:
+            here = Path(__file__).with_name("mac_window.py")
+            self.pattern = subprocess.Popen([sys.executable, here, str(self.number), "20", str(self.size[1] - 120)])
+            self._until(lambda: any(w["title"] == "Lab pattern" or w["pid"] == self.pattern.pid for w in mac_api.windows()), 15, "no pattern window")
+            self.do_foreground()
+
+    # Sound.
+    def do_say(self, path):
+        return self.sound.say(path)
+
+    def do_record(self, folder):
+        self.sound.record(Path(folder))
+
+    def do_record_stop(self):
+        return self.sound.stop()
+
+    def do_log(self):
+        """What the app wrote, and what macOS wrote down about it."""
+        own = self.log.read_text(errors="replace").splitlines() if self.log.exists() else []
+        begin = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.since))
+        try:
+            system = run("log", "show", "--start", begin, "--process", NAME, "--style", "compact", timeout=75).decode(errors="replace").splitlines()
+        except (subprocess.SubprocessError, OSError) as error:
+            system = [f"macOS' own log could not be read: {type(error).__name__}"]
+        return [*own, f"-- macOS about the app, the last of {len(system)} lines", *system[-3000:]]
