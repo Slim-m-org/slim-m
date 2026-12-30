@@ -3,6 +3,14 @@ import FlutterMacOS
 import ServiceManagement
 
 class MainFlutterWindow: NSWindow {
+  /// Set by `close()`, which `orderOut` never calls.
+  private(set) var wasClosed = false
+
+  override func close() {
+    wasClosed = true
+    super.close()
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame

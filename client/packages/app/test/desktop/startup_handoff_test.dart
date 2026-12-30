@@ -117,6 +117,33 @@ void main() {
     expect(port.showTitleBarCalls, 0);
   });
 
+  /// AppKit ends the app when its only window is ordered out, so the start
+  /// must resize it in place.
+  testWidgets('macOS never hides the only window at the start', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final port = FakeDesktopWindowPort();
+    shell = shellFor(port, chrome: DesktopPlatform.macOS);
+    tester.view.physicalSize = const Size(360, 232);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await shell.prepareHandoff(_container());
+
+    expect(port.hideCalls, 0);
+    expect(port.lastSize, WindowGeometry.fallback.windowedSize);
+
+    var done = false;
+    unawaited(shell.revealAfterHandoff().then((_) => done = true));
+    final size = WindowGeometry.fallback.windowedSize;
+    tester.view.physicalSize = Size(size.width, size.height - 28);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
+    await tester.pump();
+    expect(done, isTrue, reason: 'the title bar is not part of the view');
+    expect(port.hideCalls, 0);
+  });
+
   testWidgets('prepareHandoff hides the window, unlocks resizing, and falls '
       'back to the default geometry with nothing saved yet', (tester) async {
     SharedPreferences.setMockInitialValues({});
