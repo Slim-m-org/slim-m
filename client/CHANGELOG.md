@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.175.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.174.0...client-v0.175.0) (2026-12-30)
+
+
+### Features
+
+* tidy the profile card, call tiles and permission names ([#2761](https://github.com/Slim-m-org/slim-m/issues/2761)) ([6510940](https://github.com/Slim-m-org/slim-m/commit/65109400b3e0dd25878edf3580e4d611e842845c))
+
 ## [0.174.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.173.0...client-v0.174.0) (2026-12-29)
 
 
