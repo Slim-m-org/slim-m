@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""A made-up person uses the real slim-m app in the iPhone simulator through its screen, together with a friend in a browser, on a throwaway Space.
+
+    iphone_story.py BUILT PHONE OUT [--rounds 3] [--steps 1-6,9] [--seed 1]
+BUILT holds slimm-server, livekit, web/ and Runner.app; PHONE is the folder of friend/iphone/ready.py, which made the phone ready.
+"""
+import argparse
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+from slimlab import acts
+from slimlab.friend import HELPERS, Friend, FriendError
+from slimlab.native import Space
+from slimlab.recorder import Recorder
+from slimlab.steps import Steps
+from slimlab.story import TABLE, Story, summary
+
+NOT_HERE = {}  # Step and reason, once a run has shown that the simulator cannot do it.
+LETTERS = ("extra-small", "accessibility-large", "large")
+
+
+def numbers(text):
+    """1-6,9 as numbers."""
+    parts = [part.split("-") for part in text.split(",")]
+    return {n for part in parts for n in range(int(part[0]), int(part[-1]) + 1)}
+
+
+# What a person does differently on an iPhone.
+def beside(friend):
+    """A tap beside a sheet or a menu closes it."""
+    friend.ask("tap_at", x=60, y=60)
+    time.sleep(1)
+
+
+def account(friend, password):
+    friend.fill(name="Username", role="field", text=friend.name, timeout=40)
+    friend.fill(name="Password", role="field", text=password, secret=True)
+    friend.tap(name="Create account", role="button")
+    # The first person of a Space is asked what it is for; that page can wait, and is seen a moment longer while it closes.
+    while friend.find_any(names=["Skip", "general"], timeout=60) == "Skip":
+        with_care(friend.tap, name="Skip", role="button", timeout=2)
+        time.sleep(1)
+
+
+def found_space(friend, password):
+    friend.ask("start", within=300)
+    friend.tap(name="Connect to a Space", timeout=60)
+    field = friend.find_any(names=["Server address", "chat.example"], timeout=20)
+    friend.paste(name=field, role="field", text=friend.way.url)
+    friend.tap(name="Continue", role="button")
+    account(friend, password)
+
+
+def invite(friend):
+    """On a phone the way to an invite is the list of members, which slides in from the right, and a tap beside a sheet or list closes it."""
+    if friend.phone:
+        acts.open_channel(friend, "general")
+        friend.tap(name="Show members", role="button")
+    friend.tap(name="Invite a friend", role="button")
+    friend.find(name="Works for", timeout=20)  # Until the link is made the buttons are grey.
+    friend.tap(name="Copy link", role="button")
+    end = time.time() + 15
+    while "/invite/" not in (link := friend.ask("clipboard") or ""):
+        if time.time() > end:
+            raise FriendError(f"{friend.name}: tapped Copy link, but no link is on the clipboard: {link!r}")
+        time.sleep(0.5)
+    friend.look("invite")
+    if not friend.phone:
+        friend.tap(name="Close", role="button")
+        return link
+    for name in ("Who can use it", "Invite a friend"):
+        beside(friend)
+        friend.gone(name=name)
+    return link
+
+
+def join(friend, link, password, by):
+    """The invite link is pasted into the app, or tapped somewhere else, which opens the app."""
+    friend.ask("start", within=300)
+    friend.find(name="I have an invite", timeout=60)
+    if by == "paste":
+        friend.tap(name="I have an invite")
+        friend.paste(name="Invite code", role="field", text=link)
+        friend.tap(name="Continue", role="button")
+    else:
+        friend.ask("open", url=f"slimm://join?server={friend.way.url}&code={link.rstrip('/').rsplit('/', 1)[1]}")
+    account(friend, password)
+
+
+def send_photo(friend, channel, code, caption):
+    """From the phone's photos, through the strip above the keyboard."""
+    path = str(friend.recorder.private / f"picture-{code}.png")
+    friend.ask("draw", path=path, code=code)
+    friend.paste_file(path=path)
+    friend.tap(name="More actions", role="button")
+    friend.tap(name="Photo library", role="button")
+    friend.tap(name="Attach photo", timeout=30)  # The newest comes first.
+    friend.find(name="Remove attachment", timeout=30)
+    friend.tap(name="Close photo strip", role="button")
+    friend.fill(name=f"Message #{channel}", role="field", text=caption)
+    friend.tap(name="Send message", role="button")
+
+
+def menu_of(friend, text):
+    """Holds the finger on a message until its menu opens. Tells how many times that took, for once should be enough."""
+    for presses in (1, 2):
+        friend.tap(name=text, button=3)
+        try:
+            friend.find(name="Reply", role="button", by="tree", timeout=5)
+            return presses
+        except FriendError:
+            if presses == 2:
+                raise
+
+
+def movement(looks):
+    """moving, frozen or flat, from small grey pictures of one tile, and how much of it changed from look to look."""
+    changed = [round(sum(difference > 25 for difference in ImageChops.difference(old, new).tobytes()) / (old.width * old.height), 3) for old, new in zip(looks, looks[1:])]
+    if any(high - low < 20 for low, high in (look.getextrema() for look in looks)):
+        return "flat", changed
+    # A face that lights up while somebody speaks changes far less than this.
+    return "moving" if sum(share > 0.02 for share in changed) > len(changed) * 0.7 else "frozen", changed
+
+
+class PhoneSteps(Steps):
+    def pictures(self):
+        """The page of the call with everybody's picture."""
+        if "Back to call" in acts.names(self.app):
+            self.app.tap(name="Back to call", role="button")
+        self.app.find(name="Leave call", role="button")
+
+    def chat(self):
+        """In a call people write in the call's own chat. On a phone it takes the place of the pictures."""
+        for friend in self.both:
+            if not any("Message #" in name for name in acts.names(friend)):
+                friend.tap(name="Toggle text chat")
+                friend.find(name="Message #general", role="field")
+
+    def reaction(self):
+        """Each gives one to a message of the other, whose screen then shows one more than before."""
+        shown = lambda friend: sum("reaction, " in name for name in acts.names(friend))
+        told = {}
+        for writer, reader in (self.both, reversed(self.both)):
+            text, reaction = self.line(), self.pick.choice(acts.REACTIONS)
+            acts.write(writer, "general", text)
+            reader.find(name=text, timeout=15)
+            before, given = shown(writer), time.time()
+            if reader is self.app:
+                told["long presses until the menu came"] = menu_of(reader, text)
+                reader.tap(name=reaction, role="button", by="tree")
+            else:
+                acts.react(reader, text, reaction)
+            while shown(writer) <= before:
+                if time.time() - given > 20:
+                    raise FriendError(f"{reader.name} gave {reaction}, but {writer.name} is not shown it")
+                time.sleep(0.2)
+            told[f"{reader.name} gives {reaction}"] = {"seen after s": round(time.time() - given, 1)}
+        return told
+
+    def picture(self):
+        """Each sends a picture with a pattern of its own, and the other's screen shows that very pattern."""
+        told = {}
+        for sender, reader in (self.both, reversed(self.both)):
+            code, caption = self.pick.randrange(1, 16384), self.line()
+            (send_photo if sender is self.app else acts.send_picture)(sender, "general", code, caption)
+            sent = time.time()
+            reader.find(name=caption, timeout=30)
+            while [3, code] not in (seen := reader.ask("codes")):
+                if time.time() - sent > 60:
+                    raise FriendError(f"{reader.name} got the words but the picture {code} is not on the screen, only {seen}")
+                time.sleep(0.5)
+            told[f"{sender.name} to {reader.name}"] = {"read back after s": round(time.time() - sent, 1)}
+        return told
+
+    def reader(self):
+        """What VoiceOver is told: every button of the call has a name, the ones people need are there, and so is the menu of a message."""
+        self.pictures()
+        buttons = [i for i in self.app.tree("reader")["items"] if i["role"] == "button" and i["w"] > 0 and i["h"] > 0]
+        nameless = [[round(i[k]) for k in "xywh"] for i in buttons if not i["name"].strip()]
+        names = [i["name"].split("\n")[0] for i in buttons]
+        missing = [name for name in ("Leave call", "Turn on camera", "Share a screen", "Mute") if name not in names]
+        self.chat()
+        text, before = self.line(), acts.names(self.app)
+        acts.write(self.app, "general", text)
+        presses = menu_of(self.app, text)
+        time.sleep(1)
+        menu = [name for name in acts.names(self.app) if name not in before and text not in name]
+        self.app.tree("message-menu")
+        self.app.look("message-menu")
+        beside(self.app)
+        return {"ok": not nameless and not missing and any("Reply" in name for name in menu), "buttons": len(buttons), "nameless": nameless, "missing": missing, "message menu": menu[:14], "long presses": presses}
+
+    def seen(self, sender, seconds=6, **how):
+        """The simulator's made-up camera draws a moving bar and no clock, so the browser's picture of it is told by its movement."""
+        if sender is not self.app:
+            return super().seen(sender, seconds, **how)
+        tile = max((i for i in self.web.visible() if i["name"].startswith(f"{sender.name},")), key=lambda i: i["w"] * i["h"])
+        looks, path = [], str(self.web.recorder.private / "look.png")
+        for _ in range(seconds * 2):
+            self.web.ask("shot", path=path, quiet=True)
+            looks.append(Image.open(path).convert("L").crop((tile["x"], tile["y"], tile["x"] + tile["w"], tile["y"] + tile["h"])).resize((64, 36)))
+            time.sleep(0.5)
+        picture, changed = movement(looks)
+        return {"ok": picture == "moving", "picture": picture, "changed share": changed}
+
+    def camera(self):
+        self.pictures()
+        return super().camera()
+
+    def share(self):
+        """The browser shows its screen and the phone watches. The other way is tried too and only told: sending needs iOS to record the screen for an app."""
+        self.pictures()
+        self.web.tap(name="Share a screen", role="button")
+        self.app.tap(name=f"Watch {self.web.name}'s screen", timeout=20)
+        time.sleep(4)
+        told = self.seen(self.web)
+        self.app.look("watching")
+        self.web.tap(name="Stop sharing", role="button")
+        time.sleep(2)
+        self.app.tap(name="Share a screen", role="button")
+        time.sleep(8)
+        self.app.look("asked-to-share")
+        said = [name for name in acts.names(self.app) if "shar" in name.lower() or "broadcast" in name.lower()]
+        return {**told, "the phone after asking to share": said[:4], "windows of iOS": [a["window"] for a in self.app.ask("answered")][-2:]}
+
+    def cut(self, how):
+        self.chat()
+        return super().cut(how)
+
+    def bad_line(self):
+        self.chat()
+        return super().bad_line()
+
+    def locked(self):
+        """In the pocket: the screen is off and the call goes on."""
+        self.app.ask("lock")
+        try:
+            heard = self.talk("locked", 1)
+            stays = self.app.ask("locked")
+        finally:
+            self.app.ask("unlock")
+            self.app.ask("foreground")
+        self.app.find(name="Leave call", role="button", timeout=20)
+        return {**heard, "ok": heard["ok"] and stays, "the screen was locked meanwhile": stays}
+
+    def looks(self):
+        """Other letter sizes, dark, and the phone on its side, in the call: its buttons stay, and nothing with a name leaves the screen."""
+        self.pictures()
+        told, good = {}, True
+        for title, what, how in [(size, "look_like", {"letters": size}) for size in LETTERS] + [(a, "look_like", {"appearance": a}) for a in ("dark", "light")] + [("on its side", "turn", {}), ("upright", "turn", {})]:
+            self.app.ask(what, **how)
+            time.sleep(3)
+            self.app.look(title.replace(" ", "-"))
+            items, screen = self.app.visible(), self.app.ask("view", quiet=True)["screen"]
+            outside = [i["name"][:40] for i in items if i["role"] == "button" and (i["x"] + i["w"] > screen["width"] + 2 or i["y"] + i["h"] > screen["height"] + 2 or min(i["x"], i["y"]) < -2)]
+            stays = any(i["name"] == "Leave call" for i in items)
+            told[title] = {"things": len(items), "buttons outside": outside[:5], "Leave call": stays}
+            good = good and stays and not outside
+        return {"ok": good, **told}
+
+
+def with_care(act, *given, **more):
+    try:
+        return act(*given, **more)
+    except FriendError as error:
+        print("    ", str(error)[:300], flush=True)
+
+
+def driver_lives(given):
+    """The driver may die, which is no fault of the app; it is then started again before the next step."""
+    subprocess.run([sys.executable, "-u", str(HELPERS / "iphone/ready.py"), "driver", str(given.phone)], check=True, timeout=1300)
+
+
+def servers_said(space, to, name):
+    for log in (space.folder / "servers").glob("*.log"):
+        shutil.copy(log, to / f"{name}-{log.name}")
+
+
+def first_space(story, recorder, given, env):
+    """Step 1: the phone founds a Space of its own and makes an invite, and the invite lets the browser in."""
+    with Space(given.built, recorder.private / "first", "First") as space:
+        app, web = Friend("ann", "iphone", recorder, space.way(), 1, env("ann")), Friend("ben", "web", recorder, space.way(), 2)
+        try:
+            app.ask("fresh", within=400, app=str(given.built / "Runner.app"))
+            found_space(app, "lab-pass-ann-1")
+            link = invite(app)
+            acts.join(web, space.link(link, web.way), "lab-pass-ben-1")
+            text = f"hello {random.Random(story.seed).randrange(10**6)}"
+            acts.open_channel(app, "general")
+            acts.open_channel(web, "general")
+            acts.write(web, "general", text)
+            app.find(name=text, timeout=15)
+            return {"invite": "/invite/" in link, "the invited friend's words arrive": True}
+        except FriendError:
+            with_care(app.tree, "first-space")
+            raise
+        finally:
+            for friend in (app, web):
+                with_care(friend.look, "first-space")
+                with_care(friend.end)
+            servers_said(space, recorder.folder, "first")
+
+
+def play(number, given):
+    seed, wanted = given.seed + number - 1, given.steps
+    recorder = Recorder(given.out / f"round-{number}", given.out / "private" / f"round-{number}", seed=seed, platform="iphone simulator")
+    story = Story(recorder, seed)
+    env = lambda name: {"FILES": str(recorder.folder / name)}
+    print(f"== round {number}, seed {seed}", flush=True)
+    driver_lives(given)
+    until = time.time() + given.minutes * 60 / given.rounds
+    try:
+        if 1 in wanted:
+            story.step(1, lambda: first_space(story, recorder, given, env))
+        space = Space(given.built, recorder.private / "second").up()
+        story.after(space.down)
+        story.after(lambda: servers_said(space, recorder.folder, "second"))
+        app, web = Friend("cas", "iphone", recorder, space.way(), 1, env("cas")), Friend("dee", "web", recorder, space.way(), 2)
+        story.friends += [app, web]
+        for friend in story.friends:
+            story.after(friend.end)
+        steps = PhoneSteps(story, app, web)
+        by = ("paste", "tap")[(number - 1) % 2]
+
+        def come_together():
+            acts.found_space(web, "lab-pass-dee-1")
+            app.ask("fresh", within=400, app=str(given.built / "Runner.app"))
+            join(app, space.link(invite(web), app.way), "lab-pass-cas-1", by)
+            for friend in (web, app):
+                acts.open_channel(friend, "general")
+            return {"link": by, "windows of iOS": app.ask("answered")}
+
+        if not story.step(2, come_together):
+            return story.steps
+        plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (9, lambda: steps.cut(("link", "silent")[number % 2])), (11, steps.away),
+                (11, steps.locked), (12, steps.looks), (13, steps.reader), (14, steps.cost), (7, steps.camera), (10, steps.bad_line), (8, steps.share)]
+        for step, act in plan:
+            if step in wanted and (step <= 6 or time.time() < until):
+                if not story.steps[-1]["ok"]:
+                    driver_lives(given)
+                story.step(step, act, "phone locked while the call goes on" if act == steps.locked else None)
+    finally:
+        recorder.close(steps=story.steps)
+        story.close()
+    return story.steps
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("built", type=lambda p: Path(p).resolve())
+    parser.add_argument("phone", type=lambda p: Path(p).resolve())
+    parser.add_argument("out", type=lambda p: Path(p).resolve())
+    parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument("--steps", type=numbers, default=set(TABLE))
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--minutes", type=float, default=600, help="for all rounds; steps after 6 are left out when a round has used up its share")
+    given = parser.parse_args()
+    given.until = time.time() + given.minutes * 60
+    os.environ["IPHONE"] = (given.phone / "iphone").read_text().strip()
+    begin, rounds = time.time(), []
+    for number in range(1, given.rounds + 1):
+        if time.time() < given.until:
+            rounds.append(play(number, given))
+            (given.out / "rounds.json").write_text(json.dumps(rounds, indent=1, ensure_ascii=False))
+    summary(rounds, NOT_HERE, "the iPhone simulator")
+    print(f"{time.time() - begin:.0f} s")
+    return int(any(not s["ok"] for steps in rounds for s in steps))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

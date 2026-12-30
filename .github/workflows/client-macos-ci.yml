@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 name: client-macos-ci
 
-# Lab branch only, never merged: the frame check of encrypted calls on a Mac and in the iPhone simulator.
+# Lab branch only, never merged: a made-up person uses the real app in the iPhone simulator, together with a friend in a browser, on a throwaway Space.
 # It takes this file's place because GitHub starts a workflow by hand only when main has a file of that name:
-#   gh workflow run client-macos-ci.yml --ref lab/apple-frame-check
-# No secret and no signing key is used; the calls stay inside the runner. scripts/call_frames/apple_calls.py says what is checked.
+#   gh workflow run client-macos-ci.yml --ref lab/apple-phone -f rounds=3 -f steps=1-16
+# No secret and no signing key is used; everything stays inside the runner. scripts/lab/iphone_story.py says what is done.
 on:
   workflow_dispatch:
     inputs:
-      scenes:
-        description: Scenes of apple_calls.py to run, all when empty.
+      rounds:
+        description: How often the whole story is played, each time with a new Space and a newly installed app.
         required: false
-        default: ''
+        default: '3'
+      steps:
+        description: Steps of the table to play, such as 1-6,9.
+        required: false
+        default: '1-16'
       built_run:
-        description: A run whose server and apps are taken over instead of building them again.
+        description: A run whose server, web app and iPhone app are taken over instead of building them again.
         required: false
         default: ''
 
@@ -26,9 +30,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web:
+    if: inputs.built_run == ''
+    name: web app for the friend in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: build as the web image does
+        run: |
+          set -euo pipefail
+          docker build --quiet --target builder --build-arg SHA="$GITHUB_SHA" -f docker/web.Dockerfile -t lab-web .
+          docker create --name lab-web lab-web
+          docker cp lab-web:/build/client/packages/app/build/web web
+          tar -cf web.tar web
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: lab-web
+          path: web.tar
+          retention-days: 5
+          if-no-files-found: error
+
   servers:
     if: inputs.built_run == ''
-    name: slim-m server and recording LiveKit
+    name: slim-m server and LiveKit
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -46,13 +71,12 @@ jobs:
         with:
           go-version: '1.26'
           cache: false
-      - name: LiveKit that records every packet it receives
+      - name: LiveKit as it is
         run: |
           set -euo pipefail
           git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
           cd "$RUNNER_TEMP/livekit"
           test "$(git rev-parse HEAD)" = "$LIVEKIT_COMMIT"
-          git apply "$GITHUB_WORKSPACE/scripts/call_frames/livekit-v1.14.1-probe.patch"
           mkdir "$RUNNER_TEMP/servers"
           CGO_ENABLED=1 go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server
       - name: slim-m server
@@ -63,14 +87,16 @@ jobs:
           tar -cf servers.tar -C "$RUNNER_TEMP/servers" .
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: servers
+          name: lab-servers
           path: servers.tar
-          retention-days: 3
+          retention-days: 5
           if-no-files-found: error
 
-  app-mac:
+  app:
+    # After the servers: one Mac at a time.
+    needs: servers
     if: inputs.built_run == ''
-    name: probe app for the Mac
+    name: the app for the iPhone simulator
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -93,56 +119,24 @@ jobs:
       - name: build
         run: |
           set -euo pipefail
-          (cd client/packages/app && flutter build macos --release -t lab/app_probe.dart)
-          tar -cf app-mac.tar -C client/packages/app/build/macos/Build/Products/Release slimm_app.app
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: app-mac
-          path: app-mac.tar
-          retention-days: 3
-          if-no-files-found: error
-
-  app-iphone:
-    if: inputs.built_run == ''
-    name: probe app for the iPhone simulator
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/select-xcode
-      - name: set up flutter (stable channel)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.47.0
-          cache: false
-      - uses: ./.github/actions/native-hooks-cache
-        with:
-          cache: 'false'
-      - name: resolve workspace dependencies
-        working-directory: client
-        run: flutter pub get --enforce-lockfile
-      - name: put the made-up camera into the plugin
-        run: scripts/call_frames/apple_setup.sh camera
-      - name: build
-        run: |
-          set -euo pipefail
-          (cd client/packages/app && flutter build ios --simulator --debug --no-codesign -t lab/app_probe.dart \
-            --dart-define=PROBE_SETTINGS_URL=http://127.0.0.1:29881/iphone.json)
+          (cd client/packages/app && flutter build ios --simulator --debug --no-codesign)
           tar -cf app-iphone.tar -C client/packages/app/build/ios/iphonesimulator Runner.app
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: app-iphone
+          name: lab-app-iphone
           path: app-iphone.tar
-          retention-days: 3
+          retention-days: 5
           if-no-files-found: error
 
-  check-mac:
-    name: encrypted calls, mac
-    needs: [servers, app-mac]
+  story:
+    name: the story on an iPhone
+    needs: [web, servers, app]
     if: ${{ !cancelled() && !failure() }}
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      ROUNDS: ${{ inputs.rounds }}
+      STEPS: ${{ inputs.steps }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/select-xcode
@@ -151,7 +145,7 @@ jobs:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          pattern: '{servers,app-*}'
+          pattern: lab-*
           path: ${{ runner.temp }}/built
           merge-multiple: true
           run-id: ${{ inputs.built_run || github.run_id }}
@@ -159,76 +153,65 @@ jobs:
       - name: unpack what the other jobs built
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/lab"
+          mkdir -p "$RUNNER_TEMP/lab/phone"
           for tar in "$RUNNER_TEMP"/built/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/lab"; done
           ls "$RUNNER_TEMP/lab"
-      - name: a microphone that speaks
-        run: scripts/call_frames/apple_setup.sh sound
-      - name: a copy of the app per person
-        run: scripts/call_frames/apple_setup.sh people "$RUNNER_TEMP/lab/slimm_app.app" "$RUNNER_TEMP/lab"
-      - name: the calls
-        env:
-          WANTED: ${{ inputs.scenes }}
+      - name: python for the friends
         run: |
           set -euo pipefail
+          # Licences: playwright Apache-2.0, psutil and numpy BSD-3-Clause, pillow MIT-CMU, pyobjc MIT; below sox GPL-2.0, switchaudio-osx MIT, BlackHole GPL-3.0.
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography==51.0.1
-          read -ra scenes <<< "$WANTED"
-          "$RUNNER_TEMP/venv/bin/python" -u scripts/call_frames/apple_calls.py mac "$RUNNER_TEMP/lab" ${scenes[@]+"${scenes[@]}"}
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.66.1 psutil==7.2.2 pillow==13.0.0 numpy==2.6.0 pyobjc-framework-Vision==13.1
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts/lab/friend/iphone
+      - name: silent wires for the simulator's microphone and loudspeaker
+        run: |
+          set -euo pipefail
+          brew install --quiet switchaudio-osx sox
+          brew install --quiet --cask blackhole-2ch blackhole-16ch
+          sudo killall coreaudiod || true
+          for _ in $(seq 30); do
+            SwitchAudioSource -a | grep -q "BlackHole 16ch" && break
+            sleep 1
+          done
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+          SwitchAudioSource -t output -s "BlackHole 16ch"
+          SwitchAudioSource -t system -s "BlackHole 16ch"
+          SwitchAudioSource -a
+          # Searching the disk for words is of no use to anybody here.
+          sudo mdutil -a -i off || true
+      - name: the driver
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -quiet -project scripts/lab/friend/iphone/Driver.xcodeproj -scheme Driver \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/lab/phone/driver" CODE_SIGNING_ALLOWED=NO
+          find "$RUNNER_TEMP/lab/phone/driver/Build/Products" -maxdepth 2
+      - name: a phone with the app in it
+        run: |
+          set -euo pipefail
+          ready() { "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/friend/iphone/ready.py "$1" "$RUNNER_TEMP/lab/phone" "${@:2}"; }
+          ready boot
+          ready driver
+          ready app "$RUNNER_TEMP/lab/Runner.app"
+      - name: the story
+        timeout-minutes: 40
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/iphone_story.py "$RUNNER_TEMP/lab" "$RUNNER_TEMP/lab/phone" "$RUNNER_TEMP/lab/out" \
+            --rounds "$ROUNDS" --steps "$STEPS" --seed "$GITHUB_RUN_NUMBER" --minutes 34
+      - name: what is on the screen at the end
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/lab/out/end"
+          xcrun simctl io booted screenshot "$RUNNER_TEMP/lab/out/end/phone.png" || true
+          screencapture -x "$RUNNER_TEMP/lab/out/end/mac.png" || true
+          cp "$RUNNER_TEMP"/lab/phone/driver-*.log "$RUNNER_TEMP/lab/out/end/" || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips "$RUNNER_TEMP/lab/out/end/" || true
+          tail -n 40 "$RUNNER_TEMP"/lab/out/end/driver-*.log || true
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: calls-mac
+          name: story-iphone
           path: |
             ${{ runner.temp }}/lab/out
-            !${{ runner.temp }}/lab/out/*/server
-          retention-days: 7
-
-  check-iphone:
-    name: encrypted calls, iphone
-    needs: [servers, app-mac, app-iphone]
-    if: ${{ !cancelled() && !failure() }}
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/select-xcode
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: '3.13'
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: '{servers,app-*}'
-          path: ${{ runner.temp }}/built
-          merge-multiple: true
-          run-id: ${{ inputs.built_run || github.run_id }}
-          github-token: ${{ github.token }}
-      - name: unpack what the other jobs built
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/lab"
-          for tar in "$RUNNER_TEMP"/built/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/lab"; done
-          ls "$RUNNER_TEMP/lab"
-      - name: a microphone that speaks
-        run: scripts/call_frames/apple_setup.sh sound
-      - name: a copy of the app per person
-        run: scripts/call_frames/apple_setup.sh people "$RUNNER_TEMP/lab/slimm_app.app" "$RUNNER_TEMP/lab"
-      - name: an iPhone simulator with the app in it
-        run: scripts/call_frames/apple_setup.sh phone "$RUNNER_TEMP/lab/Runner.app" "$RUNNER_TEMP/lab"
-      - name: the calls
-        env:
-          WANTED: ${{ inputs.scenes }}
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet cryptography==51.0.1
-          read -ra scenes <<< "$WANTED"
-          "$RUNNER_TEMP/venv/bin/python" -u scripts/call_frames/apple_calls.py iphone "$RUNNER_TEMP/lab" ${scenes[@]+"${scenes[@]}"}
-      - if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: calls-iphone
-          path: |
-            ${{ runner.temp }}/lab/out
-            !${{ runner.temp }}/lab/out/*/server
+            !${{ runner.temp }}/lab/out/private
           retention-days: 7
