@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The Mac friend's own thinking, tried without a Mac: reading the tree, typing, and answering the system's questions."""
 import json
+import struct
 import sys
 import tempfile
 import time
 import types
 import unittest
+import wave
 from pathlib import Path
 from unittest import mock
+
+from PIL import Image
 
 HELPERS = str(Path(__file__).resolve().parent.parent / "friend")
 sys.path.insert(0, HELPERS)
 import eyes  # noqa: E402
+import mac_copy  # noqa: E402
 import mac_tree  # noqa: E402
 from mac_input import Hand, combination, strokes  # noqa: E402
 from mac_questions import Questions  # noqa: E402
 from mac_sound import Recording, Sound  # noqa: E402
+
+sys.path.insert(0, str(Path(HELPERS).parent))
+from slimlab import media  # noqa: E402
 
 
 def part(role, x=0, y=0, w=50, h=20, children=(), **facts):
@@ -139,26 +147,96 @@ class Ears(unittest.TestCase):
         self.assertLess(abs(facts["missing_s"]["ears"]), 0.2)
 
 
+class Clips(unittest.TestCase):
+    def heard(self, samples):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "ears.s16").write_bytes(samples)
+            (Path(folder) / "sound.json").write_text(json.dumps({"rate": 16000, "starts": {"ears": 0}}))
+            return media.clip_heard(Path(folder))
+
+    def test_the_clip_is_told_from_silence_and_from_another_sentence(self):
+        with wave.open(HELPERS + "/sounds/plain.wav") as file:
+            clip = file.readframes(file.getnframes())
+        self.assertGreater(self.heard(bytes(40000) + clip + bytes(90000)), 0.9)
+        self.assertLess(self.heard(bytes(200000)), 0.3)
+        half = len(clip) // 4 * 2
+        self.assertLess(self.heard(bytes(40000) + clip[half:][::-1] + bytes(90000)), 0.6)
+
+
 class Reading(unittest.TestCase):
     def way(self, **works):
-        def vision(image, dx, dy, way):
+        def read(way, image, dx, dy):
             told = works.get(way.split()[-1], [])
             if isinstance(told, str):
                 raise RuntimeError(told)
             return [{"name": name} for name in told]
 
         eyes.way_to_read.cache_clear()
-        with mock.patch.object(eyes, "_vision", vision):
-            return eyes.way_to_read()
+        with mock.patch.object(eyes, "_read", read), mock.patch.object(eyes.sys, "platform", "darwin"), mock.patch.object(eyes.shutil, "which", lambda _: "there"):
+            return eyes.way_to_read()[0]
 
     def test_a_way_that_tells_nothing_or_breaks_is_passed_over(self):
         self.assertEqual("accurate", self.way(accurate=["Username"], fast=["Username"]))
         self.assertEqual("accurate without a card", self.way(accurate=[], card=["Username"]))
-        self.assertEqual("fast", self.way(accurate=[], card="no context", fast=["Username"]))
+        self.assertEqual("tesseract", self.way(accurate="None", card="None", tesseract=["Username"], fast=["Username"]))
+        self.assertEqual("fast", self.way(accurate="None", card="None", fast=["Usemame"]))
 
     def test_a_mac_that_cannot_read_says_so(self):
         with self.assertRaisesRegex(RuntimeError, "no context"):
             self.way(card="no context")
+        eyes.way_to_read.cache_clear()
+        with mock.patch.object(eyes, "_read", side_effect=RuntimeError("no context")), mock.patch.object(eyes.sys, "platform", "darwin"):
+            self.assertEqual([], eyes.words(Image.new("RGB", (20, 20))))
+        self.assertIn("no context", eyes.trouble[0])
+        eyes.way_to_read.cache_clear()
+        eyes.trouble.clear()
+
+
+class Copy(unittest.TestCase):
+    def program(self, room):
+        """A program with one segment of one section, which begins `room` bytes after the list of commands."""
+        step = 72 + 80
+        begins = 32 + step + room
+        section = bytes(48) + struct.pack("<I", begins) + bytes(28)
+        return struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, 1, step, 0, 0) + struct.pack("<2I", 0x19, step) + bytes(56) + struct.pack("<2I", 1, 0) + section + bytes(room) + b"code"
+
+    def test_the_library_is_added_and_nothing_moves(self):
+        old = self.program(80)
+        new = mac_copy.loads(old)
+        self.assertEqual((len(old), b"code", 2), (len(new), new[-4:], struct.unpack_from("<I", new, 16)[0]))
+        self.assertEqual(0xC, struct.unpack_from("<I", new, 32 + 152)[0])
+        self.assertIn(b"@executable_path/../Frameworks/lab.dylib\0", new)
+
+    def test_code_is_never_written_over(self):
+        with self.assertRaisesRegex(ValueError, "no space"):
+            mac_copy.loads(self.program(64))
+
+
+class Start(unittest.TestCase):
+    """macos.py's waiting for a window, with a clock and windows of our own."""
+
+    def wait(self, line, ends=None):
+        clock = [0.0]
+        api = types.SimpleNamespace(windows=lambda: [{"pid": 7, "layer": 0, "w": w, "h": 500} for w in next(shown for at, shown in reversed(line) if clock[0] >= at)])
+        with mock.patch.dict(sys.modules, {"mac_api": api}):
+            import macos
+            alone = types.SimpleNamespace(pid=7, questions=types.SimpleNamespace(answer=lambda: None), do_alive=lambda: ends is None or clock[0] < ends)
+            alone._window = lambda: next((w for w in api.windows() if w["w"] >= macos.WIDE), None)
+            passing = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+            with mock.patch.object(macos, "time", passing), mock.patch.object(macos, "mac_api", api):
+                try:
+                    return macos.Driver._settled(alone)
+                finally:
+                    self.took = clock[0]
+
+    def test_only_the_window_that_stays_counts(self):
+        shown = self.wait([(0, []), (0.5, [800]), (1, [360]), (3, []), (3.2, [1200])])
+        self.assertEqual([[], [[800, 500]], [[360, 500]], [], [[1200, 500]]], [w for _, w in shown])
+        self.assertGreater(self.took, 6)
+
+    def test_an_app_that_ends_is_told_as_that(self):
+        with self.assertRaisesRegex(Exception, "ended by itself 2.*800.*360"):
+            self.wait([(0, []), (0.5, [800]), (1, [360]), (2, [])], ends=2.1)
 
 
 if __name__ == "__main__":

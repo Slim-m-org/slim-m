@@ -163,7 +163,7 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r scripts/lab/requirements.txt
       - name: sound without a loudspeaker
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: scripts/lab/friend/mac_setup.sh sound
       - name: a tidy desk
         continue-on-error: true
@@ -175,7 +175,7 @@ jobs:
         run: scripts/lab/friend/mac_setup.sh before "$RUNNER_TEMP/built/before"
       - name: what the helper can see and do here
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_probe.py "$RUNNER_TEMP/built/slimm_app.app" "$RUNNER_TEMP/out/probe"
       - name: the story

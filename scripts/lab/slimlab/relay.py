@@ -193,6 +193,7 @@ class Way:
         told += [(f"{HOST} {behind[k]} typ", f"{HOST} {ports[k]} typ") for k in ("tcp", "udp")]
         self.down = [(old.encode(), new.encode()) for old, new in told]
         self.up = [(new, old) for old, new in self.down]
+        self.instead = {}  # What this friend gets for a path in place of the server's answer: kind and bytes.
         self.passing = asyncio.Event()
         self.passing.set()
 
@@ -281,6 +282,10 @@ class Way:
             if what == "door" and (path == b"/app" or path.startswith(b"/app/")):
                 await self._file(writer, path.decode())
                 continue
+            if path.decode() in self.instead:
+                kind, body = self.instead[path.decode()]
+                await self._answer(writer, "200 OK", kind, body)
+                continue
             # Unpacked answers let the addresses be written over; one connection for each request keeps the sorting simple.
             first, rest = lines_of(head, (b"accept-encoding", b"sec-websocket-extensions"))
             socket_asked = any(line.lower().startswith(b"upgrade:") for line in rest)
@@ -302,6 +307,9 @@ class Way:
             status, body = "200 OK", file.read_bytes()
         else:
             status, kind, body = "404 Not Found", "text/plain", b"not here"
+        await self._answer(writer, status, kind, body)
+
+    async def _answer(self, writer, status, kind, body):
         head = f"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {len(body)}\r\nCache-Control: no-cache\r\n\r\n".encode()
         for at in range(0, len(body) + 1, 1 << 16):
             part = (head if not at else b"") + body[at : at + (1 << 16)]

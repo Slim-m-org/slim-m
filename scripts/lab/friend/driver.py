@@ -86,7 +86,8 @@ class Common:
                 if len(found) > nth:
                     return {**found[nth], "by": "picture"}
             if time.monotonic() > end:
-                raise NotSeen(f"{role or 'anything'} named {name!r} not seen in {timeout} s")
+                blind = f"; pictures cannot be read: {eyes.trouble[0]}" if eyes.trouble and by != "tree" else ""
+                raise NotSeen(f"{role or 'anything'} named {name!r} not seen in {timeout} s{blind}")
             time.sleep(0.2)
 
     def do_eyes(self, picture):

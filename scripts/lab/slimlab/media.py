@@ -36,6 +36,23 @@ def judge(looks, live=True):
     return {"picture": "frozen" if longest >= STILL else "moving", **told}
 
 
+CLIPS = {"plain": ("plain.wav", "audio/wav"), "Ogg with Vorbis": ("vorbis.ogg", "audio/ogg"), "Ogg with Opus": ("opus.ogg", "audio/ogg")}  # The same words in all three.
+
+
+def clip_heard(folder):
+    """How well the words of CLIPS are found in what was heard, 0 to 1; over 0.6 they are there."""
+    import voices
+    import wave
+    import numpy as np
+    with wave.open(str(HELPERS / "sounds/plain.wav")) as file:
+        clip = np.frombuffer(file.readframes(file.getnframes()), "<i2").astype(np.float32) / 32768
+    ears = voices.load(folder, "ears")[0]
+    if len(ears) < voices.FRAME:
+        return 0.0
+    first, last = voices.phrases(clip, 16000)[0]
+    return round(voices.by_pieces(voices.spectrum(clip[int(first * 16000) : int(last * 16000)]), voices.spectrum(ears), latest=1000), 2)
+
+
 def verdict(sentence, cut):
     """clear, choppy or lost; `cut` when it was said while one of the two had no network."""
     begin, end = sentence["t"], sentence["t"] + sentence["long"]

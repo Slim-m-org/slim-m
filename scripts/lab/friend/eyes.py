@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Finding words in a picture, for apps or moments without a screen reader tree. A Mac reads with its own Vision framework, others with tesseract if it is there."""
+"""Finding words in a picture, for apps or moments without a screen reader tree. A Mac reads with its own Vision framework where that works, all others with tesseract if it is there."""
 import csv
 import functools
 import io
@@ -10,16 +10,24 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 SCALE = 2
+trouble = []  # Why nothing can be read. It must not stop a friend who can still find things in the tree.
 
 
 def words(image, box=None):
-    """Lines of text and their single words, in the same form as screen reader elements."""
+    """Lines of text and their single words, in the same form as screen reader elements. Nothing when pictures cannot be read here."""
     left, top = box[:2] if box else (0, 0)
-    part = image.crop(box) if box else image
-    if sys.platform == "darwin":
-        return _vision(part, left, top, way_to_read())
-    if not shutil.which("tesseract"):
+    try:
+        return _read(way_to_read()[0], image.crop(box) if box else image, left, top)
+    except Exception as error:  # Apple's own errors come as many kinds.
+        trouble[:] = [f"{type(error).__name__}: {error}"[:300]]
         return []
+
+
+def _read(way, part, left, top):
+    return _tesseract(part, left, top) if way == "tesseract" else _vision(part, left, top, way)
+
+
+def _tesseract(part, left, top):
     grey = part.convert("L")
     grey = grey.resize((grey.width * SCALE, grey.height * SCALE))
     data = io.BytesIO()
@@ -38,19 +46,22 @@ def words(image, box=None):
 
 @functools.cache
 def way_to_read():
-    """Which of Vision's ways works on this machine: a rented Mac has no real graphics card, and a way that does not work there may just tell nothing."""
+    """The first way that works on this machine, and what each tried one told: a rented Mac has no real graphics card, so Vision's good way may not work there."""
     test = Image.new("RGB", (1280, 960), "white")
     ImageDraw.Draw(test).text((200, 300), "Username", fill="black", font=ImageFont.load_default(14))
-    told = []
-    for way in ("accurate", "accurate without a card", "fast"):
+    told, some = {}, None
+    for way in ["accurate", "accurate without a card"] * (sys.platform == "darwin") + ["tesseract"] * bool(shutil.which("tesseract")) + ["fast"] * (sys.platform == "darwin"):
         try:
-            read = [w["name"] for w in _vision(test, 0, 0, way)]
-        except Exception as error:  # Apple's own errors come as many kinds.
-            read = f"{type(error).__name__}: {error}"
-        told.append(f"{way}: {read}")
-        if "Username" in read:
-            return way
-    raise RuntimeError(f"no words can be read in a picture on this Mac, tried {told}")
+            told[way] = [w["name"] for w in _read(way, test, 0, 0)]
+        except Exception as error:
+            told[way] = f"{type(error).__name__}: {error}"
+            continue
+        if "Username" in told[way]:
+            return way, told
+        some = some or (way if told[way] else None)
+    if some:
+        return some, told  # It misreads letters, which is still better than nothing.
+    raise RuntimeError(f"no words can be read in a picture here, tried {told}")
 
 
 def _vision(image, dx, dy, way):

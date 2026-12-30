@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The steps of the table for two friends in one Space: `app`, the platform under test, and `web`, the friend in a browser. Each looks at both sides."""
+import json
 import time
+import urllib.parse
+import urllib.request
 
 from . import acts, media
-from .friend import FriendError
+from .friend import HELPERS, FriendError
 
 WORDS = "apple boat cloud drum eagle fern grape house igloo jacket kite lemon moon nest olive piano queen robin sail tulip".split()
 GONE_S = 20
@@ -71,6 +74,13 @@ class Steps:
             told[f"{sender.name} to {reader.name}"] = {"read back after s": round(time.time() - sent, 1)}
         return told
 
+    def server(self, path, data=None, kind="application/json", token=None):
+        """One question to the server itself, for what no friend has to click."""
+        head = {"Content-Type": kind, **({"Authorization": f"Bearer {token}"} if token else {})}
+        with urllib.request.urlopen(urllib.request.Request(self.web.way.url + path, data, head), timeout=20) as answer:
+            told = answer.read()
+        return json.loads(told) if told else None
+
     # Calls.
     def talk(self, part, count=2, cut=None):
         """Both speak in turns; what the one said is looked for in what the other heard."""
@@ -96,6 +106,28 @@ class Steps:
             acts.join_call(friend)
         time.sleep(3)
         return self.talk("call")
+
+    def clips(self, password):
+        """The other friend plays soundboard clips, and the app's loudspeaker is listened to. The server takes no Ogg from people, only the copy from Discord
+        brings it, so the relay hands the app an Ogg file where the server has the plain one."""
+        self.on_call()
+        sign_in = json.dumps({"username": self.web.name, "password": password, "device_name": "lab"}).encode()
+        token = self.server("/auth/login", sign_in)["access_token"]
+        call = next(c["id"] for c in self.server("/channels", token=token) if c["name"] == "General")
+        plain, told, good = (HELPERS / "sounds/plain.wav").read_bytes(), {}, True
+        for title, (file, kind) in media.CLIPS.items():
+            clip = self.server(f"/soundboard?name={urllib.parse.quote(title)}", plain, "audio/wav", token)["id"]
+            self.app.way.instead[f"/soundboard/{clip}/audio"] = (kind, (HELPERS / "sounds" / file).read_bytes())
+            folder = self.app.files / "sound" / f"clip-{file.split('.')[0]}"
+            self.app.ask("record", folder=str(folder))
+            time.sleep(1)
+            self.server(f"/channels/{call}/voice/soundboard/{clip}/play", b"", token=token)
+            time.sleep(6)
+            self.app.ask("record_stop")
+            found = media.clip_heard(folder)
+            told[title] = {"sounds": found > 0.6, "likeness": found}
+            good = good and found > 0.6
+        return {"ok": good, **told}
 
     def seen(self, sender, seconds=6):
         """How the sender's moving picture looks to the other."""

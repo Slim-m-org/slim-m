@@ -42,6 +42,7 @@ python3 -m unittest discover -s scripts/lab/tests
 | `friend/agent.py`, `driver.py` | a friend's helper and what all platforms share |
 | `friend/web.py` | the friend in a browser without a window |
 | `friend/macos.py` and `friend/mac_*.py` | the friend at the Mac app |
+| `friend/mac_copy.py`, `observer.m` | a copy of the Mac app that tells who ends it, see below |
 | `friend/voices.py`, `pattern.py` | sentences that can be recognised again, pictures that tell whose they are and when they were drawn |
 
 ## How things are found
@@ -52,6 +53,24 @@ Each answer in `events.jsonl` tells which of the two it was (`"by": "tree"` or `
 
 On a Mac the text fields have no name in the tree, because Flutter leaves it out there.
 The friend tells them apart by the words in the field or right above it, and step 13 lists them as fields without a name.
+
+Pictures are read by macOS' own Vision where that works, and by Tesseract where it does not: a rented Mac has no real graphics card, and Vision's good way needs one.
+When pictures cannot be read at all, the friend goes on with the tree alone and says so in what it could not find.
+
+## When the app does not stay open
+
+Each run first starts the app as it is, untouched, and watches its windows and whether it ends by itself.
+If it ends, that is told as a failure, and `friend/mac_copy.py` makes a copy with `friend/observer.m` inside, which writes down who hides the windows and who ends the app.
+**The rest of the story is then played with that copy on a crutch**: it is not ended for lack of a window, nor by itself in its first 15 seconds.
+Such results tell about the app behind its start, not about the app as people get it.
+
+## Sounds copied from Discord
+
+The server takes mp3 and wav clips from people, but sounds copied from Discord may be Ogg files.
+The friend in the browser therefore plays a plain clip, and the relay hands the Mac app an Ogg file in its place, once with Vorbis and once with Opus.
+The words of the clip have to come out of the Mac's loudspeaker.
+`mac_probe.py` also asks Apple's player directly, without the app.
+`friend/sounds/` holds the same made-up sentence in the three forms, spoken by `espeak-ng`.
 
 ## Permissions on a Mac
 
@@ -81,6 +100,7 @@ What an app does when the *system* tells it that the Wi-Fi went away is not seen
 | BlackHole 2ch and 16ch | 0.7.1 | GPL-3.0 |
 | SoX | Homebrew's | GPL-2.0-or-later, its library LGPL-2.1-or-later |
 | switchaudio-osx | Homebrew's | MIT |
+| Tesseract | Homebrew's | Apache-2.0 |
 
 Homebrew installs only its newest version, so the versions really used stand in the log of the step `sound without a loudspeaker`.
 Google Chrome and macOS' own `say`, `screencapture` and Vision come with the runner's image.

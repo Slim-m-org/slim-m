@@ -47,23 +47,45 @@ class Driver(Common):
         self.size = mac_api.enlarge(1280, 800)
 
     # The app's life.
-    def do_start(self, width=None, height=None, fresh=True, path=None):
-        """Opens the app as a double click does, so that every question of the system is asked in the app's own name."""
+    def do_start(self, width=None, height=None, fresh=True, path=None, stays=False):
+        """Opens the app as a double click does, so that every question of the system is asked in the app's own name.
+        `stays` is the crutch of observer.m, for a copy that mac_copy.py made."""
         self.path = Path(path) if path else getattr(self, "path", APP)
         if self._find():
             self.do_stop(hard=True)  # Left over from a helper that was ended.
         if fresh:
             forget()
-        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--stdout", self.log, "--stderr", self.log)
+        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--env", f"LAB_STAYS={int(stays)}", "--stdout", self.log, "--stderr", self.log)
         self._until(self._find, 60, "the app does not start")
         self.app = mac_api.app(self.pid)
-        self._until(lambda: self.questions.answer() or self._window(), 60, "no window of the app")
-        time.sleep(1)
-        mac_api.put(self.app, "AXEnhancedUserInterface", True)  # What VoiceOver sets when it begins to read an app.
+        shown = self._settled()
+        refused = mac_api.put(self.app, "AXEnhancedUserInterface", True)  # What VoiceOver sets when it begins to read an app.
+        begin = time.monotonic()
+        while sum(i["role"] == "button" for i in self.elements()) <= 3 and time.monotonic() < begin + 15:  # The window's own three are always there.
+            time.sleep(0.2)
+        tree = {"refused": refused, "things": len(self.elements()), "after s": round(time.monotonic() - begin, 1)}
         self._place(0, 25)
         if width:
             self.do_size(width, height)
-        return {"version": self.do_version(), "screen": self.size, "window": self.app_box(), "rights of this helper": mac_api.rights()}
+        return {"version": self.do_version(), "screen": self.size, "window": self.app_box(), "windows since the start": shown, "tree": tree, "rights of this helper": mac_api.rights()}
+
+    def _settled(self, still=3, most=60):
+        """The first window comes from the app's building plan and is wide, then the small start picture, then the real one: only what stands still counts. Tells them all."""
+        begin, since, line = time.monotonic(), 0, []
+        while True:
+            self.questions.answer()
+            now = round(time.monotonic() - begin, 2)
+            mine = [[w["w"], w["h"]] for w in mac_api.windows() if w["pid"] == self.pid and w["layer"] == 0]
+            if not line or line[-1][1] != mine:
+                line.append([now, mine])
+                since = now
+            if not self.do_alive():
+                raise NotSeen(f"the app ended by itself {now} s after its start; its windows by seconds: {line}")
+            if self._window() and now >= since + still:
+                return line
+            if now > most:
+                raise NotSeen(f"no window of the app that stays; its windows by seconds: {line}")
+            time.sleep(0.03)
 
     def do_version(self):
         path = self.path / "Contents/Info.plist"
@@ -140,6 +162,8 @@ class Driver(Common):
         self._until(lambda: not self._window(), 5, "the app does not hide")
 
     def do_foreground(self):
+        if not self.do_alive():
+            raise NotSeen("the app has ended")  # Opening it now would begin a new one that this helper does not know.
         run("open", "-a", self.path)
         self._until(self._window, 10, "the app does not come back")
         time.sleep(1)
@@ -152,7 +176,7 @@ class Driver(Common):
 
     # Seeing.
     def elements(self, every=False):
-        if not self.app:
+        if not self.app or not self.do_alive():
             raise NotSeen("the app does not run")
         if time.monotonic() > self.asked_at + 1:
             self.questions.answer()
