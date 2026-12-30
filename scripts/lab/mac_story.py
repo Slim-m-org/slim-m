@@ -92,10 +92,17 @@ def with_care(act, *given):
         print("    ", str(error)[:200], flush=True)
 
 
-def play(number, given, wanted):
+def missing(built, platform):
+    """The parts without which no story can be told."""
+    parts = ["slimm-server", "livekit", "web/index.html"] + (["slimm_app.app/Contents/MacOS/slimm_app"] if platform == "macos" else [])
+    return [part for part in parts if not (built / part).is_file()]
+
+
+def play(number, given, wanted, steps_done):
     seed = given.seed + number - 1
     recorder = Recorder(given.out / f"round-{number}", given.out / "private" / f"round-{number}", seed=seed, platform=given.platform)
     story = Story(recorder, seed)
+    story.steps = steps_done
     env = {"LAB_APP": str(given.built / "slimm_app.app"), "LAB_SIZE": given.size}
     print(f"== round {number}, seed {seed}", flush=True)
     try:
@@ -118,7 +125,7 @@ def play(number, given, wanted):
             return web.ask("browser")
 
         if not story.step(2, join):
-            return story.steps
+            return
         plan = [(3, steps.messages), (4, steps.reaction), (5, steps.picture), (6, steps.call), (13, steps.reader), (14, steps.cost), (7, steps.camera), (8, steps.screen),
                 (9, lambda: steps.cut(("link", "silent")[number % 2])), (10, steps.bad_line), (11, steps.away), (12, lambda: steps.sizes(SIZES))]
         for step, act in plan:
@@ -135,7 +142,6 @@ def play(number, given, wanted):
     finally:
         recorder.close(steps=story.steps)
         story.close()
-    return story.steps
 
 
 def main():
@@ -147,14 +153,21 @@ def main():
     parser.add_argument("--platform", default="macos")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--size", default="1280x800", help="window of the browser that plays the app with --platform web")
+    parser.add_argument("--only-check", action="store_true", help="only tell whether BUILT has every part")
     given = parser.parse_args()
+    if gone := missing(given.built, given.platform):
+        print(f"::error::the story cannot begin without {', '.join(gone)} in {given.built.name}/")
+        return 2
+    if given.only_check:
+        return 0
     begin, rounds = time.time(), []
     for number in range(1, given.rounds + 1):
+        rounds.append([])
         try:
-            rounds.append(play(number, given, given.steps))
-        except Exception:  # A round that cannot even begin must not take the others and the table with it.
+            play(number, given, given.steps, rounds[-1])
+        except Exception:  # A round that breaks off must not take the others and the table with it.
             traceback.print_exc()
-            rounds.append([{"number": 2, "step": "the round could not begin", "ok": False, "told": traceback.format_exc()[-300:]}])
+            rounds[-1].append({"number": 2, "step": "the round broke off", "ok": False, "told": "LAB " + traceback.format_exc()[-300:]})
     summary(rounds, NOT_HERE if given.platform == "macos" else {}, given.platform)
     (given.out / "rounds.json").write_text(json.dumps(rounds, indent=1, ensure_ascii=False))
     print(f"{time.time() - begin:.0f} s")

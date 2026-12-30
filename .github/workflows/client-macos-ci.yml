@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       built_run:
-        description: A run whose servers and app are taken over instead of building them again.
+        description: A run whose finished parts are taken over. What it does not have is built here; the web app it must have.
         required: false
         default: ''
 
@@ -63,95 +63,17 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  servers:
-    if: inputs.built_run == ''
-    name: slim-m server and LiveKit
+  # One Mac does everything: GitHub sometimes has none to give, so a run asks for one only once.
+  mac:
+    name: a person at the Mac app
+    needs: [web]
+    if: ${{ !cancelled() && (needs.web.result == 'success' || inputs.built_run != '') }}
     runs-on: xcode-27
     timeout-minutes: 60
     env:
       SQLX_OFFLINE: 'true'
-      CARGO_PROFILE_RELEASE_LTO: 'off'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_DEV_DEBUG: '0'
       LIVEKIT_COMMIT: 8a74bad9688b94282ffb8f511a1f6645738886d1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/select-xcode
-      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
-        with:
-          cache: false
-          rustflags: ''
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: '1.26'
-          cache: false
-      - name: LiveKit as released
-        run: |
-          set -euo pipefail
-          git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
-          cd "$RUNNER_TEMP/livekit"
-          test "$(git rev-parse HEAD)" = "$LIVEKIT_COMMIT"
-          mkdir "$RUNNER_TEMP/servers"
-          go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server
-      - name: slim-m server
-        run: |
-          set -euo pipefail
-          cargo build --locked --release --bin slimm-server
-          cp target/release/slimm-server "$RUNNER_TEMP/servers/"
-          tar -cf servers.tar -C "$RUNNER_TEMP/servers" .
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: servers
-          path: servers.tar
-          retention-days: 7
-          if-no-files-found: error
-
-  # After the servers and not beside them, so that the lab never holds two Macs at once.
-  app-mac:
-    if: inputs.built_run == ''
-    needs: [servers]
-    name: Mac app with the made-up camera
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/select-xcode
-      - name: set up flutter (stable channel)
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: 3.47.0
-          cache: false
-      - uses: ./.github/actions/native-hooks-cache
-        with:
-          cache: 'false'
-      - name: resolve workspace dependencies
-        working-directory: client
-        run: flutter pub get --enforce-lockfile
-      - name: put the made-up camera into the plugin
-        run: scripts/lab/friend/mac_setup.sh camera
-      - name: build as a release does
-        run: |
-          set -euo pipefail
-          (cd client/packages/app && flutter build macos --release)
-          codesign --verify --deep --strict client/packages/app/build/macos/Build/Products/Release/slimm_app.app
-          tar -cf app-mac.tar -C client/packages/app/build/macos/Build/Products/Release slimm_app.app
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: app-mac
-          path: app-mac.tar
-          retention-days: 7
-          if-no-files-found: error
-
-  story:
-    name: a person at the Mac app
-    needs: [web, servers, app-mac]
-    if: ${{ !cancelled() && !failure() }}
-    runs-on: xcode-27
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -162,17 +84,78 @@ jobs:
           python-version: '3.13'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          pattern: '{web,servers,app-mac}'
-          path: ${{ runner.temp }}/tars
+          pattern: '{web,parts,lab-web,lab-servers}'
+          path: ${{ runner.temp }}/parts
           merge-multiple: true
           run-id: ${{ inputs.built_run || github.run_id }}
           github-token: ${{ github.token }}
-      - name: unpack what the other jobs built
+      - name: which parts are there already
+        id: have
+        run: |
+          set -euo pipefail
+          ls -la "$RUNNER_TEMP/parts"
+          test -f "$RUNNER_TEMP/parts/web.tar"
+          for part in servers app-mac; do
+            if [ -f "$RUNNER_TEMP/parts/$part.tar" ]; then echo "$part=yes"; else echo "$part=no"; fi
+          done | tee -a "$GITHUB_OUTPUT"
+
+      - if: steps.have.outputs.servers == 'no'
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          cache: false
+          rustflags: ''
+      - if: steps.have.outputs.servers == 'no'
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26'
+          cache: false
+      - name: build LiveKit as released, and the slim-m server
+        if: steps.have.outputs.servers == 'no'
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 --branch v1.14.1 https://github.com/livekit/livekit "$RUNNER_TEMP/livekit"
+          test "$(git -C "$RUNNER_TEMP/livekit" rev-parse HEAD)" = "$LIVEKIT_COMMIT"
+          mkdir "$RUNNER_TEMP/servers"
+          (cd "$RUNNER_TEMP/livekit" && go build -o "$RUNNER_TEMP/servers/livekit" ./cmd/server)
+          cargo build --locked --bin slimm-server
+          mv target/debug/slimm-server "$RUNNER_TEMP/servers/"
+          tar -cf "$RUNNER_TEMP/parts/servers.tar" -C "$RUNNER_TEMP/servers" .
+
+      - name: set up flutter (stable channel)
+        if: steps.have.outputs.app-mac == 'no'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.0
+          cache: false
+      - if: steps.have.outputs.app-mac == 'no'
+        uses: ./.github/actions/native-hooks-cache
+        with:
+          cache: 'false'
+      - name: build the Mac app as a release does, with the made-up camera
+        if: steps.have.outputs.app-mac == 'no'
+        run: |
+          set -euo pipefail
+          (cd client && flutter pub get --enforce-lockfile)
+          scripts/lab/friend/mac_setup.sh camera
+          (cd client/packages/app && flutter build macos --release)
+          codesign --verify --deep --strict client/packages/app/build/macos/Build/Products/Release/slimm_app.app
+          tar -cf "$RUNNER_TEMP/parts/app-mac.tar" -C client/packages/app/build/macos/Build/Products/Release slimm_app.app
+      - name: keep all parts for later runs
+        if: always() && steps.have.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: parts
+          overwrite: true
+          path: ${{ runner.temp }}/parts/*.tar
+          retention-days: 7
+          if-no-files-found: error
+      - name: every part is there and is what it should be
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/built" "$RUNNER_TEMP/out"
-          for tar in "$RUNNER_TEMP"/tars/*.tar; do tar -xf "$tar" -C "$RUNNER_TEMP/built"; done
-          ls "$RUNNER_TEMP/built"
+          for part in web servers app-mac; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/built"; done
+          python3 scripts/lab/mac_story.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/story" --only-check
       - name: the helpers' own tools
         run: |
           set -euo pipefail
@@ -180,12 +163,15 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r scripts/lab/requirements.txt
       - name: sound without a loudspeaker
         continue-on-error: true
+        timeout-minutes: 5
         run: scripts/lab/friend/mac_setup.sh sound
       - name: a tidy desk
         continue-on-error: true
+        timeout-minutes: 2
         run: scripts/lab/friend/mac_setup.sh desk
       - name: the version before
         continue-on-error: true
+        timeout-minutes: 3
         run: scripts/lab/friend/mac_setup.sh before "$RUNNER_TEMP/built/before"
       - name: what the helper can see and do here
         continue-on-error: true
@@ -193,7 +179,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_probe.py "$RUNNER_TEMP/built/slimm_app.app" "$RUNNER_TEMP/out/probe"
       - name: the story
-        timeout-minutes: 40
+        timeout-minutes: 28
         env:
           ROUNDS: ${{ inputs.rounds }}
           STEPS: ${{ inputs.steps }}
@@ -210,6 +196,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: story-mac
+          overwrite: true
           path: |
             ${{ runner.temp }}/out
             !${{ runner.temp }}/out/story/private

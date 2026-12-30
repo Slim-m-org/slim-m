@@ -9,6 +9,9 @@ Nothing here is shipped, and nothing leaves the machine it runs on.
 On a rented Mac, started by hand, on the lab branch only.
 The workflow takes the place of main's file of that name, because GitHub starts a workflow by hand only when main has a file that is called the same.
 It uses no secret and no signing key.
+All of the Mac's work is one job, because GitHub sometimes has no Mac to give and then cancels the job after 15 minutes.
+`gh run rerun <run> --failed` asks again and keeps what was already built.
+Each run keeps its finished parts in the artifact `parts`, and `built_run` takes them over; a part that is not in there is built.
 
 ```bash
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=1 -f steps=1-16

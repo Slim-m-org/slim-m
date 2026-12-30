@@ -7,9 +7,11 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HELPERS = str(Path(__file__).resolve().parent.parent / "friend")
 sys.path.insert(0, HELPERS)
+import eyes  # noqa: E402
 import mac_tree  # noqa: E402
 from mac_input import Hand, combination, strokes  # noqa: E402
 from mac_questions import Questions  # noqa: E402
@@ -135,6 +137,28 @@ class Ears(unittest.TestCase):
             self.assertEqual(32000, (Path(folder) / "ears.s16").stat().st_size)
         self.assertTrue(0.25 < starts["ears"] - asked < 0.9, starts["ears"] - asked)
         self.assertLess(abs(facts["missing_s"]["ears"]), 0.2)
+
+
+class Reading(unittest.TestCase):
+    def way(self, **works):
+        def vision(image, dx, dy, way):
+            told = works.get(way.split()[-1], [])
+            if isinstance(told, str):
+                raise RuntimeError(told)
+            return [{"name": name} for name in told]
+
+        eyes.way_to_read.cache_clear()
+        with mock.patch.object(eyes, "_vision", vision):
+            return eyes.way_to_read()
+
+    def test_a_way_that_tells_nothing_or_breaks_is_passed_over(self):
+        self.assertEqual("accurate", self.way(accurate=["Username"], fast=["Username"]))
+        self.assertEqual("accurate without a card", self.way(accurate=[], card=["Username"]))
+        self.assertEqual("fast", self.way(accurate=[], card="no context", fast=["Username"]))
+
+    def test_a_mac_that_cannot_read_says_so(self):
+        with self.assertRaisesRegex(RuntimeError, "no context"):
+            self.way(card="no context")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from pathlib import Path
 app, out = (Path(p).resolve() for p in sys.argv[1:3])
 os.environ["LAB_APP"] = str(app)
 sys.path.insert(0, str(Path(__file__).resolve().parent / "friend"))
+import eyes  # noqa: E402
 import mac_api  # noqa: E402
 import macos  # noqa: E402
 
@@ -44,6 +45,8 @@ def named():
 tried("rights of this helper", mac_api.rights)
 tried("sizes of the screen", lambda: [mac_api.display(), mac_api.displays()])
 driver = macos.Driver()
+tried("how words are read in a picture", eyes.way_to_read)
+tried("sound devices", lambda: macos.run("SwitchAudioSource", "-a").decode().split("\n"))
 tried("the app starts", lambda: driver.do_start(width=1200, height=700))
 tried("a picture", lambda: driver.do_shot(str(out / "start.webp")))
 tried("the windows around", lambda: keep("around.json", driver.do_around()))

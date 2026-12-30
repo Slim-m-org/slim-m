@@ -31,7 +31,8 @@ PY
 sound() {
   brew install switchaudio-osx sox
   brew install --cask blackhole-2ch blackhole-16ch
-  brew list --versions switchaudio-osx sox blackhole-2ch blackhole-16ch
+  brew list --formula --versions switchaudio-osx sox
+  brew list --cask --versions blackhole-2ch blackhole-16ch
   sudo killall coreaudiod || true
   for _ in $(seq 30); do
     SwitchAudioSource -a | grep -q "BlackHole 16ch" && break
@@ -61,7 +62,7 @@ desk() {
     VALUES ('kTCCServiceScreenCapture', '$app', 0, 2, 4, 1, 'UNUSED', strftime('%s', 'now'));" ||
     echo "::warning::the right to record the screen could not be written down, so sharing the screen cannot work"
   sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
-    "SELECT service, client, auth_value FROM access WHERE client = '$app' OR service IN ('kTCCServiceAccessibility', 'kTCCServicePostEvent', 'kTCCServiceScreenCapture');" || true
+    "SELECT service, client, auth_value FROM access WHERE client = '$app' OR service IN ('kTCCServiceAccessibility', 'kTCCServicePostEvent', 'kTCCServiceScreenCapture', 'kTCCServiceMicrophone');" || true
   sw_vers
   system_profiler SPDisplaysDataType | grep -i resolution || true
 }
