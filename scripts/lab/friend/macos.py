@@ -260,7 +260,7 @@ class Driver(Common):
         mac_api.wheel(-dy)
 
     def do_fill(self, text, secret=False, delay=0.02, **what):
-        """When the tree does not tell of the cursor or of what was typed, the picture has to show the text."""
+        """When the tree does not tell of the cursor or of what was typed, the field is copied out; reading the picture misreads letters."""
         try:
             return super().do_fill(text, secret, delay, **what)
         except NotSeen as error:
@@ -269,10 +269,19 @@ class Driver(Common):
                 raise
             if "no cursor" in told:
                 self.do_type(text, delay)
-            if not secret:
-                want = tidy(text).lower()
-                self._until(lambda: any(want in tidy(w["name"]).lower() for w in self.words()), 8, f"{told}, and the text is not in the picture either")
+            if not secret and tidy(held := self._copied()) != tidy(text):
+                raise NotSeen(f"{told}, and the field copied out holds {held!r}")
             return {"by": "blind", "told": told}
+
+    def _copied(self):
+        """What the field with the cursor holds, taken as a person takes it."""
+        self.copy("")
+        self.do_key("Control+a")
+        self.do_key("Control+c")
+        time.sleep(0.5)
+        held = self.do_clipboard()
+        self.do_key("ArrowRight")
+        return held
 
     def copy(self, text):
         subprocess.run(["pbcopy"], input=text.encode(), check=True, env={**os.environ, "LANG": "en_US.UTF-8"})

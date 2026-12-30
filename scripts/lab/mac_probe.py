@@ -80,6 +80,15 @@ tried("sizes of the screen", lambda: [mac_api.display(), mac_api.displays()])
 driver = macos.Driver()
 tried("how words are read in a picture", eyes.way_to_read)
 tried("sound devices", lambda: macos.run("SwitchAudioSource", "-a").decode().split("\n"))
+
+
+def keychain():
+    program = out.parent / "keychain-probe"
+    macos.run("xcrun", "swiftc", "-o", program, HELPERS / "mac_keychain.swift", timeout=180)
+    return macos.run(program).decode().split("\n")
+
+
+tried("what the keychain says to an ad-hoc signed program", keychain)
 for ogg, sort in (("plain.wav", "audio/wav"), ("vorbis.ogg", "audio/ogg"), ("opus.ogg", "audio/ogg")):
     tried(f"Apple's player and {ogg}", lambda: played(ogg, sort))
 for title, check in window_checks.CHECKS:

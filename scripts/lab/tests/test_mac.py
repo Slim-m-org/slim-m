@@ -253,5 +253,26 @@ class Pale(unittest.TestCase):
             self.paste(lambda did: True)
 
 
+class Typed(unittest.TestCase):
+    """Typing that neither the tree nor a picture can vouch for, as with letters the picture's reader does not know."""
+
+    def fill(self, holds):
+        with mock.patch.dict(sys.modules, {"mac_api": types.SimpleNamespace()}):
+            import driver
+            import macos
+        me = macos.Driver.__new__(macos.Driver)
+        me.words, me._copied = lambda: [], lambda: holds
+        unseen = mock.patch.object(driver.Common, "do_fill", side_effect=driver.NotSeen("typed but it does not stand in the field"))
+        with unseen:
+            return me.do_fill("Gr\u00f6\u00dfe", name="chat.example", role="field")
+
+    def test_the_field_copied_out_vouches_for_it(self):
+        self.assertEqual("blind", self.fill("Gr\u00f6\u00dfe")["by"])
+
+    def test_a_field_holding_something_else_fails(self):
+        with self.assertRaisesRegex(Exception, "holds ''"):
+            self.fill("")
+
+
 if __name__ == "__main__":
     unittest.main()

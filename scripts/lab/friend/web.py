@@ -13,7 +13,7 @@ import psutil
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-from driver import Common
+from driver import Common, NotSeen
 
 HERE = Path(__file__).parent
 SIZE = [int(v) for v in os.environ.get("LAB_SIZE", "1280x800").split("x")]
@@ -95,6 +95,8 @@ class Driver(Common):
         return [image.width, image.height]
 
     def picture(self):
+        if not self.page:
+            raise NotSeen("no page is open yet")
         return Image.open(io.BytesIO(self.page.screenshot(type="png", scale="css", timeout=30000)))
 
     def click(self, x, y, button=1, hold=0.05):
