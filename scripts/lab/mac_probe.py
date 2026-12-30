@@ -18,9 +18,9 @@ HELPERS = Path(__file__).resolve().parent / "friend"
 sys.path.insert(0, str(HELPERS))
 import eyes  # noqa: E402
 import mac_api  # noqa: E402
-import mac_copy  # noqa: E402
 import macos  # noqa: E402
-from slimlab import media  # noqa: E402
+from driver import NotSeen  # noqa: E402
+from slimlab import media, window_checks  # noqa: E402
 
 out.mkdir(parents=True, exist_ok=True)
 driver, failed = None, []
@@ -52,10 +52,23 @@ def played(name, kind):
     return {"player": json.loads(said.stdout) if said.stdout.strip() else said.stderr[-300:], "likeness of what sounds": media.clip_heard(folder)}
 
 
-def observed(name):
-    text = driver.log.read_text(errors="replace")
-    (out / name).write_text(text)
-    return [line[:160] for line in text.splitlines() if "[lab]" in line or "  slimm_app  " in line or "AppKit  " in line or "window_manager" in line][:24]
+def ask(what, **given):
+    return getattr(driver, f"do_{what}")(**given)
+
+
+def pasted():
+    """Whether Command and V puts text into a field, without the story's way around it."""
+    field = next(i for i in driver.elements() if i["role"] == "field")
+    driver.click(field["x"] + field["w"] / 2, field["y"] + field["h"] / 2)
+    time.sleep(0.4)
+    driver.do_key("Control+a")
+    driver.copy("pasted.example")
+    driver.do_key("Control+v")
+    time.sleep(1)
+    seen = [w["name"] for w in driver.field_words([field])] + [i["value"] for i in driver.elements() if i["role"] == "field"]
+    if not any("pasted.example" in s.replace(" ", "") for s in seen):
+        raise NotSeen(f"the field holds {seen}")
+    return seen
 
 
 def named():
@@ -69,14 +82,9 @@ tried("how words are read in a picture", eyes.way_to_read)
 tried("sound devices", lambda: macos.run("SwitchAudioSource", "-a").decode().split("\n"))
 for ogg, sort in (("plain.wav", "audio/wav"), ("vorbis.ogg", "audio/ogg"), ("opus.ogg", "audio/ogg")):
     tried(f"Apple's player and {ogg}", lambda: played(ogg, sort))
+for title, check in window_checks.CHECKS:
+    tried(title, lambda: check(ask))
 tried("the app starts, as it is", lambda: driver.do_start(width=1200, height=700))
-if not driver.do_alive():
-    tried("its log", lambda: (out / "app-as-it-is.log").write_text("\n".join(driver.do_log())))
-    copy = tried("a copy with the observer", lambda: mac_copy.make(app, app.parent / "observed/slimm_app.app"))
-    tried("the copy starts, only observed", lambda: driver.do_start(path=str(copy)))
-    tried("what the observer saw", lambda: observed("observed.log"))
-    tried("the copy starts on its crutch", lambda: driver.do_start(path=str(copy), stays=True, width=1200, height=700))
-    tried("what the observer saw then", lambda: observed("crutch.log"))
 tried("a picture", lambda: driver.do_shot(str(out / "start.webp")))
 tried("the windows around", lambda: keep("around.json", driver.do_around()))
 tried("the tree", lambda: keep("tree-start.json", driver.do_view()))
@@ -86,6 +94,7 @@ tried("a tap", lambda: driver.do_tap(name="Connect to a Space", timeout=40))
 tried("a field that is named by what stands in it", lambda: driver.do_find(name="chat.example", role="field"))
 tried("typing", lambda: driver.do_fill(name="chat.example", role="field", text="http://Größe-1.example/a_b?c=1"))
 tried("all of it copied", lambda: [driver.do_key("Control+a"), driver.do_key("Control+c"), time.sleep(0.5), driver.do_clipboard()][-1])
+tried("pasting over it", pasted)
 tried("the tree after that", lambda: keep("tree-typed.json", driver.do_view()))
 tried("a picture after that", lambda: driver.do_shot(str(out / "typed.webp")))
 tried("two sizes", lambda: [driver.do_size(800, 600), driver.do_size(1100, 700)])

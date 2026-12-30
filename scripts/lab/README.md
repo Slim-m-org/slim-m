@@ -42,7 +42,7 @@ python3 -m unittest discover -s scripts/lab/tests
 | `friend/agent.py`, `driver.py` | a friend's helper and what all platforms share |
 | `friend/web.py` | the friend in a browser without a window |
 | `friend/macos.py` and `friend/mac_*.py` | the friend at the Mac app |
-| `friend/mac_copy.py`, `observer.m` | a copy of the Mac app that tells who ends it, see below |
+| `slimlab/window_checks.py` | what the app's window has to do, see below |
 | `friend/voices.py`, `pattern.py` | sentences that can be recognised again, pictures that tell whose they are and when they were drawn |
 
 ## How things are found
@@ -53,16 +53,17 @@ Each answer in `events.jsonl` tells which of the two it was (`"by": "tree"` or `
 
 On a Mac the text fields have no name in the tree, because Flutter leaves it out there.
 The friend tells them apart by the words in the field or right above it, and step 13 lists them as fields without a name.
+Pale words in a field are lost in a picture of the whole window, so each field is then read alone.
+A paste into the address or invite field that leaves the field empty is told in `events.jsonl`, and the text is typed instead.
 
 Pictures are read by macOS' own Vision where that works, and by Tesseract where it does not: a rented Mac has no real graphics card, and Vision's good way needs one.
 When pictures cannot be read at all, the friend goes on with the tree alone and says so in what it could not find.
 
-## When the app does not stay open
+## The app's window
 
-Each run first starts the app as it is, untouched, and watches its windows and whether it ends by itself.
-If it ends, that is told as a failure, and `friend/mac_copy.py` makes a copy with `friend/observer.m` inside, which writes down who hides the windows and who ends the app.
-**The rest of the story is then played with that copy on a crutch**: it is not ended for lack of a window, nor by itself in its first 15 seconds.
-Such results tell about the app behind its start, not about the app as people get it.
+Probe and story both check the untouched app: it still runs 30 s after its start, the window grows from the start picture to full size, the red button hides it with close to tray on and quits with it off, `open -a` brings a hidden window back, and Command and Q quits.
+The close to tray choice is written into the app's own preferences with `defaults`, so **the switch in Settings is not tried here**.
+A release build prints no log, so a warning of the app about its window cannot be read; the size of the app's view in the tree stands in for it.
 
 ## Sounds copied from Discord
 

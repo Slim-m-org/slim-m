@@ -1,63 +1,81 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""What the Mac's story does when the app under test does not even stay open."""
-import contextlib
-import io
+"""What the lab asks of the Mac app's window, tried against an app that behaves and against ones that do not."""
 import sys
-import tempfile
-import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import mac_story  # noqa: E402
+from slimlab import window_checks  # noqa: E402
 from slimlab.friend import FriendError  # noqa: E402
-from slimlab.recorder import Recorder  # noqa: E402
-from slimlab.story import Story, summary  # noqa: E402
+
+SPLASH_THEN_FULL = [[0.0, []], [0.9, [[360.0, 260.0]]], [2.3, [[1280.0, 720.0]]]]
 
 
-class Person:
-    """Stands in for a friend whose app stays only when `stays` is asked for."""
+class App:
+    """Stands in for the helper at a Mac app: a window, a process and the close-to-tray choice."""
 
-    starts, works = {}, False
+    def __init__(self, **faults):
+        self.faults, self.alive, self.shown, self.tray, self.at = faults, False, False, True, 0.0
 
-    def __init__(self, *given):
-        self.name = given[0]
+    def ask(self, what, **given):
+        return getattr(self, what)(**given)
 
-    def ask(self, what, stays=False):
-        if not (stays or self.works):
-            raise FriendError(f"{self.name}: the app ended by itself 2.1 s after its start")
-        return {"version": "1"}
+    def start(self, fresh=True):
+        self.tray = True if fresh else self.tray
+        self.alive = self.shown = True
+        self.born = self.at
+        return {"window": [0, 31, 1280, 751], "windows since the start": self.faults.get("windows", SPLASH_THEN_FULL)}
 
-    def look(self, why):
-        raise FriendError("nothing to see")
+    def see(self):
+        return [{"role": "group", "name": "slim-m", "x": 0, "y": 63, "w": 1280, "h": self.faults.get("view", 688)}]
 
-    tree = look
+    def tap(self, name, role):
+        self.shown = False
+        self.alive = self.tray and not self.faults.get("red_quits")
 
-    def end(self):
-        pass
+    def foreground(self):
+        self.shown = self.alive and not self.faults.get("stays_hidden")
+
+    def close_to_tray(self, on):
+        self.tray = on or self.faults.get("choice_ignored", False)
+
+    def stop(self):
+        stuck = self.faults.get("no_quit")
+        self.alive = self.shown = bool(stuck)
+        return "stuck" if stuck else "ended"
+
+    def do_alive(self):
+        if self.faults.get("ends_after") is not None and self.at - self.born > self.faults["ends_after"]:
+            self.alive = False
+        return self.alive
 
 
-class AsItIs(unittest.TestCase):
-    def begin(self, works):
-        Person.works, Person.starts = works, {}
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as self.said:
-            recorder = Recorder(Path(folder) / "run", Path(folder) / "private")
-            story = Story(recorder, 1)
-            with mock.patch.object(mac_story, "Friend", Person), mock.patch.object(mac_story.mac_copy, "make", lambda app, to: to):
-                app = mac_story.as_it_is(story, recorder, types.SimpleNamespace(built=Path("/built")))
-            summary([story.steps], {}, "macos")
-            recorder.close()
-        return str(app), [s["ok"] for s in story.steps]
+class Windows(unittest.TestCase):
+    def failed(self, **faults):
+        app = App(**faults)
+        app.alive_now, app.is_shown = app.do_alive, lambda: app.shown
+        ask = lambda what, **given: app.alive_now() if what == "alive" else app.is_shown() if what == "shown" else app.ask(what, **given)
+        clock = lambda: app.at
+        passing = mock.Mock(monotonic=clock, sleep=lambda s: setattr(app, "at", app.at + s))
+        bad = []
+        with mock.patch.object(window_checks, "time", passing):
+            for title, check in window_checks.CHECKS:
+                try:
+                    check(ask)
+                except FriendError:
+                    bad.append(title)
+        return bad
 
-    def test_an_app_that_stays_is_used_untouched(self):
-        self.assertEqual(("/built/slimm_app.app", [True]), self.begin(True))
-        self.assertEqual({}, Person.starts)
+    def test_an_app_that_behaves_passes_all(self):
+        self.assertEqual([], self.failed())
 
-    def test_else_the_story_goes_on_with_the_crutch_and_the_table_says_so(self):
-        self.assertEqual(("/built/observed/slimm_app.app", [False, True, False, True]), self.begin(False))
-        self.assertEqual({"stays": True}, Person.starts)
-        self.assertIn("| + | the app starts and stays, as it is | no |", self.said.getvalue())
+    def test_each_fault_fails_its_own_check(self):
+        titles = [title for title, _ in window_checks.CHECKS]
+        for faults, expected in (({"ends_after": 20}, titles[0]), ({"windows": [[0.0, [[1280.0, 720.0]]]]}, titles[1]), ({"view": 228}, titles[1]),
+                                 ({"red_quits": True}, titles[2]), ({"stays_hidden": True}, titles[2]), ({"choice_ignored": True}, titles[3]), ({"no_quit": True}, titles[4])):
+            with self.subTest(faults=faults):
+                self.assertEqual([expected], self.failed(**faults))
 
 
 if __name__ == "__main__":

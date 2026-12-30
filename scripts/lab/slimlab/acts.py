@@ -11,7 +11,7 @@ def open_app(friend):
     if friend.platform == "web":
         friend.ask("start", url=f"{friend.way.url}/app/")
     else:
-        friend.ask("start", **friend.starts)
+        friend.ask("start")
 
 
 def _account(friend, password):
