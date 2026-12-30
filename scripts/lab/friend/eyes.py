@@ -13,23 +13,23 @@ SCALE = 2
 trouble = []  # Why nothing can be read. It must not stop a friend who can still find things in the tree.
 
 
-def words(image, box=None):
+def words(image, box=None, scale=SCALE):
     """Lines of text and their single words, in the same form as screen reader elements. Nothing when pictures cannot be read here."""
     left, top = box[:2] if box else (0, 0)
     try:
-        return _read(way_to_read()[0], image.crop(box) if box else image, left, top)
+        return _read(way_to_read()[0], image.crop(box) if box else image, left, top, scale)
     except Exception as error:  # Apple's own errors come as many kinds.
         trouble[:] = [f"{type(error).__name__}: {error}"[:300]]
         return []
 
 
-def _read(way, part, left, top):
-    return _tesseract(part, left, top) if way == "tesseract" else _vision(part, left, top, way)
+def _read(way, part, left, top, scale=SCALE):
+    return _tesseract(part, left, top, scale) if way == "tesseract" else _vision(part, left, top, way)
 
 
-def _tesseract(part, left, top):
+def _tesseract(part, left, top, scale=SCALE):
     grey = part.convert("L")
-    grey = grey.resize((grey.width * SCALE, grey.height * SCALE))
+    grey = grey.resize((grey.width * scale, grey.height * scale))
     data = io.BytesIO()
     grey.save(data, "PNG", compress_level=1)
     table = subprocess.run(["tesseract", "-", "-", "--psm", "11", "tsv"], input=data.getvalue(), capture_output=True, timeout=60).stdout.decode()
@@ -39,8 +39,8 @@ def _tesseract(part, left, top):
             lines.setdefault((row["block_num"], row["par_num"], row["line_num"]), []).append(row)
     found = []
     for row_list in lines.values():
-        found.append(_item(row_list, left, top))
-        found += [_item([row], left, top) for row in row_list if len(row_list) > 1]
+        found.append(_item(row_list, left, top, scale))
+        found += [_item([row], left, top, scale) for row in row_list if len(row_list) > 1]
     return found
 
 
@@ -100,9 +100,9 @@ def _vision(image, dx, dy, way):
     return found
 
 
-def _item(rows, dx, dy):
+def _item(rows, dx, dy, scale):
     left, top = min(int(r["left"]) for r in rows), min(int(r["top"]) for r in rows)
     right = max(int(r["left"]) + int(r["width"]) for r in rows)
     bottom = max(int(r["top"]) + int(r["height"]) for r in rows)
     return {"role": "text", "name": " ".join(r["text"] for r in rows), "value": "", "enabled": True, "focused": False,
-            "x": left / SCALE + dx, "y": top / SCALE + dy, "w": (right - left) / SCALE, "h": (bottom - top) / SCALE}
+            "x": left / scale + dx, "y": top / scale + dy, "w": (right - left) / scale, "h": (bottom - top) / scale}

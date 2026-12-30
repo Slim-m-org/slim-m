@@ -120,9 +120,9 @@ Size? currentViewSize() {
   return view.physicalSize / ratio;
 }
 
-/// How much smaller than its outer size the view of a frameless Windows
-/// window is: window_manager keeps the resize borders outside the view, so the
-/// view never reports the outer size it was given. Measured on the splash,
+/// How much smaller than its outer size a window's view is: the resize borders
+/// of a frameless Windows window, or the title bar of a Mac one, sit outside it,
+/// so the view never reports the outer size it was given. Measured on the splash,
 /// whose outer size is known; null when [splashView] does not look like one.
 WindowSize? splashFrameInset(Size? splashView) {
   if (splashView == null) return null;

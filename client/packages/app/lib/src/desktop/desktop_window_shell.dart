@@ -293,8 +293,8 @@ class DesktopWindowShell {
   }
 
   /// Hides the window, then applies the real saved-or-default geometry while
-  /// nothing is on screen to see it change; on Windows it grows in place (see
-  /// [_applyFinalGeometry]). Pair with [revealAfterHandoff], called once the
+  /// nothing is on screen to see it change; on Windows and macOS it grows in
+  /// place (see [_applyFinalGeometry]). Pair with [revealAfterHandoff], called once the
   /// real UI has painted.
   ///
   /// Bounded and swallowed like [applyInitialGeometry], so a hang here cannot
@@ -334,17 +334,21 @@ class DesktopWindowShell {
     }
   }
 
-  /// On Windows the window grows in place: the engine holds a resize until a
-  /// frame of the new size is drawn, so the splash goes straight to the full
-  /// window with nothing hidden in between.
+  /// On Windows and macOS the window grows in place: the engine holds a resize
+  /// until a frame of the new size is drawn, so the splash goes straight to the
+  /// full window with nothing hidden in between.
+  ///
+  /// macOS must not hide it either way: AppKit treats ordering out the only
+  /// window like closing it, and may end the app for it.
   Future<void> _applyFinalGeometry(
     ProviderContainer container, {
     required bool deferRunState,
   }) async {
     final prefs = await container.read(preferencesProvider.future);
-    final inPlace =
-        (_chromePlatform ?? currentDesktopPlatform()) ==
-        DesktopPlatform.windows;
+    final inPlace = switch (_chromePlatform ?? currentDesktopPlatform()) {
+      DesktopPlatform.windows || DesktopPlatform.macOS => true,
+      DesktopPlatform.linux || null => false,
+    };
     final inset = inPlace ? splashFrameInset(currentViewSize()) : null;
     await applyFinalGeometry(
       port,

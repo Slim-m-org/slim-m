@@ -15,14 +15,12 @@ import traceback
 import types
 from pathlib import Path
 
-from slimlab import acts
+from slimlab import acts, window_checks
 from slimlab.friend import HELPERS, Friend, FriendError
 from slimlab.native import Space
 from slimlab.recorder import Recorder
 from slimlab.steps import Steps
 
-sys.path.insert(0, str(HELPERS))
-import mac_copy  # noqa: E402
 from slimlab.story import TABLE, Story, summary
 
 NOT_HERE = {15: "the Mac app does not post notifications of its own yet, so there is nothing to see"}
@@ -60,8 +58,7 @@ def first_space(story, recorder, built, env, platform):
 def update(story, recorder, space, built, env):
     """Step 16: the version before is in use, the new one is put in its place, and the person goes on where they were."""
     place = recorder.private / "Applications/slim-m.app"
-    crutch = Friend.starts.get("stays")
-    put = lambda app: mac_copy.make(app, place) if crutch else (shutil.rmtree(place, ignore_errors=True), shutil.copytree(app, place, symlinks=True))
+    put = lambda app: (shutil.rmtree(place, ignore_errors=True), shutil.copytree(app, place, symlinks=True))
     put(built / "before/slim-m.app")
     host, old = story.friends[-1], Friend("eve", "macos", recorder, space.way(), 3, {**env, "LAB_APP": str(place)})
     try:
@@ -75,7 +72,7 @@ def update(story, recorder, space, built, env):
         old.look("before-the-update")
         old.stop()
         put(built / "slimm_app.app")
-        new = old.start(fresh=False, **old.starts)["version"]
+        new = old.start(fresh=False)["version"]
         found = old.find_any(names=["Message #general", "general", "Username", "Connect to a Space"], timeout=60)
         old.look("after-the-update")
         if found in ("Username", "Connect to a Space"):
@@ -90,28 +87,23 @@ def update(story, recorder, space, built, env):
         with_care(old.end)
 
 
-def as_it_is(story, recorder, given):
-    """Whether the app starts and stays, untouched and as a person would start it. If it does not, the story goes on with a copy on a crutch (observer.m), and says so."""
-    app = given.built / "slimm_app.app"
-    way = types.SimpleNamespace(url="")
-    def starts(name, path, **how):
-        friend = Friend(name, "macos", recorder, way, 1, {"LAB_APP": str(path)})
-        try:
-            return friend.ask("start", **how)
-        finally:
-            with_care(friend.look, "start")
-            with_care(friend.tree, "start")
-            with_care(friend.end)
+def the_window(story, recorder, app):
+    """The window of the untouched app: it stays, grows, hides and quits as it should."""
+    friend = Friend("una", "macos", recorder, types.SimpleNamespace(url=""), 1, {"LAB_APP": str(app)})
 
-    if story.step(0, lambda: starts("una", app), "the app starts and stays, as it is"):
-        return app
-    copy = given.built / "observed/slimm_app.app"
-    if not story.step(0, lambda: str(mac_copy.make(app, copy).name), "a copy of the app with an observer inside"):
-        return app
-    story.step(0, lambda: starts("eli", copy), "the same with an observer inside, which writes down who ends it")
-    Friend.starts = {"stays": True}
-    story.step(0, lambda: starts("ray", copy, stays=True), "the app stays when the lab forbids its end (crutch)")
-    return copy
+    def told(check):
+        try:
+            return check(friend.ask)
+        except FriendError:
+            with_care(friend.look, "window")
+            with_care(friend.tree, "window")
+            raise
+
+    try:
+        for title, check in window_checks.CHECKS:
+            story.step(0, lambda: told(check), title)
+    finally:
+        with_care(friend.end)
 
 
 def with_care(act, *given):
@@ -135,7 +127,8 @@ def play(number, given, wanted, steps_done):
     print(f"== round {number}, seed {seed}", flush=True)
     try:
         if given.platform == "macos" and not given.app:
-            given.app = as_it_is(story, recorder, given)
+            given.app = given.built / "slimm_app.app"
+            the_window(story, recorder, given.app)
         env = {"LAB_APP": str(given.app), "LAB_SIZE": given.size}
         if 1 in wanted:
             story.step(1, lambda: first_space(story, recorder, given.built, env, given.platform))

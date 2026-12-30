@@ -22,7 +22,6 @@ class FriendError(Exception):
 class Friend:
     """`way` is the friend's own way to the Space (native.Space.way). What a platform needs beside it goes into `env`."""
 
-    starts = {}  # What the app's own start needs to be told on this machine.
 
     def __init__(self, name, platform, recorder, way, number=0, env=None):
         self.name, self.platform, self.recorder, self.way, self.number = name, platform, recorder, way, number

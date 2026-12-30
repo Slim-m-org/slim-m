@@ -13,6 +13,7 @@ from pathlib import Path
 import psutil
 from PIL import Image
 
+import eyes
 import mac_api
 import mac_tree
 from driver import Common, NotSeen, run, tidy
@@ -47,15 +48,14 @@ class Driver(Common):
         self.size = mac_api.enlarge(1280, 800)
 
     # The app's life.
-    def do_start(self, width=None, height=None, fresh=True, path=None, stays=False):
-        """Opens the app as a double click does, so that every question of the system is asked in the app's own name.
-        `stays` is the crutch of observer.m, for a copy that mac_copy.py made."""
+    def do_start(self, width=None, height=None, fresh=True, path=None):
+        """Opens the app as a double click does, so that every question of the system is asked in the app's own name."""
         self.path = Path(path) if path else getattr(self, "path", APP)
         if self._find():
             self.do_stop(hard=True)  # Left over from a helper that was ended.
         if fresh:
             forget()
-        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--env", f"LAB_STAYS={int(stays)}", "--stdout", self.log, "--stderr", self.log)
+        run("open", "-F", "-a", self.path, "--env", f"LAB_NUMBER={self.number}", "--stdout", self.log, "--stderr", self.log)
         self._until(self._find, 60, "the app does not start")
         self.app = mac_api.app(self.pid)
         shown = self._settled()
@@ -117,6 +117,12 @@ class Driver(Common):
             time.sleep(0.2)
         self.pid = self.app = None
         return told
+
+    def do_close_to_tray(self, on):
+        """Writes the choice where the app keeps it; only an app that is not running reads it at its next start."""
+        kept, key = KEPT / "Library/Preferences" / IDENTITY, "flutter.slimm.desktop.close_to_tray"
+        run("defaults", "write", kept, key, "-bool", "YES" if on else "NO")
+        return run("defaults", "read", kept, key).decode().strip()
 
     def programs(self):
         return [self.pid] if self.pid else []
@@ -193,7 +199,18 @@ class Driver(Common):
         if found or role != "field" or not name or self.by_picture:
             return found
         fields = [i for i in seen if i["role"] == "field" and not i["name"]]
-        return mac_tree.by_hint(fields, self.words(), name) if fields else []
+        return (mac_tree.by_hint(fields, self.words(), name) or self._read_alone(fields, name)) if fields else []
+
+    def field_words(self, fields, scale=2):
+        picture = self.picture()
+        return [w for f in fields for w in eyes.words(picture, (round(f["x"]), round(f["y"]), round(f["x"] + f["w"]), round(f["y"] + f["h"])), scale)]
+
+    def _read_alone(self, fields, name):
+        """Pale words are lost in a picture of the whole window, and the reader drops some of them at one size but not at another."""
+        for scale in (2, 3):
+            if found := mac_tree.by_hint(fields, self.field_words(fields, scale), name):
+                return found
+        return []
 
     def picture(self):
         path = self.folder / "screen.png"
@@ -270,6 +287,22 @@ class Driver(Common):
                     self.questions.answer()
             reading.kill()
         raise NotSeen("the clipboard could not be read")
+
+    def do_paste(self, text, **what):
+        """A paste that puts nothing into a field named by its own words is told, and the text is then typed."""
+        spot = self.locate(**what)
+        empty = lambda: bool(self._read_alone([spot], what["name"]))
+        super().do_paste(text, **what)
+        time.sleep(1)
+        if not empty():
+            return "pasted"
+        self.do_tap(**what)
+        time.sleep(0.4)
+        self.do_type(text)
+        time.sleep(1)
+        if empty():
+            raise NotSeen(f"neither a paste nor typing put text into {what}")
+        return "typed, the paste left the field empty"
 
     def do_paste_file(self, path):
         if not mac_api.copy_png(Path(path).read_bytes()):

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The Mac friend's own thinking, tried without a Mac: reading the tree, typing, and answering the system's questions."""
 import json
-import struct
 import sys
 import tempfile
 import time
@@ -16,7 +15,6 @@ from PIL import Image
 HELPERS = str(Path(__file__).resolve().parent.parent / "friend")
 sys.path.insert(0, HELPERS)
 import eyes  # noqa: E402
-import mac_copy  # noqa: E402
 import mac_tree  # noqa: E402
 from mac_input import Hand, combination, strokes  # noqa: E402
 from mac_questions import Questions  # noqa: E402
@@ -192,26 +190,6 @@ class Reading(unittest.TestCase):
         eyes.trouble.clear()
 
 
-class Copy(unittest.TestCase):
-    def program(self, room):
-        """A program with one segment of one section, which begins `room` bytes after the list of commands."""
-        step = 72 + 80
-        begins = 32 + step + room
-        section = bytes(48) + struct.pack("<I", begins) + bytes(28)
-        return struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, 1, step, 0, 0) + struct.pack("<2I", 0x19, step) + bytes(56) + struct.pack("<2I", 1, 0) + section + bytes(room) + b"code"
-
-    def test_the_library_is_added_and_nothing_moves(self):
-        old = self.program(80)
-        new = mac_copy.loads(old)
-        self.assertEqual((len(old), b"code", 2), (len(new), new[-4:], struct.unpack_from("<I", new, 16)[0]))
-        self.assertEqual(0xC, struct.unpack_from("<I", new, 32 + 152)[0])
-        self.assertIn(b"@executable_path/../Frameworks/lab.dylib\0", new)
-
-    def test_code_is_never_written_over(self):
-        with self.assertRaisesRegex(ValueError, "no space"):
-            mac_copy.loads(self.program(64))
-
-
 class Start(unittest.TestCase):
     """macos.py's waiting for a window, with a clock and windows of our own."""
 
@@ -237,6 +215,42 @@ class Start(unittest.TestCase):
     def test_an_app_that_ends_is_told_as_that(self):
         with self.assertRaisesRegex(Exception, "ended by itself 2.*800.*360"):
             self.wait([(0, []), (0.5, [800]), (1, [360]), (2, [])], ends=2.1)
+
+
+class Pale(unittest.TestCase):
+    """A field whose pale words show only when it is read alone, as tesseract read the real window."""
+
+    def driver(self, shows):
+        with mock.patch.dict(sys.modules, {"mac_api": types.SimpleNamespace()}):
+            import macos
+        field = {"role": "field", "name": "", "value": "", "x": 400, "y": 369, "w": 400, "h": 24}
+        did = []
+        word = lambda: [{"role": "text", "name": "chat .example", "x": 402, "y": 373, "w": 110, "h": 14}] if shows(did) else []
+        me = macos.Driver.__new__(macos.Driver)
+        me.by_picture = False
+        me.words, me.field_words, me.seen = lambda: [], lambda fields, scale=2: word(), lambda: [field]
+        me.do_tap, me.copy = lambda **what: did.append("tap"), lambda text: None
+        me.do_key, me.do_type = lambda key: did.append("paste"), lambda text, delay=0.02: did.append("type")
+        return macos, me, did
+
+    def paste(self, shows):
+        macos, me, did = self.driver(shows)
+        with mock.patch.object(macos.time, "sleep", lambda s: None):
+            return me.do_paste("127.0.0.1", name="chat.example", role="field"), did
+
+    def test_the_field_is_found_by_its_own_picture(self):
+        _, me, _ = self.driver(lambda did: True)
+        self.assertEqual([369], [f["y"] for f in me.matches("chat.example", "field")])
+
+    def test_a_paste_that_lands_is_left_at_that(self):
+        self.assertEqual(("pasted", ["tap", "paste"]), self.paste(lambda did: "paste" not in did))
+
+    def test_an_empty_field_after_a_paste_is_typed_into_and_told(self):
+        self.assertEqual(("typed, the paste left the field empty", ["tap", "paste", "tap", "type"]), self.paste(lambda did: "type" not in did))
+
+    def test_a_field_that_takes_nothing_fails(self):
+        with self.assertRaisesRegex(Exception, "neither a paste nor typing"):
+            self.paste(lambda did: True)
 
 
 if __name__ == "__main__":
