@@ -73,12 +73,12 @@ export async function reactionsOn(app: FlutterApp, text: string): Promise<string
     const row = [...document.querySelectorAll('flt-semantics[aria-label]')].find((n) =>
       (n.getAttribute('aria-label') ?? '').trim().endsWith(needle),
     );
-    const chip = /^[^\p{L}\s]+\s+\d+$/u;
+    const chip = /^([^\p{L}\s]+) reaction, (\d+)/u;
     // A chip is a button wrapping a button, so only the innermost counts.
     return [...(row?.querySelectorAll('flt-semantics[role="button"]') ?? [])]
       .filter((n) => !n.querySelector('flt-semantics[role="button"]'))
-      .map((n) => (n.textContent ?? '').trim())
-      .filter((label) => chip.test(label))
-      .map((label) => label.replace(/\s+/g, ' '));
+      .map((n) => chip.exec((n.getAttribute('aria-label') ?? n.textContent ?? '').trim()))
+      .filter((found) => found !== null)
+      .map((found) => `${found[1]} ${found[2]}`);
   }, text);
 }

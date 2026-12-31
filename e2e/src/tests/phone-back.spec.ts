@@ -8,7 +8,7 @@ const PHONE = { width: 360, height: 780 };
 
 /** A press on the message's own line, held long enough to read as a long press. */
 async function longPress(app: FlutterApp, text: string): Promise<void> {
-  const box = await app.page.getByRole('group', { name: text }).last().boundingBox();
+  const box = await app.text(text).last().boundingBox();
   expect(box).not.toBeNull();
   await app.page.mouse.move(box!.x + box!.width / 3, box!.y + box!.height - 12);
   await app.page.mouse.down();
