@@ -85,7 +85,7 @@ class _WebAttachmentVideoSource implements AttachmentVideoSource {
       if (!completer.isCompleted) {
         completer.completeError(
           const api.TransportException(
-            'attachment fetch cancelled',
+            'attachment fetch canceled',
             fate: api.RequestFate.readOnly,
           ),
         );

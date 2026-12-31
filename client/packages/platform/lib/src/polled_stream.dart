@@ -68,7 +68,7 @@ Stream<T?> polledStream<T>({
       } on Object catch (error, stack) {
         AppLog.swallowed(
             LogTag.platform,
-            'A cancelled poll did not finish in time; ignoring it',
+            'A canceled poll did not finish in time; ignoring it',
             error,
             stack);
       }

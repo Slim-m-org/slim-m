@@ -176,7 +176,7 @@ Future<void> _captureCanvas(
       tester,
       'colour-canvas-row-$kind-$viewport-${brightness.name}',
     );
-    await _tap(tester, find.bySemanticsLabel('Custom colour'));
+    await _tap(tester, find.bySemanticsLabel('Custom color'));
     await writeSnapshot(
       tester,
       'colour-canvas-picker-$kind-$viewport-${brightness.name}',
@@ -201,7 +201,7 @@ void main() {
         tester,
       ) async {
         await _openDisplay(tester, 'Navy crew');
-        await tester.ensureVisible(colourRow('Role colour'));
+        await tester.ensureVisible(colourRow('Role color'));
         await _settle(tester);
       });
     });
@@ -211,7 +211,7 @@ void main() {
         tester,
       ) async {
         await _openDisplay(tester, 'Navy crew');
-        await _tap(tester, colourRow('Role colour'));
+        await _tap(tester, colourRow('Role color'));
         await tester.enterText(hexField, '#FFFF00');
         await _settle(tester);
       });
@@ -229,7 +229,7 @@ void main() {
           (tester) async {
             if (recents) await _remember(tester);
             await _openDisplay(tester, 'Navy crew');
-            await _tap(tester, colourRow('Role colour'));
+            await _tap(tester, colourRow('Role color'));
           },
         );
       });
@@ -240,7 +240,7 @@ void main() {
         ) async {
           if (recents) await _remember(tester);
           await _tap(tester, find.text('Profile'));
-          await _tap(tester, colourRow('Profile colour'));
+          await _tap(tester, colourRow('Profile color'));
         });
       });
 
@@ -252,7 +252,7 @@ void main() {
     testWidgets('the profile page at $viewport', (tester) async {
       await _capture(tester, '/settings', viewport, 'profile', (tester) async {
         await _tap(tester, find.text('Profile'));
-        await tester.ensureVisible(colourRow('Profile colour'));
+        await tester.ensureVisible(colourRow('Profile color'));
         await _settle(tester);
       });
     });
@@ -294,7 +294,7 @@ void main() {
     ) async {
       await _remember(tester);
       await _openDisplay(tester, 'Navy crew');
-      await _tap(tester, colourRow('Role colour'));
+      await _tap(tester, colourRow('Role color'));
     });
   });
 

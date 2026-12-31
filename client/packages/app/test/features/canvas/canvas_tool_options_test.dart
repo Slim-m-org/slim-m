@@ -93,7 +93,7 @@ void main() {
   });
 
   group('picking reaches the dock data', () {
-    testWidgets('a colour', (tester) async {
+    testWidgets('a color', (tester) async {
       CanvasPenStyle? pen;
       await pumpCanvasCallDock(
         tester,
@@ -185,7 +185,7 @@ void main() {
           'Blue',
           'Custom #112233',
           'Custom #445566',
-          'Custom colour',
+          'Custom color',
         ];
         for (final label in row) {
           expect(find.byTooltip(label), findsOneWidget, reason: label);

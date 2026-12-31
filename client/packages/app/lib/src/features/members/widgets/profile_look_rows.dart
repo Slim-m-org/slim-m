@@ -57,7 +57,7 @@ class _ProfileRingRowState extends ConsumerState<ProfileRingRow>
           onDismiss: dismissPickError,
           child: SettingsToggleRow(
             label: 'Ring around your picture',
-            description: 'On your profile card, in your colour.',
+            description: 'On your profile card, in your color.',
             semanticLabel: 'Ring around your picture',
             value: ring,
             onChanged: savePick,
@@ -154,7 +154,7 @@ class _CallTileRowState extends ConsumerState<CallTileRow>
                 ),
               const SettingsChoice(
                 value: api.CallTileGround.color,
-                label: 'A colour',
+                label: 'A color',
               ),
               const SettingsChoice(
                 value: api.CallTileGround.plain,
@@ -188,7 +188,7 @@ class _CallTileRowState extends ConsumerState<CallTileRow>
         ) ??
         defaultProfileColour(me.id);
     return ColourChoiceRow(
-      label: 'Tile colour',
+      label: 'Tile color',
       colour: colour,
       onPicked: (c) => _save(api.CallTileGround.color, rgbOf(c)),
     );

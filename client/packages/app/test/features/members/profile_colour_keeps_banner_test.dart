@@ -99,7 +99,7 @@ Future<_Server> _pump(WidgetTester tester) async {
 final _green = hexOfColour(AppCanvasColors.cursors[4]);
 
 Future<void> _tapGreen(WidgetTester tester, _Server server) async {
-  await pickHex(tester, 'Profile colour', _green);
+  await pickHex(tester, 'Profile color', _green);
   await waitUntil(tester, () => server.colour == 4);
 }
 
@@ -137,7 +137,7 @@ void main() {
     final banner = tester.getRect(
       find.bySemanticsLabel('Change profile banner image'),
     );
-    final colour = tester.getRect(colourRow('Profile colour'));
+    final colour = tester.getRect(colourRow('Profile color'));
     expect(colour.top, greaterThanOrEqualTo(banner.bottom));
   });
 
@@ -153,20 +153,20 @@ void main() {
     expect(server.requests.first, 'DELETE /me/banner');
     expect(server.requests, isNot(contains('PATCH /me')));
     expect(find.text('Image'), findsNothing);
-    expect(colourRow('Profile colour'), findsOne);
+    expect(colourRow('Profile color'), findsOne);
   });
 
   testWidgets('a refused colour leaves the banner image alone', (tester) async {
     final server = await _pump(tester);
     server.refuseColour = true;
 
-    await pickHex(tester, 'Profile colour', _green);
+    await pickHex(tester, 'Profile color', _green);
     await waitUntil(tester, () => server.requests.contains('PATCH /me'));
 
     expect(server.requests, isNot(contains('DELETE /me/banner')));
     expect(server.bannerSet, isTrue);
     expect(
-      find.text('Could not save the profile colour. Colour refused.'),
+      find.text('Could not save the profile color. Colour refused.'),
       findsOneWidget,
     );
   });

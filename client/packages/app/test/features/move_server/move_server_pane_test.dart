@@ -422,7 +422,7 @@ void main() {
   testWidgets('a copy cancelled before it began leaves the last report', (
     tester,
   ) async {
-    const line = 'A newer copy was cancelled before its end.';
+    const line = 'A newer copy was canceled before its end.';
     final finished = importJson('done', {
       'report': {
         'channels': 3,
@@ -453,7 +453,7 @@ void main() {
         ..import = importJson('cancelled', {'guild_name': null});
     });
     expect(
-      find.text('The last copy was cancelled before any messages came.'),
+      find.text('The last copy was canceled before any messages came.'),
       findsOneWidget,
     );
     expect(find.text('What is copied'), findsOneWidget);

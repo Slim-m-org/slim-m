@@ -29,7 +29,7 @@ void main() {
       expect(labelFor(api.CallOutcome.canceled, caller: false), 'Missed call');
       expect(
         labelFor(api.CallOutcome.canceled, caller: true),
-        'Call cancelled',
+        'Call canceled',
         reason: 'you cannot have missed a call you chose to end',
       );
     });

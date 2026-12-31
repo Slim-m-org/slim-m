@@ -127,7 +127,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'goes down by itself after you have talked for a while.',
       ),
       WhatsNewPoint(
-        'Your tile in calls can show your banner, a colour, or nothing. '
+        'Your tile in calls can show your banner, a color, or nothing. '
         'Everyone in the call sees it.',
       ),
       WhatsNewPoint('You can switch off the ring around your picture.'),
@@ -214,7 +214,7 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
         'replies are sent back to Discord.',
       ),
       WhatsNewPoint('Add ready-made bots from the app.'),
-      WhatsNewPoint('Roles can have any colour.'),
+      WhatsNewPoint('Roles can have any color.'),
       WhatsNewPoint(
         'Admins can compress stored images and videos to free disk space.',
       ),

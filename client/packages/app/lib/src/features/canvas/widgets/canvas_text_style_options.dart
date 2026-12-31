@@ -36,13 +36,13 @@ List<ControlOptionEntry> canvasTextColourEntries({
   final tokens = Theme.of(context).extension<AppTokens>()!;
   return [
     ControlSwatchGroup(
-      heading: 'Text colour',
+      heading: 'Text color',
       swatches: canvasColourRow(
         context: context,
         ref: ref,
         defaults: [
           ControlSwatch(
-            label: 'Default colour',
+            label: 'Default color',
             selected: colorKey == canvasDefaultTextColor,
             onSelected: () => onColour(canvasDefaultTextColor),
             color: tokens.textPrimary,

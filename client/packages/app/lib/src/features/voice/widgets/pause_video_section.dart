@@ -24,7 +24,7 @@ class PauseVideoRow extends ConsumerWidget {
     return SettingsToggleRow(
       label: 'Pause video in the background',
       description:
-          "Stops your own previews when unfocused, others' video when minimised.",
+          "Stops your own previews when unfocused, others' video when minimized.",
       value: enabled,
       semanticLabel: 'Pause video while slim-m is in the background',
       onChanged: (value) => ref

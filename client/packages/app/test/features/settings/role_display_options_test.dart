@@ -135,7 +135,7 @@ void main() {
       'Crew',
     );
     await tester.tap(find.bySemanticsLabel('Anyone can @mention this role'));
-    await pickHex(tester, 'Role colour', '#123456');
+    await pickHex(tester, 'Role color', '#123456');
     expect(find.text('3 unsaved changes'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(AppButton, 'Discard'));
@@ -145,7 +145,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'Crew');
     await tester.tap(find.bySemanticsLabel('Anyone can @mention this role'));
-    await pickHex(tester, 'Role colour', '#123456');
+    await pickHex(tester, 'Role color', '#123456');
     await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
     await tester.pumpAndSettle();
 
@@ -160,13 +160,13 @@ void main() {
   testWidgets('Neutral says what sets it apart from no colour', (tester) async {
     final h = _server();
     await h.pump(tester, const RoleDisplayTab(role: _mod));
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     expect(
-      find.byTooltip("Ordinary grey that hides lower roles' colours"),
+      find.byTooltip("Ordinary gray that hides lower roles' colors"),
       findsOneWidget,
     );
 
-    await tapAndPump(tester, find.bySemanticsLabel('Neutral colour'));
+    await tapAndPump(tester, find.bySemanticsLabel('Neutral color'));
     await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
     await pumpFrames(tester);
     expect(h.writes.single.body, {'color': 10});
@@ -212,7 +212,7 @@ void main() {
     expect(find.text('Anyone can @mention this role'), findsNothing);
     expect(find.text('Display role members separately'), findsNothing);
     expect(find.text('Delete role'), findsNothing);
-    expect(colourRow('Role colour'), findsOneWidget);
+    expect(colourRow('Role color'), findsOneWidget);
   });
 
   testWidgets('the shared Bots role stays editable but cannot be deleted', (

@@ -63,7 +63,7 @@ extension SlimmApiRoles on SlimmApi {
   }) async {
     assert(
       [color != null, colorRgb != null, clearColor].where((x) => x).length < 2,
-      'one of the palette, an exact colour or none',
+      'one of the palette, an exact color or none',
     );
     final json = await send(
       'PATCH',

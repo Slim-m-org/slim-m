@@ -20,7 +20,7 @@ import 'package:slimm_app/src/widgets/status_banner.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 const _trayCopy = 'still running in the tray';
-const _taskbarCopy = 'minimised, not closed';
+const _taskbarCopy = 'minimized, not closed';
 
 Future<void> _pump(WidgetTester tester, CloseAction? action) async {
   SharedPreferences.setMockInitialValues({});

@@ -108,7 +108,7 @@ class _AppColourPickerState extends State<AppColourPicker> {
     final colour = colourFromHexText(text);
     setState(() {
       _error = colour == null && text.trim().isNotEmpty
-          ? 'Use a hex colour like #3A7BD5.'
+          ? 'Use a hex color like #3A7BD5.'
           : null;
       if (colour == null) return;
       final parsed = HSVColor.fromColor(colour);
@@ -128,7 +128,7 @@ class _AppColourPickerState extends State<AppColourPicker> {
   void _save() {
     final colour = _typed;
     if (colour == null) {
-      setState(() => _error = 'Use a hex colour like #3A7BD5.');
+      setState(() => _error = 'Use a hex color like #3A7BD5.');
       return;
     }
     widget.onSave(colour);
@@ -169,7 +169,7 @@ class _AppColourPickerState extends State<AppColourPicker> {
                 size: touch ? AppInputSize.lg : AppInputSize.md,
                 mono: true,
                 autocorrect: false,
-                semanticLabel: 'Hex colour',
+                semanticLabel: 'Hex color',
                 placeholder: '#RRGGBB',
                 errorText: _error,
                 onChanged: _fromText,

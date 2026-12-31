@@ -25,7 +25,7 @@ class BannerSettingsRow extends StatelessWidget {
   Widget build(BuildContext context) => _WidePictureRow(
     which: WidePicture.banner,
     caption: 'Banner',
-    none: botId == null ? 'Follows profile colour' : 'None',
+    none: botId == null ? 'Follows profile color' : 'None',
     keyName: 'banner',
     botId: botId,
   );

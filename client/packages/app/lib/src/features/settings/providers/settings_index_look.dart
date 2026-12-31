@@ -81,7 +81,7 @@ const lookSettingsIndex = <SettingsEntry>[
     'Manage roles',
     place: _inEachRole,
     description: 'Edit and assign roles below this one.',
-    keywords: ['role colour', 'role color'],
+    keywords: ['role color', 'role color'],
   ),
   SettingsEntry(
     SpacePane.roles,

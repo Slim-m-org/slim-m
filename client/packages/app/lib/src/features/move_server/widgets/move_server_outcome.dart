@@ -170,7 +170,7 @@ class MoveServerNewerEnded extends StatelessWidget {
         '$which failed $when.',
         warn: true,
       ),
-      _ => SettingsInfoLine('$which was cancelled $when.'),
+      _ => SettingsInfoLine('$which was canceled $when.'),
     };
   }
 }

@@ -170,12 +170,12 @@ void main() {
     await _pump(tester, onSave: (c) => saved = c);
     await tester.enterText(find.byType(EditableText), '#12G');
     await tester.pump();
-    expect(find.text('Use a hex colour like #3A7BD5.'), findsOneWidget);
+    expect(find.text('Use a hex color like #3A7BD5.'), findsOneWidget);
     await tester.tap(find.text('Done'), warnIfMissed: false);
     expect(saved, isNull);
     await tester.enterText(find.byType(EditableText), '#123456');
     await tester.pump();
-    expect(find.text('Use a hex colour like #3A7BD5.'), findsNothing);
+    expect(find.text('Use a hex color like #3A7BD5.'), findsNothing);
   });
 
   testWidgets('Cancel reports without saving', (tester) async {
@@ -302,7 +302,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.bySemanticsLabel('Recent colour #12AB34'));
+    await tester.tap(find.bySemanticsLabel('Recent color #12AB34'));
     await tester.pump();
     expect(_hexText, '#12AB34');
     expect(seen, [const Color(0xFF12AB34)]);

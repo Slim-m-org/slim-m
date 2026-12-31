@@ -35,8 +35,8 @@ class ColorSwatchRow extends StatelessWidget {
       runSpacing: touch ? 0 : 2,
       children: [
         _SwatchTile(
-          label: '$label: No colour',
-          tooltip: 'No colour',
+          label: '$label: No color',
+          tooltip: 'No color',
           selected: selected == null,
           onTap: onNone,
         ),

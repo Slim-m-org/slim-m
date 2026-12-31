@@ -113,7 +113,7 @@ void main() {
               : 'Change profile banner image',
         ),
       );
-      final colour = tester.getRect(colourRow('Profile colour'));
+      final colour = tester.getRect(colourRow('Profile color'));
       expect(colour.top, greaterThanOrEqualTo(bannerRow.bottom));
       final title = tester.getRect(find.text('Picture'));
       final thumb = tester.getRect(find.byType(UserAvatar).first);

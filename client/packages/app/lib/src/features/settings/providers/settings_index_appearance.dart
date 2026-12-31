@@ -24,7 +24,7 @@ const appearanceSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'appearance',
     'Make your own theme',
-    description: 'Your own picture and colours.',
+    description: 'Your own picture and colors.',
     keywords: [
       'custom theme',
       'edit theme',

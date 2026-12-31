@@ -33,7 +33,7 @@ struct Gone;
 
 impl std::fmt::Display for Gone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the export was cancelled")
+        f.write_str("the export was canceled")
     }
 }
 

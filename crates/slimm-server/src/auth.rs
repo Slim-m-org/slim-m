@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(
             auth.permits.available_permits(),
             0,
-            "a cancelled login freed its permit while its hash kept running"
+            "a canceled login freed its permit while its hash kept running"
         );
         let started = Instant::now();
         while auth.permits.available_permits() == 0 {

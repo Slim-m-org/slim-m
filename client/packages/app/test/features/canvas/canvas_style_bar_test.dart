@@ -59,7 +59,7 @@ void main() {
         expect(bar.right, lessThanOrEqualTo(width));
         expect(bar.height, lessThan(64));
         final colour = tester.getRect(
-          find.byTooltip(kind == 'note' ? 'Colours' : 'Text colour'),
+          find.byTooltip(kind == 'note' ? 'Colors' : 'Text color'),
         );
         final size = tester.getRect(find.bySemanticsLabel('Text size'));
         expect(colour.right, lessThanOrEqualTo(size.left));
@@ -92,11 +92,11 @@ void main() {
       tapAt: const Offset(300, 200),
       width: 1280,
     );
-    await tester.tap(find.byTooltip('Colours'));
+    await tester.tap(find.byTooltip('Colors'));
     await pumpFrames(tester);
 
     expect(find.bySemanticsLabel('Default fill'), findsOneWidget);
-    expect(find.bySemanticsLabel('Custom colour'), findsNWidgets(2));
+    expect(find.bySemanticsLabel('Custom color'), findsNWidgets(2));
     expect(find.text('Clear'), findsOneWidget);
 
     await tester.tap(find.text('Clear'));
@@ -113,7 +113,7 @@ void main() {
       tapAt: const Offset(100, 315),
       width: 1280,
     );
-    await tester.tap(find.byTooltip('Text colour'));
+    await tester.tap(find.byTooltip('Text color'));
     await pumpFrames(tester);
     await tester.tap(find.byTooltip('Coral'));
     await pumpFrames(tester);

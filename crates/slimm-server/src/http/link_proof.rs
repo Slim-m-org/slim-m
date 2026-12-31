@@ -127,7 +127,7 @@ where
     if query.error.is_some() {
         return Ok(page(
             StatusCode::OK,
-            "Linking was cancelled. You can close this tab.",
+            "Linking was canceled. You can close this tab.",
         ));
     }
     let Some(code) = query

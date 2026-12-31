@@ -101,7 +101,7 @@ void main() {
 
   testWidgets('picking a colour waits for Save, then sends it', (tester) async {
     final patches = await _pump(tester, role);
-    await pickHex(tester, 'Role colour', '#123456');
+    await pickHex(tester, 'Role color', '#123456');
     expect(patches, isEmpty);
     await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
     await pumpFrames(tester);
@@ -112,7 +112,7 @@ void main() {
 
   testWidgets('an unchosen role says None', (tester) async {
     await _pump(tester, role);
-    expect(colourRow('Role colour'), findsOneWidget);
+    expect(colourRow('Role color'), findsOneWidget);
     expect(find.text('None'), findsOneWidget);
   });
 
@@ -131,8 +131,8 @@ void main() {
         takesAnyColour: true,
       ),
     );
-    await openColourRow(tester, 'Role colour');
-    await tapAndPump(tester, find.bySemanticsLabel('No colour'));
+    await openColourRow(tester, 'Role color');
+    await tapAndPump(tester, find.bySemanticsLabel('No color'));
     await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
     await tester.pumpAndSettle();
     expect(patches, [

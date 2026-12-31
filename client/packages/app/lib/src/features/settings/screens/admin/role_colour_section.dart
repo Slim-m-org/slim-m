@@ -48,18 +48,18 @@ class RoleColourSection extends StatelessWidget {
     final picked = await pickAppColour(
       context,
       initial: current ?? _pickerStart,
-      label: 'Role colour',
+      label: 'Role color',
       choices: [
         (
           label: _none,
-          semanticLabel: 'No colour',
+          semanticLabel: 'No color',
           tooltip: null,
           selected: current == null,
         ),
         (
           label: _neutral,
-          semanticLabel: 'Neutral colour',
-          tooltip: "Ordinary grey that hides lower roles' colours",
+          semanticLabel: 'Neutral color',
+          tooltip: "Ordinary gray that hides lower roles' colors",
           selected: value.rgb == null && index == neutralRoleIndex,
         ),
       ],
@@ -89,7 +89,7 @@ class RoleColourSection extends StatelessWidget {
         ? rolePalette
         : rolePalette.sublist(0, neutralRoleIndex);
     Widget swatches(BuildContext surface) => ColorSwatchRow(
-      label: 'Role colour',
+      label: 'Role color',
       colors: [for (final entry in choices) entry.color],
       names: [for (final entry in choices) entry.name],
       selected: index,
@@ -98,7 +98,7 @@ class RoleColourSection extends StatelessWidget {
     );
     final picked = await showAnchoredPopoverOrSheet<RoleColour>(
       context,
-      semanticLabel: 'Role colour',
+      semanticLabel: 'Role color',
       popoverBuilder: (surface) => AppMenu(
         width: kColourPickerWidth,
         padding: const EdgeInsets.all(AppSpacing.s12),
@@ -121,8 +121,8 @@ class RoleColourSection extends StatelessWidget {
       topGap: AppSpacing.s20,
       children: [
         SettingsColourRow(
-          label: 'Colour',
-          semanticLabel: 'Role colour',
+          label: 'Color',
+          semanticLabel: 'Role color',
           colour: colour,
           value: colour == null
               ? _none

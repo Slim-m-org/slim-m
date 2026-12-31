@@ -70,7 +70,7 @@ ThemePickerCheck _asSurface(List<ThemeContrastCheck> checks) {
   if (worst.passes) {
     return const ThemePickerCheck(
       passes: true,
-      text: 'Every colour on it passes.',
+      text: 'Every color on it passes.',
     );
   }
   return ThemePickerCheck(

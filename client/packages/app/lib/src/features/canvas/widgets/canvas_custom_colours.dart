@@ -79,7 +79,7 @@ ControlSwatch _picker(
   ValueChanged<String> onChoose,
   Color? plainColour,
 ) => ControlSwatch(
-  label: 'Custom colour',
+  label: 'Custom color',
   selected: false,
   mark: const Icon(AppIcons.appearance, size: AppSizes.icon20),
   onSelected: () async {
@@ -91,7 +91,7 @@ ControlSwatch _picker(
     final picked = await pickAppColour(
       context,
       initial: current,
-      label: 'Custom colour',
+      label: 'Custom color',
       anchored: false,
     );
     final colour = picked?.colour;

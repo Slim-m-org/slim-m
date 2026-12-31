@@ -51,7 +51,7 @@ class _PageState extends State<_Page> {
               }),
       ),
       ColourChoiceRow(
-        label: 'Profile colour',
+        label: 'Profile color',
         colour: profile,
         onPicked: (next) => setState(() => profile = next),
       ),
@@ -103,7 +103,7 @@ final _pageKey = GlobalKey<_PageState>();
 
 _PageState _page(WidgetTester tester) => _pageKey.currentState!;
 
-Finder _swatch(String hex) => find.bySemanticsLabel('Recent colour $hex');
+Finder _swatch(String hex) => find.bySemanticsLabel('Recent color $hex');
 
 const _three = {
   recentColoursKey: ['#111111', '#222222', '#333333', '#444444'],
@@ -114,10 +114,10 @@ void main() {
     tester,
   ) async {
     final container = await _pump(tester);
-    await pickHex(tester, 'Profile colour', '#AABBCC');
+    await pickHex(tester, 'Profile color', '#AABBCC');
     expect(_recents(container), ['#aabbcc']);
 
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     await tapAndPump(tester, _swatch('#AABBCC'));
     await tapAndPump(tester, doneButton);
     expect(_page(tester).role, (index: null, rgb: 0xAABBCC));
@@ -130,11 +130,11 @@ void main() {
   ) async {
     final container = await _pump(tester);
     for (final hex in ['#111111', '#222222', '#333333', '#444444', '#222222']) {
-      await pickHex(tester, 'Profile colour', hex);
+      await pickHex(tester, 'Profile color', hex);
     }
     expect(_recents(container), ['#222222', '#444444', '#333333', '#111111']);
 
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     for (final hex in ['#222222', '#444444', '#333333']) {
       expect(_swatch(hex), findsOne);
     }
@@ -147,20 +147,20 @@ void main() {
 
   testWidgets('Cancel, Escape and None keep no colour', (tester) async {
     final container = await _pump(tester);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     await tester.enterText(hexField, '#AABBCC');
     await tapAndPump(tester, find.text('Cancel'));
 
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await pumpFrames(tester, frames: 20);
     expect(hexField, findsNothing);
     expect(_page(tester).told, isEmpty);
 
-    await openColourRow(tester, 'Role colour');
-    await tapAndPump(tester, find.bySemanticsLabel('No colour'));
+    await openColourRow(tester, 'Role color');
+    await tapAndPump(tester, find.bySemanticsLabel('No color'));
     expect(_page(tester).told, [noRoleColour]);
-    expect(colourRow('Role colour'), findsOne);
+    expect(colourRow('Role color'), findsOne);
     expect(find.text('None'), findsOne);
     expect(_recents(container), isEmpty);
   });
@@ -169,7 +169,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     await tapAndPump(tester, doneButton);
     expect(_page(tester).told, isEmpty);
     expect(_page(tester).role, (index: 6, rgb: null));
@@ -177,19 +177,19 @@ void main() {
 
   testWidgets('a place with no none offers none', (tester) async {
     await _pump(tester);
-    await openColourRow(tester, 'Profile colour');
-    expect(find.bySemanticsLabel('No colour'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^Recent colour')), findsNothing);
+    await openColourRow(tester, 'Profile color');
+    expect(find.bySemanticsLabel('No color'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Recent color')), findsNothing);
   });
 
   testWidgets('an older server gets the ten colours in the picker place', (
     tester,
   ) async {
     await _pump(tester, takesAnyColour: false);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     expect(hexField, findsNothing);
-    expect(find.bySemanticsLabel('Role colour: Neutral'), findsNothing);
-    await tapAndPump(tester, find.bySemanticsLabel('Role colour: Teal'));
+    expect(find.bySemanticsLabel('Role color: Neutral'), findsNothing);
+    await tapAndPump(tester, find.bySemanticsLabel('Role color: Teal'));
     expect(_page(tester).role, (index: 9, rgb: null));
   });
 
@@ -198,10 +198,10 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await _pump(tester, locked: true);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     expect(hexField, findsNothing);
     expect(find.text('None'), findsNothing);
-    final data = tester.getSemantics(colourRow('Role colour'));
+    final data = tester.getSemantics(colourRow('Role color'));
     expect(data.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
     semantics.dispose();
   });
@@ -216,10 +216,10 @@ void main() {
     testWidgets('the row and picker fit $size at text $scale', (tester) async {
       await _pump(tester, size: size, scale: scale, stored: _three);
       final phone = size.width < kCompactWidth;
-      final row = tester.getRect(colourRow('Role colour'));
+      final row = tester.getRect(colourRow('Role color'));
       expect(row.height, inInclusiveRange(56, scale > 1 ? 80 : 56));
 
-      await openColourRow(tester, 'Role colour');
+      await openColourRow(tester, 'Role color');
       expect(tester.takeException(), isNull);
       final square = tester.getRect(
         find.bySemanticsLabel('Saturation and brightness'),
@@ -236,8 +236,8 @@ void main() {
       if (!phone) return;
       for (final target in [
         _swatch('#111111'),
-        find.bySemanticsLabel('No colour'),
-        find.bySemanticsLabel('Neutral colour'),
+        find.bySemanticsLabel('No color'),
+        find.bySemanticsLabel('Neutral color'),
         doneButton,
         hexField,
       ]) {
@@ -252,7 +252,7 @@ void main() {
 
   testWidgets('the picker still works above a keyboard at 320', (tester) async {
     await _pump(tester, size: const Size(320, 640), stored: _three);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await pumpFrames(tester);
     expect(tester.takeException(), isNull);
@@ -263,7 +263,7 @@ void main() {
 
   testWidgets('Enter keeps straight after opening', (tester) async {
     final container = await _pump(tester);
-    await openColourRow(tester, 'Profile colour');
+    await openColourRow(tester, 'Profile color');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await pumpFrames(tester, frames: 20);
     expect(hexField, findsNothing);
@@ -275,7 +275,7 @@ void main() {
   ) async {
     await _pump(tester);
     final value = tester.getRect(find.text('#102030'));
-    await openColourRow(tester, 'Profile colour');
+    await openColourRow(tester, 'Profile color');
     final square = tester.getRect(
       find.bySemanticsLabel('Saturation and brightness'),
     );
@@ -286,7 +286,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     String typed() => tester.widget<AppInput>(hexField).controller!.text;
     final before = typed();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -308,15 +308,15 @@ void main() {
     final semantics = tester.ensureSemantics();
     await _pump(tester, stored: _three);
     final red = hexOfColour(rolePalette[6].color);
-    expect(find.bySemanticsLabel('Role colour, $red'), findsOne);
-    await openColourRow(tester, 'Role colour');
+    expect(find.bySemanticsLabel('Role color, $red'), findsOne);
+    await openColourRow(tester, 'Role color');
     for (final name in [
       'Saturation and brightness',
       'Hue',
-      'Hex colour',
-      'Recent colour #111111',
-      'No colour',
-      'Neutral colour',
+      'Hex color',
+      'Recent color #111111',
+      'No color',
+      'Neutral color',
       'Cancel',
       'Done',
     ]) {

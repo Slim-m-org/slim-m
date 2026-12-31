@@ -144,7 +144,7 @@ void main() {
 
     await pickHex(
       tester,
-      'Profile colour',
+      'Profile color',
       hexOfColour(AppCanvasColors.cursors[4]),
     );
 

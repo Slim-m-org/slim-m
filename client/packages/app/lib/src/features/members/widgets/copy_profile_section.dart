@@ -72,7 +72,7 @@ class _CopyProfileSectionState extends ConsumerState<CopyProfileSection> {
       children: [
         SettingsDetailRow(
           title: 'Copy from another Space',
-          detail: 'Name, picture, banner, colour, pronouns and about text.',
+          detail: 'Name, picture, banner, color, pronouns and about text.',
           trailing: AppButton(
             label: 'Copy',
             size: AppButtonSize.sm,

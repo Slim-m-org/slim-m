@@ -41,9 +41,9 @@ class ThemeTokenGrid extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return SettingsSectionCard(
       key: const Key('theme-editor-all-colours'),
-      title: 'All colours',
+      title: 'All colors',
       description:
-          'Linked colours follow their main colour until you change '
+          'Linked colors follow their main color until you change '
           'them.',
       children: [
         Padding(

@@ -27,7 +27,7 @@ typedef _Pick = ({int preset, int? rgb});
 class _ProfileColourRowState extends ConsumerState<ProfileColourRow>
     with ProfilePickState<ProfileColourRow, _Pick> {
   @override
-  String get savingWhat => 'save the profile colour';
+  String get savingWhat => 'save the profile color';
 
   /// The index alone would clear the exact colour server-side, so both go.
   @override
@@ -47,7 +47,7 @@ class _ProfileColourRowState extends ConsumerState<ProfileColourRow>
     final shown = picked;
     final rgb = shown == null ? me?.profileColorRgb : shown.rgb;
     return ColourChoiceRow(
-      label: 'Profile colour',
+      label: 'Profile color',
       colour: me == null
           ? null
           : profileColourOf(

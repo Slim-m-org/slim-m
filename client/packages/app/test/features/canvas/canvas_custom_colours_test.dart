@@ -81,7 +81,7 @@ void main() {
       final chosen = <String>[];
       final container = await _pump(tester, chosen);
 
-      await tester.tap(find.bySemanticsLabel('Custom colour'));
+      await tester.tap(find.bySemanticsLabel('Custom color'));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.enterText(
         find.byWidgetPredicate((w) => w is EditableText),
@@ -102,7 +102,7 @@ void main() {
     final chosen = <String>[];
     await _pump(tester, chosen);
 
-    await tester.tap(find.bySemanticsLabel('Custom colour'));
+    await tester.tap(find.bySemanticsLabel('Custom color'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 600));
@@ -191,7 +191,7 @@ void main() {
         'Blue',
         'Custom #112233',
         'Custom #445566',
-        'Custom colour',
+        'Custom color',
       ]);
     },
   );
@@ -215,7 +215,7 @@ void main() {
         'Pink',
         'Custom #112233',
         'Custom #445566',
-        'Custom colour',
+        'Custom color',
       ]);
       final inUse = tester.getSemantics(find.bySemanticsLabel('Pink'));
       // ignore: deprecated_member_use
@@ -259,7 +259,7 @@ void main() {
     final labels = _labels(tester);
     expect(labels.first, 'Coral');
     expect(labels, hasLength(canvasPenColors.length + 1));
-    expect(labels.last, 'Custom colour');
+    expect(labels.last, 'Custom color');
   });
 
   testWidgets('no recents leave the six named colours and the picker', (
@@ -269,7 +269,7 @@ void main() {
 
     expect(_labels(tester), [
       for (final c in canvasPenColors) c.label,
-      'Custom colour',
+      'Custom color',
     ]);
   });
 

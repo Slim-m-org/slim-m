@@ -100,7 +100,7 @@ class _RecentSwatch extends StatelessWidget {
     const ring = 2 * (focusRingGap + focusRingWidth);
     final side = minHitExtent(context) - ring;
     final target = FocusableTapTarget(
-      semanticLabel: 'Recent colour ${hexOfColour(colour)}',
+      semanticLabel: 'Recent color ${hexOfColour(colour)}',
       onTap: onTap,
       ringRadius: AppRadii.full,
       builder: (context, focused, hovered) => SizedBox.square(

@@ -53,7 +53,7 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester, _role(color: 3));
-    await pickHex(tester, 'Role colour', '#ff0000');
+    await pickHex(tester, 'Role color', '#ff0000');
     expect(h.writes, isEmpty);
     expect(find.text('#FF0000'), findsOneWidget);
 
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('cancelling the picker changes nothing', (tester) async {
     await _open(tester, _role(color: 3));
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     await tester.enterText(hexField, '#ff0000');
     await tapAndPump(tester, find.text('Cancel'));
     expect(find.text('#FF0000'), findsNothing);
@@ -72,8 +72,8 @@ void main() {
 
   testWidgets('no colour takes an exact one away', (tester) async {
     final h = await _open(tester, _role(color: 10, rgb: 0));
-    await openColourRow(tester, 'Role colour');
-    await tapAndPump(tester, find.bySemanticsLabel('No colour'));
+    await openColourRow(tester, 'Role color');
+    await tapAndPump(tester, find.bySemanticsLabel('No color'));
     await _save(tester);
     expect(h.writes.single.body, {'color': null});
   });
@@ -82,9 +82,9 @@ void main() {
     tester,
   ) async {
     await _open(tester, _role(color: 6, rgb: 0xFF0000));
-    await pickHex(tester, 'Role colour', '#123456');
+    await pickHex(tester, 'Role color', '#123456');
     expect(find.text('1 unsaved change'), findsOneWidget);
-    await pickHex(tester, 'Role colour', 'FF0000');
+    await pickHex(tester, 'Role color', 'FF0000');
     expect(find.text('Save changes'), findsNothing);
   });
 
@@ -94,7 +94,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await _open(tester, _role(color: 10, rgb: 0));
     expect(find.textContaining('Preview'), findsNothing);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     expect(find.bySemanticsLabel('Preview, Dark, shown lighter'), findsOne);
     expect(find.bySemanticsLabel('Preview, Light'), findsOne);
     expect(find.text('Shown lighter on dark.'), findsOne);
@@ -117,7 +117,7 @@ void main() {
     tester,
   ) async {
     final h = await _open(tester, _role());
-    final row = find.text('Colour');
+    final row = find.text('Color');
     Focus.of(tester.element(row)).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -134,7 +134,7 @@ void main() {
   ) async {
     await _open(tester, _role(color: 6, rgb: 0xFF0000), locked: true);
     expect(find.text('#FF0000'), findsOneWidget);
-    await openColourRow(tester, 'Role colour');
+    await openColourRow(tester, 'Role color');
     expect(hexField, findsNothing);
   });
 }

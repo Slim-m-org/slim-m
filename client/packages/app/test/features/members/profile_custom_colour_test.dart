@@ -97,7 +97,7 @@ Future<_Harness> _pump(
 }
 
 Future<void> _saveHex(WidgetTester tester, String hex) =>
-    pickHex(tester, 'Profile colour', hex);
+    pickHex(tester, 'Profile color', hex);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -108,7 +108,7 @@ void main() {
     final shown = ValueNotifier(true);
     addTearDown(shown.dispose);
     final h = await _pump(tester, shown: shown);
-    await openColourRow(tester, 'Profile colour');
+    await openColourRow(tester, 'Profile color');
     await pumpFrames(tester, frames: 20);
 
     shown.value = false;
@@ -142,14 +142,14 @@ void main() {
     final h = await _pump(tester);
     final preset = hexOfColour(AppCanvasColors.cursors.first);
     expect(find.text(preset), findsOne);
-    await openColourRow(tester, 'Profile colour');
+    await openColourRow(tester, 'Profile color');
     await tapAndPump(tester, doneButton);
     expect(h.patches, isEmpty);
   });
 
   testWidgets('Cancel in the picker sends nothing', (tester) async {
     final h = await _pump(tester);
-    await openColourRow(tester, 'Profile colour');
+    await openColourRow(tester, 'Profile color');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -163,7 +163,7 @@ void main() {
     h.refuse = true;
     await _saveHex(tester, '#3366CC');
     expect(
-      find.text('Could not save the profile colour. Colour refused.'),
+      find.text('Could not save the profile color. Colour refused.'),
       findsOneWidget,
     );
     expect(errorToasts(tester), isEmpty);
@@ -171,7 +171,7 @@ void main() {
 
   testWidgets('a custom colour is what the row shows', (tester) async {
     await _pump(tester, customRgb: 0x3366CC);
-    expect(colourRow('Profile colour'), findsOne);
+    expect(colourRow('Profile color'), findsOne);
     expect(find.text('#3366CC'), findsOne);
   });
 }

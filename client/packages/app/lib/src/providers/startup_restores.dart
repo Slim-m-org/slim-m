@@ -75,7 +75,7 @@ final Map<String, RestorablePreference Function(ProviderContainer)>
 restorablePreferences = {
   'theme': (c) => c.read(themeSelectionProvider.notifier),
   'my themes': (c) => c.read(myThemesProvider.notifier),
-  'recent colours': (c) => c.read(recentColoursProvider.notifier),
+  'recent colors': (c) => c.read(recentColoursProvider.notifier),
   'canvas tools hidden': (c) => c.read(canvasToolsHiddenProvider.notifier),
   'space default theme': (c) => c.read(spaceDefaultSlotProvider.notifier),
   'time format': (c) => c.read(timeFormatControllerProvider.notifier),

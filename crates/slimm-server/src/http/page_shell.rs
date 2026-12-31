@@ -178,7 +178,7 @@ mod tests {
                     _ => hex,
                 };
                 [0, 2, 4].map(|at| {
-                    let part = u8::from_str_radix(&wide[at..at + 2], 16).expect("a colour");
+                    let part = u8::from_str_radix(&wide[at..at + 2], 16).expect("a color");
                     let part = f64::from(part) / 255.0;
                     if part <= 0.03928 {
                         part / 12.92

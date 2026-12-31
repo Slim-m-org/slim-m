@@ -103,7 +103,7 @@ String _hex(String name) =>
     hexOfColour(AppCanvasColors.cursors[_names.indexOf(name)]);
 
 Future<void> _pick(WidgetTester tester, String name) =>
-    pickHex(tester, 'Profile colour', _hex(name));
+    pickHex(tester, 'Profile color', _hex(name));
 
 bool _shows(WidgetTester tester, String name) =>
     find.text(_hex(name)).evaluate().isNotEmpty;
@@ -140,7 +140,7 @@ void main() {
     await _pick(tester, 'Blue');
     await pumpFrames(tester);
 
-    expect(find.textContaining('Could not save the profile colour'), findsOne);
+    expect(find.textContaining('Could not save the profile color'), findsOne);
     expect(_shows(tester, 'Pink'), isTrue);
   });
 

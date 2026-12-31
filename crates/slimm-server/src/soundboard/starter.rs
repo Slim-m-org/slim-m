@@ -131,7 +131,7 @@ mod tests {
                 .unwrap_or_else(|err| panic!("{}: {err:?}", clip.key));
             assert_eq!(
                 valid.name, clip.name,
-                "{}: the name is not normalised",
+                "{}: the name is not normalized",
                 clip.key
             );
             assert_eq!(valid.content_type, "audio/mpeg", "{}", clip.key);

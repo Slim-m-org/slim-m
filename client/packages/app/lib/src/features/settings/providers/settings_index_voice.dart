@@ -145,7 +145,7 @@ const voiceSettingsIndex = <SettingsEntry>[
     'voice',
     'Pause video in the background',
     description:
-        "Stops your own previews when unfocused, others' video when minimised.",
+        "Stops your own previews when unfocused, others' video when minimized.",
     keywords: ['minimised', 'unfocused', 'cpu', 'battery'],
   ),
   SettingsEntry(

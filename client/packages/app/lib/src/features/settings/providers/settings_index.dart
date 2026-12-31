@@ -87,7 +87,7 @@ const personalSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'profile',
     'Profile from another Space',
-    description: 'Name, picture, banner, colour, pronouns and about text.',
+    description: 'Name, picture, banner, color, pronouns and about text.',
     keywords: ['copy profile', 'import', 'avatar', 'same picture'],
     conditional: true,
   ),
@@ -105,8 +105,8 @@ const personalSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'profile',
     'Ring around your picture',
-    description: 'On your profile card, in your colour.',
-    keywords: ['profile colour', 'avatar ring'],
+    description: 'On your profile card, in your color.',
+    keywords: ['profile color', 'avatar ring'],
   ),
   SettingsEntry(
     'profile',
@@ -125,7 +125,7 @@ const personalSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'profile',
     'About you',
-    keywords: ['bio', 'pronouns', 'profile colour', 'color'],
+    keywords: ['bio', 'pronouns', 'profile color', 'color'],
   ),
   SettingsEntry(
     'profile',

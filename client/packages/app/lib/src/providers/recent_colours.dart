@@ -37,7 +37,7 @@ class RecentColours extends Notifier<List<String>>
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
-        'Could not read the recent colours; using none',
+        'Could not read the recent colors; using none',
         error,
         stack,
       );
@@ -56,7 +56,7 @@ class RecentColours extends Notifier<List<String>>
     } catch (error, stack) {
       AppLog.swallowed(
         LogTag.data,
-        'Could not save the recent colours',
+        'Could not save the recent colors',
         error,
         stack,
       );

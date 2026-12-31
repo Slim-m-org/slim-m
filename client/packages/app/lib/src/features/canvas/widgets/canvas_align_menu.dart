@@ -8,7 +8,7 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 String _label(CanvasAlign mode) => switch (mode) {
   CanvasAlign.left => 'Align left',
-  CanvasAlign.centre => 'Align centre',
+  CanvasAlign.centre => 'Align center',
   CanvasAlign.right => 'Align right',
   CanvasAlign.top => 'Align top',
   CanvasAlign.middle => 'Align middle',
