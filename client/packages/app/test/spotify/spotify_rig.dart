@@ -45,6 +45,7 @@ class SpotifyRig {
     KeyStore? keys,
     Duration linkTimeout = const Duration(minutes: 10),
     List<Override> overrides = const [],
+    NowPlayingSource? nowPlaying,
   }) : keys = keys ?? InMemoryKeyStore() {
     container = ProviderContainer(
       overrides: [
@@ -52,7 +53,7 @@ class SpotifyRig {
         keyStoreProvider.overrideWithValue(this.keys),
         sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
         liveEventsProvider.overrideWithValue(const Stream.empty()),
-        nowPlayingSourceProvider.overrideWithValue(null),
+        nowPlayingSourceProvider.overrideWithValue(nowPlaying),
         spotifyClientIdProvider.overrideWithValue(clientId),
         spotifyLinkTimeoutProvider.overrideWithValue(linkTimeout),
         deepLinkUrisProvider.overrideWithValue(links.stream),

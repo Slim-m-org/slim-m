@@ -27,6 +27,9 @@ enum SettingsGate {
   spotifyConfigured,
   spotifyLinked,
   steamLinked,
+
+  /// This device has a media player to share the track of.
+  listening,
   spaceDefaultTheme,
 
   /// The Connections page lists accounts to link, or linked ones.
@@ -92,6 +95,9 @@ bool _open(Ref ref, SettingsGate gate) => switch (gate) {
   SettingsGate.steamLinked =>
     ref.watch(myLinkedAccountsProvider).valueOrNull?.any((l) => l.isSteam) ??
         false,
+  SettingsGate.listening => ref.watch(
+    connectionsOfferedProvider.select((offered) => offered.listening),
+  ),
   SettingsGate.spaceDefaultTheme => ref.watch(spaceDefaultSlotProvider) != null,
   SettingsGate.linkedAccounts => ref.watch(
     connectionsOfferedProvider.select((offered) => offered.accounts),

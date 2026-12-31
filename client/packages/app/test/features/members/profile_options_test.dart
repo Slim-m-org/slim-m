@@ -17,10 +17,10 @@ import 'package:slimm_app/src/features/members/providers/activity_sharing_settin
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/spotify/spotify_config.dart';
 import 'package:slimm_app/src/spotify/spotify_link.dart';
-import 'package:slimm_app/src/features/members/widgets/activity_sharing_section.dart';
 import 'package:slimm_app/src/features/members/widgets/avatar_settings_section.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_fields_section.dart';
+import 'package:slimm_app/src/features/settings/widgets/connections_section.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_platform/testing.dart';
@@ -185,7 +185,7 @@ void main() {
     final linker = _FakeLinker();
     await _pump(
       tester,
-      const ActivitySharingSection(),
+      const ConnectionsSection(),
       overrides: [
         nowPlayingSourceProvider.overrideWithValue(_FakeNowPlaying()),
         spotifyClientIdProvider.overrideWithValue('client'),
@@ -211,9 +211,9 @@ void main() {
     }
 
     expect(
-      find.text('Show my Spotify track'),
+      find.text('Show my track'),
       findsNothing,
-      reason: 'Spotify lives in Connections',
+      reason: 'Spotify is not linked here',
     );
   });
 }

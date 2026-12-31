@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart';
+import 'package:slimm_app/src/features/members/providers/activity_feeds.dart';
 import 'package:slimm_app/src/features/settings/providers/connections_offered.dart';
 import 'package:slimm_app/src/features/settings/providers/settings_index.dart';
 import 'package:slimm_app/src/features/settings/providers/settings_index_gates.dart';
@@ -50,6 +51,8 @@ class _Server {
   final events = StreamController<ServerEvent>.broadcast();
   late final ProviderContainer container = ProviderContainer(
     overrides: [
+      // No media player here, or the page would be offered for its row.
+      nowPlayingSourceProvider.overrideWithValue(null),
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(SessionStore(tokens: _tokens)),
       liveEventsProvider.overrideWithValue(events.stream),
