@@ -11,7 +11,6 @@ import 'package:slimm_rtc/rtc.dart';
 
 import 'raised_hand_pill.dart';
 import 'stage_cover.dart';
-import 'video_label_pill.dart';
 
 /// What a poor-connection mark says about [p], on a tile or a roster avatar.
 String poorConnectionLabel(VoiceParticipant p) =>
@@ -22,9 +21,6 @@ String poorConnectionMessage(VoiceParticipant p) {
   final label = poorConnectionLabel(p);
   return '${label[0].toUpperCase()}${label.substring(1)}.';
 }
-
-/// The unstable-connection glyph on a call tile, for tests to find.
-const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
 
 /// The deafened glyph on a call tile, for tests to find.
 const deafenedBadgeKey = ValueKey('participant-deafened-badge');
@@ -40,9 +36,6 @@ const sharingBadgeKey = ValueKey('participant-sharing-badge');
 
 /// A tile's avatar, for tests to find.
 const callTileAvatarKey = ValueKey('call-tile-avatar');
-
-/// The text a tapped poor-connection glyph opens, for tests to find.
-const poorConnectionMessageKey = ValueKey('participant-poor-connection-text');
 
 /// A badge's height and width.
 const double kTileBadgeSize = 22;
@@ -216,67 +209,6 @@ class TileStateBadges extends StatelessWidget {
   );
 }
 
-/// A tile's poor-connection glyph. Tapping it opens the sentence the glyph
-/// stands for in place, since a hover tooltip would not reach a finger.
-class PoorConnectionBadge extends StatefulWidget {
-  const PoorConnectionBadge({
-    super.key,
-    required this.participant,
-    required this.maxTextWidth,
-  });
-
-  final VoiceParticipant participant;
-
-  /// The widest the opened sentence may grow, the tile's width less its margins.
-  final double maxTextWidth;
-
-  @override
-  State<PoorConnectionBadge> createState() => _PoorConnectionBadgeState();
-}
-
-class _PoorConnectionBadgeState extends State<PoorConnectionBadge> {
-  bool _open = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacing.s4,
-      children: [
-        AppTouchHitArea(
-          alignment: Alignment.topLeft,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: _badgeCircle(
-              tokens,
-              Icon(
-                AppIcons.connectionPoor,
-                key: poorConnectionBadgeKey,
-                size: 12,
-                color: tokens.warnText,
-              ),
-            ),
-          ),
-        ),
-        if (_open)
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: widget.maxTextWidth),
-            child: VideoLabelPill(
-              child: Text(
-                poorConnectionMessage(widget.participant),
-                key: poorConnectionMessageKey,
-                style: AppText.caption.copyWith(color: tokens.textPrimary),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// How much room a tile's marks have.
 typedef CallTileRoom = ({double width, double faceHeight, double avatarSize});
 
@@ -355,7 +287,6 @@ class CallTileBadges extends StatelessWidget {
               stacked: stacked,
             ),
           ),
-        // Last, so the sentence the connection badge opens paints over the state badges.
         if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
           Positioned(
             left: AppSpacing.s8,
@@ -365,19 +296,13 @@ class CallTileBadges extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpacing.s4,
               children: [
+                // Room for the connection mark, which the tile draws as a button of its own.
+                if (!state.pending && poor)
+                  const SizedBox.square(dimension: kTileBadgeSize),
                 if (hearingLeft)
                   TileHearingBadge(deafened: participant.isDeafened),
                 if (!state.pending && participant.handRaised)
                   RaisedHandPill(identity: participant.identity),
-                if (!state.pending && poor)
-                  PoorConnectionBadge(
-                    participant: participant,
-                    maxTextWidth:
-                        room.width -
-                        2 * AppSpacing.s8 -
-                        (hearingLeft ? kTileBadgeSize + AppSpacing.s4 : 0) -
-                        (participant.handRaised ? raisedHandRoom : 0),
-                  ),
               ],
             ),
           ),

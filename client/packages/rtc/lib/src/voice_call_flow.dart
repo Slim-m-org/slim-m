@@ -306,6 +306,8 @@ class VoiceCallFlow {
           audio.refsOf(joining), trackId, rtc_gain.holdArrivedAudio),
     );
     _cancelEvents = joining.events.listen((event) {
+      // A ping changes nothing on the roster, so it rebuilds nothing.
+      if (_core.healthWatch.heard(event)) return null;
       noteTransport(_core.healthWatch.health.reconnect, event);
       _core.mic.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);

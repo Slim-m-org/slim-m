@@ -92,3 +92,14 @@ The server sends one copy of a share to every viewer, so a share watched by 4 pe
 The suggested quality is the tallest resolution at 30 fps that serves 4 viewers at once, never below 720p.
 Bitrates come from `ScreenShareQuality.bitrateTable`, and simulcast layers are not counted.
 The suggestion is advice only; the ceiling itself is still set under Screen share quality.
+
+## The connection card
+
+The mark on a tile opens a card with that person's ping and the share of their audio lost over the last 15 seconds.
+It shows our own numbers instead when our stream is flagged, or when everybody else's is.
+
+LiveKit reports nobody else's round trip, so each app sends its own to the call as a lossy data message on the topic `slimm.ping`.
+It is sent at most every 10 seconds, after a change of 20 ms or a fifth, and repeated after 20 seconds unchanged.
+A reader takes 0 to 10,000 ms, and drops a value after 30 seconds of silence.
+It needs the data grant a token already carries with the canvas permission, so a member without it shows no ping.
+In an encrypted call it is sent the same way and is not sealed: the call server can measure the same number itself.

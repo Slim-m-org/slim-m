@@ -33,6 +33,24 @@ final poorConnectionsProvider =
       ),
     );
 
+/// Moves once per reading; see [VoiceHealth.sampled].
+final _sampledProvider =
+    StateNotifierProvider.autoDispose<ListenableState<int>, int>(
+      (ref) => ListenableState(
+        ref.watch(voiceControllerProvider.notifier).health.sampled,
+      ),
+    );
+
+/// What an open connection card says about one person; nothing else watches it.
+final connectionReadingProvider = Provider.autoDispose
+    .family<ConnectionReading, String>((ref, identity) {
+      ref.watch(_sampledProvider);
+      return ref
+          .watch(voiceControllerProvider.notifier)
+          .health
+          .readingFor(identity);
+    });
+
 /// Whether the call's media path is being rebuilt, as opposed to only its signalling.
 final voiceRestartingProvider =
     StateNotifierProvider<ListenableState<bool>, bool>(
