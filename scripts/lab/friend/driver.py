@@ -105,7 +105,8 @@ class Common:
             if len(found) > nth:
                 return found[nth]
             if name and not self.by_picture and (by == "picture" or by == "both" and time.monotonic() > begin + min(self.picture_after, timeout)):
-                found = self.matches(name, None, exact, self.words())
+                words = self.words()
+                found = self.matches(name, None, exact, words) or eyes.lookalikes(name, words, exact)
                 if len(found) > nth:
                     return {**found[nth], "by": "picture"}
             time.sleep(0.2)

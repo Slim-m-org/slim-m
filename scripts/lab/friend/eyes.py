@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Finding words in a picture, for apps or moments without a screen reader tree. A Mac reads with its own Vision framework where that works, all others with tesseract if it is there."""
 import csv
+import difflib
 import functools
 import io
 import shutil
@@ -11,6 +12,26 @@ from PIL import Image, ImageDraw, ImageFont
 
 SCALE = 2
 trouble = []  # Why nothing can be read. It must not stop a friend who can still find things in the tree.
+
+
+LOOKALIKE = str.maketrans("01i!", "olll", " |[]")
+
+
+def fold(text):
+    """Without what a picture's reader confuses: look-alike letters, and a cursor read as a bar."""
+    return (text or "").lower().translate(LOOKALIKE).replace("rn", "m")
+
+
+def alike(want, seen, least=0.85):
+    """Whether one of the read texts is the wanted one, give or take a letter."""
+    want = fold(want)
+    return any(want in (got := fold(one)) or difflib.SequenceMatcher(None, want, got).ratio() >= least for one in seen)
+
+
+def lookalikes(want, words, exact=False):
+    """The words that are the wanted one but for look-alike letters. No letter more or less: on and off stay apart."""
+    want = fold(want)
+    return [w for w in words if (want == fold(w["name"]) if exact else want in fold(w["name"]))]
 
 
 def words(image, box=None, scale=SCALE):
