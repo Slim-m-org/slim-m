@@ -5,6 +5,7 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include "audio_thread_priority.h"
 #include "clipboard_image_channel.h"
 #include "draw_destroy_guard.h"
 #include "drop_data_guard.h"
@@ -130,6 +131,7 @@ static void my_application_activate(GApplication* application) {
 
   self->messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
 
+  audio_thread_priority_start();
   key_order_channel_register(self->messenger);
 
   // The desktop half of composer_clipboard_image_stub.dart's channel; see

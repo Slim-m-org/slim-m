@@ -9,6 +9,7 @@ project(runner LANGUAGES C CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "audio_thread_priority.cc"
   "clipboard_image_channel.cc"
   "draw_destroy_guard.cc"
   "drop_data_guard.cc"
