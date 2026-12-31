@@ -26,7 +26,6 @@ import 'join_audio_probe.dart';
 import 'join_timings.dart';
 import 'livekit_setup_log.dart';
 import 'mic_failure.dart';
-import 'mic_bitrate.dart';
 import 'mic_port.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
@@ -144,7 +143,6 @@ class VoiceSessionCore {
         diag: diag,
         reopenCapture: reopenCapture,
         mayConfigure: mayConfigureInputGate ?? () => true,
-        onStudioChanged: (on) => unawaited(micBitrate.setStudio(on)),
       ),
       gate: gate,
       mic: mic,
@@ -153,7 +151,6 @@ class VoiceSessionCore {
     devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;
     devices.switching.studio = () => micGate.studio;
-    micBitrate = MicBitrate(() => flow.room, log: diag);
     final onPhone = mobile ?? lk.lkPlatformIsMobile();
     readiness = VoiceMicReadiness(
       VoiceMicReadinessHost(
@@ -298,7 +295,6 @@ class VoiceSessionCore {
   late final MicPort mic;
   late final VoiceAudioDevices devices;
   late final VoiceInputGate micGate;
-  late final MicBitrate micBitrate;
   late final VoiceMicReadiness readiness;
   late final VoiceMicRecovery micRecovery;
   late final VoiceJoinMic joinMic;

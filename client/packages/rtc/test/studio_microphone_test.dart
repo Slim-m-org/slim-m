@@ -166,6 +166,21 @@ void main() {
     expect(mic.restarts, isEmpty);
   });
 
+  test('a room built under Studio publishes the microphone at 128 kbps', () {
+    final switching = AudioDeviceSwitching(_NoDevices());
+    int? bitrate() => switching
+        .roomOptions(const lk.RoomOptions())
+        .defaultAudioPublishOptions
+        .encoding
+        ?.maxBitrate;
+    final usual = bitrate();
+
+    switching.studio = () => true;
+
+    expect(bitrate(), kStudioMicrophoneBitrate);
+    expect(usual, isNot(kStudioMicrophoneBitrate));
+  });
+
   test('a host without the native chain has no Studio', () async {
     final (session, mic, _) = await _joined(nativeGate: false);
 

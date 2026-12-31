@@ -179,6 +179,25 @@ void main() {
     expect(prefs.getBool('slimm.voice.studio'), isNull);
   });
 
+  testWidgets('picked during a call, it says the bitrate waits', (
+    tester,
+  ) async {
+    const waits = 'Use headphones. Full quality starts when you rejoin.';
+    await _pump(tester);
+    final controller = _container(
+      tester,
+    ).read(voiceControllerProvider.notifier);
+    await controller.join('channel-1');
+    await _settle(tester);
+
+    await _choose(tester, 'Studio');
+    expect(find.text(waits), findsOneWidget);
+
+    await controller.leave();
+    await _settle(tester);
+    expect(find.text(waits), findsNothing);
+  });
+
   testWidgets('a saved Studio reaches the microphone at launch', (
     tester,
   ) async {

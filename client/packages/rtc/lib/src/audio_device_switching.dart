@@ -10,6 +10,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 
 import 'audio_devices.dart';
+import 'audio_publish_options.dart';
 import 'screen_share_audio_options.dart';
 import 'pulse_audio.dart';
 import 'held_capture.dart';
@@ -135,6 +136,9 @@ class AudioDeviceSwitching {
   /// after a live switch; see [selectInput]/[selectOutput] for the mid-call
   /// path.
   lk.RoomOptions roomOptions(lk.RoomOptions base) => base.copyWith(
+        // The send bitrate is fixed at publish: the fork's setParameters does not move it.
+        defaultAudioPublishOptions:
+            studio() ? microphonePublishOptions(studio: true) : null,
         defaultAudioCaptureOptions: captureOptions(),
         defaultAudioOutputOptions: lk.AudioOutputOptions(
           deviceId:

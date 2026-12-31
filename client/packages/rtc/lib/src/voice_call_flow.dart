@@ -310,7 +310,6 @@ class VoiceCallFlow {
       if (_core.healthWatch.heard(event)) return null;
       noteTransport(_core.healthWatch.health.reconnect, event);
       _core.mic.onRoomEvent(event);
-      _core.micBitrate.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
       if (event is lk.RoomConnectedEvent && room == joining) _onAnswered();

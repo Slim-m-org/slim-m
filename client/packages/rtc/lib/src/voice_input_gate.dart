@@ -23,7 +23,6 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
-    this.onStudioChanged,
   });
 
   final void Function() refresh;
@@ -32,9 +31,6 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
-
-  /// The one part of Studio that is not the microphone's chain: the send bitrate.
-  final void Function(bool studio)? onStudioChanged;
 }
 
 bool _always() => true;
@@ -178,7 +174,6 @@ class VoiceInputGate {
     if (enabled == _studio || !gate.supported) return;
     final before = switching.effectiveProcessing;
     _studio = enabled;
-    _host.onStudioChanged?.call(enabled);
     _host.diag('voice-ns: studio ${enabled ? 'on' : 'off'}');
     _host.refresh();
     unawaited(apply());
