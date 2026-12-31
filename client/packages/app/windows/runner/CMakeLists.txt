@@ -8,6 +8,7 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "app_identity.cpp"
+  "audio_facts_channel.cpp"
   "clipboard_image_channel.cpp"
   "crash_handler.cpp"
   "global_hotkeys_channel.cpp"
