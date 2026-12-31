@@ -11,6 +11,7 @@ publish = false
 # Only what reading a PDF needs: the original's optional features (async, chrono, embed_image, jiff, rayon, serde, time) are not here.
 [lints.rust]
 unexpected_cfgs = "allow"
+dead_code = "allow"
 
 [dependencies]
 aes = "0.8.4"

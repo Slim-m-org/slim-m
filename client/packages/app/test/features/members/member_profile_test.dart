@@ -116,47 +116,25 @@ void main() {
     expect(find.text('Moderate...'), findsNothing);
   });
 
-  testWidgets('a renamed member shows the account name, labelled', (
-    tester,
-  ) async {
-    const renamed = api.UserProfile(
-      id: 'user-maya',
-      username: 'maya',
-      displayName: 'House DJ',
-      nickname: 'House DJ',
-      accountDisplayName: 'Maya Lind',
-      createdAt: 0,
-    );
-    await tester.pumpWidget(_harness(_body(renamed)));
-    await tester.pump();
+  testWidgets(
+    'a renamed member shows the nickname and the username, no third name',
+    (tester) async {
+      const renamed = api.UserProfile(
+        id: 'user-maya',
+        username: 'maya',
+        displayName: 'House DJ',
+        nickname: 'House DJ',
+        accountDisplayName: 'Maya Lind',
+        createdAt: 0,
+      );
+      await tester.pumpWidget(_harness(_body(renamed)));
+      await tester.pump();
 
-    expect(find.text('House DJ'), findsOneWidget);
-    expect(find.text('@maya'), findsOneWidget);
-    expect(find.text('Account name: Maya Lind'), findsOneWidget);
-  });
-
-  testWidgets('a long account name is not cut while the card has room', (
-    tester,
-  ) async {
-    const renamed = api.UserProfile(
-      id: 'user-kiki',
-      username: 'ModernIngot',
-      displayName: 'Kiki',
-      nickname: 'Kiki',
-      accountDisplayName: 'Kikimo',
-      createdAt: 0,
-    );
-    await tester.pumpWidget(_harness(_body(renamed)));
-    await tester.pump();
-
-    final line = tester.renderObject<RenderParagraph>(
-      find.text('Account name: Kikimo'),
-    );
-    expect(line.didExceedMaxLines, isFalse);
-    final handle = tester.getRect(find.text('@ModernIngot'));
-    final account = tester.getRect(find.text('Account name: Kikimo'));
-    expect(account.top, greaterThanOrEqualTo(handle.bottom - 1));
-  });
+      expect(find.text('House DJ'), findsOneWidget);
+      expect(find.text('@maya'), findsOneWidget);
+      expect(find.textContaining('Maya Lind'), findsNothing);
+    },
+  );
 
   testWidgets('a nickname that repeats the account name adds no line', (
     tester,

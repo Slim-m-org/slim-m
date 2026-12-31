@@ -51,7 +51,6 @@ class MemberProfileHeader extends ConsumerWidget {
     final timedOut = timeoutActive(profile.timedOutUntil);
     final secondary = AppText.caption.copyWith(color: tokens.textSecondary);
     final pronouns = profile.pronouns;
-    final accountName = _nameUnderNickname(profile);
 
     final nameStyle = AppText.body.copyWith(
       color:
@@ -110,14 +109,6 @@ class MemberProfileHeader extends ConsumerWidget {
       if (pronouns != null) Text(pronouns, style: secondary),
       if (presenceHint != null)
         ExcludeSemantics(child: Text(presenceHint, style: secondary)),
-      // On its own line: beside the handle it had half the row and was cut to a few letters.
-      if (accountName != null)
-        Text(
-          'Account name: $accountName',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: secondary,
-        ),
     ];
 
     final avatar = SizedBox(
@@ -248,16 +239,6 @@ class MemberProfileHeader extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// The account's own name when a nickname hides it everywhere else, or null
-/// when there is no nickname, or the nickname or the handle already says it.
-String? _nameUnderNickname(api.UserProfile profile) {
-  final nickname = profile.nickname?.trim();
-  final own = profile.accountDisplayName?.trim();
-  if (nickname == null || own == null || own.isEmpty) return null;
-  final alreadyShown = {nickname.toLowerCase(), profile.username.toLowerCase()};
-  return alreadyShown.contains(own.toLowerCase()) ? null : own;
 }
 
 /// No display name of their own: the server fills it with the username.
