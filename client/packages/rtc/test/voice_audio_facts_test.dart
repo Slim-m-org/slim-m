@@ -34,6 +34,7 @@ void main() {
           ),
           volumeAbove100: () => false,
           codecStats: () async => const [],
+          publishedMime: () => null,
           micOpen: () => true,
           readings: readings ?? Stream<InputGateReading>.empty,
           note: (lines) => noted
@@ -80,7 +81,7 @@ void main() {
     });
   });
 
-  test('the block is logged again only when a fact changes', () {
+  test('only the line that changed is logged again', () {
     fakeAsync((time) {
       final f = facts()..start();
       time.elapse(kAudioFactsInterval * 3);
@@ -88,8 +89,9 @@ void main() {
       expect(first, 4);
       now = const AudioSnapshot(inputs: {'b': _good}, inputId: 'b');
       time.elapse(kAudioFactsInterval);
-      expect(logged.length, first * 2);
-      expect(logged.last, 'audio-facts volume above 100%: no');
+      expect(logged.sublist(first), [
+        'audio-facts mic: kind=usb rate=48000 channels=unknown system default'
+      ]);
       f.stop();
     });
   });

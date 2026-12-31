@@ -35,6 +35,7 @@ class VoiceAudioFactsHost {
     required this.chain,
     required this.volumeAbove100,
     required this.codecStats,
+    required this.publishedMime,
     required this.micOpen,
     required this.readings,
     required this.note,
@@ -47,6 +48,7 @@ class VoiceAudioFactsHost {
   final AudioChain Function() chain;
   final bool Function() volumeAbove100;
   final Future<List<CodecStats>> Function() codecStats;
+  final String? Function() publishedMime;
   final bool Function() micOpen;
   final Stream<InputGateReading> Function() readings;
 
@@ -68,7 +70,7 @@ class VoiceAudioFacts {
 
   Timer? _timer;
   StreamSubscription<InputGateReading>? _readings;
-  String? _logged;
+  Set<String> _logged = const {};
   String? _suspect;
   Duration _heard = Duration.zero;
   Duration _closed = Duration.zero;
@@ -86,7 +88,7 @@ class VoiceAudioFacts {
 
   void start() {
     if (_timer != null) return;
-    _logged = null;
+    _logged = const {};
     _suspect = null;
     _heard = _closed = Duration.zero;
     _lines = const [];
@@ -137,7 +139,10 @@ class VoiceAudioFacts {
   Future<void> look() async {
     try {
       final found = await _host.read();
-      final codec = codecLine(await _host.codecStats());
+      final codec = codecLine(
+        await _host.codecStats(),
+        publishedMime: _host.publishedMime(),
+      );
       if (_timer == null) return;
       final chain = _host.chain();
       String onOff(bool on) => on ? 'on' : 'off';
@@ -162,11 +167,12 @@ class VoiceAudioFacts {
 
   /// The encoder target and an automatic threshold drift by themselves, so they alone log nothing.
   void _logChange() {
-    final key =
-        _lines.join('\n').replaceAll(RegExp(r' (threshold|target)=\S+'), '');
-    if (key == _logged) return;
-    _logged = key;
-    _lines.forEach(_host.diag);
+    final drifting = RegExp(r' (threshold|target)=\S+');
+    final keys = [for (final line in _lines) line.replaceAll(drifting, '')];
+    for (var i = 0; i < keys.length; i++) {
+      if (!_logged.contains(keys[i])) _host.diag(_lines[i]);
+    }
+    _logged = keys.toSet();
   }
 
   void _judge(AudioSnapshot found) {

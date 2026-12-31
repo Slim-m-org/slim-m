@@ -141,7 +141,9 @@ AudioKind _androidKind(Object? type) => switch (type) {
 typedef CodecStats = ({String id, String type, Map<dynamic, dynamic> values});
 
 /// The codec the outgoing voice uses, or null before anything is sent.
-String? codecLine(List<CodecStats> stats) {
+///
+/// [publishedMime] is what the server was told; libwebrtc's stats name only Opus under RED.
+String? codecLine(List<CodecStats> stats, {String? publishedMime}) {
   final codecs = {
     for (final s in stats)
       if (s.type == 'codec') s.id: s.values,
@@ -150,7 +152,8 @@ String? codecLine(List<CodecStats> stats) {
     if (s.type != 'outbound-rtp' || s.values['kind'] != 'audio') continue;
     final used = codecs[s.values['codecId']];
     if (used == null) continue;
-    final red = '${used['mimeType']}'.toLowerCase() == 'audio/red';
+    final red = [used['mimeType'], publishedMime]
+        .any((mime) => '$mime'.toLowerCase() == 'audio/red');
     final opus = codecs.values
         .where((c) => '${c['mimeType']}'.toLowerCase() == 'audio/opus')
         .firstOrNull;

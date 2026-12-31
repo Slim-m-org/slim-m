@@ -105,8 +105,8 @@ class _DebugLogSendSheetState extends ConsumerState<DebugLogSendSheet> {
 
   List<Widget> _form(AppTokens tokens, DebugLogContents? contents) => [
     Text(
-      'Admins and people they allow see your app log, recent steps and '
-      'device details. Your messages are not included.',
+      'Admins and people they allow see your app log, recent steps, device '
+      'details and audio setup. Your messages are not included.',
       style: AppText.body.copyWith(color: tokens.textSecondary),
     ),
     if (contents != null) ...[
