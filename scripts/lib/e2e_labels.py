@@ -144,6 +144,7 @@ IN_CALL = re.compile(r"\b\d+ in call\b")
 CALLING = "Calling\u2026"
 SHARING_NOTICE = "You are sharing your screen"
 STOP_SHARING = "Stop sharing"
+SHOW_PREVIEW = "Show preview"
 MUTE = "Mute"
 UNMUTE = "Unmute"
 CANNOT_SPEAK = "You can't speak in this channel"
