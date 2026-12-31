@@ -204,6 +204,7 @@ class SettingsSubRow extends StatelessWidget {
     this.semanticLabel,
     this.stackTrailing = false,
     this.indented = true,
+    this.indentBy = indent,
   });
 
   final String label;
@@ -218,6 +219,12 @@ class SettingsSubRow extends StatelessWidget {
   /// How far an [indented] row's label sits from the card's edge.
   static const double indent = 32;
 
+  /// Under a [SettingsDetailRow], whose words start past its 32px tile.
+  static const double underTile = AppCardRowScope.inset + AppSizes.icon32 + 14;
+
+  /// Where an [indented] row's label starts.
+  final double indentBy;
+
   /// False for a note under a control that has no label of its own, so it shares the card's 16dp edge.
   final bool indented;
 
@@ -230,7 +237,7 @@ class SettingsSubRow extends StatelessWidget {
     final row = Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: EdgeInsets.fromLTRB(
-        indented ? indent : AppSpacing.s16,
+        indented ? indentBy : AppSpacing.s16,
         6,
         AppSpacing.s16,
         6,

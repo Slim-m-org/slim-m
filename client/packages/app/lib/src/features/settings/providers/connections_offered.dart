@@ -8,6 +8,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/server_info.dart';
 import '../../../spotify/spotify_config.dart';
+import '../../members/providers/activity_feeds.dart';
 import '../../move_server/providers/claim_requests.dart';
 import 'linked_accounts.dart';
 
@@ -18,6 +19,7 @@ class ConnectionsOffered {
     required this.steam,
     required this.spotify,
     required this.claim,
+    required this.listening,
   });
 
   final bool discord;
@@ -28,8 +30,11 @@ class ConnectionsOffered {
   /// Taking over an account copied from elsewhere without linking one.
   final bool claim;
 
+  /// This device has a media player to share the track of.
+  final bool listening;
+
   bool get accounts => discord || slack || steam || spotify;
-  bool get any => accounts || claim;
+  bool get any => accounts || claim || listening;
 
   @override
   bool operator ==(Object other) =>
@@ -38,10 +43,12 @@ class ConnectionsOffered {
       other.slack == slack &&
       other.steam == steam &&
       other.spotify == spotify &&
-      other.claim == claim;
+      other.claim == claim &&
+      other.listening == listening;
 
   @override
-  int get hashCode => Object.hash(discord, slack, steam, spotify, claim);
+  int get hashCode =>
+      Object.hash(discord, slack, steam, spotify, claim, listening);
 }
 
 /// An account that is linked already stays listed, to be unlinked. Discord and
@@ -69,5 +76,6 @@ final connectionsOfferedProvider = Provider.autoDispose<ConnectionsOffered>((
             !ref.watch(steamLinkUnavailableProvider),
     spotify: ref.watch(spotifyClientIdProvider).isNotEmpty,
     claim: openings.isOffered,
+    listening: ref.watch(nowPlayingSourceProvider) != null,
   );
 });
