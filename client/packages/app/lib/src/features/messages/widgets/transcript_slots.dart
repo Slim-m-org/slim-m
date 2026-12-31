@@ -38,7 +38,11 @@ class TranscriptTopSlot extends ConsumerWidget {
     required this.channelIsVoice,
     this.dmAudience = DmAudience.pair,
     required this.threadParent,
+    this.holdsFirst = false,
   });
+
+  /// Whether the channel's first message is loaded, so nothing can be earlier.
+  final bool holdsFirst;
 
   final String channelId;
   final ChannelHistory history;
@@ -59,8 +63,10 @@ class TranscriptTopSlot extends ConsumerWidget {
           ref.read(channelHistoryProvider(channelId).notifier).askAgain();
         }
       });
+      final offline = ref.watch(saysOfflineProvider);
+      if (offline && holdsFirst) return const SizedBox.shrink();
       return HistoryTopAffordance(
-        offline: ref.watch(saysOfflineProvider),
+        offline: offline,
         failed: history.failed,
         loading: history.loading,
         onRetry: onRetryOlder,

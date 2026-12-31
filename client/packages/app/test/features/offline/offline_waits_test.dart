@@ -60,6 +60,20 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a channel stored from its first message claims no earlier ones',
+    (tester) async {
+      final app = OfflineApp(OfflineServer(ServerMood.gone));
+      await app.boot(tester, size: _desktop);
+      app.go(Routes.channel('c-general'));
+      await _pass(tester, const Duration(seconds: 1));
+      await _pass(tester, const Duration(seconds: 6));
+      expect(find.text('and a second stored line'), findsOneWidget);
+      expect(find.text(_earlierLine), findsNothing);
+      await app.close(tester);
+    },
+  );
+
   testWidgets('a silent server gets a line for search, not "No matches."', (
     tester,
   ) async {
