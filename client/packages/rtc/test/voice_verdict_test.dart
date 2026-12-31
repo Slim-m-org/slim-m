@@ -82,7 +82,7 @@ class _Call {
 
 void main() {
   test('one person bad while others are fine is theirs', () {
-    final call = _Call()..round(fine: ['bo', 'cy'], gaps: ['ann']);
+    final call = _Call()..round(fine: ['bo', 'cy'], lossy: ['ann']);
     expect(call.cause, ConnectionCause.person);
     expect(call.marked, {'ann'});
   });

@@ -286,6 +286,17 @@ void main() {
     expect(find.text('Connection is unstable'), findsNothing);
   });
 
+  test('a ping that rounds to nothing is left out, not told as 0 ms', () {
+    expect(
+      connectionNumbers((
+        cause: ConnectionCause.unclear,
+        pingMs: 0,
+        lossShare: 0,
+      )),
+      'Lost 0%',
+    );
+  });
+
   testWidgets('a cause nobody can tell is marked and said without blame', (
     tester,
   ) async {
@@ -297,12 +308,12 @@ void main() {
     final mark = tester.widget<Icon>(find.byKey(poorConnectionBadgeKey));
     expect(mark.color, AppTokens.dark.textSecondary);
     expect(
-      find.bySemanticsLabel('Bob, the connection is unstable, show details'),
+      find.bySemanticsLabel('Bob, the sound is breaking up, show details'),
       findsOneWidget,
     );
     await _hover(tester);
     expect(find.text('Bob'), findsOneWidget);
-    expect(find.text('The connection is unstable.'), findsOneWidget);
+    expect(find.text('The sound is breaking up.'), findsOneWidget);
     expect(find.text('Ping 240 ms · Lost 6%'), findsOneWidget);
     semantics.dispose();
   });

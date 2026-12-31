@@ -162,7 +162,7 @@ void main() {
         sample('bo', i, i * 1.0);
         sample('cy', i, 0);
       }
-      expect(health.readingFor('bo').cause, ConnectionCause.person);
+      expect(health.readingFor('bo').cause, ConnectionCause.unclear);
       for (var i = 3; i <= 5; i++) {
         sample('bo', i, i * 1.0);
         sample('cy', i, (i - 2) * 1.0);
