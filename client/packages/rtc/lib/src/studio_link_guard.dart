@@ -13,7 +13,9 @@ const double kStudioLossLimit = 0.1;
 const double kStudioQueueMs = 250;
 
 const Duration _firstWait = Duration(seconds: 30);
-const Duration _longestWait = Duration(minutes: 5);
+
+/// Every try floods a small link for some seconds, so after this many the lower rate stays.
+const int _tries = 2;
 
 /// Reads what the far end reports about our microphone, one interval at a time.
 class StudioLinkGuard {
@@ -21,27 +23,22 @@ class StudioLinkGuard {
   double? _bestRtt;
   DateTime? _troubleAt;
   Duration _wait = _firstWait;
-  bool _relapsing = false;
+  int _tried = 0;
 
   /// Whether the lower rate should be sent after [sample].
   bool read(AudioSendSample sample, DateTime now) {
     final trouble = _troubled(sample);
     _before = sample;
     if (trouble) {
-      if (_troubleAt == null && _relapsing) {
-        _wait = Duration(
-          microseconds:
-              min(_wait.inMicroseconds * 2, _longestWait.inMicroseconds),
-        );
-      }
+      if (_troubleAt == null && _tried > 0) _wait *= 4;
       _troubleAt = now;
       return true;
     }
     final since = _troubleAt;
     if (since == null) return false;
-    if (now.difference(since) < _wait) return true;
+    if (_tried >= _tries || now.difference(since) < _wait) return true;
     _troubleAt = null;
-    _relapsing = true;
+    _tried++;
     return false;
   }
 

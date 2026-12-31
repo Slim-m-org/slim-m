@@ -65,7 +65,16 @@ void main() {
     read(loss: 60);
     final first = readsUntilFull();
     read(loss: 60);
-    expect(readsUntilFull(), first * 2);
+    expect(readsUntilFull(), first * 4);
+  });
+
+  test('after two failed tries the lower rate stays', () {
+    for (var i = 0; i < 2; i++) {
+      read(loss: 60);
+      readsUntilFull();
+    }
+    read(loss: 60);
+    expect(readsUntilFull(), -1);
   });
 
   test('a new sender starts its counters again without counting as loss', () {
