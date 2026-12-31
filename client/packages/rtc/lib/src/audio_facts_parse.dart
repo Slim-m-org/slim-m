@@ -13,29 +13,54 @@ import 'pulse_audio.dart';
 final _spec = RegExp(r'(\d+)ch\s+(\d+)Hz');
 
 /// `pactl -f json list sources` (or sinks), keyed by the picker's device id.
-Map<String, DeviceFacts> parsePulseFacts(String json) {
-  Object? decoded;
-  try {
-    decoded = jsonDecode(json);
-  } on FormatException catch (error, stack) {
-    AppLog.swallowed(LogTag.voice, 'pactl facts are not JSON', error, stack);
-  }
+///
+/// [cards] is `pactl -f json list cards`: WirePlumber shows a Bluetooth
+/// headset's microphone as a stand-in with no profile and the graph's rate.
+Map<String, DeviceFacts> parsePulseFacts(String json, {String? cards}) {
+  final handsFree = _handsFreeCards(cards);
   return {
-    if (decoded is List)
-      for (final node in decoded.whereType<Map<dynamic, dynamic>>())
-        if (node['name'] case final String name
-            when (node['monitor_source'] ?? '') == '' &&
-                !name.endsWith('.monitor'))
-          '$pulseDevicePrefix$name': _pulseNode(node),
+    for (final node in _list(json))
+      if (node['name'] case final String name
+          when !name.endsWith('.monitor') &&
+              (node['properties'] as Map?)?['device.class'] != 'monitor')
+        '$pulseDevicePrefix$name':
+            _pulseNode(node, handsFree.contains(_bluezAddress(name))),
   };
 }
 
-DeviceFacts _pulseNode(Map<dynamic, dynamic> node) {
+Iterable<Map<dynamic, dynamic>> _list(String? json) {
+  Object? decoded;
+  try {
+    decoded = json == null ? null : jsonDecode(json);
+  } on FormatException catch (error, stack) {
+    AppLog.swallowed(LogTag.voice, 'pactl facts are not JSON', error, stack);
+  }
+  return decoded is List
+      ? decoded.whereType<Map<dynamic, dynamic>>()
+      : const [];
+}
+
+Set<String> _handsFreeCards(String? cards) => {
+      for (final card in _list(cards))
+        if (_handsFreeProfile.hasMatch('${card['active_profile']}'))
+          if (_bluezAddress('${card['name']}') case final address?) address,
+    };
+
+/// `bluez_card.AA_BB`, `bluez_input.AA:BB` and `bluez_output.AA_BB.1` are one headset.
+String? _bluezAddress(String name) => RegExp(r'^bluez_[a-z]+\.([^.]+)')
+    .firstMatch(name)
+    ?.group(1)
+    ?.replaceAll(':', '_');
+
+final _handsFreeProfile =
+    RegExp(r'head(set|unit)[-_](head|audio)|handsfree', caseSensitive: false);
+
+DeviceFacts _pulseNode(Map<dynamic, dynamic> node, bool cardHandsFree) {
   final props = node['properties'] as Map? ?? const {};
   final spec = _spec.firstMatch('${node['sample_specification']}');
   return DeviceFacts(
     name: '${node['description'] ?? node['name']}',
-    kind: _pulseKind(props),
+    kind: cardHandsFree ? AudioKind.handsFree : _pulseKind(props),
     rate: spec == null ? null : int.parse(spec.group(2)!),
     channels: spec == null ? null : int.parse(spec.group(1)!),
   );
@@ -43,9 +68,8 @@ DeviceFacts _pulseNode(Map<dynamic, dynamic> node) {
 
 AudioKind _pulseKind(Map<dynamic, dynamic> props) {
   final profile =
-      '${props['api.bluez5.profile'] ?? props['bluetooth.protocol'] ?? props['device.profile.name'] ?? ''}'
-          .toLowerCase();
-  if (RegExp(r'head(set|unit)[-_](head|audio)|handsfree').hasMatch(profile)) {
+      '${props['api.bluez5.profile'] ?? props['device.profile.name'] ?? ''}';
+  if (_handsFreeProfile.hasMatch(profile)) {
     return AudioKind.handsFree;
   }
   final bus = props['device.bus'];

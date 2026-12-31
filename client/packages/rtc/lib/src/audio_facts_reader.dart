@@ -63,6 +63,8 @@ class AudioFactsReader {
   Future<AudioSnapshot> _linux() async {
     final sources = await pulse.listJson('sources');
     final sinks = await pulse.listJson('sinks');
+    final bluetooth = '$sources$sinks'.contains('bluez_');
+    final cards = bluetooth ? await pulse.listJson('cards') : null;
     Future<String?> inUse(String? chosen, {required bool capture}) async {
       if (chosen != null) return chosen;
       final node = await pulse.defaultNode(capture: capture);
@@ -70,8 +72,9 @@ class AudioFactsReader {
     }
 
     return AudioSnapshot(
-      inputs: sources == null ? const {} : parsePulseFacts(sources),
-      outputs: sinks == null ? const {} : parsePulseFacts(sinks),
+      inputs:
+          sources == null ? const {} : parsePulseFacts(sources, cards: cards),
+      outputs: sinks == null ? const {} : parsePulseFacts(sinks, cards: cards),
       inputId: await inUse(chosenInput(), capture: true),
       outputId: await inUse(chosenOutput(), capture: false),
       inputPicked: chosenInput() != null,

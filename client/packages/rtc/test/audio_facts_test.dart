@@ -3,31 +3,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_rtc/src/audio_facts.dart';
 import 'package:slimm_rtc/src/audio_facts_parse.dart';
 
+/// Recorded from `pactl -f json list sources` (PipeWire 1.6, pactl 17).
 const _sources = '''
-[{"name":"alsa_input.usb-Blue_Yeti","description":"Yeti Stereo Microphone",
-  "monitor_source":"","sample_specification":"s16le 2ch 48000Hz",
+[{"name":"spk.monitor","description":"Monitor of spk","monitor_source":"spk",
+  "sample_specification":"float32le 2ch 48000Hz",
+  "properties":{"device.class":"monitor"}},
+ {"name":"alsa_input.usb-Blue_Yeti","description":"Yeti Stereo Microphone",
+  "monitor_source":"","sample_specification":"float32le 2ch 48000Hz",
   "properties":{"device.bus":"usb"}},
- {"name":"bluez_input.AA_BB","description":"Anna's AirPods Pro",
-  "monitor_source":"","sample_specification":"s16le 1ch 16000Hz",
-  "properties":{"device.api":"bluez5","api.bluez5.profile":"headset-head-unit"}},
+ {"name":"bluez_input.AA_BB.0","description":"Anna's AirPods Pro",
+  "monitor_source":"","sample_specification":"float32le 1ch 16000Hz",
+  "properties":{"device.api":"bluez5","device.bus":"bluetooth",
+    "api.bluez5.profile":"headset-head-unit","device.form_factor":"headset"}},
  {"name":"alsa_input.pci-0000","description":"Built-in Audio Analog Stereo",
-  "monitor_source":"","sample_specification":"s32le 2ch 44100Hz",
-  "properties":{"device.bus":"pci","device.form_factor":"internal"}},
- {"name":"x.monitor","monitor_source":"x","sample_specification":"s16le 2ch 48000Hz"}]''';
+  "monitor_source":"","sample_specification":"float32le 2ch 44100Hz",
+  "properties":{"device.bus":"pci","device.form_factor":"internal"}}]''';
+
+/// A sink names its own monitor in `monitor_source`.
+const _sinks = '''
+[{"name":"spk","description":"Speakers","monitor_source":"spk.monitor",
+  "sample_specification":"float32le 2ch 48000Hz",
+  "properties":{"device.bus":"usb"}}]''';
+
+/// WirePlumber's stand-in for a headset's microphone: no profile, graph rate.
+const _loopback = '''
+[{"name":"bluez_input.AA:BB:CC","description":"WH-1000XM4","monitor_source":"",
+  "sample_specification":"float32le 1ch 48000Hz",
+  "properties":{"device.api":"bluez5","device.bus":"bluetooth"}}]''';
+
+String _card(String profile) =>
+    '[{"name":"bluez_card.AA_BB_CC","active_profile":"$profile"}]';
 
 void main() {
   test('pulse sources give kind, real rate and channels', () {
     final found = parsePulseFacts(_sources);
     expect(found.keys, [
       'pulse:alsa_input.usb-Blue_Yeti',
-      'pulse:bluez_input.AA_BB',
+      'pulse:bluez_input.AA_BB.0',
       'pulse:alsa_input.pci-0000',
     ]);
     final yeti = found['pulse:alsa_input.usb-Blue_Yeti']!;
     expect((yeti.kind, yeti.rate, yeti.channels), (AudioKind.usb, 48000, 2));
-    final pods = found['pulse:bluez_input.AA_BB']!;
+    final pods = found['pulse:bluez_input.AA_BB.0']!;
     expect((pods.kind, pods.rate), (AudioKind.handsFree, 16000));
     expect(found['pulse:alsa_input.pci-0000']!.kind, AudioKind.builtIn);
+  });
+
+  test('a sink is kept although it names a monitor', () {
+    final spk = parsePulseFacts(_sinks)['pulse:spk']!;
+    expect((spk.kind, spk.rate), (AudioKind.usb, 48000));
+  });
+
+  test("a headset's card profile says hands-free when its source cannot", () {
+    DeviceFacts mic(String? cards) =>
+        parsePulseFacts(_loopback, cards: cards)['pulse:bluez_input.AA:BB:CC']!;
+    expect(mic(_card('headset-head-unit')).kind, AudioKind.handsFree);
+    expect(mic(_card('headset-head-unit-cvsd')).phoneQuality, isTrue);
+    expect(mic(_card('a2dp-sink')).kind, AudioKind.bluetooth);
+    expect(mic(null).phoneQuality, isFalse);
   });
 
   test('native maps are read per platform, and what is missing stays unknown',
