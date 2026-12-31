@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 
+import '../../../desktop/providers/call_audio_priority.dart';
 import '../../../desktop/providers/desktop_call_notifier.dart';
 import '../../../desktop/providers/desktop_spoken_confirm_notifier.dart';
 import '../../../diagnostics/debug_log_detail.dart';
@@ -64,6 +65,7 @@ void startAccountServices(ProviderContainer container) {
   container.read(accountScreensProvider);
   container.read(desktopMessageNotifierProvider);
   container.read(desktopCallNotifierProvider);
+  container.read(callAudioPriorityProvider);
   container.read(desktopSpokenConfirmNotifierProvider);
   container.listen(blocksProvider, (_, _) {});
   container.listen(channelNotificationOverridesProvider, (_, _) {});
