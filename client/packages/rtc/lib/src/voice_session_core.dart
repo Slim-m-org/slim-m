@@ -115,6 +115,7 @@ class VoiceSessionCore {
         room: () => flow.room,
         diag: diag,
         signalDirect: () => signal.direct,
+        sent: (sample) => micSound.noteSent(sample),
       ),
     );
     // An injected room has no native capture behind it to gate.

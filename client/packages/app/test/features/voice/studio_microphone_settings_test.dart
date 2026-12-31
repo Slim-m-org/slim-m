@@ -6,7 +6,10 @@ library;
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/features/voice/widgets/input_level_meter.dart';
+import 'package:slimm_design_system/design_system.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -178,23 +181,26 @@ void main() {
     expect(prefs.getBool('slimm.voice.studio'), isNull);
   });
 
-  testWidgets('picked during a call, it says the bitrate waits', (
+  testWidgets('the sensitivity bar shows a level and no line under Studio', (
     tester,
   ) async {
-    const waits = 'Use headphones. Full quality starts when you rejoin.';
-    await _pump(tester);
-    final controller = _container(
-      tester,
-    ).read(voiceControllerProvider.notifier);
-    await controller.join('channel-1');
-    await _settle(tester);
-
-    await _choose(tester, 'Studio');
-    expect(find.text(waits), findsOneWidget);
-
-    await controller.leave();
-    await _settle(tester);
-    expect(find.text(waits), findsNothing);
+    Widget meter(bool gated) => MaterialApp(
+      theme: buildTheme(Brightness.light, AppTokens.light),
+      home: Scaffold(
+        body: InputLevelMeter(
+          levelDb: -30,
+          thresholdDb: -20,
+          status: InputLevelStatus.sending,
+          gated: gated,
+          onChanged: gated ? (_) {} : null,
+        ),
+      ),
+    );
+    const line = ValueKey('input-threshold-line');
+    await tester.pumpWidget(meter(true));
+    expect(find.byKey(line), findsOneWidget);
+    await tester.pumpWidget(meter(false));
+    expect(find.byKey(line), findsNothing);
   });
 
   testWidgets('a saved Studio reaches the microphone at launch', (

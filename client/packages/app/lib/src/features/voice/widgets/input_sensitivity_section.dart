@@ -79,6 +79,7 @@ class InputSensitivityMeter extends ConsumerWidget {
               status: status,
               auto: auto,
               compact: compact,
+              gated: !studio,
               onChanged: auto || studio
                   ? null
                   : (db) => ref

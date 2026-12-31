@@ -94,21 +94,30 @@ mixin VideoQualityRecorder {
   /// The speaker the test says playback is routed to.
   String? audioOutputInUse;
 
-  bool? lastMicFallbackEnabled;
-  String? micFallbackNotice;
-  final micFallbackNoticeChanges = StreamController<String?>.broadcast();
-
-  Stream<String?> get micFallbackNotices => micFallbackNoticeChanges.stream;
-
-  void setMicFallbackEnabled(bool enabled) => lastMicFallbackEnabled = enabled;
-
-  void dismissMicFallbackNotice() {
-    micFallbackNotice = null;
-    micFallbackNoticeChanges.add(null);
-  }
+  final micFallback = FakeMicFallback();
 
   Future<bool> resetMicrophone() async {
     microphoneResets++;
     return microphoneResetWorks;
   }
+}
+
+class FakeMicFallback implements MicFallback {
+  final _changes = StreamController<String?>.broadcast();
+
+  @override
+  bool enabled = true;
+  @override
+  String? notice;
+  @override
+  Stream<String?> get notices => _changes.stream;
+
+  @override
+  void dismissNotice() {
+    notice = null;
+    _changes.add(null);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

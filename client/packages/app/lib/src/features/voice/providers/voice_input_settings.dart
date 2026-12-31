@@ -143,15 +143,9 @@ class VoiceInputSettings {
   }
 
   Timer? _spaceDefaultTimer;
-  bool? _joinedStudio;
-
-  /// Whether Studio was picked after this call was joined, so its bitrate waits for the next join.
-  bool studioBitrateWaits(NoiseSuppressionChoice choice) =>
-      choice == NoiseSuppressionChoice.studio && _joinedStudio == false;
 
   /// No event announces the Space default, so a call asks again periodically.
   void watchSpaceNoiseSuppression() {
-    _joinedStudio ??= _noiseSuppression == NoiseSuppressionChoice.studio;
     _spaceDefaultTimer?.cancel();
     unawaited(refreshSpaceNoiseSuppression());
     _spaceDefaultTimer = Timer.periodic(
@@ -161,7 +155,6 @@ class VoiceInputSettings {
   }
 
   void stopWatchingSpaceNoiseSuppression() {
-    _joinedStudio = null;
     _spaceDefaultTimer?.cancel();
     _spaceDefaultTimer = null;
   }

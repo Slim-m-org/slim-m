@@ -10,6 +10,8 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show LogLevel;
 
 import 'audio_publish_options.dart';
+import 'audio_stats.dart';
+import 'studio_link_guard.dart';
 
 export 'audio_publish_options.dart' show kStudioMicrophoneBitrate;
 
@@ -94,6 +96,7 @@ class LiveMicrophoneSound {
   final _targets = <MicrophoneSoundTarget>{};
   bool _studio = false;
   bool _weakLink = false;
+  StudioLinkGuard _guard = StudioLinkGuard();
 
   bool get studio => _studio;
 
@@ -115,7 +118,14 @@ class LiveMicrophoneSound {
 
   Future<void> setStudio(bool on) {
     _studio = on;
+    _weakLink = false;
+    _guard = StudioLinkGuard();
     return catchUp();
+  }
+
+  /// Takes what the far end reports about the microphone, to spare a link that cannot carry it.
+  void noteSent(AudioSendSample sample) {
+    if (_studio) unawaited(setWeakLink(_guard.read(sample, DateTime.now())));
   }
 
   /// Sends less while the link cannot carry the full rate.

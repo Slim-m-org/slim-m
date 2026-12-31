@@ -128,3 +128,4 @@ export 'src/voice_roster_snapshot.dart'
         isSpeakingNow,
         passesActivationThreshold;
 export 'src/voice_session.dart';
+export 'src/voice_session_mic_fallback.dart' show MicFallback;

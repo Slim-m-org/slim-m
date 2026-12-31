@@ -63,9 +63,9 @@ class VoiceAudioDevices {
   AudioDevice? _asPreference(String? id) =>
       id == null ? null : AudioDevice(id: id, label: id);
 
-  /// Seeds the fallback switch before any call; see [VoiceSession.setMicFallbackEnabled].
+  /// Seeds the fallback switch before any call; see [MicFallback.enabled].
   Future<void> restoreMicFallback() async {
-    _session.setMicFallbackEnabled(await loadMicFallbackEnabled(_ref));
+    _session.micFallback.enabled = await loadMicFallbackEnabled(_ref);
   }
 
   /// Applies the saved speaker or earpiece choice before the first call; the
@@ -76,12 +76,12 @@ class VoiceAudioDevices {
   }
 
   void setMicFallbackEnabled(bool enabled) =>
-      _session.setMicFallbackEnabled(enabled);
+      _session.micFallback.enabled = enabled;
 
   /// The microphone the call switched to on its own; null once dismissed.
-  String? get micFallbackNotice => _session.micFallbackNotice;
-  Stream<String?> get micFallbackNotices => _session.micFallbackNotices;
-  void dismissMicFallbackNotice() => _session.dismissMicFallbackNotice();
+  String? get micFallbackNotice => _session.micFallback.notice;
+  Stream<String?> get micFallbackNotices => _session.micFallback.notices;
+  void dismissMicFallbackNotice() => _session.micFallback.dismissNotice();
 
   /// Switches the microphone to [device] (null for the system default),
   /// live or at the next join; see [VoiceSession.selectAudioInputDevice].

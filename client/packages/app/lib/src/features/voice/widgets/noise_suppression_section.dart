@@ -8,8 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/noise_suppression.dart';
 import '../providers/strong_noise_status.dart';
-import '../providers/voice_controller.dart';
-import '../providers/voice_flags.dart';
 import '../../settings/widgets/settings_select_row.dart';
 
 class NoiseSuppressionSection extends ConsumerWidget {
@@ -28,19 +26,11 @@ class NoiseSuppressionSection extends ConsumerWidget {
       supported: supported,
     );
     final marked = NoiseSuppressionChoice.defaultFor(spaceStrong: spaceStrong);
-    // Watched so the line goes away with the call.
-    ref.watch(voiceFlagsProvider.select((f) => f.state));
-    final waits = ref
-        .read(voiceControllerProvider.notifier)
-        .input
-        .studioBitrateWaits(choice);
     final description = switch (choice) {
       NoiseSuppressionChoice.strongest =>
         'Strongest removes the most noise and uses more CPU.',
       NoiseSuppressionChoice.studio =>
-        waits
-            ? 'Use headphones. Full quality starts when you rejoin.'
-            : 'Unprocessed microphone. Use headphones.',
+        'Unprocessed microphone. Use headphones.',
       _ => 'Strong also removes keyboards, fans and room noise.',
     };
     final strongInactive = ref.watch(strongNoiseInactiveProvider);

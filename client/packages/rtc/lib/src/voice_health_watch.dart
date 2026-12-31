@@ -24,6 +24,7 @@ class VoiceHealthWatchHost {
     required this.room,
     required this.diag,
     this.signalDirect = _never,
+    this.sent = _ignore,
   });
 
   final lk.Room? Function() room;
@@ -32,7 +33,11 @@ class VoiceHealthWatchHost {
   /// Whether the call's signalling socket went over the server's own network; see `SignalRoute`.
   final bool Function() signalDirect;
 
+  /// Hears each reading of what the microphone sends.
+  final void Function(AudioSendSample sample) sent;
+
   static bool _never() => false;
+  static void _ignore(AudioSendSample _) {}
 }
 
 /// Samples the call's audio stats into [health] and [diagnostics].
@@ -167,7 +172,9 @@ class VoiceHealthWatch {
     diagnostics.noteTransport(transport);
     _noteLink(room, transport);
     _mediaSource.note(entries, _host.diag);
-    return parseAudioSend(entries);
+    final sample = parseAudioSend(entries);
+    if (sample != null) _host.sent(sample);
+    return sample;
   }
 
   /// The path as a receiver sees it, for a listener with no microphone published.
