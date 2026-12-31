@@ -3,6 +3,7 @@
 /// nothing while it is fine.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,8 +13,6 @@ import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_health.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_stage_layout.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
-import 'package:slimm_app/src/features/voice/widgets/call_tile_badges.dart'
-    show poorConnectionMessageKey;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -120,26 +119,41 @@ void main() {
     expect(find.byKey(poorConnectionBadgeKey), findsNothing);
   });
 
-  testWidgets('tapping the glyph says it in text, and again hides it', (
+  testWidgets('hovering the glyph says it, and leaving takes it away', (
     tester,
   ) async {
     await tester.pumpWidget(
       _app(const CallParticipantTile(participant: _bob, poorConnection: true)),
     );
-    expect(find.byKey(poorConnectionMessageKey), findsNothing);
-    await tester.tap(find.byKey(poorConnectionBadgeKey));
+    final glyph = tester.getCenter(find.byKey(poorConnectionBadgeKey));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(700, 500));
     await tester.pump();
+    await mouse.moveTo(glyph);
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Connection is unstable.'), findsOneWidget);
-    await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.pump();
-    expect(find.byKey(poorConnectionMessageKey), findsNothing);
+
+    await mouse.down(glyph);
+    await mouse.up();
+    await mouse.moveTo(const Offset(700, 500));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Connection is unstable.'), findsNothing);
+    await mouse.removePointer();
   });
 
-  testWidgets('the glyph does not lean on a tooltip', (tester) async {
+  testWidgets('a tap on a touch screen says it, and it goes by itself', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _app(const CallParticipantTile(participant: _bob, poorConnection: true)),
     );
-    expect(find.byTooltip('connection is unstable'), findsNothing);
+    await tester.tap(find.byKey(poorConnectionBadgeKey));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Connection is unstable.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Connection is unstable.'), findsNothing);
   });
 
   testWidgets('tapping the glyph does not open the profile', (tester) async {
@@ -154,7 +168,11 @@ void main() {
       ),
     );
     await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.pump();
+    await tester.tap(
+      find.byKey(poorConnectionBadgeKey),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(seconds: 6));
     expect(opened, 0);
   });
 
