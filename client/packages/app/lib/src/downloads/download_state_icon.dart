@@ -43,18 +43,10 @@ class DownloadRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fraction = this.fraction;
-    if (fraction == null) return const AppSpinner(size: AppSpinnerSize.sm);
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return SizedBox.square(
-      dimension: AppSizes.icon16,
-      child: CircularProgressIndicator(
-        value: fraction,
-        strokeWidth: 2,
-        color: tokens.accentFill,
-        backgroundColor: tokens.borderSubtle,
-        semanticsLabel: 'Downloading',
-      ),
+    return AppSpinner(
+      size: AppSpinnerSize.sm,
+      progress: fraction,
+      semanticLabel: 'Downloading',
     );
   }
 }

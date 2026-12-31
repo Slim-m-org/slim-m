@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' as api;
 
 import '../../../providers/providers.dart';
 import '../../../providers/session_scope.dart';
+import '../../../sync/providers/sync_settling.dart';
 import '../../../sync/providers/sync_status.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../messages/providers/repost_blocks.dart';
@@ -76,9 +77,9 @@ final unreadThreadsProvider = FutureProvider<List<api.UnreadThread>>((ref) {
     parents = {for (final t in list) t.parentMessageId};
   }
 
-  return ref
-      .watch(apiProvider)
-      .listUnreadThreads()
+  final client = ref.watch(apiProvider);
+  return syncSettled(ref)
+      .then((_) => client.listUnreadThreads())
       .then(
         (list) {
           holds(list);
