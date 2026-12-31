@@ -56,52 +56,74 @@ def ask(what, **given):
     return getattr(driver, f"do_{what}")(**given)
 
 
+def middle(field):
+    return field["x"] + field["w"] / 2, field["y"] + field["h"] / 2
+
+
+def first_field():
+    return next(i for i in driver.elements() if i["role"] == "field")
+
+
+def holds(field, want):
+    """By the copy, which asks the app, with the picture's reading told beside it."""
+    held = driver.copied()
+    seen = [w["name"] for w in driver.field_words([field])]
+    if held != want and not (not held and eyes.alike(want, seen)):
+        raise NotSeen(f"copied out {held!r}, read in the picture {seen}")
+    return {"copied": held, "read": seen}
+
+
 def pasted():
     """Whether Command and V puts text into a field, without the story's way around it."""
-    field = next(i for i in driver.elements() if i["role"] == "field")
-    driver.click(field["x"] + field["w"] / 2, field["y"] + field["h"] / 2)
+    field = first_field()
+    driver.click(*middle(field))
     time.sleep(0.4)
     driver.do_key("Control+a")
     driver.copy("pasted.example")
     driver.do_key("Control+v")
     time.sleep(1)
-    seen = [w["name"] for w in driver.field_words([field])] + [i["value"] for i in driver.elements() if i["role"] == "field"]
-    if not any("pasted.example" in s.replace(" ", "") for s in seen):
-        raise NotSeen(f"the field holds {seen}")
-    return seen
+    return holds(field, "pasted.example")
 
 
 def cursor_back(how, field):
     """The field gives up its cursor to a click on the title above it; then `how` shall bring it back."""
-    middle = field["x"] + field["w"] / 2, field["y"] + field["h"] / 2
-    driver.click(middle[0], field["y"] - 40)
+    driver.click(middle(field)[0], field["y"] - 40)
     time.sleep(0.5)
     driver.do_type("lost")
     if how == "a click":
-        driver.click(*middle)
+        driver.click(*middle(field))
     else:
         driver.do_key("Tab")
     time.sleep(0.5)
     driver.do_key("Control+a")
-    driver.do_type("again.example")
+    driver.do_type("again.example", 0.05)
     time.sleep(1)
-    seen = [w["name"] for w in driver.field_words([field])]
-    if not any("again.example" in s.replace(" ", "") for s in seen):
-        raise NotSeen(f"the field shows {seen}")
-    return seen
+    return holds(field, "again.example")
+
+
+def last_key():
+    """Whether the last letter typed is there before any other key follows it, which a person would notice."""
+    field, told = first_field(), {}
+    driver.click(*middle(field))
+    driver.do_key("Control+a")
+    driver.do_type("last.letter", 0.05)
+    for when, key in (("3 s after typing", None), ("after one more key", "ArrowRight")):
+        if key:
+            driver.do_key(key)
+        time.sleep(3)
+        driver.do_shot(str(out / f"last-key-{'after' if key else 'before'}.webp"))
+        told[when] = {"read": [w["name"] for w in driver.field_words([field])], "tree": first_field()["value"]}
+    return {**told, **holds(field, "last.letter")}
 
 
 def pasted_into_empty():
-    field = next(i for i in driver.elements() if i["role"] == "field")
+    field = first_field()
     driver.do_key("Control+a")
     driver.do_key("Backspace")
     driver.copy("empty.example")
     driver.do_key("Control+v")
     time.sleep(2)
-    seen = [w["name"] for w in driver.field_words([field])]
-    if not any("empty.example" in s.replace(" ", "") for s in seen):
-        raise NotSeen(f"the field shows {seen}")
-    return seen
+    return holds(field, "empty.example")
 
 
 def without_reader(button, field):
@@ -152,6 +174,7 @@ field = next((i for i in driver.elements() if i["role"] == "field"), None)
 for how in ("a click", "the Tab key"):
     tried(f"{how} gives a field its cursor back", lambda: cursor_back(how, field))
 tried("pasting into an empty field", pasted_into_empty)
+tried("the last key, with none after it", last_key)
 tried("the tree after that", lambda: keep("tree-typed.json", driver.do_view()))
 tried("a picture after that", lambda: driver.do_shot(str(out / "typed.webp")))
 tried("two sizes", lambda: [driver.do_size(800, 600), driver.do_size(1100, 700)])

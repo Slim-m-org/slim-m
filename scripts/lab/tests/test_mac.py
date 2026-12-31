@@ -231,7 +231,7 @@ class Pale(unittest.TestCase):
         me.by_picture = False
         me.words, me.field_words, me.seen = lambda: [], lambda fields, scale=2: word(), lambda: [field]
         me.do_tap, me.copy = lambda **what: did.append("tap"), lambda text: None
-        me.do_key, me.do_type = lambda key: did.append("paste"), lambda text, delay=0.02: did.append("type")
+        me.do_key, me.do_fill = lambda key: did.append("paste"), lambda text, **what: did.append("fill")
         return macos, me, did
 
     def paste(self, shows):
@@ -246,93 +246,107 @@ class Pale(unittest.TestCase):
     def test_a_paste_that_lands_is_left_at_that(self):
         self.assertEqual(("pasted", ["tap", "paste"]), self.paste(lambda did: "paste" not in did))
 
-    def test_an_empty_field_after_a_paste_is_typed_into_and_told(self):
-        self.assertEqual(("typed, the paste left the field empty", ["tap", "paste", "tap", "type"]), self.paste(lambda did: "type" not in did))
-
-    def test_a_field_that_takes_nothing_fails(self):
-        with self.assertRaisesRegex(Exception, "neither a paste nor typing"):
-            self.paste(lambda did: True)
+    def test_an_empty_field_after_a_paste_is_filled_and_told(self):
+        self.assertEqual(("typed, the paste left the field empty", ["tap", "paste", "fill"]), self.paste(lambda did: True))
 
 
-class Typed(unittest.TestCase):
-    """Typing that neither the tree nor a picture can vouch for, as with letters the picture's reader does not know."""
+class Filling(unittest.TestCase):
+    """A made-up window of fields. A click or a Tab moves the cursor, the picture shows what was typed, a password is not copied out."""
 
-    def fill(self, holds):
-        with mock.patch.dict(sys.modules, {"mac_api": types.SimpleNamespace()}):
-            import driver
-            import macos
-        me = macos.Driver.__new__(macos.Driver)
-        me.words, me.copied = lambda: [], lambda: holds
-        unseen = mock.patch.object(driver.Common, "do_fill", side_effect=driver.NotSeen("typed but it does not stand in the field"))
-        with unseen:
-            return me.do_fill("Gr\u00f6\u00dfe", name="chat.example", role="field")
-
-    def test_the_field_copied_out_vouches_for_it(self):
-        self.assertEqual("blind", self.fill("Gr\u00f6\u00dfe")["by"])
-
-    def test_a_field_holding_something_else_fails(self):
-        with self.assertRaisesRegex(Exception, "holds ''"):
-            self.fill("")
-
-
-class NoCursor(unittest.TestCase):
-    """A field that two clicks gave no cursor: a made-up window whose picture shows what was typed into it."""
-
-    def fill(self, lands, text="ann", secret=False, others=()):
-        """`lands` names the way after which keys reach the field; `others` is what each Tab stop before it already holds."""
+    def fill(self, text="ann", secret=False, click=True, tab=1, others=(), swallows=False, shows=True, picture_only=False, read=()):
+        """`tab` is the Tab stop of the wanted field and `others` what the stops before it hold; `swallows` loses the last key when none follows."""
         spot = {"x": 10, "y": 10, "w": 100, "h": 24}
-        state = {"at": "clicked", "tabs": 0, "held": "", "keys": []}
-        stops = list(others)
+        fields, state = list(others), {"at": None, "tabs": 0, "keys": [], "all": False, "waiting": ""}
+        fields += [""] * (tab - len(fields))
+        goal = tab - 1
+        clock = [0.0]
 
         def picture():
             image = Image.new("L", (200, 60), 255)
-            if state["held"]:
-                image.paste(0, (12, 12, 12 + 8 * len(state["held"]), 30))
+            if fields[goal] and shows:
+                image.paste(0, (12, 12, 12 + 8 * len(fields[goal]), 30))
             return image
 
         def key(name):
             state["keys"].append(name)
+            if state["at"] is not None:
+                fields[state["at"]] += state["waiting"]
+            state["waiting"] = ""
             if name == "Tab":
-                state["at"] = "Tab" if state["tabs"] >= len(stops) else "other"
-                state["tabs"] += 1
+                state["at"], state["tabs"] = state["tabs"] % tab, state["tabs"] + 1
+            elif name == "Control+a":
+                state["all"] = True
+            elif name == "Backspace" and state["at"] is not None:
+                fields[state["at"]] = ""
 
         def typed(what, delay):
-            if state["at"] == lands:
-                state["held"] += what
+            if state["at"] is None:
+                return
+            if state["all"]:
+                fields[state["at"]], state["all"] = "", False
+            if swallows:
+                fields[state["at"]], state["waiting"] = fields[state["at"]] + what[:-1], what[-1]
+            else:
+                fields[state["at"]] += what
 
         def copied(deselect=True):
-            if state["at"] == "other":
-                return stops[state["tabs"] - 1]
-            return state["held"] if state["at"] == lands else ""
+            key("Control+a")
+            if state["at"] is None or picture_only or (secret and state["at"] == goal):
+                return ""
+            return fields[state["at"]]
 
-        friend = types.SimpleNamespace(locate=lambda **what: spot, picture=picture, do_key=key, do_type=typed, copied=copied,
-                                       focus_by_reader=lambda spot: state.__setitem__("at", "reader"))
-        with mock.patch.object(mac_fill.time, "sleep", lambda s: None):
-            return mac_fill.without_cursor(friend, text, secret, 0, {"name": "Username"}, "no cursor"), state
+        friend = types.SimpleNamespace(settled=lambda **what: spot, picture=picture, do_key=key, do_type=typed, copied=copied,
+                                       click=lambda x, y: state.__setitem__("at", goal) if click else None, field_words=lambda found: [{"name": n} for n in read])
+        passing = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+        with mock.patch.object(mac_fill, "time", passing):
+            return mac_fill.fill(friend, text, secret, 0, {"name": "Username"}), fields[goal]
 
-    def test_keys_that_arrive_after_the_clicks_count_as_the_click(self):
-        self.assertEqual("two clicks", self.fill("clicked")[0]["cursor by"])
+    def test_a_click_is_enough_and_no_cursor_is_asked_for(self):
+        told, held = self.fill()
+        self.assertEqual(("a click", "ann", []), (told["by"], held, told["failed before"]))
 
-    def test_the_screen_readers_focus_is_tried_next_and_told(self):
-        told, _ = self.fill("reader")
-        self.assertEqual(("the screen reader's focus", 1), (told["cursor by"], len(told["failed before"])))
+    def test_the_last_key_gets_one_after_it(self):
+        self.assertEqual("ann", self.fill(swallows=True)[1])
+        self.assertEqual("lab-pass-1", self.fill("lab-pass-1", secret=True, swallows=True)[1])
 
-    def test_tab_passes_a_field_that_holds_something(self):
-        told, state = self.fill("Tab", others=["http://127.0.0.1:1"])
-        self.assertEqual(("the Tab key", "ann", 2), (told["cursor by"], state["held"], state["tabs"]))
+    def test_tab_is_used_when_a_click_gives_no_cursor_and_passes_a_filled_field(self):
+        told, held = self.fill(click=False, tab=2, others=["http://127.0.0.1:1"])
+        self.assertEqual(("the Tab key", "ann"), (told["by"], held))
 
-    def test_a_password_is_vouched_for_by_the_picture_alone(self):
-        self.assertEqual("the Tab key", self.fill("Tab", text="lab-pass-1", secret=True)[0]["cursor by"])
+    def test_a_password_passes_the_name_above_it(self):
+        told, held = self.fill("lab-pass-1", secret=True, click=False, tab=2, others=["ann"])
+        self.assertEqual(("the Tab key", "lab-pass-1"), (told["by"], held))
 
-    def test_a_password_that_shows_nowhere_is_not_taken_as_typed(self):
-        with self.assertRaisesRegex(Exception, "two clicks: the field looks as before.*Tab"):
-            self.fill("never", text="lab-pass-1", secret=True)
+    def test_the_picture_vouches_where_nothing_can_be_copied(self):
+        self.assertEqual("a click", self.fill(picture_only=True, read=["ann|"])[0]["by"])
+
+    def test_a_password_that_shows_nowhere_is_gone_on_from_and_told(self):
+        told, _ = self.fill("lab-pass-1", secret=True, shows=False)
+        self.assertEqual(("unseen", 2), (told["by"], len(told["failed before"])))
+
+    def test_a_field_that_takes_nothing_fails(self):
+        with self.assertRaisesRegex(Exception, "a click: the field copied out holds ''.*Tab"):
+            self.fill(click=False, tab=20, others=["x"] * 19)
+        with self.assertRaisesRegex(Exception, "a second click"):
+            self.fill("two words", click=False)
 
     def test_a_blinking_cursor_is_not_writing(self):
         before = Image.new("L", (100, 24), 255)
         after = before.copy()
         after.paste(0, (5, 4, 7, 20))
         self.assertFalse(mac_fill.wrote(before, after))
+
+
+class Alike(unittest.TestCase):
+    def test_a_cursor_read_as_a_letter_is_forgiven_and_other_text_is_not(self):
+        self.assertTrue(eyes.alike("again.example", ["again.exampld"]))
+        self.assertTrue(eyes.alike("Username", ["Usemame"]))
+        self.assertFalse(eyes.alike("again.example", ["chat.example"]))
+
+    def test_a_word_looked_for_may_be_read_with_look_alikes_but_not_another_word(self):
+        words = [{"name": "Turn off camera"}, {"name": "he1lo 4O7"}]
+        self.assertEqual(words[1:], eyes.lookalikes("hello 4O7", words))
+        self.assertEqual([], eyes.lookalikes("Turn on camera", words))
 
 
 if __name__ == "__main__":

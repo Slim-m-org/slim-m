@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""Typing into a field when two clicks gave it no cursor in the tree. Each way is proven by what then stands in the field, and the way that worked is told."""
+"""Typing into a field of the Mac app, whose tree tells neither of the cursor nor of the text: click, type, copy it out. Where a click gave no cursor, Tab goes from field to field."""
 import time
 
 from PIL import ImageChops
 
+import eyes
 from driver import NotSeen, tidy
 
 TABS = 8
+PACE = 0.05
+SEEN_WITHIN = 3
 
 
 def box(spot):
@@ -19,49 +22,70 @@ def wrote(before, after):
     return bool(changed) and changed[2] - changed[0] > 5
 
 
-def typed(friend, text, secret, delay, spot):
-    """Types where the keys now go; tells whether it arrived in this field, and what was seen."""
-    before = friend.picture().crop(box(spot))
-    friend.do_type(text, delay)
-    time.sleep(0.5)
-    if not wrote(before, friend.picture().crop(box(spot))):
-        return False, "the field looks as before"
-    if secret:
+def judged(friend, text, secret, spot, before):
+    """Whether the text stands in the field, by the surest witness there is, and what was seen instead."""
+    if secret:  # A password cannot be copied out, so its dots have to show.
+        end = time.monotonic() + SEEN_WITHIN
+        while not wrote(before, friend.picture().crop(box(spot))):
+            if time.monotonic() > end:
+                return False, "the field looks as before"
+            time.sleep(0.2)
         return True, ""
     held = friend.copied()
-    return tidy(held) == tidy(text), f"the field copied out holds {held!r}"
+    if tidy(held) == tidy(text):
+        return True, ""
+    if not held:
+        friend.do_key("Control+ArrowLeft")  # The cursor beside the last letter spoils the reading.
+        if eyes.alike(text, [w["name"] for w in friend.field_words([spot])]):
+            return True, ""
+    return False, f"the field copied out holds {held!r}"
+
+
+def typed(friend, text, secret, delay, spot):
+    """Types where the keys now go; tells whether it arrived in this field."""
+    before = friend.picture().crop(box(spot))
+    friend.do_type(text, max(delay, PACE))
+    friend.do_key("ArrowRight")  # On a rented Mac the last key of a burst took effect only with a key after it.
+    return judged(friend, text, secret, spot, before)
+
+
+def clicked(friend, text, secret, delay, spot):
+    friend.click(spot["x"] + spot["w"] / 2, spot["y"] + spot["h"] / 2)
+    time.sleep(0.4)
+    if not secret:
+        friend.do_key("Control+a")
+    elif held := friend.copied():  # Selects all too; only a field that shows its text gives any.
+        return False, f"the cursor stayed in a field that holds {held!r}"
+    return typed(friend, text, secret, delay, spot)
 
 
 def walked(friend, text, secret, delay, spot):
-    """Tab from field to field, as a person at the keyboard does; a field that already holds something is left alone."""
+    """Tab from field to field, as a person at the keyboard does; a field that holds something else is left alone."""
     for tabs in range(1, TABS + 1):
         friend.do_key("Tab")
         time.sleep(0.3)
-        if friend.copied(deselect=False):
+        held = friend.copied(deselect=False)
+        if held and (secret or not eyes.alike(text, [held], 0.5)):
             continue
-        done, seen = typed(friend, text, secret, delay, spot)
+        done, _ = typed(friend, text, secret, delay, spot)
         if done:
             return True, f"after {tabs} times Tab"
         friend.do_key("Control+a")
         friend.do_key("Backspace")
+        friend.do_key("ArrowRight")
     return False, f"not reached with {TABS} times Tab"
 
 
-def without_cursor(friend, text, secret, delay, what, told):
-    spot = friend.locate(**what)
+def fill(friend, text, secret, delay, what):
+    spot = friend.settled(**what)
+    spaces = any(c.isspace() for c in text)  # A space would press the button that Tab stops at.
+    ways = [("a click", clicked), ("a second click", clicked) if spaces else ("the Tab key", walked)]
     tried = []
-
-    def focused_by_reader():
-        friend.focus_by_reader(spot)
-        time.sleep(0.5)
-        return typed(friend, text, secret, delay, spot)
-
-    ways = [("two clicks", lambda: typed(friend, text, secret, delay, spot)), ("the screen reader's focus", focused_by_reader)]
-    if not any(c.isspace() for c in text):  # A space would press the button that Tab stops at.
-        ways.append(("the Tab key", lambda: walked(friend, text, secret, delay, spot)))
     for way, act in ways:
-        done, seen = act()
+        done, seen = act(friend, text, secret, delay, spot)
         if done:
-            return {"by": "blind", "cursor by": way, "told": told, "failed before": tried}
+            return {"by": way, "failed before": tried}
         tried.append(f"{way}: {seen}")
-    raise NotSeen(f"{told}; {'; '.join(tried)}")
+    if secret:  # What the person does next tells whether it took.
+        return {"by": "unseen", "failed before": tried}
+    raise NotSeen(f"{what} was not filled; {'; '.join(tried)}")

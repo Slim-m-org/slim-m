@@ -32,11 +32,6 @@ def get(element, name):
     return None if error else _plain(value)
 
 
-def element_at(app, x, y):
-    error, element = AX.AXUIElementCopyElementAtPosition(app, x, y, None)
-    return None if error else element
-
-
 def attributes(element):
     """All of ASKED in one question; empty when the element went away."""
     error, values = AX.AXUIElementCopyMultipleAttributeValues(element, ASKED, 0, None)

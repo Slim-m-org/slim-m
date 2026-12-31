@@ -17,7 +17,7 @@ import eyes
 import mac_api
 import mac_fill
 import mac_tree
-from driver import Common, NotSeen, run, tidy
+from driver import Common, NotSeen, run
 from mac_input import Hand, combination
 from mac_questions import Questions
 from mac_sound import Sound
@@ -263,24 +263,7 @@ class Driver(Common):
         mac_api.wheel(-dy)
 
     def do_fill(self, text, secret=False, delay=0.02, **what):
-        """When the tree does not tell of the cursor or of what was typed, the field is copied out; reading the picture misreads letters."""
-        try:
-            return super().do_fill(text, secret, delay, **what)
-        except NotSeen as error:
-            told = str(error)
-            if "no cursor" in told:
-                return mac_fill.without_cursor(self, text, secret, delay, what, told)
-            if "does not stand" not in told:
-                raise
-            if not secret and tidy(held := self.copied()) != tidy(text):
-                raise NotSeen(f"{told}, and the field copied out holds {held!r}")
-            return {"by": "blind", "told": told}
-
-    def focus_by_reader(self, spot):
-        """What a screen reader does to put the cursor into a field."""
-        element = mac_api.element_at(self.app, spot["x"] + spot["w"] / 2, spot["y"] + spot["h"] / 2)
-        if element is not None:
-            mac_api.put(element, "AXFocused", True)
+        return mac_fill.fill(self, text, secret, delay, what)
 
     def copied(self, deselect=True):
         """What the field with the cursor holds, taken as a person takes it. The arrow key moves the focus when no field has it."""
@@ -308,19 +291,13 @@ class Driver(Common):
         raise NotSeen("the clipboard could not be read")
 
     def do_paste(self, text, **what):
-        """A paste that puts nothing into a field named by its own words is told, and the text is then typed."""
+        """A paste that leaves the field's own words standing is told, and the text is then typed."""
         spot = self.locate(**what)
-        empty = lambda: bool(self._read_alone([spot], what["name"]))
         super().do_paste(text, **what)
         time.sleep(1)
-        if not empty():
+        if not self._read_alone([spot], what["name"]):
             return "pasted"
-        self.do_tap(**what)
-        time.sleep(0.4)
-        self.do_type(text)
-        time.sleep(1)
-        if empty():
-            raise NotSeen(f"neither a paste nor typing put text into {what}")
+        self.do_fill(text, **what)
         return "typed, the paste left the field empty"
 
     def do_paste_file(self, path):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """What a Mac tells a screen reader, in the form that all friends use."""
-from driver import tidy
+import eyes
 
 ROLES = {"AXButton": "button", "AXPopUpButton": "button", "AXMenuButton": "button", "AXMenuItem": "button", "AXRadioButton": "radio", "AXCheckBox": "checkbox", "AXTextField": "field", "AXTextArea": "field",
          "AXStaticText": "text", "AXHeading": "heading", "AXImage": "img", "AXSlider": "slider", "AXLink": "link", "AXGroup": "group"}
@@ -53,7 +53,7 @@ def inside(items, box):
 
 
 def _letters(text):
-    return "".join(c for c in tidy(text).lower() if c.isalnum())
+    return "".join(c for c in eyes.fold(text) if c.isalnum())
 
 
 def by_hint(fields, lines, name):
