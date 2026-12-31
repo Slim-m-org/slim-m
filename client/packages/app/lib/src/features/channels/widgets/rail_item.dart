@@ -40,6 +40,7 @@ class RailItem {
     required this.actions,
     this.shortcuts = const {},
     required this.child,
+    this.below,
   });
 
   final String id;
@@ -53,4 +54,7 @@ class RailItem {
   final Map<CustomSemanticsAction, VoidCallback> actions;
   final Map<ShortcutActivator, VoidCallback> shortcuts;
   final Widget child;
+
+  /// Drawn under [child], outside its drag and shortcuts.
+  final Widget? below;
 }

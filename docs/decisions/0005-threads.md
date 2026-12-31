@@ -127,3 +127,22 @@ In a private thread the app asks who is in it before it alerts for a silent post
 
 An edit now mentions only whom the message mentioned already and whom its new text names while the old one did not.
 This replaces the last sentence of the amendment of 2026-11-26: somebody who joins a thread later is not mentioned by an edit of an older reply either.
+
+## Amendment 2026-12-31: unread threads show in the channel list
+
+Owner report: a reply in a thread did not light the channel, so the message could not be found.
+
+A thread with unread replies gets a row under its channel, only while it is unread or open.
+It is listed for those who wrote the parent, replied, were asked in or were mentioned.
+At most three per channel, newest first, then "N more threads", which opens the threads sheet.
+Tapping a row opens the thread at the first unread reply.
+The row's menu marks it read or mutes it.
+Private threads keep their fixed row.
+
+Muting follows the channel rule, with the quieter of the thread's and the channel's setting:
+muted shows nothing, a mention included, and mentions-only shows a row only for a mention.
+A folded category shows the channel and its unread thread, as it does an unread channel.
+
+The server decides the list (`GET /threads/unread`, one statement for all channels) and the client reads it again when a thread gets a reply, when a listed thread's read marker moves, and after a reconnect.
+Nothing is stored on the device, so reading on one device clears the row on the others.
+It does not yet cover threads in direct messages, or the server switcher's badge.

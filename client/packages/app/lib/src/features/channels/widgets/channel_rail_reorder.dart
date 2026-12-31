@@ -61,6 +61,7 @@ class ReorderableChannelRows extends StatefulWidget {
     required this.canManage,
     required this.onReorder,
     required this.rowBuilder,
+    this.belowRowBuilder,
     required this.headerBuilder,
     this.onDragStart,
     this.onDragEnd,
@@ -111,6 +112,9 @@ class ReorderableChannelRows extends StatefulWidget {
   /// [longPressDrags] says a held press on this row starts a move, so the
   /// row must withhold its own long-press context menu.
   final Widget Function(Channel channel, bool longPressDrags) rowBuilder;
+
+  /// What hangs under a channel's row and moves with its place, not with a drag.
+  final Widget? Function(Channel channel)? belowRowBuilder;
   final Widget Function(ChannelCategoryRow? category) headerBuilder;
 
   @override
@@ -137,6 +141,7 @@ class _ReorderableChannelRowsState extends State<ReorderableChannelRows> {
         sections: widget.sections,
         collapsed: widget.collapsed,
         rowBuilder: widget.rowBuilder,
+        belowRowBuilder: widget.belowRowBuilder,
         carriedRowBuilder: widget.carriedRowBuilder,
         carriedRowInset: widget.carriedRowInset,
         categoriesNest: widget.categoriesNest,
@@ -154,9 +159,9 @@ class _ReorderableChannelRowsState extends State<ReorderableChannelRows> {
           for (final item in items)
             switch (item) {
               HeaderRailItem(:final category) => widget.headerBuilder(category),
-              ChannelRailItem(:final channel) => widget.rowBuilder(
+              ChannelRailItem(:final channel) => _withBelow(
                 channel,
-                false,
+                widget.rowBuilder(channel, false),
               ),
             },
         ],
@@ -221,22 +226,34 @@ class _ReorderableChannelRowsState extends State<ReorderableChannelRows> {
       key: ValueKey('header-${category?.id}'),
       child: widget.headerBuilder(category),
     ),
-    ChannelRailItem(:final channel) => HoldThenMoveDragStartListener(
+    ChannelRailItem(:final channel) => KeyedSubtree(
       key: ValueKey(channel.id),
-      index: i,
-      onHeld: AppHaptics.selection,
-      onHeldInPlace: () => widget.onHeldInPlace?.call(channel),
-      child: CallbackShortcuts(
-        bindings: channelMoveShortcuts(
-          widget.sections,
-          widget.collapsed,
-          channel.id,
-          widget.onReorder,
+      child: _withBelow(
+        channel,
+        HoldThenMoveDragStartListener(
+          index: i,
+          onHeld: AppHaptics.selection,
+          onHeldInPlace: () => widget.onHeldInPlace?.call(channel),
+          child: CallbackShortcuts(
+            bindings: channelMoveShortcuts(
+              widget.sections,
+              widget.collapsed,
+              channel.id,
+              widget.onReorder,
+            ),
+            child: RailGrabFeedback(child: widget.rowBuilder(channel, true)),
+          ),
         ),
-        child: RailGrabFeedback(child: widget.rowBuilder(channel, true)),
       ),
     ),
   };
+
+  // Always a column, so a thread row coming or going never remounts the channel's row.
+  Widget _withBelow(Channel channel, Widget row) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [row, ?widget.belowRowBuilder?.call(channel)],
+  );
 }
 
 final _fixedOffset = ViewportOffset.zero();

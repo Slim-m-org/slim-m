@@ -81,6 +81,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
                 | "invite"
                 | "links"
                 | "read-states"
+                | "threads"
                 | "presence",
                 ..,
             ],

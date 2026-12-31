@@ -17724,6 +17724,33 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /threads/unread:
+    get:
+      operationId: listUnreadThreads
+      tags: [channels]
+      summary: List the threads with replies the caller has not read.
+      description: >
+        Public threads whose parent the caller wrote, which they replied in,
+        were asked into or were mentioned in, and which hold replies past
+        their read marker, across every channel they can view. Newest reply
+        first, at most 200. A thread the caller left is listed again only after
+        they write there or are mentioned. Replies by blocked accounts do not
+        count. Nothing about a channel the caller cannot view is listed.
+        Mute preferences are not applied; the client does that.
+      responses:
+        "200":
+          description: One entry per thread with something new.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnreadThread"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /read-states:
     get:
       operationId: listReadStates
@@ -33616,6 +33643,63 @@ components:
           type: array
           description: >-
             As on a message, for `parent_content`.
+          items:
+            $ref: "#/components/schemas/CopiedMention"
+
+    UnreadThread:
+      description: One row of `listUnreadThreads`.
+      type: object
+      required:
+        [
+          id,
+          parent_channel_id,
+          parent_message_id,
+          parent_content,
+          parent_author_id,
+          unread_count,
+          mention_count,
+          first_unread_message_id,
+          latest_seq,
+          last_reply_at,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The thread's own channel id.
+        parent_channel_id:
+          type: string
+          format: uuid
+        parent_message_id:
+          type: string
+          format: uuid
+        parent_content:
+          type: string
+          description: The first 200 characters of the parent message's current text.
+        parent_author_id:
+          type: [string, "null"]
+          format: uuid
+        unread_count:
+          type: integer
+          format: int64
+          description: Unread replies, reported as at most 1000.
+        mention_count:
+          type: integer
+          format: int64
+          description: Unread replies that mention the caller, a reply in their own thread included.
+        first_unread_message_id:
+          type: string
+          format: uuid
+        latest_seq:
+          type: integer
+          format: int64
+          description: The seq of the thread's newest live reply.
+        last_reply_at:
+          type: integer
+          format: int64
+        copied_mentions:
+          type: array
+          description: As on a message, for `parent_content`.
           items:
             $ref: "#/components/schemas/CopiedMention"
 

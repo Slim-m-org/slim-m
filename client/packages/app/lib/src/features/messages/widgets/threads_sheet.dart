@@ -18,12 +18,10 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_empty.dart';
 import '../../channels/providers/threads.dart';
-import '../../channels/widgets/channel_rail.dart' show routedChannelId;
-import '../../../routing/breakpoints.dart';
+import '../../channels/widgets/open_thread.dart';
 import '../../settings/providers/display_density.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../../members/providers/user_profiles.dart';
-import '../../../routing/routes.dart';
 import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
 import 'author_label.dart';
@@ -170,7 +168,7 @@ class _CheckedThreadRow extends ConsumerWidget {
         (channelId: channelId, messageId: thread.parentMessageId),
       ]);
     }
-    return ThreadRow(thread: thread, router: router);
+    return ThreadRow(channelId: channelId, thread: thread, router: router);
   }
 
   /// Only a bot can re-post. An author who is gone or could not be looked up may have been one.
@@ -193,8 +191,15 @@ class _CheckedThreadRow extends ConsumerWidget {
 /// [batchProfilesControllerProvider], so an unrelated author resolving does
 /// not rebuild every row in the list - see `message_row_identity.dart`.
 class ThreadRow extends ConsumerWidget {
-  const ThreadRow({super.key, required this.thread, required this.router});
+  const ThreadRow({
+    super.key,
+    required this.channelId,
+    required this.thread,
+    required this.router,
+  });
 
+  /// The channel the thread hangs off.
+  final String channelId;
   final api.ThreadListItem thread;
   final GoRouter router;
 
@@ -219,15 +224,13 @@ class ThreadRow extends ConsumerWidget {
         final container = ProviderScope.containerOf(context, listen: false);
         final width = MediaQuery.sizeOf(context).width;
         Navigator.of(context).pop();
-        if (LayoutClass.fromWidth(width).fitsThreadPane(width)) {
-          dockThread(
-            container,
-            thread.id,
-            besideChannelId: routedChannelId(router),
-          );
-        } else {
-          router.push(Routes.thread(thread.id));
-        }
+        openThreadOverChannel(
+          container,
+          router,
+          width,
+          parentChannelId: channelId,
+          threadId: thread.id,
+        );
       },
       leading: UserAvatar(
         userId: thread.parentAuthorId,
