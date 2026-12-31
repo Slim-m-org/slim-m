@@ -55,6 +55,11 @@ mixin VideoQualityRecorder {
   Future<void> setVoiceProcessing(VoiceProcessing next) async =>
       lastVoiceProcessing = next;
 
+  bool? lastStudioMicrophone;
+
+  @override
+  void setStudioMicrophone(bool on) => lastStudioMicrophone = on;
+
   bool? lastStrongNoiseSuppression;
 
   bool? lastStrongestNoiseSuppression;

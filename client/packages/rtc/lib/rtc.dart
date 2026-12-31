@@ -65,7 +65,8 @@ export 'src/input_gate.dart'
         kInputFloorDb,
         kInputGateDisplayInterval,
         InputGateRate,
-        supportsStrongestNoiseSuppression;
+        supportsStrongestNoiseSuppression,
+        supportsStudioMicrophone;
 export 'src/noise_floor_estimator.dart' show NoiseFloorEstimator;
 export 'src/camera_fit.dart';
 export 'src/video_shape.dart' show VideoShapeScope;

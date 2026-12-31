@@ -150,11 +150,11 @@ void main() {
       NoiseSuppressionChoice.strongest,
     );
     expect(
-      NoiseSuppressionChoice.offered(supported: true),
+      NoiseSuppressionChoice.offered(supported: true, studioSupported: false),
       contains(NoiseSuppressionChoice.strongest),
     );
     expect(
-      NoiseSuppressionChoice.offered(supported: false),
+      NoiseSuppressionChoice.offered(supported: false, studioSupported: false),
       isNot(contains(NoiseSuppressionChoice.strongest)),
     );
   });

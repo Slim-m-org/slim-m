@@ -12,12 +12,14 @@ import 'package:slimm_rtc/rtc.dart';
 
 import '../../../providers/app_lifecycle.dart';
 import 'mic_level_ballistics.dart';
+import 'noise_suppression.dart';
 import 'voice_flags.dart';
 import 'voice_settings_controller.dart';
 
 /// Overridden in tests with a preview over a fake capture.
 final micPreviewFactoryProvider = Provider<MicPreview Function()>(
-  (ref) => systemMicPreview,
+  (ref) =>
+      () => systemMicPreview(studio: () => ref.read(studioMicrophoneProvider)),
 );
 
 /// Phones open the capture only after a tap, so the pane never touches the
@@ -50,6 +52,15 @@ class MicPreviewController extends StateNotifier<MicPreviewReading> {
     _ref.listen(
       voiceSettingsControllerProvider.select((s) => s.audioInputDeviceId),
       (_, id) => unawaited(_preview?.start(id)),
+    );
+    // The capture's own filters are fixed at open.
+    _ref.listen(
+      studioMicrophoneProvider,
+      (_, _) => unawaited(
+        _preview?.start(
+          _ref.read(voiceSettingsControllerProvider).audioInputDeviceId,
+        ),
+      ),
     );
   }
 

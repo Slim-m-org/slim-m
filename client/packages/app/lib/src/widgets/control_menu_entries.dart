@@ -56,7 +56,7 @@ class ControlSwitch extends ControlOptionEntry {
 
   final String label;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 }
 
 /// A live widget under a row, such as the input level meter, inset to the menu's content edges.

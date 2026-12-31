@@ -5,10 +5,13 @@
 /// [NoiseSuppressionChoice.spaceDefault] is what a member who has not chosen
 /// is saved as: it follows the Space's choice on `/version`, only ever Standard
 /// or Strong, and no picker lists it.
+/// [NoiseSuppressionChoice.studio] turns every voice step off and is saved in its
+/// own flag, so the choice under it is still there when it is left (decision 0185).
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_rtc/rtc.dart' show supportsStrongestNoiseSuppression;
+import 'package:slimm_rtc/rtc.dart'
+    show supportsStrongestNoiseSuppression, supportsStudioMicrophone;
 
 import '../../../providers/providers.dart';
 import 'voice_controller.dart';
@@ -19,7 +22,8 @@ enum NoiseSuppressionChoice {
   spaceDefault('space'),
   standard('standard'),
   strong('strong'),
-  strongest('strongest');
+  strongest('strongest'),
+  studio('studio');
 
   const NoiseSuppressionChoice(this.wire);
 
@@ -33,7 +37,7 @@ enum NoiseSuppressionChoice {
   /// Whether this choice means rnnoise runs, given the Space's default.
   bool isStrong({required bool spaceStrong}) => switch (this) {
     spaceDefault => spaceStrong,
-    standard => false,
+    standard || studio => false,
     strong || strongest => true,
   };
 
@@ -65,10 +69,16 @@ enum NoiseSuppressionChoice {
   NoiseSuppressionChoice savedFor({required bool? spaceStrong}) =>
       this == defaultFor(spaceStrong: spaceStrong) ? spaceDefault : this;
 
-  /// What the picker offers: Strongest only where it can run.
-  static List<NoiseSuppressionChoice> offered({required bool supported}) => [
+  /// What the picker offers: Strongest and Studio only where they can run.
+  static List<NoiseSuppressionChoice> offered({
+    required bool supported,
+    required bool studioSupported,
+  }) => [
     for (final choice in values)
-      if (choice != spaceDefault && (choice != strongest || supported)) choice,
+      if (choice != spaceDefault &&
+          (choice != strongest || supported) &&
+          (choice != studio || studioSupported))
+        choice,
   ];
 }
 
@@ -78,6 +88,7 @@ String noiseSuppressionName(NoiseSuppressionChoice choice) => switch (choice) {
   NoiseSuppressionChoice.standard => 'Standard',
   NoiseSuppressionChoice.strong => 'Strong',
   NoiseSuppressionChoice.strongest => 'Strongest',
+  NoiseSuppressionChoice.studio => 'Studio',
 };
 
 /// Whether this host can run Strongest; a provider so tests can override it.
@@ -85,11 +96,29 @@ final strongestSupportedProvider = Provider<bool>(
   (ref) => supportsStrongestNoiseSuppression,
 );
 
+/// Whether this host can run Studio; a provider so tests can override it.
+final studioSupportedProvider = Provider<bool>(
+  (ref) => supportsStudioMicrophone,
+);
+
+/// Whether Studio is on, which covers the other voice switches.
+final studioMicrophoneProvider = Provider<bool>(
+  (ref) => ref.watch(noiseSuppressionProvider) == NoiseSuppressionChoice.studio,
+);
+
+/// Said under every switch Studio covers.
+const offWhileStudio = 'Off while Studio is on.';
+
 const noiseSuppressionKey = 'slimm.voice.noise_suppression';
+const studioMicrophoneKey = 'slimm.voice.studio';
 
 /// The persisted choice, for `VoiceInputSettings.restoreNoiseSuppression`.
 Future<NoiseSuppressionChoice> loadNoiseSuppressionChoice(Ref ref) async {
   final prefs = await ref.read(preferencesProvider.future);
+  if ((prefs.getBool(studioMicrophoneKey) ?? false) &&
+      ref.read(studioSupportedProvider)) {
+    return NoiseSuppressionChoice.studio;
+  }
   return NoiseSuppressionChoice.parse(prefs.getString(noiseSuppressionKey));
 }
 
@@ -128,7 +157,12 @@ class NoiseSuppressionController extends StateNotifier<NoiseSuppressionChoice> {
   Future<void> set(NoiseSuppressionChoice choice) async {
     state = choice;
     final prefs = await _ref.read(preferencesProvider.future);
-    await prefs.setString(noiseSuppressionKey, choice.wire);
+    if (choice == NoiseSuppressionChoice.studio) {
+      await prefs.setBool(studioMicrophoneKey, true);
+    } else {
+      await prefs.remove(studioMicrophoneKey);
+      await prefs.setString(noiseSuppressionKey, choice.wire);
+    }
     _ref
         .read(voiceControllerProvider.notifier)
         .input
