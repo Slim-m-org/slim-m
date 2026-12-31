@@ -100,7 +100,8 @@ def pointer(kind, x, y, right=False):
     _post(event, 0)  # A made event takes over whatever modifier keys the system still thinks are down.
 
 
-FLAGS = {"Command": Quartz.kCGEventFlagMaskCommand, "Shift": Quartz.kCGEventFlagMaskShift, "Alt": Quartz.kCGEventFlagMaskAlternate, "Ctrl": Quartz.kCGEventFlagMaskControl}
+# A real keyboard also says which side's key it is, in the low bits (IOKit's NX_DEVICEL*KEYMASK); Flutter hears a held key by those alone.
+FLAGS = {"Command": Quartz.kCGEventFlagMaskCommand | 0x8, "Shift": Quartz.kCGEventFlagMaskShift | 0x2, "Alt": Quartz.kCGEventFlagMaskAlternate | 0x20, "Ctrl": Quartz.kCGEventFlagMaskControl | 0x1}
 
 
 def key(code, down, held=(), text=None):

@@ -16,6 +16,7 @@ Each run keeps its finished parts in the artifact `parts`, and `built_run` takes
 ```bash
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=1 -f steps=1-16
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=3 -f steps=1-6 -f built_run=<an earlier run>
+gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=keys -f built_run=<an earlier run>
 ```
 
 On any PC with Chrome, `espeak-ng` and the server's programs, two browsers play the same story, which tries the lab itself:
@@ -35,6 +36,7 @@ python3 -m unittest discover -s scripts/lab/tests
 | Place | What it does |
 | --- | --- |
 | `mac_story.py` | the Mac's rounds, step by step, and the table at the end |
+| `mac_keys.py` | the same key and menu sequences in TextEdit, a bare Flutter field and our app, as one table |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |
