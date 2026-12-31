@@ -127,7 +127,7 @@ The picker is a select row (a sheet on a phone), because four choices wrap in a 
 
 ## Studio
 
-"Studio", beside the noise suppression choices on Linux and Windows, turns every stage above off and libwebrtc's filters with them, and publishes at 128 kbps (decision 0185).
+"Studio", beside the noise suppression choices on Linux and Windows, turns every stage above off and libwebrtc's filters with them, and sends 192 kbps in Opus's music mode (decision 0185).
 It is saved on its own (`slimm.voice.studio`), so the other choices are as they were when it is left.
 The chain still runs and keeps its 20 ms delay; no stage changes a sample.
 
