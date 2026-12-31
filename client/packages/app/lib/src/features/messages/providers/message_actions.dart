@@ -25,6 +25,7 @@ import 'message_extras.dart';
 import 'send_answer.dart';
 import 'message_notes.dart';
 import 'message_search.dart' show ProviderReader;
+import '../../../providers/kept_names.dart';
 import '../../../providers/providers.dart';
 import '../../channels/providers/slow_mode_controller.dart';
 
@@ -329,6 +330,10 @@ Future<void> sendOptimistically(
     final store = await read(storeProvider.future);
     if (!stillSender()) return;
     final me = read(effectiveMeProvider);
+    // The kept name covers an offline start, when no profile has answered yet.
+    final ownName = me?.id == authorId
+        ? me?.displayName
+        : (authorId == sender ? read(keptOwnNameProvider) : null);
     await _keepLocally(
       'queue the message',
       stillSender,
@@ -336,7 +341,7 @@ Future<void> sendOptimistically(
         id: id,
         channelId: channelId,
         authorId: authorId,
-        authorDisplayName: me?.id == authorId ? me?.displayName : null,
+        authorDisplayName: ownName,
         content: content,
         replyToId: replyToId,
         mentionReply: mentionReply,

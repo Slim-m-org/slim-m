@@ -12,6 +12,7 @@ import 'package:slimm_app/src/features/channels/widgets/channel_rail_frame.dart'
 import 'package:slimm_app/src/providers/kept_names.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
+import 'package:slimm_app/src/features/messages/providers/message_actions.dart';
 import 'package:slimm_app/src/routing/router.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/sync/providers/sync_failure.dart';
@@ -122,6 +123,43 @@ void main() {
       });
     }
   }
+
+  testWidgets('a message written offline still says who wrote it', (
+    tester,
+  ) async {
+    final app = OfflineApp(
+      OfflineServer(),
+      prefs: {keptOwnNameKey(selfId): 'Nick'},
+    );
+    await app.boot(tester, size: _desktop);
+    app.go(Routes.channel('c-general'));
+    await _pass(tester, const Duration(seconds: 6));
+
+    unawaited(
+      sendOptimistically(
+        app.container.read,
+        id: 'written-offline',
+        channelId: 'c-general',
+        authorId: selfId,
+        content: 'written offline',
+      ),
+    );
+    await _pass(tester, const Duration(seconds: 1));
+
+    final store = await app.container.read(storeProvider.future);
+    final stored = await tester.runAsync(
+      () => store.watchChannel('c-general').first,
+    );
+    expect(
+      stored!.singleWhere((m) => m.id == 'written-offline').authorDisplayName,
+      'Nick',
+    );
+    // Past the request's own limit, so nothing is left waiting.
+    for (var i = 0; i < 6; i++) {
+      await _pass(tester, const Duration(seconds: 10));
+    }
+    await app.close(tester);
+  });
 
   testWidgets('looking at a stored channel marks nothing read', (tester) async {
     final server = OfflineServer();
