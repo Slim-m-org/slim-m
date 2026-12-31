@@ -16,6 +16,7 @@ HELPERS = str(Path(__file__).resolve().parent.parent / "friend")
 sys.path.insert(0, HELPERS)
 import eyes  # noqa: E402
 import mac_tree  # noqa: E402
+import mac_fill  # noqa: E402
 from mac_input import Hand, combination, strokes  # noqa: E402
 from mac_questions import Questions  # noqa: E402
 from mac_sound import Recording, Sound  # noqa: E402
@@ -261,7 +262,7 @@ class Typed(unittest.TestCase):
             import driver
             import macos
         me = macos.Driver.__new__(macos.Driver)
-        me.words, me._copied = lambda: [], lambda: holds
+        me.words, me.copied = lambda: [], lambda: holds
         unseen = mock.patch.object(driver.Common, "do_fill", side_effect=driver.NotSeen("typed but it does not stand in the field"))
         with unseen:
             return me.do_fill("Gr\u00f6\u00dfe", name="chat.example", role="field")
@@ -272,6 +273,66 @@ class Typed(unittest.TestCase):
     def test_a_field_holding_something_else_fails(self):
         with self.assertRaisesRegex(Exception, "holds ''"):
             self.fill("")
+
+
+class NoCursor(unittest.TestCase):
+    """A field that two clicks gave no cursor: a made-up window whose picture shows what was typed into it."""
+
+    def fill(self, lands, text="ann", secret=False, others=()):
+        """`lands` names the way after which keys reach the field; `others` is what each Tab stop before it already holds."""
+        spot = {"x": 10, "y": 10, "w": 100, "h": 24}
+        state = {"at": "clicked", "tabs": 0, "held": "", "keys": []}
+        stops = list(others)
+
+        def picture():
+            image = Image.new("L", (200, 60), 255)
+            if state["held"]:
+                image.paste(0, (12, 12, 12 + 8 * len(state["held"]), 30))
+            return image
+
+        def key(name):
+            state["keys"].append(name)
+            if name == "Tab":
+                state["at"] = "Tab" if state["tabs"] >= len(stops) else "other"
+                state["tabs"] += 1
+
+        def typed(what, delay):
+            if state["at"] == lands:
+                state["held"] += what
+
+        def copied(deselect=True):
+            if state["at"] == "other":
+                return stops[state["tabs"] - 1]
+            return state["held"] if state["at"] == lands else ""
+
+        friend = types.SimpleNamespace(locate=lambda **what: spot, picture=picture, do_key=key, do_type=typed, copied=copied,
+                                       focus_by_reader=lambda spot: state.__setitem__("at", "reader"))
+        with mock.patch.object(mac_fill.time, "sleep", lambda s: None):
+            return mac_fill.without_cursor(friend, text, secret, 0, {"name": "Username"}, "no cursor"), state
+
+    def test_keys_that_arrive_after_the_clicks_count_as_the_click(self):
+        self.assertEqual("two clicks", self.fill("clicked")[0]["cursor by"])
+
+    def test_the_screen_readers_focus_is_tried_next_and_told(self):
+        told, _ = self.fill("reader")
+        self.assertEqual(("the screen reader's focus", 1), (told["cursor by"], len(told["failed before"])))
+
+    def test_tab_passes_a_field_that_holds_something(self):
+        told, state = self.fill("Tab", others=["http://127.0.0.1:1"])
+        self.assertEqual(("the Tab key", "ann", 2), (told["cursor by"], state["held"], state["tabs"]))
+
+    def test_a_password_is_vouched_for_by_the_picture_alone(self):
+        self.assertEqual("the Tab key", self.fill("Tab", text="lab-pass-1", secret=True)[0]["cursor by"])
+
+    def test_a_password_that_shows_nowhere_is_not_taken_as_typed(self):
+        with self.assertRaisesRegex(Exception, "two clicks: the field looks as before.*Tab"):
+            self.fill("never", text="lab-pass-1", secret=True)
+
+    def test_a_blinking_cursor_is_not_writing(self):
+        before = Image.new("L", (100, 24), 255)
+        after = before.copy()
+        after.paste(0, (5, 4, 7, 20))
+        self.assertFalse(mac_fill.wrote(before, after))
 
 
 if __name__ == "__main__":

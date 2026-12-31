@@ -71,6 +71,50 @@ def pasted():
     return seen
 
 
+def cursor_back(how, field):
+    """The field gives up its cursor to a click on the title above it; then `how` shall bring it back."""
+    middle = field["x"] + field["w"] / 2, field["y"] + field["h"] / 2
+    driver.click(middle[0], field["y"] - 40)
+    time.sleep(0.5)
+    driver.do_type("lost")
+    if how == "a click":
+        driver.click(*middle)
+    else:
+        driver.do_key("Tab")
+    time.sleep(0.5)
+    driver.do_key("Control+a")
+    driver.do_type("again.example")
+    time.sleep(1)
+    seen = [w["name"] for w in driver.field_words([field])]
+    if not any("again.example" in s.replace(" ", "") for s in seen):
+        raise NotSeen(f"the field shows {seen}")
+    return seen
+
+
+def pasted_into_empty():
+    field = next(i for i in driver.elements() if i["role"] == "field")
+    driver.do_key("Control+a")
+    driver.do_key("Backspace")
+    driver.copy("empty.example")
+    driver.do_key("Control+v")
+    time.sleep(2)
+    seen = [w["name"] for w in driver.field_words([field])]
+    if not any("empty.example" in s.replace(" ", "") for s in seen):
+        raise NotSeen(f"the field shows {seen}")
+    return seen
+
+
+def without_reader(button, field):
+    """The same click with no screen reader at work: only places found before, and the picture."""
+    driver.reader = False
+    driver.do_start(width=1200, height=700)
+    time.sleep(3)
+    driver.click(button["x"], button["y"])
+    time.sleep(2)
+    driver.do_shot(str(out / "no-reader.webp"))
+    return cursor_back("a click", field)
+
+
 def named():
     return [f"{i['role']} {i['name'] or i['value']!r}"[:60] for i in driver.elements()]
 
@@ -99,11 +143,15 @@ tried("the windows around", lambda: keep("around.json", driver.do_around()))
 tried("the tree", lambda: keep("tree-start.json", driver.do_view()))
 tried("names in the tree", named)
 tried("words in the picture", lambda: driver.do_read()[:30])
-tried("a tap", lambda: driver.do_tap(name="Connect to a Space", timeout=40))
+button = tried("a tap", lambda: driver.do_tap(name="Connect to a Space", timeout=40))
 tried("a field that is named by what stands in it", lambda: driver.do_find(name="chat.example", role="field"))
 tried("typing", lambda: driver.do_fill(name="chat.example", role="field", text="http://Größe-1.example/a_b?c=1"))
 tried("all of it copied", lambda: [driver.do_key("Control+a"), driver.do_key("Control+c"), time.sleep(0.5), driver.do_clipboard()][-1])
 tried("pasting over it", pasted)
+field = next((i for i in driver.elements() if i["role"] == "field"), None)
+for how in ("a click", "the Tab key"):
+    tried(f"{how} gives a field its cursor back", lambda: cursor_back(how, field))
+tried("pasting into an empty field", pasted_into_empty)
 tried("the tree after that", lambda: keep("tree-typed.json", driver.do_view()))
 tried("a picture after that", lambda: driver.do_shot(str(out / "typed.webp")))
 tried("two sizes", lambda: [driver.do_size(800, 600), driver.do_size(1100, 700)])
@@ -113,6 +161,8 @@ tried("the pattern in the picture", lambda: [time.sleep(1), driver.do_codes(), d
 tried("what the system asked", lambda: driver.questions.told)
 tried("the app ends", driver.do_stop)
 tried("its log", lambda: (out / "app.log").write_text("\n".join(driver.do_log())))
+tried("a click into a field without a screen reader", lambda: without_reader(button, field))
+tried("the app ends again", driver.do_stop)
 driver.close()
 print(f"{len(failed)} failed: {failed}")
 sys.exit(bool(failed))

@@ -15,6 +15,7 @@ from PIL import Image
 
 import eyes
 import mac_api
+import mac_fill
 import mac_tree
 from driver import Common, NotSeen, run, tidy
 from mac_input import Hand, combination
@@ -39,6 +40,8 @@ def forget():
 
 
 class Driver(Common):
+    reader = True  # The probe switches it off, to see the app as it is without a screen reader.
+
     def __init__(self):
         super().__init__()
         self.hand, self.sound, self.questions = Hand(mac_api), Sound(), Questions(mac_api, self)
@@ -59,9 +62,9 @@ class Driver(Common):
         self._until(self._find, 60, "the app does not start")
         self.app = mac_api.app(self.pid)
         shown = self._settled()
-        refused = mac_api.put(self.app, "AXEnhancedUserInterface", True)  # What VoiceOver sets when it begins to read an app.
+        refused = mac_api.put(self.app, "AXEnhancedUserInterface", True) if self.reader else "left off"  # What VoiceOver sets when it begins to read an app.
         begin = time.monotonic()
-        while sum(i["role"] == "button" for i in self.elements()) <= 3 and time.monotonic() < begin + 15:  # The window's own three are always there.
+        while self.reader and sum(i["role"] == "button" for i in self.elements()) <= 3 and time.monotonic() < begin + 15:  # The window's own three are always there.
             time.sleep(0.2)
         tree = {"refused": refused, "things": len(self.elements()), "after s": round(time.monotonic() - begin, 1)}
         self._place(0, 25)
@@ -265,22 +268,29 @@ class Driver(Common):
             return super().do_fill(text, secret, delay, **what)
         except NotSeen as error:
             told = str(error)
-            if "no cursor" not in told and "does not stand" not in told:
-                raise
             if "no cursor" in told:
-                self.do_type(text, delay)
-            if not secret and tidy(held := self._copied()) != tidy(text):
+                return mac_fill.without_cursor(self, text, secret, delay, what, told)
+            if "does not stand" not in told:
+                raise
+            if not secret and tidy(held := self.copied()) != tidy(text):
                 raise NotSeen(f"{told}, and the field copied out holds {held!r}")
             return {"by": "blind", "told": told}
 
-    def _copied(self):
-        """What the field with the cursor holds, taken as a person takes it."""
+    def focus_by_reader(self, spot):
+        """What a screen reader does to put the cursor into a field."""
+        element = mac_api.element_at(self.app, spot["x"] + spot["w"] / 2, spot["y"] + spot["h"] / 2)
+        if element is not None:
+            mac_api.put(element, "AXFocused", True)
+
+    def copied(self, deselect=True):
+        """What the field with the cursor holds, taken as a person takes it. The arrow key moves the focus when no field has it."""
         self.copy("")
         self.do_key("Control+a")
         self.do_key("Control+c")
         time.sleep(0.5)
         held = self.do_clipboard()
-        self.do_key("ArrowRight")
+        if deselect and held:
+            self.do_key("ArrowRight")
         return held
 
     def copy(self, text):
