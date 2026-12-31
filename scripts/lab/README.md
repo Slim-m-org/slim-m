@@ -37,6 +37,7 @@ python3 -m unittest discover -s scripts/lab/tests
 | --- | --- |
 | `mac_story.py` | the Mac's rounds, step by step, and the table at the end |
 | `mac_keys.py` | the same key and menu sequences in TextEdit, a bare Flutter field and our app, as one table |
+| `mac_signup.py` | typing on our sign-up page and in bare Flutter forms, screen reader on and off (`only=signup`) |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |

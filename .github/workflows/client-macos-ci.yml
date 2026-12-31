@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       only:
-        description: keys plays just the key and menu sequences, with the app of built_run.
+        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run.
         required: false
         default: ''
       built_run:
@@ -126,7 +126,7 @@ jobs:
           tar -cf "$RUNNER_TEMP/parts/servers.tar" -C "$RUNNER_TEMP/servers" .
 
       - name: set up flutter (stable channel)
-        if: steps.have.outputs.app-mac == 'no' || inputs.only == 'keys'
+        if: steps.have.outputs.app-mac == 'no' || inputs.only != ''
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
@@ -146,7 +146,7 @@ jobs:
           codesign --verify --deep --strict client/packages/app/build/macos/Build/Products/Release/slimm_app.app
           tar -cf "$RUNNER_TEMP/parts/app-mac.tar" -C client/packages/app/build/macos/Build/Products/Release slimm_app.app
       - name: keep all parts for later runs
-        if: always() && steps.have.outcome == 'success' && inputs.only != 'keys'
+        if: always() && steps.have.outcome == 'success' && inputs.only == ''
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: parts
@@ -167,7 +167,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r scripts/lab/requirements.txt
       - name: sound without a loudspeaker
-        if: inputs.only != 'keys'
+        if: inputs.only == ''
         continue-on-error: true
         timeout-minutes: 8
         run: scripts/lab/friend/mac_setup.sh sound
@@ -176,12 +176,12 @@ jobs:
         timeout-minutes: 2
         run: scripts/lab/friend/mac_setup.sh desk
       - name: the version before
-        if: inputs.only != 'keys'
+        if: inputs.only == ''
         continue-on-error: true
         timeout-minutes: 3
         run: scripts/lab/friend/mac_setup.sh before "$RUNNER_TEMP/built/before"
       - name: what the helper can see and do here
-        if: inputs.only != 'keys'
+        if: inputs.only == ''
         continue-on-error: true
         timeout-minutes: 12
         run: |
@@ -198,8 +198,18 @@ jobs:
           (cd "$RUNNER_TEMP/bare" && flutter build macos --release)
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_keys.py "$RUNNER_TEMP/built/slimm_app.app" \
             "$RUNNER_TEMP/bare/build/macos/Build/Products/Release/bare_field.app" "$RUNNER_TEMP/out/keys"
+      - name: typing on the sign-up page and in bare forms, reader on and off
+        if: inputs.only == 'signup'
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          flutter create --empty --platforms=macos --project-name bare_form "$RUNNER_TEMP/form"
+          cp scripts/lab/friend/bare_form.dart "$RUNNER_TEMP/form/lib/main.dart"
+          (cd "$RUNNER_TEMP/form" && flutter build macos --release)
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_signup.py "$RUNNER_TEMP/built" \
+            "$RUNNER_TEMP/form/build/macos/Build/Products/Release/bare_form.app" "$RUNNER_TEMP/out/signup"
       - name: the story
-        if: inputs.only != 'keys'
+        if: inputs.only == ''
         timeout-minutes: 28
         env:
           ROUNDS: ${{ inputs.rounds }}
@@ -221,4 +231,5 @@ jobs:
           path: |
             ${{ runner.temp }}/out
             !${{ runner.temp }}/out/story/private
+            !${{ runner.temp }}/out/private-signup
           retention-days: 7
