@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../../providers/session_scope.dart';
 import 'voice_controller.dart';
 
 /// Picker ids of the microphones in phone quality now.
@@ -33,10 +34,12 @@ final phoneMicNoticeProvider = NotifierProvider<PhoneMicNotice, PhoneMic?>(
 );
 
 class PhoneMicNotice extends Notifier<PhoneMic?> {
-  final _said = <String>{};
+  late Set<String> _said;
 
   @override
   PhoneMic? build() {
+    followSession(ref);
+    _said = {};
     final mic = ref.watch(voiceControllerProvider.notifier).health.phoneMic;
     ref.listen(voiceControllerProvider.select((s) => s.channelId), (_, _) {
       _said.clear();
