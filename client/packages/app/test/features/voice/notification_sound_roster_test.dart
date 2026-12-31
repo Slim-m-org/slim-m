@@ -130,6 +130,23 @@ void main() {
     expect(setup.player.played, [NotificationSound.memberJoin]);
   });
 
+  test('a flapping connection sounds one leave and no return', () async {
+    final setup = await _wire();
+    final alone = [_participant('me', isLocal: true)];
+    final both = [...alone, _participant('a')];
+    setup.session.emitState(VoiceSessionState.connected);
+    setup.session.emitParticipants(both);
+    await pumpEventQueue();
+    for (var i = 0; i < 5; i++) {
+      setup.session.emitParticipants([...alone]);
+      await pumpEventQueue();
+      setup.session.emitParticipants([...both]);
+      await pumpEventQueue();
+    }
+
+    expect(setup.player.played, [NotificationSound.memberLeave]);
+  });
+
   test('someone leaving plays member_leave', () async {
     final setup = await _wire();
     setup.session.emitState(VoiceSessionState.connected);

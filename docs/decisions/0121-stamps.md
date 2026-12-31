@@ -174,7 +174,7 @@ The sender's client removes its local copy of a refused stamp and says why in a 
   Each row shows that picture, who sent it, how many they sent and when, with Report and Block, and opens the list of that person's pictures, newest first.
   One row per sender means a flood from one person never pushes another off the list before they are reported.
   The list has no cap, because the community bounds how many people can stamp, so no number of other senders pushes one off either.
-- The sheet opens from the share options menu while sharing, and from Voice settings at any time, with Review under the "Viewers draw on my screen" switch in the Screen share card.
+- The sheet opens from Voice settings at any time, during a share or after, with Review under the "Viewers draw on my screen" switch in the Screen share card.
   So a sharer who stopped sharing in a hurry can still report.
 - It follows surface rule 3: a popover on a pointer and a bottom sheet on touch.
 - Report is per sender.
@@ -340,4 +340,5 @@ This record assumes each recommended answer until the owner says otherwise.
    Other option: a remappable call shortcut, like "Toggle call overlay".
 9. Where should "Pictures on your screen" live?
    Recommended: the share options menu and Voice settings.
+   Owner, 2026-12-30: Voice settings only.
    Other options: the share options menu only, or the call header's menu.

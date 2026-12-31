@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../settings/providers/flap_gate.dart';
 import '../../settings/providers/notification_sound_rules.dart';
 import 'voice_controller.dart';
 
@@ -147,6 +148,7 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
   /// Null while this device is not live in a call.
   Map<String, String>? _known;
   Set<String> _remembered = const {};
+  final _flaps = FlapGate();
   final _leaving = <String, Timer>{};
   Timer? _settle;
   Timer? _remember;
@@ -191,6 +193,7 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
       _channelId = next.channelId;
       _interrupt();
       _remembered = const {};
+      _flaps.clear();
       _clearNotices();
     }
     if (!next.live) return _interrupt();
@@ -211,7 +214,7 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
       final pending = _leaving.remove(id);
       if (pending != null) {
         pending.cancel();
-      } else if (!_remembered.contains(id)) {
+      } else if (!_remembered.contains(id) && _flaps.joined(id)) {
         arrived.add((id: id, name: name));
       }
     }
@@ -269,7 +272,7 @@ class CallArrivalsNotifier extends AutoDisposeNotifier<CallArrivals> {
     _leaving.remove(person.id);
     // Seen to leave, so coming back is an arrival even inside [kArrivalRemember].
     _remembered = {..._remembered}..remove(person.id);
-    if (_crowded) return;
+    if (!_flaps.left(person.id) || _crowded) return;
     _leftShown?.cancel();
     _leftShown = Timer(kArrivalShown, () => state = _with(left: const []));
     state = _with(
