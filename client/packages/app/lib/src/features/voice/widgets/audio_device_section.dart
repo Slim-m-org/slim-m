@@ -292,6 +292,9 @@ class _DevicePickerRow extends StatelessWidget {
           trailingAction: trailingAction,
           sheetTitle: label,
           value: resolved?.id ?? systemDefaultDeviceId,
+          description: resolved != null && phoneQuality.contains(resolved.id)
+              ? phoneQualityMark
+              : null,
           choices: audioDeviceChoices(devices, phoneQuality: phoneQuality),
           onChanged: (id) {
             if (id == systemDefaultDeviceId) return onChanged(null);
@@ -300,8 +303,6 @@ class _DevicePickerRow extends StatelessWidget {
             if (device != null) onChanged(device);
           },
         ),
-        if (resolved != null && phoneQuality.contains(resolved.id))
-          const _PhoneQualityLine(),
         if (unplugged)
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -331,24 +332,4 @@ class _DevicePickerRow extends StatelessWidget {
       ],
     );
   }
-}
-
-class _PhoneQualityLine extends StatelessWidget {
-  const _PhoneQualityLine();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.s16,
-      0,
-      AppSpacing.s16,
-      AppSpacing.s12,
-    ),
-    child: Text(
-      phoneQualityMark,
-      style: AppText.caption.copyWith(
-        color: Theme.of(context).extension<AppTokens>()!.textSecondary,
-      ),
-    ),
-  );
 }
