@@ -42,9 +42,19 @@ impl World {
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     }
 
+    fn ring_ages(&self, channel: &str, by: Duration) {
+        let channel = slimm_server::ids::ChannelId(channel.parse().unwrap());
+        self.state.voice.rings().age_for_test(channel, by);
+    }
+
     async fn ring_times_out(&self) {
+        self.sweeps_rings_in(RING_TIMEOUT + Duration::from_secs(1))
+            .await;
+    }
+
+    async fn sweeps_rings_in(&self, wait: Duration) {
         let state = &self.state;
-        let later = Instant::now() + RING_TIMEOUT + Duration::from_secs(1);
+        let later = Instant::now() + wait;
         sweep_stale_call_rings_at(&state.voice, &state.hub, &self.store, &state.push, later).await;
     }
 
@@ -199,6 +209,49 @@ async fn the_last_decline_leaves_a_live_group_call_alone() {
     world.declines(&group, &cat).await;
 
     world.comes_back(&group, &computer).await;
+}
+
+/// Answered in the last second: Bob's app is still connecting when the ring would run out.
+#[tokio::test]
+async fn an_answer_still_connecting_holds_the_ring_open() {
+    let world = World::start().await;
+    let (dm, bob) = world.dm().await;
+    let computer = world.computer();
+    world.calls(&dm).await;
+    world.ring_ages(&dm, RING_TIMEOUT - Duration::from_secs(1));
+    world.press(&dm, &bob.token).await;
+    world.sweeps_rings_in(Duration::from_secs(5)).await;
+
+    world.beats(&dm, &bob.token).await;
+    world.comes_back(&dm, &computer).await;
+}
+
+/// An outage longer than any ring, in a call that was answered: both come back by themselves.
+#[tokio::test]
+async fn an_answered_call_outlives_its_ring_and_a_restart() {
+    let mut world = World::start().await;
+    let (dm, bob) = world.dm().await;
+    let computer = world.computer();
+    world.calls(&dm).await;
+    world.joins(&dm, &bob.token).await;
+    world.declines(&dm, &bob).await;
+    world.ring_times_out().await;
+    world.restart();
+
+    world.comes_back(&dm, &computer).await;
+    world.comes_back(&dm, &bob.token).await;
+}
+
+/// Bob pressed Answer but his app never got in: the ring still ends.
+#[tokio::test]
+async fn an_answer_that_never_connects_does_not_hold_the_ring_forever() {
+    let world = World::start().await;
+    let (dm, bob) = world.dm().await;
+    world.calls(&dm).await;
+    world.press(&dm, &bob.token).await;
+    world.ring_times_out().await;
+
+    world.is_told_the_call_ended(&dm, &world.computer()).await;
 }
 
 #[tokio::test]

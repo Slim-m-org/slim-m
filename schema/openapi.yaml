@@ -32251,7 +32251,8 @@ components:
             How long the server waits for an answer before giving up on this
             ring on its own; a client renders its own countdown from this
             value rather than a hard-coded duration. 0 when the ring already
-            ended because nobody was left to ring.
+            ended because nobody was left to ring. A callee who asks to join
+            near the end has some seconds more to connect.
         do_not_disturb:
           type: array
           items:

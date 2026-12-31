@@ -27,13 +27,25 @@ void startDmCall(T Function<T>(ProviderListenable<T>) read, String channelId) {
     read(voiceControllerProvider.notifier).forgetJustLeft(channelId);
   }
   read(dmCallOpenProvider.notifier).state = channelId;
+  final press = CallPress();
   // The pane opens in place, so the press is put where the call screen looks for it.
   if (startingFresh) {
-    read(routerProvider).go(Routes.channel(channelId), extra: CallPress());
+    read(routerProvider).go(Routes.channel(channelId), extra: press);
   }
   if (startingFresh && !callIsLive) {
-    unawaited(
-      read(dmCallRingControllerProvider.notifier).startOutgoingRing(channelId),
-    );
+    unawaited(_ring(read, channelId, press));
   }
+}
+
+/// With nobody to ring, the end can be back before the page has joined, so there is no call to hang up yet.
+Future<void> _ring(
+  T Function<T>(ProviderListenable<T>) read,
+  String channelId,
+  CallPress press,
+) async {
+  final rings = read(dmCallRingControllerProvider.notifier);
+  await rings.startOutgoingRing(channelId);
+  if (!rings.mounted) return;
+  press.isOver =
+      read(dmCallRingControllerProvider).endedUnansweredIn(channelId) != null;
 }

@@ -13,18 +13,21 @@ import 'routes.dart';
 /// One press, good for one join.
 class CallPress {
   bool _used = false;
+
+  /// What was pressed for ended before its page joined, so the page joins nothing.
+  bool isOver = false;
 }
 
-/// Whether [channelId]'s page was just pressed for. True at most once for each press, so the
+/// The press [channelId]'s page was just opened by, or null. Handed out at most once, so the
 /// page built again later (a new layout, a board put away) joins nothing.
-bool takeCallPress(BuildContext context, String channelId) {
+CallPress? takeCallPress(BuildContext context, String channelId) {
   final router = GoRouter.maybeOf(context);
   // Only a screen shown on its own, in a test, has no router around it.
-  if (router == null) return true;
+  if (router == null) return CallPress();
   // The matched pages keep it: the provider's own value is overwritten once a page has built.
   final shown = router.routerDelegate.currentConfiguration;
   final press = shown.extra;
-  if (press is! CallPress || press._used) return false;
-  if (channelIdInPath(shown.uri.path) != channelId) return false;
-  return press._used = true;
+  if (press is! CallPress || press._used) return null;
+  if (channelIdInPath(shown.uri.path) != channelId) return null;
+  return press.._used = true;
 }

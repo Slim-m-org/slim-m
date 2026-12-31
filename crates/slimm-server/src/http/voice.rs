@@ -306,6 +306,7 @@ async fn token(
                 .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
             if comeback.is_a_press() && !state.store.is_bot(ctx.user_id).await? {
                 voice_one_call::choose(&state, ctx.user_id, channel_id, &device).await?;
+                state.voice.rings().answering(channel_id, ctx.user_id);
             }
             Ok(Json(TokenResponse {
                 is_afk_channel: voice_grants::is_afk_channel(&state, channel_id).await,

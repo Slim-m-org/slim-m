@@ -96,6 +96,9 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
   /// pick of a channel that was opened to read or look over still joins.
   String? _autoJoinedFor;
 
+  /// The press that opened this page, while its join is owed.
+  CallPress? _press;
+
   /// The channel this account is in on another device, while its prompt waits.
   String? _elsewhere;
   VoidCallback? _confirmedJoin;
@@ -161,9 +164,10 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     // Closing the canvas remounts this screen with no memory; the handoff carries it across, however long the canvas was open.
     final handedOff = ref.read(_canvasHandoffProvider) == widget.channelId;
     final looking = widget.openChat || widget.openDetails;
-    final pressed =
-        !looking && !handedOff && takeCallPress(context, widget.channelId);
-    _autoJoinedFor = pressed ? null : widget.channelId;
+    _press = looking || handedOff
+        ? null
+        : takeCallPress(context, widget.channelId);
+    _autoJoinedFor = _press == null ? widget.channelId : null;
     _check++;
     _checking = false;
     _hold.clear();
@@ -194,20 +198,26 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     if (_autoJoinedFor == widget.channelId) return;
     _autoJoinedFor = widget.channelId;
     final channelId = widget.channelId;
+    final opened = _press;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_joinConfirmed(() => controller.join(channelId)));
+      if (!mounted) return;
+      unawaited(
+        _joinConfirmed(() => controller.join(channelId), opened: opened),
+      );
     });
   }
 
   /// Runs [join] now, after the one-time transcription notice, or after "Join here" when it would move a call open on another device.
   /// A call that came up meanwhile, here or elsewhere, wins over the join.
   /// A [switching] join already left the other call's decision to the switch prompt, so it only owes the notice.
+  /// One owed to the press that [opened] the page is not made once that is over.
   /// With [until] nobody pressed for it now: it is the join of a wait that ends then. [press] is given for one made earlier than now.
   Future<void> _joinConfirmed(
     Future<void> Function() join, {
     bool switching = false,
     DateTime? until,
     JoinPress? press,
+    CallPress? opened,
     bool ring = false,
     String? spent,
   }) {
@@ -222,8 +232,11 @@ class _VoiceScreenState extends ConsumerState<VoiceScreen> {
     final controller = ref.read(voiceControllerProvider.notifier);
     Future<void> attempt() =>
         rings ? joinAndRingDm(ref, channelId, join, spent: spentRing) : join();
-    Future<void> call() =>
-        until == null ? attempt() : controller.joinWaited(until, attempt);
+    Future<void> call() async {
+      if (opened?.isOver ?? false) return;
+      await (until == null ? attempt() : controller.joinWaited(until, attempt));
+    }
+
     return runConfirmedJoin(
       context,
       ref,
