@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart'
     show DeviceGestureSettings, PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_app/src/features/voice/widgets/video_playback_controls.dart';
@@ -66,29 +67,31 @@ Widget _player(
       child: const ColoredBox(color: Colors.black),
     ),
   );
-  return AppTouchTargets(
-    enabled: true,
-    child: MaterialApp(
-      theme: buildTheme(Brightness.light, AppTokens.light),
-      builder: (context, child) => touchSlop == null
-          ? child!
-          : MediaQuery(
-              data: MediaQueryData.fromView(View.of(context)).copyWith(
-                gestureSettings: DeviceGestureSettings(touchSlop: touchSlop),
+  return ProviderScope(
+    child: AppTouchTargets(
+      enabled: true,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        builder: (context, child) => touchSlop == null
+            ? child!
+            : MediaQuery(
+                data: MediaQueryData.fromView(View.of(context)).copyWith(
+                  gestureSettings: DeviceGestureSettings(touchSlop: touchSlop),
+                ),
+                child: child!,
               ),
-              child: child!,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              child: scroll == null
+                  ? controls
+                  : ListView(
+                      controller: scroll,
+                      children: [controls, const SizedBox(height: 2000)],
+                    ),
             ),
-      home: Scaffold(
-        body: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: width,
-            child: scroll == null
-                ? controls
-                : ListView(
-                    controller: scroll,
-                    children: [controls, const SizedBox(height: 2000)],
-                  ),
           ),
         ),
       ),

@@ -147,8 +147,8 @@ void main() {
       final text = problems(json);
       expect(text, contains('Missing token accent'));
       expect(text, contains('Unknown token bogus'));
-      expect(text, contains('surfaceBase is not a valid colour'));
-      expect(text, contains('accentFill is not a valid colour'));
+      expect(text, contains('surfaceBase is not a valid color'));
+      expect(text, contains('accentFill is not a valid color'));
     });
 
     test('low contrast text', () {

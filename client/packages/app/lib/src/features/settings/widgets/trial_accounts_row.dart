@@ -26,11 +26,7 @@ class TrialAccountsRow extends StatelessWidget {
             .read(settingsActionsProvider)
             .setSpaceSettings(api.SpaceSettingsUpdate(trialAccounts: on)),
         whatFailed: 'change trial accounts',
-        loading: const AppListRow(
-          label: trialAccountsLabel,
-          leading: Icon(AppIcons.members),
-          meta: 'Loading…',
-        ),
+        loading: const AppListRow(label: trialAccountsLabel, meta: 'Loading…'),
         loadError: 'Could not load trial accounts.',
         row: (value, onChanged) => SettingsToggleRow(
           label: trialAccountsLabel,

@@ -2,21 +2,24 @@
 //! One bot: its token, its limits and its line to Discord.
 
 use std::fmt;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 use tokio::sync::{broadcast, oneshot};
 
-use crate::consent::{Agreement, Consents, Offer};
+use crate::consent::{Agreement, Offer};
 use crate::error::ReadError;
 use crate::fair::Lane;
 use crate::files::Files;
 use crate::http::Http;
 use crate::moving::Move;
+use crate::session::{Ear, Farewell, Line, Session};
+use crate::shared::Shared;
 use crate::source::{Event, Source};
-use crate::{command, gateway};
+use crate::writer::Writer;
+use crate::{command, gateway, session};
 
 /// Requests that belong to no move, and that everything else waits for.
 pub(crate) const FIRST: Lane = Lane {
@@ -59,14 +62,28 @@ pub struct Config {
     pub api: String,
     /// Where pictures live.
     pub cdn: String,
-    /// Every place an attachment's address may point to.
+    /// Where the stickers live that are gifs, which the other one does not have.
+    pub media: String,
+    /// Every place the address of an attachment or a gif may point to.
     pub file_origins: Vec<String>,
     /// Discord allows fifty a second per bot; a few stay free for the link.
     pub per_second: u32,
+    /// Webhook messages it takes in one channel within a minute.
+    pub posts_a_minute: u32,
+    /// How many messages of one channel the link brings from there at once, and then each
+    /// second. As many as a bot may write in its Space when nothing else is said.
+    pub arrivals: Option<(f64, f64)>,
+    /// Whether a sync may be asked to carry everything from here to there as well. For tests.
+    pub carries_all: bool,
+    /// Whether what the link writes there may wake anybody.
+    pub may_ping: bool,
     /// Look at this server only: everything about another one is dropped unread.
     pub only_guild: Option<u64>,
     /// The token has to be of this application's bot; nothing of another one is touched.
     pub application: Option<u64>,
+    /// `api` is the gate of whoever hosts this Space, which stands between it and Discord. It
+    /// wants its key with every request, and no refusal of it says that an agreement is over.
+    pub is_gate: bool,
     /// Refuse a bot that may not read what messages say.
     pub needs_content: bool,
     /// Without a word over the live line for this long it counts as cut: `/move stop` would not
@@ -74,6 +91,41 @@ pub struct Config {
     pub silent_after: Duration,
     /// Signing in is given up after this long, so that whoever asked for it gets an answer.
     pub sign_in_within: Duration,
+    /// How long a dropped line waits before the next try, and how far that doubles.
+    pub first_wait: Duration,
+    pub slowest_wait: Duration,
+}
+
+/// Discord's file stores, its copies of what others have, and where services keep their gifs, for
+/// one that Discord has no copy of.
+const FILE_ORIGINS: [&str; 14] = [
+    "https://cdn.discordapp.com",
+    "https://media.discordapp.net",
+    "https://images-ext-1.discordapp.net",
+    "https://images-ext-2.discordapp.net",
+    "https://static.klipy.com",
+    "https://media.tenor.com",
+    "https://c.tenor.com",
+    "https://i.giphy.com",
+    "https://media.giphy.com",
+    "https://media0.giphy.com",
+    "https://media1.giphy.com",
+    "https://media2.giphy.com",
+    "https://media3.giphy.com",
+    "https://media4.giphy.com",
+];
+
+impl Config {
+    /// The address of a picture by its path in the file store.
+    pub fn picture(&self, path: &str) -> String {
+        let is_gif_sticker = path.starts_with("stickers/") && path.ends_with(".gif");
+        let host = if is_gif_sticker {
+            &self.media
+        } else {
+            &self.cdn
+        };
+        format!("{}/{path}", host.trim_end_matches('/'))
+    }
 }
 
 impl Default for Config {
@@ -81,15 +133,22 @@ impl Default for Config {
         Self {
             api: "https://discord.com/api/v10".to_owned(),
             cdn: "https://cdn.discordapp.com".to_owned(),
-            file_origins: ["https://cdn.discordapp.com", "https://media.discordapp.net"]
-                .map(str::to_owned)
-                .to_vec(),
+            media: "https://media.discordapp.net".to_owned(),
+            file_origins: FILE_ORIGINS.map(str::to_owned).to_vec(),
             per_second: 45,
+            posts_a_minute: 30,
+            arrivals: None,
+            carries_all: false,
+            may_ping: true,
             only_guild: None,
             application: None,
+            is_gate: false,
             needs_content: false,
             silent_after: Duration::from_secs(5 * 60),
             sign_in_within: Duration::from_secs(25),
+            first_wait: Duration::from_secs(1),
+            // Discord allows a thousand sign-ins a day, so a flapping line must not use them up.
+            slowest_wait: Duration::from_secs(120),
         }
     }
 }
@@ -115,12 +174,15 @@ pub struct Reader {
     pub(crate) http: Http,
     pub(crate) files: Files,
     pub(crate) config: Config,
-    pub(crate) consents: Consents,
     pub(crate) on_stop: OnStop,
+    pub(crate) shared: Arc<Shared>,
     pub(crate) events: broadcast::Sender<Arc<Event>>,
     bot: Bot,
-    heard: std::sync::Mutex<Instant>,
-    gateway: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// What the live line asks to hear, as Discord counts it.
+    pub(crate) intents: u64,
+    heard: Mutex<Instant>,
+    pub(crate) farewell: Arc<Farewell>,
+    gateway: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 pub(crate) fn id_of(value: &Value) -> Option<u64> {
@@ -139,6 +201,28 @@ impl Reader {
         token: Token,
         config: Config,
         on_stop: OnStop,
+    ) -> Result<Arc<Self>, ReadError> {
+        Self::start(token, config, on_stop, None).await
+    }
+
+    /// Like `connect_with`, but hands every event over in order and goes on with an earlier
+    /// session.
+    pub async fn connect_line(
+        token: Token,
+        config: Config,
+        on_stop: OnStop,
+        resume: Option<Session>,
+    ) -> Result<(Arc<Self>, Line), ReadError> {
+        let (ear, line) = session::line(resume.as_ref());
+        let reader = Self::start(token, config, on_stop, Some((ear, resume))).await?;
+        Ok((reader, line))
+    }
+
+    async fn start(
+        token: Token,
+        config: Config,
+        on_stop: OnStop,
+        line: Option<(Ear, Option<Session>)>,
     ) -> Result<Arc<Self>, ReadError> {
         let http = Http::new(token, &config)?;
         let me = http.get(FIRST, "/users/@me").await?;
@@ -161,19 +245,34 @@ impl Reader {
         if config.needs_content && !bot.reads_content {
             return Err(ReadError::NoContent);
         }
+        let intents = match (&line, bot.reads_members) {
+            (None, _) => gateway::PLACES,
+            (Some(_), true) => gateway::EVERYTHING | gateway::MEMBERS,
+            // Asking for a switch that is off makes Discord hang up for good.
+            (Some(_), false) => gateway::EVERYTHING,
+        };
+        let (ear, resume) = line.unzip();
         let reader = Arc::new(Self {
+            intents,
             files: Files::new(&config.file_origins)?,
+            shared: http.shared().clone(),
             http,
-            consents: Consents::default(),
             on_stop,
             events: broadcast::channel(4096).0,
             bot,
             config,
-            heard: std::sync::Mutex::new(Instant::now()),
-            gateway: std::sync::Mutex::new(None),
+            heard: Mutex::new(Instant::now()),
+            farewell: Arc::default(),
+            gateway: Mutex::new(None),
         });
-        command::register(&reader).await?;
-        let task = tokio::spawn(gateway::listen(Arc::downgrade(&reader)));
+        if !reader.config.is_gate {
+            command::register(&reader).await?;
+        }
+        let task = tokio::spawn(gateway::listen(
+            Arc::downgrade(&reader),
+            resume.flatten(),
+            ear,
+        ));
         *reader
             .gateway
             .lock()
@@ -195,14 +294,25 @@ impl Reader {
         heard.elapsed() > self.config.silent_after
     }
 
+    /// Tells a gate how far this side came and closes the line; true once it has taken that in.
+    pub async fn leave(&self, within: Duration) -> bool {
+        let is_said = self.farewell.ask();
+        matches!(tokio::time::timeout(within, is_said).await, Ok(Ok(())))
+    }
+
     /// Takes back every offer; an owner who agreed already has agreed.
     pub fn withdraw(&self) {
-        self.consents.withdraw();
+        self.shared.consents.withdraw();
     }
 
     /// Waits for a server's owner to answer `offer`; dropping the receiver takes it back.
     pub fn offer(&self, offer: Offer) -> oneshot::Receiver<Agreement> {
-        self.consents.offer(offer)
+        self.shared.consents.offer(offer)
+    }
+
+    /// Like `offer`, for a link: the question says that the Space will also write there.
+    pub fn offer_link(&self, offer: Offer) -> oneshot::Receiver<Agreement> {
+        self.shared.consents.offer_link(offer)
     }
 
     /// Goes on under an agreement given earlier, after asking Discord who owns the server now.
@@ -210,6 +320,15 @@ impl Reader {
         self: &Arc<Self>,
         agreement: &Agreement,
     ) -> Result<Arc<dyn Source>, ReadError> {
+        Ok(self.hold(agreement).await?)
+    }
+
+    /// Like `open`, with the calls that write.
+    pub async fn open_link(self: &Arc<Self>, agreement: &Agreement) -> Result<Writer, ReadError> {
+        Ok(Writer::new(self.hold(agreement).await?))
+    }
+
+    async fn hold(self: &Arc<Self>, agreement: &Agreement) -> Result<Arc<Move>, ReadError> {
         if self
             .config
             .only_guild
@@ -217,7 +336,7 @@ impl Reader {
         {
             return Err(ReadError::Forbidden);
         }
-        let end = self.consents.hold(agreement);
+        let end = self.shared.consents.hold(agreement);
         let moving = Arc::new(Move::new(self.clone(), agreement, end));
         moving.confirm().await?;
         Ok(moving)
@@ -237,10 +356,6 @@ impl Reader {
         let flags =
             flags.ok_or_else(|| ReadError::Unavailable("the bot has no flags".to_owned()))?;
         Ok(flags & READS_CONTENT != 0)
-    }
-
-    pub(crate) fn upgrade(weak: &Weak<Self>) -> Option<Arc<Self>> {
-        weak.upgrade()
     }
 }
 

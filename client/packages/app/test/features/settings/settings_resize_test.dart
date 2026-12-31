@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/routing/settings_pages.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -176,9 +177,13 @@ void main() {
       _router(Routes.spaceSettings),
       permissions: allPermissionBits,
     );
-    await tester.tap(find.text('Invites'));
+    await tester.tap(find.text('Joining and invites'));
     await tester.pumpAndSettle();
+    expect(_location(router), Routes.spaceSettingsPane('joining'));
 
+    await tester.tap(find.text('Invites'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(_location(router), Routes.spaceSettingsPane('invites'));
   });
 
@@ -224,8 +229,8 @@ void main() {
   });
 
   test('an old Space pane id still resolves to its renamed pane', () {
-    expect(resolveSpacePaneId('performance'), 'retention');
-    expect(resolveSpacePaneId('storage'), 'storage');
-    expect(resolveSpacePaneId(null), isNull);
+    expect(resolveSpacePane('performance', null), ('retention', null));
+    expect(resolveSpacePane('storage', null), ('storage', null));
+    expect(resolveSpacePane(null, null), (null, null));
   });
 }

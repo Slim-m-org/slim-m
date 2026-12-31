@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -20,6 +19,7 @@ import '../../support/async_wait.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
 import '../../support/menu_gestures.dart';
+import '../../support/space_screens.dart';
 
 Map<String, Object?> _bot(
   String name, {

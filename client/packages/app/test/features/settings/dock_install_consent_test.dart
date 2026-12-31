@@ -202,7 +202,7 @@ void main() {
     await _pressInstall(tester);
     await tester.pumpAndSettle();
     expect(find.textContaining('Not verified'), findsOneWidget);
-    expect(_inSheet('Needs no access to your space.'), findsOneWidget);
+    expect(_inSheet('Needs no access to your Space.'), findsOneWidget);
     expect(find.text('I understand what this module can do'), findsNothing);
     expect(_sheetButtonDisabled(tester, 'Install'), isFalse);
   });

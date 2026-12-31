@@ -27,6 +27,7 @@ import '../../video/widgets/video_fullscreen.dart';
 import '../../video/providers/embedded_video_player.dart';
 import '../providers/watch_room.dart';
 import '../providers/youtube_watch_sync.dart';
+import 'stage_cover.dart';
 import 'stream_control_strip.dart';
 import 'stream_controls_reveal.dart';
 import 'youtube_local_band.dart';
@@ -305,7 +306,7 @@ class _BodyState extends ConsumerState<_Body> {
         if (!_inFullscreen) view,
         if (strip != null)
           Positioned(
-            top: AppSpacing.s8,
+            top: AppSpacing.s8 + StageCover.of(context),
             left: AppSpacing.s8,
             right: AppSpacing.s8,
             child: strip,
@@ -333,7 +334,10 @@ class _BodyState extends ConsumerState<_Body> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(AppSpacing.s4),
+          // The view under it moves too, or it would take the presses meant for the notice.
+          padding: const EdgeInsets.all(
+            AppSpacing.s4,
+          ).add(EdgeInsets.only(top: StageCover.of(context))),
           child: StreamControlStrip(
             shown: true,
             onFullscreen: () => unawaited(_enterFullscreen()),

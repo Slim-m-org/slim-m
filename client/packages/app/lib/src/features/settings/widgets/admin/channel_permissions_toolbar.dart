@@ -7,6 +7,8 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import 'channel_permissions_row_sizes.dart';
+
 class PermissionsToolbar extends StatelessWidget {
   const PermissionsToolbar({
     super.key,
@@ -18,6 +20,19 @@ class PermissionsToolbar extends StatelessWidget {
   final TextEditingController filter;
   final VoidCallback onFilterChanged;
   final VoidCallback onAdd;
+
+  /// What a phone row takes beside the placeholder: the field's icon and padding, and the add button.
+  static const double _chrome = 48 + AppSizes.rowTouch + AppSpacing.s8;
+
+  /// The short word when the long one would end in dots on a phone.
+  String _placeholder(BuildContext context, double width) {
+    const full = 'Filter permissions';
+    if (width >= kCompactWidth) return full;
+    final fits =
+        GridNameMeasure.of(context).widest([full], AppText.body) <=
+        width - _chrome;
+    return fits ? full : 'Filter';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,8 +46,14 @@ class PermissionsToolbar extends StatelessWidget {
               Expanded(
                 child: AppInput(
                   controller: filter,
-                  placeholder: 'Filter permissions',
-                  icon: const Icon(AppIcons.search),
+                  placeholder: _placeholder(context, box.maxWidth),
+                  icon: Icon(
+                    AppIcons.search,
+                    size: AppSizes.icon16,
+                    color: Theme.of(
+                      context,
+                    ).extension<AppTokens>()!.textSecondary,
+                  ),
                   semanticLabel: 'Filter permissions',
                   onChanged: (_) => onFilterChanged(),
                 ),

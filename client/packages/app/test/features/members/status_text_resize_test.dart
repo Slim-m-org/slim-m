@@ -70,7 +70,7 @@ void main() {
   Future<void> fromCard(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel(RegExp('^Nick, online')).last);
     await _frames(tester);
-    await tester.tap(find.bySemanticsLabel('Change your status').last);
+    await tester.tap(find.bySemanticsLabel('Set a status').last);
     await _frames(tester);
   }
 

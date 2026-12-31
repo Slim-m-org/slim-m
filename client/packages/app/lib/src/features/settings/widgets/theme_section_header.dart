@@ -2,10 +2,10 @@
 /// A section's title line on the Themes page, with its buttons, and the dashed tile a section shows when it holds nothing.
 library;
 
-import 'dart:ui' show PathMetric;
-
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../../../widgets/dashed_edge.dart';
 
 class ThemeSectionHeader extends StatelessWidget {
   const ThemeSectionHeader({
@@ -61,7 +61,7 @@ class ThemeEmptyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return CustomPaint(
-      foregroundPainter: _DashedEdge(tokens.borderStrong),
+      foregroundPainter: DashedEdge(tokens.borderStrong),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.s16,
@@ -81,34 +81,4 @@ class ThemeEmptyTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A one-pixel dashed rounded edge; Flutter has no dashed [Border].
-class _DashedEdge extends CustomPainter {
-  const _DashedEdge(this.colour);
-
-  final Color colour;
-
-  static const _dash = 4.0;
-  static const _gap = 3.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(0.5),
-      const Radius.circular(AppRadii.card),
-    );
-    final paint = Paint()
-      ..color = colour
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final PathMetric metric in (Path()..addRRect(edge)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += _dash + _gap) {
-        canvas.drawPath(metric.extractPath(d, d + _dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedEdge old) => old.colour != colour;
 }

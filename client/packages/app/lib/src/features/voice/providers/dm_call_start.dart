@@ -7,6 +7,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../routing/call_press.dart';
+import '../../../routing/router.dart';
+import '../../../routing/routes.dart';
+
 import 'dm_call.dart';
 import 'dm_call_activity.dart';
 import 'dm_call_ring_controller.dart';
@@ -23,6 +27,10 @@ void startDmCall(T Function<T>(ProviderListenable<T>) read, String channelId) {
     read(voiceControllerProvider.notifier).forgetJustLeft(channelId);
   }
   read(dmCallOpenProvider.notifier).state = channelId;
+  // The pane opens in place, so the press is put where the call screen looks for it.
+  if (startingFresh) {
+    read(routerProvider).go(Routes.channel(channelId), extra: CallPress());
+  }
   if (startingFresh && !callIsLive) {
     unawaited(
       read(dmCallRingControllerProvider.notifier).startOutgoingRing(channelId),

@@ -18,8 +18,11 @@ class _RecordingSync extends NoopSyncController {
   final viewed = <Set<String>>[];
 
   @override
-  void notifyViewing(Iterable<String> channelIds, {bool active = false}) =>
-      viewed.add(channelIds.toSet());
+  void notifyViewing(
+    Iterable<String> channelIds, {
+    bool active = false,
+    bool elsewhere = false,
+  }) => viewed.add(channelIds.toSet());
 }
 
 void main() {

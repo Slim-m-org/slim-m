@@ -38,11 +38,10 @@ fn plain_literal_containing(source: &str, anchor: &str) -> String {
         .collect()
 }
 
-#[tokio::test]
-async fn the_attachment_match_probes_message_text_per_row_instead_of_materialising_it() {
-    let (_store, pool, _guard) = support::new_store_with_pool("slimm-attachment-text-plan").await;
+/// How the real query is run for two messages.
+async fn plan(conn: &mut sqlx::SqliteConnection) -> Vec<String> {
     let source = read_source("src/store/attachment_text.rs");
-    let template = plain_literal_containing(&source, "AND ma.message_id IN ({ids})");
+    let template = plain_literal_containing(&source, "SELECT ma.message_id AS message_id");
     let shown = plain_literal_containing(
         &read_source("src/store/voice_transcripts.rs"),
         "FROM attachment_transcripts vt",
@@ -51,17 +50,22 @@ async fn the_attachment_match_probes_message_text_per_row_instead_of_materialisi
         .replace("{ids}", "?2, ?3")
         .replace("{shown}", &shown);
 
-    let plan: Vec<String> = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+    sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
         .bind("hello")
         .bind(1_i64)
         .bind(2_i64)
-        .fetch_all(&pool)
+        .fetch_all(conn)
         .await
         .unwrap()
         .iter()
         .map(|row| row.get::<String, _>("detail"))
-        .collect();
+        .collect()
+}
 
+#[tokio::test]
+async fn the_attachment_match_probes_message_text_per_row_instead_of_materialising_it() {
+    let (_store, pool, _guard) = support::new_store_with_pool("slimm-attachment-text-plan").await;
+    let plan = plan(&mut pool.acquire().await.unwrap()).await;
     let probes_per_row = plan
         .iter()
         .any(|step| step.contains("VIRTUAL TABLE INDEX 0:=M"));
@@ -76,4 +80,24 @@ async fn the_attachment_match_probes_message_text_per_row_instead_of_materialisi
         !materialises,
         "a full-text hit set is built up front; the plan is {plan:?}"
     );
+}
+
+/// Statistics can be from when the Space was nearly empty: a copy fills it within the hour, and
+/// reading every message still looks cheapest then.
+#[tokio::test]
+async fn statistics_of_an_empty_space_do_not_make_it_read_every_message() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-attachment-text-stale").await;
+    store.create_user("anna", "Anna").await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    for sql in [
+        "INSERT INTO channels (id, name, kind, created_at) VALUES (x'02', 'general', 'text', 1)",
+        "INSERT INTO messages (id, channel_id, author_id, seq, content, created_at)
+         SELECT x'03', x'02', id, 1, 'hello', 1 FROM users WHERE username = 'anna'",
+        "ANALYZE",
+    ] {
+        sqlx::query(sql).execute(&mut *conn).await.unwrap();
+    }
+    let plan = plan(&mut conn).await;
+    let reads_all = |step: &&String| step.starts_with("SCAN m") && !step.contains("VIRTUAL");
+    assert_eq!(plan.iter().find(reads_all), None, "the plan is {plan:?}");
 }

@@ -188,7 +188,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byTooltip('Colours'));
+      await tester.tap(find.byTooltip('Colors'));
       await pumpFrames(tester);
       await tester.tap(find.text('Solid'));
       await pumpFrames(tester);
@@ -202,7 +202,7 @@ void main() {
     testWidgets('offers the amber fill once', (tester) async {
       await openNotePane(tester, note: inPlaceNote());
       await clickWorld(tester, onNotePoint);
-      await tester.tap(find.byTooltip('Colours'));
+      await tester.tap(find.byTooltip('Colors'));
       await pumpFrames(tester);
 
       expect(find.byTooltip('Default fill'), findsOneWidget);
@@ -238,7 +238,7 @@ void main() {
     ) async {
       final fixture = await openNotePane(tester, note: inPlaceNote());
       await clickWorld(tester, onNotePoint);
-      await tester.tap(find.byTooltip('Colours'));
+      await tester.tap(find.byTooltip('Colors'));
       await pumpFrames(tester);
       await tester.tap(find.text('Clear'));
       await pumpFrames(tester);

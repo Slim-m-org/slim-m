@@ -1,0 +1,3 @@
+[[disallowed-methods]]
+path = "jiff::tz::TimeZone::get"
+reason = "it finds no zone in the shipped image; use time_zones::time_zone"

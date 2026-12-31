@@ -28,6 +28,7 @@ pub(super) struct PacedNews {
     space_emoji: Pace,
     bot_emoji: Pace,
     imported_people: Pace,
+    imported_pictures: Pace,
 }
 
 impl Pace {
@@ -63,6 +64,13 @@ impl Hub {
     /// The names or the authorship of copied people changed, for more than can be told one by one.
     pub fn imported_people_changed(&self) {
         self.tell_paced(&self.paced_news.imported_people, || {
+            Event::ImportedPeopleChanged
+        });
+    }
+
+    /// Copied people and posts have their pictures now. Paced apart, so that a hidden name never waits for it.
+    pub fn imported_pictures_changed(&self) {
+        self.tell_paced(&self.paced_news.imported_pictures, || {
             Event::ImportedPeopleChanged
         });
     }

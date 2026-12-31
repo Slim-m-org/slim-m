@@ -170,7 +170,7 @@ class MicPreview {
     final pending = _opening;
     _opening = null;
     if (pending != null && !pending.isCompleted) {
-      pending.completeError(StateError('microphone open cancelled'));
+      pending.completeError(StateError('microphone open canceled'));
     }
   }
 

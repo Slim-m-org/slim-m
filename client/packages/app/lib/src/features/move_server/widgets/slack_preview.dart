@@ -10,7 +10,6 @@ import '../../../format.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../providers/move_server_words.dart';
 
 /// The free plan's export goes back one year; a little more is still no older.
 const _freePlanReaches = Duration(days: 370);
@@ -61,7 +60,7 @@ class SlackPreview extends StatelessWidget {
         ),
         if (p.filesGone > 0)
           SettingsInfoLine(
-            'Slack does not hand out ${countOf(p.filesGone, 'more file', 'more files')}. '
+            'Slack does not provide ${countOf(p.filesGone, 'more file', 'more files')}. '
             'Each is named in its message.',
             warn: true,
           ),

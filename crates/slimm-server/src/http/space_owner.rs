@@ -8,7 +8,7 @@ use crate::ids::UserId;
 use crate::store::{Handoff, PutOut, SessionContext, Turn};
 
 /// The Space owner, handing ownership on first when the stored one is gone.
-pub(in crate::http) async fn settled_owner(state: &AppState) -> anyhow::Result<Option<UserId>> {
+pub(crate) async fn settled_owner(state: &AppState) -> anyhow::Result<Option<UserId>> {
     let ownership = state.store.settle_space_owner().await?;
     announce_handoff(state, ownership.handoff).await;
     Ok(ownership.owner)

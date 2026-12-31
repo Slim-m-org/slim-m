@@ -17,6 +17,11 @@ on:
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
+    inputs:
+      signed:
+        description: build, sign and notarize the app as a release does, and keep it for a try
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +34,7 @@ concurrency:
 jobs:
   macos-build:
     name: macos debug build (unsigned)
+    if: ${{ !inputs.signed }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -63,5 +69,57 @@ jobs:
       - name: macos self-update install test
         working-directory: client/packages/app
         run: flutter test test/desktop/self_update/macos_install_test.dart
+
+      - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}
+
+  signed-build:
+    name: macos release build, signed and notarized
+    if: ${{ inputs.signed }}
+    runs-on: xcode-27
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/select-xcode
+      - name: set up flutter (stable channel)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.47.0
+          cache: true
+      - uses: ./.github/actions/native-hooks-cache
+      - name: resolve workspace dependencies
+        working-directory: client
+        run: flutter pub get --enforce-lockfile
+      - name: flutter build macos --release
+        working-directory: client/packages/app
+        run: flutter build macos --release
+      - name: give the bundle its name
+        run: ditto client/packages/app/build/macos/Build/Products/Release/slimm_app.app "$RUNNER_TEMP/slim-m.app"
+      - name: sign with the Developer ID and notarize
+        uses: ./.github/actions/sign-macos-app
+        with:
+          app: ${{ runner.temp }}/slim-m.app
+          certificate_p12: ${{ secrets.MACOS_SIGNING_CERTIFICATE_P12 }}
+          certificate_password: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          api_key_id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          api_issuer_id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          api_private_key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      # The hardened runtime can end an app at its start that ran before it was signed.
+      - name: the signed app still runs after 30 seconds
+        run: |
+          "$RUNNER_TEMP/slim-m.app/Contents/MacOS/slimm_app" > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 30
+          kill -0 "$pid" || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+          kill "$pid"
+      - name: archive the app
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/slim-m.app" slim-m-signed-macos.zip
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: slim-m-signed-macos
+          path: slim-m-signed-macos.zip
+          retention-days: 7
 
       - {if: failure(), uses: ./.github/actions/native-hooks-diagnose}

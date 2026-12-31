@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/canvas/providers/canvas_recent_colours.dart';
+import 'package:slimm_app/src/providers/recent_colours.dart';
 import 'package:slimm_app/src/providers/auto_update_preference.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 
@@ -23,11 +23,9 @@ void main() {
   test('a failed write still keeps the colour in memory', () async {
     final container = _failingPrefs();
 
-    await container
-        .read(canvasRecentColoursProvider.notifier)
-        .remember('#aabbcc');
+    await container.read(recentColoursProvider.notifier).remember('#aabbcc');
 
-    expect(container.read(canvasRecentColoursProvider), ['#aabbcc']);
+    expect(container.read(recentColoursProvider), ['#aabbcc']);
   });
 
   test('a failed preference read keeps auto-update on', () async {

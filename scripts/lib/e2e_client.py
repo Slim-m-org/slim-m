@@ -267,21 +267,39 @@ class Client(PageInputMixin):
                 return
             time.sleep(POLL_SECONDS)
 
-    def go_offline(self):
+    def go_offline(self, media=False):
         """Cuts the page's network under it without navigating away.
 
         A reload would leave the call and prove the deliberate-rejoin path
         again; this is the transport vanishing under a page that never moved.
+        Offline alone stops HTTP and WebSocket; [media] loses WebRTC's packets too,
+        for connections opened after [arm_media_cut].
         """
         self.send("Network.enable")
         self.send("Network.emulateNetworkConditions", {
             "offline": True, "latency": 0,
             "downloadThroughput": -1, "uploadThroughput": -1})
+        if media:
+            self._media_rule(offline=True, loss=100)
+
+    def arm_media_cut(self):
+        """Chrome shapes only the WebRTC sockets opened under a rule, so one goes in before the join."""
+        self.send("Network.enable")
+        self._media_rule(offline=False, loss=0.001)
 
     def go_online(self):
         self.send("Network.emulateNetworkConditions", {
             "offline": False, "latency": 0,
             "downloadThroughput": -1, "uploadThroughput": -1})
+        self.send("Network.emulateNetworkConditionsByRule",
+                  {"offline": False, "matchedNetworkConditions": []})
+
+    def _media_rule(self, offline, loss):
+        reply = self.send("Network.emulateNetworkConditionsByRule", {
+            "offline": offline, "matchedNetworkConditions": [{
+                "urlPattern": "", "latency": 0, "downloadThroughput": -1,
+                "uploadThroughput": -1, "packetLoss": loss}]})
+        assert "error" not in reply, f"Chrome refused the media rule: {reply['error']}"
 
     def nodes(self):
         """Every leaf widget on screen, plus the fields.

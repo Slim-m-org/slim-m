@@ -27,12 +27,13 @@ pub struct TextCandidate {
 
 /// `?1` is the search text, `{ids}` the message ids to check and `{shown}` [`TRANSCRIPT_TEXT_SHOWN`].
 /// The messages' own text is probed per candidate row with `NOT EXISTS` rather than `NOT IN`, which
-/// would build the whole corpus's hit set first.
+/// would build the whole corpus's hit set first. The index and `CROSS JOIN` start with
+/// the given ids: by statistics from before a copy filled the Space, all messages are read instead.
 const MATCHING_TEXT_SQL: &str = "SELECT ma.message_id AS message_id, ma.sha256 AS sha256 \
-    FROM message_attachments ma \
+    FROM messages m INDEXED BY sqlite_autoindex_messages_1 \
+    CROSS JOIN message_attachments ma ON ma.message_id = m.id \
     LEFT JOIN attachment_text t ON t.sha256 = ma.sha256 \
-    JOIN messages m ON m.id = ma.message_id \
-    WHERE m.is_encrypted = 0 \
+    WHERE m.id IN ({ids}) AND m.is_encrypted = 0 \
       AND ((t.fts_rowid IN (SELECT rowid FROM attachment_text_fts WHERE attachment_text_fts MATCH ?1) \
             AND {shown}) \
            OR EXISTS (SELECT 1 FROM attachment_name_index n \
@@ -40,7 +41,6 @@ const MATCHING_TEXT_SQL: &str = "SELECT ma.message_id AS message_id, ma.sha256 A
                         AND n.fts_rowid IN (SELECT rowid FROM attachment_name_fts \
                                             WHERE attachment_name_fts MATCH ?1))) \
       AND NOT EXISTS (SELECT 1 FROM messages_fts WHERE rowid = m.fts_rowid AND messages_fts MATCH ?1) \
-      AND ma.message_id IN ({ids}) \
     ORDER BY ma.position DESC";
 
 impl Store {

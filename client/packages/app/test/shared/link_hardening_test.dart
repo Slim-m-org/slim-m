@@ -124,7 +124,7 @@ void main() {
           probe((uri: Uri.parse('/channels'), signedIn: true)),
         );
         await Future<void>.value();
-        expect(next, Routes.personalSettingsPane(connectionsPane));
+        expect(next, Routes.channels);
         expect(finished, ['ABCDE23456']);
 
         container.read(probe((uri: Uri.parse('/channels/x'), signedIn: true)));

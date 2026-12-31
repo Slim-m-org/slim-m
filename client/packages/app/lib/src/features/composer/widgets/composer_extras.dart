@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../providers/new_account.dart';
 import 'new_account_notice.dart';
 import 'composer_attachment_tray.dart';
 import 'composer_attachments.dart';
@@ -167,7 +168,12 @@ class ComposerBanners extends StatelessWidget {
               : ComposerInlineError(message: messageOverLimitSentence(overBy)),
         ),
         if (controller case final controller?)
-          NewAccountNotice(controller: controller),
+          NewAccountNotice(
+            controller: controller,
+            fileRefused:
+                isNewAccountFileSentence(error) ||
+                isNewAccountFileSentence(attachments.refusal),
+          ),
         AppRevealBand(
           child: slowModeRemainingSeconds <= 0
               ? null

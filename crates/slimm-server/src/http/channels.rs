@@ -22,13 +22,13 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::routing::{get, patch, post};
 use serde::Deserialize;
-use tokio::sync::OwnedMutexGuard;
 
 use self::channel_discard::discard_hidden_canvas;
 pub(crate) use self::channel_dto::{ChannelDto, restricted_after_write};
 pub(super) use self::channel_managers::require_manager_who_sees;
 use self::channel_managers::{require_deleter, sees_channel};
 use self::channel_slow_mode::validate_slow_mode_seconds;
+use self::channel_teardown::{channel_is_gone, end_voice_room};
 use self::channel_update_checks::{KindSensitive, names_only};
 use self::channel_validation::{
     CreateFlags, canvas_enabled_at_create, validate_channel_topic, validate_create_kind,
@@ -42,7 +42,8 @@ use super::first_overwrites;
 use super::messages::parse_uuid;
 use super::names::validate_name;
 use super::new_account::{self, Act};
-use super::overwrites::BatchOverwriteEntry;
+use super::overwrite_batch::BatchOverwriteEntry;
+use super::post_commit::after_commit;
 use super::private_threads::made_private_thread;
 use super::voice::voice_encryption::switch_at_create;
 use crate::hub::Event;
@@ -53,7 +54,6 @@ use crate::store::{
     Audience, Beginning, ChannelDefaults, ChannelPatch, CreateChannelError, DeleteChannelError,
     NewChannel, TEXT_CHANNEL_KIND, VOICE_CHANNEL_KIND,
 };
-use crate::voice::VoiceError;
 
 pub(super) mod channel_discard;
 pub(super) mod channel_dto;
@@ -63,6 +63,7 @@ pub(super) mod channel_order;
 pub(super) mod channel_permissions;
 pub(super) mod channel_retention;
 pub(super) mod channel_slow_mode;
+pub(super) mod channel_teardown;
 pub(super) mod channel_update_checks;
 pub(super) mod channel_validation;
 
@@ -202,6 +203,7 @@ async fn list(
     AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ChannelDto>>, ApiError> {
+    let syncs = state.store.discord_syncs(None).await?;
     let visible = state
         .store
         .visible_channels_with_permissions(ctx.user_id)
@@ -210,6 +212,7 @@ async fn list(
         .map(|(channel, permissions, restricted)| ChannelDto {
             permissions: Some(permissions.bits()),
             restricted: Some(restricted),
+            discord_sync: syncs.get(&channel.id).copied(),
             ..ChannelDto::from(channel)
         })
         .collect();
@@ -447,7 +450,9 @@ async fn update(
     if req.voice_enabled == Some(false) {
         end_voice_room(&state, channel_id).await;
     }
-    Ok(Json(ChannelDto::with_restricted(channel, restricted)))
+    let sync = after_commit("its sync", state.store.discord_sync_of(channel_id).await);
+    let channel = ChannelDto::with_restricted(channel, restricted);
+    Ok(Json(channel.synced(sync)))
 }
 
 /// Soft-deletes a channel. Requires [`require_deleter`].
@@ -484,71 +489,5 @@ async fn delete(
             "cannot delete the deployment's last channel",
         )),
         Err(DeleteChannelError::Internal(e)) => Err(e.into()),
-    }
-}
-
-/// Tells of a deleted channel with the private threads that went with it, and ends whatever
-/// goes on there; `is_news` unless it was gone before.
-pub(crate) async fn channel_is_gone(
-    state: &AppState,
-    (channel_id, private): (ChannelId, &[ChannelId]),
-    is_news: bool,
-    in_order: OwnedMutexGuard<()>,
-) {
-    super::module_rooms::end_channel(state, channel_id);
-    // Only a genuine delete is worth publishing; a retry changes nothing.
-    if is_news {
-        // They went with it, and are told of first, while clients still know where they were.
-        for &channel_id in private {
-            super::module_rooms::end_channel(state, channel_id);
-            state.hub.publish(Event::ChannelDeleted { channel_id });
-        }
-        state.hub.publish(Event::ChannelDeleted { channel_id });
-    }
-    drop(in_order);
-    // Out of the turn, since a large board takes long to purge.
-    if is_news {
-        for &channel_id in private.iter().chain([&channel_id]) {
-            state.store.purge_channel_canvas(channel_id).await;
-        }
-    }
-    // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
-    end_voice_room(state, channel_id).await;
-    if is_news {
-        forget_transcripts_in_background(state, channel_id);
-        for &thread in private {
-            end_voice_room(state, thread).await;
-            forget_transcripts_in_background(state, thread);
-        }
-    }
-}
-
-/// Purges a deleted channel's transcripts after the response; the sweep covers a failure.
-pub(super) fn forget_transcripts_in_background(state: &AppState, channel_id: ChannelId) {
-    let store = state.store.clone();
-    crate::sleep::work::spawn("clean_up", async move {
-        store.forget_call_transcripts(channel_id).await
-    });
-}
-
-/// Ends any voice room the deleted channel was still hosting.
-///
-/// A LiveKit token is a bearer credential this server cannot revoke, so
-/// deleting the channel row on its own left a live call running in a channel
-/// that no longer existed, with every participant free to stay and anybody
-/// holding an unexpired token free to rejoin it.
-///
-/// Called for every deleted channel rather than only a `voice` one, and on an
-/// idempotent retry as well as a genuine delete: the end state this wants is
-/// "no room", which is already true for a channel that never had one, and a
-/// retry is the natural second chance if the first attempt could not reach
-/// the SFU.
-pub(super) async fn end_voice_room(state: &AppState, channel_id: ChannelId) {
-    match state.voice.delete_room(channel_id).await {
-        // No SFU configured at all: there is no room to end.
-        Ok(()) | Err(VoiceError::Unavailable) => {}
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not end the deleted channel's voice room");
-        }
     }
 }

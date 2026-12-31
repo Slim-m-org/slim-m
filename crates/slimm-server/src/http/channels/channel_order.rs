@@ -23,6 +23,7 @@ use super::super::error::ApiError;
 use super::super::extract::{AuthedLimited, Json, WRITE};
 use super::super::in_process::Moving;
 use super::super::messages::parse_uuid;
+use super::super::post_commit::after_commit;
 use super::{ChannelDto, restricted_after_write};
 use crate::hub::Event;
 use crate::ids::{ChannelCategoryId, ChannelId};
@@ -197,12 +198,16 @@ async fn finish(
                     .hub
                     .publish(Event::ChannelUpdated(Arc::new(channel.clone()), restricted));
             }
+            let syncs = after_commit("their sync", state.store.discord_syncs(None).await);
             Ok(Json(
                 outcome
                     .channels
                     .into_iter()
                     .filter(|channel| visible.contains(&channel.id))
-                    .map(ChannelDto::from)
+                    .map(|channel| {
+                        let sync = syncs.get(&channel.id).copied();
+                        ChannelDto::from(channel).synced(sync)
+                    })
                     .collect(),
             ))
         }

@@ -14,7 +14,7 @@ import e2e_labels as L
 def _open_personal(client):
     """Each scenario starts from the channel list, so each finds its own way."""
     if '#/settings' not in (client.ev('location.href') or '') or \
-            client.find(L.INVITES):
+            client.find(L.JOINING):
         client.click(L.PERSONAL_SETTINGS, settle=3)
 
 
@@ -29,8 +29,8 @@ def personal_settings_reachable(client):
     client.click(L.PERSONAL_SETTINGS, settle=3)
     client.wait_url('#/settings')
     client.wait_for(L.CHANGE_AVATAR)
-    # The profile preview has its own Roles section, so Invites marks Space settings.
-    assert not client.find(L.INVITES), \
+    # The profile preview has its own Roles section, so Joining and invites marks Space settings.
+    assert not client.find(L.JOINING), \
         'personal settings is showing Space settings'
     client.shot('personal-settings')
     print('  personal settings opens on its own, with no Space section in it')
@@ -127,8 +127,8 @@ def space_settings_reachable(client):
     """The Space menu opens Space settings, which personal settings is not."""
     _open_space(client)
     client.wait_url('#/settings/space')
-    # Who can join is a row inside Joining, not a pane.
-    for label in ('Reports', L.JOINING, L.INVITES, L.ROLES):
+    # Who can join is a row inside Joining and invites, not a page.
+    for label in ('Reports', L.JOINING, L.NAME_AND_LOOK, L.ROLES):
         client.wait_for(label)
     assert not client.find(L.CHANGE_AVATAR), \
         'Space settings is showing personal settings'

@@ -4,7 +4,7 @@
 
 use crate::ids::{ChannelId, MessageId, UserId};
 
-use super::super::{Store, now_ms};
+use super::super::{CopiedMention, Store, now_ms};
 use super::message_ops::insert_message_op;
 
 /// One field on an embed - Discord's own `name`/`value`/`inline` shape.
@@ -39,6 +39,9 @@ pub struct EmbedField {
     pub name: String,
     pub value: String,
     pub inline: bool,
+    /// Whom the value means, when it was copied from elsewhere.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<CopiedMention>,
 }
 
 /// One embed as read back, in the same shape [`NewEmbed`] was written in.
@@ -55,6 +58,9 @@ pub struct Embed {
     pub image_url: Option<String>,
     pub thumbnail_url: Option<String>,
     pub fields: Vec<EmbedField>,
+    /// Whom the description means, when it was copied from elsewhere.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<CopiedMention>,
 }
 
 impl From<NewEmbed> for Embed {
@@ -77,8 +83,10 @@ impl From<NewEmbed> for Embed {
                     name: f.name,
                     value: f.value,
                     inline: f.inline,
+                    mentions: Vec::new(),
                 })
                 .collect(),
+            mentions: Vec::new(),
         }
     }
 }
@@ -250,6 +258,7 @@ impl Store {
                     name: row.try_get("name")?,
                     value: row.try_get("value")?,
                     inline: inline != 0,
+                    mentions: Vec::new(),
                 });
         }
 
@@ -271,12 +280,14 @@ impl Store {
                 fields: fields_by_embed
                     .remove(&(message_id, position))
                     .unwrap_or_default(),
+                mentions: Vec::new(),
             };
             match grouped.iter_mut().find(|(id, _)| *id == message_id) {
                 Some((_, list)) => list.push(embed),
                 None => grouped.push((message_id, vec![embed])),
             }
         }
+        self.mentions_in_cards(&mut grouped).await?;
         Ok(grouped)
     }
 }

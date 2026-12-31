@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use crate::arrange::Arrange as _;
 use crate::hub::{Event, MessageEvent, RoleChange};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Cleared, ClosedAccount, DeletedAccount};
@@ -32,6 +33,13 @@ pub(in crate::http) async fn finish_closed_account(
     }
     if let Err(err) = state.media.delete_user_banner(&user_id.to_string()).await {
         tracing::warn!(error = %err, "failed to delete an account's banner file");
+    }
+    if let Err(err) = state
+        .media
+        .delete_call_tile_picture(&user_id.to_string())
+        .await
+    {
+        tracing::warn!(error = %err, "failed to delete an account's call tile picture");
     }
     super::super::linked_accounts::purge_avatar_files(state, user_id).await;
     super::super::dock::purge_module_member_data(state, user_id).await;
@@ -138,7 +146,7 @@ async fn announce_room(state: &AppState, room: ChannelId) -> anyhow::Result<()> 
 
 /// UUIDv7 ids sort by creation, so the tail is what open views most likely show.
 fn newest(mut items: Vec<(ChannelId, MessageId)>) -> Vec<(ChannelId, MessageId)> {
-    items.sort_by_key(|(_, message_id)| *message_id);
+    items.arrange_by_key(|(_, message_id)| *message_id);
     let skip = items.len().saturating_sub(MAX_ANNOUNCED_MESSAGES);
     items.split_off(skip)
 }

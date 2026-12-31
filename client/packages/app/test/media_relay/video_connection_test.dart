@@ -84,6 +84,24 @@ Future<Media> _open(api.SlimmApi client) {
   return source.open(apiClient: client, attachment: _video, onProgress: (_) {});
 }
 
+/// Waits far past a loaded machine's pace, and on giving up says where the player got to.
+Future<void> _untilPlayer(
+  Player player,
+  List<String> errors,
+  bool Function() condition,
+  String what,
+) async {
+  try {
+    await pollUntil(condition, timeout: const Duration(seconds: 45));
+  } on TimeoutException {
+    final state = player.state;
+    fail(
+      '$what: duration ${state.duration}, position ${state.position}, '
+      'buffering ${state.buffering}, errors $errors',
+    );
+  }
+}
+
 Matcher get _saysItCouldNotLoad => throwsA(
   isA<api.TransportException>().having(
     (e) => describeApiFailure('load clip.mp4', e),
@@ -265,12 +283,23 @@ void main() {
     addTearDown(relay.close);
 
     final player = await _player();
+    final errors = <String>[];
+    player.stream.error.listen(errors.add);
     await player.open(
       Media(relay.playerUri, start: const Duration(seconds: 60)),
     );
-    await pollUntil(
+    // Loading and playing apart, so a slow start says which one it was.
+    await _untilPlayer(
+      player,
+      errors,
+      () => player.state.duration > Duration.zero,
+      'the clip never loaded',
+    );
+    await _untilPlayer(
+      player,
+      errors,
       () => player.state.position > const Duration(seconds: 60),
-      reason: 'playback never started',
+      'playback never started',
     );
     expect({for (final r in server.seen) r.authorization}, {'j'});
   });

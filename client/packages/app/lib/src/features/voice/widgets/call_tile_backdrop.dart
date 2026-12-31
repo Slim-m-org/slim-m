@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What fills a call tile behind the avatar, as its owner chose: their
-/// banner, a colour or the plain surface. Nothing else on the tile knows
+/// banner, a picture of its own, a colour or the plain surface. Nothing else on the tile knows
 /// where its background comes from.
 library;
 
@@ -59,6 +59,7 @@ class CallTileBackdrop extends ConsumerWidget {
     required this.identity,
     required this.builder,
     this.behindCamera = false,
+    this.profile,
   });
 
   final String identity;
@@ -67,13 +68,17 @@ class CallTileBackdrop extends ConsumerWidget {
   /// colour, and the ground is left to whatever covers the camera.
   final bool behindCamera;
 
+  /// Whose choice to draw, for a preview of what is being chosen; null looks [identity] up.
+  final api.UserProfile? profile;
+
   final Widget Function(BuildContext context, CallTileGroundLook ground)
   builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final profile = ref.watch(userProfileProvider(identity)).valueOrNull;
+    final profile =
+        this.profile ?? ref.watch(userProfileProvider(identity)).valueOrNull;
     final ground = _groundOf(tokens, profile);
     final under = behindCamera
         ? _solid(tokens, profile == null ? null : profileColourOfUser(profile))
@@ -97,7 +102,20 @@ class CallTileBackdrop extends ConsumerWidget {
         tokens,
         profileColourOf(rgb: profile.callTileRgb) ?? colour,
       ),
-      api.CallTileGround.banner => _banner(tokens, profile, colour),
+      api.CallTileGround.banner => _picture(
+        tokens,
+        profile,
+        colour,
+        banner: profile.bannerUpdatedAt,
+      ),
+      // A picture taken away while its choice was still on the way leaves the banner.
+      api.CallTileGround.picture => _picture(
+        tokens,
+        profile,
+        colour,
+        own: profile.callTilePictureUpdatedAt,
+        banner: profile.bannerUpdatedAt,
+      ),
     };
   }
 
@@ -123,11 +141,14 @@ class CallTileBackdrop extends ConsumerWidget {
     onFill: tokens.textPrimary,
   );
 
-  static CallTileGroundLook _banner(
+  /// The tile's [own] picture, else the [banner], each by when it was set; without either, the wash.
+  static CallTileGroundLook _picture(
     AppTokens tokens,
     api.UserProfile profile,
-    Color colour,
-  ) {
+    Color colour, {
+    int? own,
+    required int? banner,
+  }) {
     final wash = DecoratedBox(
       decoration: profileWashDecoration(
         colour,
@@ -135,13 +156,14 @@ class CallTileBackdrop extends ConsumerWidget {
         tokens.textPrimary,
       ),
     );
-    final updatedAt = profile.bannerUpdatedAt;
+    final updatedAt = own ?? banner;
     return CallTileGroundLook(
       fill: updatedAt == null
           ? wash
           : _TilePicture(
               userId: profile.id,
               updatedAt: updatedAt,
+              ofCallTile: own != null,
               fallback: wash,
             ),
       onFill: tokens.textPrimary,
@@ -155,17 +177,19 @@ class CallTileBackdrop extends ConsumerWidget {
   }
 }
 
-/// A banner picture decoded for the tile it covers. A gif stands still here:
+/// A picture decoded for the tile it covers. A gif stands still here:
 /// a full call of moving ones kept a quarter of a desktop core busy.
 class _TilePicture extends StatelessWidget {
   const _TilePicture({
     required this.userId,
     required this.updatedAt,
+    required this.ofCallTile,
     required this.fallback,
   });
 
   final String userId;
   final int updatedAt;
+  final bool ofCallTile;
   final Widget fallback;
 
   static double _stepped(double size, double step) =>
@@ -178,6 +202,7 @@ class _TilePicture extends StatelessWidget {
       child: BannerPicture(
         userId: userId,
         updatedAt: updatedAt,
+        ofCallTile: ofCallTile,
         image: (bytes) => CoverResizeImage.box(
           BoundedMemoryImage(bytes),
           width: decodeEdge(context, _stepped(box.maxWidth, _widthStep)),

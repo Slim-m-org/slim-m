@@ -19,7 +19,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/account_recovery_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/signing_in_pane.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_app/src/action_labels.dart';
@@ -58,6 +58,13 @@ Future<void> _pump(WidgetTester tester, {required int permissions}) async {
         headers: {'content-type': 'application/json'},
       );
     }
+    if (request.url.path == '/space/settings') {
+      return http.Response(
+        jsonEncode({'join_policy': 'invite', 'totp_policy': 'optional'}),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
     return http.Response(
       '{}',
       404,
@@ -89,7 +96,7 @@ Future<void> _pump(WidgetTester tester, {required int permissions}) async {
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         home: const Scaffold(
-          body: SingleChildScrollView(child: AccountRecoveryPane()),
+          body: SingleChildScrollView(child: SigningInPane()),
         ),
       ),
     ),
@@ -102,8 +109,8 @@ void main() {
       'a member popover', (tester) async {
     await _pump(tester, permissions: Perm.administrator);
 
-    // The pane explains recovery, because there is no email path to guess at.
-    expect(find.text(resetCodesDescription), findsOneWidget);
+    // The row says who it is for, because there is no email path to guess at.
+    expect(find.text('For a member who is locked out.'), findsOneWidget);
 
     await tester.tap(find.text(ActionLabels.createResetCode));
     await tester.pumpAndSettle();
@@ -151,7 +158,7 @@ void main() {
   /// the rule - a member without the bit should not see the surface exists at
   /// all rather than be shown it and left to answer 403 - and
   /// `removed_members_screen.dart` hides its ADMINISTRATOR-only delete the same
-  /// way. Reachable only by typing the route, since the pane is not listed.
+  /// way. The page itself opens for MANAGE_SERVER too, for its two-factor row.
   testWidgets('without ADMINISTRATOR the action is absent, not disabled', (
     tester,
   ) async {
@@ -162,10 +169,11 @@ void main() {
       findsNothing,
       reason: 'the action must not be visible to somebody who cannot take it',
     );
+    expect(find.text('Password reset code'), findsNothing);
     expect(
-      find.textContaining('needs the administrator permission'),
+      find.text('Two-factor authentication'),
       findsOneWidget,
-      reason: 'but the page still says why it is empty; see decision 0013',
+      reason: 'the same card still holds what they may change',
     );
   });
 }

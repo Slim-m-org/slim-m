@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM sessions s JOIN refresh_tokens r ON r.session_id = s.id\n               WHERE s.user_id = ? AND s.revoked_at IS NULL AND r.issued_at > ?\n           ) AS \"found!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "found!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b056b8f4a96a22c2c37da8994d7a41ab2cc9e5326a01e4c48060bb7cbbc1320"
+}

@@ -17,31 +17,15 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../providers/admin_providers.dart';
-import '../../../../routing/routes.dart';
 import '../../../../widgets/analytics_bar_chart.dart';
-import '../../../admin_setup/widgets/capacity_card.dart';
 import '../../../../format.dart' show formatByteSize;
 import '../../widgets/settings_empty.dart';
 import '../../widgets/settings_meter_row.dart';
 import '../../widgets/settings_refresh_button.dart';
 import '../../widgets/settings_section_header.dart';
-import '../settings_screen_scaffold.dart';
 import 'server_metrics_routes_card.dart';
 
-class ServerMetricsScreen extends StatelessWidget {
-  const ServerMetricsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SettingsScreenScaffold(
-    title: 'Server metrics',
-    backTooltip: 'Back to Space settings',
-    backFallback: Routes.spaceSettings,
-    child: ServerMetricsPane(),
-  );
-}
-
-/// The read-only metrics view, embeddable as a Space settings pane as well
-/// as routed.
+/// The read-only metrics view, on Technical details in Server health.
 class ServerMetricsPane extends ConsumerWidget {
   const ServerMetricsPane({super.key});
 
@@ -50,7 +34,7 @@ class ServerMetricsPane extends ConsumerWidget {
     final metrics = ref.watch(serverMetricsProvider);
     return AppAsyncView<api.ServerMetrics>(
       value: AppAsyncState(data: metrics.valueOrNull, error: metrics.error),
-      center: false,
+      fromTop: kSettingsFirstCardGap,
       errorMessage: 'Could not load server metrics.',
       onRetry: () => ref.invalidate(serverMetricsProvider),
       data: (context, value) => _MetricsView(metrics: value),
@@ -67,7 +51,6 @@ class _MetricsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const CapacityCard(),
       _SystemCard(
         metrics: metrics,
         onRefresh: () => ref.invalidate(serverMetricsProvider),
@@ -98,20 +81,20 @@ class _SystemCard extends StatelessWidget {
       ),
       children: [
         SettingsMeterRow(
-          label: 'Resident memory',
+          label: 'Memory',
           value: metrics.residentMemoryBytes == null
               ? 'unknown'
               : formatByteSize(metrics.residentMemoryBytes!.round()),
         ),
         SettingsMeterRow(
-          label: 'WebSocket connections',
+          label: 'Connections',
           value: '${metrics.webSocketConnections}',
         ),
         if (pool == null)
-          const SettingsMeterRow(label: 'DB pool in use', value: 'unknown')
+          const SettingsMeterRow(label: 'Database use', value: 'unknown')
         else
           SettingsMeterRow(
-            label: 'DB pool in use',
+            label: 'Database use',
             value: '${pool.inUse}',
             of: 'of ${pool.max}',
             fraction: meterFraction(pool.inUse, pool.max),
@@ -121,6 +104,8 @@ class _SystemCard extends StatelessWidget {
     );
   }
 }
+
+const _requestsTitle = 'Requests';
 
 /// Requests admitted and refused per rate-limit class - the closest thing
 /// the server has to request volume by kind of traffic; see
@@ -134,7 +119,7 @@ class _RequestVolumeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (requestsByClass.isEmpty) {
       return const SettingsSectionCard(
-        title: 'Request volume by class',
+        title: _requestsTitle,
         children: [
           SettingsEmptyState(
             icon: AppIcons.requestLatency,
@@ -149,7 +134,7 @@ class _RequestVolumeCard extends StatelessWidget {
         )
         .join(', ');
     return SettingsSectionCard(
-      title: 'Request volume by class',
+      title: _requestsTitle,
       children: [
         SettingsCardBlock(
           children: [

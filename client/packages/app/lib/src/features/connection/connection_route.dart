@@ -248,7 +248,7 @@ List<ConnectionLeg> connectionLegs(ConnectionReport r) {
       warn: (r.serverRttMs ?? 0) >= kSlowRouteMs,
     ),
     (
-      label: 'Call signalling',
+      label: 'Call signaling',
       value: signal,
       warn: r.signalSilent || (r.signalRttMs ?? 0) >= kSlowRouteMs,
     ),

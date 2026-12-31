@@ -341,7 +341,8 @@ class MessageStore {
   /// Records a message the user just sent, before the server has seen it, so it
   /// appears immediately. Replaced in place by [applyMessage] on acknowledgement
   /// because both are keyed by the same client-generated id. [authorDisplayName]
-  /// names the sender while no profile of theirs has loaded.
+  /// names the sender while no profile of theirs has loaded. [toDiscord] stays
+  /// on the row for every retry.
   Future<void> addPending({
     required String id,
     required String channelId,
@@ -350,6 +351,7 @@ class MessageStore {
     String? authorDisplayName,
     String? replyToId,
     bool mentionReply = true,
+    bool toDiscord = false,
     List<String> attachmentIds = const [],
     List<String> spoilerIds = const [],
     List<api.Attachment> attachmentInfo = const [],
@@ -374,6 +376,7 @@ class MessageStore {
             failed: const Value(false),
             failureReason: const Value(null),
             replyToId: Value(replyToId),
+            sentToDiscord: Value(toDiscord ? api.DiscordReply.waiting : null),
           ),
         );
   }
@@ -384,13 +387,19 @@ class MessageStore {
   ///
   /// Only a row still pending: a request can fail after the server stored the
   /// message, and the copy fan-out already delivered must not read as unsent.
-  Future<void> markFailed(String id, {required String reason}) async {
+  /// With [staysHere] a retry no longer sends it to Discord.
+  Future<void> markFailed(
+    String id, {
+    required String reason,
+    bool staysHere = false,
+  }) async {
     await (db.update(db.messages)
           ..where((m) => m.id.equals(id) & m.pending.equals(true)))
         .write(MessagesCompanion(
       pending: const Value(false),
       failed: const Value(true),
       failureReason: Value(reason),
+      sentToDiscord: staysHere ? const Value(null) : const Value.absent(),
     ));
   }
 
@@ -436,16 +445,25 @@ class MessageStore {
   /// An edit older than the one the row already holds is dropped: a catch-up
   /// op can be written after a newer live edit landed.
   Future<void> applyEdit(
-      String messageId, String content, int? editedAt) async {
-    recentOps.edited(messageId, content, editedAt);
-    await rows_impl.writeEdit(db, messageId, content, editedAt);
+    String messageId,
+    String content,
+    int? editedAt, {
+    List<api.CopiedMention> mentions = const [],
+  }) async {
+    recentOps.edited(messageId, content, editedAt, mentions);
+    await rows_impl.writeEdit(db, messageId, content, editedAt, mentions);
   }
 
   /// Applies a live edit: written over a row already held, and only remembered
   /// for one that is not, so the copy that later brings the row carries it.
   /// Inserting instead would leave a lone old row for history to page from.
   Future<void> applyEdited(api.Message message) async {
-    recentOps.edited(message.id, message.content, message.editedAt);
+    recentOps.edited(
+      message.id,
+      message.content,
+      message.editedAt,
+      message.copiedMentions,
+    );
     if (!await rows_impl.hasRow(db, message.id)) return;
     await applyMessage(message);
   }

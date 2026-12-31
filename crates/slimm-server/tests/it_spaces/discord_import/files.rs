@@ -44,7 +44,12 @@ async fn refused_files_never_keep_messages_from_coming() {
     side.start(Options::default()).await;
     let status = side.until(|s| s.state != "running").await;
     assert_eq!(status.state, "paused", "{status:?}");
-    assert!(status.problem.unwrap().contains("refuses to hand out"));
+    assert!(
+        status
+            .problem
+            .unwrap()
+            .contains("refusing more file downloads")
+    );
     assert!(status.progress.files_waiting > 0);
     side.assert_same().await;
     side.fake.faults().change(|plan| plan.no_files = false);
@@ -77,7 +82,12 @@ async fn a_long_wait_for_files_is_a_pause_and_not_a_copy_that_runs() {
     side.start(options).await;
     let status = side.until(|s| s.state != "running").await;
     assert_eq!(status.state, "paused", "{status:?}");
-    assert!(status.problem.unwrap().contains("refuses to hand out"));
+    assert!(
+        status
+            .problem
+            .unwrap()
+            .contains("refusing more file downloads")
+    );
     side.assert_same().await;
 }
 
@@ -120,15 +130,21 @@ async fn a_full_server_takes_none_of_the_emoji() {
     assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 0);
 }
 
+/// The limit is for what people add here; a copied server comes whole.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_emoji_limit_leaves_some_out_and_the_copy_goes_on() {
+async fn a_copy_raises_an_emoji_limit_that_is_too_low() {
     let side = Side::new("import-emoji-limit", Spec::default()).await;
-    side.state.store.set_custom_emoji_limit(1).await.unwrap();
+    let store = &side.state.store;
+    store.set_custom_emoji_limit(1).await.unwrap();
     let report = side.copy(Options::default()).await;
-    assert_eq!(side.count("SELECT COUNT(*) FROM custom_emoji").await, 1);
-    let left = about(&report, "emoji_left_out");
-    assert!(!left.is_empty(), "{report:?}");
-    assert_eq!(side.status().await.state, "done");
+    let there = side.fake.world();
+    let all = (there.emoji.len() + there.stickers.len()) as i64;
+    let here = side.count("SELECT COUNT(*) FROM custom_emoji").await;
+    assert_eq!(
+        (here, store.custom_emoji_limit().await.unwrap()),
+        (all, all)
+    );
+    assert!(about(&report, "emoji_left_out").is_empty(), "{report:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

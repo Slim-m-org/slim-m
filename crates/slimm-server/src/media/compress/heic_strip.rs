@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use super::Metadata;
 use super::container_strip::{cleaned_exif, exif_needs_work};
 use super::exif;
+use crate::arrange::Arrange as _;
 
 const HEADER: usize = 8;
 
@@ -58,7 +59,7 @@ pub fn strip(bytes: &[u8], policy: Metadata) -> Option<Vec<u8>> {
 
 /// The ranges sorted, with overlapping and touching ones joined.
 fn merged(mut ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
-    ranges.sort_unstable();
+    ranges.arrange();
     let mut out: Vec<(usize, usize)> = Vec::new();
     for (start, end) in ranges {
         match out.last_mut() {

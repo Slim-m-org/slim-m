@@ -113,8 +113,22 @@ class _PermissionGridViewState extends State<PermissionGridView> {
           for (final group in offeredPermGroups(0))
             for (final spec in group.permissions) spec.label,
         ]),
+        headWidth: headerCellWidth(context, widget.columns),
+        textScale:
+            MediaQuery.textScalerOf(context).scale(AppText.caption.fontSize!) /
+            AppText.caption.fontSize!,
       );
       final groups = _visibleGroups();
+      final headings = {
+        for (final group in groups)
+          group.title: GroupHeaderRow.heightFor(
+            names,
+            title: group.title,
+            count: group.permissions.length,
+            expanded: _isOpen(group),
+            width: box.maxWidth,
+          ),
+      };
       final heights = {
         for (final group in groups)
           for (final spec in group.permissions)
@@ -134,7 +148,7 @@ class _PermissionGridViewState extends State<PermissionGridView> {
           if (groups.isEmpty)
             const _NoMatches()
           else
-            _rows(metrics, groups, heights, box.maxWidth),
+            _rows(metrics, groups, heights, headings, box.maxWidth),
           if (metrics.scrolls)
             Positioned(
               left: metrics.labelWidth,
@@ -144,6 +158,9 @@ class _PermissionGridViewState extends State<PermissionGridView> {
               child: IgnorePointer(
                 child: _EdgeHints(
                   controller: _body,
+                  headingHeight: groups.isEmpty
+                      ? GridMetrics.groupHeaderHeight
+                      : headings[groups.first.title]!,
                   rowHeight: groups.isEmpty || !_isOpen(groups.first)
                       ? metrics.rowHeight
                       : heights[groups.first.permissions.first.bit]!,
@@ -201,6 +218,7 @@ class _PermissionGridViewState extends State<PermissionGridView> {
     GridMetrics metrics,
     List<PermGroup> groups,
     Map<int, double> heights,
+    Map<String, double> headings,
     double width,
   ) {
     final table = Padding(
@@ -215,12 +233,13 @@ class _PermissionGridViewState extends State<PermissionGridView> {
                 for (final group in groups) ...[
                   // A section title spans the whole row: the label column alone cut "Channels & invites" short.
                   SizedBox(
-                    height: GridMetrics.groupHeaderHeight,
+                    height: headings[group.title],
                     child: OverflowBox(
                       alignment: Alignment.centerLeft,
                       minWidth: width,
                       maxWidth: width,
                       child: GroupHeaderRow(
+                        height: headings[group.title]!,
                         title: group.title,
                         count: group.permissions.length,
                         expanded: _isOpen(group),
@@ -256,8 +275,8 @@ class _PermissionGridViewState extends State<PermissionGridView> {
                         // The heading is the named button; this only widens where a pointer reaches it.
                         excludeFromSemantics: true,
                         onTap: () => _toggle(group),
-                        child: const SizedBox(
-                          height: GridMetrics.groupHeaderHeight,
+                        child: SizedBox(
+                          height: headings[group.title],
                           width: double.infinity,
                         ),
                       ),
@@ -287,9 +306,14 @@ class _PermissionGridViewState extends State<PermissionGridView> {
 
 /// Fades and a chevron on whichever side still has columns hidden.
 class _EdgeHints extends StatelessWidget {
-  const _EdgeHints({required this.controller, required this.rowHeight});
+  const _EdgeHints({
+    required this.controller,
+    required this.headingHeight,
+    required this.rowHeight,
+  });
 
   final ScrollController controller;
+  final double headingHeight;
   final double rowHeight;
 
   @override
@@ -302,8 +326,18 @@ class _EdgeHints extends StatelessWidget {
       final max = ready ? controller.position.maxScrollExtent : 1.0;
       return Stack(
         children: [
-          if (offset > 0.5) _Edge(atStart: true, rowHeight: rowHeight),
-          if (offset < max - 0.5) _Edge(atStart: false, rowHeight: rowHeight),
+          if (offset > 0.5)
+            _Edge(
+              atStart: true,
+              headingHeight: headingHeight,
+              rowHeight: rowHeight,
+            ),
+          if (offset < max - 0.5)
+            _Edge(
+              atStart: false,
+              headingHeight: headingHeight,
+              rowHeight: rowHeight,
+            ),
         ],
       );
     },
@@ -311,9 +345,14 @@ class _EdgeHints extends StatelessWidget {
 }
 
 class _Edge extends StatelessWidget {
-  const _Edge({required this.atStart, required this.rowHeight});
+  const _Edge({
+    required this.atStart,
+    required this.headingHeight,
+    required this.rowHeight,
+  });
 
   final bool atStart;
+  final double headingHeight;
   final double rowHeight;
 
   @override
@@ -344,9 +383,7 @@ class _Edge extends StatelessWidget {
           // Level with the first permission row, not the middle of the list.
           child: Padding(
             padding: EdgeInsets.only(
-              top:
-                  GridMetrics.groupHeaderHeight +
-                  (rowHeight - AppSizes.icon16) / 2,
+              top: headingHeight + (rowHeight - AppSizes.icon16) / 2,
             ),
             child: Transform.flip(
               flipX: atStart,

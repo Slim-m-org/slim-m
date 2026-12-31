@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/bounded_image_decode.dart';
 import '../../../format.dart';
 import 'photo_library.dart';
 
@@ -57,7 +58,10 @@ class _PhotoStripTileState extends ConsumerState<PhotoStripTile> {
                   future: _thumb,
                   builder: (context, snap) => snap.data == null
                       ? ColoredBox(color: tokens.surfaceRaised)
-                      : Image.memory(snap.data!, fit: BoxFit.cover),
+                      : Image(
+                          image: BoundedMemoryImage(snap.data!),
+                          fit: BoxFit.cover,
+                        ),
                 ),
                 if (widget.photo.isVideo)
                   Positioned(

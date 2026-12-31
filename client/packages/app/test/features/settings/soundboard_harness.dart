@@ -13,12 +13,12 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/audio/sound_clip_player.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/soundboard_intake.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/soundboard_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'user-me',
@@ -37,6 +37,7 @@ class SoundboardWire {
     bool seeded = false,
     this.custom = false,
     this.switchable = true,
+    this.isOn = true,
   }) {
     if (seeded) {
       clips.add({
@@ -54,6 +55,9 @@ class SoundboardWire {
 
   /// False answers like a server older than the soundboard switch.
   final bool switchable;
+
+  /// Whether calls have the soundboard, where it can be switched at all.
+  final bool isOn;
 
   final clips = <Map<String, Object?>>[
     {'id': 'clip-1', 'name': 'Air horn', 'duration_ms': 1500, 'created_at': 1},
@@ -80,7 +84,7 @@ class SoundboardWire {
           'name': 'slim-m',
           'version': '0.0.0',
           'protocol': 1,
-          'soundboard_enabled': ?(switchable ? true : null),
+          'soundboard_enabled': ?(switchable ? isOn : null),
         }),
         200,
         headers: _json,
@@ -88,7 +92,7 @@ class SoundboardWire {
     }
     if (request.method == 'GET' && path == '/space/settings') {
       return http.Response(
-        jsonEncode({'join_policy': 'invite', 'soundboard_enabled': true}),
+        jsonEncode({'join_policy': 'invite', 'soundboard_enabled': isOn}),
         200,
         headers: _json,
       );

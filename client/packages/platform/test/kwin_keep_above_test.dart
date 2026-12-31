@@ -51,13 +51,23 @@ void main() {
   test('the script names this process and the exact title', () {
     final script = keepAboveScript(pid: 4242, caption: 'slim-m pop-out');
     expect(script, contains('w.pid === 4242'));
-    expect(script, contains("w.caption === 'slim-m pop-out'"));
+    expect(script, contains("const title = 'slim-m pop-out'"));
     expect(script, contains('w.keepAbove = true'));
+  });
+
+  test('a second window with the title, which KWin numbers, is meant too', () {
+    final script = keepAboveScript(pid: 1, caption: 'x');
+    expect(script, contains("w.caption.indexOf(title + ' <') === 0"));
+  });
+
+  test('the script can also let a window go', () {
+    final script = keepAboveScript(pid: 1, caption: 'x', above: false);
+    expect(script, contains('w.keepAbove = false'));
   });
 
   test('a quote in the title cannot end the script string', () {
     final script = keepAboveScript(pid: 1, caption: "it's \\ here");
-    expect(script, contains(r"w.caption === 'it\'s \\ here'"));
+    expect(script, contains(r"const title = 'it\'s \\ here'"));
   });
 
   test('works on Plasma 5 as well as 6', () {

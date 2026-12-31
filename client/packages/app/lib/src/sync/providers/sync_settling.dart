@@ -29,6 +29,11 @@ class SyncSettling extends Notifier<bool> {
   void end() => state = false;
 }
 
+final _heldBack = Expando<bool>();
+
+/// Whether a read of [ref] waits in [syncSettled], so it is not made yet.
+bool isHeldBack(Ref ref) => _heldBack[ref] ?? false;
+
 /// Waits until going live would no longer repeat a read made now.
 ///
 /// Going live never completes it. That is for a provider that watches
@@ -40,8 +45,10 @@ Future<void> syncSettled(Ref ref) {
   final settled = Completer<void>();
   late final ProviderSubscription<bool> waiting;
   Timer? limit;
+  _heldBack[ref] = true;
   void stop() {
     limit?.cancel();
+    _heldBack[ref] = false;
     waiting.close();
     if (ref.read(syncResyncProvider) == resyncs) settled.complete();
   }
@@ -56,6 +63,9 @@ Future<void> syncSettled(Ref ref) {
   ref.onResume(() {
     if (!settled.isCompleted && ref.read(syncSettlingProvider)) start();
   });
-  ref.onDispose(() => limit?.cancel());
+  ref.onDispose(() {
+    limit?.cancel();
+    _heldBack[ref] = false;
+  });
   return settled.future;
 }

@@ -95,6 +95,11 @@ pub(crate) struct ChannelDto {
     /// worth annotating this way.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) restricted: Option<bool>,
+    /// While the sync with a Discord server carries this channel: `replies` when an answer to a
+    /// message with `on_discord` can go there, `in` when messages only come from there. Absent
+    /// otherwise. On `listChannels`, `openThread`, the answer to a change and the live frames.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) discord_sync: Option<&'static str>,
 }
 
 impl From<Channel> for ChannelDto {
@@ -124,6 +129,7 @@ impl From<Channel> for ChannelDto {
             room_lobby_id: channel.room.lobby_id.map(|id| id.to_string()),
             room_locked: channel.room.is_room().then_some(channel.room.locked),
             restricted: None,
+            discord_sync: None,
         }
     }
 }
@@ -134,6 +140,13 @@ impl ChannelDto {
         Self {
             restricted: Some(restricted),
             ..Self::from(channel)
+        }
+    }
+
+    pub(crate) fn synced(self, discord_sync: Option<&'static str>) -> Self {
+        Self {
+            discord_sync,
+            ..self
         }
     }
 }

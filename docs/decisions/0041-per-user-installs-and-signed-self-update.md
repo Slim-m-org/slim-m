@@ -160,7 +160,7 @@ There is a window between them with no bundle at the path; a failed second renam
 macOS has no launcher, so the app counts its own starts in `pending.tries` under `~/Library/Application Support/slim-m/self-update`, and the third start that still finds `pending` moves the previous bundle back and restarts into it.
 That counter only sees starts that reach Dart: a bundle the kernel kills for a bad signature is caught by the verify step before the swap, not by the rollback.
 After the app has stayed up for twenty seconds the pending marker and every leftover are cleared, and one previous bundle is kept, as on Linux and Windows, so a subtly broken update can still be reverted by hand; the next update replaces it.
-The release zip is ad-hoc signed, not Developer ID signed or notarized.
+The release zip is ad-hoc signed, not Developer ID signed or notarized (from 0.176 on it is both).
 An ad-hoc bundle that the updater itself downloaded runs because it carries no quarantine flag, but a first install the user downloaded in a browser is still subject to Gatekeeper, and a bundle that loses its signature is refused.
 
 ## Addendum, 2026-11-19: one run folder for the firewall

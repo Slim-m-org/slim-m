@@ -14,6 +14,7 @@ extension _CanvasPaneGestures on _CanvasPaneState {
         ref.read(armedStampProvider).content == null) {
       return showBoardStampPicker(
         context,
+        channelId: widget.channelId,
         onPicked: () => _onToolChanged(CanvasTool.stamp),
       );
     }

@@ -24,13 +24,16 @@ const _scripting = DBusObjectPath.unchecked('/Scripting');
 const _scriptingInterface = 'org.kde.kwin.Scripting';
 const _plugin = 'slimm-keep-above';
 
-/// The KWin script that sets `keepAbove` on this process's window titled [caption].
-String keepAboveScript({required int pid, required String caption}) {
+/// The KWin script that sets `keepAbove` to [above] on this process's windows titled [caption]; KWin adds a number, as in "title <2>", to all but one of them.
+String keepAboveScript(
+    {required int pid, required String caption, bool above = true}) {
   final title = caption.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
   return '''
 const windows = workspace.windowList ? workspace.windowList() : workspace.clientList();
+const title = '$title';
 for (const w of windows) {
-  if (w.pid === $pid && w.caption === '$title') w.keepAbove = true;
+  const named = w.caption === title || w.caption.indexOf(title + ' <') === 0;
+  if (w.pid === $pid && named) w.keepAbove = $above;
 }
 ''';
 }
@@ -39,24 +42,26 @@ for (const w of windows) {
 final _queue = SerialQueue();
 var _loads = 0;
 
-/// Asks KWin to keep this process's window titled [caption] above others; false where KWin is not running, the script did not run, or KWin did not answer within [timeout].
+/// Asks KWin to keep this process's window titled [caption] above others, or with [above] false no longer to; false where KWin is not running, the script did not run, or KWin did not answer within [timeout].
 Future<bool> kwinKeepAbove(
   String caption, {
+  bool above = true,
   DBusClient? client,
   Duration timeout = const Duration(seconds: 10),
 }) =>
     _queue.run(
-      () =>
-          _keepAbove(caption, client).timeout(timeout, onTimeout: () => false),
+      () => _keepAbove(caption, above, client)
+          .timeout(timeout, onTimeout: () => false),
     );
 
-Future<bool> _keepAbove(String caption, DBusClient? client) async {
+Future<bool> _keepAbove(String caption, bool above, DBusClient? client) async {
   final bus = client ?? DBusClient.session();
   final plugin = '$_plugin-${_loads++}';
   final dir = await Directory.systemTemp.createTemp('slimm-kwin-');
   try {
     final file = File('${dir.path}/keep_above.js');
-    await file.writeAsString(keepAboveScript(pid: pid, caption: caption));
+    await file.writeAsString(
+        keepAboveScript(pid: pid, caption: caption, above: above));
     await _unload(bus, plugin);
     final loaded = await bus.callMethod(
       destination: _service,

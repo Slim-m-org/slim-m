@@ -35,7 +35,7 @@ void main() {
     expect(find.byIcon(AppIcons.chevronDown), findsOneWidget);
   });
 
-  testWidgets('a long summary ellipsizes before the title at 2x text scale', (
+  testWidgets('a summary without room beside its title goes under it, whole', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 800);
@@ -58,15 +58,44 @@ void main() {
 
     expect(tester.takeException(), isNull);
     final title = tester.getSize(find.text('Permissions'));
-    final summary = tester.getSize(
-      find.text('None granted at all for this bot'),
+    final summary = find.text('None granted at all for this bot');
+    expect(
+      tester.getTopLeft(summary).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.text('Permissions')).dy),
     );
-    expect(summary.width, lessThan(390 - title.width));
+    expect(
+      tester.renderObject<RenderParagraph>(summary).didExceedMaxLines,
+      isFalse,
+    );
     final renderTitle = tester.renderObject<RenderParagraph>(
       find.text('Permissions'),
     );
     expect(renderTitle.didExceedMaxLines, isFalse);
     expect(title.width, greaterThan(250));
+  });
+
+  testWidgets('a long title leaves a short summary its width on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: const Scaffold(
+          body: DefaultTextStyle(
+            style: TextStyle(letterSpacing: -4),
+            child: SettingsDisclosure(
+              title: 'Emoji, stickers and sounds',
+              summary: '3',
+              children: [],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.text('3')).width, greaterThan(0));
   });
 
   testWidgets('the compact row grows to a touch target at touch widths', (

@@ -154,7 +154,7 @@ void main() {
     ('lands', () => _saved('slow rewrite')),
     ('is refused', _refused),
   ]) {
-    testWidgets('a save that $name after its field was cancelled and '
+    testWidgets('a save that $name after its field was canceled and '
         'reopened leaves the new field alone', (tester) async {
       final edits = _Edits([answer])..gate = Completer<void>();
       final harness = await _pump(tester, edits);

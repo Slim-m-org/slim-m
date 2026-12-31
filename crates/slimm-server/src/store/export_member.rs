@@ -12,7 +12,10 @@ use crate::ids::UserId;
 const PROFILE: &str = "SELECT id, username, display_name, pronouns, about, status_text,
         profile_color_rgb,
         CASE profile_ring WHEN 0 THEN 'false' ELSE 'true' END AS profile_ring_json,
-        COALESCE(call_tile, 'banner') AS call_tile, call_tile_rgb, created_at, avatar_updated_at, banner_updated_at,
+        CASE WHEN call_tile_picture_chosen = 1 AND call_tile_picture_updated_at IS NOT NULL
+                  AND COALESCE(call_tile, 'banner') = 'banner' THEN 'picture'
+             ELSE COALESCE(call_tile, 'banner') END AS call_tile,
+        call_tile_rgb, created_at, avatar_updated_at, banner_updated_at, call_tile_picture_updated_at,
         (SELECT nickname FROM member_nicknames WHERE user_id = ?1) AS nickname,
         (SELECT json_group_array(json_object('id', lower(hex(r.id)), 'name', r.name))
            FROM member_roles mr JOIN roles r ON r.id = mr.role_id
@@ -59,14 +62,16 @@ const MESSAGES: &str = concat!(
         CASE WHEN COALESCE(tpc.kind, c.kind) = 'dm' THEN NULL ELSE c.name END AS channel_name,
         c.parent_message_id AS thread_of_message_id,
         m.seq, m.content, m.is_encrypted, m.created_at, m.edited_at, m.reply_to_id,
-        (SELECT json_group_array(json_object('sha256', lower(hex(ma.sha256)),
+        (SELECT json_group_array(json_patch(json_object('sha256', lower(hex(ma.sha256)),
                 'filename', COALESCE(ma.filename, a.filename), 'content_type', a.content_type,
                 'size', a.size,
                 'spoiler', json(CASE ma.spoiler WHEN 1 THEN 'true' ELSE 'false' END),
                 'included', json(CASE WHEN EXISTS (SELECT 1 FROM attachment_uploaders au
                         WHERE au.sha256 = ma.sha256 AND au.uploaded_by = ?1)
-                    THEN 'true' ELSE 'false' END)))
+                    THEN 'true' ELSE 'false' END)),
+                json_object('width', v.width, 'height', v.height)))
            FROM message_attachments ma JOIN attachments a ON a.sha256 = ma.sha256
+           LEFT JOIN attachment_video_sizes v ON v.sha256 = ma.sha256
           WHERE ma.message_id = m.id) AS attachments_json,
         CASE WHEN f.message_id IS NULL THEN NULL ELSE json_object(
             'origin_message_id', lower(hex(f.origin_message_id)),
@@ -125,6 +130,9 @@ const NOTES: &str = "SELECT n.subject_id, u.username AS subject_username, n.body
         n.created_at, n.updated_at
      FROM user_notes n JOIN users u ON u.id = n.subject_id
      WHERE n.author_id = ?1 ORDER BY n.subject_id";
+
+// Not the sealed bytes: an archive goes to more places than the list may (decision 0174).
+const SPACE_LIST: &str = "SELECT updated_at FROM space_lists WHERE user_id = ?1";
 
 const BLOCKS: &str = "SELECT b.blocked_id, u.username AS blocked_username, b.created_at
      FROM user_blocks b JOIN users u ON u.id = b.blocked_id
@@ -192,7 +200,7 @@ const TRANSCRIPT_MARKS: &str = concat!(
 const ATTACHMENTS: &str = concat!(
     "SELECT lower(hex(a.sha256)) AS sha256, a.size, a.content_type,
         (SELECT filename FROM attachment_uploaders
-          WHERE sha256 = a.sha256 AND uploaded_by = ?1) AS filename
+          WHERE sha256 = a.sha256 AND uploaded_by = ?1) AS filename, a.full_size
      FROM attachments a
      WHERE EXISTS (SELECT 1 FROM attachment_uploaders au
                     WHERE au.sha256 = a.sha256 AND au.uploaded_by = ?1)
@@ -235,6 +243,13 @@ impl Store {
         user: UserId,
     ) -> anyhow::Result<Option<serde_json::Value>> {
         self.one_row(SETTINGS, user.0).await
+    }
+
+    pub async fn export_member_space_list(
+        &self,
+        user: UserId,
+    ) -> anyhow::Result<Option<serde_json::Value>> {
+        self.one_row(SPACE_LIST, user.0).await
     }
 
     pub fn export_member_linked_accounts(&self, user: UserId) -> RowStream {

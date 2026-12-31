@@ -28,6 +28,7 @@ use crate::http::in_process::Meter;
 use crate::http::ws::bridge::Online;
 use crate::hub::PendingGuard;
 use crate::ratelimit::Class;
+use crate::serve::MaybeStopping;
 use crate::store::SessionContext;
 
 /// Discord's own, and well inside the time after which a silent connection is dropped.
@@ -86,7 +87,7 @@ pub(super) async fn serve(
     socket: WebSocket,
     discord: Discord,
     opening: Opening,
-    pending: PendingGuard,
+    (pending, stopping): (PendingGuard, MaybeStopping),
 ) {
     let (sink, stream) = socket.split();
     let packing = Packing::named(opening.packing.as_deref());
@@ -106,7 +107,7 @@ pub(super) async fn serve(
     };
     let end = match refused {
         Some(code) => End::Code(code),
-        None => match converse(&mut wire, discord, opening, pending).await {
+        None => match converse(&mut wire, discord, opening, (pending, stopping)).await {
             Ok(()) => End::Gone,
             Err(end) => end,
         },
@@ -125,12 +126,15 @@ async fn converse(
     wire: &mut Wire,
     discord: Discord,
     opening: Opening,
-    pending: PendingGuard,
+    (pending, mut stopping): (PendingGuard, MaybeStopping),
 ) -> Step<()> {
     wire.control(op::HELLO, hello()).await?;
     let deadline = Instant::now() + discord.app.hub.bot_auth_deadline();
     let mut attached = loop {
-        let next = tokio::time::timeout_at(deadline, wire.next()).await;
+        let next = tokio::select! {
+            next = tokio::time::timeout_at(deadline, wire.next()) => next,
+            () = stopping.begun() => return Err(End::Restart),
+        };
         let Ok(next) = next else {
             let limiter = &discord.app.limiter;
             limiter.check(Class::HelloFailure, &opening.address);
@@ -151,7 +155,7 @@ async fn converse(
         }
     };
     drop(pending);
-    let done = pump(wire, &mut attached).await;
+    let done = pump(wire, &mut attached, &mut stopping).await;
     if let Err(End::Left) = done {
         attached.out.close();
         let _ = attached.orders.send(Order::EndIfAlone).await;
@@ -161,7 +165,7 @@ async fn converse(
 
 /// Both directions until one side ends. As on Discord, only the bot's heartbeats say that it
 /// is alive: a library with a WebSocket reader of its own may not know what a ping is.
-async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
+async fn pump(wire: &mut Wire, attached: &mut Attached, stopping: &mut MaybeStopping) -> Step<()> {
     let liveness = attached.discord.app.hub.liveness_deadline();
     let mut heard = Instant::now();
     loop {
@@ -185,6 +189,8 @@ async fn pump(wire: &mut Wire, attached: &mut Attached) -> Step<()> {
                 heard = Instant::now();
                 incoming(wire, attached, frame?).await?;
             }
+            // Without a goodbye a bot waits for its heartbeats to go unanswered.
+            () = stopping.begun() => return Err(End::Restart),
             () = tokio::time::sleep_until(heard + liveness) => {
                 return Err(End::Code(Close::SessionTimedOut));
             }

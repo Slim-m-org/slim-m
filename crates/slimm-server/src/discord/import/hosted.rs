@@ -3,6 +3,8 @@
 //! gate has it, and `SLIMM_MOVE_GATE_KEY` opens only the one server that was proven there. The
 //! owner of that server agreed on the host's pages, so no code is typed at Discord.
 
+mod host_says;
+
 use slimm_discord::ids::Snowflake;
 use slimm_discord_reader::Agreement;
 use uuid::Uuid;
@@ -15,10 +17,15 @@ use crate::ids::UserId;
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState, NewImport};
 
+pub use host_says::HostMove;
+pub(super) use host_says::HostSays;
+
 /// The gate, and the key it knows this Space by.
 pub(super) struct Gate {
     pub url: String,
     pub key: String,
+    /// The app asks the host itself for the next step, so there is no page of the host to send anybody to.
+    pub has_line: bool,
 }
 
 impl Gate {
@@ -27,6 +34,7 @@ impl Gate {
         Some(Self {
             url: url.trim_end_matches('/').to_owned(),
             key: config.move_gate_key.clone()?,
+            has_line: config.host_line_url.is_some(),
         })
     }
 }
@@ -51,6 +59,7 @@ pub struct Wish {
     /// The address of this Space, as they were shown it.
     pub space: String,
     pub files: HostedFiles,
+    pub optimize_files: bool,
 }
 
 impl Imports {
@@ -60,6 +69,7 @@ impl Imports {
         let gate = inner.gate.as_ref().map(|gate| Gate {
             url: gate.url.clone(),
             key: gate.key.clone(),
+            has_line: gate.has_line,
         });
         let known = (inner.slack.clone(), inner.address.clone());
         Self::made(inner.config.clone(), known, gate)
@@ -103,9 +113,13 @@ impl Imports {
             };
             self.agreed(state, import.id, &agreement).await?;
         }
+        // A second copy brings what is new, and a name changed since the first one stays.
+        let is_later = state.store.is_later_discord_copy(import.id).await?;
         let options = Options {
+            identity: !is_later,
             files: wish.files != HostedFiles::None,
             files_that_fit: wish.files == HostedFiles::Newest,
+            optimize_files: wish.optimize_files,
             // Our bot asks for no right to see them.
             private_threads: false,
             ..Options::default()
@@ -175,6 +189,7 @@ impl Imports {
         let id = id.ok_or(Refusal::Conflict("another copy is not finished"))?;
         self.watch(state);
         *live = Some(Live::new(id, Some(reader), self.0.code.clone()));
+        super::tell::open_apps(state);
         state.store.discord_import(id).await?.ok_or(ENDED)
     }
 }

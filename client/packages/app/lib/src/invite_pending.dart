@@ -27,7 +27,7 @@ final tappedSpaceProvider = StateProvider<Uri?>((ref) => null);
 /// Hands the invite in a web `/join?server=&code=` URL to [tappedInviteProvider]
 /// and returns the clean location to continue to, or null when [uri] has none.
 ///
-/// This is where the landing page's "Open in browser" button arrives. The
+/// This is where the landing page's "Open in web" button arrives. The
 /// state is written on a microtask because a redirect can run while the
 /// router is still being built.
 String? claimWebInvite(Ref ref, Uri uri) {

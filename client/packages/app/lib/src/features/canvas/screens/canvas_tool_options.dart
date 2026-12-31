@@ -49,7 +49,7 @@ List<ControlOptionEntry> _penOptions(
   ValueChanged<CanvasPenStyle> onChanged,
   List<ControlSwatch> colours,
 ) => [
-  ControlSwatchGroup(heading: 'Colour', swatches: colours),
+  ControlSwatchGroup(heading: 'Color', swatches: colours),
   ControlSliderGroup(
     heading: 'Size',
     value: pen.width,

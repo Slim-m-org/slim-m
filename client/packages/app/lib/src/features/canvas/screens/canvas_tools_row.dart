@@ -151,6 +151,7 @@ class _CanvasToolsRowState extends State<CanvasToolsRow> {
             controller: _toolsScroll,
             scrollDirection: Axis.horizontal,
             child: CanvasToolButtons(
+              channelId: widget.data.channelId,
               tool: widget.data.tool,
               onToolChanged: widget.data.onToolChanged,
               canDraw: widget.data.canDraw,

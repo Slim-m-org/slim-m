@@ -17,9 +17,12 @@ import 'link_modal.dart';
 /// from a `slimm://` link or a web redirect. Coming back to the app asks for
 /// links made elsewhere, such as in another tab.
 class LinkOutcomes extends ConsumerStatefulWidget {
-  const LinkOutcomes({super.key, required this.child});
+  const LinkOutcomes({super.key, required this.child, this.tellsDone = false});
 
   final Widget child;
+
+  /// No row here shows the linked account, so a link that finished before this mounted opens its window.
+  final bool tellsDone;
 
   @override
   ConsumerState<LinkOutcomes> createState() => _LinkOutcomesState();
@@ -31,7 +34,7 @@ class _LinkOutcomesState extends ConsumerState<LinkOutcomes> {
     super.initState();
     // A link that finished while this page was away is already on its row.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || widget.tellsDone) return;
       final open = ref.read(openLinkModalProvider);
       for (final service in LinkService.values) {
         if (service != open && ref.read(service.status) is LinkDone) {
@@ -40,7 +43,10 @@ class _LinkOutcomesState extends ConsumerState<LinkOutcomes> {
       }
     });
     _showAfterFrame(
-      (status) => status is LinkFinishing || status is LinkFailed,
+      (status) =>
+          status is LinkFinishing ||
+          status is LinkFailed ||
+          (widget.tellsDone && status is LinkDone),
     );
   }
 

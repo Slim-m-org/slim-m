@@ -22,6 +22,7 @@
 /// the moment this device opens or messages them again.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -247,7 +248,7 @@ class DmRowFrame extends ConsumerWidget {
               if (inCall) {
                 ref.read(dmCallOpenProvider.notifier).state = channel.id;
               }
-              context.go(Routes.channel(channel.id));
+              context.go(Routes.channel(channel.id), extra: CallPress());
             },
           )),
         ),

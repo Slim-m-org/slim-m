@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// "View server as this role" (decision 0124): which role the shell is showing the server as.
+/// "View Space as this role" (decision 0124): which role the shell is showing the server as.
 ///
 /// Held in memory only. Nothing here is written to the local store or to any real channel state.
 library;

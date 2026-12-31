@@ -33,6 +33,8 @@ pub struct RecordingRoomService {
     failing_listings: Arc<AtomicBool>,
     failing_removals: Arc<AtomicBool>,
     failing_updates: Arc<AtomicBool>,
+    /// How many more updates of each identity are refused.
+    refused_updates: Arc<Mutex<HashMap<String, usize>>>,
 }
 
 impl RecordingRoomService {
@@ -49,6 +51,23 @@ impl RecordingRoomService {
     /// Makes every `UpdateParticipant` answer a server error until turned off.
     pub fn fail_updates(&self, failing: bool) {
         self.failing_updates.store(failing, Ordering::SeqCst);
+    }
+
+    /// Refuses the next `times` updates of `user` alone, which then change nothing in the room.
+    pub fn refuse_updates_of(&self, user: UserId, times: usize) {
+        let mut refused = self.refused_updates.lock().unwrap();
+        refused.insert(user.to_string(), times);
+    }
+
+    fn refuses_update(&self, body: &Value) -> bool {
+        let mut refused = self.refused_updates.lock().unwrap();
+        match refused.get_mut(body["identity"].as_str().unwrap_or_default()) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Makes these users the room's participants, each with a session id derived from its user id.
@@ -222,6 +241,9 @@ async fn update_participant(
     State(recorder): State<RecordingRoomService>,
     Json(body): Json<Value>,
 ) -> StatusCode {
+    if recorder.refuses_update(&body) {
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
     recorder.apply_attributes(&body);
     recorder.updates.lock().unwrap().push(body);
     let delay = *recorder.update_delay.lock().unwrap();

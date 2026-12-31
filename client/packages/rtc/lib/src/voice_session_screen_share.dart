@@ -11,6 +11,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'broadcast_bridge.dart';
+import 'browser_share_surface.dart';
 import 'desktop_sources.dart';
 import 'portal_share_choice.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, reportFailure;
@@ -376,6 +377,7 @@ class VoiceScreenShare {
   Future<({int width, int height})?> _measureAndKeep(
     MediaStream stream,
   ) async {
+    localShareSurface.value ??= browserShareSurface(stream);
     final size = await measureCapturedSize(stream);
     if (size != null) {
       localShareCapturedSize.value = size;

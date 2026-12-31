@@ -13,6 +13,13 @@ use super::{
 };
 use crate::ids::{ChannelId, UserId};
 
+/// What became of the hands of one call that were all to go down.
+pub struct HandsLowered {
+    pub any: bool,
+    /// Why one of them is still up; asking again tries it once more.
+    pub refused: Option<VoiceError>,
+}
+
 impl VoiceService {
     /// Removes a participant from a channel's room immediately.
     ///
@@ -137,18 +144,20 @@ impl VoiceService {
         Ok(true)
     }
 
-    /// Lowers every hand the room shows and returns whether there was one. One the SFU refuses
-    /// fails the whole call, which can be repeated.
-    pub async fn lower_all_hands(&self, channel_id: ChannelId) -> Result<bool, VoiceError> {
+    /// Lowers every hand the room shows. One the SFU refuses keeps none of the others up.
+    pub async fn lower_all_hands(&self, channel_id: ChannelId) -> Result<HandsLowered, VoiceError> {
         self.raised_hands.lower_all(channel_id);
         let present = self.list_participants(channel_id).await?;
         let up = present.iter().filter(|p| p.hand_raised_at.is_some());
-        let lowered = futures_util::future::try_join_all(up.map(|p| {
+        let answers = futures_util::future::join_all(up.map(|p| {
             self.raised_hands.lower(channel_id, p.user_id);
             self.clear_hand(channel_id, p.user_id)
         }))
-        .await?;
-        Ok(!lowered.is_empty())
+        .await;
+        Ok(HandsLowered {
+            any: answers.iter().any(Result::is_ok),
+            refused: answers.into_iter().find_map(Result::err),
+        })
     }
 
     async fn clear_hand(&self, channel_id: ChannelId, user_id: UserId) -> Result<(), VoiceError> {

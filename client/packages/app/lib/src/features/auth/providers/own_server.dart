@@ -10,7 +10,6 @@ import '../../../providers/web_session.dart';
 import '../../../server_address_reduction.dart';
 import '../../../server_scheme_policy.dart';
 import 'first_contact.dart';
-import 'server_identity_proof.dart';
 
 /// Whether [server] is the address the page at [page] was loaded from.
 bool isPageServer(Uri server, Uri? page) =>
@@ -50,15 +49,13 @@ Future<void> adoptPageServer(
   }
 }
 
-/// So the form offers a Space never met here as new, not as "Welcome back".
+/// So the form offers a Space never signed in to here as new, not as "Welcome back".
 Future<void> _noteFirstContact(ProviderContainer container, Uri origin) async {
-  final handle = identityHandleFor(origin);
-  try {
-    if (await container.read(keyStoreProvider).read(handle) != null) return;
-  } catch (error, stack) {
-    AppLog.swallowed(LogTag.auth, 'Could not read a pinned key', error, stack);
-  }
-  container
-      .read(firstContactServersProvider.notifier)
-      .update((handles) => {...handles, handle});
+  final keyStore = container.read(keyStoreProvider);
+  if (!await neverSignedIn(keyStore, origin)) return;
+  await noteFirstContact(
+    container.read(firstContactServersProvider.notifier),
+    keyStore,
+    origin,
+  );
 }

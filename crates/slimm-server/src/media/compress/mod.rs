@@ -6,25 +6,38 @@
 //! anything that moves, or that no decoder here handles, is left alone. The
 //! caller stores the result only when [`compress`] returns one.
 
+use image::ImageDecoder;
+
 use super::image_header;
 
 mod classify;
 mod container_strip;
+mod cost;
 mod decode;
 mod exif;
 mod heic_strip;
 mod jpeg_out;
 mod jpeg_segments;
+mod png_chunks;
 mod png_opt;
+mod shrink;
 mod sniff;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_colour;
+#[cfg(test)]
+mod tests_memory;
+#[cfg(test)]
+mod tests_shrink;
+#[cfg(test)]
 mod tests_tiff;
 
 pub use container_strip::strip as strip_metadata;
+pub use cost::peak_bytes;
 pub use jpeg_encoder::SamplingFactor;
 pub use jpeg_out::{DEFAULT as DEFAULT_SETTINGS, Settings, TableKind};
+pub use shrink::{is_whole, shrink, shrinkable_kind};
 pub use sniff::Kind;
 
 /// The extensions a new deployment lists: photo formats that clients draw or cannot draw at all.
@@ -152,20 +165,26 @@ pub fn decode_reduced_jpeg(
         kind: Kind::Jpeg,
         width,
         height,
-        coefficient_bytes_per_pixel: 0,
+        ..Candidate::default()
     };
     let decoded = decode::decode(candidate, bytes, long_edge)?;
     Some((decoded.image, decoded.orientation))
 }
 
 /// A file worth decoding: the format, and how many pixels that costs.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Candidate {
     pub kind: Kind,
     pub width: u32,
     pub height: u32,
     /// What a progressive JPEG's whole-frame coefficients cost per pixel; 0 for any other file.
     pub coefficient_bytes_per_pixel: u64,
+    /// What a pixel takes once decoded; 0 for a HEIC, whose decoder has a rate of its own.
+    pub decoded_bytes_per_pixel: u64,
+    /// What a pixel takes in the file before that is packed; it only counts for a PNG.
+    pub raw_bits_per_pixel: u64,
+    /// How many pixels share a colour across and down, in a JPEG.
+    pub chroma: (u8, u8),
 }
 
 impl Candidate {
@@ -188,33 +207,40 @@ pub fn inspect(kind: Kind, bytes: &[u8]) -> Option<Candidate> {
     if sniff::is_animated_or_multipage(kind, bytes) {
         return None;
     }
-    let (w, h) = dimensions(kind, bytes)?;
-    let pixels = u64::from(w) * u64::from(h);
-    (pixels > 0 && pixels <= MAX_SOURCE_PIXELS).then_some(Candidate {
-        kind,
-        width: w,
-        height: h,
-        coefficient_bytes_per_pixel: if kind == Kind::Jpeg {
-            image_header::jpeg_coefficient_bytes_per_pixel(bytes)
-        } else {
-            0
-        },
-    })
+    let mut found = header(kind, bytes)?;
+    if kind == Kind::Jpeg {
+        found.coefficient_bytes_per_pixel = image_header::jpeg_coefficient_bytes_per_pixel(bytes);
+        found.chroma = image_header::jpeg_chroma(bytes);
+    }
+    (1..=MAX_SOURCE_PIXELS)
+        .contains(&found.pixels())
+        .then_some(found)
 }
 
-fn dimensions(kind: Kind, bytes: &[u8]) -> Option<(u32, u32)> {
+fn header(kind: Kind, bytes: &[u8]) -> Option<Candidate> {
     if kind == Kind::Heic {
         use zune_heic::HeifDecoder;
         use zune_heic::zune_core::bytestream::ZCursor;
         let mut decoder = HeifDecoder::new(ZCursor::new(bytes));
         decoder.decode_headers().ok()?;
-        return Some((decoder.width()? as u32, decoder.height()? as u32));
+        return Some(Candidate {
+            kind,
+            width: decoder.width()? as u32,
+            height: decoder.height()? as u32,
+            ..Candidate::default()
+        });
     }
-    image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()?
-        .into_dimensions()
-        .ok()
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes));
+    let decoder = reader.with_guessed_format().ok()?.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    Some(Candidate {
+        kind,
+        width,
+        height,
+        decoded_bytes_per_pixel: u64::from(decoder.color_type().bytes_per_pixel()),
+        raw_bits_per_pixel: u64::from(decoder.original_color_type().bits_per_pixel()),
+        ..Candidate::default()
+    })
 }
 
 /// The smaller replacement for `bytes`, or `None` to store the upload as sent.
@@ -226,9 +252,10 @@ pub fn compress(
 ) -> Option<Compressed> {
     let kind = candidate.kind;
     let worth_storing = |result: &Compressed| {
-        let keeps_format = result.content_type == source_type(kind);
-        let smaller = result.bytes.len() * 100 <= bytes.len() * (100 - MIN_SAVING_PERCENT);
-        kind.needs_conversion() || smaller || (keeps_format && result.bytes.len() < bytes.len())
+        let is_lossless = kind == Kind::Png && result.content_type == kind.content_type();
+        kind.needs_conversion()
+            || saves_enough(result.bytes.len(), bytes.len())
+            || (is_lossless && result.bytes.len() < bytes.len())
     };
     match kind {
         Kind::Jpeg => recompress_photo(candidate, bytes, policy, settings)
@@ -238,65 +265,17 @@ pub fn compress(
     }
 }
 
+fn saves_enough(made: usize, source: usize) -> bool {
+    made * 100 <= source * (100 - MIN_SAVING_PERCENT)
+}
+
 /// The upload with the policy's metadata removed and nothing else changed, or `None` when it has none to remove.
 pub fn strip_only(kind: Kind, bytes: &[u8], metadata: Metadata) -> Option<Compressed> {
     container_strip::strip(kind, bytes, metadata).map(|bytes| Compressed {
         bytes,
-        content_type: source_type(kind),
+        content_type: kind.content_type(),
         extension: kind.extensions()[0],
     })
-}
-
-/// The most memory compressing this file can hold at once, in bytes: the
-/// source, the decoded pixels (reduced when a JPEG is decoded at a smaller
-/// DCT scale), the resized pixels (full size for PNG, BMP and TIFF, which end up
-/// as an unshrunk PNG), a progressive JPEG's whole-frame coefficients and a fixed
-/// allowance for codec state.
-/// Per-pixel factors come from measured peaks in docs/research/media-compression.md.
-pub fn peak_bytes(candidate: Candidate, source_len: u64, settings: &Settings) -> u64 {
-    let (w, h) = (u64::from(candidate.width), u64::from(candidate.height));
-    let edge = w.max(h);
-    let cap = u64::from(settings.long_edge);
-    let divisor = if candidate.kind == Kind::Jpeg {
-        decode::jpeg_scale_divisor(candidate.width, candidate.height, settings.long_edge)
-    } else {
-        1
-    };
-    let decoded_px = (w / divisor).max(1) * (h / divisor).max(1);
-    let resized = edge > cap && matches!(candidate.kind, Kind::Jpeg | Kind::Heic | Kind::Webp);
-    let out_px = if resized {
-        (w * cap / edge).max(1) * (h * cap / edge).max(1)
-    } else {
-        decoded_px
-    };
-    let per_decoded_pixel = match candidate.kind {
-        Kind::Jpeg => JPEG_BYTES_PER_PIXEL,
-        Kind::Heic => HEIC_BYTES_PER_PIXEL,
-        _ => OTHER_BYTES_PER_PIXEL,
-    };
-    source_len
-        + decoded_px * per_decoded_pixel
-        + out_px * RESIZED_BYTES_PER_PIXEL
-        + candidate.pixels() * candidate.coefficient_bytes_per_pixel
-        + FIXED_BYTES
-}
-
-const JPEG_BYTES_PER_PIXEL: u64 = 5;
-const HEIC_BYTES_PER_PIXEL: u64 = 7;
-const OTHER_BYTES_PER_PIXEL: u64 = 8;
-const RESIZED_BYTES_PER_PIXEL: u64 = 4;
-const FIXED_BYTES: u64 = 24 * 1024 * 1024;
-
-fn source_type(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Jpeg => "image/jpeg",
-        Kind::Png => "image/png",
-        Kind::Webp => "image/webp",
-        Kind::Heic => "image/heic",
-        Kind::Avif => "image/avif",
-        Kind::Bmp => "image/bmp",
-        Kind::Tiff => "image/tiff",
-    }
 }
 
 fn jpeg(bytes: Vec<u8>) -> Compressed {
@@ -325,8 +304,9 @@ fn recompress_photo(
     policy: &Policy,
     settings: &Settings,
 ) -> Option<Compressed> {
+    let settings = settings.for_picture(&candidate);
     let decoded = decode::decode(candidate, bytes, settings.long_edge)?;
-    jpeg_out::encode(decoded, policy.metadata, settings).map(jpeg)
+    jpeg_out::encode(decoded, policy.metadata, &settings).map(jpeg)
 }
 
 fn convert(
@@ -336,19 +316,34 @@ fn convert(
     settings: &Settings,
 ) -> Option<Compressed> {
     let kind = candidate.kind;
+    let pack = || png_opt::optimize(bytes, policy.metadata).map(png);
+    if kind == Kind::Png {
+        let says = png_chunks::read(bytes);
+        let keeps = policy.metadata == Metadata::Keep;
+        if keeps && says.has_tail {
+            return None;
+        }
+        if says.has_own_colours || (keeps && says.has_more) {
+            return pack();
+        }
+    }
+    let settings = settings.for_picture(&candidate);
     let decoded = decode::decode(candidate, bytes, settings.long_edge)?;
-    let transparent = decoded.has_transparency();
-    let graphic = !transparent && classify::is_graphic(&decoded.image);
-    match (kind, transparent || graphic) {
-        (Kind::Png, true) => png_opt::optimize(bytes, policy.metadata).map(png),
+    let is_drawn = decoded.has_transparency() || classify::is_graphic(&decoded.image);
+    match (kind, is_drawn) {
+        (Kind::Png, true) => {
+            // The packer unpacks the file once more, so both would be held at once.
+            drop(decoded);
+            pack()
+        }
         (Kind::Webp, true) => None,
         (_, true) => {
             let mut upright = decoded.image;
             decode::apply_orientation(&mut upright, decoded.orientation);
-            png_opt::encode(&upright, decoded.icc.as_deref(), policy.metadata).map(png)
+            png_opt::encode(upright, decoded.icc.as_deref(), policy.metadata).map(png)
         }
-        (Kind::Webp, false) if !needs_shrink(&decoded, settings) => None,
-        (_, false) => jpeg_out::encode(decoded, policy.metadata, settings).map(jpeg),
+        (Kind::Webp, false) if !needs_shrink(&decoded, &settings) => None,
+        (_, false) => jpeg_out::encode(decoded, policy.metadata, &settings).map(jpeg),
     }
 }
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-"""The space banner and icon, profile banners, linked pictures, pictures of copied posts and kept originals are backed up.
+"""The space banner and icon, profile banners, call tile pictures, linked pictures, pictures of copied posts and kept originals are backed up.
 
 A backup that passed its drill once restored into a server answering 500 for
 all of these, because only attachments and users' own avatars were mirrored.
@@ -58,6 +58,7 @@ class SideFilesTestCase(unittest.TestCase):
         fixtures.write_avatar_file(self.media_dir, self.user, b"avatar")
         self._execute("UPDATE space_settings SET banner_updated_at = 1, icon_updated_at = 1")
         self._execute("UPDATE users SET banner_updated_at = 1 WHERE id = ?", (self.user,))
+        self._execute("UPDATE users SET call_tile_picture_updated_at = 1 WHERE id = ?", (self.user,))
         self._execute(
             "INSERT INTO linked_accounts (user_id, provider, external_id, username, linked_at, "
             "avatar_updated_at) VALUES (?, 'discord', '42', 'someone', 0, 1)",
@@ -76,6 +77,7 @@ class SideFilesTestCase(unittest.TestCase):
             "avatars/space-banner": b"space banner",
             "avatars/space-icon": b"space icon",
             f"avatars/banner-{self.user_name}": b"profile banner",
+            f"avatars/call-tile-{self.user_name}": b"call tile picture",
             f"avatars/link-discord-{self.user_name}": b"linked picture",
             f"avatars/post-{post}": b"picture of a copied post",
             f"attachments/{self.original_of.hex()}.orig": b"the original photo",

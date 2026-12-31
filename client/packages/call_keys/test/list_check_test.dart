@@ -241,6 +241,27 @@ Future<void> main() async {
     });
   });
 
+  test(
+    'one who is there for 59 seconds at a time is noticed although the server '
+    'hands key messages out only when asked',
+    () {
+      inWorld((world) {
+        final ann = four(world).first;
+        world.losesEvents = true;
+        for (var turn = 0; turn < 5; turn++) {
+          final madeUp = invented(world, 99);
+          showTo(world, ann, madeUp);
+          for (var second = 1; second <= 369; second++) {
+            seconds(world, 1);
+            if (second % 15 == 0) world.beat();
+            if (second == 59) takeFrom(world, ann, madeUp);
+          }
+        }
+        expect(ann.everDisagreed, isNotEmpty);
+      });
+    },
+  );
+
   test('others who come and go all the time do not hide it for long', () {
     inWorld((world) {
       final apps = four(world);
@@ -318,6 +339,69 @@ Future<void> main() async {
       seconds(world, 15);
       nobodyDisagreed([ann]);
       expect(ann.session.members, hasLength(4));
+    });
+  });
+
+  test(
+    'who never got the list does not tell the few they know as everybody',
+    () {
+      inWorld((world) {
+        final apps = four(world);
+        final eve = world.joins(5)..losesAnswers = true;
+        apps.add(eve);
+        seconds(world, 1);
+        apps.add(world.joins(6));
+        seconds(world, 30);
+        nobodyDisagreed(apps);
+        eve.losesAnswers = false;
+        seconds(world, 40);
+        nobodyDisagreed(apps);
+        for (final other in apps.where((app) => app != eve)) {
+          expect(other.hears(eve) && eve.hears(other), isTrue);
+        }
+      });
+    },
+  );
+
+  test(
+    'who gets the list only by asking still sends to whoever came before',
+    () {
+      inWorld((world) {
+        final apps = four(world);
+        final eve = world.joins(5)..losesCardAnswers = true;
+        seconds(world, 1);
+        apps.add(world.joins(6));
+        // From here on nobody can ask her for it.
+        world.losesEvents = true;
+        seconds(world, 15);
+        for (final other in apps) {
+          expect(other.hears(eve), isTrue, reason: '${other.user} hears her');
+        }
+      });
+    },
+  );
+
+  test('a message the server kept is not the same said again', () {
+    inWorld((world) {
+      final [ann, ben, ...] = four(world);
+      world.losesEvents = true;
+      ben.isCutOff = true;
+      final guest = world.joins(5);
+      seconds(world, 3);
+      guest
+        ..isGone = true
+        ..session.dispose();
+      world.leaves(guest.user);
+      seconds(world, 3);
+      ann.isCutOff = true;
+      world.joins(6);
+      seconds(world, 9);
+      ben.isCutOff = false;
+      seconds(world, 16);
+      nobodyDisagreed([ben]);
+      ann.isCutOff = false;
+      seconds(world, 40);
+      nobodyDisagreed([ben]);
     });
   });
 

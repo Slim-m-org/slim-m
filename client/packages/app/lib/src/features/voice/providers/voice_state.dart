@@ -31,6 +31,7 @@ class VoiceState {
     this.deafened = false,
     this.error,
     this.retryable = true,
+    this.endedElsewhere = false,
     this.connectedAt,
     this.joinedAt,
     this.recap,
@@ -130,6 +131,9 @@ class VoiceState {
   /// transient, where trying again might really work.
   final bool retryable;
 
+  /// The call ended here because this account holds or left it on another device.
+  final bool endedElsewhere;
+
   /// When this call connected, for the in-call duration readout. Null
   /// whenever not connected; survives reconnect-free state churn but resets
   /// with the call.
@@ -177,6 +181,7 @@ class VoiceState {
     String? error,
     bool clearError = false,
     bool? retryable,
+    bool? endedElsewhere,
     DateTime? connectedAt,
     bool clearConnectedAt = false,
     DateTime? joinedAt,
@@ -205,6 +210,9 @@ class VoiceState {
     deafened: deafened ?? this.deafened,
     error: clearError ? null : (error ?? this.error),
     retryable: clearError ? true : (retryable ?? this.retryable),
+    endedElsewhere: clearError
+        ? false
+        : (endedElsewhere ?? this.endedElsewhere),
     connectedAt: clearConnectedAt ? null : (connectedAt ?? this.connectedAt),
     joinedAt: joinedAt ?? this.joinedAt,
     recap: clearRecap ? null : (recap ?? this.recap),

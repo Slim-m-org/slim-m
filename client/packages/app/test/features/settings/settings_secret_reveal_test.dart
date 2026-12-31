@@ -14,6 +14,12 @@ import 'package:slimm_app/src/features/settings/widgets/settings_secret_reveal.d
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+const _token = SecretField(
+  label: 'Token',
+  value: 'slimbot_secret',
+  copyLabel: 'Copy token',
+);
+
 AppToggle _toggle(WidgetTester tester, String label) => tester
     .widgetList<AppToggle>(find.byType(AppToggle))
     .firstWhere((t) => t.semanticLabel == label);
@@ -53,15 +59,13 @@ void main() {
     await _pump(
       tester,
       SettingsSecretReveal(
-        warning: 'Shown once.',
-        value: 'slimbot_secret',
-        valueSemanticsLabel: 'Bot token',
-        copyLabel: 'Copy token',
+        title: 'Helper\'s token',
+        fields: const [_token],
         onDismiss: () => dismissed = true,
       ),
     );
     expect(find.text('slimbot_secret'), findsOneWidget);
-    await tester.tap(find.widgetWithText(AppButton, 'Copy token'));
+    await tester.tap(find.byTooltip('Copy token'));
     expect(copied, 'slimbot_secret');
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     expect(dismissed, isTrue);
@@ -89,23 +93,51 @@ void main() {
     await _pump(
       tester,
       SettingsSecretReveal(
-        warning: 'Shown once.',
-        value: 'slimbot_secret',
-        valueSemanticsLabel: 'Bot token',
-        copyLabel: 'Copy token',
+        title: 'Helper\'s token',
+        fields: const [_token],
         onDismiss: () {},
       ),
     );
-    await tester.tap(find.widgetWithText(AppButton, 'Copy token'));
+    await tester.tap(find.byTooltip('Copy token'));
     await tester.pump();
-    expect(find.widgetWithText(AppButton, 'Copied'), findsOneWidget);
+    expect(find.byTooltip('Copied'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.widgetWithText(AppButton, 'Copy token'), findsOneWidget);
+    expect(find.byTooltip('Copy token'), findsOneWidget);
 
     refuse = true;
-    await tester.tap(find.widgetWithText(AppButton, 'Copy token'));
+    await tester.tap(find.byTooltip('Copy token'));
     await tester.pump();
     expect(find.textContaining('Could not copy'), findsOneWidget);
+    expect(find.text('slimbot_secret'), findsNWidgets(2), reason: 'in full');
+  });
+
+  testWidgets('a long value keeps to one line, its icon at the right end', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    final long = 'slimbot_${'x' * 120}';
+    await _pump(
+      tester,
+      SettingsSecretReveal(
+        title: 'Helper\'s token',
+        fields: [
+          _token,
+          SecretField(label: 'Discord token', value: long, copyLabel: 'Copy 2'),
+        ],
+        onDismiss: () {},
+      ),
+    );
+    final short = tester.getRect(find.byTooltip('Copy token'));
+    final other = tester.getRect(find.byTooltip('Copy 2'));
+    expect(other.right, short.right);
+    expect(
+      tester.getSize(find.text(long)).height,
+      tester.getSize(find.text('slimbot_secret')).height,
+    );
+    expect(tester.getRect(find.text(long)).right, lessThan(other.left));
+    expect(tester.getRect(find.text('Done')).right, lessThan(390));
   });
 
   testWidgets('an info line is one inset sentence, warn tone on request', (

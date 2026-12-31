@@ -7,6 +7,8 @@ mod field;
 
 use serde::{Deserialize, Serialize};
 
+use crate::arrange::Arrange as _;
+
 pub use answers::{Answers, UPDATE_THE_APP};
 pub use field::{
     ChannelKind, FieldKind, FormField, FormOption, MAX_CHOSEN, MAX_FIELD_CHARS, MAX_FILES,
@@ -107,7 +109,7 @@ pub fn validate(form: &mut Form, hidden: fn(char) -> bool) -> Result<(), &'stati
             return Err("a form text must name how many of the fields stand before it");
         }
     }
-    form.texts.sort_by_key(|one| one.at);
+    form.texts.arrange_by_key(|one| one.at);
     let mut seen = std::collections::HashSet::new();
     for field in &mut form.fields {
         field.validate(hidden)?;

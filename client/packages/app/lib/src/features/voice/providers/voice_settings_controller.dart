@@ -46,21 +46,35 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
     _sliderWrites.save(await _ref.read(preferencesProvider.future), key, value);
   }
 
-  /// The pinned list, with the canvas button added once to a list saved before it was pinned by default.
-  static List<String> _dockPinnedWithCanvas(SharedPreferences prefs) {
+  /// Controls that start in the dock, each with the key that says a saved list has had it added.
+  static const _pinnedAtFirst = {
+    dockCanvasId: VoiceSettingKeys.dockCanvasDefaulted,
+    dockHandId: VoiceSettingKeys.dockHandDefaulted,
+  };
+
+  /// The pinned list, with each of [_pinnedAtFirst] added once to a list saved before it was one of them.
+  static List<String> _dockPinnedWithDefaults(SharedPreferences prefs) {
     final saved = prefs.getStringList(VoiceSettingKeys.dockPinned);
-    if (prefs.getBool(VoiceSettingKeys.dockCanvasDefaulted) ?? false) {
-      return saved ?? const [dockCanvasId];
-    }
+    final fresh = [
+      for (final MapEntry(key: id, value: added) in _pinnedAtFirst.entries)
+        if (!(prefs.getBool(added) ?? false)) id,
+    ];
     final pinned = saved == null
-        ? const [dockCanvasId]
-        : [...saved, if (!saved.contains(dockCanvasId)) dockCanvasId];
+        ? _pinnedAtFirst.keys.toList()
+        : [
+            ...saved,
+            for (final id in fresh)
+              if (!saved.contains(id)) id,
+          ];
+    if (fresh.isEmpty) return pinned;
     if (saved != null) {
       _rememberQuietly(
         prefs.setStringList(VoiceSettingKeys.dockPinned, pinned),
       );
     }
-    _rememberQuietly(prefs.setBool(VoiceSettingKeys.dockCanvasDefaulted, true));
+    for (final id in fresh) {
+      _rememberQuietly(prefs.setBool(_pinnedAtFirst[id]!, true));
+    }
     return pinned;
   }
 
@@ -70,7 +84,7 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
       write.catchError((Object error, StackTrace stack) {
         AppLog.swallowed(
           LogTag.voice,
-          'Could not save the dock canvas default; it applies again next launch',
+          'Could not save what the dock starts with; it applies again next launch',
           error,
           stack,
         );
@@ -119,7 +133,7 @@ class VoiceSettingsController extends StateNotifier<VoiceSettingsState> {
       autoWatchCameras:
           prefs.getBool(VoiceSettingKeys.autoWatchCameras) ?? true,
       showCaptions: prefs.getBool(VoiceSettingKeys.showCaptions) ?? false,
-      dockPinned: _dockPinnedWithCanvas(prefs),
+      dockPinned: _dockPinnedWithDefaults(prefs),
       pushToTalkEnabled:
           prefs.getBool(VoiceSettingKeys.pushToTalkEnabled) ?? false,
       // Any key a person picked; `V` for voice until they pick one.

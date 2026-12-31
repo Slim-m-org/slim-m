@@ -12,7 +12,7 @@ use crate::hidden_chars::{
 const MASK: &str = "[spoiler]";
 
 /// `text` with every spoiler span replaced by a fixed marker and hidden characters removed.
-pub(super) fn mask_spoilers(text: &str) -> String {
+pub(crate) fn mask_spoilers(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;

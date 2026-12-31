@@ -60,8 +60,12 @@ pub struct Services {
     pub code_runner: CodeRunner,
     pub call_audio: CallAudio,
     pub tts: TtsService,
+    pub video_transcoder: crate::smaller::VideoTranscoder,
     pub discord_imports: crate::discord::import::Imports,
     pub client_downloads: get_app::ClientDownloads,
+    /// Whether people may keep their sealed list of Spaces here (`SLIMM_SPACE_LIST`, decision 0174).
+    pub space_lists: bool,
+    pub discord_links: crate::discord::link::Links,
 }
 
 impl AppState {

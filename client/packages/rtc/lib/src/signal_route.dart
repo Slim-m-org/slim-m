@@ -103,7 +103,7 @@ class SignalRoute {
         (attempt.givenUp ? null : await _dialPublic(uri, headers, attempt));
     if (attempt.givenUp) {
       unawaited(channel?.sink.close());
-      throw TimeoutException('The signalling dial was given up');
+      throw TimeoutException('The signaling dial was given up');
     }
     if (channel != null) return _ChannelSocket(channel, attempt.handlers);
     final socket = await lk_ws.LiveKitWebSocket.connect(
@@ -142,7 +142,7 @@ class SignalRoute {
     } on Object catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,
-        'The other way to the call signalling failed; LiveKit connects',
+        'The other way to the call signaling failed; LiveKit connects',
         error,
         stack,
       );
@@ -264,7 +264,7 @@ class _ChannelSocket extends lk_ws.LiveKitWebSocket {
     } on StateError catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,
-        'The call signalling closed under a send; LiveKit reconnects',
+        'The call signaling closed under a send; LiveKit reconnects',
         error,
         stack,
       );

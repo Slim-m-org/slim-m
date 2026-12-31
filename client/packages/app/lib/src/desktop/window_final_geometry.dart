@@ -13,7 +13,7 @@ typedef HandoffTarget = ({WindowSize? size, bool fillsDisplay});
 
 /// Hides the window, then applies the saved geometry while nothing is visible;
 /// with [hideFirst] off it resizes in place, for an embedder that holds the
-/// resize until a frame of the new size is drawn (Windows).
+/// resize until a frame of the new size is drawn (Windows, macOS).
 ///
 /// With [deferRunState] a maximized or fullscreen window stays windowed until
 /// the port's next show, since applying either one shows a hidden window.

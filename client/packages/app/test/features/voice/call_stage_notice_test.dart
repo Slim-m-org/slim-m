@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The call stage's one notice slot: a notice coming or going moves nothing
-/// under it and covers no control, one shows at a time, and the most urgent wins.
+/// The call stage's one notice slot: a notice coming or going moves nothing,
+/// covers no button or person, one shows at a time, and the most urgent wins.
+/// It may hang over the top of a shared screen (call_band_gap_test.dart).
 library;
 
 import 'package:flutter/material.dart';
@@ -169,6 +170,16 @@ class _Call {
 
   Rect rect(Finder finder) => tester.getRect(finder);
 
+  /// What a notice keeps clear of: every button, and the middle of a person's tile.
+  /// It may reach over the top of a share or of a large tile.
+  Map<String, Rect> get clear => {
+    for (final MapEntry(:key, :value) in targets.entries)
+      if (key == 'user-3')
+        key: Rect.fromCenter(center: value.center, width: 1, height: 1)
+      else if (key != 'user-1' && key != 'user-2')
+        key: value,
+  };
+
   /// Everything on the stage a person can aim at.
   Map<String, Rect> get targets => {
     for (final id in ['user-1', 'user-2'])
@@ -218,11 +229,12 @@ void main() {
   for (final size in const [phone, narrow, wide]) {
     for (final scale in const [1.0, 1.6]) {
       _onCall(
-        'text x$scale a silent mic moves nothing and covers no tile',
+        'text x$scale a silent mic moves nothing and covers no button',
         size,
         textScale: scale,
         (call) async {
           final before = call.targets;
+          final clear = call.clear;
 
           await call.micSilent(true);
           expect(_silent, findsOneWidget);
@@ -232,7 +244,7 @@ void main() {
             'call-stage-notice-mic-${size.width.toInt()}-x$scale',
           );
           final pill = call.rect(_pill);
-          for (final MapEntry(:key, :value) in before.entries) {
+          for (final MapEntry(:key, :value) in clear.entries) {
             expect(pill.overlaps(value), isFalse, reason: '$pill on $key');
           }
           expect(pill.top, greaterThanOrEqualTo(0));
@@ -254,7 +266,7 @@ void main() {
       final pill = call.rect(_pill);
       expect(
         pill.bottom,
-        lessThan(call.targets.values.map((r) => r.top).reduce(_least)),
+        lessThan(call.clear.values.map((r) => r.top).reduce(_least)),
       );
 
       final message = find.textContaining('is in the call but not connected');
@@ -437,6 +449,10 @@ void main() {
       expect(banner, findsOneWidget);
       expect(call.rect(stop), before);
       expect(_silent, findsOneWidget);
+      // The notice hangs under the banner, so the row above keeps its count.
+      expect(find.textContaining('3 in call').hitTestable(), findsOneWidget);
+      final pill = call.rect(find.ancestor(of: _silent, matching: _pill));
+      expect(pill.center.dx, moreOrLessEquals(size.width / 2, epsilon: 1));
     });
   }
 

@@ -12,6 +12,7 @@ import 'package:slimm_app/src/desktop/desktop_window_shell.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_host_factory.dart';
 import 'package:slimm_app/src/features/accounts/providers/account_slot.dart';
 import 'package:slimm_app/src/features/modules/providers/web_app_host.dart';
+import 'package:slimm_app/src/features/space_list/providers/space_list_providers.dart';
 import 'package:slimm_app/src/push/providers/notification_tap_router.dart';
 import 'package:slimm_app/src/push/providers/push_channel_providers.dart';
 import 'package:slimm_app/src/providers/session_provider.dart';
@@ -40,6 +41,24 @@ void main() {
     }
 
     expect(open().read(crossTabProvider), same(open().read(crossTabProvider)));
+  });
+
+  test('every account shares the one list, kept by the fixed address', () {
+    final host = createAccountHost(
+      DesktopWindowShell(),
+      Uri.parse(officialServer),
+    );
+    ProviderContainer open() {
+      final container = host.createContainer(
+        AccountSlot(chooseServer: (_, _) => throw UnimplementedError()),
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    final keeper = open().read(spaceListKeeperProvider)!;
+    expect(open().read(spaceListKeeperProvider), same(keeper));
+    expect(keeper.host.official, Uri.parse('https://slim-m.space'));
   });
 
   test('every account reads the one native game view host', () {

@@ -23,8 +23,18 @@ const ROLE_POWERS: [u64; 12] = [
     0x1_0000_0000_0000,
     0,
 ];
-const EVERYONE: u64 =
-    0x1 | 0x40 | 0x400 | 0x800 | 0x4000 | 0x8000 | 0x1_0000 | 0x10_0000 | 0x20_0000 | 0x400_0000;
+/// The last one is writing in threads.
+const EVERYONE: u64 = 0x40_0000_0000
+    | 0x1
+    | 0x40
+    | 0x400
+    | 0x800
+    | 0x4000
+    | 0x8000
+    | 0x1_0000
+    | 0x10_0000
+    | 0x20_0000
+    | 0x400_0000;
 const COLORS: [u32; 6] = [0, 0xff_0000, 0x00_ff00, 0x2e_86c1, 0x12_3456, 0xf1_c40f];
 
 fn role_name(at: usize) -> String {

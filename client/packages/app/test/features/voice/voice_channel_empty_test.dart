@@ -23,7 +23,7 @@ import '../../support/async_wait.dart';
 import '../../support/call_header_fixture.dart';
 import '../../support/mid_flight_capture.dart';
 
-const _anyone = 'Anyone in this space can join';
+const _anyone = 'Anyone in this Space can join';
 
 const _noCalls = api.VoiceCallHistory(
   retentionDays: 0,
@@ -66,6 +66,7 @@ Future<void> _pump(
   VoidCallback? onJoinWithMic,
   VoidCallback? onRetry,
   String? error,
+  bool endedElsewhere = false,
   Future<api.VoiceCallHistory>? history,
   double width = 1100,
   double? paneWidth,
@@ -110,6 +111,7 @@ Future<void> _pump(
                 onJoinWithMic: onJoinWithMic,
                 onRetry: onRetry,
                 errorMessage: error,
+                endedElsewhere: endedElsewhere,
                 onOpenCanvas: () {},
               ),
             ),
@@ -160,7 +162,7 @@ void main() {
         paneWidth: width,
       );
       expect(find.text('lounge'), findsOneWidget);
-      expect(find.text('Anyone in this space can join'), findsOneWidget);
+      expect(find.text('Anyone in this Space can join'), findsOneWidget);
       final name = tester.getCenter(find.text('lounge'));
       expect(name.dx, closeTo(width / 2, 1));
       expect(name.dy, closeTo(1100 / 2, 160), reason: 'vertically centred');
@@ -179,6 +181,22 @@ void main() {
     final muted = tester.getCenter(find.text('Join muted'));
     final plain = tester.getCenter(find.text('Join'));
     expect(muted.dx, lessThan(plain.dx), reason: 'the default reads first');
+  });
+
+  testWidgets('a call ended for another device offers Rejoin, not a retry', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      onJoin: () {},
+      onJoinWithMic: () {},
+      channel: lounge(),
+      error: 'Your call moved to another device.',
+      endedElsewhere: true,
+    );
+    expect(find.text('Rejoin muted'), findsOneWidget);
+    expect(find.text('Rejoin'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
   });
 
   testWidgets('a slow history load offers Join after a short grace', (

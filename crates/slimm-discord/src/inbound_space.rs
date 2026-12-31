@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Discord's server, channels, roles and members as an importer reads them.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::ids::Snowflake;
 use crate::inbound::{Person, id, leftovers, list, text};
@@ -64,6 +64,10 @@ pub struct Channel {
 }
 
 impl Channel {
+    pub fn is_thread(&self) -> bool {
+        self.place == Place::Thread
+    }
+
     pub fn read(value: &Value) -> Option<Self> {
         let kind = value["type"].as_i64()?;
         let about = &value["thread_metadata"];
@@ -102,6 +106,30 @@ impl Channel {
                 .iter()
                 .filter_map(|t| Some((id(&t["id"])?, text(&t["name"])?)))
                 .collect(),
+        })
+    }
+}
+
+impl Channel {
+    /// The same channel as Discord would send it, for what [`Channel::read`] looks at.
+    pub fn written(&self) -> Value {
+        let rules = self.rules.iter().map(|rule| {
+            json!({ "id": rule.target, "type": i32::from(!rule.is_role),
+                "allow": rule.allow.to_string(), "deny": rule.deny.to_string() })
+        });
+        let offered = self
+            .offered_tags
+            .iter()
+            .map(|(id, name)| json!({ "id": id, "name": name }));
+        json!({
+            "id": self.id, "type": self.kind, "name": self.name, "topic": self.topic,
+            "position": self.position, "parent_id": self.parent, "nsfw": self.age_restricted,
+            "rate_limit_per_user": self.slow_mode, "user_limit": self.user_limit,
+            "permission_overwrites": rules.collect::<Vec<_>>(),
+            "last_message_id": self.last_message, "owner_id": self.owner,
+            "total_message_sent": self.said, "applied_tags": self.tags,
+            "available_tags": offered.collect::<Vec<_>>(),
+            "thread_metadata": { "archived": self.is_archived, "archive_timestamp": self.archived_at },
         })
     }
 }
@@ -263,4 +291,28 @@ pub fn rights_without_a_place(bits: u64) -> Vec<&'static str> {
     ];
     let held = NAMES.iter().filter(|(bit, _)| bits >> bit & 1 == 1);
     held.map(|(_, name)| *name).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_that_is_written_reads_the_same() {
+        let raw = json!({
+            "id": "11", "type": 11, "name": "a post", "topic": "about", "position": 3, "parent_id": "10",
+            "nsfw": true, "rate_limit_per_user": 30, "user_limit": 5, "last_message_id": "99",
+            "permission_overwrites": [
+                { "id": "1", "type": 0, "allow": "1024", "deny": "2048" },
+                { "id": "2", "type": 1, "allow": "0", "deny": "1024" },
+            ],
+            "owner_id": "2", "total_message_sent": 7, "applied_tags": ["21"],
+            "available_tags": [{ "id": "21", "name": "solved" }],
+            "thread_metadata": { "archived": true, "archive_timestamp": "2024-05-01T00:00:00+00:00" },
+        });
+        let channel = Channel::read(&raw).unwrap();
+        let again = Channel::read(&channel.written()).unwrap();
+        assert_eq!(format!("{channel:?}"), format!("{again:?}"));
+        assert!(again.is_archived && again.rules.len() == 2 && again.tags.len() == 1);
+    }
 }

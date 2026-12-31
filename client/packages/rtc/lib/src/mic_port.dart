@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
 import 'held_capture.dart';
+import 'mic_pre_open.dart';
 import 'mic_recovery.dart' show senderLevelToDb;
 import 'replaced_captures.dart';
 import 'restart_wait.dart';
@@ -88,11 +89,19 @@ Future<void> publishAudioTrackMuted(
   await track.mute(stopOnMute: false);
 }
 
-class LiveKitMicPort implements MicPort, SilencingMic {
-  LiveKitMicPort(this._room, {ReplacedCaptures? replaced})
-      : _replaced = replaced ?? ReplacedCaptures();
+class LiveKitMicPort implements MicPort, SilencingMic, MicPreOpen {
+  LiveKitMicPort(
+    this._room, {
+    ReplacedCaptures? replaced,
+    PreOpenedMic? preOpened,
+  })  : _replaced = replaced ?? ReplacedCaptures(),
+        _preOpened = preOpened ?? PreOpenedMic();
 
   final lk.Room? Function() _room;
+  final PreOpenedMic _preOpened;
+
+  /// The capture opened ahead that is on its way into the call, with no publication yet.
+  lk.LocalAudioTrack? _sending;
 
   /// Where the captures a swap replaced wait for the call to end.
   final ReplacedCaptures _replaced;
@@ -113,6 +122,7 @@ class LiveKitMicPort implements MicPort, SilencingMic {
   @override
   void onRoomEvent(lk.RoomEvent event) {
     _restart.onRoomEvent(event);
+    if (event is lk.RoomDisconnectedEvent) dropAhead();
     if (event is lk.LocalTrackUnpublishedEvent &&
         event.publication.source == lk.TrackSource.microphone) {
       _lost.add(null);
@@ -144,7 +154,9 @@ class LiveKitMicPort implements MicPort, SilencingMic {
   @override
   Future<void> stopUnpublished() async {
     final track = _lastTrack;
-    if (track == null || _publications.any((p) => p.track == track)) return;
+    // One on its way into the call is not stray: an older call's teardown may still end beside it.
+    if (track == null || track == _sending) return;
+    if (_publications.any((p) => p.track == track)) return;
     _lastTrack = null;
     AppLog.at(LogLevel.warning, LogTag.voice,
         'Stopping a microphone left capturing with no publication');
@@ -230,7 +242,7 @@ class LiveKitMicPort implements MicPort, SilencingMic {
       await track?.processor?.destroy();
     }
     await stopUnpublished();
-    if (!_recordsUntilToldToStop) return;
+    if (!recordsUntilToldToStop) return;
     try {
       await _nativeChannel
           .invokeMethod<void>('stopLocalRecording', <String, dynamic>{});
@@ -242,7 +254,7 @@ class LiveKitMicPort implements MicPort, SilencingMic {
 
   /// livekit_client starts the device recording itself on these platforms
   /// and only a stop call ends it, whatever happens to the track.
-  static bool get _recordsUntilToldToStop =>
+  static bool get recordsUntilToldToStop =>
       lk.lkPlatformSupportsExplicitAudioRecordingStart();
 
   static const _nativeChannel = MethodChannel('livekit_client');
@@ -268,6 +280,8 @@ class LiveKitMicPort implements MicPort, SilencingMic {
     final ask = ++_asks;
     if (!enabled) {
       _silence();
+      // Before the first await, so a publish still waiting for its capture sees the mute.
+      _preOpened.drop();
       if (_restart.awaited) await _restart.giveUp();
     } else if (!hasTrack && _restart.pending) {
       final goesOn = await _restart.wait();
@@ -282,10 +296,19 @@ class LiveKitMicPort implements MicPort, SilencingMic {
     if (!enabled && (options?.stopAudioCaptureOnMute ?? true)) {
       _publications.map((p) => p.track).forEach(_hold);
     }
-    await _room()?.localParticipant?.setMicrophoneEnabled(
-          enabled,
-          audioCaptureOptions: options,
-        );
+    final participant = _room()?.localParticipant;
+    if (participant != null &&
+        enabled &&
+        !hasTrack &&
+        options != null &&
+        _preOpened.holds(options)) {
+      await _publishPreOpened(participant);
+    } else {
+      await participant?.setMicrophoneEnabled(
+        enabled,
+        audioCaptureOptions: options,
+      );
+    }
     // A later ask is already behind this one in livekit's queue, and must not be undone here.
     if (ask != _asks) return;
     if (enabled) return _unsilence();
@@ -295,6 +318,40 @@ class LiveKitMicPort implements MicPort, SilencingMic {
         stopOnMute: options?.stopAudioCaptureOnMute ?? true,
       );
     }
+  }
+
+  Future<void> _publishPreOpened(lk.LocalParticipant participant) async {
+    final track = await _preOpened.take();
+    // Null: a mute or a hang-up dropped it, and opening another would undo that.
+    if (track == null) return;
+    // From here a mute silences it and the end of the call stops it, like a published one.
+    _lastTrack = track;
+    _sending = track;
+    try {
+      await participant.publishAudioTrack(track);
+    } on Object catch (e, stack) {
+      // Dropped with its call, whose end stopped it; the next call may have a capture of its own by now.
+      if (_sending != track) {
+        return AppLog.swallowed(
+            LogTag.voice, 'A publish its call did not wait for', e, stack);
+      }
+      _sending = null;
+      await stopUnpublished();
+      rethrow;
+    } finally {
+      if (_sending == track) _sending = null;
+    }
+  }
+
+  @override
+  void openAhead(lk.AudioCaptureOptions options) => _preOpened.open(options);
+
+  @override
+  void dropAhead() {
+    _preOpened.drop();
+    if (_sending == null) return;
+    _sending = null;
+    unawaited(stopUnpublished());
   }
 
   @override

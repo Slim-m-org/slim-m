@@ -5,6 +5,7 @@
 mod support;
 
 mod admin_alerts;
+mod admin_alerts_sweeps;
 mod admin_audit;
 mod admin_audit_exempt;
 mod admin_audit_hardening;
@@ -48,6 +49,7 @@ mod channels;
 mod credential_authors;
 mod data_key_confirm;
 mod discord_import;
+mod discord_link;
 mod first_overwrites;
 mod hide_bots_in_member_list;
 mod judged_in_the_write;

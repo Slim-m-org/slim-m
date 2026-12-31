@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A rail full of voice channels at waking: each roster is asked for once, a
-/// few at a time, and the channel whose page is open goes first.
+/// A rail full of voice channels at waking: one request answers for all of them.
+/// From a server without it each roster is asked for once, a few at a time, and
+/// the channel whose page is open goes first.
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/mounted_channels.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_roster_reads.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/sync/providers/sync_settling.dart';
@@ -26,8 +29,15 @@ const _tokens = api.TokenPair(
 );
 
 class _Rig {
-  _Rig(this.async) {
+  _Rig(this.async, {this.shared, this.sharedFails = false}) {
     client = testApi((request) async {
+      if (request.url.path.endsWith('/voice/rosters')) {
+        sharedReads++;
+        if (sharedFails) return http.Response('', 500);
+        final listed = shared;
+        if (listed == null) return http.Response('', 404);
+        return http.Response(jsonEncode({'channels': listed}), 200);
+      }
       asked.add(request.url.pathSegments[1]);
       final gate = Completer<void>();
       gates.add(gate);
@@ -44,6 +54,11 @@ class _Rig {
   }
 
   final FakeAsync async;
+
+  /// What the shared read lists; null is a server without it.
+  final List<Map<String, dynamic>>? shared;
+  final bool sharedFails;
+  var sharedReads = 0;
   final asked = <String>[];
   final gates = <Completer<void>>[];
   late final api.SlimmApi client;
@@ -77,8 +92,12 @@ class _Rig {
   }
 }
 
-void _run(void Function(_Rig rig) body) => fakeAsync((async) {
-  final rig = _Rig(async);
+void _run(
+  void Function(_Rig rig) body, {
+  List<Map<String, dynamic>>? shared,
+  bool sharedFails = false,
+}) => fakeAsync((async) {
+  final rig = _Rig(async, shared: shared, sharedFails: sharedFails);
   body(rig);
   rig.container.dispose();
   rig.client.close();
@@ -86,6 +105,47 @@ void _run(void Function(_Rig rig) body) => fakeAsync((async) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('one request answers for the rail, at first and after a wake', () {
+    final listed = [
+      for (var i = 0; i < 9; i++)
+        {'channel_id': 'v$i', 'participants': <Object>[]},
+    ];
+    _run(shared: listed, (rig) {
+      rig.show(9);
+      expect(rig.sharedReads, 1);
+      expect(rig.asked, isEmpty);
+      rig.goLive();
+      expect(rig.sharedReads, 2);
+      expect(rig.asked, isEmpty);
+    });
+  });
+
+  test('a channel the shared answer leaves out is read by itself', () {
+    final listed = [
+      {'channel_id': 'v0', 'participants': <Object>[]},
+    ];
+    _run(shared: listed, (rig) {
+      rig.show(2);
+      expect(rig.sharedReads, 1);
+      expect(rig.asked, ['v1']);
+      rig.answerAll();
+    });
+  });
+
+  test('a shared read that fails leaves each channel to be read alone', () {
+    _run(sharedFails: true, (rig) {
+      rig
+        ..show(3)
+        ..answerAll();
+      expect(rig.sharedReads, 1);
+      expect(rig.asked, unorderedEquals(['v0', 'v1', 'v2']));
+      for (var i = 0; i < 3; i++) {
+        final roster = rig.container.read(voiceRosterProvider('v$i'));
+        expect(roster.hasError, isFalse, reason: 'v$i');
+      }
+    });
+  });
 
   test('rosters nobody has open are read a few at a time, each once', () {
     _run((rig) {

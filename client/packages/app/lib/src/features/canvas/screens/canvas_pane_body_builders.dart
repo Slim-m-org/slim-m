@@ -4,6 +4,7 @@ part of 'canvas_pane_body.dart';
 /// The dock data, activity panel and drawing surface [_CanvasPaneBodyState] builds.
 extension _CanvasPaneBodyBuilders on _CanvasPaneBodyState {
   CanvasDockData _dockData() => CanvasDockData(
+    channelId: widget.channelId,
     tool: widget.tool,
     onToolChanged: widget.onToolChanged,
     // A banner already says a place would fail; pen/note/shape must not stay selectable underneath it.

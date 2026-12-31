@@ -71,7 +71,8 @@ JOIN = """<div class="beside">
 <section class="found" id="found" hidden aria-labelledby="found-title">
 <h2 id="found-title" tabindex="-1"></h2>
 <div class="actions" id="choices"></div>
-<p id="found-note"></p>
+<div class="nothing" role="status"><p id="found-note"></p></div>
+<p class="soft" id="found-bare">You'll usually need an invite to join. If the app doesn't show this Space, choose "Connect to a Space" there and enter its address.</p>
 </section>
 </div>
 <section class="more">
@@ -90,13 +91,7 @@ SYSTEMS = (
 <li>Click <strong>More info</strong>.</li>
 <li>Click <strong>Run anyway</strong>.</li>
 </ol>""")),
-    ("mac", "Mac", "/get/macos", "Download<span> for Mac</span>", "",
-     ("macOS blocks it the first time", """<p>The app isn't signed yet, so you allow it once:</p>
-<ol>
-<li>Drag the app into Applications, open it and close the warning.</li>
-<li>Go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and scroll down.</li>
-<li>Click <strong>Open Anyway</strong>, then <strong>Open</strong>.</li>
-</ol>""")),
+    ("mac", "Mac", "/get/macos", "Download<span> for Mac</span>", "Open the download and drag slim-m into Applications.", None),
     ("iphone", "iPhone and iPad", "install.app_store", "Open<span> the App Store</span>", "From the App Store", None),
     ("android", "Android", "/get/android", "Download<span> for Android</span>", "",
      ("Android asks before it installs", "<p>Android asks whether your browser may install apps. Allow it, then open the file.</p>")),
@@ -127,7 +122,7 @@ def app() -> str:
 </div>
 <section class="more">
 <h2>What's next</h2>
-<p>Open your invite link and choose "Open in slim-m". No invite yet? <a href="/start/join/">Join a Space</a></p>
+<p>Open your invite link and choose "Open in app". No invite yet? <a href="/start/join/">Join a Space</a></p>
 <p>Having trouble? See the <a data-link="install.notes">install notes</a>.</p>
 <p class="soft">Free for noncommercial use.</p>
 </section>

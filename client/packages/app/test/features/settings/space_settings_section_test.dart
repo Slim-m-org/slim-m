@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Space settings as a nav beside embedded panes, matching personal
-/// settings' shape, with each pane gated on the server bit its surface
-/// requires. On a wide window choosing a pane embeds it beside the nav; on a
-/// compact one the same row pushes the standalone admin route, so a phone
-/// keeps the real, deep-linkable screens.
+/// The Space settings screen: its three groups beside the open page, what a
+/// person with one right finds on it, and a reason for who has none. Who sees
+/// which page is `space_settings_pages_test.dart`.
 library;
 
 import 'dart:convert';
@@ -19,14 +17,9 @@ import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/features/channels/providers/channel_permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_notice.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes_chrome.dart';
-import 'package:slimm_app/src/features/settings/providers/space_settings_access.dart'
-    show spaceSettingsReachable;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import 'package:slimm_app/src/action_labels.dart';
@@ -79,10 +72,6 @@ Future<void> _pump(
         path: Routes.spaceSettings,
         builder: (_, __) => const SpaceSettingsScreen(),
       ),
-      GoRoute(
-        path: Routes.adminInvites,
-        builder: (_, __) => const Scaffold(body: Text('invites-route')),
-      ),
     ],
   );
   await tester.pumpWidget(
@@ -97,164 +86,75 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+Finder _heading(String page) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is SettingsPaneHeading),
+  matching: find.text(page),
+);
+
 void main() {
-  testWidgets('wide: the nav lists every gated area and embeds the first '
-      'pane beside it', (tester) async {
-    // Every gating bit, so every pane renders. Who can join is not one now.
-    await _pump(tester, permissions: -1);
-
-    expect(find.text('MODERATION'), findsOneWidget);
-    expect(find.text('ACCESS'), findsOneWidget);
-    expect(find.text('CONFIGURATION'), findsOneWidget);
-    expect(find.text(ActionLabels.limitsGroup.toUpperCase()), findsOneWidget);
-    expect(find.text(ActionLabels.insightGroup.toUpperCase()), findsOneWidget);
-    for (final label in [
-      'Reports',
-      'Removed members',
-      'Invites',
-      'Roles',
-      'Channel permissions',
-      'Emoji',
-      ActionLabels.retentionAndLimits,
-      'Analytics',
-      'Storage',
-      'Server metrics',
-    ]) {
-      expect(find.text(label), findsWidgets, reason: '$label missing');
-    }
-    expect(find.byType(ListTile), findsNothing);
-    // Wide always shows something: the first pane is embedded, not routed.
-    expect(find.byType(ReportsPane), findsOneWidget);
-    expect(find.text('The queue is empty'), findsOneWidget);
-
-    // Geometry, not just text: the four panes sit under SERVER, between CONFIGURATION and ADDONS.
-    final configurationY = tester.getTopLeft(find.text('CONFIGURATION')).dy;
-    final serverY = tester
-        .getTopLeft(find.text(ActionLabels.limitsGroup.toUpperCase()))
-        .dy;
-    final performanceY = tester
-        .getTopLeft(find.text(ActionLabels.retentionAndLimits))
-        .dy;
-    final addonsY = tester.getTopLeft(find.text('ADDONS')).dy;
-    expect(configurationY, lessThan(serverY));
-    expect(serverY, lessThan(performanceY));
-    expect(performanceY, lessThan(addonsY));
-  });
-
-  testWidgets(
-    'MANAGE_SERVER alone shows the Server group, with Configuration down to '
-    'just Emoji',
-    (tester) async {
-      // Emoji stays MANAGE_SERVER, same as before the split, so Configuration survives on that pane alone.
-      await _pump(tester, permissions: Perm.manageServer);
-
-      expect(find.text(ActionLabels.limitsGroup.toUpperCase()), findsOneWidget);
-      for (final label in [
-        ActionLabels.retentionAndLimits,
-        'Analytics',
-        'Storage',
-        'Server metrics',
-      ]) {
-        expect(find.text(label), findsWidgets, reason: '$label missing');
-      }
-      expect(find.text('CONFIGURATION'), findsOneWidget);
-      expect(find.text('Emoji'), findsWidgets);
-      for (final label in ['Roles', 'Channel permissions']) {
-        expect(
-          find.text(label),
-          findsNothing,
-          reason: '$label needs a different bit',
-        );
-      }
-    },
-  );
-
-  testWidgets('wide: choosing another pane swaps it in place, with the create '
-      'role entry in its title bar', (tester) async {
-    await _pump(tester, permissions: -1);
-
-    await tester.tap(find.text('Roles'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(RolesPane), findsOneWidget);
-    expect(find.byType(ReportsPane), findsNothing);
-    expect(
-      find.widgetWithText(AppButton, ActionLabels.createRole),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('compact: a pane naming a route pushes the standalone screen '
-      'rather than drilling in place', (tester) async {
-    await _pump(tester, permissions: -1, width: 500);
-
-    expect(find.byType(ReportsPane), findsNothing);
-    await tester.tap(find.text('Invites'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('invites-route'), findsOneWidget);
-    expect(find.byType(InvitesPane), findsNothing);
-  });
-
-  testWidgets('VIEW_MODERATION_HISTORY alone reaches Reports, history only', (
+  testWidgets('wide: three groups in order, the first page open beside them', (
     tester,
   ) async {
-    expect(spaceSettingsReachable(Perm.viewModerationHistory), isTrue);
+    await _pump(tester, permissions: Perm.all);
+
+    final tops = [
+      for (final text in ['SPACE', 'Calls', 'PEOPLE', 'Reports', 'SERVER'])
+        tester.getTopLeft(find.text(text)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expect(_heading('Name and look'), findsOneWidget);
+  });
+
+  testWidgets('wide: another page takes its place, with its own button and '
+      'tabs under its name', (tester) async {
+    await _pump(tester, permissions: Perm.all);
+
+    await tester.tap(find.text('Roles and permissions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(_heading('Name and look'), findsNothing);
+    final title = tester.getRect(_heading('Roles and permissions'));
+    final tab = tester.getRect(find.text('Channels'));
+    expect(tab.top, greaterThanOrEqualTo(title.bottom + AppSpacing.s8));
+    expect(find.text(ActionLabels.createRole), findsWidgets);
+  });
+
+  testWidgets('compact: a page opens in place and back returns to the list', (
+    tester,
+  ) async {
+    await _pump(tester, permissions: Perm.all, width: 500);
+
+    expect(find.text('Name and look'), findsOneWidget);
+    await tester.tap(find.text('Joining and invites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Who can join'), findsOneWidget);
+    expect(find.text('Calls'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back to space settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Calls'), findsOneWidget);
+  });
+
+  testWidgets('one tab is no tab: only the page name is shown', (tester) async {
     await _pump(tester, permissions: Perm.viewModerationHistory);
 
-    expect(find.text('Reports'), findsWidgets);
-    expect(find.byType(ReportsPane), findsOneWidget);
+    expect(_heading('Reports'), findsOneWidget);
+    expect(find.text('History'), findsNothing);
     expect(
       find.text('Open'),
       findsNothing,
-      reason: 'GET /reports needs MANAGE_MESSAGES, so no Open queue here',
+      reason: 'GET /reports needs MANAGE_MESSAGES, so no open queue here',
     );
   });
 
-  testWidgets('a group with none of its panes visible renders no header at '
-      'all', (tester) async {
-    // CREATE_INVITE alone: only the Access group has anything in it.
+  testWidgets('a group with no page has no heading', (tester) async {
     await _pump(tester, permissions: Perm.createInvite);
 
-    expect(find.text('ACCESS'), findsOneWidget);
-    expect(find.text('Invites'), findsWidgets);
-    expect(
-      find.text('MODERATION'),
-      findsNothing,
-      reason: 'Reports and Removed members are both hidden here',
-    );
-    expect(
-      find.text('CONFIGURATION'),
-      findsNothing,
-      reason: 'Roles, permissions and emoji are all hidden',
-    );
+    expect(find.text('PEOPLE'), findsOneWidget);
+    expect(find.text('SPACE'), findsNothing);
+    expect(find.text('SERVER'), findsNothing);
   });
-
-  testWidgets(
-    'Channel permissions alone opens for MANAGE_ROLES held only through one '
-    "visible channel's overwrite, with Roles itself staying hidden",
-    (tester) async {
-      // Base is CREATE_INVITE alone, so only the channel can explain the pane.
-      await _pump(
-        tester,
-        permissions: Perm.createInvite,
-        extraOverrides: [
-          listedChannelRightsProvider.overrideWith(
-            (ref) => const {'c1': Perm.manageRoles},
-          ),
-        ],
-      );
-
-      expect(find.text('Channel permissions'), findsOneWidget);
-      expect(
-        find.text('Roles'),
-        findsNothing,
-        reason:
-            'role CRUD is deployment-wide; a channel overwrite grants '
-            'nothing towards it',
-      );
-    },
-  );
 
   testWidgets('a caller holding none of the gating bits gets a stated reason, '
       'not a blank page', (tester) async {
@@ -316,28 +216,12 @@ void main() {
   testWidgets('the join-policy row opens its picker, from Joining', (
     tester,
   ) async {
-    await _pump(tester, permissions: -1);
-    await tester.tap(find.text('Joining'));
+    await _pump(tester, permissions: Perm.all);
+    await tester.tap(find.text('Joining and invites'));
     await tester.pumpAndSettle();
     // Tapping the row opens the picker directly; there is no pane to enter.
     await tester.tap(find.text('Who can join'));
     await tester.pumpAndSettle();
     expect(find.text('Anyone with the address'), findsOneWidget);
-  });
-
-  testWidgets('a pane that scrolls itself keeps a gap between title and tabs', (
-    tester,
-  ) async {
-    await _pump(tester, permissions: -1);
-    final title = tester.getRect(
-      find.descendant(
-        of: find.byWidgetPredicate((w) => w is SettingsPaneHeading),
-        matching: find.text('Reports'),
-      ),
-    );
-    final tabs = tester.getRect(
-      find.byWidgetPredicate((w) => w is AppSegmentedControl).first,
-    );
-    expect(tabs.top - title.bottom, greaterThanOrEqualTo(AppSpacing.s16));
   });
 }

@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::alarm::Alarm;
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 use super::VoiceService;
@@ -280,7 +281,7 @@ impl RoomLiveState {
             })
             .map(|((_, user), _)| *user)
             .collect();
-        present.sort_by_key(ToString::to_string);
+        present.arrange_by_key(ToString::to_string);
         present
     }
 

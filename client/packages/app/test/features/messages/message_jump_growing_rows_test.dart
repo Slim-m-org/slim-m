@@ -54,7 +54,7 @@ class _Rig {
 Future<_Rig> _mount(
   WidgetTester tester, {
   String target = _target,
-  VoidCallback? onLoadOlder,
+  void Function(ValueNotifier<List<Message>> messages)? onLoadOlder,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390, 800);
@@ -93,7 +93,7 @@ Future<_Rig> _mount(
               knownUsernames: const {},
               customEmoji: const {},
               history: ChannelHistory(atStart: onLoadOlder == null),
-              onLoadOlder: onLoadOlder ?? () {},
+              onLoadOlder: () => onLoadOlder?.call(messages),
               onRetryOlder: () {},
               actionsFor: (_, _) => h.noActions,
               onRetry: (_) {},
@@ -198,14 +198,13 @@ void main() {
     tester,
   ) async {
     var oldest = 1;
-    late _Rig rig;
-    rig = await _mount(
+    final rig = await _mount(
       tester,
       target: _nearTop,
-      onLoadOlder: () {
+      onLoadOlder: (messages) {
         if (oldest <= -200) return;
         oldest -= 40;
-        rig.messages.value = _messages({}, oldest: oldest);
+        messages.value = _messages({}, oldest: oldest);
       },
     );
     await _expectSettles(

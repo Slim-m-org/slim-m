@@ -19,6 +19,7 @@ use slimm_discord::ids::Snowflake;
 use uuid::Uuid;
 
 use super::line_ends::LineEnds;
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::cdn::file_id;
 use crate::discord::extras::Extras;
@@ -220,7 +221,7 @@ pub(crate) async fn read<T: DeserializeOwned + Default>(
         }
         files.push(upload(part, (index, filename), &native.lookup(), channel).await?);
     }
-    files.sort_by_key(|file: &Uploaded| file.index);
+    files.arrange_by_key(|file: &Uploaded| file.index);
     Ok((body.unwrap_or_default(), files))
 }
 

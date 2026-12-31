@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// How much the server logs, and a download of its newest lines (decision
-/// 0129), at the top of the Space's Debug logs pane.
+/// 0129), at the top of the Logs page in Server health.
 library;
 
 import 'dart:async';
@@ -29,6 +29,9 @@ const _modes = <(String, ServerLogMode)>[
   ('Compact', ServerLogMode.compact),
   ('Verbose', ServerLogMode.verbose),
 ];
+
+String serverLogModeLabel(ServerLogMode mode) =>
+    _modes.firstWhere((m) => m.$2 == mode).$1;
 
 String _consequence(ServerLogMode mode) => switch (mode) {
   ServerLogMode.off => 'Startup, warnings and errors.',

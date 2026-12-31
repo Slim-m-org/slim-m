@@ -12,7 +12,8 @@ import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import '../../../widgets/control_swatch_row.dart';
 import '../providers/canvas_pen_style.dart';
-import '../providers/canvas_recent_colours.dart';
+import '../../../providers/recent_colours.dart';
+import '../../../widgets/colour_picking.dart';
 
 /// The six named pen colours, [selectedKey] marked, each handing its key to [onChoose].
 List<ControlSwatch> canvasPenColourSwatches({
@@ -44,7 +45,7 @@ List<ControlSwatch> canvasColourRow({
   required ValueChanged<String> onChoose,
   Color? plainColour,
 }) {
-  final recent = ref.watch(canvasRecentColoursProvider);
+  final recent = ref.watch(recentColoursProvider);
   final keptSelected = defaults.indexWhere((s) => s.selected) > 0 ? 1 : 0;
   final replaced = math.min(recent.length, defaults.length - 1 - keptSelected);
   return [
@@ -56,7 +57,7 @@ List<ControlSwatch> canvasColourRow({
         color: parseCanvasHexColor(hex),
         onSelected: () => onChoose(hex),
       ),
-    _picker(context, ref, selectedKey, onChoose, plainColour),
+    _picker(context, selectedKey, onChoose, plainColour),
   ];
 }
 
@@ -74,12 +75,11 @@ List<ControlSwatch> _withoutTrailing(List<ControlSwatch> defaults, int count) {
 
 ControlSwatch _picker(
   BuildContext context,
-  WidgetRef ref,
   String selectedKey,
   ValueChanged<String> onChoose,
   Color? plainColour,
 ) => ControlSwatch(
-  label: 'Custom colour',
+  label: 'Custom color',
   selected: false,
   mark: const Icon(AppIcons.appearance, size: AppSizes.icon20),
   onSelected: () async {
@@ -88,10 +88,14 @@ ControlSwatch _picker(
       selectedKey,
       plainColour ?? AppCanvasColors.annotation,
     );
-    final picked = await showAppColourPicker(context, initial: current);
-    if (picked == null) return;
-    final hex = canvasHexOf(picked);
-    await ref.read(canvasRecentColoursProvider.notifier).remember(hex);
-    onChoose(hex);
+    final picked = await pickAppColour(
+      context,
+      initial: current,
+      label: 'Custom color',
+      anchored: false,
+    );
+    final colour = picked?.colour;
+    if (colour == null) return;
+    onChoose(canvasHexOf(colour));
   },
 );

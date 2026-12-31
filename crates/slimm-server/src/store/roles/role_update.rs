@@ -5,6 +5,7 @@ use crate::store::Turn;
 use sqlx::QueryBuilder;
 
 use super::super::Store;
+use super::role_color::RoleColor;
 use super::{Role, RoleGuardError, administrator_count, role_name_guard};
 use crate::ids::{RoleId, UserId};
 use crate::permissions::Permissions;
@@ -16,8 +17,8 @@ pub struct RoleChanges<'a> {
     pub permissions: Option<Permissions>,
     pub mentionable: Option<bool>,
     pub hoist: Option<bool>,
-    /// A palette index already checked against `ROLE_COLOR_COUNT`; `Some(None)` clears it.
-    pub color: Option<Option<i64>>,
+    /// [`RoleColor::default`] takes the colour away.
+    pub color: Option<RoleColor>,
 }
 
 impl RoleChanges<'_> {
@@ -121,7 +122,8 @@ impl Store {
                 if !first {
                     builder.push(", ");
                 }
-                builder.push("color = ").push_bind(color);
+                builder.push("color = ").push_bind(color.index());
+                builder.push(", color_rgb = ").push_bind(color.rgb());
             }
             builder.push(" WHERE id = ").push_bind(role_id);
             builder.build().execute(&mut *tx).await?.rows_affected()
@@ -143,7 +145,7 @@ impl Store {
                       mentionable AS "mentionable!: bool", created_at AS "created_at!",
                       managed_bot_id AS "managed_bot_id: UserId",
                       is_bots_role AS "is_bots_role!: bool",
-                      position AS "position!: i64", hoist AS "hoist!: bool", color
+                      position AS "position!: i64", hoist AS "hoist!: bool", color, color_rgb
                FROM roles WHERE id = ?"#,
             role_id
         )

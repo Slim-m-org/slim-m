@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """The media files that are neither an attachment nor a user's own avatar.
 
-The server keeps six more kinds of file beside those two, each announced by
+The server keeps seven more kinds of file beside those two, each announced by
 the database: the space banner and icon, a member's profile banner, the picture
-of a linked account, the picture of a copied webhook post, and the original kept
+of their own for their call tile, the picture of a linked account, the picture of a copied webhook post, and the original kept
 beside a compressed photo. backup_lib.py mirrors them and restore_drill_lib.py checks
 them through this module, so the two can never disagree about what exists, and
 mirror_files.py does the copying and checking for every kind of file alike.
@@ -22,8 +22,10 @@ import sqlite_read_only
 AVATARS = "avatars"
 ATTACHMENTS = "attachments"
 ORIGINAL_SUFFIX = ".orig"
+SMALL_SUFFIX = sealed_names.SMALL_SUFFIX
 SPACE_BANNER, SPACE_ICON = "space-banner", "space-icon"
 USER_BANNER_PREFIX, LINKED_PICTURE_PREFIX, POST_PICTURE_PREFIX = "banner-", "link-", "post-"
+CALL_TILE_PREFIX = "call-tile-"
 
 # The provider names the server accepts, so a stray value never becomes a file name.
 _PROVIDER = re.compile(r"^[a-z]{1,16}$")
@@ -43,14 +45,21 @@ def _space_files(conn, profiles):
             yield AVATARS, lambda name=name: profiles.file(name)
 
 
-def _user_banners(conn, profiles):
-    if "banner_updated_at" not in _columns(conn, "users"):
+def _user_pictures(conn, profiles, column, prefix):
+    """The files under `prefix` of every account whose `column` says it has one."""
+    if column not in _columns(conn, "users"):
         return
-    rows = conn.execute(
-        "SELECT id FROM users WHERE banner_updated_at IS NOT NULL AND deleted_at IS NULL"
-    )
+    rows = conn.execute(f"SELECT id FROM users WHERE {column} IS NOT NULL AND deleted_at IS NULL")
     for (blob,) in rows.fetchall():
-        yield AVATARS, lambda blob=blob: profiles.file(USER_BANNER_PREFIX + path_guard.avatar_uuid(blob))
+        yield AVATARS, lambda blob=blob: profiles.file(prefix + path_guard.avatar_uuid(blob))
+
+
+def _user_banners(conn, profiles):
+    return _user_pictures(conn, profiles, "banner_updated_at", USER_BANNER_PREFIX)
+
+
+def _call_tile_pictures(conn, profiles):
+    return _user_pictures(conn, profiles, "call_tile_picture_updated_at", CALL_TILE_PREFIX)
 
 
 def _linked_picture_name(provider, blob):
@@ -108,6 +117,7 @@ def expected_files(db_path):
         sealed, profiles = sealed_names.SealedBlobs(conn), profile_files.ProfileFiles(conn)
         malformed.extend(profiles.malformed)
         kinds = (_space_files(conn, profiles), _user_banners(conn, profiles),
+                 _call_tile_pictures(conn, profiles),
                  _linked_pictures(conn, profiles), _post_pictures(conn, profiles),
                  _kept_originals(conn, sealed),
                  _set_aside_blobs(sealed))

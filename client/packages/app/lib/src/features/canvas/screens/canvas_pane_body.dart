@@ -375,25 +375,8 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
   /// gates the dock overflow item that hides it.
   bool get _hasSelfBubble => widget.callParticipants.any((p) => p.isLocal);
 
-  /// Which tiles are hidden, for the phone header's Show rows; it notifies only when that set changes.
-  HiddenTileKeys? _hiddenKeys;
-
-  // Built on first read: dispose must not build one from overrides already disposed.
-  HiddenTileKeys get _hiddenTiles =>
-      _hiddenKeys ??= HiddenTileKeys(widget.tileOverrides);
-
-  @override
-  void didUpdateWidget(covariant CanvasPaneBody oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.tileOverrides != widget.tileOverrides) {
-      _hiddenKeys?.dispose();
-      _hiddenKeys = null;
-    }
-  }
-
   @override
   void dispose() {
-    _hiddenKeys?.dispose();
     _menuRequests.dispose();
     _toolWheel.dispose();
     super.dispose();
@@ -431,15 +414,11 @@ class _CanvasPaneBodyState extends State<CanvasPaneBody> {
                 if (barShown)
                   CanvasBar(
                     channelId: widget.channelId,
-                    // Rebuilt when the hidden set changes, so a tile hidden later gets its Show row here too.
                     trailing: compact
-                        ? ListenableBuilder(
-                            listenable: _hiddenTiles,
-                            builder: (context, _) => CanvasCompactEditGroup(
-                              canvas: _dockData(),
-                              chatChannelId: widget.channelId,
-                              joinChannelId: widget.channelId,
-                            ),
+                        ? CanvasCompactBarGroup(
+                            tileOverrides: widget.tileOverrides,
+                            canvas: _dockData,
+                            channelId: widget.channelId,
                           )
                         : null,
                   ),

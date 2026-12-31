@@ -16,21 +16,25 @@ import 'package:slimm_app/src/features/voice/providers/transcription_notice.dart
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/transcription_notice.dart';
-import 'package:slimm_app/src/sync/providers/sync_status.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import '../../support/fake_sync.dart';
 import 'voice_controller_harness.dart';
 
 const _title = 'Calls in this Space are transcribed';
 
-Widget _harness(ProviderContainer container) => UncontrolledProviderScope(
-  container: container,
-  child: MaterialApp(
-    theme: buildTheme(Brightness.light, AppTokens.light),
-    home: const Scaffold(body: VoiceScreen(channelId: 'channel-1')),
-  ),
-);
+Widget _harness(ProviderContainer container, {bool isDm = false}) =>
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.light, AppTokens.light),
+        home: Scaffold(
+          body: VoiceScreen(channelId: 'channel-1', isDm: isDm),
+        ),
+      ),
+    );
 
 class _Notice {
   _Notice({
@@ -277,6 +281,34 @@ void main() {
     await settle(tester);
     expect(find.text(away), findsNothing);
     expect(controller.state.channelId, 'channel-1');
+    await unmount(tester);
+  });
+
+  testWidgets('a direct message call waits for an absent server too', (
+    tester,
+  ) async {
+    final notice = _Notice(mode: 'always', acknowledged: false)..away = true;
+    final controller = harness.controllerWith(
+      FakeSession(),
+      notice.client(),
+      extraOverrides: [
+        syncControllerProvider.overrideWith(
+          (ref) => StubSyncController(ref, SyncStatus.offline),
+        ),
+      ],
+    );
+    harness.container.read(syncControllerProvider);
+    await tester.pumpWidget(_harness(harness.container, isDm: true));
+    await settle(tester);
+    expect(find.text(away), findsOneWidget);
+    expect(controller.state.channelId, isNull);
+
+    notice.away = false;
+    await tester.pump(const Duration(seconds: 17));
+    await settle(tester);
+    expect(find.text(away), findsNothing);
+    expect(controller.state.channelId, 'channel-1');
+    expect(find.text(_title), findsNothing, reason: 'no notice in a message');
     await unmount(tester);
   });
 

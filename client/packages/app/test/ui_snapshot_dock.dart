@@ -1,40 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Dock list and a module page, plus Bots and Webhooks, on the snapshot router, with the real screens.
-///
-/// The router here lists routes by hand, and the module level was
-/// missing from it, so both surfaces rendered the router's own not-found page
-/// and still passed.
+/// A module page on the snapshot router, and what the server answers about modules.
 library;
 
 import 'package:go_router/go_router.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/webhooks_screen.dart';
 
-final dockFixtureRoutes = [
-  GoRoute(
-    path: Routes.adminBots,
-    pageBuilder: (context, state) => modalPage(context, const BotsScreen()),
+final dockModuleFixtureRoute = GoRoute(
+  path: Routes.adminDockModulePattern,
+  pageBuilder: (context, state) => modalPage(
+    context,
+    DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
   ),
-  GoRoute(
-    path: Routes.adminWebhooks,
-    pageBuilder: (context, state) => modalPage(context, const WebhooksScreen()),
-  ),
-  GoRoute(
-    path: Routes.adminDock,
-    pageBuilder: (context, state) => modalPage(context, const DockScreen()),
-  ),
-  GoRoute(
-    path: '${Routes.adminDock}/:moduleId',
-    pageBuilder: (context, state) => modalPage(
-      context,
-      DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
-    ),
-  ),
-];
+);
 
 final _sha = 'a' * 64;
 

@@ -336,6 +336,7 @@ async fn deliver(
                 slow_mode_window_ms,
                 read_by_author: false,
                 hides_previews: false,
+                to_discord: None,
                 wake,
             },
         )

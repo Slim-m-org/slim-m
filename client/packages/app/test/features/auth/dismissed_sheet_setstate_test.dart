@@ -82,7 +82,7 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(
-      find.text('Use a reset code'),
+      find.text('Reset your password'),
       findsNothing,
       reason: 'sheet dismissed',
     );

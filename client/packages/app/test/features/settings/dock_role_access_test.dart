@@ -162,10 +162,10 @@ void main() {
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: GoRouter(
-            initialLocation: '${Routes.adminDock}/game-of-life',
+            initialLocation: Routes.adminDockModule('game-of-life'),
             routes: [
               GoRoute(
-                path: '${Routes.adminDock}/:moduleId',
+                path: Routes.adminDockModulePattern,
                 builder: (context, state) => DockModuleScreen(
                   moduleId: state.pathParameters['moduleId']!,
                 ),
@@ -267,10 +267,10 @@ void main() {
         child: MaterialApp.router(
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           routerConfig: GoRouter(
-            initialLocation: '${Routes.adminDock}/game-of-life',
+            initialLocation: Routes.adminDockModule('game-of-life'),
             routes: [
               GoRoute(
-                path: '${Routes.adminDock}/:moduleId',
+                path: Routes.adminDockModulePattern,
                 builder: (context, state) => DockModuleScreen(
                   moduleId: state.pathParameters['moduleId']!,
                 ),

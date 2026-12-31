@@ -12,6 +12,7 @@ use slimm_discord::ids::Snowflake;
 
 use super::super::session::Session;
 use super::Told;
+use crate::arrange::Arrange as _;
 use crate::discord::view::{View, is_archived};
 use crate::ids::{ChannelId, RoleId, UserId};
 
@@ -74,7 +75,7 @@ impl Session {
         let mut told = Vec::new();
         // The other way round than they come: what is in a category goes before it.
         let mut left: Vec<_> = before.iter().collect();
-        left.sort_by_key(|(_, channel)| Reverse(rank(channel)));
+        left.arrange_by_key(|(_, channel)| Reverse(rank(channel)));
         for (id, gone) in left {
             // One can also turn from a thread into a channel, when the one it belongs to goes.
             let still = now.get(id);
@@ -95,7 +96,7 @@ impl Session {
             old.is_none_or(|old| old.is_thread() != channel.is_thread())
         };
         let mut all: Vec<_> = now.iter().collect();
-        all.sort_by_key(|(_, channel)| rank(channel));
+        all.arrange_by_key(|(_, channel)| rank(channel));
         let mut came_along: BTreeMap<Snowflake, Vec<&Channel>> = BTreeMap::new();
         for (id, channel) in all {
             let event = match before.get(id) {

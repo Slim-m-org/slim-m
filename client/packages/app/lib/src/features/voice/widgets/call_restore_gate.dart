@@ -40,16 +40,20 @@ class _CallRestoreGateState extends ConsumerState<CallRestoreGate> {
     final press = JoinPress();
     final found = await ref.read(callToRestoreProvider)();
     if (found == null || !mounted) return;
-    final (:call, :channelName) = found;
-    var rejoin =
-        (call.restart && _isMeant(press)) ||
-        await _askToRejoin(channelName, press);
+    var (:call, :channelName) = found;
+    var rejoin = call.restart && _isMeant(press);
+    if (!rejoin) {
+      // Their yes is a press, however the app went away.
+      call = call.asked();
+      rejoin = await _askToRejoin(channelName, press);
+    }
     if (!mounted) return;
     await ref.read(answerCallToRestoreProvider)();
     while (rejoin && mounted) {
       if (!await _noticeAllowsJoin(press)) return;
       if (!mounted || ref.read(voiceFlagsProvider).channelId != null) return;
       if (_isMeant(press)) return ref.read(rejoinRestoredCallProvider)(call);
+      call = call.asked();
       rejoin = await _askToRejoin(channelName, press);
     }
   }

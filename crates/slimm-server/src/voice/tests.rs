@@ -8,7 +8,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
 use super::*;
-use crate::ids::DeviceId;
+use crate::ids::{DeviceId, UserId};
 use crate::permissions::Permissions;
 
 fn decode_payload(token: &str) -> serde_json::Value {

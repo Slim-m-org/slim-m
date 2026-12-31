@@ -17,10 +17,13 @@ import '../../../api_failure.dart';
 import '../../../providers/admin_providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../routing/routes.dart';
+import '../../../routing/space_panes.dart';
 import '../../first_run/providers/first_run_controller.dart';
 import '../../members/widgets/invite_friend.dart';
+import '../../move_server/providers/host_move.dart';
 import '../../move_server/providers/import_offer.dart';
 import '../../move_server/providers/move_server_news.dart';
+import '../../move_server/providers/move_step.dart';
 import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../providers/admin_setup_controller.dart';
@@ -31,6 +34,10 @@ const _title = 'Next steps';
 bool watchOwnerChecklist(WidgetRef ref) =>
     ref.watch(adminSetupControllerProvider.select((s) => s.owed)) &&
     !ref.watch(readOnlySpaceProvider);
+
+/// The move on the host's page, which concerns the owner alone.
+api.DiscordHostMove? _watchHost(WidgetRef ref) =>
+    ref.watch(roleLadderProvider).isOwner ? ref.watch(hostMoveProvider) : null;
 
 class OwnerChecklist extends ConsumerStatefulWidget {
   const OwnerChecklist({super.key, this.leave});
@@ -75,6 +82,8 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
     final hasProfile = !ref.watch(
       firstRunControllerProvider.select((s) => s.offered),
     );
+    final host = _watchHost(ref);
+    final nextStep = host?.nextStep;
     final router = GoRouter.of(context);
     final container = ProviderScope.containerOf(context, listen: false);
     return SettingsSectionCard(
@@ -93,6 +102,23 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
             onRetry: () => unawaited(_putAway()),
             onDismiss: () => setState(() => _failure = null),
           ),
+        if (host != null && nextStep != null)
+          _step(
+            AppIcons.moveIntoCategory,
+            nextStep,
+            () => unawaited(
+              host.page == null
+                  ? router.push(
+                      Routes.spaceSettingsPane(
+                        SpacePane.importExport,
+                        page: SpaceSubPage.import,
+                      ),
+                    )
+                  : container.read(hostPageOpenerProvider)(
+                      Uri.parse(host.page!),
+                    ),
+            ),
+          ),
         _step(
           AppIcons.invite,
           'Invite friends',
@@ -103,7 +129,8 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
           AppIcons.appearance,
           'Add a Space picture',
           done: hasIcon,
-          () => unawaited(router.push(Routes.spaceSettingsPane('customize'))),
+          () =>
+              unawaited(router.push(Routes.spaceSettingsPane(SpacePane.look))),
         ),
         _step(
           AppIcons.account,
@@ -111,13 +138,23 @@ class _OwnerChecklistState extends ConsumerState<OwnerChecklist> {
           done: hasProfile,
           container.read(firstRunControllerProvider.notifier).start,
         ),
-        if (ref.watch(roleLadderProvider).isOwner &&
+        if (nextStep == null &&
+            !ref.watch(copyRunsProvider) &&
+            ref.watch(roleLadderProvider).isOwner &&
             (ref.watch(hasImportProvider) ||
-                ref.watch(spaceIsNewProvider) == true))
+                ref.watch(spaceIsNewProvider) == true ||
+                ref.watch(hostBringsProvider)))
           _step(
             AppIcons.moveIntoCategory,
             'Import a server',
-            () => unawaited(router.push(Routes.adminMoveServer)),
+            () => unawaited(
+              router.push(
+                Routes.spaceSettingsPane(
+                  SpacePane.importExport,
+                  page: SpaceSubPage.import,
+                ),
+              ),
+            ),
           ),
         _step(
           AppIcons.settings,
@@ -177,7 +214,10 @@ class OwnerChecklistRow extends ConsumerWidget {
               color: tokens.accent,
             ),
             title: _title,
-            detail: 'Invite friends, add a picture, and more.',
+            detail: switch (_watchHost(ref)?.nextStep) {
+              final step? => '$step, and more.',
+              null => 'Invite friends, add a picture, and more.',
+            },
             trailing: const Icon(AppIcons.chevronRight, size: AppSizes.icon16),
             onTap: () => unawaited(
               showAppSheet<void>(

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0 -->
 # Capacity guidance
 
-How the first-run admin setup and Server metrics turn a machine's cores, memory and disk into "comfortable for about N people".
+How the first-run admin setup and Server health turn a machine's cores, memory and disk into "comfortable for about N people".
 The server computes it in `crates/slimm-server/src/capacity.rs`, and `GET /space/setup` returns it to an admin.
 
 It is a range, not a promise.
@@ -31,6 +31,7 @@ The people range is then taken from that limit:
 
 Both are rounded to ten, except a figure under ten, which is given as it is so a small machine is never said to hold nobody.
 A client says nothing about a number when the figure really is nothing.
+The screen does not name the ceiling that bound; `estimate.binding` in the answer does.
 
 ## Assumptions, and why they lean pessimistic
 
@@ -45,7 +46,7 @@ A client says nothing about a number when the figure really is nothing.
 Voice runs through LiveKit, which may be on another machine, so the server cannot say what it will carry.
 When voice is configured the report also gives a range for people in one call if LiveKit shares this machine.
 It subtracts the server's own memory need, then applies 13 MB plus 4.7 MB per participant and calls 35% to 55% of that comfortable, because sixty people were comfortable on 512 MB and a hundred hit the cap (docs/sizing.md, Voice).
-Otherwise the screen says it depends on that machine's memory, about 60 people per 512 MB.
+The screen says that range holds only if calls run on this machine; an operator with LiveKit elsewhere counts about 60 people per 512 MB there.
 Video is limited by uplink bandwidth, not by anything here.
 
 ## Recommendations

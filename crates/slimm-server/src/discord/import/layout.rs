@@ -11,6 +11,7 @@ use slimm_discord::reach::Reach;
 use super::book::Book;
 use super::job::{Job, note};
 use super::privates;
+use crate::arrange::Arrange as _;
 use crate::limits::MAX_NAME_CHARS;
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
@@ -21,7 +22,7 @@ use crate::store::discord_import::{
 const MOST_USERS: i64 = 99;
 const LONGEST_SLOW_MODE: i64 = 21_600;
 
-fn cut(text: &str, most: usize) -> String {
+pub(super) fn cut(text: &str, most: usize) -> String {
     text.chars().take(most).collect()
 }
 
@@ -74,7 +75,7 @@ impl Layout {
             .iter()
             .filter(|c| c.place == Place::Category)
             .collect();
-        categories.sort_by_key(|c| (c.position, c.id));
+        categories.arrange_by_key(|c| (c.position, c.id));
         let order: HashMap<Snowflake, usize> = categories
             .iter()
             .enumerate()
@@ -93,7 +94,7 @@ impl Layout {
             .filter(|c| c.place != Place::Category)
             .collect();
         // Discord shows channels without a category first, and voice below text.
-        rest.sort_by_key(|c| {
+        rest.arrange_by_key(|c| {
             let category = c.parent.and_then(|p| order.get(&p)).copied().unwrap_or(0);
             (category, c.place == Place::Voice, c.position, c.id)
         });

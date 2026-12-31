@@ -28,7 +28,7 @@ the member pane, and renders nothing but "Could not load channels." with sync
 stuck offline, which reaches the harness only as a channel row that never
 appears. See "Reading a red run" below.
 
-It also runs in CI now, as `.github/workflows/e2e.yml`: on every push to `main`, on a nightly schedule, and by hand through `workflow_dispatch`.
+It also runs in CI now, as `.github/workflows/e2e.yml`: on a nightly schedule, by hand through `workflow_dispatch`, and on pull requests that touch what it drives (not on a push to `main`).
 It is advisory rather than required while it proves itself out; see `docs/ci.md` for the trigger reasoning and the promotion path.
 Before that workflow existed this script ran nowhere and its failures went unnoticed for a real stretch of time, which is the reason it exists.
 
@@ -455,3 +455,4 @@ A scenario that reloads or reopens a page signs in again with `Client.sign_in_ag
 The two scenarios that need two signed-in tabs of one account (`e2e_tabs.py`, `e2e_tabs_delete.py`) skip, because without the cookie the second tab's sign-in ends the first tab's session.
 They run again by themselves once the page is https on the server's own origin (`e2e_session.two_tabs_or_skip`).
 The Playwright suite covers the same ground over https in `e2e/src/tests/two-tabs.spec.ts`: two tabs whose renewals leave at the same instant with no broadcast between them, and a sign-out in one tab reaching the other.
+`e2e/src/tests/phone-back.spec.ts` holds the other thing only a real browser shows: the phone's back closing a sheet before it changes the page.

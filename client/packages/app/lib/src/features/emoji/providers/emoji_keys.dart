@@ -15,7 +15,7 @@ String? customEmojiIdFor(String token, Map<String, String> index) {
   if (token.length < 3 || !token.startsWith(':') || !token.endsWith(':')) {
     return null;
   }
-  return index[token.substring(1, token.length - 1).toLowerCase()];
+  return index[emojiNameOf(token)];
 }
 
 /// The end the server gives the name of a bot's emoji, which no emoji of the Space has.
@@ -24,6 +24,10 @@ final _botNames = RegExp(r':(\w*?)_z[0-9a-f]{10}:', caseSensitive: false);
 
 /// Whether [token] is the name the server made for a bot's own emoji.
 bool isBotEmojiToken(String token) => _botName.hasMatch(token);
+
+/// What stands between the colons of [token], as the server keeps it.
+String emojiNameOf(String token) =>
+    token.substring(1, token.length - 1).toLowerCase();
 
 /// [line] with each such name cut to what the bot called it, for places that draw no picture.
 String withPlainEmojiNames(String line) => line.replaceAllMapped(

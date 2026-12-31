@@ -183,7 +183,7 @@ impl Desk {
             }
         }
         let this = self.clone();
-        let begun = tokio::task::spawn_blocking(move || {
+        let begun = crate::blocking::blocking(move || {
             let begun = Intake::begin(&this.0.folder, said.pack, said.bytes)?;
             this.set(receiving(&begun));
             *intake = Some(begun);
@@ -197,7 +197,7 @@ impl Desk {
     pub(super) async fn put(&self, at: u64, bytes: Vec<u8>) -> Result<u64, No> {
         let mut turn = self.0.intake.clone().lock_owned().await;
         let this = self.clone();
-        tokio::task::spawn_blocking(move || match (this.state(), turn.as_mut()) {
+        crate::blocking::blocking(move || match (this.state(), turn.as_mut()) {
             (State::Receiving { .. }, Some(intake)) => this.take_piece(intake, at, &bytes),
             _ => Err(No::Because("no pack is expected now".into())),
         })
@@ -262,7 +262,7 @@ impl Desk {
         }
         *intake = None;
         let folder = self.0.folder.clone();
-        tokio::task::spawn_blocking(move || {
+        crate::blocking::blocking(move || {
             std::fs::remove_dir_all(&folder)?;
             std::fs::create_dir_all(&folder)
         })
@@ -284,7 +284,7 @@ impl Desk {
             "others are in this Space already, and it would be replaced. Move into a new one"
         );
         let at = folder.clone();
-        let facts = tokio::task::spawn_blocking(move || {
+        let facts = crate::blocking::blocking(move || {
             let facts = intake::facts(&at)?;
             if !at.join(SUMMED).exists() {
                 intake::check_sums(&at)?;
@@ -389,7 +389,7 @@ impl Desk {
         let own = state.store.data_key().clone();
         let is_encrypted = state.store.database_key().is_some();
         let (folder, config) = (folder.clone(), config.clone());
-        tokio::task::spawn_blocking(move || {
+        crate::blocking::blocking(move || {
             take_media(&folder, Path::new(&config.attachments_dir))?;
             let modules = folder.join("data/modules");
             crate::db::moving::take_modules(&config, &modules, &own, is_encrypted)?;

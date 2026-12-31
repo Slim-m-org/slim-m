@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 #include "popout_window_proc.h"
 
+#include "popout_full_screen.h"
+
 namespace {
 
 // The pop-out's smallest content in logical pixels, as _minSize in popout_windowing_win32.dart.
@@ -32,6 +34,62 @@ LRESULT FollowDpiChange(HWND window, LPARAM lparam) {
   return 0;
 }
 
+uint32_t StyleOf(HWND window) {
+  return static_cast<uint32_t>(::GetWindowLongPtrW(window, GWL_STYLE));
+}
+
+slimm::MonitorArea AreaOf(const RECT& rect) {
+  return {rect.left, rect.top, rect.right, rect.bottom};
+}
+
+/// The whole of the screen nearest to `rect`, taskbar included.
+std::optional<slimm::MonitorArea> MonitorAt(const RECT& rect) {
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  if (!::GetMonitorInfoW(::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
+                         &info)) {
+    return std::nullopt;
+  }
+  return AreaOf(info.rcMonitor);
+}
+
+void HoldFullScreen(HWND window, LPARAM lparam) {
+  auto* change = reinterpret_cast<WINDOWPOS*>(lparam);
+  RECT now;
+  ::GetWindowRect(window, &now);
+  slimm::WindowStep step{change->x,
+                         change->y,
+                         change->cx,
+                         change->cy,
+                         (change->flags & SWP_NOMOVE) == 0,
+                         (change->flags & SWP_NOSIZE) == 0};
+  RECT target;
+  target.left = step.moves ? step.x : now.left;
+  target.top = step.moves ? step.y : now.top;
+  target.right = target.left + (step.sizes ? step.width : now.right - now.left);
+  target.bottom = target.top + (step.sizes ? step.height : now.bottom - now.top);
+  const auto monitor = MonitorAt(target);
+  if (!monitor ||
+      !slimm::HoldPopOutToMonitor(StyleOf(window), *monitor, &step)) {
+    return;
+  }
+  change->x = static_cast<int>(step.x);
+  change->y = static_cast<int>(step.y);
+  change->cx = static_cast<int>(step.width);
+  change->cy = static_cast<int>(step.height);
+  change->flags &= ~static_cast<UINT>(SWP_NOMOVE | SWP_NOSIZE);
+}
+
+/// Has a full screen window placed again, since its screen may be gone or have
+/// another size; HoldFullScreen gives it the one it is on now.
+void FollowScreens(HWND window) {
+  if (!slimm::PopOutFillsScreen(StyleOf(window))) return;
+  RECT now;
+  ::GetWindowRect(window, &now);
+  ::SetWindowPos(window, nullptr, now.left, now.top, now.right - now.left,
+                 now.bottom - now.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 LRESULT KeepMinimumSize(HWND window, LPARAM lparam) {
   RECT frame;
   RECT client;
@@ -56,8 +114,11 @@ LRESULT DropFrame(HWND window, WPARAM wparam, LPARAM lparam) {
   if (wparam == FALSE) {
     return ::DefWindowProcW(window, WM_NCCALCSIZE, wparam, lparam);
   }
-  if (::IsZoomed(window)) {
-    auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+  auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+  const auto monitor = MonitorAt(params->rgrc[0]);
+  if (::IsZoomed(window) &&
+      (!monitor ||
+       slimm::OverhangsMonitor(AreaOf(params->rgrc[0]), *monitor))) {
     const UINT dpi = ::GetDpiForWindow(window);
     const int frame = ::GetSystemMetricsForDpi(SM_CXFRAME, dpi) +
                       ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
@@ -74,6 +135,18 @@ LRESULT DropFrame(HWND window, WPARAM wparam, LPARAM lparam) {
 std::optional<LRESULT> HandlePopOutMessage(HWND window, UINT message,
                                            WPARAM wparam, LPARAM lparam) {
   switch (message) {
+    case WM_WINDOWPOSCHANGING:
+      HoldFullScreen(window, lparam);
+      return std::nullopt;
+    case WM_DISPLAYCHANGE:
+      FollowScreens(window);
+      return std::nullopt;
+    case WM_STYLECHANGING:
+      if (static_cast<int>(wparam) == GWL_STYLE) {
+        auto* styles = reinterpret_cast<STYLESTRUCT*>(lparam);
+        styles->styleNew = slimm::PopOutStyle(styles->styleNew);
+      }
+      return std::nullopt;
     case WM_SIZE:
       return FitContentToClient(window);
     case WM_DPICHANGED:

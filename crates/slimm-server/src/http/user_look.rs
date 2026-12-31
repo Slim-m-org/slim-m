@@ -38,7 +38,7 @@ impl LookRequest {
         let call_tile = match self.call_tile.as_deref() {
             None => None,
             Some(word) => Some(CallTile::parse(word).ok_or(ApiError::BadRequest(
-                "call_tile must be banner, color or plain",
+                "call_tile must be banner, picture, color or plain",
             ))?),
         };
         let call_tile_rgb = self

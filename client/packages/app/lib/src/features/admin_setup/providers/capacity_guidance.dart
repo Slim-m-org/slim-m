@@ -87,16 +87,6 @@ String membersSummary(api.SpaceCapacityEstimate estimate) {
   return 'Comfortable for $range people connected at once.';
 }
 
-/// Why the range stops where it does, and so whether more hardware moves it.
-String limitSummary(api.SpaceCapacityEstimate estimate) =>
-    switch (estimate.binding) {
-      'memory' => 'Memory is the limit here. More memory raises it.',
-      'processor' => 'Processor is the limit here. More cores raise it.',
-      _ =>
-        'The server holds at most ${estimate.connectionLimit} connections, '
-            'so more cores or memory will not raise this.',
-    };
-
 /// Voice depends on LiveKit, which may run elsewhere, so this never states a
 /// figure as if it were this machine's.
 String voiceSummary(api.SpaceCapacity capacity) {
@@ -106,12 +96,9 @@ String voiceSummary(api.SpaceCapacity capacity) {
     return 'Voice is not set up on this server.';
   }
   final range = _peopleRange(low, high);
-  final here = range == null
-      ? 'If it shares this one, memory is short for calls.'
-      : 'If it shares this one, $range people in one call.';
-  return 'Voice runs through LiveKit, which may be on another machine. $here '
-      "Otherwise it depends on that machine's memory, roughly 60 people per "
-      '512 MB.';
+  return range == null
+      ? 'Not enough memory for calls if they run on this machine.'
+      : 'If calls run on this machine, $range people per call.';
 }
 
 bool _diskIsLow(api.SpaceCapacity capacity) {
@@ -130,7 +117,7 @@ List<SetupTip> setupTips(api.SpaceCapacity capacity) {
     tips.add(
       SetupTip(
         SetupTipTarget.media,
-        'Disk is low ($free free). Photo compression keeps uploads small.',
+        'Disk is low ($free free). Photo compression reduces upload size.',
       ),
     );
     tips.add(

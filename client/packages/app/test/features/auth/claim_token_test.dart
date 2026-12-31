@@ -100,16 +100,36 @@ Future<void> _createAccount(WidgetTester tester) async {
 void main() {
   setUpAll(mockAppVersion);
 
+  test('the link says where the group is, and nothing of it stays', () {
+    Uri? left;
+    final link = takeOwnerLink(
+      Uri.parse('https://chat.example/#claim=abc&from=discord'),
+      (address) => left = address,
+    );
+    expect(link, (claim: 'abc', from: 'discord', reset: null));
+    expect(left.toString(), 'https://chat.example/');
+    final other = Uri.parse('https://chat.example/#from=discord');
+    expect(takeOwnerLink(other, (_) => fail('not ours')).from, isNull);
+  });
+
+  test('a link with a reset code is an owner\'s link too', () {
+    Uri? left;
+    final page = Uri.parse('https://chat.example/#reset=one-two');
+    expect(isOwnerLink(page), isTrue);
+    expect(takeOwnerLink(page, (address) => left = address).reset, 'one-two');
+    expect(left.toString(), 'https://chat.example/');
+  });
+
   test('the token is read once and the address is left without it', () {
     Uri? left;
-    final token = takeClaimToken(
+    final token = takeOwnerLink(
       Uri.parse('https://chat.example:8443/app/?claim=abc&x=1#/join'),
       (address) => left = address,
     );
-    expect(token, 'abc');
+    expect(token.claim, 'abc');
     expect(left.toString(), 'https://chat.example:8443/app/?x=1#/join');
 
-    takeClaimToken(
+    takeOwnerLink(
       Uri.parse('https://chat.example/?claim=abc'),
       (address) => left = address,
     );
@@ -119,12 +139,12 @@ void main() {
   test('the token is read from the fragment, where no server sees it', () {
     Uri? left;
     final page = Uri.parse('https://chat.example/app/#claim=a%2Bb%3D');
-    expect(isClaimLink(page), isTrue);
-    expect(takeClaimToken(page, (at) => left = at), 'a+b=');
+    expect(isOwnerLink(page), isTrue);
+    expect(takeOwnerLink(page, (at) => left = at).claim, 'a+b=');
     expect(left.toString(), 'https://chat.example/app/');
 
     final both = Uri.parse('https://chat.example/?claim=old#claim=new&x=1');
-    expect(takeClaimToken(both, (at) => left = at), 'new');
+    expect(takeOwnerLink(both, (at) => left = at).claim, 'new');
     expect(left.toString(), 'https://chat.example/#x=1');
   });
 
@@ -137,27 +157,30 @@ void main() {
       'https://chat.example/app/#',
     ]) {
       final page = Uri.parse(address);
-      expect(isClaimLink(page), isFalse, reason: address);
-      expect(takeClaimToken(page, (_) => rewritten = true), isNull);
+      expect(isOwnerLink(page), isFalse, reason: address);
+      expect(takeOwnerLink(page, (_) => rewritten = true).claim, isNull);
     }
     expect(rewritten, isFalse);
   });
 
   test('an address without one is left alone', () {
     var rewritten = false;
-    expect(takeClaimToken(_page, (_) => rewritten = true), isNull);
-    expect(takeClaimToken(null, (_) => rewritten = true), isNull);
+    expect(takeOwnerLink(_page, (_) => rewritten = true).claim, isNull);
+    expect(takeOwnerLink(null, (_) => rewritten = true).claim, isNull);
     expect(rewritten, isFalse);
   });
 
   test('an address with an escape that is not UTF-8 still opens', () {
     Uri? left;
     Uri page(String query) => Uri.parse('https://chat.example/?$query');
-    expect(takeClaimToken(page('x=%FF'), (at) => left = at), isNull);
+    expect(takeOwnerLink(page('x=%FF'), (at) => left = at).claim, isNull);
     expect(left, isNull);
-    expect(takeClaimToken(page('x=%FF&claim=a%2Bb'), (at) => left = at), 'a+b');
+    expect(
+      takeOwnerLink(page('x=%FF&claim=a%2Bb'), (at) => left = at).claim,
+      'a+b',
+    );
     expect(left.toString(), 'https://chat.example/?x=%FF');
-    expect(takeClaimToken(page('claim=%FF'), (at) => left = at), isNull);
+    expect(takeOwnerLink(page('claim=%FF'), (at) => left = at).claim, isNull);
     expect(left.toString(), 'https://chat.example/');
   });
 

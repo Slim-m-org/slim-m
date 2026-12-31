@@ -2,8 +2,8 @@
 //! Keeping profile picture files and their `profile_files` rows in step, and reclaiming files no
 //! row points at any more.
 //!
-//! A deleted account, or a delete whose unlink failed, leaves its avatar, banner or linked-account
-//! picture behind. Writers hold [`Media::profile_guard`] across the file and its row, so a file
+//! A deleted account, or a delete whose unlink failed, leaves its avatar, banner, call tile or
+//! linked-account picture behind. Writers hold [`Media::profile_guard`] across the file and its row, so a file
 //! checked here under the same guard is either wanted or old enough to be a leak. A crash between
 //! a picture's file and its row, or a picture from before the table, leaves a row the backup
 //! cannot check against; the reconcile pass, at startup and in every attachment sweep, records
@@ -30,6 +30,7 @@ const DISCORD_LINK: &str = "discord-";
 enum Kind {
     Avatar,
     Banner,
+    CallTile,
     Linked(&'static str),
     /// Of copied posts; the id is its own.
     Post,
@@ -40,6 +41,9 @@ fn classify(name: &str) -> Option<(UserId, Kind)> {
     let user = |id: &str| Uuid::parse_str(id).ok().map(UserId);
     if let Some(id) = name.strip_prefix("banner-") {
         return user(id).map(|id| (id, Kind::Banner));
+    }
+    if let Some(id) = name.strip_prefix("call-tile-") {
+        return user(id).map(|id| (id, Kind::CallTile));
     }
     if let Some(rest) = name.strip_prefix("link-") {
         let id = rest.strip_prefix(DISCORD_LINK)?;
@@ -64,6 +68,10 @@ async fn is_wanted(store: &Store, user: UserId, kind: &Kind) -> anyhow::Result<b
             .user_profile(user)
             .await?
             .is_some_and(|profile| profile.banner_updated_at.is_some()),
+        Kind::CallTile => store
+            .user_profile(user)
+            .await?
+            .is_some_and(|profile| profile.call_tile_picture_updated_at.is_some()),
         Kind::Linked(provider) => store.has_linked_avatar(user, provider).await?,
         Kind::Post => store.is_post_picture(user.0).await?,
     })

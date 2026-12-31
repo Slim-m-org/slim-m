@@ -216,6 +216,11 @@ pub(crate) async fn bot_calls(c: &mut Contract, root: &str, channel: &str) {
     for (kind, upload, delete) in [
         ("avatar", "uploadBotAvatar", "deleteBotAvatar"),
         ("banner", "uploadBotBanner", "deleteBotBanner"),
+        (
+            "call-tile-picture",
+            "uploadBotCallTilePicture",
+            "deleteBotCallTilePicture",
+        ),
     ] {
         let path = format!("/bots/{bot_id}/{kind}");
         let png = Payload::Bytes(PNG.to_vec());
@@ -338,6 +343,13 @@ async fn watch_session_calls(c: &mut Contract, root: &str, bot_token: &str) {
         &format!("{uri}/tick"),
         bot_token,
         json!({ "playing": true, "position_ms": 65_000 }),
+    )
+    .await;
+    c.bare(
+        "mintVoiceToken",
+        "POST",
+        &format!("/channels/{room_id}/voice/token"),
+        root,
     )
     .await;
     c.bare(

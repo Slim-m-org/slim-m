@@ -56,7 +56,10 @@ class _MemberProfileStatusLineState extends State<MemberProfileStatusLine> {
         child: Semantics(
           container: true,
           button: true,
-          label: 'Change your status',
+          label: widget.statusText == null
+              ? 'Set a status'
+              : 'Change your status',
+          value: widget.statusText,
           excludeSemantics: true,
           onTap: open,
           child: FocusableActionDetector(

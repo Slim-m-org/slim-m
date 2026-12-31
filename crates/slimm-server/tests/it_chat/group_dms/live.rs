@@ -103,6 +103,37 @@ async fn a_group_roster_change_is_announced_to_participants_only() {
 }
 
 #[tokio::test]
+async fn adding_or_leaving_twice_answers_alike_and_announces_once() {
+    let h = harness().await;
+    let _admin = person(&h, "admin").await;
+    let (a, b, c, d) = (
+        person(&h, "alice").await,
+        person(&h, "bob").await,
+        person(&h, "carol").await,
+        person(&h, "dave").await,
+    );
+    let channel = group_of(&h, &a, &[&b, &c]).await;
+    let mut bob = socket(&h, serve(h.state.clone()).await, &b).await;
+    let uri = format!("/dms/groups/{channel}");
+    let (members, leave) = (format!("{uri}/members"), format!("{uri}/leave"));
+    let new = json!({ "user_id": d.id });
+
+    let first = call(&h, "POST", &members, &a, Some(new.clone())).await;
+    let again = call(&h, "POST", &members, &a, Some(new)).await;
+    assert_eq!(first, again);
+    all_hear(&mut [&mut bob], &channel).await;
+    for _ in 0..2 {
+        let (status, body) = call(&h, "POST", &leave, &c, None).await;
+        assert!(status.is_success(), "{status} {body}");
+    }
+    all_hear(&mut [&mut bob], &channel).await;
+
+    h.hub.publish(Event::SpaceSettingsChanged);
+    let extra = heard_until_sentinel(&mut bob).await;
+    assert!(extra.is_empty(), "bob heard {extra:?} a second time");
+}
+
+#[tokio::test]
 async fn leaving_on_one_device_removes_the_group_on_the_others() {
     let h = harness().await;
     let _admin = person(&h, "admin").await;

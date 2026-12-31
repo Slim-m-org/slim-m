@@ -13,6 +13,7 @@ use crate::store::Role;
 pub struct RoleLook {
     pub name: String,
     pub color: Option<i64>,
+    pub color_rgb: Option<i64>,
     pub hoist: bool,
     pub mentionable: bool,
 }
@@ -22,6 +23,7 @@ impl From<&Role> for RoleLook {
         Self {
             name: role.name.clone(),
             color: role.color,
+            color_rgb: role.color_rgb,
             hoist: role.hoist,
             mentionable: role.mentionable,
         }

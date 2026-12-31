@@ -3,6 +3,8 @@
 /// are inert, for the account tests that need several accounts at once.
 library;
 
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,11 +145,11 @@ class AccountHarness {
         ),
       ),
       liveEventsProvider.overrideWithValue(const Stream.empty()),
+      syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
       ...extraOverrides,
       keyStoreProvider.overrideWithValue(keys),
       accountSlotProvider.overrideWithValue(slot),
       accountHostProvider.overrideWith((ref) => host),
-      syncControllerProvider.overrideWith((ref) => NoopSyncController(ref)),
       voiceControllerProvider.overrideWith(_testCall),
       serverInfoProvider.overrideWith(
         (ref) async => api.Version(
@@ -201,8 +203,9 @@ class AccountHarness {
     for (final r in List.of(host.accounts)) {
       r.container.dispose();
     }
+    // Not awaited: after a failed widget test a close never finishes on the fake clock.
     for (final db in databases) {
-      await db.close();
+      unawaited(db.close());
     }
   }
 }

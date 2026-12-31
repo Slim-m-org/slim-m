@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Rapid colour picks end on the last one: the swatch moves at once, saves
+/// Rapid colour picks end on the last one: the row moves at once, saves
 /// queue behind the one in flight with only the newest kept, and a refused
 /// save re-reads what the server holds instead of trusting a snapshot.
 library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,10 +15,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_design_system/design_system.dart'
+    show AppCanvasColors, AppTokens, buildTheme, hexOfColour;
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/colour_picking.dart';
 import '../../support/fake_api.dart';
 
 const _tokens = TokenPair(
@@ -98,15 +99,14 @@ Future<_Server> _pump(WidgetTester tester) async {
   return server;
 }
 
-Finder _swatch(String name) => find.bySemanticsLabel('Profile colour: $name');
+String _hex(String name) =>
+    hexOfColour(AppCanvasColors.cursors[_names.indexOf(name)]);
 
-bool _selected(WidgetTester tester, String name) =>
-    tester
-        .getSemantics(_swatch(name))
-        .getSemanticsData()
-        .flagsCollection
-        .isSelected ==
-    Tristate.isTrue;
+Future<void> _pick(WidgetTester tester, String name) =>
+    pickHex(tester, 'Profile color', _hex(name));
+
+bool _shows(WidgetTester tester, String name) =>
+    find.text(_hex(name)).evaluate().isNotEmpty;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -118,17 +118,16 @@ void main() {
     server.hold = Completer();
 
     for (final name in ['Purple', 'Blue', 'Orange', 'Green']) {
-      await tester.tap(_swatch(name));
-      await tester.pump();
+      await _pick(tester, name);
     }
-    expect(_selected(tester, 'Green'), isTrue);
+    expect(_shows(tester, 'Green'), isTrue);
 
     server.hold!.complete();
     await pumpFrames(tester);
 
     expect(server.saved, [_names.indexOf('Purple'), _names.indexOf('Green')]);
     expect(server.colour, _names.indexOf('Green'));
-    expect(_selected(tester, 'Green'), isTrue);
+    expect(_shows(tester, 'Green'), isTrue);
     expect(find.textContaining('Could not'), findsNothing);
   });
 
@@ -138,11 +137,11 @@ void main() {
     final server = await _pump(tester);
     server.refuse = _names.indexOf('Blue');
 
-    await tester.tap(_swatch('Blue'));
+    await _pick(tester, 'Blue');
     await pumpFrames(tester);
 
-    expect(find.textContaining('Could not save the profile colour'), findsOne);
-    expect(_selected(tester, 'Pink'), isTrue);
+    expect(find.textContaining('Could not save the profile color'), findsOne);
+    expect(_shows(tester, 'Pink'), isTrue);
   });
 
   testWidgets('a pick made during the re-read waits for it, then saves', (
@@ -152,21 +151,21 @@ void main() {
     server.refuse = _names.indexOf('Purple');
     server.holdRead = Completer();
 
-    await tester.tap(_swatch('Purple'));
+    await _pick(tester, 'Purple');
     await pumpFrames(tester);
     server.hold = Completer();
-    await tester.tap(_swatch('Blue'));
+    await _pick(tester, 'Blue');
     await pumpFrames(tester);
 
     server.holdRead!.complete();
     await pumpFrames(tester);
-    expect(_selected(tester, 'Blue'), isTrue, reason: 'Blue is still saving');
+    expect(_shows(tester, 'Blue'), isTrue, reason: 'Blue is still saving');
     expect(find.textContaining('Could not'), findsNothing);
 
     server.hold!.complete();
     await pumpFrames(tester);
     expect(server.saved, [_names.indexOf('Purple'), _names.indexOf('Blue')]);
-    expect(_selected(tester, 'Blue'), isTrue);
+    expect(_shows(tester, 'Blue'), isTrue);
     expect(find.textContaining('Could not'), findsNothing);
   });
 
@@ -176,15 +175,15 @@ void main() {
     final server = await _pump(tester);
     server.refuseRead = true;
 
-    await tester.tap(_swatch('Orange'));
+    await _pick(tester, 'Orange');
     await pumpFrames(tester);
-    expect(_selected(tester, 'Orange'), isTrue);
+    expect(_shows(tester, 'Orange'), isTrue);
 
     server
       ..refuseRead = false
       ..colour = _names.indexOf('Green');
     server.container.invalidate(meProvider);
     await pumpFrames(tester);
-    expect(_selected(tester, 'Green'), isTrue);
+    expect(_shows(tester, 'Green'), isTrue);
   });
 }

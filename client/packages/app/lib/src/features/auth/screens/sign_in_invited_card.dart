@@ -12,6 +12,7 @@ import '../../../widgets/image_decode.dart';
 import '../../../widgets/space_icon.dart';
 import '../../members/widgets/invite_landing_card.dart';
 import '../widgets/invite_preview_image.dart';
+import 'sign_in_join_steps.dart';
 
 /// The picture an invite's Space carries, or null when it has none.
 Widget? inviteSpaceIcon(
@@ -51,6 +52,19 @@ class SignInInvitedCard extends StatelessWidget {
   final Uri server;
   final String code;
   final InviteCommunity community;
+
+  /// The card for [server], once [invite]'s code has checked out on it.
+  static SignInInvitedCard? maybe(
+    HeldInvite invite,
+    Uri? server,
+    InviteCommunity? community,
+  ) => community == null || !invite.acceptedFor(server)
+      ? null
+      : SignInInvitedCard(
+          server: server!,
+          code: invite.codeFor(server)!,
+          community: community,
+        );
 
   @override
   Widget build(BuildContext context) => InviteLandingCard(

@@ -2,12 +2,16 @@
 /// The nav beside or in place of a settings pane, split out of `settings_panes.dart`.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/settings_index.dart';
 import 'settings_hairline.dart';
 import 'settings_pane.dart';
+import 'settings_pane_names.dart';
 import 'settings_panes_chrome.dart';
 import 'settings_rail_fade.dart';
 import 'settings_search.dart';
@@ -51,10 +55,7 @@ class SettingsPanesNav extends StatelessWidget {
               : SettingsSearchArea(
                   controller: searchText,
                   entries: searchEntries,
-                  paneLabels: {
-                    for (final group in groups)
-                      for (final pane in group.panes) pane.id: pane.label,
-                  },
+                  paneLabels: settingsPlaces(groups),
                   onOpen: onSearchOpen,
                   padding: rail
                       ? EdgeInsets.zero
@@ -75,6 +76,8 @@ class SettingsPanesNav extends StatelessWidget {
     return SettingsRailFade(
       child: ListView(
         padding: EdgeInsets.zero,
+        // Every row stays built, so the list can open at one far below the fold.
+        scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
         children: [
           for (final (index, group) in groups.indexed) ...[
             if (group.label case final label?)
@@ -82,7 +85,11 @@ class SettingsPanesNav extends StatelessWidget {
             else
               const SizedBox(height: AppSpacing.s20),
             for (final pane in group.panes)
-              if (pane.listed) _row(context, pane),
+              _SelectedInSight(
+                key: ValueKey(pane.id),
+                isSelected: showSelection && pane.id == selectedId,
+                child: _row(context, pane),
+              ),
           ],
         ],
       ),
@@ -103,10 +110,7 @@ class SettingsPanesNav extends StatelessWidget {
           SettingsSectionCard(
             title: group.label,
             topGap: index == 0 ? AppSpacing.s8 : kSettingsSectionTopGap,
-            children: [
-              for (final pane in group.panes)
-                if (pane.listed) _row(context, pane),
-            ],
+            children: [for (final pane in group.panes) _row(context, pane)],
           ),
         if (footer != null)
           SettingsSectionCard(
@@ -140,4 +144,54 @@ class SettingsPanesNav extends StatelessWidget {
       onTap: () => onSelect(pane.id),
     );
   }
+}
+
+/// Scrolls the rail to the open page's row when a link or a search opened one
+/// that is out of sight; a row in sight stays where it was pressed.
+class _SelectedInSight extends StatefulWidget {
+  const _SelectedInSight({
+    super.key,
+    required this.isSelected,
+    required this.child,
+  });
+
+  final bool isSelected;
+  final Widget child;
+
+  @override
+  State<_SelectedInSight> createState() => _SelectedInSightState();
+}
+
+class _SelectedInSightState extends State<_SelectedInSight> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isSelected) _revealAfterLayout();
+  }
+
+  @override
+  void didUpdateWidget(_SelectedInSight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSelected && !oldWidget.isSelected) _revealAfterLayout();
+  }
+
+  void _revealAfterLayout() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reveal();
+      });
+
+  void _reveal() {
+    final row = context.findRenderObject()!;
+    final viewport = RenderAbstractViewport.of(row);
+    final offset = Scrollable.of(context).position.pixels;
+    final isAbove = offset > viewport.getOffsetToReveal(row, 0).offset;
+    final isBelow =
+        offset <
+        viewport.getOffsetToReveal(row, 1).offset + SettingsRailFade.height;
+    if (!isAbove && !isBelow) return;
+    unawaited(Scrollable.ensureVisible(context, alignment: 0.5));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

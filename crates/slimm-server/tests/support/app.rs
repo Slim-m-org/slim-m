@@ -29,6 +29,7 @@ use slimm_server::ids::UserId;
 use slimm_server::media::Media;
 use slimm_server::push::PushSender;
 use slimm_server::ratelimit::RateLimiter;
+use slimm_server::smaller::VideoTranscoder;
 use slimm_server::store::Store;
 use slimm_server::tts::TtsService;
 use slimm_server::voice::VoiceService;
@@ -59,7 +60,9 @@ impl StateBuilder {
     setter!(code_runner, CodeRunner);
     setter!(call_audio, CallAudio);
     setter!(tts, TtsService);
+    setter!(video_transcoder, VideoTranscoder);
     setter!(client_downloads, ClientDownloads);
+    setter!(space_lists, bool);
 
     pub fn build(self) -> AppState {
         self.0.into()
@@ -85,8 +88,13 @@ pub fn builder(store: Store) -> StateBuilder {
         code_runner: CodeRunner::disabled(),
         call_audio: CallAudio::disabled(),
         tts: TtsService::disabled(),
+        video_transcoder: VideoTranscoder::new(None),
+        discord_links: slimm_server::discord::link::Links::beside(
+            &slimm_server::discord::import::Imports::nowhere(),
+        ),
         discord_imports: slimm_server::discord::import::Imports::nowhere(),
         client_downloads: ClientDownloads::disabled(),
+        space_lists: false,
     })
 }
 

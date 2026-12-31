@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The transport bar [VideoPlaybackControls] fades in and out: scrubber,
 /// play/pause, time, save, volume and the full screen toggle.
+///
+/// An upright video is narrow, so the bar carries what fits, in this order:
+/// play and full screen always, then mute, the volume slider where there is a
+/// pointer, the time played, the time left, and save. Nothing is lost for good:
+/// full screen has room for all but save, which the video's menu also has.
+///
+/// A silent video always shows why: where a narrow frame has room for two
+/// buttons only, the crossed-out speaker takes full screen's place until it is
+/// pressed. Only a touch frame gets that narrow, and a double tap there still
+/// opens full screen.
 library;
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -22,10 +34,12 @@ class VideoControlsBar extends StatelessWidget {
     required this.volume,
     required this.isFullscreen,
     required this.saving,
+    this.low = false,
     required this.onPlayPause,
     required this.onScrub,
     required this.onToggleMute,
     required this.onVolume,
+    required this.onVolumeEnd,
     required this.onToggleFullscreen,
     required this.onSave,
   });
@@ -39,14 +53,33 @@ class VideoControlsBar extends StatelessWidget {
   final double volume;
   final bool isFullscreen;
   final bool saving;
+
+  /// Leaves out the seek bar, for a frame under [height].
+  final bool low;
   final VoidCallback onPlayPause;
   final ValueChanged<double> onScrub;
   final VoidCallback onToggleMute;
+
+  /// The volume while its slider moves, and once it is let go.
   final ValueChanged<double> onVolume;
+  final ValueChanged<double> onVolumeEnd;
   final VoidCallback onToggleFullscreen;
 
   /// Null hides the save button, for a surface with nothing to save.
   final VoidCallback? onSave;
+
+  static double _button(bool touch) =>
+      touch ? AppSizes.rowTouch : AppSizes.rowPointer;
+
+  /// How tall the whole bar is, seek bar and fade included.
+  static double height(bool touch) {
+    final slider =
+        (touch ? AppSizes.rowTouch : AppSpacing.s24) +
+        2 * (focusRingGap + focusRingWidth);
+    // With a pointer the volume slider is the tallest thing in the button row.
+    final buttons = touch ? _button(touch) : slider;
+    return AppSpacing.s24 + slider + buttons + AppSpacing.s4;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,19 +90,13 @@ class VideoControlsBar extends StatelessWidget {
       0.0,
       hasDuration ? durationMs : 1.0,
     );
-    final remaining = duration - position;
     final timeStyle = AppText.caption.copyWith(
       color: tokens.textPrimary,
       fontFamily: AppFonts.mono,
       fontWeight: AppWeights.regular,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final muted = volume <= 0;
-    // Phones have hardware volume keys; a pointer has nothing else to turn it down with.
     final touch = AppTouchTargets.of(context);
-    final showVolumeSlider = !touch;
-    final time =
-        '${formatPlaybackTime(position)} / -${formatPlaybackTime(remaining)}';
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -85,66 +112,79 @@ class VideoControlsBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         minimum: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.s8,
-            AppSpacing.s24,
-            AppSpacing.s8,
-            AppSpacing.s4,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwipeToReplyOptOut(
-                child: AppSlider(
-                  value: sliderValue,
-                  max: hasDuration ? durationMs : 1,
-                  onChanged: hasDuration ? onScrub : null,
-                  semanticLabel: 'Seek',
-                ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final tight = box.maxWidth < 2 * _button(touch) + 2 * AppSpacing.s8;
+            var side = tight ? AppSpacing.s4 : AppSpacing.s8;
+            final three = 3 * _button(touch);
+            // A silent video's speaker comes before the space beside the buttons.
+            if (volume <= 0 && box.maxWidth >= three) {
+              side = math.min(side, (box.maxWidth - three) / 2);
+            }
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                side,
+                low ? AppSpacing.s4 : AppSpacing.s24,
+                side,
+                AppSpacing.s4,
               ),
-              LayoutBuilder(
-                builder: (context, box) => _buttonRow(
-                  context,
-                  timeStyle: timeStyle,
-                  time: time,
-                  showSave: !touch || _saveFits(context, box, time, timeStyle),
-                  showVolumeSlider: showVolumeSlider,
-                  muted: muted,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!low)
+                    SwipeToReplyOptOut(
+                      child: AppSlider(
+                        value: sliderValue,
+                        max: hasDuration ? durationMs : 1,
+                        onChanged: hasDuration ? onScrub : null,
+                        semanticLabel: 'Seek',
+                      ),
+                    ),
+                  _buttonRow(
+                    context,
+                    width: box.maxWidth - 2 * side,
+                    touch: touch,
+                    timeStyle: timeStyle,
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  /// Whether the full time still shows beside a save button on a touch bar.
-  bool _saveFits(
-    BuildContext context,
-    BoxConstraints box,
-    String time,
-    TextStyle style,
-  ) {
-    final painter = TextPainter(
-      text: TextSpan(text: time, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    const buttons = 4 * AppSizes.rowTouch;
-    return box.maxWidth - buttons >= painter.width;
-  }
-
   Widget _buttonRow(
     BuildContext context, {
+    required double width,
+    required bool touch,
     required TextStyle timeStyle,
-    required String time,
-    required bool showSave,
-    required bool showVolumeSlider,
-    required bool muted,
   }) {
+    final button = _button(touch);
+    final muted = volume <= 0;
+    final played = formatPlaybackTime(position);
+    final both = '$played / -${formatPlaybackTime(duration - position)}';
+    double wide(String text) => _textWidth(context, text, timeStyle);
+
+    var room = width - 2 * button;
+    bool take(double needs) {
+      if (needs > room) return false;
+      room -= needs;
+      return true;
+    }
+
+    final showMute = take(button);
+    final muteForFullscreen = muted && !showMute;
+    // Phones have hardware volume keys; a pointer has nothing else to turn it down with.
+    final showSlider = !touch && showMute && take(kVideoVolumeSliderWidth);
+    // Room for the longest these get, so the bar keeps its parts as the clip plays.
+    final whole = formatPlaybackTime(duration);
+    final wholeWidth = wide(whole);
+    final showPlayed = take(wholeWidth);
+    final showBoth = showPlayed && take(wide('$whole / -$whole') - wholeWidth);
+    final showSave = onSave != null && take(button);
+
     return Row(
       children: [
         AppIconButton(
@@ -154,14 +194,16 @@ class VideoControlsBar extends StatelessWidget {
           onPressed: onPlayPause,
         ),
         Expanded(
-          child: Text(
-            time,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-            style: timeStyle,
-          ),
+          child: showPlayed
+              ? Text(
+                  showBoth ? both : played,
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  style: timeStyle,
+                )
+              : const SizedBox.shrink(),
         ),
-        if (showSave && onSave != null)
+        if (showSave)
           saving
               ? const Padding(
                   padding: EdgeInsets.all(AppSpacing.s8),
@@ -174,13 +216,14 @@ class VideoControlsBar extends StatelessWidget {
                   variant: AppIconButtonVariant.ghost,
                   onPressed: onSave,
                 ),
-        AppIconButton(
-          icon: muted ? AppIcons.speakerOff : AppIcons.speaker,
-          semanticLabel: muted ? 'Unmute' : 'Mute',
-          variant: AppIconButtonVariant.ghost,
-          onPressed: onToggleMute,
-        ),
-        if (showVolumeSlider)
+        if (showMute || muteForFullscreen)
+          AppIconButton(
+            icon: muted ? AppIcons.speakerOff : AppIcons.speaker,
+            semanticLabel: muted ? 'Unmute' : 'Mute',
+            variant: AppIconButtonVariant.ghost,
+            onPressed: onToggleMute,
+          ),
+        if (showSlider)
           SizedBox(
             width: kVideoVolumeSliderWidth,
             child: SwipeToReplyOptOut(
@@ -189,17 +232,31 @@ class VideoControlsBar extends StatelessWidget {
                 max: 100,
                 keyStep: 5,
                 onChanged: onVolume,
+                onChangeEnd: onVolumeEnd,
                 semanticLabel: 'Volume',
               ),
             ),
           ),
-        AppIconButton(
-          icon: isFullscreen ? AppIcons.collapse : AppIcons.expand,
-          semanticLabel: isFullscreen ? 'Exit full screen' : 'Full screen',
-          variant: AppIconButtonVariant.ghost,
-          onPressed: onToggleFullscreen,
-        ),
+        if (!muteForFullscreen)
+          AppIconButton(
+            icon: isFullscreen ? AppIcons.collapse : AppIcons.expand,
+            semanticLabel: isFullscreen ? 'Exit full screen' : 'Full screen',
+            variant: AppIconButtonVariant.ghost,
+            onPressed: onToggleFullscreen,
+          ),
       ],
     );
+  }
+
+  static double _textWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width.ceilToDouble();
   }
 }

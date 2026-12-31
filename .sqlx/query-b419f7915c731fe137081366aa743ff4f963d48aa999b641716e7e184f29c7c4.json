@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT asked_at, open_from, is_me AS \"is_me: bool\", answered_at\n           FROM host_owner_reset WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "asked_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "host_owner_reset",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "name": "open_from",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "host_owner_reset",
+            "name": "open_from"
+          }
+        }
+      },
+      {
+        "name": "is_me: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "host_owner_reset",
+            "name": "is_me"
+          }
+        }
+      },
+      {
+        "name": "answered_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "host_owner_reset",
+            "name": "answered_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b419f7915c731fe137081366aa743ff4f963d48aa999b641716e7e184f29c7c4"
+}

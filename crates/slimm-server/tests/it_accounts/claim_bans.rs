@@ -132,6 +132,47 @@ async fn a_ban_covers_a_slack_link_that_no_copy_confirmed_until_it_is_lifted() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn two_bans_on_one_person_are_both_listed_and_lifted_one_by_one() {
+    let w = World::new(Service::Discord).await;
+    for (table, columns, who) in [
+        ("discord_members", "snowflake, user_id", w.ada),
+        ("discord_vouched", "snowflake, user_id, created_at", w.bob),
+    ] {
+        let values = if table == "discord_members" {
+            "7, ?"
+        } else {
+            "7, ?, 1"
+        };
+        let sql = format!("INSERT INTO {table} ({columns}) VALUES ({values})");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(who)
+            .execute(&w.space.pool)
+            .await
+            .unwrap();
+        w.removal("PUT", who, None).await;
+        let path = format!("/members/{who}/account");
+        let (status, why) = call_as(&w.space.app, "DELETE", &path, &w.admin, None::<Value>).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{why}");
+    }
+    let barred = "SELECT COUNT(*) FROM barred_people WHERE snowflake = 7";
+    assert!(w.listed(w.ada).await.is_some());
+    assert!(
+        w.listed(w.bob).await.is_some(),
+        "the second ban is not listed"
+    );
+    w.removal("DELETE", w.ada, None).await;
+    assert_eq!(w.listed(w.ada).await, None);
+    assert!(w.listed(w.bob).await.is_some());
+    assert!(w.count(barred).await > 0, "the second ban no longer holds");
+    let stands = "SELECT COUNT(*) FROM discord_members m JOIN space_removals r
+                  ON r.user_id = m.user_id WHERE m.snowflake = 7";
+    assert_eq!(w.count(stands).await, 1, "the person stands for nobody");
+    w.removal("DELETE", w.bob, None).await;
+    assert_eq!(w.listed(w.bob).await, None);
+    assert_eq!(w.count(barred).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_ban_on_a_deleted_account_is_listed_without_anything_it_erased() {
     let w = World::new(Service::Discord).await;
     sqlx::query("INSERT INTO discord_members (snowflake, user_id) VALUES (7, ?)")

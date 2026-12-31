@@ -19,6 +19,8 @@ Each of the three surfaces the owner pointed at moves up one step of `AppAvatarS
 The continuation gutter of a grouped message follows the message avatar's width, as it already did, so stacked lines stay aligned with the name.
 The default `UserAvatar` size and every other surface (pinned, saved, threads, reactions, the rail footer) are unchanged.
 
+The decode size is smaller since 2026-12-29, with no difference to see: [Pictures in memory](../internals.md#pictures-in-memory).
+
 ## Not done
 
 The rail footer's own picture and the 8px presence dot are separate questions with their own cards.

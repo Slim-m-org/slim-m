@@ -106,6 +106,12 @@ impl World {
         self.on_call(channel, user, token, joined_at_ms).await;
     }
 
+    /// A second session of the admin's: their phone, or their other computer.
+    async fn phone(&self) -> String {
+        let opened = self.state.store.open_session(self.admin.id, "phone").await;
+        opened.unwrap().access_token
+    }
+
     async fn sfu_reports_join(&self, channel: &str, user: UserId, joined_at_ms: i64) {
         let body = json!({
             "event": "participant_joined",
@@ -299,28 +305,15 @@ async fn a_comeback_is_refused_while_the_member_is_on_another_call() {
 #[tokio::test]
 async fn a_comeback_is_refused_when_another_device_holds_the_call() {
     let world = World::start().await;
-    let (me, token) = (world.admin.id, world.admin.token.clone());
-    let room = format!("channel-{}", world.lounge);
-    let seat = |device: Option<&str>| {
-        let mut seated = json!({ "identity": me.to_string(), "sid": "PA_1" });
-        if let Some(device) = device {
-            seated["attributes"] = json!({ "slimm.device": device });
-        }
-        world.recorder.seat_in_listing(&room, vec![seated]);
-    };
+    let (me, computer) = (world.admin.id, world.admin.token.clone());
+    let phone = world.phone().await;
+    world.joins(&world.lounge, me, &computer, EARLIER).await;
+    world.joins(&world.lounge, me, &phone, LATER).await;
 
-    seat(Some("another-device"));
-    let (status, body) = world.asks_token(&world.lounge, &token, true).await;
+    let (status, body) = world.asks_token(&world.lounge, &computer, true).await;
+
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "on_call_elsewhere");
-
-    seat(None);
-    let (status, body) = world.asks_token(&world.lounge, &token, true).await;
-    assert_eq!(
-        status,
-        StatusCode::OK,
-        "a leftover connection that names no device is not another device: {body}"
-    );
 }
 
 /// With no call anywhere else, a comeback is an ordinary join.

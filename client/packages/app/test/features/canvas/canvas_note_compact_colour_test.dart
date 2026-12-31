@@ -64,7 +64,7 @@ Future<CanvasPaneFixture> _typeWithSheetOpen(WidgetTester tester) async {
     'typed',
   );
   await pumpFrames(tester);
-  await tester.tap(find.byTooltip('Colours'));
+  await tester.tap(find.byTooltip('Colors'));
   await pumpFrames(tester);
   return fixture;
 }
@@ -119,7 +119,7 @@ void main() {
     await pumpFrames(tester, frames: 15);
     await tester.enterText(field, 'typed');
     await pumpFrames(tester);
-    await tester.tap(find.byTooltip('Text colour'));
+    await tester.tap(find.byTooltip('Text color'));
     await pumpFrames(tester);
 
     await tester.tapAt(const Offset(195, 40));

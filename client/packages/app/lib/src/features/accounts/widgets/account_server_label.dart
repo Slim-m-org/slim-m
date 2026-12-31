@@ -64,6 +64,19 @@ class ServerIconTile extends StatelessWidget {
             SpaceIconImage(bytes: bytes.valueOrNull, size: size),
       );
     }
+    return SpaceLetterTile(name: name, size: size);
+  }
+}
+
+/// The first letter of a Space on the placeholder square.
+class SpaceLetterTile extends StatelessWidget {
+  const SpaceLetterTile({super.key, required this.name, required this.size});
+
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return SpaceIconFrame(
       size: size,

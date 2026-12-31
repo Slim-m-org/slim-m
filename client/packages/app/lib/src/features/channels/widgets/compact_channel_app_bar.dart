@@ -18,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../widgets/header_icon_action.dart';
 import '../providers/dm_departure.dart';
 import '../providers/channel_by_id_provider.dart';
+import '../providers/threads.dart';
 import '../../palette/widgets/conversation_search.dart';
 import '../../canvas/widgets/canvas_open_button.dart';
 import '../../voice/widgets/dm_call_button.dart';
@@ -73,6 +74,11 @@ class CompactChannelAppBar extends ConsumerWidget
         : null;
     final isVoice = channel?.kind == 'voice';
     final isDm = channel?.kind == 'dm';
+    // A thread's row has no name of its own, so it says what it is and where it hangs.
+    final isThread = channel?.parentMessageId != null;
+    final threadParent = isThread
+        ? ref.watch(threadParentProvider(channelId)).valueOrNull
+        : null;
     final voiceChatOpen = ref.watch(voiceChatPaneVisibleProvider);
     final extras = [
       if (!isDm && (!isVoice || voiceChatOpen)) HeaderExtra.pins,
@@ -121,6 +127,7 @@ class CompactChannelAppBar extends ConsumerWidget
       tokens,
       voiceChatOpen: voiceChatOpen,
       departure: departure,
+      thread: isThread ? (parent: threadParent?.parentChannelName) : null,
       actions: [
         ...before,
         if (folded)
@@ -146,6 +153,7 @@ class CompactChannelAppBar extends ConsumerWidget
     required bool voiceChatOpen,
     required List<Widget> actions,
     DmDeparture? departure,
+    ({String? parent})? thread,
   }) {
     final isVoice = channel?.kind == 'voice';
     // See `ChannelHeader.isDm`'s own doc comment for why.
@@ -164,8 +172,11 @@ class CompactChannelAppBar extends ConsumerWidget
       ),
       titleSpacing: 0,
       title: _Title(
-        name: channel?.name ?? '',
-        topic: departure?.label ?? channel?.topic,
+        name: thread != null ? 'Thread' : channel?.name ?? '',
+        topic: switch (thread?.parent) {
+          final parent? when parent.isNotEmpty => 'in #$parent',
+          _ => departure?.label ?? channel?.about,
+        },
         isVoice: isVoice,
         glyph: ChannelGlyphKind.of(channel?.kind ?? 'text'),
         restricted: channel?.restricted ?? false,

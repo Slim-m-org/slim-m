@@ -134,6 +134,8 @@ fn native_files(held: &Held) -> Vec<NativeFile> {
         voice: false,
         duration_ms: None,
         waveform: None,
+        width: file.video.map(|video| video.width.into()),
+        height: file.video.map(|video| video.height.into()),
         private: held.own_files.contains(&file.id),
     });
     native.collect()

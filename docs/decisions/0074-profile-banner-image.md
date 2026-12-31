@@ -52,6 +52,38 @@ The owner asked for a way to switch the ring off, and for the call tile to follo
 - A gif banner plays on the card and shows its first frame on a call tile.
   Twelve moving tiles used 22 to 29 % of a desktop core and redrew the call many times a second, against 1 to 4 % for still pictures.
 
+## A picture of its own for the call tile
+
+Added 2026-12-30.
+The owner's tile was filled by their banner, and they asked to give the tile something different from it.
+
+- `call_tile` has a fourth word, `picture`, for a picture apart from the banner.
+  `POST` and `DELETE /me/call-tile-picture` and `GET /users/{userId}/call-tile-picture` are the banner's routes again: same body and pixel limits, same rate classes, same rights, a gif taken as sent, the same `ProfileChanged` event, which is how a running call hears of a change.
+  Whoever manages a bot sets the bot's through `/bots/{botId}/call-tile-picture`, recorded as `bot.call_tile_picture` and `bot.call_tile_picture_remove`.
+- An upload also puts the picture on the tile, in the same write, so there is no moment with one and not the other.
+  Removing it gives the banner back to a tile that stood on it, and leaves a colour or plain tile as it is.
+  Choosing `picture` without having one is a 400.
+  Under another choice the picture is kept.
+- The bytes are `call-tile-<user id>` in the avatar directory, and `users.call_tile_picture_updated_at` (migration 0466) is their version.
+  They go wherever a banner's do: the picture sweep, sealing, the backup and its drill, a member's own export (`profile/call-tile`), the deletion of an account.
+- The database does not hold the word.
+  `users.call_tile` has a CHECK for three words, and SQLite can only widen one by rebuilding `users`, the table nearly every other one points at.
+  Migration 0466 adds `call_tile_picture_chosen` instead: a tile is a picture when that is 1, there is a picture and `call_tile` is `banner` or unset.
+  Two added columns cannot damage a row.
+  They are no way back: a server from before a migration does not start on the newer database, so going back means restoring the backup (`deploy/README.md`).
+- A picture kept under another choice is its owner's alone, which a banner is not, being on the card all along.
+  Everybody else is told `call_tile_picture_updated_at: null` and gets a 404 from the fetch, until the tile stands on it again.
+  Whoever manages a bot learns of the bot's put-away picture from `GET /bots`, to replace or remove it.
+- An older app reads the unknown word as `banner`, as the schema has always said.
+  An older server sends no `call_tile_picture_updated_at` on `Me`, and the app then does not offer the choice.
+- The picture is cropped to 8:5 (1280 by 800), the shape of a tile in a call of people only.
+  Tiles from 4:5 (people stacked beside a share) to about 11:5 (a wide stage or a phone's strip) are common, so the frame dims what those may cut off: a strip on every side.
+  At 4:5 only the middle half of the width shows.
+  The frame also marks where the avatar and the name lie over the picture.
+  One long tile on a phone cuts more of the top and bottom.
+- A gif shows its first frame, and words stand on the same pill, for the reasons above.
+- The tile a canvas gives somebody is only there while their camera or share is on, so no ground is ever seen on it.
+
 ## Not decided here
 
 Per-space banners, banner moderation beyond the existing reporting and removal of an account, and a size beyond the avatar cap.

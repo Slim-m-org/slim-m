@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../routing/breakpoints.dart' show paneGutterOf;
 import '../providers/message_selection.dart';
 
 /// The bar itself. [onDelete] is passed in rather than called from here so
@@ -40,8 +41,9 @@ class MessageSelectionBar extends ConsumerWidget {
     final none = selection.count == 0;
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.s12,
+      // The fill runs the pane's width; the words and buttons keep the message box's edges.
+      padding: EdgeInsets.symmetric(
+        horizontal: paneGutterOf(context),
         vertical: AppSpacing.s8,
       ),
       decoration: BoxDecoration(

@@ -52,7 +52,7 @@ Since 2026-11-02 the same stage also levels the microphone while Strong or Stron
 libwebrtc's auto gain sits before the suppressor and lifts a quiet chewing or swallowing sound by more than it lifts speech, into the band rnnoise keeps, so under Strong the capture opens with auto gain off and the chain lifts speech itself: towards -20 dBFS, by at most 12 dB, adapting only after five consecutive frames rnnoise is at least 80% sure are speech, up at 2 dB/s and down at 10 dB/s.
 A sound in a pause leaves at the gain the voice earned and never a higher one.
 It is sent as `levelAfterSuppression` on `setInputGate`, and `getInputGate` reports `levelerGainDb`.
-Standard keeps libwebrtc's auto gain, so the "after AEC, NS and AGC" above holds there; under Strong the chain runs after AEC and NS only.
+Standard keeps libwebrtc's auto gain, so the "after AEC, NS and AGC" above holds there; under Strong the chain runs after AEC only (since 2026-12-29, see below).
 
 Measured with the stage compiled on its own and fed 48 kHz frames:
 
@@ -73,15 +73,32 @@ libwebrtc's own suppressor handles steady hiss well but lets keyboards, fans and
 "Strong" runs rnnoise 0.2 (xiph, BSD-3-Clause, vendored in the fork under `third_party/rnnoise`) first in the capture chain, so the gate and its meter see the cleaned signal.
 It works on 480-sample frames, one 10 ms frame at 48 kHz, so a capture at any other rate (8, 16, 32 or 44.1 kHz, as Bluetooth hands-free headsets deliver) is resampled to 48 kHz for it and back, which costs well under 3 ms of delay; mono and stereo are both handled.
 The client reads that flag on every poll; once Strong is the effective choice in a live call with the mic unmuted and it has read false for about 2 s of polls (whatever the rate), the settings row shows "Strong isn't running on this mic.", and hides it after 0.5 s of active polls in a row. Since the plugin resamples, that now points at a plugin or device problem rather than the sample rate, and the debug log records it.
-libwebrtc's own noise suppression stays on while Strong is active: rnnoise alone passes steady hiss above about -35 dBFS and a motor hum at any level, and libwebrtc's suppressor run first removes them (docs/research/mic-handling.md, 6.4 and the 2026-10-27 decision).
-Strong is therefore only a native gate flag: choosing or leaving it never reopens the capture, and the mic is always opened with libwebrtc's suppression on.
-If Strong reads inactive for about 2 s the debug log says so and the settings row shows the note; nothing else changes, because libwebrtc's suppression is already running.
+Since 2026-12-29 libwebrtc's own noise suppression is off while Strong or Strongest runs, except on phones (decision 0177).
+It ran in front of our filter and spoiled its work: what it left of a chewing or typing sound no longer looked like noise to rnnoise, and it cut into clean speech.
+`AudioDeviceSwitching.effectiveProcessing` is the one place that decides it, for noise suppression and auto gain alike, and the log line `voice-ns: capture options` says "ns off: the chain filters" when it applies.
+Going from Standard to Strong or back therefore reopens the capture once, inside the running call; Strong to Strongest does not, and neither does a member who turned both libwebrtc filters off.
+
+Nobody is left with no suppression by a filter that does not run.
+When neither rnnoise nor DeepFilterNet has run for about 2 s of open microphone, or the gate stops answering, `VoiceInputGate` reopens the capture once with libwebrtc's suppression and auto gain back on.
+Only readings with sound in them count: before the first frame no filter can run, and silence has nothing to filter, so a slow Bluetooth microphone, a slow connection or a quiet room never causes a reopen.
+The fallback holds for the rest of the call and for the next one, until the choice is changed or the filter is seen running again.
+What stays open is that first moment: about 2 s of unfiltered sound in the first call on a device where the filter fails.
+
+libwebrtc resolves each filter on its own (`media/engine/audio_processing_controller.cc`, m150), so turning noise suppression off leaves the echo canceller as it was, on every host but Apple's.
+
+| Host | libwebrtc suppression under Strong or Strongest | Echo canceller |
+|---|---|---|
+| Linux, Windows | Off while our filter runs; both are libwebrtc's software. | Stays on. |
+| Android | Unchanged until somebody has tried it on a phone: switching it off takes the phone's built-in suppressor with it, and a phone is often used on loudspeaker. | Stays on, the phone's own or libwebrtc's. |
+| iPhone | Unchanged. Apple's voice processing does echo and noise as one unit, and asking for no suppression makes libwebrtc drop the whole unit for its software echo canceller. | Stays Apple's. |
+| macOS | Unchanged: no capture chain, so Strong does nothing there. | Stays Apple's. |
+| Browser | Asked for off, also for a microphone chosen by id (`MicCaptureOptions`; livekit_client sends such a browser no filters at all). Checked in Chrome with `getSettings`; Firefox and Safari decide for themselves. | Stays on. |
 
 Measured on its own with the e2e fake voice and added white noise: about 0.7% of one core (generic C, no SIMD dispatch), noise alone 30 to 37 dB quieter, speech level unchanged within 0.5 dB.
 It adds about 1.4 MB to the desktop plugin.
 
 Voice settings offers "Standard" and "Strong" (`slimm.voice.noise_suppression`), with a small "Default" beside the one the Space uses.
-A member who has not chosen is saved as `space` and follows `space_settings.strong_noise_suppression` (migration 0109), which a server manager sets on the Retention and limits pane and every client reads from `/version`; it is off unless an admin turns it on.
+A member who has not chosen is saved as `space` and follows `space_settings.strong_noise_suppression` (migration 0109), which a server manager sets on the Calls page of Space settings and every client reads from `/version`; it is off unless an admin turns it on.
 Picking the marked choice saves `space` again; no picker lists a row for it.
 Until the server has said what the default is nothing is marked, and a pick is saved as itself.
 No event announces that setting, so a call rereads it when it starts and then every minute, and a member who is following switches live; a failed read keeps the last known value rather than falling back to Standard.
@@ -306,7 +323,7 @@ Verified against the code on 2026-10-27.
 | Setting | Applies | Notes |
 | --- | --- | --- |
 | Microphone, speaker device | Live | Web has no speaker picker. |
-| Noise suppression (Standard, Strong) | Live | Needs the capture chain (everywhere but macOS). A chain flag; going to or from Standard also restarts the capture while auto gain is on, because the chain takes over the levelling. libwebrtc's suppression is on either way. The Space default is reread every minute. |
+| Noise suppression (Space default, Standard, Strong, Strongest) | Live | Needs the capture chain (everywhere but macOS). Standard to Strong or Strongest and back reopens the microphone once, because libwebrtc's own filters hand over; Strong to Strongest is a chain flag. The Space default is reread every minute. |
 | Input sensitivity, automatic sensitivity, even out loud | Live | Native gate flags, no restart. |
 | Push to talk | Live | |
 | Per-person voice and screen volume, local mute | Live | Reapplied on every room event; the debug log has a `Volume x...` line per push (applied, failed, or already applied and skipped). |

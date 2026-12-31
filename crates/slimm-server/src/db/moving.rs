@@ -190,7 +190,7 @@ pub(crate) async fn rehearse(
     made?;
     let old_key = if_sealed(from, Some(key))?;
     let (from, to) = (from.to_owned(), to.to_owned());
-    tokio::task::spawn_blocking(move || {
+    crate::blocking::blocking(move || {
         let old = Link::beside(&from, old_key.as_ref())?;
         let new = Link::beside(&to, new_key.as_ref())?;
         new.run("PRAGMA synchronous = OFF")?;

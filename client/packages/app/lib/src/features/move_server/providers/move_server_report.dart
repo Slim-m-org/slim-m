@@ -6,17 +6,17 @@ library;
 import 'package:slimm_api/api.dart';
 
 import '../../../api_failure.dart';
+import '../../../format.dart';
 import 'move_server_rights.dart';
-import 'move_server_words.dart';
 
 /// Groups in the order they are shown: what somebody should do first.
 enum ReportGroup {
   unreadable(
-    'Your bot could not read',
+    'The bot could not read',
     'Let the bot see these, then copy again.',
     warn: true,
   ),
-  missing('Not copied', 'None of these came along.', warn: true),
+  missing('Not copied', 'None of these were copied.', warn: true),
   unseen(
     'Copied, but nobody sees them',
     'No message here leads to these threads.',
@@ -43,9 +43,10 @@ enum ReportGroup {
   setUp('Not taken over', 'Set up here yourself what you still need.'),
   emptied(
     'Removed here as well',
-    'Discord shows nothing in these channels any more.',
+    'Discord no longer shows messages in these channels.',
   ),
   repaired('Added on a second look', 'Nothing to do.'),
+  came('Emoji, stickers and sounds', 'These were copied.'),
   other('More differences', 'Also not the same as on Discord.');
 
   const ReportGroup(this.title, this.hint, {this.warn = false});
@@ -57,6 +58,13 @@ enum ReportGroup {
   final bool warn;
 }
 
+/// What to do about [group] after [import]. Nobody can let the host's bot see
+/// more once it has left.
+String hintOf(ReportGroup group, DiscordImport import) =>
+    group == ReportGroup.unreadable && import.botOfHost
+    ? 'They were hidden from the bot, so they stay on Discord.'
+    : group.hint;
+
 ReportGroup reportGroupOf(String kind) => switch (kind) {
   'no_access' || 'not_read' => ReportGroup.unreadable,
   'channel_left_out' ||
@@ -65,6 +73,8 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'slack_files_gone' ||
   'slack_unreadable' ||
   'emoji_left_out' ||
+  'sticker_left_out' ||
+  'sound_left_out' ||
   'no_room' ||
   'lost' ||
   'id_taken' ||
@@ -88,6 +98,8 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   'topic_cut' ||
   'time_moved' ||
   'emoji_renamed' ||
+  'sticker_renamed' ||
+  'sound_renamed' ||
   'reply_without_original' ||
   'same_file_twice' ||
   'avatars' ||
@@ -97,6 +109,10 @@ ReportGroup reportGroupOf(String kind) => switch (kind) {
   _ when _leftBehind.containsKey(kind) => ReportGroup.never,
   'emptied' => ReportGroup.emptied,
   'repaired' => ReportGroup.repaired,
+  'emoji_copied' ||
+  'stickers_as_emoji' ||
+  'sounds_copied' ||
+  'emoji_limit_raised' => ReportGroup.came,
   _ when _messageParts.containsKey(kind) => ReportGroup.messages,
   _ => ReportGroup.other,
 };
@@ -179,6 +195,14 @@ const _leftBehind = {
   'slack_canvases': ('Canvases', 'There is no place for them here.'),
 };
 
+/// Kinds whose line says its number itself.
+const saysItsNumber = {
+  'files_failed',
+  'emoji_copied',
+  'stickers_as_emoji',
+  'sounds_copied',
+};
+
 /// Kinds about a channel, whose bare name does not say that it is one.
 const _aboutChannel = {
   'announcement',
@@ -248,9 +272,32 @@ String _thing(String subject) =>
     ),
     'emoji_renamed' => (
       title: 'Emoji :$name:',
-      detail: 'Called :${_emojiName(d.detail)}: here.',
+      detail: 'Named :${_emojiName(d.detail)}: here.',
+    ),
+    'sticker_renamed' => (
+      title: 'Sticker $name',
+      detail: 'Named :${d.detail}: here.',
+    ),
+    'sound_renamed' => (
+      title: 'Sound $name',
+      detail: 'Named ${d.detail} here.',
     ),
     'emoji_left_out' => (title: 'Emoji :$name:', detail: said),
+    'sticker_left_out' => (title: 'Sticker $name', detail: said),
+    'sound_left_out' => (title: 'Sound $name', detail: said),
+    'emoji_copied' => (title: countOf(d.count, 'emoji', 'emoji'), detail: null),
+    'stickers_as_emoji' => (
+      title: '${countOf(d.count, 'sticker', 'stickers')} copied as emoji',
+      detail: 'They are in the emoji picker.',
+    ),
+    'sounds_copied' => (
+      title: countOf(d.count, 'sound', 'sounds'),
+      detail: 'They are in the soundboard.',
+    ),
+    'emoji_limit_raised' => (
+      title: 'Emoji limit raised ${d.detail}',
+      detail: 'Raise it further to add more of your own.',
+    ),
     'files_failed' => (
       title: '${countOf(d.count, 'file', 'files')} could not be copied',
       detail: null,

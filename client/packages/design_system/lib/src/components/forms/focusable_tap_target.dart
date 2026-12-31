@@ -63,6 +63,7 @@ class FocusableTapTarget extends StatefulWidget {
     this.selected,
     this.toggled,
     this.ringRadius = AppRadii.control,
+    this.labelSaysAll = true,
   });
 
   final FocusableTapBuilder builder;
@@ -74,6 +75,9 @@ class FocusableTapTarget extends StatefulWidget {
   final bool? selected;
   final bool? toggled;
   final double ringRadius;
+
+  /// Whether a [semanticLabel] stands for all of the content, which a screen reader then does not hear a second time.
+  final bool labelSaysAll;
 
   @override
   State<FocusableTapTarget> createState() => _FocusableTapTargetState();
@@ -128,7 +132,10 @@ class _FocusableTapTargetState extends State<FocusableTapTarget> {
           width: focusRingWidth,
         ),
       ),
-      child: content,
+      child: ExcludeSemantics(
+        excluding: widget.semanticLabel != null && widget.labelSaysAll,
+        child: content,
+      ),
     );
 
     final hitExtent = minHitExtent(context);

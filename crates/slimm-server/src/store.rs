@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The persistence layer over one embedded SQLite database: the [`Store`]
-//! handle itself, the domain types shared across every feature submodule, and
-//! the handful of methods (account creation, liveness, live user ids) that do
-//! not belong to any single feature area.
+//! The persistence layer over one embedded SQLite database: the index of its
+//! feature modules and what they give the rest of the server.
 //!
 //! Everything else is split by feature, mirroring the HTTP surface: messages in
 //! [`messages`], channel CRUD in [`channels`], user profiles and the member
 //! list in [`users`], reactions in [`reactions`], and so on. Inherent on
 //! [`Store`] for now; it lifts to a repository trait when Postgres needs one.
-
-use std::sync::Arc;
-
-use sqlx::SqlitePool;
-
-use crate::alarm::Alarms;
 
 mod account_deletion;
 mod admin_alerts;
@@ -24,6 +16,7 @@ mod analytics;
 mod apps;
 mod attachments;
 mod bootstrap;
+mod bot_command_channels;
 mod bot_command_options;
 mod bot_commands;
 mod bot_permissions;
@@ -32,6 +25,7 @@ mod bot_token;
 mod bot_turns;
 mod bot_ui;
 mod bots;
+mod call_choices;
 mod calls;
 mod canvas;
 mod debug_logs;
@@ -53,12 +47,14 @@ use channels::{
 };
 mod bot_emoji;
 mod code_runs;
+mod copied_emoji;
 mod credentials;
 mod data_key_gate;
 mod data_key_state;
 mod deployment_identity;
 pub(crate) mod discord;
 pub(crate) mod discord_import;
+pub(crate) mod discord_link;
 mod dms;
 mod dock_sources;
 mod emoji;
@@ -67,6 +63,7 @@ mod forward_cascade;
 mod group_dm_delete;
 mod group_dm_limits;
 mod group_dms;
+mod handle;
 mod interactions;
 mod invite_reuse;
 mod invites;
@@ -83,6 +80,7 @@ mod profile_files;
 mod profile_look;
 mod reseal;
 mod sealed_blobs;
+pub mod smaller;
 pub(crate) use sealed_blobs::PlacedBlob;
 mod sealed_pictures;
 mod sealed_secrets;
@@ -106,6 +104,7 @@ mod moved_counts;
 mod new_accounts;
 mod scene_refresh;
 use modules::{module_health, module_kv, module_permissions, module_stats};
+mod attachment_gif;
 mod attachment_text;
 mod attachment_voice;
 mod data_exports;
@@ -134,6 +133,7 @@ mod reactions;
 mod read_markers;
 mod read_state;
 mod tally_version;
+mod video_sizes;
 mod voice_transcripts;
 pub use read_state::{SeqHeads, UNREAD_COUNT_CAP};
 mod dropped_refresh;
@@ -148,9 +148,11 @@ mod attachment_access;
 mod attachment_originals;
 mod call_stats;
 mod call_transcript_marks;
+mod call_transcript_settings;
 mod call_transcripts;
 mod favorites;
 mod hold_music;
+mod host_reset;
 mod key_before;
 mod last_online;
 mod login_throttle;
@@ -168,6 +170,7 @@ mod space;
 mod space_afk;
 mod space_landing;
 mod space_link_previews;
+mod space_lists;
 mod space_log_mode;
 mod space_module_display;
 mod space_owner;
@@ -215,6 +218,7 @@ pub use analytics::{
     ANALYTICS_WINDOW_DAYS, AnalyticsStats, DayCount, MemberAttachmentUsage, MetricSample,
 };
 pub use apps::{AppLaunch, AppSurface, CreateAppSurfaceError};
+pub use attachment_gif::GifInfo;
 pub use attachment_originals::KeptOriginal;
 pub use attachment_text::TextCandidate;
 pub use attachment_voice::{MAX_VOICE_MS, VoiceInfo, WAVEFORM_BUCKETS};
@@ -226,12 +230,14 @@ pub use bot_commands::{
     MAX_BOT_COMMAND_USAGE_LEN, MAX_BOT_COMMANDS, MAX_BOT_PREFIX_LEN, RESERVED_BOT_PREFIXES,
     SetBotCommandsError, VisibleBotCommand, validate_bot_prefix,
 };
+pub(crate) use bot_emoji::is_native_name;
 pub use bot_emoji::{BotEmoji, EmojiKey, MAX_EMOJI_OF_BOTS, MAX_EMOJI_PER_BOT, native_name};
 pub use bot_permissions::UpdateBotPermissionsError;
 pub use bot_prefix::SetBotPrefixError;
 pub use bot_token::{ReissueError, ReissuedToken};
 pub use bot_ui::VisibleBotUi;
 pub use bots::{BOT_TOKEN_PREFIX, Bot, CreateBotError, NewBot};
+pub use call_choices::CallChoice;
 pub use call_transcript_marks::{
     MAX_MARKS_PER_AUTHOR, MAX_MARKS_PER_TRANSCRIPT, MarkKind, MarkSource, NewMark, PutMark,
     TranscriptMark,
@@ -279,6 +285,7 @@ pub use channel_order::{CategoryReach, ChannelOrderGroup, ReorderChannelsError, 
 pub use channel_settings::ChannelPatch;
 pub use channels::DeleteChannelError;
 pub use code_runs::{CodeRunRecord, CodeRunSummary, MAX_SHARED_OUTPUT_BYTES, clamp_output};
+pub(crate) use copied_emoji::native_names_in;
 pub use data_exports::{
     CreateExportError, DataExport, EXPORT_RETENTION_MS, ExportKind, ExportStatus,
 };
@@ -293,6 +300,8 @@ pub use discord::commands::{NewCommand, StoredCommand};
 pub use discord::moves::{Move, Moves};
 pub use discord::rights::{DiscordRight, DiscordRights};
 pub use discord::webhooks::WEBHOOKS_PER_CHANNEL;
+pub use discord_import::CopiedMention;
+pub use discord_link::{OnDiscord, ToDiscord};
 pub use dms::{DmConversation, GroupDm, OpenDmError};
 pub use dock_sources::DockSource;
 pub use emoji::{CreateEmojiError, CustomEmoji};
@@ -304,6 +313,8 @@ pub use group_dm_limits::GROUP_DM_MAX_PER_ACCOUNT;
 pub use group_dms::{
     GROUP_DM_MAX_PARTICIPANTS, GROUP_DM_MIN_PARTICIPANTS, GroupDmError, LeftGroup,
 };
+pub use handle::Store;
+pub use host_reset::{OwnerReset, OwnerResetQuestion};
 pub use interactions::{
     CommandRun, Interaction, InteractionInput, InteractionKind, SubmissionClaim,
 };
@@ -387,8 +398,10 @@ pub use reports::{
 pub use role_hierarchy::RoleWithCount;
 pub use role_reorder::{ReorderRolesError, RoleReorderOutcome};
 pub use role_update::RoleChanges;
+pub(crate) use roles::role_color::{NEUTRAL_ROLE_COLOR, ROLE_PALETTE};
+pub use roles::role_color::{ROLE_COLOR_COUNT, RoleColor};
 pub use roles::role_name_guard::fold_role_name;
-pub use roles::{CreateRoleError, CreatedRole, ROLE_COLOR_COUNT, Role, RoleGuardError};
+pub use roles::{CreateRoleError, CreatedRole, Role, RoleGuardError};
 pub use safety::Device;
 pub use saved_messages::{MAX_SAVED_MESSAGES, SaveError, SavedMessage};
 pub use screen_stamps::{
@@ -405,6 +418,7 @@ pub use soundboard::{
 pub use space::{JoinPolicy, MAX_SCREEN_SHARE_MAX_HEIGHT, MIN_SCREEN_SHARE_MAX_HEIGHT};
 pub use space_afk::{AfkAction, AfkSettings, MAX_AFK_TIMEOUT_MINUTES, afk_timeout_in_range};
 pub use space_landing::{MAX_SPACE_DESCRIPTION_CHARS, SpaceLanding};
+pub use space_lists::{MAX_SPACE_LIST_BYTES, NewSpaceList, SealedSpaceList};
 pub use space_module_display::ModuleDisplay;
 pub use space_owner::{Handoff, Ownership};
 pub use space_settings_patch::SpaceSettingsPatch;
@@ -471,88 +485,4 @@ pub(crate) fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-/// The persistence layer over one embedded SQLite database.
-#[derive(Clone)]
-pub struct Store {
-    /// For reading only: SQLite refuses a write on these connections.
-    pool: SqlitePool,
-    /// The one connection for everything that writes, first come first served; see [`pool_access`].
-    writer: SqlitePool,
-    folder: SqlitePool,
-    loosened: loose_writes::Loosened,
-    judging: pool_access::Judging,
-    /// Backs [`canvas_op_clock::Store::now_ms_unique`]. `Arc`-shared so every
-    /// clone of one `Store` sees the same clock, and fresh on every new
-    /// `Store` - which is what makes it fresh on every process restart too,
-    /// since a restart constructs a brand new one rather than reusing state
-    /// that outlived the process. See that method's own doc for why a fresh,
-    /// unseeded clock is the exact gap the seeding step closes.
-    canvas_op_clock: Arc<canvas_op_clock::CanvasOpClock>,
-    /// Seals the secrets read back later (two-factor). A bare [`Store::new`] holds a throwaway
-    /// key, so a process that should keep them must call [`Store::with_data_key`].
-    data_key: Arc<crate::data_key::DataKey>,
-    /// Where that key came from; absent on a store that never loaded one.
-    key_origin: Option<Arc<KeyOrigin>>,
-    /// Where module data files live; see [`Store::modules_dir`].
-    modules_dir: Option<Arc<std::path::PathBuf>>,
-    encrypted_modules: bool,
-    /// Modules whose data file could not be used at the start, for the alert about them.
-    modules_off: Arc<Vec<String>>,
-    /// Where profile pictures live; only the start gate reads it, to try the key on a sealed one.
-    avatars_dir: Option<Arc<std::path::PathBuf>>,
-    /// Bumped by every change to what modules are installed or hooked; see [`Store::module_epoch`].
-    module_epoch: Arc<std::sync::atomic::AtomicU64>,
-    /// Bumped after every commit that links an attachment to a message; see [`Store::attachment_link_epoch`].
-    attachment_link_epoch: Arc<std::sync::atomic::AtomicU64>,
-    derived_keys: Arc<deployment_identity::DerivedKeys>,
-    /// See [`modules::module_senders`].
-    module_senders: Arc<modules::module_senders::ModuleSenders>,
-    discord_numbers: Arc<discord::ids::Numbers>,
-    discord_commands: Arc<discord::commands::CommandList>,
-    seen_bot_marks: Arc<messages::SeenBotMarks>,
-    /// Rung by the writes that give a sleeping sweep something to do.
-    pub(crate) alarms: Alarms,
-}
-
-impl Store {
-    /// A store on the database `pool` is open on, with connections of its own made as that pool
-    /// makes them.
-    pub fn new(pool: SqlitePool) -> Self {
-        let pools = pool_access::split(&pool);
-        Self {
-            pool: pools.readers,
-            writer: pools.writer,
-            folder: pools.folder,
-            loosened: pools.loosened,
-            judging: pool_access::Judging::default(),
-            canvas_op_clock: Arc::default(),
-            data_key: Arc::new(crate::data_key::DataKey::ephemeral()),
-            key_origin: None,
-            modules_dir: None,
-            encrypted_modules: false,
-            modules_off: Arc::default(),
-            avatars_dir: None,
-            module_epoch: Arc::default(),
-            attachment_link_epoch: Arc::default(),
-            derived_keys: Arc::default(),
-            module_senders: Arc::default(),
-            discord_numbers: Arc::default(),
-            discord_commands: Arc::default(),
-            seen_bot_marks: Arc::default(),
-            alarms: Alarms::default(),
-        }
-    }
-
-    /// The same store sealing secrets with `key`.
-    pub fn with_data_key(mut self, key: crate::data_key::DataKey) -> Self {
-        self.data_key = Arc::new(key);
-        self
-    }
-
-    /// The subkeys that seal blobs at rest, derived from the data key.
-    pub fn blob_keys(&self) -> crate::media::sealed_blob::BlobKeys {
-        crate::media::sealed_blob::BlobKeys::derive(&self.data_key)
-    }
 }

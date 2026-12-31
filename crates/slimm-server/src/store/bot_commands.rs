@@ -8,6 +8,7 @@ use crate::hidden_chars::is_hidden_char;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 
+use super::bot_command_channels::channels_to_json;
 use super::bot_command_options::{
     BotCommandOption, options_from_json, options_to_json, validate_bot_options,
 };
@@ -16,6 +17,7 @@ use super::{Store, now_ms};
 /// Caps kept in prose in `schema/openapi.yaml` per this project's convention
 /// for parameter constraints the additive-schema gate cannot express.
 pub const MAX_BOT_COMMANDS: usize = 50;
+pub const MAX_BOT_CHANNELS: usize = 100;
 pub const MAX_BOT_PREFIX_LEN: usize = 16;
 pub const MAX_BOT_COMMAND_NAME_LEN: usize = 32;
 pub const MAX_BOT_COMMAND_DESCRIPTION_LEN: usize = 100;
@@ -34,6 +36,8 @@ pub struct BotCommand {
     pub permission: Option<i64>,
     /// Positional arguments, with the fixed choices of each.
     pub options: Vec<BotCommandOption>,
+    /// Listed in the private chat with the bot.
+    pub dm: bool,
 }
 
 /// A bot's whole registration: its own prefix, plus every command it
@@ -48,6 +52,7 @@ pub struct BotCommandRegistration {
 #[derive(Debug)]
 pub enum SetBotCommandsError {
     TooManyCommands,
+    TooManyChannels,
     InvalidPrefix(&'static str),
     InvalidCommand(&'static str),
     /// The bot was assigned a different prefix when it was created.
@@ -141,16 +146,21 @@ fn validate_bot_command(command: &BotCommand) -> Result<(), &'static str> {
 impl Store {
     /// Replaces a bot's whole registration in one transaction, all or
     /// nothing on a validation failure. Returns the newly added names dropped
-    /// because another live bot already answers to them.
+    /// because another live bot already answers to them. `channels` is where the
+    /// bot says it answers; `None` is everywhere it can view.
     pub async fn set_bot_commands(
         &self,
         bot_user_id: UserId,
         prefix: &str,
         commands: &[BotCommand],
+        channels: Option<&[ChannelId]>,
     ) -> Result<Vec<String>, SetBotCommandsError> {
         validate_bot_prefix(prefix).map_err(SetBotCommandsError::InvalidPrefix)?;
         if commands.len() > MAX_BOT_COMMANDS {
             return Err(SetBotCommandsError::TooManyCommands);
+        }
+        if channels.is_some_and(|c| c.len() > MAX_BOT_CHANNELS) {
+            return Err(SetBotCommandsError::TooManyChannels);
         }
         let mut seen = std::collections::HashSet::with_capacity(commands.len());
         for command in commands {
@@ -162,6 +172,7 @@ impl Store {
             }
         }
 
+        let channels = channels.map(channels_to_json);
         let now = now_ms();
         let mut tx = self.begin_write().await?;
         let dropped =
@@ -171,12 +182,14 @@ impl Store {
             .filter(|c| !dropped.contains(&c.name.to_lowercase()))
             .collect();
         sqlx::query!(
-            "INSERT INTO bot_command_registrations (bot_user_id, prefix, updated_at)
-             VALUES (?, ?, ?)
-             ON CONFLICT (bot_user_id) DO UPDATE SET prefix = excluded.prefix, updated_at = excluded.updated_at",
+            "INSERT INTO bot_command_registrations (bot_user_id, prefix, updated_at, channels)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (bot_user_id) DO UPDATE SET prefix = excluded.prefix,
+                 updated_at = excluded.updated_at, channels = excluded.channels",
             bot_user_id,
             prefix,
-            now
+            now,
+            channels
         )
         .execute(&mut *tx)
         .await?;
@@ -190,15 +203,16 @@ impl Store {
             let position = position as i64;
             let options = options_to_json(&command.options);
             sqlx::query!(
-                "INSERT INTO bot_commands (bot_user_id, name, description, usage, permission, position, options)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO bot_commands (bot_user_id, name, description, usage, permission, position, options, dm)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 bot_user_id,
                 command.name,
                 command.description,
                 command.usage,
                 command.permission,
                 position,
-                options
+                options,
+                command.dm
             )
             .execute(&mut *tx)
             .await?;
@@ -223,8 +237,8 @@ impl Store {
             return Ok(None);
         };
         let rows = sqlx::query!(
-            "SELECT name, description, usage, permission, options
-             FROM bot_commands WHERE bot_user_id = ? ORDER BY position ASC",
+            r#"SELECT name, description, usage, permission, options, dm AS "dm: bool"
+             FROM bot_commands WHERE bot_user_id = ? ORDER BY position ASC"#,
             bot_user_id
         )
         .fetch_all(&self.pool)
@@ -239,6 +253,7 @@ impl Store {
                     usage: r.usage,
                     permission: r.permission,
                     options: options_from_json(r.options.as_deref()),
+                    dm: r.dm,
                 })
                 .collect(),
         }))
@@ -272,7 +287,7 @@ impl Store {
     ) -> anyhow::Result<Vec<VisibleBotCommand>> {
         let rows = sqlx::query!(
             r#"SELECT u.id AS "bot_user_id!: UserId", u.username, u.display_name,
-                      r.prefix, c.name, c.description, c.usage, c.permission, c.options
+                      r.prefix, r.channels, c.name, c.description, c.usage, c.permission, c.options, c.dm AS "dm: bool"
                FROM bot_command_registrations r
                JOIN users u ON u.id = r.bot_user_id
                JOIN bot_commands c ON c.bot_user_id = r.bot_user_id
@@ -289,6 +304,11 @@ impl Store {
         let viewers = self
             .bots_viewing(channel_id, rows.iter().map(|row| row.bot_user_id))
             .await?;
+        let limited = rows.iter().any(|row| row.channels.is_some() || !row.dm);
+        let place = match limited {
+            true => Some(self.command_place(channel_id).await?),
+            false => None,
+        };
         let mut visible = Vec::new();
         for row in rows {
             if let Some(bit) = row.permission
@@ -296,7 +316,12 @@ impl Store {
             {
                 continue;
             }
-            if !viewers.contains(&row.bot_user_id)
+            // Judged before `answered`, so a bot that is silent here cannot shadow one that is not.
+            let silent = place
+                .as_ref()
+                .is_some_and(|p| !p.lists(row.bot_user_id, row.channels.as_deref(), row.dm));
+            if silent
+                || !viewers.contains(&row.bot_user_id)
                 || !answered.insert((row.prefix.clone(), row.name.to_lowercase()))
             {
                 continue;
@@ -312,6 +337,7 @@ impl Store {
                     usage: row.usage,
                     permission: row.permission,
                     options: options_from_json(row.options.as_deref()),
+                    dm: row.dm,
                 },
             });
         }

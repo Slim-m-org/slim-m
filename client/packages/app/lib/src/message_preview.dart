@@ -91,6 +91,7 @@ String _flatten(InlineNode node, Map<String, String> channels) =>
       InlineText(:final text) => text,
       InlineCode(:final text) => text,
       InlineMention(:final raw) => raw,
+      InlinePerson(:final name) => '@${drawableText(name)}',
       InlineRoleMention(:final name) => '@$name',
       InlineEmoji(:final raw) => raw,
       InlineLink(:final url) => url,
@@ -103,6 +104,7 @@ String _flatten(InlineNode node, Map<String, String> channels) =>
         '#${channels[channelId] ?? 'channel'}',
       InlineBold(:final children) ||
       InlineItalic(:final children) ||
+      InlineUnderline(:final children) ||
       InlineStrikethrough(:final children) => _flattenAll(children, channels),
       InlineSpoiler() => spoilerPlaceholder,
     };
@@ -128,6 +130,7 @@ void _collectEmoji(InlineNode node, Set<String> into) {
       into.add(raw);
     case InlineBold(:final children) ||
         InlineItalic(:final children) ||
+        InlineUnderline(:final children) ||
         InlineStrikethrough(:final children) ||
         InlineMaskedLink(:final children):
       for (final child in children) {

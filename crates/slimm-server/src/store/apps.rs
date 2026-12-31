@@ -83,6 +83,7 @@ impl Store {
             slow_mode_window_ms,
             read_by_author,
             hides_previews,
+            to_discord: _,
             wake,
         } = rules.into();
         let AppLaunch { module_id, command } = launch;

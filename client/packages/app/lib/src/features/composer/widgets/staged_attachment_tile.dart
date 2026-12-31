@@ -12,6 +12,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/cover_resize_image.dart';
+import '../../../providers/bounded_image_decode.dart';
 import 'composer_attachments.dart';
 import '../../../format.dart';
 import '../../../widgets/image_decode.dart';
@@ -280,11 +282,12 @@ class _AttachmentThumbnail extends StatelessWidget {
                     ? ImageFiltered(
                         enabled: spoiler,
                         imageFilter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                        child: Image.memory(
-                          bytes,
+                        child: Image(
+                          image: CoverResizeImage(
+                            BoundedMemoryImage(bytes),
+                            edge: decodeEdge(context, _thumbnailSize),
+                          ),
                           fit: BoxFit.cover,
-                          cacheWidth: decodeEdge(context, _thumbnailSize),
-                          cacheHeight: decodeEdge(context, _thumbnailSize),
                           errorBuilder: (_, _, _) => _fileGlyph(tokens),
                         ),
                       )

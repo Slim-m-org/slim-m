@@ -43,8 +43,8 @@ class SpaceBanner extends ConsumerWidget {
         aspectRatio: aspect,
         child: ExcludeSemantics(
           child: Image(
-            image: ResizeImage(
-              BoundedMemoryImage(bytes),
+            image: SizedPicture(
+              bytes,
               width: decodeEdge(context, MediaQuery.sizeOf(context).width),
             ),
             fit: BoxFit.cover,

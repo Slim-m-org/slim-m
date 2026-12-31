@@ -110,7 +110,7 @@ class _SpaceMenuButtonState extends ConsumerState<SpaceMenuButton> {
           leading: AppIcons.link,
           onTap: () {
             close();
-            context.push(Routes.adminInvites);
+            context.push(Routes.myInvites);
           },
         ),
       // Settings stays behind the gate that makes its screen worth opening.

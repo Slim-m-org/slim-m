@@ -11,6 +11,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json};
 use super::users::{UserDto, to_dtos};
+use crate::arrange::Arrange as _;
 use crate::discord::import::Search;
 
 const LIMIT: usize = 20;
@@ -57,6 +58,6 @@ async fn find(
         .await?;
     // The order of the names, which reading the profiles does not keep.
     let mut users = store.user_profiles(&found).await?;
-    users.sort_by_key(|user| found.iter().position(|id| *id == user.id));
+    users.arrange_by_key(|user| found.iter().position(|id| *id == user.id));
     Ok(Json(to_dtos(store, users).await?))
 }

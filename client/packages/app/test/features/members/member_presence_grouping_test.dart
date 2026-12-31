@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// How the member pane decides who is "online". `isReachablePresence` and
-/// `groupRoster` carry two product rules with no test: hidden is
-/// the "appear offline" state and must group as offline, and a member whose
-/// presence is unknown counts as offline rather than being assumed online -
-/// the only honest default. The two lists are also name-sorted.
+/// `groupRoster` carry two product rules: hidden is the "appear offline" state
+/// and must group as offline, and a member nothing was heard about yet is
+/// claimed neither online nor offline. The lists are also name-sorted.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -24,8 +23,13 @@ api.UserProfile _m(String id, String displayName, {bool isBot = false}) =>
 void main() {
   roleGroupingTests();
   group('isReachablePresence', () {
-    test('online, away and dnd count as reachable', () {
-      for (final s in [AppPresence.online, AppPresence.away, AppPresence.dnd]) {
+    test('online, here or elsewhere, away and dnd count as reachable', () {
+      for (final s in [
+        AppPresence.online,
+        AppPresence.elsewhere,
+        AppPresence.away,
+        AppPresence.dnd,
+      ]) {
         expect(isReachablePresence(s), isTrue, reason: '$s');
       }
     });
@@ -37,7 +41,7 @@ void main() {
   });
 
   group('groupRoster', () {
-    test('splits reachable from the rest, hidden and unknown both offline', () {
+    test('splits reachable from the rest, hidden among the offline', () {
       final members = [
         _m('a', 'Ana'),
         _m('b', 'Bo'),
@@ -48,11 +52,35 @@ void main() {
         'a': AppPresence.online,
         'b': AppPresence.hidden, // appears offline
         'c': AppPresence.dnd,
-        // 'd' is absent: unknown, so offline
+        'd': AppPresence.offline,
       });
 
       expect(grouped.online.map((m) => m.id), ['a', 'c']);
       expect(grouped.offline.map((m) => m.id), ['b', 'd']);
+    });
+
+    test('a member nothing was heard about yet is not called offline', () {
+      final grouped = groupRoster(
+        [_m('b', 'Bo'), _m('a', 'Ana'), _m('c', 'Cara'), _m('d', 'Del')],
+        {
+          'b': AppPresence.unknown,
+          'c': AppPresence.online,
+          'd': AppPresence.offline,
+          // 'a' is absent
+        },
+      );
+      expect(grouped.offline.map((m) => m.id), ['d']);
+      expect(grouped.unreported.map((m) => m.id), ['a', 'b']);
+      final entries = rosterEntries(grouped);
+      expect(
+        [
+          for (final e in entries.take(2))
+            if (e is RosterMember) e.profile.id,
+        ],
+        ['a', 'b'],
+        reason: 'ahead of every heading, so none speaks for them',
+      );
+      expect((entries[2] as RosterGroupLabel).text, 'Online \u00b7 1');
     });
 
     test('each group is sorted by display name, case-insensitively', () {
@@ -92,7 +120,11 @@ void main() {
       _m('o', 'Otto'),
       _m('z', 'Zed bot', isBot: true),
     ];
-    final status = {'a': AppPresence.online, 'z': AppPresence.online};
+    final status = {
+      'a': AppPresence.online,
+      'o': AppPresence.offline,
+      'z': AppPresence.online,
+    };
     List<String> headings(RosterGroups groups) => [
       for (final e in rosterEntries(groups))
         if (e is RosterGroupLabel) e.text,
@@ -231,7 +263,7 @@ void roleGroupingTests() {
           _r('a', 'Ada', [admin], hoisted: admin, position: 9),
           _r('m', 'Max', [mod], hoisted: mod, position: 5),
         ],
-        {'a': AppPresence.online},
+        {'a': AppPresence.online, 'm': AppPresence.offline},
       );
       expect(grouped.roles.map((s) => s.name), ['Admin']);
       expect(grouped.offline.single.id, 'm');
@@ -277,7 +309,11 @@ void roleGroupingTests() {
         _r('p', 'Pat', const []),
         _r('a', 'Ada', [admin], hoisted: admin, position: 9),
       ],
-      {'a': AppPresence.online, 'p': AppPresence.online},
+      {
+        'a': AppPresence.online,
+        'p': AppPresence.online,
+        'o': AppPresence.offline,
+      },
     );
     final labels = [
       for (final e in rosterEntries(grouped))

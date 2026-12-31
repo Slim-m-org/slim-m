@@ -104,7 +104,7 @@ impl Store {
 
         // Read inside the write, so no fallible await sits between the commit and the announcement.
         let bot = sqlx::query!(
-            r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name, u.created_at, u.bot_prefix,
+            r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name, u.created_at, u.bot_prefix, u.call_tile_picture_updated_at,
                       t.name AS "token_name?", t.last_used_at AS "last_used_at?"
                FROM users u
                LEFT JOIN bot_tokens t ON t.bot_user_id = u.id AND t.revoked_at IS NULL
@@ -125,6 +125,7 @@ impl Store {
             permissions,
             prefix: bot.bot_prefix,
             discord_rights,
+            call_tile_picture_updated_at: bot.call_tile_picture_updated_at,
         })
     }
 }

@@ -53,6 +53,14 @@ const _surfaces = <String, ({String route, List<String> viewports})>{
     route: '/settings/performance',
     viewports: [...phoneAndDesktop, ...compactBracket],
   ),
+  'admin-calls': (
+    route: '/settings/space?pane=space-voice',
+    viewports: phoneAndDesktop,
+  ),
+  'admin-joining': (
+    route: '/settings/space?pane=joining',
+    viewports: phoneAndDesktop,
+  ),
   // Reads only myPermissionsProvider, which fixtureContainer grants in full.
   'admin-account-recovery': (
     route: '/settings/account-recovery',

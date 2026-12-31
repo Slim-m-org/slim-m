@@ -31,7 +31,7 @@ pub struct Poller {
 /// Runs the poller for the life of the server, doubling the wait after a
 /// failed pass (up to five minutes) and resetting it after a good one.
 pub fn spawn(state: AppState, steam: SteamLinks) {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut poller = Poller::default();
         let mut wait = POLL_EVERY;
         loop {

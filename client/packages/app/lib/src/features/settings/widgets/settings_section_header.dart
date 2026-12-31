@@ -13,6 +13,15 @@ import 'settings_search.dart';
 /// The default space above a section's title.
 const double kSettingsSectionTopGap = 28;
 
+/// Above a tab's first card when it has no title: close to the tabs, as a
+/// search field in its place is.
+const double kSettingsFirstCardGap = AppSpacing.s16;
+
+/// Above the first title of a pane that scrolls itself, which the frame has
+/// already moved [kSettingsFirstCardGap] down.
+const double kSettingsFirstTitleGap =
+    kSettingsSectionTopGap - kSettingsFirstCardGap;
+
 /// For a pane of many short cards, like Profile.
 const double kDenseSectionTopGap = 18;
 
@@ -118,7 +127,10 @@ class SettingsSectionCard extends StatelessWidget {
             children: [
               Expanded(child: header),
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                // Both put a button's middle level with the title's.
+                padding: EdgeInsets.only(
+                  bottom: AppTouchTargets.of(context) ? 0 : 6,
+                ),
                 child: trailing,
               ),
             ],
@@ -192,6 +204,7 @@ class SettingsSubRow extends StatelessWidget {
     this.semanticLabel,
     this.stackTrailing = false,
     this.indented = true,
+    this.indentBy = indent,
   });
 
   final String label;
@@ -206,6 +219,12 @@ class SettingsSubRow extends StatelessWidget {
   /// How far an [indented] row's label sits from the card's edge.
   static const double indent = 32;
 
+  /// Under a [SettingsDetailRow], whose words start past its 32px tile.
+  static const double underTile = AppCardRowScope.inset + AppSizes.icon32 + 14;
+
+  /// Where an [indented] row's label starts.
+  final double indentBy;
+
   /// False for a note under a control that has no label of its own, so it shares the card's 16dp edge.
   final bool indented;
 
@@ -218,7 +237,7 @@ class SettingsSubRow extends StatelessWidget {
     final row = Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: EdgeInsets.fromLTRB(
-        indented ? indent : AppSpacing.s16,
+        indented ? indentBy : AppSpacing.s16,
         6,
         AppSpacing.s16,
         6,

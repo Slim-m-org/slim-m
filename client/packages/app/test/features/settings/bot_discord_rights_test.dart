@@ -20,6 +20,8 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
+import '../../support/bot_menu.dart';
+import '../../support/space_screens.dart';
 
 const _webhooks = 'Manage webhooks';
 const _threads = 'Manage threads';
@@ -148,38 +150,48 @@ void main() {
       const BotsScreen(),
       mine: Perm.manageServer | Perm.manageChannels,
     );
-    await tester.tap(find.text('Permissions'));
-    await _settle(tester);
-    expect(_toggle(tester, _webhooks).value, isFalse);
-    expect(_toggle(tester, _threads).value, isFalse);
-    Future<void> create(String name) async {
-      await tester.enterText(find.bySemanticsLabel('Bot username'), name);
-      await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    Future<void> open() async {
+      await openCreateSheet(tester, 'Create bot');
+      await tester.tap(find.text('Permissions'));
       await _settle(tester);
     }
+
+    Future<void> create(String name) async {
+      await tester.enterText(find.bySemanticsLabel('Bot username'), name);
+      await tester.tap(createSubmit('Create bot'));
+      await _settle(tester);
+    }
+
+    await open();
+    expect(_toggle(tester, _webhooks).value, isFalse);
+    expect(_toggle(tester, _threads).value, isFalse);
 
     await create('plain');
     expect(sent.last.containsKey('discord_rights'), isFalse);
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     await _settle(tester);
+    await open();
     await _tap(tester, _threads);
     expect(find.text('1 granted'), findsOneWidget);
     await create('porter');
     expect(sent.last['discord_rights'], [Bot.manageThreads]);
+    await tester.tap(find.widgetWithText(AppButton, 'Done'));
+    await _settle(tester);
+    await open();
     expect(_toggle(tester, _threads).value, isFalse, reason: 'for the next');
   });
 
   for (final size in const [Size(390, 3200), Size(1280, 2400)]) {
-    testWidgets('at ${size.width} the open list lines up with its card', (
+    testWidgets('at ${size.width} the open list lines up with its sheet', (
       tester,
     ) async {
       await _pump(tester, const BotsScreen(), mine: ~0, size: size);
+      await tester.tap(find.bySemanticsLabel('Create bot').first);
+      await _settle(tester);
       await tester.tap(find.text('Permissions'));
       await _settle(tester);
       final title = tester.getRect(find.text('Permissions'));
-      final button = tester.getRect(
-        find.widgetWithText(AppButton, 'Create bot'),
-      );
+      final button = tester.getRect(createSubmit('Create bot'));
       expect(title.left, button.left);
       for (final label in ['Change nickname', _webhooks, _threads]) {
         expect(tester.getRect(find.text(label)).left, title.left);
@@ -210,7 +222,8 @@ void main() {
     tester,
   ) async {
     final sent = await _pump(tester, const BotsScreen(), mine: ~0);
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await openCreateSheet(tester, 'Create bot');
+    await tester.tap(createSubmit('Create bot'));
     await _settle(tester);
     expect(sent, isEmpty);
     expect(find.text('Give the bot a username first.'), findsOneWidget);

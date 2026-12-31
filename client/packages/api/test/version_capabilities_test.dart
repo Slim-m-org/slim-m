@@ -18,6 +18,16 @@ Version _version(Map<String, Object?> extra) => Version.fromJson({
     });
 
 void main() {
+  test('hands are there where a server lists them and the Space has them', () {
+    const listed = ['raised_hands'];
+    final older = _version({'capabilities': listed});
+    expect(older.raisedHandsEnabled, isNull);
+    expect(older.supportsRaisedHands, isTrue);
+    final off =
+        _version({'capabilities': listed, 'raised_hands_enabled': false});
+    expect(off.supportsRaisedHands, isFalse);
+  });
+
   group('advertised capabilities', () {
     test('a server naming both report and block has its safety tools', () {
       final version = _version({

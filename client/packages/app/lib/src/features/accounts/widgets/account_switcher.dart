@@ -19,6 +19,8 @@ import '../../messages/widgets/mark_read_action.dart';
 import '../providers/account_host.dart';
 import '../providers/account_providers.dart';
 import 'account_server_label.dart';
+import '../../space_list/providers/space_list_providers.dart';
+import '../../space_list/widgets/offered_space_row.dart';
 import 'account_unread_badge.dart';
 import 'sign_out_confirm.dart';
 
@@ -72,7 +74,7 @@ class _AccountSwitcherTriggerState
       menu: AccountSwitcherMenu(onDone: _controller.hide),
       child: Semantics(
         button: true,
-        label: 'Switch server',
+        label: 'Switch Space',
         excludeSemantics: true,
         onTap: () => _open(context),
         child: GestureDetector(
@@ -121,12 +123,13 @@ class AccountSwitcherMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final host = ref.watch(accountHostProvider);
     final snapshot = ref.watch(accountsSnapshotProvider);
+    final keeper = ref.watch(spaceListProvider);
     return AppSheetMenu(
       width: 300,
       children: [
         const Align(
           alignment: Alignment.centerLeft,
-          child: AppMenuLabel('Servers'),
+          child: AppMenuLabel('Spaces'),
         ),
         for (final entry in snapshot.entries)
           _ServerRow(
@@ -142,10 +145,28 @@ class AccountSwitcherMenu extends ConsumerWidget {
               unawaited(_signOut(navigator.context, host, entry));
             },
           ),
+        if (host != null && keeper != null) ...[
+          for (final space in keeper.signedOutElsewhere)
+            OfferedSpaceRow(
+              space: space,
+              keeper: keeper,
+              host: host,
+              onDone: onDone,
+              removedElsewhere: true,
+            ),
+          for (final space in keeper.offered)
+            OfferedSpaceRow(
+              space: space,
+              keeper: keeper,
+              host: host,
+              onDone: onDone,
+            ),
+          SpaceListState(keeper),
+        ],
         const AppMenuDivider(),
         AppMenuItem(
           key: addKey,
-          label: 'Add a server',
+          label: 'Add a Space',
           leading: AppIcons.add,
           onTap: () {
             onDone();
@@ -199,7 +220,7 @@ class _ServerRow extends StatelessWidget {
           label: name,
           subtitle: _subtitle,
           selected: entry.active,
-          stateDescription: entry.active ? 'Current server' : null,
+          stateDescription: entry.active ? 'Current Space' : null,
           leading: ServerIconTile(
             entry: entry,
             name: name,

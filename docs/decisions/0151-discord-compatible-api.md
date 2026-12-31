@@ -20,7 +20,7 @@ slim-m already has its own bot API (decision 0028), and bots that use it should 
   - A bot needs to hold every right a member or role holds before it acts on them.
   - Only the owner changes the owner's own roles.
   - Votes in polls are secret, also from the bot that asked.
-  - Role colours are the nearest of ten.
+  - Role colours were the nearest of ten until decision [0176](0176-exact-role-colours.md); a bot now gets back the colour it set, without gradients.
   - There are no stickers, stages or announcement channels.
   - Kick Members also removes people, who come back by signing in (decided by the owner on 2026-12-22).
   - Moving somebody between calls needs Move Members and no higher rank.

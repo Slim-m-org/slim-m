@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The Steam row of Connections: offered only when the server has a key, link
-/// and unlink. The "Share what I'm playing" switch the server holds sits in
-/// Activity, and only while linked (decision 0115).
+/// and unlink. The "Show my game" switch the server holds sits under
+/// the Steam row, and only while linked (decision 0115).
 library;
 
 import 'dart:convert';
@@ -136,7 +136,7 @@ Future<void> _pump(
 }
 
 Finder get _shareSwitch => find.byWidgetPredicate(
-  (w) => w is AppToggle && w.semanticLabel == "Share what I'm playing",
+  (w) => w is AppToggle && w.semanticLabel == 'Show my game',
 );
 
 void main() {
@@ -175,17 +175,37 @@ void main() {
     await _pump(tester, server);
 
     expect(find.text('Ada on Steam'), findsOneWidget);
-    expect(find.text("Share what I'm playing"), findsOneWidget);
+    expect(find.text('Show my game'), findsOneWidget);
     expect(tester.widget<AppToggle>(_shareSwitch).value, isFalse);
   });
 
-  testWidgets('Connections alone never carries the switch', (tester) async {
+  testWidgets('the switch sits under the Steam row, level with Unlink', (
+    tester,
+  ) async {
     final server = _Server(links: [_steam(sharing: true)]);
     await _pump(tester, server, withActivity: false);
 
-    expect(find.text('Ada on Steam'), findsOneWidget);
-    expect(_shareSwitch, findsNothing);
-    expect(find.text("Share what I'm playing"), findsNothing);
+    final name = tester.getRect(find.text('Ada on Steam'));
+    final label = tester.getRect(find.text('Show my game'));
+    final unlink = tester.getRect(find.widgetWithText(AppButton, 'Unlink'));
+    expect(label.top, greaterThan(name.bottom));
+    expect(label.left, name.left);
+    expect(tester.getRect(_shareSwitch).right, moreOrLessEquals(unlink.right));
+  });
+
+  testWidgets('a 320px phone with large text does not overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final server = _Server(links: [_steam(sharing: true)]);
+    await _pump(tester, server, withActivity: false);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Show my game'), findsOneWidget);
   });
 
   testWidgets('the switch sends the choice and reads it back', (tester) async {
@@ -232,7 +252,7 @@ void main() {
     expect(find.text('Steam'), findsNothing);
   });
 
-  testWidgets('a failed switch shows its error once, in Activity', (
+  testWidgets('a failed switch shows its error once, in Connections', (
     tester,
   ) async {
     final server = _Server(links: [_steam(sharing: false)])
@@ -251,7 +271,7 @@ void main() {
     expect(
       find.ancestor(
         of: errors,
-        matching: find.byWidgetPredicate((w) => w is ActivitySharingSection),
+        matching: find.byWidgetPredicate((w) => w is ConnectionsSection),
       ),
       findsOneWidget,
     );

@@ -5,7 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/server_health_pane.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/mid_flight_capture.dart';
@@ -49,7 +49,7 @@ Future<void> _pump(
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.dark, AppTokens.dark),
           home: const Scaffold(
-            body: SingleChildScrollView(child: StoragePane()),
+            body: SingleChildScrollView(child: ServerHealthPane()),
           ),
         ),
       ),

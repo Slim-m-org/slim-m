@@ -9,6 +9,7 @@ use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 
 use super::stats_key;
+use crate::arrange::Arrange as _;
 use crate::http::AppState;
 use crate::http::dock::PHASES;
 use crate::http::error::ApiError;
@@ -54,7 +55,7 @@ async fn list(
     let stats = state.store.module_run_stats().await?;
     let live = state.dock.hooks().active(&state.store).await;
     let mut hooks = state.store.module_hooks().await?;
-    hooks.sort_by_key(|h| {
+    hooks.arrange_by_key(|h| {
         let rank = PHASES.iter().position(|p| *p == h.decl.phase).unwrap_or(0);
         (h.decl.kind.as_str(), rank, h.priority)
     });

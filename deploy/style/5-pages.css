@@ -97,6 +97,29 @@ input::placeholder {
   margin-top: var(--s3);
 }
 
+/* Its room is kept while it is unseen, so that nothing moves when it comes up. */
+.nothing {
+  margin-top: var(--s3);
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.nothing p {
+  margin: 0;
+  transition: opacity 0.2s;
+}
+
+.nothing a {
+  padding: 4px 2px;
+  color: inherit;
+  white-space: nowrap;
+}
+
+[data-opens="quiet"] .nothing p {
+  visibility: hidden;
+  opacity: 0;
+}
+
 /* Get the app: a row for each system. choice.js names one on the root, and then only that one is there, large. */
 .systems {
   padding-block: 0;

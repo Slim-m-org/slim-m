@@ -4,6 +4,7 @@
 /// plain top-level functions a test can call without pumping a tree.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -279,7 +280,8 @@ PaletteResultItem _conversationItem(
   kind: PaletteKind.channel,
   channel: channel,
   isCurrent: channel.id == currentChannelId,
-  onSelect: (context, ref) async => context.go(Routes.channel(channel.id)),
+  onSelect: (context, ref) async =>
+      context.go(Routes.channel(channel.id), extra: CallPress()),
 );
 
 /// Group DMs matching [query], by the name the rail lists them under.
@@ -362,7 +364,9 @@ PaletteResultItem _personItem(api.UserProfile member, PaletteReason? reason) =>
       onSelect: (context, ref) async {
         final container = ProviderScope.containerOf(context, listen: false);
         final channelId = await openDirectMessage(container, member.id);
-        if (context.mounted) context.go(Routes.channel(channelId));
+        if (context.mounted) {
+          context.go(Routes.channel(channelId), extra: CallPress());
+        }
       },
     );
 

@@ -6,11 +6,12 @@ use std::collections::{HashMap, HashSet};
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::text::{DiscordToken, NativeNames, scan_discord, to_native};
 use slimm_discord::time::iso;
+use slimm_discord_reader::Config as ReaderConfig;
 use uuid::Uuid;
 
 use crate::ids::UserId;
 use crate::store::DELETED_PERSON;
-use crate::store::discord_import::Origin;
+use crate::store::discord_import::{CopiedEmojiRow, Origin, as_name};
 
 #[derive(Debug, Clone)]
 pub(super) struct KnownEmoji {
@@ -22,6 +23,8 @@ pub(super) struct KnownEmoji {
 pub(super) struct Book {
     pub key: [u8; 32],
     pub origin: Origin,
+    /// Where Discord keeps files, the one they are fetched from first. None for a copy from Slack.
+    pub stores: Vec<String>,
     pub accounts: HashMap<Snowflake, UserId>,
     /// How a person is called in text.
     pub people: HashMap<Snowflake, String>,
@@ -30,8 +33,17 @@ pub(super) struct Book {
     pub roles: HashMap<Snowflake, String>,
     pub channels: HashSet<Snowflake>,
     pub emoji: HashMap<Snowflake, KnownEmoji>,
+    /// Those of other servers, which an earlier copy brought along.
+    pub emoji_elsewhere: HashMap<Snowflake, CopiedEmojiRow>,
     /// Keyed hashes of people who asked to be left out.
     pub blocked: HashSet<Vec<u8>>,
+}
+
+pub(super) fn stores_of(origin: Origin, config: &ReaderConfig) -> Vec<String> {
+    match origin {
+        Origin::Discord => vec![config.cdn.clone(), config.media.clone()],
+        Origin::Slack => Vec::new(),
+    }
 }
 
 impl Book {
@@ -75,6 +87,19 @@ impl Book {
         }
         out.push_str(&text[copied..]);
         out
+    }
+
+    /// One that is not here is written so that this Space's own of the same name is not taken for
+    /// it. Slack's emoji are names and nothing else.
+    fn emoji(&self, name: &str, id: Snowflake) -> String {
+        if let Some(known) = self.emoji.get(&id) {
+            return format!(":{}:", known.name);
+        }
+        match self.emoji_elsewhere.get(&id) {
+            Some(known) => known.written(name),
+            None if self.origin == Origin::Slack => format!(":{name}:"),
+            None => as_name(name),
+        }
     }
 
     fn name_of(&self, token: &DiscordToken<'_>, channels: &HashMap<Snowflake, String>) -> String {
@@ -122,13 +147,7 @@ impl Book {
                 .channels
                 .contains(id)
                 .then(|| format!("<#{}>", id.imported_uuid(Kind::Channel, &self.key))),
-            DiscordToken::Emoji { name, id } => {
-                let name = self
-                    .emoji
-                    .get(id)
-                    .map_or(*name, |known| known.name.as_str());
-                Some(format!(":{name}:"))
-            }
+            DiscordToken::Emoji { name, id } => Some(self.emoji(name, *id)),
             DiscordToken::Time { .. } | DiscordToken::Command(_) => {
                 Some(to_native(as_sent, &NativeNames::default(), None))
             }

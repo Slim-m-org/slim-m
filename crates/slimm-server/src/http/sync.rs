@@ -312,8 +312,9 @@ fn dedupe_scopes(scopes: Vec<ScopeCursor>) -> Result<Vec<(ScopeCursor, ChannelId
 mod tests {
     use super::super::message_dto::MessageDto;
     use super::{ScopeCursor, dedupe_scopes, trim_messages_to_budget};
+    use crate::http::embeds::{EmbedDto, EmbedFieldDto};
     use crate::ids::{ChannelId, MessageId, Seq};
-    use crate::store::Message;
+    use crate::store::{CopiedMention, Message};
 
     fn message_of(len: usize) -> MessageDto {
         MessageDto::from(Message {
@@ -346,6 +347,33 @@ mod tests {
         assert!(trim_messages_to_budget(&mut dtos, &mut budget));
         assert_eq!(dtos.len(), 1);
         assert_eq!(budget, 0, "an oversized admit spends the budget to zero");
+    }
+
+    #[test]
+    fn whom_a_message_its_card_and_its_forward_mean_counts_as_well() {
+        let whom = || {
+            let one = CopiedMention {
+                user_id: uuid::Uuid::nil(),
+                start: 0,
+                text: "\\@Ann".to_owned(),
+            };
+            vec![one; 10]
+        };
+        let plain = message_of(10).wire_cost();
+        let mut message = message_of(10);
+        message.copied_mentions = whom();
+        let of_text = message.wire_cost();
+        assert!(of_text > plain + 800);
+        let field = EmbedFieldDto {
+            copied_mentions: whom(),
+            ..EmbedFieldDto::default()
+        };
+        message.embeds = vec![EmbedDto {
+            copied_mentions: whom(),
+            fields: vec![field],
+            ..EmbedDto::default()
+        }];
+        assert_eq!(message.wire_cost() - of_text, 2 * (of_text - plain));
     }
 
     #[test]

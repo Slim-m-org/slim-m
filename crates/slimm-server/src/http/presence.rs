@@ -64,6 +64,8 @@ struct PresenceDto {
     activities: WireActivities,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     devices: Vec<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    elsewhere: bool,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +132,7 @@ async fn list(
             status: status.as_str().to_owned(),
             activities: tracker.activities_visible_at(target, status).into(),
             devices: tracker.device_names_visible_at(target, status),
+            elsewhere: tracker.is_elsewhere_at(target, status),
         });
     }
     Ok(Json(dtos))

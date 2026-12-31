@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/providers/avatar_subject.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/widgets/cover_resize_image.dart';
 import 'package:slimm_app/src/widgets/ui_scale_frame.dart';
 import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -99,11 +100,11 @@ void main() {
     /// in. What matters here is that the right bytes actually reached the
     /// widget, which the assertion above already establishes.
     final image = tester.widget<AppShapedImage>(find.byType(AppShapedImage));
-    final resized = image.image as ResizeImage;
-    expect((resized.imageProvider as MemoryImage).bytes, bytes);
-    // 1x display: floored at a 2x ratio for a window-scaled desktop that under-reports it, then 3x headroom for the GPU to minify from.
-    expect(resized.width, 240);
-    expect(resized.height, 240);
+    final resized = image.image as CoverResizeImage;
+    expect(resized.source.bytes, bytes);
+    // 1x display: the shape is baked at 3 pixels per logical one, and half as many again are decoded.
+    expect(resized.width, 180);
+    expect(resized.height, 180);
     // medium, not high: measured on Skia, high aliased the minified photo worse, and Impeller GLES draws both the same.
     expect(image.filterQuality, FilterQuality.medium);
   });
@@ -136,10 +137,10 @@ void main() {
 
     final resized =
         tester.widget<AppShapedImage>(find.byType(AppShapedImage)).image
-            as ResizeImage;
-    // A 3x screen decodes at 3x the painted pixels, because the engine's own downscale aliases when it lands on the painted size.
-    expect(resized.width, 360);
-    expect(resized.height, 360);
+            as CoverResizeImage;
+    // Baked at this screen's own density, which is no denser than the least it is baked at.
+    expect(resized.width, 180);
+    expect(resized.height, 180);
   });
 
   testWidgets('a scaled UI decodes past the pixels it paints', (tester) async {
@@ -173,9 +174,9 @@ void main() {
 
     final resized =
         tester.widget<AppShapedImage>(find.byType(AppShapedImage)).image
-            as ResizeImage;
-    // 40 logical at 2.5x paints 100px; 3x of that, past the 2x floor.
-    expect(resized.width, 300);
+            as CoverResizeImage;
+    // 40 logical at 2.5x paints 100px, under the 3x it is baked at.
+    expect(resized.width, 180);
   });
 
   testWidgets('a 404 (no avatar on the server) still falls back to initials', (
@@ -237,8 +238,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final image = tester.widget<AppShapedImage>(find.byType(AppShapedImage));
-    final resized = image.image as ResizeImage;
-    expect((resized.imageProvider as MemoryImage).bytes, bytes);
+    final resized = image.image as CoverResizeImage;
+    expect(resized.source.bytes, bytes);
   });
 
   testWidgets('a null author id (a deleted account) never triggers a lookup', (

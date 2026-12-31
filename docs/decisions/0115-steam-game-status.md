@@ -10,7 +10,7 @@ The owner, 2026-11-11: link Steam only, and delete local game detection.
 - The client no longer looks at running processes, Steam's registry keys or install manifests, and the hardcoded game allowlist is gone.
   Spotify and the OS media session are untouched.
 - Linking Steam is optional and off by default.
-  Each member links it in Settings, and a separate "Share what I'm playing" switch, also off by default, says whether the game shows.
+  Each member links it in Settings, and a separate "Show my game" switch under the Steam account, also off by default, says whether the game shows.
   Hidden or appear-offline still hides it, through the same `status_for` choke point as every other activity.
 - Game art is the Steam store header image.
   A game with no art, or no Steam id, shows a plain game icon (Lucide `gamepad-2`).

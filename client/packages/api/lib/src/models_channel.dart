@@ -3,6 +3,8 @@
 library;
 
 import 'models_attachments.dart';
+import 'models_copied_mentions.dart';
+import 'models_discord_link.dart';
 import 'models_notification_preference.dart';
 import 'text_marks.dart';
 
@@ -34,6 +36,7 @@ class Channel {
     this.roomLocked = false,
     this.canvasEnabled,
     this.voiceEnabled,
+    this.discordSync,
   });
 
   final String id;
@@ -153,6 +156,9 @@ class Channel {
   /// server too old to send it - read [hostsCall], not this.
   final bool? voiceEnabled;
 
+  /// How this channel keeps up with Discord; null where it does not.
+  final DiscordLinkMode? discordSync;
+
   bool get isVoice => kind == 'voice';
 
   bool get isDm => kind == 'dm';
@@ -202,6 +208,7 @@ class Channel {
         roomLocked: json['room_locked'] as bool? ?? false,
         canvasEnabled: json['canvas_enabled'] as bool?,
         voiceEnabled: json['voice_enabled'] as bool?,
+        discordSync: DiscordLinkMode.parse(json['discord_sync']),
       );
 }
 
@@ -268,6 +275,7 @@ class ThreadParent {
     this.parentAuthorDisplayName,
     this.parentAttachments = const [],
     this.parentCreatedAt,
+    this.copiedMentions = const [],
   });
 
   final String? parentChannelId;
@@ -293,6 +301,9 @@ class ThreadParent {
   /// When the server stored the parent, in epoch milliseconds; null for a deleted parent or an older server.
   final int? parentCreatedAt;
 
+  /// Whom [parentContent] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   bool get isThread => parentChannelId != null;
 
   factory ThreadParent.fromJson(Map<String, dynamic> json) => ThreadParent(
@@ -310,6 +321,7 @@ class ThreadParent {
             Attachment.fromJson(raw as Map<String, dynamic>),
         ],
         parentCreatedAt: (json['parent_created_at'] as num?)?.toInt(),
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
       );
 }
 
@@ -328,6 +340,7 @@ class ThreadListItem {
     required this.replyCount,
     required this.lastReplyAt,
     required this.unreadCount,
+    this.copiedMentions = const [],
   });
 
   /// The thread's own channel id. Open (or reuse) it with
@@ -354,6 +367,9 @@ class ThreadListItem {
   /// the same read-tracking every channel already carries, surfaced here.
   final int unreadCount;
 
+  /// Whom [parentContent] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   bool get isUnread => unreadCount > 0;
 
   factory ThreadListItem.fromJson(Map<String, dynamic> json) => ThreadListItem(
@@ -368,6 +384,7 @@ class ThreadListItem {
         replyCount: json['reply_count'] as int,
         lastReplyAt: json['last_reply_at'] as int?,
         unreadCount: json['unread_count'] as int,
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
       );
 }
 

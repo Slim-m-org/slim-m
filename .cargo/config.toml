@@ -2,7 +2,17 @@
 [env]
 # FTS3 and dbstat are off as no schema uses them; fsync, the other default, is three times as slow as fdatasync.
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0 -DHAVE_FDATASYNC=1 -USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_DBSTAT_VTAB"
+# No unwind tables for C (SQLite, jemalloc, ring), a quarter of a megabyte: a panic never passes through it.
+CFLAGS_x86_64-unknown-linux-gnu = "-fno-asynchronous-unwind-tables"
+CFLAGS_aarch64-unknown-linux-gnu = "-fno-asynchronous-unwind-tables"
+# Nor compressed debug sections: the lld in the musl toolchain cannot read them and refuses to link.
+CFLAGS_x86_64-unknown-linux-musl = "-fno-asynchronous-unwind-tables -gz=none"
+CFLAGS_aarch64-unknown-linux-musl = "-fno-asynchronous-unwind-tables -gz=none"
 
 # Packs the relocations of the shipped binary, 1 MB of it otherwise. Musl only: glibc before 2.36 does not start such a program.
 [target.'cfg(all(target_os = "linux", target_env = "musl"))']
-rustflags = ["-C", "link-arg=-Wl,-z,pack-relative-relocs"]
+rustflags = [
+    "-C", "link-arg=-Wl,-z,pack-relative-relocs",
+    # Where the builder image keeps the crates; every panic location carried it, 65 KB in all.
+    "--remap-path-prefix=/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/=",
+]

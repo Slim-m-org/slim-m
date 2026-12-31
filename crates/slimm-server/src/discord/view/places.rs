@@ -9,6 +9,7 @@ use std::time::Instant;
 use slimm_discord::channel::Channel as WireChannel;
 
 use super::View;
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelCategoryId, ChannelId};
 use crate::store::{Channel, SharedOverwrites};
 
@@ -81,7 +82,7 @@ impl View {
                 threads.push((parent, Arc::new(self.channel(&thread).await?)));
             }
         }
-        threads.sort_by_key(|(_, thread)| thread.id);
+        threads.arrange_by_key(|(_, thread)| thread.id);
         Ok(Places {
             categories,
             channels,

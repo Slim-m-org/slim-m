@@ -51,6 +51,15 @@ class MemberActions {
   Future<void> deleteBanner({String? botId}) =>
       botId == null ? _api.deleteBanner() : _api.deleteBotBanner(botId);
 
+  Future<UserProfile> uploadCallTilePicture(List<int> bytes, {String? botId}) =>
+      botId == null
+      ? _api.uploadCallTilePicture(bytes)
+      : _api.uploadBotCallTilePicture(botId, bytes);
+
+  Future<void> deleteCallTilePicture({String? botId}) => botId == null
+      ? _api.deleteCallTilePicture()
+      : _api.deleteBotCallTilePicture(botId);
+
   Future<void> clearMemberTotp(String userId, {required String password}) =>
       _api.clearMemberTotp(userId, password: password);
 

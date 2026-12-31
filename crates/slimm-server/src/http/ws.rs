@@ -81,6 +81,7 @@ mod signals;
 mod signals_canvas;
 mod signals_screen_annotation;
 mod spoken_confirm_frame;
+mod standing_watch;
 mod tally_frames;
 
 /// How long a single send may block before the peer is treated as dead. Without
@@ -176,17 +177,7 @@ async fn serve(
     // Guarantees the matching disconnect however this function returns; see
     // `signals::PresenceGuard`.
     let presence_guard = match &how {
-        How::Hello { active } => {
-            signals::PresenceGuard::connect(
-                state.hub.clone(),
-                state.store.clone(),
-                state.push.clone(),
-                ctx.user_id,
-                ctx.device_id,
-                active.unwrap_or(true),
-            )
-            .await
-        }
+        How::Hello(greeting) => signals::PresenceGuard::connect(&state, &ctx, *greeting).await,
         How::TakenUp { parked, .. } => {
             signals::PresenceGuard::take_up(&state, &parked.standing).await
         }
@@ -202,7 +193,7 @@ async fn serve(
     };
     // A client that sends `active` frames reports real use; its keepalives then prove nothing.
     let (mut reports_activity, greeted) = match how {
-        How::Hello { active } => {
+        How::Hello(greeting) => {
             work::used();
             // One the door cannot hold is a visit until it ends.
             if let Some(link) = &any {
@@ -212,7 +203,10 @@ async fn serve(
                 protocol: PROTOCOL_VERSION,
                 moderation_seq: state.hub.moderation_head(),
             };
-            (active.is_some(), send_frame(&mut sink, &hello).await)
+            (
+                greeting.active.is_some(),
+                send_frame(&mut sink, &hello).await,
+            )
         }
         How::TakenUp { parked, .. } => {
             // After the subscription, so that whatever is not counted yet comes on the socket.
@@ -265,20 +259,21 @@ async fn serve(
                             }
                             Ok(ClientFrame::Active) => {
                                 reports_activity = true;
-                                state.hub.presence().touch(ctx.user_id);
+                                presence_guard.is_used();
                             }
                             Ok(ClientFrame::Ping) => {
                                 canvas_watch.retry(&watch_env, &mut cache).await;
                                 if !reports_activity {
-                                    state.hub.presence().touch(ctx.user_id);
+                                    presence_guard.is_used();
                                 }
                                 if send_frame(&mut sink, &ServerFrame::Pong).await.is_err() {
                                     break "send failed";
                                 }
                             }
-                            Ok(ClientFrame::Viewing { channel_ids, active }) => {
+                            Ok(ClientFrame::Viewing { channel_ids, active, elsewhere }) => {
                                 // Not a presence touch: the client decides `active` from real input, not this timer.
                                 presence_guard.set_viewing(&channel_ids, active);
+                                presence_guard.set_elsewhere(elsewhere);
                             }
                             Ok(ClientFrame::CanvasWatch { channel_ids }) => {
                                 canvas_watch.declare(&watch_env, &mut cache, &channel_ids).await;
@@ -437,7 +432,7 @@ async fn serve(
                     // protocol-level ping itself; activity only without `active`.
                     Some(Ok(_)) => {
                         if !reports_activity {
-                            state.hub.presence().touch(ctx.user_id);
+                            presence_guard.is_used();
                         }
                     }
                 }

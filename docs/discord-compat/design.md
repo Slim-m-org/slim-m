@@ -42,7 +42,7 @@ Points marked "owner" are built under the recommended answer and stay switchable
 ## Whose bot reads
 
 - Today the owner uses a bot of their own.
-- A public bot, "Move to slim-m", is planned: one bot that people add, instead of creating their own in the developer portal.
+- A public bot is planned: one bot that people add, instead of creating their own in the developer portal. Its name is told by the server that uses it and stands in no text of the app.
 - Its token must never reach a Space that somebody else runs. So the reading side is a part of its own that can run away from the Space and hands over pages and events through one interface; with a bot of their own, a Space runs that same part itself.
 - Discord counts limits per bot, 50 requests a second over all servers, so the reading side shares them fairly between moves that run at once.
 - Where the public reading side runs, and that it stores nothing, is an open point for the owner.
@@ -307,6 +307,185 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
   Denying the bot Manage Channels in a channel denies it that channel's threads too, and allowing it gives them, as the overwrite shows.
   Manage Webhooks cannot be denied in one channel other than by hiding the channel. A bot that writes either bit alone into an overwrite reads it back without.
 
+## The sync
+
+A copied Space can be kept in step with the Discord server it came from, for as long as its people are on both.
+Everything of Discord comes here by itself; what is said here stays here, except an answer that its author sends to Discord.
+The code is in `src/discord/link/` and `src/store/discord_link/`, its migrations are 0520 to 0523.
+[link.md](link.md) is for whoever runs a Space with it.
+
+### What the owner decided
+
+- 2026-12-22: the one-time copy does not depend on this, and a Space that never turns it on behaves and costs as if the code were not there.
+  No task runs, no connection to Discord is open, and the triggers stop at their first look into an empty table.
+- 2026-12-30: the Space is kept up to date live with everything said on Discord.
+  Somebody who is pinged there can answer from here, and the answer goes through Discord.
+  Nothing else that is said here goes there: "not spam every message I send in slim back to the discord".
+
+### Modes
+
+A channel has one of five modes. `replies` is the default everywhere.
+
+| Mode | From Discord | To Discord |
+|---|---|---|
+| `replies` | everything | answers that their author sends there, and the edits and the delete of those |
+| `in` | everything | nothing |
+| `off` | nothing | nothing |
+| `both`, `out` | everything, nothing | everything |
+
+The engine can carry everything in both directions, because it was built for that first.
+`both` and `out` are refused by the API; only a setting of the reader that tests use (`carries_all`) lets them through.
+So nothing in the app or the schema's descriptions promises them, and whoever wants them later finds them tested.
+
+### Who allows it
+
+- It runs with the bot of the Space's owner or the one of whoever hosts the Space, never a user token, and never reads or writes a private message.
+- One Space has one sync at a time, with a server it was copied from.
+- It has an agreement of its own, because a copy reads once and this goes on.
+  The owner of the Discord server types a code (or agrees on the host's page), and the question says that the Space goes on reading and that members can send answers.
+- The owner of the Space begins it, every administrator can pause and stop it, and it begins by itself once the owner on Discord said yes.
+- With an own bot, Discord is asked who owns the server before every start, every minute, and on every event that names an owner.
+  `/move stop`, a removed bot, a new owner or a refused token end the sync at once.
+- The token stays sealed for as long as the sync lives and is deleted with it.
+
+### How a change comes from Discord
+
+One gateway session, whose events are applied in the order they came.
+A copied message has the id its Discord number gives it, so applying an event twice changes nothing.
+The session id and the last applied number are stored behind the applied events, never before them.
+After a cut or a restart the session is resumed and Discord sends what was missed.
+
+When Discord refuses to resume, that is a gap.
+New events wait in memory while every channel is read on from its last message, oldest first, and its last hundred messages are compared for edits, deletes, reactions and pins.
+Then the waiting events are applied and the sync is live.
+Behind it a slow sweep reads every channel once more, a hundred messages at a time and only when nothing live waits, and applies older deletes and edits.
+It goes on after a restart, and the status says how far it is.
+
+An answer Discord gives when it is asked can be older than an event that was applied while it travelled.
+So a message is asked for again when it changed meanwhile, and words with an older edit time never replace newer ones.
+Reactions have no time and no number: one whose event came before the last count is counted by asking and not added.
+Only the stretch between the first and the last message Discord really returned is compared.
+An error, an empty page or a lost right to read is never taken for deletes.
+
+From Discord a channel takes thirty messages at once and then five a second.
+The rest waits in its order in Discord's own history, so other channels do not wait for it.
+
+### The gap after the copy
+
+The copy ends one day and the sync can begin many days later.
+Each channel's start is fixed when the sync first starts, at the newest message Discord has then; everything between the end of the copy and that is read first, like any other gap.
+It is old news, so it arrives without frames, pushes and unread marks, and at the end open clients read their channels again.
+Only somebody who was pinged in that time finds the channel unread, from that message on, and gets no push for it either.
+
+10,000 missed messages of text in five channels, half of them in one, took 58 seconds against the made-up Discord described under Speed, and longer with files.
+The process grew by at most 84 MiB meanwhile, with the made-up Discord in it.
+
+### Pings and answers from Discord
+
+A ping of a member who linked their Discord account is a mention here, with the push they chose.
+So is an answer on Discord to something they wrote, also to an answer that was sent from here: Discord knows that one only as a webhook's, and the stored pair says whose it is.
+A name that only looks like a member's is no mention.
+People without a linked account appear by name as in the copy.
+
+### An answer from here
+
+- `to_discord` on a send, together with the message it answers, asks for it. The server says yes only where that message came from Discord through the running sync and the author's linked account is on that server.
+  Whether they may write in that channel there is judged when the answer goes, by their roles, timeout and ban there.
+- `on_discord` on a message says that it can be answered there now, and `discord_sync` on a channel says what the channel does. Both are worked out when somebody reads, because a pause changes them for everything at once.
+- `sent_to_discord` is `waiting`, `sent` or `refused` and lives in `discord_link_replies`, with the outbox row in the transaction that stores the message.
+  An answer that could not go for an hour is `refused`: by then the talk there is somewhere else.
+- It appears through a webhook with the author's name and picture on that server, with a quote line that links the original, because webhooks cannot answer.
+- It pings the person it answers and nobody else, whatever its text says: `allowed_mentions` names that one person, and never everyone, here or a role.
+  When its author switched the reply's ping off (`mention_reply`), it pings nobody there either.
+- Edits and a delete of it follow. Nothing else of it does: no reaction, no pin.
+
+### Never an echo
+
+- A message here whose id spells a Discord number under this server's key came from Discord, so it is never sent there.
+- A message there from one of our webhooks that has a pair or is the one on its way is never written here.
+- Webhook addresses have no nonce. So one channel has at most one message on its way, noted before it is sent.
+  When no answer came, or the process died, the channel is read again after five seconds; a newer message from our webhook without a pair, with the same name and the same words, is that message.
+  It is sent again only when that lookup succeeded and found none.
+- A webhook made just before a crash is found again by its name, which carries the number of the sync.
+- When somebody moved one of our webhooks to another channel, the message is taken back there, the webhook is dropped, administrators are told, and the message goes out again through another one.
+- A later copy leaves out everything from webhooks that were ever ours.
+
+### Who may read
+
+- Nothing goes to a side where more people read the channel than on the side it comes from. `readers.rs` goes through every combination of roles that can make a difference.
+- Each direction is decided alone. A closed direction carries nothing except deletes. When only the way to Discord is closed the channel says `in`.
+- In `replies` only the bot's right to webhooks closes the way there, because whoever sends an answer to Discord knows who reads it. When Discord refuses against its own rules, the channel says `in` for ten minutes, or until something about it changes.
+- A channel that is opened later starts at its newest message of that moment. What was said before is not brought.
+- Private threads never come. A channel in which somebody on Discord sees no history is open for administrators here, like its copy.
+- Administrators read everything on their own side. That cannot be mirrored, and both owners are told before they agree.
+
+### Who is who
+
+- A person who linked their Discord account is one person: what they write there is theirs here, and an answer of theirs appears there with the name and picture they have there.
+- What Discord says about people is kept by their Discord number (`discord_link_people`): roles, nickname, timeout, ban, and whether they are on the server.
+  Without the Server Members switch Discord sends no such events, so somebody's entry is asked for again when it is older than thirty seconds.
+- Whoever is banned or timed out on one side does not get past it through the sync, as far as it is known that both are one person.
+- What was held back is not brought later, whatever the reason. `discord_link_withheld` remembers the numbers, because channels are compared again after every gap.
+- People who asked to be left out stay left out.
+
+### Changes of the server
+
+These follow from Discord: a new channel, its name, topic and place in a category, new roles, role names, nicknames, joining and leaving.
+Nothing of this goes the other way, and rights and rules never follow. When they drift apart the affected direction closes and administrators are told why.
+Deleting a channel and bans of linked people follow only when the owner of the Space says so, and are off at first.
+
+### Many deletes at once
+
+A person's or moderator's delete on Discord always crosses, also into a channel that is switched off, when the message is here.
+More than 300 of them in ten minutes stop crossing until an administrator looked, and administrators are told at once: a stolen account there must not empty a Space here.
+Held deletes are set aside, so nothing else waits behind them.
+Whoever looks can have them carried out or forgotten, and then the messages stay for good.
+The deletes of the last ten minutes and the hold itself are in the database, written before a delete crosses, so a restart begins no new count.
+
+### The end
+
+- Stopping deletes our webhooks, the token, the session and what waits to go. It also works when the bot is gone, because a webhook can delete itself.
+- While deletes are held back, or did not get to Discord, `DELETE /discord-link` without a choice changes nothing and answers 409 with their number, and the app asks.
+- All messages stay on both sides. The pairs stay too, so that a later sync or copy knows its own messages. Edits and deletes do not cross any more.
+- Taking out the copy stops the sync first.
+
+### With the bot of the host
+
+Whoever hosts Spaces for others can run one bot for all of them.
+Its token never reaches a Space.
+The Space talks to a gate (`SLIMM_MOVE_GATE_URL`) that looks like Discord and passes on what happens on that one server, and shows it a key made from its own data key.
+It is the same engine with these differences, all in `link/hosted.rs` and `link/hosted_asks.rs`:
+
+- The host's word begins, holds and ends the sync (`POST /hosted/sync`, `GET /hosted/sync` at the gate, and an event on the line). No refused request ever ends it. When an administrator lets it go on, a gate that still says `paused` is not believed for five minutes, because the host answers before its gate knows.
+- The owner of the Discord server agrees on a page of the host; there is no code.
+- After a gap the gate can say in which channels something was missed, and only those are read.
+- A Space can sleep with an open line. Before it does, it says how far it came. The host wakes it for a ping of a linked member, and for that it knows the Discord numbers of linked members.
+- An own bot has nobody who wakes the Space, so a Space with one stays awake.
+
+### Speed
+
+Release build, made-up Discord with Discord's limits and 90 ms for each request, 2026-12-30:
+
+| | middle | 95 of 100 |
+|---|---|---|
+| Discord's event to the message here, 1 a second | 5 ms | 12 ms |
+| the same, 20 a second over 48 channels | 5 ms | 11 ms |
+| answer from here to there, the first in a channel (makes the webhook) | 291 ms | 299 ms |
+| answer from here to there, later | 106 ms | 110 ms |
+| storing a message in a Space without a sync, with the triggers and without | 139 and 133 us | 269 and 263 us |
+
+What Discord allows was measured on a real server on 2026-12-23 and is documented nowhere: all webhooks together may post about thirty messages in a channel at once, and after that one every two seconds.
+Answers alone do not come near that.
+
+### What cannot be the same
+
+- Editing here what was written on Discord: only its author can, there.
+- Who reacted there without a linked account: they are counted, not named.
+- Reactions and pins further back than a hundred messages that changed in a gap Discord would not resume.
+- What happened to a channel's rights on Discord while the sync was away: when it was closed there and opened again in a gap, nobody here knew.
+- What somebody wrote on Discord during a gap and who is timed out or banned by the time it is read: it stays there, because nobody says since when they are barred.
+- Polls are counted on each side alone. Buttons, menus, voice, activities and events do not come.
+
 ## Voice
 
 - Discord's voice gateway goes through this server, which checks who may be in which call. The sound goes through the voice bridge, an optional process of its own with one open UDP port, which joins the LiveKit room for the bot. End-to-end encryption is answered with version 0, which libraries accept. See [voice.md](voice.md).
@@ -319,15 +498,3 @@ So Manage Webhooks (bit 29) and Manage Threads (bit 34) are kept beside the bot,
 ## Rules for this branch
 
 - Work stays on `feat/move-my-server`. Merging and releasing is the owner's step.
-
-## Later: the two-way link
-
-The two-way link is not part of this release.
-Nothing here keeps a copied server and Discord in step: a later copy is how what happened since comes over.
-What follows is how it is meant to work when it is built.
-
-- It runs with the public bot or the owner's own bot, never a user token. No private messages.
-- The start point per channel is fixed before the walk begins: everything after it comes from live events, everything up to it from the walk. After a gap the link first reads what it missed, in order, and only then goes live again.
-- Messages from slim-m are posted through a webhook with the author's name and picture. Everything the link itself wrote is known by webhook id, own bot id and stored pair, and is never sent back.
-- Edits, deletes, reactions, pins and channel changes follow through the stored pair. A delete on either side always wins.
-- The owner of the Discord server can end it with `/move stop`, as they can a copy.

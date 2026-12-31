@@ -192,7 +192,7 @@ void main() {
     ) async {
       final rig = MemberCardRig(permissions: modPerms);
       await rig.pumpMenu(tester, channelId: voiceId);
-      expect(find.text('Volume for you'), findsNothing);
+      expect(find.text('Voice volume'), findsNothing);
       expect(find.text('Mute for me'), findsNothing);
     });
 
@@ -200,7 +200,7 @@ void main() {
       final rig = MemberCardRig(permissions: modPerms);
       await rig.joinCall(tester);
       await rig.pumpMenu(tester, channelId: voiceId);
-      expect(find.text('Volume for you'), findsOneWidget);
+      expect(find.text('Voice volume'), findsOneWidget);
       expect(find.text('Mute for me'), findsOneWidget);
       await rig.leave(tester);
     });

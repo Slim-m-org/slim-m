@@ -32,12 +32,17 @@ struct Opened {
 pub(super) struct Changes {
     rules: HashMap<u64, Vec<Overwrite>>,
     everyone: Option<u64>,
+    /// Fields of the server, and lists of its, that say something else now.
+    guild: HashMap<String, Value>,
     role_rights: HashMap<u64, u64>,
-    /// Channels and threads that were deleted, with everything in them.
-    removed: HashSet<u64>,
+    role_colours: HashMap<u64, u32>,
     /// The bot is an administrator until this says otherwise.
     bot_roles: Option<Vec<u64>>,
     member_roles: HashMap<u64, Vec<u64>>,
+    /// The pictures people chose for this server alone.
+    member_pictures: HashMap<u64, String>,
+    /// Until when people are timed out.
+    timeouts: HashMap<u64, u64>,
     /// Channels whose history the bot asks for in vain.
     blind: HashSet<u64>,
     /// Channels that hide their history after so many more answers.
@@ -49,12 +54,12 @@ pub(super) struct Changes {
     in_threads: HashMap<u64, Vec<u64>>,
     /// Fields of messages that say something else now.
     messages: HashMap<u64, Value>,
-    /// Messages pinned since, by channel, oldest pin first.
-    pins: HashMap<u64, Vec<(u64, u64)>>,
+    pub places: super::places::Places,
+    pub people: super::people::Moves,
 }
 
 impl Fake {
-    fn changes(&self) -> std::sync::MutexGuard<'_, Changes> {
+    pub(super) fn changes(&self) -> std::sync::MutexGuard<'_, Changes> {
         self.0.changes.lock().expect("no panic holds this")
     }
 
@@ -77,30 +82,10 @@ impl Fake {
         self.change(message, fields);
     }
 
-    pub fn pin(&self, channel: u64, message: u64) {
-        let mut changes = self.changes();
-        let pins = changes.pins.entry(channel).or_default();
-        pins.push((crate::cdn::now_secs() * 1000 + pins.len() as u64, message));
-    }
-
-    /// Time and message of what was pinned since, newest first.
-    pub(super) fn pinned_since(&self, channel: u64) -> Vec<(u64, u64)> {
-        let mut pins = self
-            .changes()
-            .pins
-            .get(&channel)
-            .cloned()
-            .unwrap_or_default();
-        pins.reverse();
-        pins
-    }
-
-    pub(super) fn as_it_is_now(&self, mut message: Value) -> Value {
-        let id = message["id"].as_str().and_then(|id| id.parse().ok());
-        if let Some(fields) = id.and_then(|id: u64| self.changes().messages.get(&id).cloned()) {
-            for (name, value) in fields.as_object().expect("fields by name") {
-                message[name] = value.clone();
-            }
+    pub(super) fn as_it_is_now(&self, id: Option<u64>, message: &mut Value) {
+        let fields = id.and_then(|id| self.changes().messages.get(&id).cloned());
+        for (name, value) in fields.iter().filter_map(Value::as_object).flatten() {
+            message[name] = value.clone();
         }
         if self.faults().read(|plan| plan.no_content) {
             message["content"] = json!("");
@@ -110,7 +95,15 @@ impl Fake {
             let fields = message.as_object_mut().expect("a message has fields");
             fields.remove("poll");
         }
-        message
+    }
+
+    /// Replaces a field of the server, such as `emojis`, or a list such as `soundboard-sounds`.
+    pub fn set_guild(&self, name: &str, value: Value) {
+        self.changes().guild.insert(name.to_owned(), value);
+    }
+
+    pub(super) fn guild_list(&self, name: &str) -> Option<Value> {
+        self.changes().guild.get(name).cloned()
     }
 
     pub fn set_everyone(&self, rights: u64) {
@@ -121,8 +114,21 @@ impl Fake {
         self.changes().role_rights.insert(role, rights);
     }
 
+    pub fn set_role_colour(&self, role: u64, colour: u32) {
+        self.changes().role_colours.insert(role, colour);
+    }
+
     pub fn set_member_roles(&self, user: u64, roles: &[u64]) {
         self.changes().member_roles.insert(user, roles.to_vec());
+    }
+
+    pub fn set_member_picture(&self, user: u64, hash: &str) {
+        self.changes().member_pictures.insert(user, hash.to_owned());
+    }
+
+    /// Times somebody out until `until` in epoch milliseconds; 0 lets them speak again.
+    pub fn set_timeout(&self, user: u64, until: u64) {
+        self.changes().timeouts.insert(user, until);
     }
 
     /// Takes Read Message History from everybody but administrators, who the bot is not any more.
@@ -190,51 +196,10 @@ impl Fake {
         blind.contains(&chan.id) || chan.parent.is_some_and(|parent| blind.contains(&parent))
     }
 
-    /// Deletes a channel or thread.
-    pub fn remove_channel(&self, channel: u64) {
-        self.changes().removed.insert(channel);
-    }
-
-    /// It never was gone; Discord only answered so.
-    pub fn bring_channel_back(&self, channel: u64) {
-        self.changes().removed.remove(&channel);
-    }
-
-    pub(super) fn is_removed_channel(&self, chan: &Chan) -> bool {
-        let removed = &self.changes().removed;
-        let of_parent = chan.is_thread() && chan.parent.is_some_and(|p| removed.contains(&p));
-        removed.contains(&chan.id) || of_parent
-    }
-
-    /// Makes an empty text channel, or with `None` a category.
-    pub fn add_channel(&self, category: Option<u64>, name: &str, rules: &[Overwrite]) -> u64 {
-        let mut changes = self.changes();
-        let at = changes.threads.len() as u64;
-        let id = self.new_number(self.now_ms());
-        changes.threads.push(Opened {
-            chan: Chan {
-                id,
-                kind: if category.is_some() { 0 } else { 4 },
-                name: name.to_owned(),
-                parent: category,
-                position: 50 + at,
-                size: 0,
-                start_ms: ms_of(id),
-                step_ms: 2,
-                form: Form::Channel,
-                archived: false,
-            },
-            archived_ms: None,
-            is_locked: false,
-        });
-        changes.rules.insert(id, rules.to_vec());
-        id
-    }
-
     /// Opens a thread on a message, or without one as a post of a forum is.
     pub fn open_thread(&self, parent: u64, on: Option<u64>, name: &str) -> u64 {
         let mut changes = self.changes();
-        let id = on.unwrap_or_else(|| self.new_number(self.now_ms()));
+        let id = on.unwrap_or_else(|| self.new_id());
         changes.threads.push(Opened {
             chan: Chan {
                 id,
@@ -300,27 +265,28 @@ impl Fake {
         opened.expect("only opened threads").archived_ms = Some(now);
     }
 
+    /// None once it is deleted, or for a thread the channel it is in.
     pub(super) fn chan(&self, id: u64) -> Option<Cow<'_, Chan>> {
-        if let Some(chan) = self.world().channel(id) {
-            return Some(Cow::Borrowed(chan));
-        }
         let changes = self.changes();
-        let opened = changes.threads.iter().find(|t| t.chan.id == id)?;
-        Some(Cow::Owned(opened.chan.clone()))
+        let found = if let Some(chan) = self.world().channel(id) {
+            Cow::Borrowed(chan)
+        } else if let Some(made) = changes.places.made(id) {
+            Cow::Owned(made.clone())
+        } else {
+            let opened = changes.threads.iter().find(|t| t.chan.id == id)?;
+            Cow::Owned(opened.chan.clone())
+        };
+        (!changes.places.is_removed(&found)).then_some(found)
     }
 
-    /// Channels made since.
-    pub(super) fn made(&self) -> Vec<Chan> {
-        let changes = self.changes();
-        let made = changes.threads.iter().filter(|t| !t.chan.is_thread());
-        made.map(|opened| opened.chan.clone()).collect()
+    pub(super) fn is_removed_channel(&self, chan: &Chan) -> bool {
+        self.changes().places.is_removed(chan)
     }
 
     /// Threads opened since, with their messages: when each was archived and how Discord shows it.
     pub(super) fn opened(&self) -> Vec<(Chan, Option<u64>, Value)> {
         let changes = self.changes();
-        let threads = changes.threads.iter().filter(|t| t.chan.is_thread());
-        let shown = threads.map(|opened| {
+        let shown = changes.threads.iter().map(|opened| {
             let said = self.added(opened.chan.id);
             let value = opened_json(self, opened, &said);
             (opened.chan.clone(), opened.archived_ms, value)
@@ -330,10 +296,13 @@ impl Fake {
 
     /// The rules of a channel and the roles of the server as they are now.
     pub(super) fn change_channel(&self, value: &mut Value, channel: u64) {
-        if let Some((at, _)) = self.pinned_since(channel).first() {
-            value["last_pin_timestamp"] = json!(iso(*at));
+        let pins = self.moved_pins(channel).into_iter();
+        if let Some(at) = pins.map(|(at, _)| at).max() {
+            value["last_pin_timestamp"] = json!(iso(at));
         }
-        if let Some(rules) = self.changes().rules.get(&channel) {
+        let changes = self.changes();
+        changes.places.change(value, channel);
+        if let Some(rules) = changes.rules.get(&channel) {
             value["permission_overwrites"] = rules
                 .iter()
                 .map(|rule| {
@@ -346,19 +315,37 @@ impl Fake {
 
     pub(super) fn change_guild(&self, value: &mut Value) {
         let changes = self.changes();
+        for name in ["emojis", "stickers"] {
+            if let Some(list) = changes.guild.get(name) {
+                value[name] = list.clone();
+            }
+        }
         if let Some(rights) = changes.everyone {
             value["roles"][0]["permissions"] = json!(rights.to_string());
         }
         for role in value["roles"].as_array_mut().into_iter().flatten() {
-            let id = role["id"].as_str().and_then(|id| id.parse().ok());
-            if let Some(rights) = id.and_then(|id: u64| changes.role_rights.get(&id)) {
+            let Some(id) = role["id"].as_str().and_then(|id| id.parse::<u64>().ok()) else {
+                continue;
+            };
+            if let Some(rights) = changes.role_rights.get(&id) {
                 role["permissions"] = json!(rights.to_string());
+            }
+            if let Some(colour) = changes.role_colours.get(&id) {
+                role["color"] = json!(colour);
+                role["colors"]["primary_color"] = json!(colour);
             }
         }
     }
 
     pub(super) fn change_member(&self, value: &mut Value, user: u64) {
         let changes = self.changes();
+        if let Some(until) = changes.timeouts.get(&user) {
+            let until = (*until > 0).then(|| iso(*until));
+            value["communication_disabled_until"] = json!(until);
+        }
+        if let Some(nick) = changes.people.nick_of(user) {
+            value["nick"] = json!(nick);
+        }
         let is_bot = user == self.world().people.id(1);
         let roles = match changes.member_roles.get(&user) {
             Some(roles) => Some(roles.clone()),
@@ -372,6 +359,9 @@ impl Fake {
         };
         if let Some(roles) = roles {
             value["roles"] = roles.iter().map(u64::to_string).collect();
+        }
+        if let Some(hash) = changes.member_pictures.get(&user) {
+            value["avatar"] = json!(hash);
         }
     }
 }

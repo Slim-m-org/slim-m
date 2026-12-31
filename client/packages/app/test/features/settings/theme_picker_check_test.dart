@@ -59,7 +59,7 @@ void main() {
     );
     expect(
       themePickerCheck(_dark(), 'surfaceBase')!.text,
-      'Every colour on it passes.',
+      'Every color on it passes.',
     );
   });
 

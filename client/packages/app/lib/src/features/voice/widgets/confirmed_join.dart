@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show ApiException, TranscriptionNotice;
 
 import '../../../api_failure.dart';
+import '../../../providers/sync_controller.dart';
 import '../providers/join_press.dart';
 import '../providers/join_when_back.dart';
 import '../providers/transcription_notice.dart';
@@ -66,7 +67,10 @@ Future<void> runConfirmedJoin(
     host.leftUnseen();
   }
 
-  if (!isDm && !await _passesNotice(context, ref, host, press)) return;
+  final passes = isDm
+      ? await _serverThere(ref, host)
+      : await _passesNotice(context, ref, host, press);
+  if (!passes) return;
   if (!context.mounted || host.dropped()) return;
   if (switching) return joinIfMeant();
   host.checking(true);
@@ -82,6 +86,28 @@ Future<void> runConfirmedJoin(
   if (callBusyElsewhere(voice, channelId)) return;
   if (elsewhere == null) return joinIfMeant();
   host.askJoinHere(elsewhere, () => unawaited(join()));
+}
+
+/// A direct message owes no notice, but its join waits for an absent server all the same.
+/// Asked only while sync is not live, so an ordinary join costs no request.
+Future<bool> _serverThere(WidgetRef ref, ConfirmedJoinHost host) async {
+  if (!ref.exists(syncControllerProvider) ||
+      ref.read(syncControllerProvider) == SyncStatus.live) {
+    return true;
+  }
+  final noticeFailed = host.noticeFailed;
+  if (noticeFailed == null) return true;
+  host.checking(true);
+  final bool there;
+  try {
+    there = await answersForNotice(
+      ref.read(transcriptionNoticeActionsProvider),
+    );
+  } finally {
+    if (!host.dropped()) host.checking(false);
+  }
+  if (!there && !host.dropped()) noticeFailed(JoinHold.serverAway);
+  return there;
 }
 
 /// Whether the join may go on: no notice is owed, or the member read it and chose Join.
@@ -127,6 +153,12 @@ String joinHereMessage(String? name) {
   return "You're in $where on another device. Joining here moves your "
       'call to this device.';
 }
+
+const askFirstTitle = 'This call is not encrypted';
+const askFirstConfirm = 'Join anyway';
+
+/// True of every normal call: the question also comes where none was encrypted before.
+const askFirstMessage = 'The server can hear this call.';
 
 const joinHereTitle = 'In a call on another device';
 const joinHereConfirm = 'Join here';

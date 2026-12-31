@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Strong (rnnoise) and Strongest (DeepFilterNet, with rnnoise beside it) run natively on top of libwebrtc's own suppression, which
-/// stays on throughout: rnnoise alone passes steady hiss and hum that
-/// libwebrtc removes first. Toggling Strong reopens the capture only to hand
-/// levelling from libwebrtc's auto gain to the chain's own leveler.
+/// Strong (rnnoise) and Strongest (DeepFilterNet, with rnnoise beside it) run
+/// natively in place of libwebrtc's own suppression, which comes back when they
+/// turn out not to run. See docs/voice-input-gate.md.
 library;
 
 import 'package:slimm_api/api.dart' show LogLevel;
@@ -16,6 +15,7 @@ class StrongNoiseSuppression {
     required this.supported,
     this.supportsStrongest = false,
     required this.onChanged,
+    this.onNotRunning,
     this.log,
     this.webrtcNoiseSuppression = _alwaysOn,
   });
@@ -34,7 +34,18 @@ class StrongNoiseSuppression {
   /// The native rnnoise flag changed, so the gate must be reconfigured.
   final void Function() onChanged;
 
+  /// Neither filter has run for [kStrongInactiveFor] of open microphone.
+  final void Function()? onNotRunning;
+
   final _tracker = StrongInactivityTracker();
+
+  /// Whether any filter runs at all: Strongest without its model still has rnnoise.
+  final _anyFilter = StrongInactivityTracker();
+  bool _fellBack = false;
+  bool _ranAgain = false;
+
+  /// Whether libwebrtc's own filters stand in for the choice, because it does not run here.
+  bool get fellBack => _fellBack;
   bool _strong = false;
   bool _strongest = false;
   bool _reportedActive = false;
@@ -60,20 +71,43 @@ class StrongNoiseSuppression {
     if (strong == _strong && strongest == _strongest) return;
     _strong = strong;
     _strongest = strongest;
+    _fellBack = false;
     _log('choice strong=${strong ? 'on' : 'off'}');
     _clearReadings();
     onChanged();
   }
 
-  /// A new call opens a new track; nothing about the last one carries over.
+  /// A new call opens a new track; only a filter that never ran again stays
+  /// fallen back, so the next call does not start with no suppression.
   void reset() {
+    if (_ranAgain) _fellBack = false;
     _log('new call, state cleared');
     _clearReadings();
   }
 
+  /// Lets libwebrtc's own filters stand in; false when they already do or nothing was asked for.
+  bool fallBack() {
+    if (_fellBack || !watching) return false;
+    _fellBack = true;
+    _ranAgain = false;
+    _log('${_name()} does not run, libwebrtc filters are back',
+        level: LogLevel.warning);
+    return true;
+  }
+
+  void _watchAnyFilter(bool running, Duration step) {
+    final before = _anyFilter.inactive;
+    final inactive = _anyFilter.add(strongActive: running, step: step);
+    if (running && !inactive) _ranAgain = true;
+    if (inactive && !before && !_fellBack) onNotRunning?.call();
+  }
+
+  /// [heard] is whether any sound reached the chain: before the first frame no
+  /// filter runs, and silence has nothing to filter, so neither counts against one.
   void onReading({
     required bool strongActive,
     bool strongestActive = false,
+    bool heard = true,
     required bool micOpen,
     Duration step = kInputGateDisplayInterval,
   }) {
@@ -81,6 +115,8 @@ class StrongNoiseSuppression {
       _tracker.reset();
       return;
     }
+    final running = strongActive || strongestActive;
+    if (running || heard) _watchAnyFilter(running, step);
     final active = nativeStrongest ? strongestActive : strongActive;
     if (active && !_reportedActive) {
       _reportedActive = true;
@@ -91,8 +127,7 @@ class StrongNoiseSuppression {
     _inactiveLogged = inactive;
     _log(
       inactive
-          ? '${_name()} inactive for ${kStrongInactiveFor.inSeconds}s, '
-              'libwebrtc suppression still on'
+          ? '${_name()} inactive for ${kStrongInactiveFor.inSeconds}s'
           : '${_name()} active again',
       level: inactive ? LogLevel.warning : LogLevel.info,
     );
@@ -104,6 +139,7 @@ class StrongNoiseSuppression {
     _reportedActive = false;
     _inactiveLogged = false;
     _tracker.reset();
+    _anyFilter.reset();
   }
 
   void _log(String message, {LogLevel level = LogLevel.info}) => log?.call(

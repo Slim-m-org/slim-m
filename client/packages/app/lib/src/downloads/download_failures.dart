@@ -67,8 +67,7 @@ class DownloadFailureHost extends ConsumerWidget {
                         for (final task in failed)
                           AppErrorState(
                             message:
-                                task.message ??
-                                'Could not save ${task.attachment.filename}.',
+                                task.message ?? 'Could not save ${task.name}.',
                             onRetry: () => downloads.retry(task.id),
                             onDismiss: () => downloads.dismiss(task.id),
                           ),

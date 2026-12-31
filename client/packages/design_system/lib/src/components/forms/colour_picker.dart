@@ -1,64 +1,33 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// A colour picker: a saturation/value square, a hue slider, a hex field and
-/// a preview, with a confirm button (Save by default) and Cancel.
+/// A small colour picker: a saturation/value square, a hue slider, a preview
+/// beside the hex field, the recent colours, and Cancel and Done.
 ///
-/// [showAppColourPicker] opens it with `showAppSheet`, so a bottom sheet on a
-/// phone and a centred dialog on a desktop
-/// (`docs/design/desktop-vs-mobile.md`, rule 4: a short task with a submit).
+/// It keeps nothing and opens nothing: the app hands it the recent colours and
+/// picks the surface, in one helper of its own.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app_metrics.dart';
 import '../../app_tokens.dart';
 import '../../app_typography.dart';
 import '../../colour_contrast.dart';
 import '../../colour_hex.dart';
+import '../../touch_targets.dart';
 import '../core/button.dart';
-import '../surfaces/sheet.dart';
-import '../surfaces/sheet_header.dart';
+import 'colour_picker_recents.dart';
 import 'colour_picker_surfaces.dart';
 import 'focusable_tap_target.dart' show focusRingGap, focusRingWidth;
 import 'input.dart';
 
-/// Opens the picker on [initial]. Resolves the saved colour, or null on cancel.
-///
-/// [caption] sits under [title]; [extraBuilder] adds a line under the hex field.
-Future<Color?> showAppColourPicker(
-  BuildContext context, {
-  required Color initial,
-  String title = 'Custom colour',
-  String? caption,
-  String confirmLabel = 'Save',
-  ValueChanged<Color>? onChanged,
-  ColourPickerExtraBuilder? extraBuilder,
-}) =>
-    showAppSheet<Color>(
-      context,
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSheetHeader(title, caption: caption),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s16,
-              0,
-              AppSpacing.s16,
-              AppSpacing.s16,
-            ),
-            child: AppColourPicker(
-              initial: initial,
-              confirmLabel: confirmLabel,
-              onChanged: onChanged,
-              extraBuilder: extraBuilder,
-              onSave: (c) => Navigator.of(context).pop(c),
-              onCancel: () => Navigator.of(context).pop(),
-            ),
-          ),
-        ],
-      ),
-    );
+export 'colour_picker_recents.dart' show ColourPickerChoice;
+
+/// How wide the picker is in a popover or a dialog.
+const double kColourPickerWidth = 280;
+
+/// The height of the saturation and brightness square.
+const double _squareHeight = 128;
 
 /// Builds a line under the hex field from the colour as it is dragged or typed.
 typedef ColourPickerExtraBuilder = Widget Function(
@@ -77,7 +46,9 @@ class AppColourPicker extends StatefulWidget {
     required this.onSave,
     required this.onCancel,
     this.onChanged,
-    this.confirmLabel = 'Save',
+    required this.recentColours,
+    this.choices = const [],
+    this.confirmLabel = 'Done',
     this.confirmVariant = AppButtonVariant.primary,
     this.extraBuilder,
     this.beside = false,
@@ -93,12 +64,16 @@ class AppColourPicker extends StatefulWidget {
   final ValueChanged<Color> onSave;
   final VoidCallback onCancel;
 
-  /// Names the button that keeps the colour: Done where the colour is part
-  /// of a larger form that saves on its own.
+  /// The colours picked before, newest first; a tap takes one into the picker.
+  final List<Color> recentColours;
+
+  /// What can be chosen instead of a colour, such as none.
+  final List<ColourPickerChoice> choices;
+
   final String confirmLabel;
   final AppButtonVariant confirmVariant;
 
-  /// Extra lines between the hex field and the buttons, rebuilt as the colour moves.
+  /// Extra lines under the hex field, rebuilt as the colour moves.
   final ColourPickerExtraBuilder? extraBuilder;
 
   /// The square and hue on the left, the fields and buttons on the right, for
@@ -133,7 +108,7 @@ class _AppColourPickerState extends State<AppColourPicker> {
     final colour = colourFromHexText(text);
     setState(() {
       _error = colour == null && text.trim().isNotEmpty
-          ? 'Use a hex colour like #3A7BD5.'
+          ? 'Use a hex color like #3A7BD5.'
           : null;
       if (colour == null) return;
       final parsed = HSVColor.fromColor(colour);
@@ -143,12 +118,17 @@ class _AppColourPickerState extends State<AppColourPicker> {
     if (colour != null) widget.onChanged?.call(colour);
   }
 
+  void _takeRecent(Color colour) {
+    _hex.text = hexOfColour(colour);
+    _fromText(_hex.text);
+  }
+
   Color? get _typed => colourFromHexText(_hex.text);
 
   void _save() {
     final colour = _typed;
     if (colour == null) {
-      setState(() => _error = 'Use a hex colour like #3A7BD5.');
+      setState(() => _error = 'Use a hex color like #3A7BD5.');
       return;
     }
     widget.onSave(colour);
@@ -158,13 +138,17 @@ class _AppColourPickerState extends State<AppColourPicker> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final colour = _typed ?? _hsv.toColor();
+    final touch = AppTouchTargets.of(context);
     final surfaces = [
-      AspectRatio(
-        aspectRatio: widget.beside ? 2 : 1.8,
-        child: SaturationValueSquare(hsv: _hsv, onChanged: _fromSurface),
+      SizedBox(
+        height: _squareHeight,
+        child: SaturationValueSquare(
+          hsv: _hsv,
+          onChanged: _fromSurface,
+          onSubmit: _save,
+        ),
       ),
-      const SizedBox(height: AppSpacing.s12),
-      HueSlider(hsv: _hsv, onChanged: _fromSurface),
+      HueSlider(hsv: _hsv, onChanged: _fromSurface, onSubmit: _save),
     ];
     final fields = [
       Padding(
@@ -172,15 +156,20 @@ class _AppColourPickerState extends State<AppColourPicker> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PreviewChip(colour: colour, surface: tokens.surfaceRaised),
-            const SizedBox(width: AppSpacing.s12),
+            _PreviewChip(
+              colour: colour,
+              surface: tokens.surfaceRaised,
+              height: touch ? AppSizes.rowTouch : _inputHeight,
+            ),
+            const SizedBox(width: AppSpacing.s8),
             Expanded(
               child: AppInput(
                 key: AppColourPicker.hexFieldKey,
                 controller: _hex,
+                size: touch ? AppInputSize.lg : AppInputSize.md,
                 mono: true,
                 autocorrect: false,
-                semanticLabel: 'Hex colour',
+                semanticLabel: 'Hex color',
                 placeholder: '#RRGGBB',
                 errorText: _error,
                 onChanged: _fromText,
@@ -191,22 +180,33 @@ class _AppColourPickerState extends State<AppColourPicker> {
         ),
       ),
       if (widget.extraBuilder case final extra?) ...[
-        const SizedBox(height: AppSpacing.s12),
+        const SizedBox(height: AppSpacing.s8),
         Padding(padding: _ringInset, child: extra(context, colour)),
       ],
-      const SizedBox(height: AppSpacing.s16),
+      if (widget.recentColours.isNotEmpty || widget.choices.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.s4),
+        Padding(
+          padding: _ringInset,
+          child: ColourPickerRecents(
+            colours: widget.recentColours,
+            choices: widget.choices,
+            onColour: _takeRecent,
+          ),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.s8),
       Padding(padding: _ringInset, child: _buttons()),
     ];
     if (!widget.beside) {
-      return Column(
+      return _enterKeeps(Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ...surfaces,
-          const SizedBox(height: AppSpacing.s12),
+          const SizedBox(height: AppSpacing.s4),
           ...fields,
         ],
-      );
+      ));
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,6 +230,24 @@ class _AppColourPickerState extends State<AppColourPicker> {
     );
   }
 
+  /// Enter keeps the colour straight after opening, before anything else has
+  /// the focus; a focused button still does its own thing.
+  Widget _enterKeeps(Widget child) => Focus(
+        autofocus: true,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: (node, event) {
+          final enter = event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.numpadEnter;
+          if (!enter || event is! KeyDownEvent || !node.hasPrimaryFocus) {
+            return KeyEventResult.ignored;
+          }
+          _save();
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
+
   Widget _buttons() => Row(
         mainAxisAlignment: MainAxisAlignment.end,
         spacing: AppSpacing.s8,
@@ -250,14 +268,19 @@ class _AppColourPickerState extends State<AppColourPicker> {
       );
 }
 
-/// Matches the hex field beside it.
+/// Matches the hex field beside it at a pointer.
 const double _inputHeight = 38;
 
 class _PreviewChip extends StatelessWidget {
-  const _PreviewChip({required this.colour, required this.surface});
+  const _PreviewChip({
+    required this.colour,
+    required this.surface,
+    required this.height,
+  });
 
   final Color colour;
   final Color surface;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -265,15 +288,16 @@ class _PreviewChip extends StatelessWidget {
         ? const Color(0xFFFFFFFF)
         : const Color(0xFF000000);
     return Semantics(
+      container: true,
       label: 'Preview ${hexOfColour(colour)}',
       excludeSemantics: true,
       child: Container(
-        width: 72,
-        height: _inputHeight,
+        width: 56,
+        height: height,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: colour,
-          borderRadius: BorderRadius.circular(AppRadii.full),
+          borderRadius: BorderRadius.circular(AppRadii.control),
           border: Border.all(
             color: nudgeForContrast(colour, surface),
             width: 2,

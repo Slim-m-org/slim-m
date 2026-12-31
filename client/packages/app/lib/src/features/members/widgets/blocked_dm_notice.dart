@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../routing/breakpoints.dart' show paneGutterOf;
 import '../providers/blocks_controller.dart';
 import '../../../widgets/run_guarded.dart';
 
@@ -49,28 +50,35 @@ class _BlockedDmNoticeState extends ConsumerState<BlockedDmNotice>
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.s16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppCallout(
-          tone: AppCalloutTone.warn,
-          child: Text(
-            'You have blocked ${widget.name}. Nothing sent here would reach '
-            'them, so there is no composer to send from.',
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    bottom: false,
+    child: Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: paneGutterOf(context),
+        vertical: AppSpacing.s16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCallout(
+            tone: AppCalloutTone.warn,
+            child: Text(
+              'You have blocked ${widget.name}. Nothing sent here would reach '
+              'them, so there is no composer to send from.',
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.s8),
-        AppButton(
-          label: 'Unblock ${widget.name}',
-          onPressed: _busy ? null : _unblock,
-        ),
-        if (actionError != null) ...[
           const SizedBox(height: AppSpacing.s8),
-          AppErrorState(message: actionError!, onDismiss: clearActionError),
+          AppButton(
+            label: 'Unblock ${widget.name}',
+            onPressed: _busy ? null : _unblock,
+          ),
+          if (actionError != null) ...[
+            const SizedBox(height: AppSpacing.s8),
+            AppErrorState(message: actionError!, onDismiss: clearActionError),
+          ],
         ],
-      ],
+      ),
     ),
   );
 }

@@ -19,6 +19,7 @@ class SettingsChoice<T> {
   const SettingsChoice({
     required this.value,
     required this.label,
+    this.detail,
     this.leading,
     this.disabledReason,
     this.isDefault = false,
@@ -26,6 +27,9 @@ class SettingsChoice<T> {
 
   final T value;
   final String label;
+
+  /// What [label] stands for, shown under it in the open list only.
+  final String? detail;
 
   /// Carries the "Default" mark in the open list; picking it reports a change even while selected.
   final bool isDefault;
@@ -147,6 +151,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
             for (final choice in choices)
               AppMenuItem(
                 label: choice.label,
+                detail: choice.detail,
                 leadingWidget: choice.leading,
                 isDefault: choice.isDefault,
                 selected: choice.value == value,
@@ -206,6 +211,7 @@ class SettingsSelectRow<T> extends StatelessWidget {
             value: choice.value,
             child: SettingsDropdownItem(
               label: choice.label,
+              detail: choice.detail,
               leading: choice.leading,
               isDefault: choice.isDefault,
               selected: choice.value == value,

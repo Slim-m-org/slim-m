@@ -202,7 +202,7 @@ class MoveFacts(unittest.TestCase):
         )
         for words in ("Import a server", "Next steps", "Space settings", "Open Discord", "Check the bot", "Bot token",
                       "Add the bot", "Start copying", "New code",
-                      "This was me", "Connections", "For a bot written for Discord"):
+                      "This was me", "Connections", "Discord token"):
             self.assertIn(words, MOVE)
             self.assertIn(words, app, words)
         reader = read("crates/slimm-discord-reader/src/command.rs")

@@ -61,7 +61,12 @@ class DockManifestView extends StatelessWidget {
     this.serverUrl,
     this.onDismissConnectorToken,
     this.onNewConnectorToken,
+    this.sideInset = AppSpacing.s16,
+    this.bottomInset = AppSpacing.s16,
   });
+
+  final double sideInset;
+  final double bottomInset;
 
   /// A connector's token, shown once at the top until dismissed.
   final String? connectorToken;
@@ -192,7 +197,12 @@ class DockManifestView extends StatelessWidget {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.s16),
+            padding: EdgeInsets.fromLTRB(
+              sideInset,
+              AppSpacing.s16,
+              sideInset,
+              primary.visible ? AppSpacing.s16 : bottomInset,
+            ),
             children: [
               ..._notices(),
               _DockModuleHeader(
@@ -257,12 +267,7 @@ class DockManifestView extends StatelessWidget {
         ),
         if (primary.visible)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s16,
-              0,
-              AppSpacing.s16,
-              AppSpacing.s16,
-            ),
+            padding: EdgeInsets.fromLTRB(sideInset, 0, sideInset, bottomInset),
             child: primary,
           ),
       ],

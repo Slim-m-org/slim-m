@@ -26,23 +26,28 @@ import '../../../server_scheme_policy.dart';
 import '../../../widgets/labeled_field.dart';
 import '../widgets/server_identity_confirmation.dart';
 import '../widgets/sign_in_credential_fields.dart' show passwordRule;
+import 'sign_in_wording.dart' show unnamedSpace;
+
+/// What came of the reset window: the new password once one was set, null when the person backed out.
+typedef ResetOutcome = ({String? password});
 
 /// Validates [target], confirms the server's identity, then opens the sheet.
 ///
 /// Returns null when the address itself is unusable, so the caller can put
-/// that error on its own address field, and false when the person backed out
-/// or the identity check refused. A pinned server that never answers throws
-/// the [api.ApiException] the probe raised, as sign-in's connect does.
+/// that error on its own address field. A pinned server that never answers
+/// throws the [api.ApiException] the probe raised, as sign-in's connect does.
 ///
 /// The identity check is the point of this wrapper. Sign-in runs
 /// [confirmServerIdentity] before it sends a password, and a reset sends a
 /// one-time code *and* a new password, so skipping it here would have made
 /// recovery the softest door onto the same account.
-Future<bool?> startAccountRecovery(
+Future<ResetOutcome?> startAccountRecovery(
   BuildContext context,
   WidgetRef ref,
-  Uri? target,
-) async {
+  Uri? target, {
+  String space = unnamedSpace,
+  String? code,
+}) async {
   if (target == null || requireSecureScheme(target) != null) return null;
   final trusted = await confirmServerIdentity(
     context,
@@ -50,19 +55,30 @@ Future<bool?> startAccountRecovery(
     target,
     requireSlimServer: true,
   );
-  if (!trusted || !context.mounted) return false;
-  return showResetPasswordSheet(context, target);
+  if (!trusted || !context.mounted) return (password: null);
+  return (
+    password: await showResetPasswordSheet(
+      context,
+      target,
+      space: space,
+      code: code,
+    ),
+  );
 }
 
-/// Opens the redeem sheet against [server], returning true when a password
-/// was actually set, so the caller can say so where the person is looking.
-Future<bool> showResetPasswordSheet(BuildContext context, Uri server) async {
-  final done = await showAppSheet<bool>(
-    context,
-    builder: (context) => _ResetPasswordSheet(server: server),
-  );
-  return done ?? false;
-}
+/// Opens the redeem sheet against [server]. Returns the password that was set,
+/// for the sign-in form to hold in memory, or null when none was.
+/// With [code], from a link, only the password is asked.
+Future<String?> showResetPasswordSheet(
+  BuildContext context,
+  Uri server, {
+  String space = unnamedSpace,
+  String? code,
+}) => showAppSheet<String>(
+  context,
+  builder: (context) =>
+      _ResetPasswordSheet(server: server, space: space, code: code),
+);
 
 /// Which part of the sheet a failure is about; [form] for one neither field owns.
 enum _ResetField { code, password, form }
@@ -76,9 +92,15 @@ _ResetField _badRequestField(String message) {
 }
 
 class _ResetPasswordSheet extends ConsumerStatefulWidget {
-  const _ResetPasswordSheet({required this.server});
+  const _ResetPasswordSheet({
+    required this.server,
+    required this.space,
+    this.code,
+  });
 
   final Uri server;
+  final String space;
+  final String? code;
 
   @override
   ConsumerState<_ResetPasswordSheet> createState() =>
@@ -86,7 +108,8 @@ class _ResetPasswordSheet extends ConsumerStatefulWidget {
 }
 
 class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: widget.code);
+  late final _isFromLink = widget.code != null;
   final _password = TextEditingController();
   bool _busy = false;
   ({_ResetField field, String message})? _error;
@@ -135,7 +158,7 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
         code: _code.text.trim(),
         newPassword: _password.text,
       );
-      if (mounted) dismissAppSheet(context, true);
+      if (mounted) dismissAppSheet(context, _password.text);
     } on api.ApiException catch (e, stack) {
       api.reportFailure(api.LogTag.auth, 'reset the password', e, stack);
       if (!mounted) return;
@@ -143,11 +166,16 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
         case api.TransportException():
           _fail(
             _ResetField.form,
-            'Could not reach that server. Your new password may already be '
+            'Could not reach this Space. Your new password may already be '
             'set, so try signing in with it.',
           );
         case api.BadRequestException(:final message):
-          _fail(_badRequestField(message), sentenceCase(message));
+          final field = _badRequestField(message);
+          _fail(
+            // A link has no field for its code.
+            _isFromLink && field == _ResetField.code ? _ResetField.form : field,
+            sentenceCase(message),
+          );
         default:
           _fail(_ResetField.form, describeApiFailure('reset the password', e));
       }
@@ -171,31 +199,33 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppSheetHeader(
-              'Use a reset code',
-              caption:
-                  'This Space has no password reset by email. Ask an admin for a '
-                  'one-time code, then set a new password here. You will be '
-                  'signed out on every device.',
-              padding: EdgeInsets.only(bottom: AppSpacing.s16),
+            AppSheetHeader(
+              _isFromLink ? 'Choose a new password' : 'Reset your password',
+              caption: _isFromLink
+                  ? 'This signs you out on all devices.'
+                  : 'Ask an admin of ${widget.space} for a reset code.',
+              padding: const EdgeInsets.only(bottom: AppSpacing.s16),
             ),
-            LabeledField(
-              label: 'Reset code',
-              child: AppInput(
-                controller: _code,
-                mono: true,
-                autocorrect: false,
-                semanticLabel: 'Reset code',
-                errorText: _errorOn(_ResetField.code),
-                textInputAction: TextInputAction.next,
-                onChanged: (_) => _edited(_ResetField.code),
+            if (!_isFromLink) ...[
+              LabeledField(
+                label: 'Reset code',
+                child: AppInput(
+                  controller: _code,
+                  mono: true,
+                  autocorrect: false,
+                  semanticLabel: 'Reset code',
+                  errorText: _errorOn(_ResetField.code),
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => _edited(_ResetField.code),
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.s16),
+              const SizedBox(height: AppSpacing.s16),
+            ],
             LabeledField(
               label: 'New password',
               helper: passwordRule,
               child: AppInput(
+                autofocus: _isFromLink,
                 maxLength: api.InputLimits.password,
                 controller: _password,
                 obscureText: true,
@@ -212,6 +242,17 @@ class _ResetPasswordSheetState extends ConsumerState<_ResetPasswordSheet> {
               AppErrorState(message: error),
             ],
             const SizedBox(height: AppSpacing.s16),
+            if (!_isFromLink) ...[
+              Text(
+                'This signs you out on your other devices.',
+                style: AppText.caption.copyWith(
+                  color: Theme.of(
+                    context,
+                  ).extension<AppTokens>()!.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.s8),
+            ],
             AppButton(
               label: _busy ? 'Setting password...' : 'Set new password',
               variant: AppButtonVariant.primary,

@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
+import '../../../providers/server_info.dart';
 import '../../screen_overlay/providers/screen_overlay_controller.dart';
 import '../../settings/widgets/settings_hairline.dart';
 import '../../settings/widgets/settings_section_header.dart';
@@ -34,8 +35,12 @@ class VoiceShortcutsSection extends ConsumerWidget {
     final keybinds = ref.watch(shortcutOverridesProvider);
     final voice = ref.read(voiceSettingsControllerProvider.notifier);
     final remap = ref.read(shortcutOverridesProvider.notifier);
-    // Absent, never disabled, where this desktop cannot host the overlay window.
-    final overlayHosted = ref.watch(screenOverlaySupportedProvider);
+    // Absent, never disabled: no overlay window on this desktop, or no hands in this Space.
+    final absent = {
+      if (!ref.watch(screenOverlaySupportedProvider))
+        AppAction.toggleCallOverlay,
+      if (!ref.watch(raisedHandsEnabledProvider)) AppAction.toggleHandCall,
+    };
     final pushToTalk = !inBrowser && settings.pushToTalkEnabled;
     final changed =
         keybinds.overrides.isNotEmpty ||
@@ -69,7 +74,7 @@ class VoiceShortcutsSection extends ConsumerWidget {
             ),
             if (keybinds.enabled)
               for (final action in remappableActions)
-                if (action != AppAction.toggleCallOverlay || overlayHosted)
+                if (!absent.contains(action))
                   _ChordRow(
                     action: action,
                     pushToTalkKey: settings.pushToTalkKey,

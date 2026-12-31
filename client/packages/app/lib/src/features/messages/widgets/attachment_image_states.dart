@@ -10,6 +10,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../providers/sync_controller.dart';
 import '../../../widgets/short_file_name.dart';
+import 'steady_picture_box.dart';
 
 /// The height a lone image's stand-in takes, where the attachment carries no
 /// dimensions to size it from.
@@ -24,8 +25,11 @@ class _ImageStateBox extends StatelessWidget {
     required this.icon,
     required this.filename,
     required this.children,
+    this.size,
   });
 
+  /// What the image measured when it was here before.
+  final Size? size;
   final double width;
   final double? tileEdge;
   final IconData icon;
@@ -36,16 +40,13 @@ class _ImageStateBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final tile = tileEdge;
-    return Container(
-      width: tile ?? width,
-      height: tile ?? kImagePlaceholderHeight,
+    final decoration = BoxDecoration(
+      color: tokens.surfaceRaised,
+      border: Border.all(color: tokens.borderSubtle),
+      borderRadius: BorderRadius.circular(AppRadii.control),
+    );
+    final said = Padding(
       padding: const EdgeInsets.all(AppSpacing.s8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tokens.surfaceRaised,
-        border: Border.all(color: tokens.borderSubtle),
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
       // A tile in a narrow column can be smaller than its content.
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -70,6 +71,22 @@ class _ImageStateBox extends StatelessWidget {
         ),
       ),
     );
+    if (tile == null && size != null) {
+      return Container(
+        decoration: decoration,
+        child: ConstrainedBox(
+          constraints: kInlineImageBox,
+          child: SteadyPictureBox(size: size!, child: said),
+        ),
+      );
+    }
+    return Container(
+      width: tile ?? width,
+      height: tile ?? kImagePlaceholderHeight,
+      alignment: Alignment.center,
+      decoration: decoration,
+      child: said,
+    );
   }
 }
 
@@ -81,9 +98,13 @@ class AttachmentLoadingBox extends StatelessWidget {
     required this.filename,
     required this.width,
     this.tileEdge,
+    this.size,
   });
 
   final String filename;
+
+  /// What the image measured when it was here before, so its row keeps its height.
+  final Size? size;
 
   /// How wide a lone image's stand-in is drawn; ignored for a [tileEdge] tile.
   final double width;
@@ -99,6 +120,7 @@ class AttachmentLoadingBox extends StatelessWidget {
       child: _ImageStateBox(
         width: width,
         tileEdge: tileEdge,
+        size: size,
         icon: AppIcons.image,
         filename: filename,
         children: [

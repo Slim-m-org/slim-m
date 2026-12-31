@@ -12,7 +12,7 @@
 .github/workflows/hygiene.yml 3
 .github/workflows/main-builds.yml 7
 .github/workflows/push-relay-contract.yml 6
-.github/workflows/release.yml 13
+.github/workflows/release.yml 12
 .github/workflows/schema-ci.yml 6
 .github/workflows/server-ci.yml 7
 Cargo.toml 11
@@ -31,7 +31,6 @@ client/packages/api/test/schema_coverage_test.dart 2
 client/packages/app/lib/main.dart 4
 client/packages/app/lib/src/features/channels/providers/pins_controller.dart 1
 client/packages/app/lib/src/push/providers/push_controller.dart 4
-client/packages/app/lib/src/features/voice/providers/voice_controller.dart 1
 client/packages/app/lib/src/routing/modal_page.dart 3
 client/packages/app/lib/src/routing/router.dart 3
 client/packages/app/lib/src/features/settings/screens/admin/invite_role_grant_picker.dart 1
@@ -76,7 +75,6 @@ client/packages/app/test/features/messages/fullscreen_image_viewer_test.dart 1
 client/packages/app/test/features/channels/home_shell_test.dart 1
 client/packages/app/test/features/settings/invite_role_grant_test.dart 3
 client/packages/app/test/sync/live_features_test.dart 1
-client/packages/app/test/features/members/member_pane_test.dart 1
 client/packages/app/test/features/messages/message_context_menu_scroll_test.dart 1
 client/packages/app/test/features/messages/message_context_menu_test.dart 4
 client/packages/app/test/features/messages/message_row_empty_body_test.dart 2
@@ -108,7 +106,7 @@ client/packages/design_system/lib/src/app_tokens.dart 3
 client/packages/design_system/lib/src/components/core/avatar.dart 1
 client/packages/design_system/lib/src/components/core/badge.dart 3
 client/packages/design_system/lib/src/components/core/button.dart 2
-client/packages/design_system/lib/src/components/core/status_dot.dart 3
+client/packages/design_system/lib/src/components/core/status_dot.dart 2
 client/packages/design_system/lib/src/components/forms/chip.dart 1
 client/packages/design_system/lib/src/components/forms/focusable_tap_target.dart 2
 client/packages/design_system/lib/src/components/forms/input.dart 2
@@ -116,7 +114,7 @@ client/packages/design_system/lib/src/components/forms/segmented_control.dart 1
 client/packages/design_system/lib/src/components/forms/slider.dart 3
 client/packages/design_system/lib/src/components/surfaces/callout.dart 2
 client/packages/design_system/lib/src/components/surfaces/code_block.dart 1
-client/packages/design_system/lib/src/components/surfaces/list_row.dart 9
+client/packages/design_system/lib/src/components/surfaces/list_row.dart 5
 client/packages/design_system/lib/src/components/surfaces/menu.dart 3
 client/packages/design_system/lib/src/components/surfaces/sheet.dart 1
 client/packages/design_system/test/components/core_test.dart 1
@@ -146,7 +144,6 @@ crates/slimm-server/src/http/auth.rs 2
 crates/slimm-server/src/http/canvas.rs 3
 crates/slimm-server/src/http/channels.rs 1
 crates/slimm-server/src/http/dms.rs 1
-crates/slimm-server/src/http/error.rs 1
 crates/slimm-server/src/http/invites.rs 1
 crates/slimm-server/src/http/overwrites.rs 2
 crates/slimm-server/src/http/pins.rs 1
@@ -170,7 +167,6 @@ crates/slimm-server/src/store/polls.rs 1
 crates/slimm-server/src/store/push.rs 1
 crates/slimm-server/src/store/reactions.rs 4
 crates/slimm-server/src/store/recovery.rs 1
-crates/slimm-server/src/store/roles.rs 3
 crates/slimm-server/src/store/sessions.rs 1
 crates/slimm-server/src/store/sessions/registration.rs 4
 crates/slimm-server/src/store/users.rs 1

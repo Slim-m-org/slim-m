@@ -151,6 +151,10 @@ abstract interface class DesktopWindowPort {
 class WindowManagerDesktopWindowPort
     with wm.WindowListener
     implements DesktopWindowPort {
+  WindowManagerDesktopWindowPort({DesktopPlatform? platform})
+    : _platform = platform ?? currentDesktopPlatform();
+
+  final DesktopPlatform? _platform;
   final _events = _EventStream();
   bool _initialized = false;
   bool _hidden = false;
@@ -230,8 +234,18 @@ class WindowManagerDesktopWindowPort
   void onWindowUnmaximize() => _events.add(DesktopWindowEventKind.unmaximize);
   @override
   void onWindowMinimize() => _events.add(DesktopWindowEventKind.minimize);
+
+  /// A Dock click reopens a hidden Mac window in the runner, which the plugin
+  /// reports only as a focus.
   @override
-  void onWindowFocus() => _events.add(DesktopWindowEventKind.focus);
+  void onWindowFocus() {
+    if (_hidden && _platform == DesktopPlatform.macOS) {
+      _hidden = false;
+      _events.add(DesktopWindowEventKind.show);
+    }
+    _events.add(DesktopWindowEventKind.focus);
+  }
+
   @override
   void onWindowBlur() => _events.add(DesktopWindowEventKind.blur);
 

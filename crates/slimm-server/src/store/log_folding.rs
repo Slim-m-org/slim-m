@@ -73,7 +73,7 @@ impl Folding {
                     fold(&mut *conn).await?;
                 }
                 if !folding.is_running.swap(true, Ordering::AcqRel) {
-                    tokio::spawn(Self::look_after(Arc::downgrade(&folding)));
+                    crate::blocking::detached(Self::look_after(Arc::downgrade(&folding)));
                 }
                 Ok(true)
             })

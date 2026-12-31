@@ -5,7 +5,7 @@
 /// section rather than folded into that one, the same way the danger zone is
 /// its own file: one concern per section card. Saves on tap rather than
 /// behind a separate Save button, the same optimistic-set shape
-/// `_RetentionSection` (`admin/performance_screen.dart`) uses for its own
+/// `KeepMessagesRow` (`admin/keep_messages_row.dart`) uses for its own
 /// "off plus a few presets" control.
 library;
 

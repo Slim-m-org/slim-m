@@ -79,6 +79,7 @@ InlineSpan _span(InlineNode node, NoteSpanStyle style) => switch (node) {
     style: const TextStyle(fontFamily: AppFonts.mono),
   ),
   InlineMention(:final raw) => _mention(raw, style),
+  InlinePerson(:final name) => TextSpan(text: '@$name'),
   InlineRoleMention(:final name) => _chip('@$name', style),
   InlineChannelMention(:final channelId) => _link(
     '#channel',
@@ -96,6 +97,10 @@ InlineSpan _span(InlineNode node, NoteSpanStyle style) => switch (node) {
   ),
   InlineItalic(:final children) => TextSpan(
     style: const TextStyle(fontStyle: FontStyle.italic),
+    children: _spans(children, style),
+  ),
+  InlineUnderline(:final children) => TextSpan(
+    style: const TextStyle(decoration: TextDecoration.underline),
     children: _spans(children, style),
   ),
   InlineStrikethrough(:final children) => TextSpan(

@@ -50,6 +50,7 @@ class AppAsyncView<T> extends StatefulWidget {
     this.isEmpty,
     this.emptyMessage,
     this.center = true,
+    this.fromTop,
   });
 
   /// The fetch, as an [AppAsyncState]. Typed loosely so this package does not
@@ -77,6 +78,9 @@ class AppAsyncView<T> extends StatefulWidget {
   /// for a surface that sits inline in a column rather than owning a pane.
   final bool center;
 
+  /// Waits and fails this far below the top and in the middle, where a page's first card stands; wins over [center].
+  final double? fromTop;
+
   @override
   State<AppAsyncView<T>> createState() => _AppAsyncViewState<T>();
 }
@@ -98,9 +102,14 @@ class _AppAsyncViewState<T> extends State<AppAsyncView<T>> {
   String get errorMessage => widget.errorMessage;
   VoidCallback? get onRetry => widget.onRetry;
 
-  Widget _wrap(Widget child) => widget.center
-      ? Center(child: child)
-      : Align(alignment: Alignment.centerLeft, child: child);
+  Widget _wrap(Widget child) => switch (widget.fromTop) {
+        final gap? => Align(
+            alignment: Alignment.topCenter,
+            child: Padding(padding: EdgeInsets.only(top: gap), child: child),
+          ),
+        null when widget.center => Center(child: child),
+        null => Align(alignment: Alignment.centerLeft, child: child),
+      };
 
   Widget _data(BuildContext context, T resolved) =>
       KeyedSubtree(key: _dataKey, child: widget.data(context, resolved));
@@ -129,7 +138,8 @@ class _AppAsyncViewState<T> extends State<AppAsyncView<T>> {
     if (stale == null) {
       return _wrap(
         Padding(
-          padding: const EdgeInsets.all(AppSpacing.s16),
+          // From the top it stands in for a card, so its edges are the cards'.
+          padding: EdgeInsets.all(widget.fromTop == null ? AppSpacing.s16 : 0),
           child: _retrying(error),
         ),
       );

@@ -69,7 +69,7 @@ fn request(method: &str, uri: &str, token: &str, body: Vec<u8>) -> Request<Body>
 }
 
 #[tokio::test]
-async fn an_uploaded_avatar_and_banner_are_recorded_and_a_delete_drops_the_row() {
+async fn an_uploaded_picture_of_each_kind_is_recorded_and_a_delete_drops_the_row() {
     let (store, pool, _db) = support::new_store_with_pool("slimm-profile-ledger-http").await;
     let (root, _dir) = support::TestDirGuard::new("slimm-profile-ledger-http");
     let media = Media::new(&root, 10 << 20)
@@ -79,7 +79,9 @@ async fn an_uploaded_avatar_and_banner_are_recorded_and_a_delete_drops_the_row()
     let (id, token) = register_id_token(&store, "alice").await;
     let (avatar, banner) = (id.to_string(), format!("banner-{id}"));
 
-    for route in ["/me/avatar", "/me/banner"] {
+    let tile = format!("call-tile-{id}");
+
+    for route in ["/me/avatar", "/me/banner", "/me/call-tile-picture"] {
         let response = router
             .clone()
             .oneshot(request("POST", route, &token, png()))
@@ -89,6 +91,7 @@ async fn an_uploaded_avatar_and_banner_are_recorded_and_a_delete_drops_the_row()
     }
     assert_recorded(&pool, &media, &avatar, &avatar).await;
     assert_recorded(&pool, &media, &banner, &banner).await;
+    assert_recorded(&pool, &media, &tile, &tile).await;
 
     let response = router
         .oneshot(request("DELETE", "/me/avatar", &token, Vec::new()))

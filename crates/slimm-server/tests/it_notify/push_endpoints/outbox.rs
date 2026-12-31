@@ -99,6 +99,7 @@ impl World {
             slow_mode_window_ms: None,
             read_by_author: false,
             hides_previews: false,
+            to_discord: None,
             wake: owed.await,
         };
         let sent = self.store().send_message_with(message, rules);
@@ -324,6 +325,7 @@ async fn who_is_mentioned_survives_too() {
         slow_mode_window_ms: None,
         read_by_author: false,
         hides_previews: false,
+        to_discord: None,
         wake: Some(wake),
     };
     let sent = world.store().send_message_with(reply, rules);

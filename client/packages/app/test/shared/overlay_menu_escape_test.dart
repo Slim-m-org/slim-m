@@ -48,7 +48,7 @@ Future<void> _pumpSpaceMenu(WidgetTester tester) async {
         if (request.url.path != '/me') return http.Response('{}', 404);
         return http.Response(
           '{"id":"self","username":"self","display_name":"Self",'
-          '"created_at":0,"permissions":${Perm.manageChannels}}',
+          '"created_at":0,"permissions":${Perm.manageMessages}}',
           200,
           headers: {'content-type': 'application/json'},
         );

@@ -34,14 +34,13 @@ pub async fn application(State(fake): State<Fake>) -> Json<Value> {
     Json(json!({ "id": id, "name": "mover", "flags": (1 << 15) | content, "bot_public": false }))
 }
 
+pub fn gateway_url(fake: &Fake) -> String {
+    let base = fake.base().split('|').next().unwrap_or("");
+    format!("{}/gateway", base.replacen("http", "ws", 1))
+}
+
 pub async fn gateway(State(fake): State<Fake>) -> Json<Value> {
-    let base = fake
-        .base()
-        .split('|')
-        .next()
-        .unwrap_or("")
-        .replacen("http", "ws", 1);
-    Json(json!({ "url": format!("{base}/gateway"), "shards": 1,
+    Json(json!({ "url": gateway_url(&fake), "shards": 1,
         "session_start_limit": { "total": 1000, "remaining": 999, "reset_after": 14_400_000, "max_concurrency": 1 } }))
 }
 
@@ -57,14 +56,31 @@ fn is_ours(fake: &Fake, guild: u64) -> Result<(), Box<Response>> {
     )))
 }
 
+/// The server with its roles as they are now.
+pub(super) fn guild_now(fake: &Fake) -> Value {
+    let mut value = guild_json(fake.world());
+    value["owner_id"] = json!(fake.owner().to_string());
+    if let Some(banner) = fake.faults().read(|plan| plan.banner.clone()) {
+        value["banner"] = json!(banner);
+    }
+    fake.change_guild(&mut value);
+    value
+}
+
 pub async fn guild(State(fake): State<Fake>, Path(guild): Path<u64>) -> Response {
     if let Err(refusal) = is_ours(&fake, guild) {
         return *refusal;
     }
-    let mut value = guild_json(fake.world());
-    value["owner_id"] = json!(fake.owner().to_string());
-    fake.change_guild(&mut value);
-    Json(value).into_response()
+    Json(guild_now(&fake)).into_response()
+}
+
+/// A channel or thread as it is now.
+pub(super) fn channel_now(fake: &Fake, id: u64) -> Option<Value> {
+    let mut opened = fake.opened().into_iter();
+    if let Some(thread) = opened.find(|(chan, ..)| chan.id == id) {
+        return Some(thread.2);
+    }
+    Some(now(fake, &*fake.chan(id)?))
 }
 
 /// A channel with what was said in it since the world was made.
@@ -82,10 +98,10 @@ pub async fn channels(State(fake): State<Fake>, Path(guild): Path<u64>) -> Respo
         return *refusal;
     }
     let world = fake.world();
-    let made = fake.made();
-    let own = world.channels.iter().chain(&made);
-    let own = own.filter(|c| !c.is_thread() && !fake.is_removed_channel(c));
-    let list: Vec<Value> = own.map(|c| now(&fake, c)).collect();
+    let own = world.channels.iter().filter(|c| !c.is_thread());
+    let own = own.filter(|c| fake.chan(c.id).is_some());
+    let mut list: Vec<Value> = own.map(|c| now(&fake, c)).collect();
+    list.extend(fake.made_channels().iter().map(|c| now(&fake, c)));
     Json(list).into_response()
 }
 
@@ -122,7 +138,7 @@ pub async fn member(State(fake): State<Fake>, Path((guild, user)): Path<(u64, u6
     }
     let world = fake.world();
     let found = (0..world.people.count).find(|n| world.people.id(*n) == user);
-    let Some(n) = found.filter(|n| !world.people.has_left(*n)) else {
+    let Some(n) = found.filter(|n| !fake.is_away(*n)) else {
         return error(StatusCode::NOT_FOUND, 10007, "Unknown Member");
     };
     let mut member = world.people.member(n, &world.roles);
@@ -138,9 +154,12 @@ pub async fn bans(
     if let Err(refusal) = is_ours(&fake, guild) {
         return *refusal;
     }
+    if fake.faults().read(|plan| plan.no_bans) {
+        return error(StatusCode::FORBIDDEN, 50013, "Missing Permissions");
+    }
     let people = &fake.world().people;
     let list: Vec<Value> = (0..people.count)
-        .filter(|n| people.is_banned(*n) && people.id(*n) > page.after.unwrap_or(0))
+        .filter(|n| fake.is_banned(*n) && people.id(*n) > page.after.unwrap_or(0))
         .take(page.limit.unwrap_or(1000).min(1000))
         .map(|n| json!({ "reason": if n % 2 == 0 { None } else { Some("spam") }, "user": people.user(n) }))
         .collect();
@@ -179,6 +198,9 @@ pub async fn other_list(
 ) -> Response {
     if let Err(refusal) = is_ours(&fake, guild) {
         return *refusal;
+    }
+    if let Some(changed) = fake.guild_list(&list) {
+        return Json(changed).into_response();
     }
     let world = fake.world();
     let answer = match list.as_str() {

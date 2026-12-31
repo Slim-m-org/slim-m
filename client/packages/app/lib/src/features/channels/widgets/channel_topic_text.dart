@@ -27,15 +27,19 @@ class ChannelTopicText extends StatelessWidget {
             ? _denseTap(context, tokens)
             : FocusableTapTarget(
                 semanticLabel: topic,
+                // Hiding all of the content would strand the tooltip's screen-reader node; the text alone is hidden below.
+                labelSaysAll: false,
                 ringRadius: AppRadii.control,
                 onTap: () => _showFullTopic(context),
                 builder: (context, focused, hovered) {
-                  final text = Text(
-                    topic,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption.copyWith(
-                      color: tokens.textSecondary,
+                  final text = ExcludeSemantics(
+                    child: Text(
+                      topic,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption.copyWith(
+                        color: tokens.textSecondary,
+                      ),
                     ),
                   );
                   return touch

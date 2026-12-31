@@ -87,6 +87,13 @@ pub(crate) async fn with_reactions(
         .anonymize_deleted_repost_authors(viewer, &mut repost_authors)
         .await?;
 
+    let mut copied_mentions = state.store.mentions_in_messages(&ids).await?;
+    let places: Vec<_> = messages
+        .iter()
+        .map(|m| (m.id, m.channel_id, m.seq))
+        .collect();
+    let on_discord = state.store.on_discord(&places).await?;
+
     let mut dtos: Vec<MessageDto> = Vec::with_capacity(messages.len());
     for message in messages {
         let id = message.id;
@@ -146,6 +153,8 @@ pub(crate) async fn with_reactions(
             .remove(&id)
             .map(|layout| super::message_layouts::dtos(&state.link_previews, layout));
         dto.via_command = commands.remove(&id).map(Into::into);
+        dto.copied_mentions = copied_mentions.remove(&id).unwrap_or_default();
+        dto.synced_as(on_discord.get(&id).copied().unwrap_or_default());
         dto.mentions_me = mentioned.contains(&id);
         dto.link_previews_removed = previews_removed.contains(&id);
         dto.webhook_username = webhook_usernames.remove(&id);

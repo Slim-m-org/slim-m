@@ -40,6 +40,12 @@ pub(crate) struct Standing {
     pub(crate) device: Uuid,
     pub(crate) last_active_at: i64,
     pub(crate) is_told_idle: bool,
+    /// Whether the app has another Space on its screen.
+    #[serde(default)]
+    pub(crate) is_elsewhere: bool,
+    /// Whether others hold the person for elsewhere; a switch just before a sleep is not told yet.
+    #[serde(default)]
+    pub(crate) is_told_elsewhere: bool,
 }
 
 impl Standing {

@@ -61,7 +61,8 @@ def is_sealed_file(directory, name, digest):
     """A sealed picture keeps its name and gains a suffix; sealed content is named by an HMAC, not its sha256."""
     if directory == AVATARS:
         return name.endswith(sealed_names.SEALED_SUFFIX)
-    return digest is not None and digest != name
+    # A smaller file is named by neither, sealed or not, so its recorded digest judges it alone.
+    return digest is not None and digest != name and not name.endswith(sealed_names.SMALL_SUFFIX)
 
 
 def on_disk(directory_path, directory, name, digest):

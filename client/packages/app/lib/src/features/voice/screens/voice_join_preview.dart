@@ -219,7 +219,11 @@ class VoiceRejoinScreen extends ConsumerWidget {
     this.errorMessage,
     this.recap,
     this.wasInCall = true,
+    this.endedElsewhere = false,
   });
+
+  /// The error is no failed join: the call is on another device, and the way back reads Rejoin.
+  final bool endedElsewhere;
 
   final String channelId;
   final bool isDm;
@@ -387,9 +391,9 @@ class VoiceRejoinScreen extends ConsumerWidget {
   }
 
   String _retryLabel({required bool callOver}) {
-    if (errorMessage != null) return 'Try again';
+    if (errorMessage != null && !endedElsewhere) return 'Try again';
     if (callOver) return 'Call again';
-    return wasInCall ? 'Rejoin call' : 'Join call';
+    return wasInCall || endedElsewhere ? 'Rejoin call' : 'Join call';
   }
 
   Widget _retryButton(AppTokens tokens, {required bool callOver}) {

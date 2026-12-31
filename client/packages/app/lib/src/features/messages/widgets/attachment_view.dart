@@ -25,6 +25,7 @@ import '../providers/attachment_preview_quality.dart';
 import '../providers/media_preferences.dart';
 import '../../../widgets/short_file_name.dart';
 import 'attachment_chip.dart';
+import 'attachment_gif_player.dart';
 import '../../../widgets/cover_resize_image.dart';
 import '../../../format.dart';
 import 'attachment_image_states.dart';
@@ -33,6 +34,8 @@ import 'attachment_spoiler.dart';
 import 'attachment_tap_target.dart';
 import 'attachment_types.dart';
 import 'attachment_video_player.dart';
+import 'inline_video_box.dart';
+import 'steady_picture_box.dart';
 import 'voice_message_player.dart';
 import 'image_actions_menu.dart';
 import '../../../widgets/run_guarded.dart';
@@ -149,6 +152,14 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
 
   Widget _video(bool downloadGated) {
     // A player opens its source on mount, so the manual setting holds it back too.
+    if (attachment.gif case final gif? when !downloadGated) {
+      return AttachmentGifPlayer(
+        key: ValueKey('attachment-menu-${attachment.id}'),
+        attachment: attachment,
+        gif: gif,
+        messageId: widget.messageId,
+      );
+    }
     if (!downloadGated) {
       return AttachmentVideoPlayer(
         key: ValueKey('attachment-menu-${attachment.id}'),
@@ -207,6 +218,7 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
           filename: attachment.filename,
           width: kInlineImageMax,
           tileEdge: tile,
+          size: seenPictureSize(attachment.id),
         ),
       ),
       error: (error, _) => _captioned(
@@ -238,6 +250,7 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
             (focused || ref.exists(attachmentBytesProvider(attachment.id)));
         return _openableImage(
           playOriginal ? _original(bytes) : bytes,
+          firstFrame: bytes,
           caption: caption,
           decodeWidth: decodeWidth,
         );
@@ -278,21 +291,11 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
                 bytes: bytes,
                 cacheWidth: decodeWidth,
                 fit: fit,
+                attachmentId: tile == null ? attachment.id : null,
               ),
               if (_hovered)
                 Positioned.fill(
-                  child: Image(
-                    image: tile == null
-                        ? ResizeImage(
-                            BoundedMemoryImage(playBytes),
-                            width: decodeWidth,
-                          )
-                        : CoverResizeImage(
-                            BoundedMemoryImage(playBytes),
-                            edge: decodeWidth,
-                          ),
-                    fit: fit,
-                  ),
+                  child: Image(image: _sized(playBytes, decodeWidth), fit: fit),
                 ),
             ],
           ),
@@ -303,13 +306,17 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
 
   Widget _openableImage(
     Uint8List bytes, {
+    required Uint8List firstFrame,
     required String caption,
     required int decodeWidth,
   }) {
     final image = _tappable(
       label: 'Open ${attachment.filename} fullscreen',
       onTap: () => _openFullscreen(bytes),
-      child: _imageColumn(bytes, caption: caption, decodeWidth: decodeWidth),
+      child: _imageColumn(
+        caption: caption,
+        child: _bitmap(bytes, firstFrame: firstFrame, decodeWidth: decodeWidth),
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,11 +369,7 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
   }
 
   // Bordered like the chip and error states beside it, and captioned: a bare rectangle read as decoration.
-  Widget _imageColumn(
-    Uint8List bytes, {
-    required String caption,
-    required int decodeWidth,
-  }) {
+  Widget _imageColumn({required String caption, required Widget child}) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final tile = widget.tileEdge;
     return Column(
@@ -385,9 +388,7 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
               child: ConstrainedBox(
                 constraints: _imageConstraints(tile),
                 // Never decodes wider than the transcript can draw it.
-                child: AnimationGate(
-                  child: _bitmap(bytes, decodeWidth: decodeWidth),
-                ),
+                child: AnimationGate(child: child),
               ),
             ),
           ),
@@ -405,29 +406,35 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
   }
 
   BoxConstraints _imageConstraints(double? tile) {
-    if (tile == null) {
-      // A 1 px image is still something to see and tap, so the box never shrinks below a fingertip.
-      return const BoxConstraints(
-        minWidth: AppSizes.rowTouch,
-        minHeight: AppSizes.rowTouch,
-        maxWidth: kInlineImageMax,
-        maxHeight: kInlineImageMax,
-      );
-    }
-    return attachmentTileBox(tile);
+    return tile == null ? kInlineImageBox : attachmentTileBox(tile);
   }
 
-  Widget _bitmap(Uint8List bytes, {required int decodeWidth}) {
+  Widget _bitmap(
+    Uint8List bytes, {
+    required Uint8List firstFrame,
+    required int decodeWidth,
+  }) {
     final tile = widget.tileEdge;
     final fit = tile == null ? BoxFit.scaleDown : BoxFit.cover;
+    final size = tile == null
+        ? rememberPictureSize(attachment.id, bytes, decodeWidth: decodeWidth)
+        : null;
     return Image(
-      image: tile == null
-          ? ResizeImage(BoundedMemoryImage(bytes), width: decodeWidth)
-          : CoverResizeImage(BoundedMemoryImage(bytes), edge: decodeWidth),
+      image: _sized(bytes, decodeWidth),
       fit: fit,
       semanticLabel: attachment.filename,
       // The still stays drawn while the original decodes, so the box never collapses in between.
       gaplessPlayback: true,
+      frameBuilder: (context, child, frame, atOnce) {
+        if (atOnce || frame != null) return child;
+        return _undecoded(
+          child,
+          // The first frame is mostly decoded already, so a gif scrolled back to is never blank.
+          still: identical(bytes, firstFrame) ? null : firstFrame,
+          size: size,
+          decodeWidth: decodeWidth,
+        );
+      },
       // Bytes can decode-fail after a successful fetch; without this it paints as Flutter's raw error box.
       errorBuilder: (context, error, stackTrace) => AttachmentFailureBox(
         filename: attachment.filename,
@@ -440,6 +447,35 @@ class _AttachmentViewState extends ConsumerState<AttachmentView>
       ),
     );
   }
+
+  Widget _undecoded(
+    Widget child, {
+    required Uint8List? still,
+    required Size? size,
+    required int decodeWidth,
+  }) {
+    final held = SteadyPictureBox.maybe(size: size, child: child);
+    if (still == null) return held;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: Image(
+            image: _sized(still, decodeWidth),
+            fit: widget.tileEdge == null ? BoxFit.contain : BoxFit.cover,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+        held,
+      ],
+    );
+  }
+
+  ImageProvider _sized(Uint8List bytes, int decodeWidth) =>
+      widget.tileEdge == null
+      ? SizedPicture(bytes, width: decodeWidth)
+      : CoverResizeImage(BoundedMemoryImage(bytes), edge: decodeWidth);
 
   /// A cover tile needs its shorter side and the server sizes the longer one, so it asks for room up to 3:2.
   /// A single image is fetched for the pixels it paints; the oversample only widens the decode.

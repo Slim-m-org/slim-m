@@ -84,7 +84,7 @@ void main() {
   test('every approved power gets a plain sentence', () {
     expect(moduleAboutLines(_weather), [
       'Sends requests to api.open-meteo.com.',
-      'Remembers data for this space.',
+      'Remembers data for this Space.',
     ]);
     expect(
       moduleAboutLines(

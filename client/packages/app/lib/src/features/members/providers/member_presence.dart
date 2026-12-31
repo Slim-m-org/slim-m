@@ -210,12 +210,13 @@ final memberModerationWatcherProvider = Provider.autoDispose<void>((ref) {
   ref.onDispose(() => unawaited(sub.cancel()));
 });
 
-/// Away and do-not-disturb both count as "online" for grouping purposes:
-/// both are a live, connected session, just with a status layered on top,
-/// and grouping either under "Offline" would read as a lie the row's own
-/// presence dot then has to contradict.
+/// Away, do-not-disturb and another Space on screen all count as "online" for
+/// grouping purposes: each is a live, connected session, just with a status
+/// layered on top, and grouping one under "Offline" would read as a lie the
+/// row's own presence dot then has to contradict.
 bool isReachablePresence(AppPresence status) =>
     status == AppPresence.online ||
+    status == AppPresence.elsewhere ||
     status == AppPresence.away ||
     status == AppPresence.dnd;
 
@@ -460,17 +461,18 @@ final memberProfileOverridesProvider =
     });
 
 /// A stable, order-independent summary of who currently reads as reachable
-/// (online/away/dnd), meant for `presenceControllerProvider.select`. `Map`
-/// has no structural `==`, so selecting the raw map can never detect "no
-/// group-relevant change" and would rebuild a watcher on every single
-/// presence event; joining the reachable ids into a sorted `String` gives
-/// `.select` something two calls can actually compare, so a watcher of this
-/// only rebuilds when someone crosses between the Online and Offline
-/// sections, not on every dot-colour change within the same one.
+/// (online/away/dnd) and who as offline, meant for
+/// `presenceControllerProvider.select`. `Map` has no structural `==`, so
+/// selecting the raw map can never detect "no group-relevant change" and would
+/// rebuild a watcher on every single presence event; joining the sorted ids
+/// into a `String` gives `.select` something two calls can actually compare, so
+/// a watcher of this only rebuilds when someone crosses between the Online,
+/// Members and Offline sections, not on every dot-colour change within one.
 String reachablePresenceKey(Map<String, api.PresenceState> presence) {
-  final ids = [
-    for (final entry in presence.entries)
-      if (entry.value != api.PresenceState.offline) entry.key,
-  ]..sort();
-  return ids.join(',');
+  final reachable = <String>[];
+  final offline = <String>[];
+  for (final MapEntry(key: id, value: status) in presence.entries) {
+    (status == api.PresenceState.offline ? offline : reachable).add(id);
+  }
+  return '${(reachable..sort()).join(',')}|${(offline..sort()).join(',')}';
 }

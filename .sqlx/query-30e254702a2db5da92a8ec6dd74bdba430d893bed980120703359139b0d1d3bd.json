@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE users SET call_tile_picture_updated_at = ?, call_tile_picture_chosen = 1,\n                 call_tile = 'banner'\n             WHERE id = ? AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "30e254702a2db5da92a8ec6dd74bdba430d893bed980120703359139b0d1d3bd"
+}

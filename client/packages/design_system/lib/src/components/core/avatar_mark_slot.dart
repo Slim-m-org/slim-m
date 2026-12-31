@@ -19,11 +19,15 @@ class AppAvatarMarkSlot extends StatelessWidget {
     required this.geometry,
     required this.mark,
     required this.child,
+    this.hint,
   });
 
   final AppAvatarGeometry geometry;
   final Widget mark;
   final Widget child;
+
+  /// What resting a mouse anywhere on the avatar says about the mark, which alone is too small to find.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,16 @@ class AppAvatarMarkSlot extends StatelessWidget {
               child: mark,
             ),
           ),
+          // A layer of its own: wrapped around the picture, it would rebuild the picture as it comes and goes.
+          if (hint case final hint? when Overlay.maybeOf(context) != null)
+            Positioned.fill(
+              child: Tooltip(
+                message: hint,
+                triggerMode: TooltipTriggerMode.manual,
+                excludeFromSemantics: true,
+                child: const SizedBox.expand(),
+              ),
+            ),
         ],
       ),
     );

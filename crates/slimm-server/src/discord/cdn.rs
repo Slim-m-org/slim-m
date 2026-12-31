@@ -8,6 +8,7 @@
 //! sign-in the bot had then. Pictures carry a keyed hash in their address, so only somebody who
 //! was shown the person can load them.
 
+mod asked_format;
 mod default_avatar;
 mod pointed;
 
@@ -31,6 +32,7 @@ use sha2::{Digest, Sha256};
 use slimm_discord::ids::{Kind, Snowflake};
 use uuid::Uuid;
 
+use self::asked_format::as_asked;
 use super::Discord;
 use super::ids::Ids;
 use super::native::{Native, segment};
@@ -38,7 +40,7 @@ use super::sign_in::sign_in;
 use super::view::picture_hash;
 use crate::form_files::FormFile;
 use crate::http;
-use crate::ids::{EmojiId, UserId};
+use crate::ids::UserId;
 use crate::private_files::given_in_form;
 use crate::store::now_ms;
 
@@ -286,9 +288,10 @@ async fn avatar(
     Path((user, picture)): Path<(String, String)>,
 ) -> Response {
     match pictured(&discord, "avatar", &user, &picture).await {
-        Some((id, at)) => http::avatar_of(&discord.app, id, &http::PictureAddress::of(at))
-            .await
-            .into_response(),
+        Some((id, at)) => {
+            let address = http::PictureAddress::of(at);
+            as_asked(&picture, http::avatar_of(&discord.app, id, &address).await).await
+        }
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -310,9 +313,10 @@ async fn icon(
     Path((_guild, picture)): Path<(String, String)>,
 ) -> Response {
     match is_ours(&discord, "icon", &picture).await {
-        Ok(Some(_)) => http::space_picture_image(&discord.app, http::SpacePicture::Icon)
-            .await
-            .into_response(),
+        Ok(Some(_)) => {
+            let icon = http::space_picture_image(&discord.app, http::SpacePicture::Icon).await;
+            as_asked(&picture, icon).await
+        }
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -324,14 +328,13 @@ async fn banner(
 ) -> Response {
     if let Some((id, at)) = pictured(&discord, "banner", &id, &picture).await {
         let address = http::PictureAddress::of(at);
-        return http::banner_of(&discord.app, id, &address)
-            .await
-            .into_response();
+        return as_asked(&picture, http::banner_of(&discord.app, id, &address).await).await;
     }
     match is_ours(&discord, "banner", &picture).await {
-        Ok(Some(_)) => http::space_picture_image(&discord.app, http::SpacePicture::Banner)
-            .await
-            .into_response(),
+        Ok(Some(_)) => {
+            let banner = http::space_picture_image(&discord.app, http::SpacePicture::Banner).await;
+            as_asked(&picture, banner).await
+        }
         _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -344,9 +347,7 @@ async fn emoji(State(discord): State<Discord>, Path(picture): Path<String>) -> R
         None => None,
     };
     match found {
-        Some(EmojiId(id)) => http::emoji_image(&discord.app, EmojiId(id))
-            .await
-            .into_response(),
+        Some(id) => as_asked(&picture, http::emoji_image(&discord.app, id).await).await,
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

@@ -104,8 +104,11 @@ void DropStampImage(const std::string& key);
 // Empties the stamp pictures, once the window they served is gone.
 void ForgetStampImages();
 
-// Runs [handler] once a monitor layout or scale change settles, since open overlay windows still cover the old layout.
+// Runs [handler] once a monitor layout or scale change settles, since open overlay windows still cover the old layout and Dart keeps the list of monitors.
 void SetDisplaysChangedHandler(std::function<void()> handler);
+
+// The main window saw the monitors change, which it does with no overlay window open as well.
+void NoteDisplaysChanged();
 
 }  // namespace slimm_overlay
 

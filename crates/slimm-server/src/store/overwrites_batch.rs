@@ -27,7 +27,7 @@ pub struct OverwriteBatchEntry {
 impl Store {
     /// Applies every entry in `entries` atomically, returning the pair each one replaced. The caller has already
     /// checked each entry's escalation and existence before calling this -
-    /// see `http::overwrites::batch_set` - so a failure here is only ever a
+    /// see `http::overwrite_batch::batch_set` - so a failure here is only ever a
     /// database error, never a refused entry.
     pub async fn set_channel_overwrites_batch(
         &self,

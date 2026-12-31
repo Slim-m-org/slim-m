@@ -14,7 +14,7 @@
 /// hold every byte it ever fetched for the life of the process. That is the
 /// wrong trade on a phone, and it is why the providers were written this way.
 ///
-/// **Bounded by count, deliberately not by a timer.** The obvious shape is
+/// **Bounded by count or weight, deliberately not by a timer.** The obvious shape is
 /// `keepAlive()` plus a `Timer` that closes the link later, and it does work -
 /// but a kept-alive provider does not dispose, so `onDispose` never runs to
 /// cancel that timer, and every widget test touching an avatar then fails on
@@ -24,7 +24,13 @@
 /// thing actually at risk, where a duration only bounds it indirectly.
 library;
 
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'held_picture.dart';
+import 'phone_platform.dart';
 
 /// Holds the [capacity] most recently requested values alive, closing the
 /// least recent when a new one arrives.
@@ -54,10 +60,72 @@ class KeepAliveCache {
       return;
     }
     _links[key] = ref.keepAlive();
-    ref.onDispose(() => _links.remove(key)?.close());
+    ref.onDispose(() => release(key));
     while (_links.length > capacity) {
-      final oldest = _links.keys.first;
-      _links.remove(oldest)?.close();
+      release(_links.keys.first);
     }
+  }
+}
+
+/// [KeepAliveCache] for whole files: bounded by what they weigh together, since
+/// one can be a thousand times the size of the next.
+///
+/// The newest file is always kept, or one past the limit would load again at every look.
+class FileKeepAliveCache extends KeepAliveCache {
+  /// [phoneMb] is the limit where the system closes an app that holds too much.
+  FileKeepAliveCache({required this.desktopMb, required this.phoneMb})
+    : super(_maxEntries);
+
+  final int desktopMb;
+  final int phoneMb;
+
+  /// Entries without a file, such as "has no picture", weigh nothing.
+  static const _maxEntries = 1024;
+
+  final _weights = <Object, int>{};
+  int _heldBytes = 0;
+
+  @visibleForTesting
+  int get heldBytes => _heldBytes;
+
+  int get _limitBytes => (isPhonePlatform ? phoneMb : desktopMb) << 20;
+
+  /// Holds the file [load] answers under [key] as one of the recent ones, and
+  /// tells the picture cache it is the file [name].
+  Future<T> file<T extends Uint8List?>(
+    Ref ref,
+    Object key, {
+    required String name,
+    required Future<T> Function() load,
+  }) async {
+    hold(ref, key);
+    ref.onResume(() => _touch(key));
+    final bytes = await load();
+    if (bytes != null) {
+      namePicture(bytes, name);
+      _weigh(key, bytes.length);
+    }
+    return bytes;
+  }
+
+  /// Looked at again, so the last to go.
+  void _touch(Object key) {
+    final link = _links.remove(key);
+    if (link != null) _links[key] = link;
+  }
+
+  void _weigh(Object key, int bytes) {
+    if (!_links.containsKey(key)) return;
+    _heldBytes += bytes - (_weights[key] ?? 0);
+    _weights[key] = bytes;
+    while (_heldBytes > _limitBytes && _weights.length > 1) {
+      release(_links.keys.firstWhere(_weights.containsKey));
+    }
+  }
+
+  @override
+  void release(Object key) {
+    _heldBytes -= _weights.remove(key) ?? 0;
+    super.release(key);
   }
 }

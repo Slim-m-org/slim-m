@@ -29,4 +29,18 @@ macro_rules! community_channel {
     };
 }
 
-pub(super) use {community_channel, live_channel, parent_joins};
+/// An emoji `ce` of another server that a message of the community has.
+macro_rules! copied_emoji_here {
+    () => {
+        concat!(
+            "EXISTS (SELECT 1 FROM copied_emoji_uses cu JOIN messages m ON m.id = cu.message_id \
+                      JOIN channels c ON c.id = m.channel_id ",
+            $crate::store::export_scope::parent_joins!(),
+            " WHERE cu.snowflake = ce.snowflake AND m.deleted_at IS NULL AND ",
+            $crate::store::export_scope::community_channel!(),
+            ")"
+        )
+    };
+}
+
+pub(super) use {community_channel, copied_emoji_here, live_channel, parent_joins};

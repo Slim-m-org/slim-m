@@ -37,6 +37,7 @@ class SettingsProfilePreview extends ConsumerWidget {
       roles: held?.roles ?? const [],
       roleIds: held?.roleIds ?? const [],
       roleColors: held?.roleColors ?? const [],
+      roleColorsRgb: held?.roleColorsRgb ?? const [],
       statusText: me.statusText,
       pronouns: pronouns.isEmpty ? null : pronouns,
       about: about,

@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../members/roles_config_harness.dart';
 import '../../support/async_wait.dart';
+import '../../support/colour_picking.dart';
 
 const _mod = api.Role(
   id: 'role-mod',
@@ -19,6 +20,7 @@ const _mod = api.Role(
   permissions: 0,
   isEveryone: false,
   createdAt: 0,
+  takesAnyColour: true,
 );
 
 const _everyone = api.Role(
@@ -133,8 +135,7 @@ void main() {
       'Crew',
     );
     await tester.tap(find.bySemanticsLabel('Anyone can @mention this role'));
-    await tester.tap(find.bySemanticsLabel('Role colour: Teal'));
-    await tester.pumpAndSettle();
+    await pickHex(tester, 'Role color', '#123456');
     expect(find.text('3 unsaved changes'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(AppButton, 'Discard'));
@@ -144,8 +145,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'Crew');
     await tester.tap(find.bySemanticsLabel('Anyone can @mention this role'));
-    await tester.tap(find.bySemanticsLabel('Role colour: Teal'));
-    await tester.pumpAndSettle();
+    await pickHex(tester, 'Role color', '#123456');
     await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
     await tester.pumpAndSettle();
 
@@ -153,8 +153,23 @@ void main() {
     expect(h.writes.single.body, {
       'name': 'Crew',
       'mentionable': true,
-      'color': 9,
+      'color_rgb': 0x123456,
     });
+  });
+
+  testWidgets('Neutral says what sets it apart from no colour', (tester) async {
+    final h = _server();
+    await h.pump(tester, const RoleDisplayTab(role: _mod));
+    await openColourRow(tester, 'Role color');
+    expect(
+      find.byTooltip("Ordinary gray that hides lower roles' colors"),
+      findsOneWidget,
+    );
+
+    await tapAndPump(tester, find.bySemanticsLabel('Neutral color'));
+    await tester.tap(find.widgetWithText(AppButton, 'Save changes'));
+    await pumpFrames(tester);
+    expect(h.writes.single.body, {'color': 10});
   });
 
   testWidgets('delete asks first, then deletes the role', (tester) async {
@@ -197,7 +212,7 @@ void main() {
     expect(find.text('Anyone can @mention this role'), findsNothing);
     expect(find.text('Display role members separately'), findsNothing);
     expect(find.text('Delete role'), findsNothing);
-    expect(find.bySemanticsLabel('Role colour: Teal'), findsOneWidget);
+    expect(colourRow('Role color'), findsOneWidget);
   });
 
   testWidgets('the shared Bots role stays editable but cannot be deleted', (

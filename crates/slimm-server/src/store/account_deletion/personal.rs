@@ -33,7 +33,13 @@ pub(super) async fn purge_credentials(
         "DELETE FROM password_reset_codes WHERE user_id = ?",
         user_id
     );
+    exec!(
+        tx,
+        "DELETE FROM host_owner_reset WHERE user_id = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM login_throttle WHERE user_id = ?", user_id);
+    exec!(tx, "DELETE FROM space_lists WHERE user_id = ?", user_id);
     // The factor row holds its secret in the clear; a tombstone fires no cascade.
     exec!(tx, "DELETE FROM totp_challenges WHERE user_id = ?", user_id);
     exec!(
@@ -150,6 +156,11 @@ pub(super) async fn purge_personal_data(
                              WHERE r.user_id = discord_members.user_id AND r.may_return = 0)",
         user_id
     );
+    exec!(
+        tx,
+        "DELETE FROM discord_link_reactors WHERE user_id = ?",
+        user_id
+    );
     exec!(tx, "DELETE FROM discord_vouched WHERE user_id = ?", user_id);
     exec!(
         tx,
@@ -241,6 +252,10 @@ pub(super) async fn purge_personal_data(
         user_id
     );
     exec!(tx, "DELETE FROM web_app_saves WHERE user_id = ?", user_id);
+    sqlx::query("DELETE FROM voice_call_choices WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
     exec!(tx, "DELETE FROM web_app_store WHERE user_id = ?", user_id);
     exec!(
         tx,

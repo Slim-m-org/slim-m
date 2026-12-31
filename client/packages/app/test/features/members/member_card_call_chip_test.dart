@@ -49,10 +49,7 @@ void main() {
       await rig.joinCall(tester);
 
       expect(find.text('In this call with you'), findsOneWidget);
-      expect(
-        tester.getSemantics(find.text('In this call with you')).label,
-        'In this call with you',
-      );
+      expect(find.bySemanticsLabel('In this call with you'), findsOneWidget);
       expect(find.text('maya'), findsNWidgets(before));
       await rig.leave(tester);
     });

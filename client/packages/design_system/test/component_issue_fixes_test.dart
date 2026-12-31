@@ -155,6 +155,26 @@ void main() {
     );
   });
 
+  testWidgets('an action stands beside a one-line code without a language', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        SizedBox(
+          width: 400,
+          child: AppCodeBlock(
+            lines: [AppCodeLine.plain('123456')],
+            action: const SizedBox(key: ValueKey('action'), height: 30),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('action'))).dy,
+      moreOrLessEquals(tester.getCenter(find.text('123456')).dy, epsilon: 1),
+    );
+  });
+
   testWidgets('#2036 a screen reader can dismiss a toast', (tester) async {
     final handle = tester.ensureSemantics();
     var dismissed = 0;

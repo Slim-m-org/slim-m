@@ -12,7 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/members/widgets/invite_landing_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/clean_up_fold.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/invite_role_grant_picker.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/storage_usage_card.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/permissions.dart';
@@ -20,6 +23,7 @@ import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
@@ -37,6 +41,14 @@ List<String> _cut(WidgetTester tester) => [
         !paragraph.softWrap &&
             paragraph.getMaxIntrinsicWidth(double.infinity) >
                 paragraph.size.width + 0.5)
+      paragraph.text.toPlainText(),
+];
+
+/// Every paragraph too narrow for its longest word, which then breaks inside.
+List<String> _broken(WidgetTester tester) => [
+  for (final paragraph in tester.allRenderObjects.whereType<RenderParagraph>())
+    if (paragraph.getMinIntrinsicWidth(double.infinity) >
+        paragraph.size.width + 0.5)
       paragraph.text.toPlainText(),
 ];
 
@@ -134,7 +146,7 @@ void main() {
             child: _framed(
               Scaffold(
                 body: SettingsSectionCard(
-                  title: 'New invite',
+                  title: 'Create invite',
                   children: [
                     InviteRoleGrantPicker(
                       selected: 'r-boat',
@@ -152,6 +164,102 @@ void main() {
         expect(_cut(tester), isEmpty);
       });
 
+      testWidgets('storage and clean-up at $at', (tester) async {
+        _view(tester, width, scale);
+        final now = DateTime.now().millisecondsSinceEpoch;
+        const storage = api.SpaceStorage(
+          databaseBytes: 900,
+          databaseReclaimableBytes: 100,
+          attachmentBytes: 100,
+          topChannels: [],
+          sweeps: [],
+          backup: api.SpaceBackupStatus(
+            state: api.BackupState.never,
+            stale: false,
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: _framed(
+              Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      const StorageUsageCard(storage: storage),
+                      SettingsSectionCard(
+                        children: [
+                          CleanUpFold(
+                            sweeps: [
+                              api.SweepStatus(
+                                name: 'token',
+                                lastRunAt: now,
+                                lastReclaimed: 0,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await pumpFrames(tester, frames: 10);
+        await writeSnapshot(tester, 'words-storage-$at');
+        expect(find.text('Last hour'), findsOneWidget);
+        expect(_cut(tester), isEmpty);
+        expect(_broken(tester), isEmpty);
+      });
+
+      testWidgets('the pictures of a Space at $at', (tester) async {
+        _view(tester, width, scale);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
+              sessionProvider.overrideWithValue(
+                api.SessionStore(
+                  tokens: const api.TokenPair(
+                    userId: 'me',
+                    accessToken: 'access',
+                    refreshToken: 'refresh',
+                    accessExpiresAt: 1 << 50,
+                  ),
+                ),
+              ),
+              mockApiOverride(
+                (request) async => http.Response(
+                  jsonEncode(const {
+                    'join_policy': 'invite',
+                    'name': 'Hearth',
+                    'description': '',
+                    'icon_updated_at': 9,
+                  }),
+                  200,
+                  headers: const {'content-type': 'application/json'},
+                ),
+              ),
+            ],
+            child: _framed(
+              const Scaffold(
+                body: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: InviteLandingSection(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await pumpFrames(tester, frames: 10);
+        await writeSnapshot(tester, 'words-pictures-$at');
+        expect(find.text('Space picture'), findsOneWidget);
+        expect(_cut(tester), isEmpty);
+        expect(_broken(tester), isEmpty);
+      });
+
       testWidgets('settings index rows at $at', (tester) async {
         _view(tester, width, scale);
         await tester.pumpWidget(
@@ -166,9 +274,9 @@ void main() {
                     label: 'Access',
                     panes: [
                       for (final label in const [
-                        'Removed members',
-                        'Account recovery',
-                        'Channel permissions',
+                        'Joining and invites',
+                        'Roles and permissions',
+                        'Audit and analytics',
                         'Notifications and sounds',
                       ])
                         SettingsPane(

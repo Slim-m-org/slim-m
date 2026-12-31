@@ -240,7 +240,7 @@ async fn callback(
     if params.get("openid.mode").map(String::as_str) == Some("cancel") {
         return Ok(page(
             StatusCode::OK,
-            "Linking was cancelled. You can close this tab.",
+            "Linking was canceled. You can close this tab.",
         ));
     }
     let steam_id = match steam.verified_steam_id(&params, link_state).await {

@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::alarm::Alarm;
+use crate::arrange::Arrange as _;
 use crate::ids::{CallRingId, ChannelId, UserId};
 
 /// How long an unanswered ring rings before [`CallRings::sweep_stale_at`]
@@ -260,7 +261,7 @@ impl CallRings {
                 ))
             })
             .collect();
-        found.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        found.arrange_by_key(|entry| std::cmp::Reverse(entry.0));
         found
             .into_iter()
             .map(|(_, channel, ring, caller, left)| (channel, ring, caller, left))

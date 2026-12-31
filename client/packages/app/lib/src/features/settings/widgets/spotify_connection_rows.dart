@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The Spotify rows of the Connections card: link state in place (decisions
-/// 0044, 0056). The show-track switch is in the Activity card.
+/// 0044, 0056), with the show-track switch under it once linked.
 library;
 
 import 'dart:async';
@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../spotify/spotify_link.dart';
 import '../../../spotify/spotify_link_status.dart';
+import 'connection_share_rows.dart';
 import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
 
@@ -18,7 +19,13 @@ import 'settings_section_header.dart';
 List<Widget> spotifyConnectionChildren(WidgetRef ref) {
   final status = ref.watch(spotifyLinkStatusProvider);
   return [
-    const _SpotifyLinkRow(),
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SpotifyLinkRow(),
+        if (status is SpotifyConnected) const ShareTrackRow(),
+      ],
+    ),
     if (status is SpotifyFailed) _SpotifyFailure(message: status.message),
   ];
 }

@@ -8,8 +8,8 @@
 use crate::config::Config;
 use crate::state::AppState;
 use crate::{
-    admin_alerts, discord, http, join_notice, push, soundboard, sweeps, voice_session_sweeps,
-    voice_transcripts,
+    admin_alerts, discord, http, join_notice, push, smaller, soundboard, sweeps, video_sizes,
+    voice_session_sweeps, voice_transcripts,
 };
 
 /// Retention, erasure and expiry: a promise to members, so read only does not stop them.
@@ -46,6 +46,8 @@ pub(crate) fn spawn_unless_read_only(
     );
     sweeps::spawn_poll_end_sweep(store.clone(), hub.clone());
     discord::import::spawn_resume(state.clone());
+    smaller::spawn_smaller_files(state.clone());
+    discord::link::spawn_resume(state.clone());
     admin_alerts::spawn_monitor(
         state.clone(),
         admin_alerts::MonitorSettings::from_config(config),
@@ -59,5 +61,6 @@ pub(crate) fn spawn_unless_read_only(
     push::outbox::spawn_waiting_pushes(state.clone());
     join_notice::spawn_sweep(state);
     voice_transcripts::spawn_voice_transcript_sweep(state.clone());
+    video_sizes::spawn_video_size_walk(store.clone(), state.media.clone());
     Some(http::spawn_module_events(state.clone()))
 }

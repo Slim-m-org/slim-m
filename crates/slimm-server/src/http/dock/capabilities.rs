@@ -5,6 +5,7 @@
 use super::Manifest;
 use super::manifest::web_app::WEB_APP;
 use super::manifest::{NET_FETCH, call_audio};
+use crate::arrange::Arrange as _;
 use crate::http::AppState;
 use crate::http::error::ApiError;
 use crate::http::module_host;
@@ -141,8 +142,8 @@ fn same_schedules(current: &[ModuleSchedule], manifest: &Manifest) -> bool {
         .iter()
         .map(|s| (s.command.as_str(), s.every_minutes))
         .collect();
-    had.sort_unstable();
-    now.sort_unstable();
+    had.arrange();
+    now.arrange();
     had == now
 }
 

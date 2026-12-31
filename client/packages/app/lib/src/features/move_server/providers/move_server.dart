@@ -9,9 +9,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 
+import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
-import 'move_server_news.dart' show latestImportOverviewProvider;
+import '../../host/providers/host.dart';
+import 'host_move.dart';
+import 'move_server_news.dart'
+    show
+        latestImportOverviewProvider,
+        moveServerNewsIntervalProvider,
+        sawMoveServerNews,
+        stoppedKey;
 
 /// How often a copy that goes on is asked for; tests shrink it.
 final moveServerPollIntervalProvider = Provider<Duration>(
@@ -25,10 +33,21 @@ class _PollState {
 /// Outlives each refresh, so a failed one knows that a copy was going on.
 final _pollStateProvider = Provider<_PollState>((ref) => _PollState());
 
+/// Whether the host is at a copy, which the Space hears of a while later.
+final _hostCopiesProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(
+    hostProvider.select(
+      (host) => host.valueOrNull?.move?.state == HostMoveState.copying,
+    ),
+  ),
+);
+
 /// Where the copy stands; null from a server that cannot copy. A failure ends
 /// the asking here, and the screen's [AppAsyncView] takes it up again.
 final discordImportProvider =
     FutureProvider.autoDispose<DiscordImportOverview?>((ref) async {
+      // The host's page can begin and stop one too.
+      followLive(ref, (event) => event is DiscordImportChanged);
       Timer? timer;
       var disposed = false;
       ref.onDispose(() {
@@ -36,12 +55,18 @@ final discordImportProvider =
         timer?.cancel();
       });
       final poll = ref.read(_pollStateProvider);
+      final hostCopies = ref.watch(_hostCopiesProvider);
 
       try {
         final overview = await ref.watch(apiProvider).getDiscordImport();
         poll.changing = changesByItself(overview);
-        if (poll.changing && !disposed) {
-          final interval = ref.read(moveServerPollIntervalProvider);
+        if (!disposed &&
+            (poll.changing || hostCopies || botIsLeaving(overview))) {
+          final interval = ref.read(
+            poll.changing || hostCopies
+                ? moveServerPollIntervalProvider
+                : moveServerNewsIntervalProvider,
+          );
           timer = Timer(interval, ref.invalidateSelf);
         }
         return overview;
@@ -196,7 +221,12 @@ class MoveServerActions {
 
   Future<void> pause() => _then(_api.pauseDiscordImport());
 
-  Future<void> cancel() => _then(_api.cancelDiscordImport());
+  Future<void> cancel() async {
+    final id = _ref.read(discordImportProvider).valueOrNull?.import?.id;
+    // Whoever stops it here needs no news of that.
+    if (id != null) await sawMoveServerNews(_ref.container, stoppedKey(id));
+    await _then(_api.cancelDiscordImport());
+  }
 
   Future<void> remove(String guildName) =>
       _then(_api.removeDiscordImport(guildName));

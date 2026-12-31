@@ -403,7 +403,7 @@ pub(super) fn remove_file(path: &Path) -> io::Result<()> {
 pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    tokio::task::spawn_blocking(work)
+    crate::blocking::blocking(work)
         .await
         .unwrap_or_else(|e| Err(io::Error::other(e)))
 }
@@ -440,25 +440,63 @@ impl OwnedName {
 pub struct BlobRef {
     dir: PathBuf,
     name: OwnedName,
+    /// What it is called once a smaller file took its place, which can happen before it is opened.
+    or: Option<OwnedName>,
     sealing: Sealing,
 }
 
 impl BlobRef {
     pub(super) fn new(dir: PathBuf, name: OwnedName, sealing: Sealing) -> Self {
-        Self { dir, name, sealing }
+        Self {
+            dir,
+            name,
+            or: None,
+            sealing,
+        }
+    }
+
+    pub(super) fn or(mut self, name: OwnedName) -> Self {
+        self.or = Some(name);
+        self
+    }
+
+    fn locate(&self) -> io::Result<Found> {
+        match (
+            locate(&self.dir, self.name.borrow(), &self.sealing),
+            &self.or,
+        ) {
+            (Err(err), Some(or)) if err.kind() == io::ErrorKind::NotFound => {
+                locate(&self.dir, or.borrow(), &self.sealing)
+            }
+            (found, _) => found,
+        }
+    }
+
+    /// Keeps [`BlobRef::open_sync`] from fetching a missing file from the second place.
+    pub(super) fn stay_on_this_disk(&mut self) {
+        self.sealing = self.sealing.clone().with_second_files(None);
     }
 
     /// Opens it for blocking reads; call it on the blocking pool.
     pub fn open_sync(&self) -> io::Result<BlobFile> {
-        open_sync(&self.dir, self.name.borrow(), &self.sealing)
+        match self.locate()? {
+            Found::Plain(file) => BlobFile::plain(file),
+            Found::Sealed(file) => BlobFile::sealed(file, keys_for_sealed(&self.sealing)?),
+        }
     }
 
     pub async fn open(&self) -> io::Result<AsyncBlob> {
-        open(self.dir.clone(), self.name.clone(), self.sealing.clone()).await
+        let this = self.clone();
+        blocking(move || match this.locate()? {
+            Found::Plain(file) => AsyncBlob::plain(file),
+            Found::Sealed(file) => AsyncBlob::sealed(file, keys_for_sealed(&this.sealing)?),
+        })
+        .await
     }
 
     pub async fn read(&self) -> io::Result<Vec<u8>> {
-        read(self.dir.clone(), self.name.clone(), self.sealing.clone()).await
+        let this = self.clone();
+        blocking(move || this.open_sync()?.read_all()).await
     }
 
     pub(super) fn write_sync(&self, bytes: &[u8]) -> io::Result<()> {

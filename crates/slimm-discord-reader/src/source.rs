@@ -85,6 +85,10 @@ pub trait Source: Send + Sync + 'static {
     /// if Discord will say. The answer runs about a minute late.
     fn count(&self, channel: u64, within: (Option<u64>, Option<u64>)) -> Answer<'_, Option<u64>>;
     fn file(&self, address: String) -> Answer<'_, FileStream>;
+    /// New addresses for up to fifty files whose old ones ran out, of any server. An export has none.
+    fn fresh_addresses(&self, _old: Vec<String>) -> Answer<'_, Vec<String>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// A picture by its path in the file store, such as `emojis/12.png`.
     fn picture(&self, path: String) -> Answer<'_, FileStream>;
 

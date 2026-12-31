@@ -119,6 +119,8 @@ pub(crate) struct MentionReach {
     pub mass_authority: Option<UserId>,
     /// When set, only these members can end up mentioned; it narrows and never adds.
     pub only: Option<Vec<UserId>>,
+    /// Whom a message from Discord means, as it was stored; then its words mean nobody.
+    pub stored: Option<HashSet<UserId>>,
     /// Who `@here` means, for a message that was written a while ago; otherwise whoever is connected.
     pub here: Option<HashSet<UserId>>,
 }
@@ -149,18 +151,21 @@ pub(crate) async fn message_audience(
         .filter(|user_id| *user_id != author_id && !blockers.contains(user_id))
         .collect();
     let viewers = store.viewers_among(channel_id, &candidates).await?;
-    let mut mentioned = resolved_mentions(
-        store,
-        channel_id,
-        reach.mass_authority,
-        content,
-        &viewers,
-        &|user_id| match &reach.here {
-            Some(here) => here.contains(&user_id),
-            None => presence.is_connected(user_id),
-        },
-    )
-    .await?;
+    let is_stored = reach.stored.is_some();
+    let mut mentioned = match reach.stored {
+        Some(mut stored) => {
+            stored.retain(|user| viewers.contains(user));
+            stored
+        }
+        None => {
+            let is_here = |user_id| match &reach.here {
+                Some(here) => here.contains(&user_id),
+                None => presence.is_connected(user_id),
+            };
+            let by = reach.mass_authority;
+            resolved_mentions(store, channel_id, by, content, &viewers, &is_here).await?
+        }
+    };
     // A reply's ping was already checked against the channel at send; it still needs a device and no block.
     mentioned.extend(reach.reply_ping.filter(|pinged| viewers.contains(pinged)));
     if let Some(only) = &reach.only {
@@ -169,7 +174,7 @@ pub(crate) async fn message_audience(
     // Resolved once: both steps below ask the same "is this a thread, and whose" question.
     let thread = store.thread_people(channel_id).await?;
     // Replying in a thread you started, replied in or were let into counts as a mention, so Mentions only still wakes them.
-    if let Some(thread) = &thread {
+    if let Some(thread) = thread.as_ref().filter(|_| !is_stored) {
         mentioned.extend(viewers.iter().filter(|user| {
             thread.people.contains(user)
                 && reach.only.as_ref().is_none_or(|only| only.contains(user))

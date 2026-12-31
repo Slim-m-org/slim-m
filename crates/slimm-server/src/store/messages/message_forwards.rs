@@ -11,6 +11,7 @@
 use sqlx::QueryBuilder;
 
 use super::super::Store;
+use super::super::discord_import::CopiedMention;
 use crate::ids::{ChannelId, MessageId, UserId};
 
 /// The origin a forward is written from.
@@ -59,6 +60,8 @@ pub struct ForwardSummary {
     pub webhook_picture: Option<String>,
     /// The original was deleted or aged out; the origin fields are then blank.
     pub removed: bool,
+    /// Whom the snapshot means, when it was copied from elsewhere.
+    pub mentions: Vec<CopiedMention>,
 }
 
 impl Store {
@@ -222,9 +225,11 @@ impl Store {
                 webhook_username: row.try_get("webhook_username")?,
                 webhook_picture: row.try_get("webhook_picture")?,
                 removed: row.try_get("removed")?,
+                mentions: Vec::new(),
             };
             out.push((message_id, summary));
         }
+        self.mentions_in_forwards(&mut out).await?;
         Ok(out)
     }
 }

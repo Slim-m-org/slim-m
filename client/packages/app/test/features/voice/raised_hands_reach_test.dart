@@ -9,6 +9,7 @@ import 'package:slimm_app/src/features/voice/providers/own_hand.dart';
 import 'package:slimm_app/src/features/voice/providers/raised_hands.dart';
 import 'package:slimm_app/src/features/voice/widgets/raised_hand_notices.dart';
 import 'package:slimm_app/src/features/voice/widgets/raised_hands_list.dart';
+import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
@@ -67,6 +68,53 @@ void main() {
       await pumpFrames(tester);
       expect(overflow, isNull);
       expect(tester.getRect(all).bottom, lessThanOrEqualTo(size.height));
+    });
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('the sheet keeps one left edge and clears its foot, x$scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final rig = HandRig();
+      await pumpInApp(
+        tester,
+        const RaisedHandsChip(channelId: handCall),
+        overrides: [
+          ...rig.overrides,
+          mayLowerHandsProvider.overrideWith((ref, _) => true),
+        ],
+        settle: false,
+      );
+      rig.others([
+        for (var i = 0; i < 3; i++) handPerson('Person $i', hand: i + 1),
+      ]);
+      await tester.pump();
+      await tester.pump();
+      await tester.tap(find.byKey(raisedHandsChipKey));
+      await pumpFrames(tester);
+
+      await tester.ensureVisible(find.text('Lower all hands'));
+      await pumpFrames(tester);
+      final title = tester.getRect(find.text('Raised hands'));
+      final number = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('1'),
+              matching: find.byWidgetPredicate(
+                (w) => w is SizedBox && w.width == AppSpacing.s16,
+              ),
+            )
+            .first,
+      );
+      final all = tester.getRect(find.text('Lower all hands'));
+      expect(number.left, title.left);
+      expect(all.left, title.left);
+      expect(844 - all.bottom, greaterThanOrEqualTo(12));
     });
   }
 

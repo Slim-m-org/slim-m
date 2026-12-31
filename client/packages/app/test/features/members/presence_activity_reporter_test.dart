@@ -6,13 +6,16 @@ library;
 
 import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/members/providers/presence_activity_reporter.dart';
+import 'package:slimm_app/src/providers/app_lifecycle.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../support/fake_sync.dart';
+import '../../support/window_lifecycle.dart';
 
 class _FakeIdle implements SystemIdle {
   Duration? idle;
@@ -26,6 +29,7 @@ void main() {
   late int sent;
   late bool inCall;
   late _FakeIdle systemIdle;
+  late AppLifecycleNotifier window;
 
   PresenceActivityReporter reporter({SystemIdle? idle}) =>
       PresenceActivityReporter(
@@ -206,6 +210,49 @@ void main() {
       () => expect(sync.activeAtHello!(), isTrue, reason: 'inside the window'),
     );
     container.dispose();
+  });
+
+  group('the app coming to the front', () {
+    ProviderContainer inBackground({required bool phone}) {
+      final container = ProviderContainer(
+        overrides: [
+          syncControllerProvider.overrideWith(_RecordingSync.new),
+          systemIdleProvider.overrideWithValue(null),
+          mobileLifecycleHostProvider.overrideWithValue(phone),
+          windowLifecycle(window = windowIn(AppLifecycleState.hidden)),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    int activesOf(ProviderContainer container) =>
+        (container.read(syncControllerProvider.notifier) as _RecordingSync)
+            .actives;
+
+    test('on a phone is the person, before any touch', () {
+      final phone = inBackground(phone: true);
+      final reporter = phone.read(presenceActivityReporterProvider);
+      expect(reporter.hereAtHello(), isFalse, reason: 'woken by a push');
+      window.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(reporter.hereAtHello(), isTrue);
+      expect(activesOf(phone), 1);
+    });
+
+    test('on a phone that opened with it, from the first connection', () {
+      final phone = inBackground(phone: true);
+      window.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      final reporter = phone.read(presenceActivityReporterProvider);
+      expect(reporter.hereAtHello(), isTrue);
+    });
+
+    test('on a computer may be anything, such as a window closing above', () {
+      final computer = inBackground(phone: false);
+      final reporter = computer.read(presenceActivityReporterProvider);
+      window.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(reporter.hereAtHello(), isFalse);
+      expect(activesOf(computer), 0);
+    });
   });
 
   test('every account container shares one host idle source', () {

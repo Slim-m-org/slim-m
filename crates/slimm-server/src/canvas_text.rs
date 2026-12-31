@@ -69,7 +69,7 @@ pub fn check_text_props(props: &Value) -> Result<(), &'static str> {
     if let Some(color) = props.get("color")
         && !color.as_str().is_some_and(is_colour)
     {
-        return Err("props.color is not a colour key or #rrggbb");
+        return Err("props.color is not a color key or #rrggbb");
     }
     Ok(())
 }
@@ -84,7 +84,7 @@ pub fn check_note_props(props: &Value) -> Result<(), &'static str> {
     }
     for key in ["fill", "color"] {
         if known(key).is_some_and(|v| !v.as_str().is_some_and(is_colour)) {
-            return Err("a note colour is a colour key or #rrggbb");
+            return Err("a note color is a color key or #rrggbb");
         }
     }
     if known("size").is_some_and(|v| !v.as_str().is_some_and(|s| TEXT_SIZES.contains(&s))) {

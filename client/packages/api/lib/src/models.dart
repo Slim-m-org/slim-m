@@ -40,6 +40,7 @@ export 'models_dock_platform.dart';
 export 'models_module_hooks.dart';
 export 'models_bot_form.dart';
 export 'models_components.dart';
+export 'models_copied_mentions.dart';
 export 'models_layout.dart';
 export 'models_embeds.dart';
 export 'models_emoji.dart';
@@ -48,7 +49,10 @@ export 'models_screen_stamps.dart';
 export 'models_space_theme.dart';
 export 'models_claim_requests.dart';
 export 'models_discord_claim.dart';
+export 'models_discord_host_move.dart';
 export 'models_discord_import.dart';
+export 'models_discord_link.dart';
+export 'models_host.dart';
 export 'models_slack_import.dart';
 export 'models_exports.dart';
 export 'models_forwards.dart';
@@ -58,6 +62,7 @@ export 'models_identity.dart';
 export 'models_link_preview.dart';
 export 'models_admin_audit.dart';
 export 'models_debug_logs.dart';
+export 'models_device.dart';
 export 'models_server_logs.dart';
 export 'models_linked_account.dart';
 export 'models_moderation.dart';
@@ -90,7 +95,9 @@ export 'models_space.dart';
 export 'models_space_analytics.dart';
 export 'models_data_key.dart';
 export 'models_uplink_test.dart';
+export 'models_copied_place.dart';
 export 'models_saved.dart';
+export 'models_smaller_files.dart';
 export 'models_uploads.dart';
 export 'models_users.dart';
 export 'models_via_module.dart';
@@ -107,6 +114,8 @@ import 'models_attachments.dart';
 import 'models_code_runs.dart';
 import 'models_components.dart';
 import 'models_layout.dart';
+import 'models_copied_mentions.dart';
+import 'models_discord_link.dart';
 import 'models_embeds.dart';
 import 'models_forwards.dart';
 import 'models_polls.dart';
@@ -268,6 +277,9 @@ class Message {
     this.deleted = false,
     this.components = const [],
     this.layout = const [],
+    this.copiedMentions = const [],
+    this.onDiscord = false,
+    this.sentToDiscord,
   });
 
   final String id;
@@ -414,7 +426,19 @@ class Message {
   /// and [components]. Empty when it did not.
   final List<LayoutPiece> layout;
 
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
+  /// It came from Discord while the Space keeps up with it, so a reply can go there.
+  final bool onDiscord;
+
+  /// How this reply stands on Discord; null for everything that was not to go there.
+  final DiscordReply? sentToDiscord;
+
   factory Message.fromJson(Map<String, dynamic> json) => Message(
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
+        onDiscord: json['on_discord'] == true,
+        sentToDiscord: DiscordReply.parse(json['sent_to_discord']),
         id: json['id'] as String,
         channelId: json['channel_id'] as String,
         authorId: json['author_id'] as String?,
@@ -482,53 +506,6 @@ class Message {
         deleted: json['deleted'] == true,
         components: ComponentRow.listFromJson(json['components']),
         layout: LayoutPiece.listFromJson(json['layout']),
-      );
-}
-
-/// A device signed in to the account.
-class Device {
-  const Device({
-    required this.id,
-    required this.name,
-    required this.createdAt,
-    required this.lastSeenAt,
-    required this.isCurrent,
-    this.clientKind,
-    this.clientVersion,
-    this.signedInAt,
-  });
-
-  final String id;
-  final String name;
-
-  /// When this install first signed in; signing in again keeps it.
-  final int createdAt;
-
-  /// When the current session began, or null from a server older than this field.
-  final int? signedInAt;
-  final int? lastSeenAt;
-
-  /// A coarse client kind ("ios"/"android"/"desktop"/"web"), or null for a
-  /// session opened before this field existed.
-  final String? clientKind;
-
-  /// The app version that opened this session, or null; same absence rule as
-  /// [clientKind].
-  final String? clientVersion;
-
-  /// True for the device making the request, so the UI can label it and warn
-  /// before someone signs themselves out.
-  final bool isCurrent;
-
-  factory Device.fromJson(Map<String, dynamic> json) => Device(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        createdAt: json['created_at'] as int,
-        signedInAt: json['signed_in_at'] as int?,
-        lastSeenAt: json['last_seen_at'] as int?,
-        clientKind: json['client_kind'] as String?,
-        clientVersion: json['client_version'] as String?,
-        isCurrent: json['is_current'] as bool,
       );
 }
 

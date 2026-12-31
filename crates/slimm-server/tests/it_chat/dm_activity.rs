@@ -177,7 +177,7 @@ fn read_source(relative: &str) -> String {
 /// the half it genuinely can see: losing the index entirely.
 #[tokio::test]
 async fn the_activity_lookup_is_the_seek_form_not_the_aggregate() {
-    let source = read_source("src/store/dms.rs");
+    let source = read_source("src/store/dms/dm_list.rs");
     let sql = support::query_literal_containing(&source, "activity_at!: i64");
     assert!(
         sql.contains("ORDER BY m.seq DESC LIMIT 1"),
@@ -192,7 +192,7 @@ async fn the_activity_lookup_is_the_seek_form_not_the_aggregate() {
 #[tokio::test]
 async fn the_activity_subquery_seeks_the_live_index_rather_than_scanning() {
     let (_store, pool, _guard) = new_store("slimm-dm-activity-plan").await;
-    let source = read_source("src/store/dms.rs");
+    let source = read_source("src/store/dms/dm_list.rs");
     let sql = support::query_literal_containing(&source, "activity_at!: i64");
 
     let explain = format!("EXPLAIN QUERY PLAN {sql}");

@@ -16,7 +16,7 @@ import 'package:slimm_app/src/features/channels/widgets/channel_kind_icon.dart';
 import 'package:slimm_app/src/features/palette/widgets/command_palette_compact.dart';
 import 'package:slimm_app/src/features/palette/widgets/command_palette_rows.dart';
 import 'package:slimm_app/src/features/messages/providers/message_jump.dart';
-import 'package:slimm_app/src/features/messages/widgets/message_text_spans.dart'
+import 'package:slimm_app/src/features/messages/widgets/mention_chips.dart'
     show ChannelMentionChip;
 import 'package:slimm_app/src/features/palette/widgets/command_palette_items.dart'
     show paletteChannelLabel;

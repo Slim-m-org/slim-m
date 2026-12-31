@@ -71,6 +71,24 @@ double worstPaneContrast(
   return worst;
 }
 
+/// A grey as hard to read on as a pane of [surface] can get over a picture.
+/// The fade stops where secondary text would no longer read, so it follows from
+/// [tokens] alone and never changes with the picture.
+Color hardestPane(AppTokens tokens, Color surface) {
+  final text = tokens.textSecondary;
+  final need = math.min(kBackgroundTextRatio, contrastRatio(text, surface));
+  final lit = text.computeLuminance() + 0.05;
+  final isLightText = lit > surface.computeLuminance() + 0.05;
+  final luminance = (isLightText ? lit / need : lit * need) - 0.05;
+  final grey = _channelOf(luminance.clamp(0.0, 1.0));
+  return Color.from(alpha: 1, red: grey, green: grey, blue: grey);
+}
+
+/// The sRGB channel of a grey with this [luminance].
+double _channelOf(double luminance) => luminance <= 0.0031308
+    ? luminance * 12.92
+    : 1.055 * math.pow(luminance, 1 / 2.4) - 0.055;
+
 /// How much of a fade's full strength is reached at [t], from 0 at a pane's
 /// top to 1 at its bottom. Flat at both ends, so neither shows an edge.
 double backgroundFadeAt(double t) {

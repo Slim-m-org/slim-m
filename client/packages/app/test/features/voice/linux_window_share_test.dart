@@ -123,7 +123,7 @@ void main() {
       ),
     );
     expect(stall?.label, sharePausedLabel);
-    expect(stall?.message, contains('Bring the window back'));
+    expect(stall?.message, contains('Restore the window'));
   });
 
   testWidgets('the picker shows each window by name and picture', (

@@ -10,6 +10,7 @@ use super::data_sql::{
     Bind, ID, Quoted, Request, Shape, Statement, amount_out_of_range, column_type, quote, to_bind,
     where_clause,
 };
+use crate::arrange::Arrange as _;
 
 /// Most rows one multi-row `insert` may carry.
 pub const MAX_INSERT_ROWS: usize = 50;
@@ -23,7 +24,7 @@ fn assignments(table: &Table, values: &Map<String, Value>) -> Result<Vec<(String
         }
         out.push((name.clone(), to_bind(column_type(table, name)?, value)?));
     }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.arrange_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
 }
 
@@ -47,7 +48,7 @@ fn additions(
         }
         out.push((name.clone(), bind));
     }
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.arrange_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
 }
 

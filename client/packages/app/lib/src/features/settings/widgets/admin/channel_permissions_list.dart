@@ -15,6 +15,8 @@ import '../../../channels/widgets/category_tree.dart';
 import '../../../channels/widgets/channel_grouping.dart';
 import '../../../channels/widgets/channel_kind_icon.dart';
 import '../../providers/space_settings_access.dart';
+import '../settings_section_header.dart';
+import '../settings_sub_pages.dart';
 
 const double _rowHeight = 34;
 
@@ -45,9 +47,10 @@ class ChannelPermissionsList extends ConsumerWidget {
           final body = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final g in groups)
+              for (final (i, g) in groups.indexed)
                 _Group(
                   title: groups.length > 1 ? g.title : null,
+                  isFirst: i == 0,
                   group: g,
                   onPick: onPick,
                 ),
@@ -56,7 +59,12 @@ class ChannelPermissionsList extends ConsumerWidget {
           // The routed screen gives a bounded height; the Space settings pane already scrolls.
           return LayoutBuilder(
             builder: (context, constraints) => constraints.hasBoundedHeight
-                ? SingleChildScrollView(child: body)
+                ? SingleChildScrollView(
+                    padding: EdgeInsets.only(
+                      bottom: SettingsSubPages.bottomInsetOf(context),
+                    ),
+                    child: body,
+                  )
                 : body,
           );
         },
@@ -89,11 +97,13 @@ class _ChannelGroup {
 class _Group extends StatelessWidget {
   const _Group({
     required this.title,
+    required this.isFirst,
     required this.group,
     required this.onPick,
   });
 
   final String? title;
+  final bool isFirst;
   final _ChannelGroup group;
   final ValueChanged<Channel> onPick;
 
@@ -104,27 +114,11 @@ class _Group extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s4,
-              AppSpacing.s16,
-              AppSpacing.s4,
-              AppSpacing.s8,
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                title!,
-                style: AppText.caption.copyWith(
-                  color: tokens.textSecondary,
-                  fontWeight: AppWeights.semi,
-                ),
-              ),
-            ),
-          )
-        else
-          const SizedBox(height: AppSpacing.s12),
+        if (title case final title?)
+          SettingsSectionHeader(
+            title,
+            topGap: isFirst ? kSettingsFirstTitleGap : kDenseSectionTopGap,
+          ),
         DecoratedBox(
           decoration: BoxDecoration(
             color: tokens.surfaceRaised,

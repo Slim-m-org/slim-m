@@ -11,54 +11,70 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'settings_section_header.dart';
 
-/// The same secret in the shape another kind of program expects.
-class SettingsSecretTwin {
-  const SettingsSecretTwin({
+/// One value to copy, drawn on one line.
+class SecretField {
+  const SecretField({
     required this.label,
     required this.value,
-    required this.valueSemanticsLabel,
     required this.copyLabel,
-    this.beside,
+    this.summary,
   });
 
-  /// Which program takes it.
   final String label;
   final String value;
-  final String valueSemanticsLabel;
+
+  /// Names the copy button, which is only an icon.
   final String copyLabel;
 
-  /// Something that is no secret and goes into the same program.
-  final ({String label, String value, String copyLabel})? beside;
+  /// Drawn in place of [value], where that is several lines or repeats another field.
+  final String? summary;
 }
 
-/// [value] stays on screen until [onDismiss]; the server keeps only a hash.
+/// A whole file to copy or save, as the main thing on the card.
+class SecretFile {
+  const SecretFile({
+    required this.text,
+    required this.copyLabel,
+    required this.onSave,
+    required this.steps,
+    this.isComplete = true,
+  });
+
+  final String text;
+  final String copyLabel;
+
+  /// False when the person dismissed the save step.
+  final Future<bool> Function() onSave;
+
+  /// What to do with it, one line each; a part between backticks is drawn as code.
+  final List<String> steps;
+
+  /// False while the card still asks for something that belongs in it.
+  final bool isComplete;
+}
+
+/// [fields] stay on screen until [onDismiss]; the server keeps only a hash.
 class SettingsSecretReveal extends StatefulWidget {
   const SettingsSecretReveal({
     super.key,
-    required this.warning,
-    required this.value,
-    required this.valueSemanticsLabel,
-    required this.copyLabel,
+    required this.title,
+    required this.fields,
     required this.onDismiss,
-    this.extraCopyLabel,
-    this.extraCopyValue,
-    this.label,
-    this.twin,
+    this.file,
+    this.rows = const [],
+    this.waiting,
   });
 
-  final String warning;
-  final String value;
-  final String valueSemanticsLabel;
-  final String copyLabel;
+  final String title;
+  final List<SecretField> fields;
+  final SecretFile? file;
+
+  /// Rows that lead to [file], which then follows them in place of leading the card.
+  final List<Widget> rows;
+
+  /// What cannot be done before [onDismiss], beside the button for it.
+  final String? waiting;
   final VoidCallback onDismiss;
-
-  /// A second copy action for the same secret in another shape, never drawn.
-  final String? extraCopyLabel;
-  final String? extraCopyValue;
-
-  /// Which program takes [value], said where there is a [twin].
-  final String? label;
-  final SettingsSecretTwin? twin;
 
   @override
   State<SettingsSecretReveal> createState() => _SettingsSecretRevealState();
@@ -66,9 +82,26 @@ class SettingsSecretReveal extends StatefulWidget {
 
 class _SettingsSecretRevealState extends State<SettingsSecretReveal> {
   static const _confirmationHold = Duration(seconds: 2);
-  String? _copiedLabel;
-  bool _copyFailed = false;
+  static const _saved = 'Saved';
+  String? _done;
+  String? _refused;
+  bool _saveFailed = false;
   Timer? _reset;
+
+  @override
+  void initState() {
+    super.initState();
+    // It stands above a list, whose lower rows can ask for it from out of sight.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || Scrollable.maybeOf(context) == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: AppMotion.reduced(context, AppMotion.base),
+        ),
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -76,120 +109,255 @@ class _SettingsSecretRevealState extends State<SettingsSecretReveal> {
     super.dispose();
   }
 
-  Future<void> _copy(String label, String text) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-    } on Object catch (error, stack) {
-      api.reportFailure(api.LogTag.ui, 'copy a one-time secret', error, stack);
-      if (mounted) setState(() => _copyFailed = true);
-      return;
-    }
+  /// [what] names the button that says so for a moment.
+  void _confirm(String what) {
     if (!mounted) return;
     setState(() {
-      _copiedLabel = label;
-      _copyFailed = false;
+      _done = what;
+      _refused = null;
+      _saveFailed = false;
     });
     _reset?.cancel();
     _reset = Timer(_confirmationHold, () {
-      if (mounted) setState(() => _copiedLabel = null);
+      if (mounted) setState(() => _done = null);
     });
   }
 
-  Widget _secret(AppTokens tokens, String? label, String value, String said) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s4,
-        children: [
-          if (label != null)
+  Future<void> _copy(String copyLabel, String value) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: value));
+    } on Object catch (error, stack) {
+      api.reportFailure(api.LogTag.ui, 'copy a one-time secret', error, stack);
+      if (mounted) setState(() => _refused = value);
+      return;
+    }
+    _confirm(copyLabel);
+  }
+
+  Future<void> _save(SecretFile file) async {
+    try {
+      if (await file.onSave()) _confirm(_saved);
+    } on Object catch (error, stack) {
+      api.reportFailure(api.LogTag.ui, 'save a one-time secret', error, stack);
+      if (mounted) setState(() => _saveFailed = true);
+    }
+  }
+
+  Widget _heading(AppTokens tokens) => Row(
+    spacing: AppSpacing.s12,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              label,
-              style: AppText.label.copyWith(color: tokens.textSecondary),
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.ui.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: AppWeights.semi,
+              ),
             ),
-          SelectableText(value, style: AppText.code, semanticsLabel: said),
-        ],
-      );
-
-  Widget _actions(List<Widget> buttons) => Wrap(
-    spacing: AppSpacing.s8,
-    runSpacing: AppSpacing.s8,
-    children: buttons,
+            Text(
+              'Shown only once.',
+              style: AppText.caption.copyWith(color: tokens.warnText),
+            ),
+            if (widget.waiting case final waiting?)
+              Text(
+                waiting,
+                style: AppText.caption.copyWith(color: tokens.textSecondary),
+              ),
+          ],
+        ),
+      ),
+      AppButton(
+        label: 'Done',
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.sm,
+        onPressed: widget.onDismiss,
+      ),
+    ],
   );
 
-  Widget _copyButton(
-    String label,
-    String text, {
-    AppButtonVariant variant = AppButtonVariant.secondary,
-  }) => AppButton(
-    label: _copiedLabel == label ? 'Copied' : label,
-    variant: variant,
-    size: AppButtonSize.sm,
-    icon: AppIcons.copy,
-    onPressed: () => _copy(label, text),
+  TableRow _row(AppTokens tokens, SecretField field) => TableRow(
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(right: AppSpacing.s12),
+        child: Text(
+          field.label,
+          style: AppText.label.copyWith(color: tokens.textSecondary),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
+        child: _ValueBox(
+          field: field,
+          isCopied: _done == field.copyLabel,
+          onCopy: () => _copy(field.copyLabel, field.value),
+        ),
+      ),
+    ],
   );
 
-  Widget _done() => AppButton(
-    label: 'Done',
-    variant: AppButtonVariant.secondary,
-    size: AppButtonSize.sm,
-    onPressed: widget.onDismiss,
-  );
+  List<Widget> _file(AppTokens tokens, SecretFile file) => [
+    Wrap(
+      spacing: AppSpacing.s8,
+      runSpacing: AppSpacing.s8,
+      children: [
+        AppButton(
+          label: _done == file.copyLabel ? 'Copied' : file.copyLabel,
+          icon: _done == file.copyLabel ? AppIcons.check : AppIcons.copy,
+          variant: AppButtonVariant.primary,
+          disabled: !file.isComplete,
+          onPressed: () => _copy(file.copyLabel, file.text),
+        ),
+        AppButton(
+          label: _done == _saved ? _saved : 'Save',
+          icon: _done == _saved ? AppIcons.check : AppIcons.download,
+          disabled: !file.isComplete,
+          onPressed: () => _save(file),
+        ),
+      ],
+    ),
+    if (_saveFailed)
+      const AppErrorState(message: 'Could not save. Copy it instead.'),
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.s4,
+      children: [
+        for (final (index, step) in file.steps.indexed)
+          _Step(number: index + 1, text: step),
+      ],
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final file = switch (widget.file) {
+      final file? => _file(tokens, file),
+      null => const <Widget>[],
+    };
     return SettingsSectionCard(
+      topGap: kSettingsFirstCardGap,
       children: [
         SettingsCardBlock(
-          gap: AppSpacing.s12,
+          gap: file.isEmpty ? AppSpacing.s8 : AppSpacing.s12,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.s8,
-              children: [
-                Icon(AppIcons.warning, size: 18, color: tokens.warnText),
-                Expanded(
-                  child: Text(
-                    widget.warning,
-                    style: AppText.caption.copyWith(color: tokens.textPrimary),
-                  ),
-                ),
-              ],
+            _heading(tokens),
+            if (widget.rows.isEmpty) ...file,
+            Table(
+              columnWidths: const {0: IntrinsicColumnWidth()},
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [for (final f in widget.fields) _row(tokens, f)],
             ),
-            _secret(
-              tokens,
-              widget.label,
-              widget.value,
-              widget.valueSemanticsLabel,
-            ),
-            _actions([
-              _copyButton(
-                widget.copyLabel,
-                widget.value,
-                variant: AppButtonVariant.primary,
-              ),
-              if (widget.extraCopyLabel case final label?)
-                _copyButton(label, widget.extraCopyValue ?? widget.value),
-              if (widget.twin == null) _done(),
-            ]),
-            if (widget.twin case final twin?) ...[
-              _secret(tokens, twin.label, twin.value, twin.valueSemanticsLabel),
-              if (twin.beside case final beside?)
-                _secret(tokens, beside.label, beside.value, beside.value),
-              _actions([
-                _copyButton(twin.copyLabel, twin.value),
-                if (twin.beside case final beside?)
-                  _copyButton(beside.copyLabel, beside.value),
-                _done(),
-              ]),
-            ],
-            if (_copyFailed)
+            if (_refused case final value?) ...[
               const AppErrorState(
-                message:
-                    'Could not copy. Select the text above and copy it by hand.',
+                message: 'Could not copy. Select the text below instead.',
               ),
+              SelectableText(value, style: AppText.code),
+            ],
           ],
         ),
+        ...widget.rows,
+        if (widget.rows.isNotEmpty && file.isNotEmpty)
+          SettingsCardBlock(gap: AppSpacing.s12, children: file),
       ],
+    );
+  }
+}
+
+/// One numbered line of [SecretFile.steps].
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.text});
+
+  final int number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final style = AppText.ui.copyWith(color: tokens.textPrimary);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: AppSpacing.s8,
+      children: [
+        Text('$number.', style: style.copyWith(color: tokens.textSecondary)),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                for (final (index, part) in text.split('`').indexed)
+                  TextSpan(
+                    text: part,
+                    style: index.isOdd
+                        ? AppText.code.copyWith(color: tokens.textPrimary)
+                        : style,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ValueBox extends StatelessWidget {
+  const _ValueBox({
+    required this.field,
+    required this.isCopied,
+    required this.onCopy,
+  });
+
+  final SecretField field;
+  final bool isCopied;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.surfaceSunken,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(
+          left: AppSpacing.s12,
+          right: AppSpacing.s4,
+          top: AppSpacing.s4,
+          bottom: AppSpacing.s4,
+        ),
+        child: Row(
+          spacing: AppSpacing.s8,
+          children: [
+            Expanded(
+              // The label and the button say what this is; nobody wants a token read aloud.
+              child: ExcludeSemantics(
+                child: Text(
+                  field.summary ?? field.value,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.code.copyWith(color: tokens.textPrimary),
+                ),
+              ),
+            ),
+            AppIconButton(
+              icon: isCopied ? AppIcons.check : AppIcons.copy,
+              size: AppIconButtonSize.sm,
+              iconSize: AppSizes.icon16,
+              semanticLabel: isCopied ? 'Copied' : field.copyLabel,
+              tooltip: isCopied ? 'Copied' : field.copyLabel,
+              onPressed: onCopy,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

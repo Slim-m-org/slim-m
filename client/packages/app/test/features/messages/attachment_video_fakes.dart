@@ -64,9 +64,12 @@ Future<void> pumpFakedVideoPlayer(
 /// controller's GL texture, which a headless test never gets, so a load that
 /// succeeds never resolves here and the ready path stays out of reach.
 class ScriptedSource implements AttachmentVideoSource {
-  ScriptedSource(this._outcomes);
+  ScriptedSource(this.outcomes);
 
-  final List<Object> _outcomes;
+  final List<Object> outcomes;
+
+  /// Set to have [open] never answer.
+  bool isHeld = false;
   int opens = 0;
   int cancels = 0;
   bool disposed = false;
@@ -78,8 +81,9 @@ class ScriptedSource implements AttachmentVideoSource {
     required api.Attachment attachment,
     required void Function(double? progress) onProgress,
   }) async {
-    final next = _outcomes[opens < _outcomes.length ? opens : 0];
+    final next = outcomes[opens < outcomes.length ? opens : 0];
     opens += 1;
+    if (isHeld) return Completer<Media>().future;
     if (next is Media) return next;
     throw next;
   }
@@ -102,14 +106,38 @@ class FakePlayer implements Player {
   final errors = StreamController<String>.broadcast();
   final playing = StreamController<bool>.broadcast();
   final buffering = StreamController<bool>.broadcast();
+  final volumes = StreamController<double>.broadcast();
+  final heights = StreamController<int?>.broadcast();
   final lifecycle = <String>[];
   final opened = <Playable>[];
   final autoplay = <bool>[];
   bool disposed = false;
   int pauses = 0;
+  int plays = 0;
+  PlaylistMode? playlistMode;
 
   @override
   Future<void> pause() async => pauses += 1;
+
+  @override
+  Future<void> setVolume(double volume) async {
+    lifecycle.add('volume ${volume.round()}');
+    state = state.copyWith(volume: volume);
+    volumes.add(volume);
+  }
+
+  /// What the real player says once it has read the first picture.
+  void reportSize(int width, int height) {
+    state = state.copyWith(width: width, height: height);
+    heights.add(height);
+  }
+
+  @override
+  Future<void> play() async => plays += 1;
+
+  @override
+  Future<void> setPlaylistMode(PlaylistMode playlistMode) async =>
+      this.playlistMode = playlistMode;
 
   @override
   late final PlayerStream stream = _FakeStream(this);
@@ -131,6 +159,8 @@ class FakePlayer implements Player {
     await errors.close();
     await playing.close();
     await buffering.close();
+    await volumes.close();
+    await heights.close();
   }
 
   @override
@@ -158,6 +188,18 @@ class _FakeStream implements PlayerStream {
 
   @override
   Stream<bool> get buffering => _player.buffering.stream;
+
+  @override
+  Stream<double> get volume => _player.volumes.stream;
+
+  @override
+  Stream<int?> get height => _player.heights.stream;
+
+  @override
+  Stream<Duration> get position => const Stream.empty();
+
+  @override
+  Stream<Duration> get duration => const Stream.empty();
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

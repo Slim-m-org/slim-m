@@ -42,6 +42,7 @@ import '../../voice/providers/dm_call_ring_controller.dart';
 import '../../../providers/live_events.dart';
 import '../../messages/providers/message_alert_policy.dart';
 import '../../messages/providers/new_conversation_bundler.dart';
+import 'flap_gate.dart';
 import 'notification_sound_rules.dart';
 import 'notification_sound_settings.dart';
 import 'ui_sound_settings.dart';
@@ -139,6 +140,8 @@ class NotificationSoundController {
   /// comment for why null is what keeps the room's existing occupants from
   /// reading as a burst of live joins the moment this device arrives.
   Set<String>? _rosterBaseline;
+
+  final _flaps = FlapGate();
 
   // --- Messages ---
 
@@ -265,6 +268,8 @@ class NotificationSoundController {
   /// tells the two apart: the stale reading carries the exact same list
   /// instance, since nothing copied a new one into it.
   void _handleRosterChange(VoiceState? previous, VoiceState next) {
+    final over = next.state == VoiceSessionState.idle && !next.rejoining;
+    if (over || next.channelId != previous?.channelId) _flaps.clear();
     if (next.state != VoiceSessionState.connected) {
       _rosterBaseline = null;
       return;
@@ -278,16 +283,19 @@ class NotificationSoundController {
     final diff = diffRoster(_rosterBaseline, current);
     _rosterBaseline = diff.baseline;
     if (diff.joined.isNotEmpty) _stopRingback();
-    if (diff.joined.isEmpty && diff.left.isEmpty) return;
+    // Asked before the toggles below, so the gate sees every change.
+    final arrived = diff.joined.where(_flaps.joined).toList();
+    final gone = diff.left.where(_flaps.left).toList();
+    if (arrived.isEmpty && gone.isEmpty) return;
     if (!_ref.read(voiceSettingsControllerProvider).joinLeaveSoundsEnabled) {
       return;
     }
     // +1 for this device's own presence, excluded from `current` above.
     if (current.length + 1 > soundsDisabledAboveParticipants) return;
-    if (diff.joined.isNotEmpty) {
+    if (arrived.isNotEmpty) {
       unawaited(_player.play(NotificationSound.memberJoin));
     }
-    if (diff.left.isNotEmpty) {
+    if (gone.isNotEmpty) {
       unawaited(_player.play(NotificationSound.memberLeave));
     }
   }

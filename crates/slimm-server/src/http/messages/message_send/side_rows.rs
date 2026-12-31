@@ -11,7 +11,9 @@ use crate::http::messages::{message_components, message_forwards, message_layout
 use crate::http::post_commit::after_commit;
 use crate::http::thread_care::bring_in;
 use crate::http::webhook_pictures;
-use crate::store::{AttachmentSummary, Embed, ForwardSummary, Sent};
+use crate::ids::UserId;
+use crate::state::AppState;
+use crate::store::{AttachmentSummary, Embed, ForwardSummary, OnDiscord, Sent};
 
 /// The rows as they are stored now, which on a retry may be another send's.
 pub(super) struct SideRows {
@@ -21,6 +23,7 @@ pub(super) struct SideRows {
     pub embeds: Vec<Embed>,
     pub components: Vec<ComponentRow>,
     pub layout: Option<Vec<Piece>>,
+    pub on_discord: OnDiscord,
     /// Whether there is nothing but the words, so that nobody has to look.
     pub is_plain: bool,
 }
@@ -64,7 +67,8 @@ pub(super) async fn keep(sender: &Sender<'_>, ready: &mut Ready, sent: &Sent) ->
         && look.picture.is_none()
         && look.layout.is_none()
         && ready.press.is_none()
-        && ready.repost_author.is_none();
+        && ready.repost_author.is_none()
+        && !ready.to_discord;
     let layout = look.layout.as_deref();
     let layout = message_layouts::store_and_reload(state, id, sent.fresh, layout).await;
     let layout = after_commit("its layout", layout);
@@ -92,6 +96,23 @@ pub(super) async fn keep(sender: &Sender<'_>, ready: &mut Ready, sent: &Sent) ->
         embeds: after_commit("its embeds", embeds),
         components: after_commit("its components", components),
         layout,
+        on_discord: match ready.to_discord {
+            true => on_discord(state, (user, sent)).await,
+            false => OnDiscord::default(),
+        },
         is_plain,
     }
+}
+
+/// What became of an answer that goes to Discord. Sending it again asks once more for one that
+/// was refused.
+async fn on_discord(state: &AppState, (user, sent): (UserId, &Sent)) -> OnDiscord {
+    let id = sent.message.id;
+    if !sent.fresh {
+        let links = &state.discord_links;
+        let again = links.answer_again(state, (user, &sent.message)).await;
+        after_commit("sending it to Discord again", again);
+    }
+    let known = state.store.message_on_discord(id).await;
+    after_commit("what Discord has of it", known)
 }

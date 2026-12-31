@@ -47,6 +47,14 @@ pub struct ReactorCursor {
     pub user_id: UserId,
 }
 
+/// What [`Store::clear_reactions`] took away.
+#[derive(Debug, Default)]
+pub struct ClearedReactions {
+    pub gone: Vec<(String, UserId)>,
+    /// Whether counts copied from Discord were among it.
+    pub had_copied: bool,
+}
+
 /// Why adding a reaction failed.
 #[derive(Debug)]
 pub enum ReactError {
@@ -165,14 +173,14 @@ impl Store {
     }
 
     /// Takes away other people's reactions: all of them, those with one emoji, or one person's.
-    /// Returns what went, as emoji and reactor.
+    /// Counts copied from Discord name nobody, so they go with all but the last.
     pub async fn clear_reactions(
         &self,
         Turn { mut tx, .. }: Turn,
         message_id: MessageId,
         emoji: Option<&str>,
         user_id: Option<UserId>,
-    ) -> anyhow::Result<Vec<(String, UserId)>> {
+    ) -> anyhow::Result<ClearedReactions> {
         let other = match emoji {
             Some(emoji) => Some(spellings(&mut tx, emoji).await?[1].clone()),
             None => None,
@@ -189,6 +197,19 @@ impl Store {
         )
         .fetch_all(&mut *tx)
         .await?;
+        let mut copied = 0;
+        if user_id.is_none() {
+            copied = sqlx::query!(
+                "DELETE FROM imported_reactions
+                  WHERE message_id = ?1 AND (?2 IS NULL OR emoji IN (?2, ?3))",
+                message_id,
+                emoji,
+                other
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
         // The write lock is held, so each distinct key is looked up once, not once per person.
         let mut shown_as: HashMap<String, String> = HashMap::new();
         let mut counted = HashSet::with_capacity(gone.len());
@@ -207,7 +228,10 @@ impl Store {
             }
         }
         tx.commit().await?;
-        Ok(told)
+        Ok(ClearedReactions {
+            gone: told,
+            had_copied: copied > 0,
+        })
     }
 
     /// Moves every reaction stored under a key `rekey` renames to its new key,

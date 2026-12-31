@@ -144,7 +144,7 @@ void main() {
           waitsToJoin: waits,
         );
     expect(to(Routes.channels), Routes.joinWait);
-    expect(to(Routes.adminJoining), Routes.joinWait);
+    expect(to(Routes.spaceSettings), Routes.joinWait);
     expect(to(Routes.signIn), Routes.joinWait);
     expect(to(Routes.joinWait), isNull);
     expect(to(Routes.joinWait, waits: false), Routes.channels);

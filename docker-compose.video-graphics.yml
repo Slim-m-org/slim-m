@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+#
+# Lets the video transcoder use this machine's Intel graphics, which is several times faster and leaves the processor alone.
+# An overlay on docker-compose.yml: add it to COMPOSE_FILE in .env, for example
+#
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.video-graphics.yml
+#
+# deploy/README.md, Compressing stored videos, says how to find the group. When the graphics do not work, the transcoder says so in its
+# log and uses the processor.
+
+services:
+  video-transcoder:
+    devices:
+      - ${VIDEO_TRANSCODER_DEVICE:-/dev/dri/renderD128}:/dev/dri/renderD128
+    group_add:
+      - "${VIDEO_TRANSCODER_GRAPHICS_GROUP:?set VIDEO_TRANSCODER_GRAPHICS_GROUP in .env to the number stat -c %g /dev/dri/renderD128 prints}"

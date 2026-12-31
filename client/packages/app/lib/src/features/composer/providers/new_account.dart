@@ -68,5 +68,9 @@ String newAccountSentence(String text, String when) {
 }
 
 String newAccountFileSentence(DateTime until, {required bool use24Hour}) =>
-    'New accounts can\'t send files or pictures until '
-    '${newAccountWhen(until, use24Hour: use24Hour)}.';
+    '$_filesHeld${newAccountWhen(until, use24Hour: use24Hour)}.';
+
+const _filesHeld = 'New accounts can\'t send files or pictures until ';
+
+bool isNewAccountFileSentence(String? sentence) =>
+    sentence != null && sentence.startsWith(_filesHeld);

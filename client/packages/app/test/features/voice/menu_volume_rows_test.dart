@@ -35,7 +35,7 @@ void main() {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     MenuVolumeRow(
-                      label: 'Volume for you',
+                      label: 'Voice volume',
                       identity: 'u-ada',
                       controller: controller,
                       autofocus: false,
@@ -61,7 +61,7 @@ void main() {
       tester.getRect(find.bySubtype<MenuVolumeRow>().first).bottom,
       voice.bottom,
     );
-    for (final label in ['Volume for you', 'Stream volume']) {
+    for (final label in ['Voice volume', 'Stream volume']) {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
       expect(paragraph.didExceedMaxLines, isFalse, reason: label);
       // Words and track share an edge; the slider's own box starts left of its track.
@@ -91,7 +91,7 @@ void main() {
                 child: SizedBox(
                   width: 280,
                   child: MenuVolumeRow(
-                    label: 'Volume for you',
+                    label: 'Voice volume',
                     identity: 'u-ada',
                     controller: controller,
                     autofocus: false,
@@ -103,7 +103,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Volume for you'), warnIfMissed: false);
+    await tester.tap(find.text('Voice volume'), warnIfMissed: false);
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('100%'), findsOneWidget);
 

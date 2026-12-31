@@ -40,7 +40,7 @@ use crate::emoji::{self, AddError};
 use crate::ids::EmojiId;
 use crate::media;
 use crate::ratelimit::Class;
-use crate::store::CustomEmoji;
+use crate::store::{CustomEmoji, is_native_name};
 
 /// The JSON body of a [`bulk_upload`] request base64-encodes every image, so
 /// the wire body inflates by roughly a third over the decoded bytes
@@ -128,12 +128,14 @@ struct BulkUploadRequest {
 
 // --- Handlers ---
 
-/// Every emoji in the deployment, for any authenticated caller.
+/// Every emoji in the deployment, for any authenticated caller, and after them those of other
+/// servers that copied messages have which this caller may read.
 async fn list(
-    AuthedLimited(_ctx): AuthedLimited<AUTHED_READ>,
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<CustomEmojiDto>>, ApiError> {
-    let emoji = state.store.list_custom_emoji().await?;
+    let mut emoji = state.store.list_custom_emoji().await?;
+    emoji.extend(state.store.list_copied_emoji(ctx.user_id).await?);
     Ok(Json(emoji.into_iter().map(CustomEmojiDto::from).collect()))
 }
 
@@ -329,6 +331,8 @@ async fn remove(
     let id = parse_id(&emoji_id)?;
     if let Some(in_space) = state.store.delete_custom_emoji(id).await? {
         state.hub.emoji_changed(in_space);
+    } else if state.store.remove_copied_emoji(id).await? {
+        state.hub.emoji_changed(false);
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -353,6 +357,13 @@ async fn image(
     Path(emoji_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
+    // An emoji that came with copied messages is also asked for by the name in their text.
+    if let Some(sha256) = state.store.copied_emoji_sha256(&emoji_id).await? {
+        return picture(&state, &sha256).await;
+    }
+    if is_native_name(&emoji_id) {
+        return Err(ApiError::NotFound("emoji not found"));
+    }
     image_of(&state, parse_id(&emoji_id)?).await
 }
 
@@ -363,11 +374,14 @@ pub(crate) async fn image_of(state: &AppState, id: EmojiId) -> Result<Response, 
         .custom_emoji_sha256(id)
         .await?
         .ok_or(ApiError::NotFound("emoji not found"))?;
+    picture(state, &sha256).await
+}
 
-    let hex = media::to_hex(&sha256);
+async fn picture(state: &AppState, sha256: &[u8]) -> Result<Response, ApiError> {
+    let hex = media::to_hex(sha256);
     let meta = state
         .store
-        .attachment_summary(&sha256)
+        .attachment_summary(sha256)
         .await?
         .ok_or(ApiError::NotFound("emoji not found"))?;
     let bytes = state.media.read_attachment(&hex).await.map_err(|err| {

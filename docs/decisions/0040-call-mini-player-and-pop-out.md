@@ -95,7 +95,7 @@ A pop-out is a `RegularWindow` hosted through `ViewAnchor`, so it renders the sa
 There is no second subscription, no second decode and no server token route, which is why `desktop_multi_window` (second engine) was not taken.
 - The gate is `isWindowingEnabled`, read from the compile-time define `FLUTTER_ENABLED_FEATURE_FLAGS`, and it is not guarded by `kDebugMode`, so a release build honours it.
 - The flutter tool only sets that define on the master channel and rejects it from `--dart-define`, so `client/packages/app/linux/flutter/CMakeLists.txt` appends it to `FLUTTER_TOOL_ENVIRONMENT`.
-- `popout_windowing_native.dart` and `popout_windowing_win32.dart` are the only files that import the internal API, so a framework change lands there.
+- `popout_windowing_linux.dart` and `popout_windowing_win32.dart` are the only files that make windows, and with `popout_windowing_native.dart`, which picks one, and `popout_view_focus.dart`, which follows the keyboard, the only ones that import the internal API, so a framework change lands there.
 - The API is marked unstable, so a Flutter upgrade can break the build; treat a bump as needing a pop-out check.
 - macOS builds do not carry the flag yet, so `popOutSupportedProvider` is false there and no button shows.
 - Since 2026-11-22 Windows carries it too (`client/packages/app/windows/flutter/CMakeLists.txt`).
@@ -121,6 +121,18 @@ There is no second subscription, no second decode and no server token route, whi
 - Keep-above still sits under a focused full screen window, so on KWin the pop-out also gets a window rule in the user's `kwinrulesrc` that puts the window titled `slim-m pop-out` in the popup layer (`kwin_window_rule.dart`).
   It is written only where KWin is running, once per pop-out (a rule already in place is left alone and KWin is told to reload only when something changed), and a failed write is reported rather than ignored.
   Closing the pop-out removes the group and its entry in the rule list again, so nothing stays in the user's config; a crash can leave the rule behind, and the next pop-out reuses it.
+- Since 2026-12-29 (a user asked for it) a pop-out can go full screen: a button beside close, F, or a double click, and Escape to leave.
+  It is the platform's own full screen (`RegularWindowController.setFullscreen`), so the window manager picks the screen the window is on and puts the window back afterwards.
+  - The view draws no drag surface and no resize edges then, and its controls and the pointer go after a rest as in the main window's full screen view.
+  - A press on the picture is no drag yet; the first few pixels of movement are. A drag gives the pointer to the window manager, so one begun on the press swallowed the double click.
+  - On Linux the state is whatever the window manager reports, so its own shortcut works too.
+    The video's shape has to let go of the window before full screen is asked for: GTK otherwise cuts the size the compositor hands out down to that shape.
+    Full screen that a Wayland compositor starts itself comes too late for that, so the window leaves it and asks again once, half a second later.
+  - Keep-above is off for the time it lasts, or nothing could be brought in front of it.
+    KWin's rule goes by the window's title and is shared by every pop-out, so a full screen one takes another title (`popOutFullScreenTitle`) and leaves the rule in place for the others.
+    KWin numbers windows that share a title ("slim-m pop-out <2>"), and the keep-above script means those too.
+  - A picture that changed shape meanwhile gets a window of its new shape on the way back, at the width the window had.
+  - On Windows see "Full screen on Windows" in `docs/window-states.md`.
 - `decorated: false` alone is not enough on KWin under Wayland: GTK3 then asks for server-side decorations and KWin draws its own title bar. The window also announces client-side decorations (`gdk_wayland_window_announce_csd`) before it first maps, since GTK only sends the mode at map time.
 - Checked on the owner's KDE Wayland box with a release build, a real LiveKit SFU and a remote camera: the window renders live video and keeps updating while the main window is minimised.
 

@@ -114,11 +114,9 @@ const _offline = (
 }
 
 /// A refusal from a server that had just said [username] has an account, so
-/// only the password can be wrong. Someone new learns the name is not free.
-(SignInErrorField, String) wrongPasswordFor(String username) => (
-  SignInErrorField.password,
-  'Wrong password for $username. New here? That username is taken.',
-);
+/// only the password can be wrong.
+(SignInErrorField, String) wrongPasswordFor(String username) =>
+    (SignInErrorField.password, 'Wrong password for $username.');
 
 const _blockedByBrowser = (
   SignInErrorField.server,

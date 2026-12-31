@@ -70,8 +70,13 @@ pub(crate) struct TakenOut {
     pub cleared: Cleared,
 }
 
+/// Whether message `id` came with a copied server.
+pub(in crate::store) fn is_copied_message(id: Uuid, key: &[u8; 32]) -> bool {
+    is_copied(id, Kind::Message, key)
+}
+
 /// Whether an id was made from one of Discord's, or because of one.
-fn is_copied(id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
+pub(super) fn is_copied(id: Uuid, kind: Kind, key: &[u8; 32]) -> bool {
     let mut made_up = *key;
     made_up[0] ^= 0xff;
     [key, &made_up]

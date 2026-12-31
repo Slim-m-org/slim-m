@@ -90,7 +90,7 @@ The theme editor finishes what the file format promised: you can now make a them
   The colours linked to each (sunken and raised; fill, ring and focus; secondary and disabled), and the warning tint to Warning text, follow by the same HSL change until they are edited themselves.
   Links live only in the editor session, every session starts with all of them on and Start from turns them back on; the file never stores them, since the format refuses unknown keys.
 - The 19 tokens are grouped as Surfaces, Text, Accent, Borders, Status and Other: a two-column grid of tiles from 480 of content, and six collapsible groups with each opacity slider under its colour below it.
-  The picker is the design system's `AppColourPicker`, inline from 480 of content and in `showAppColourPicker` below it, both previewing live through `onChanged`, committing with Done and reverting with Cancel.
+  The picker is the design system's `AppColourPicker`, inline from 480 of content and as a sheet through `pickAppColour` below it, both previewing live through `onChanged`, committing with Done and reverting with Cancel.
   It says what a colour also sets and checks contrast live as it moves; the three tokens that may carry alpha get their opacity slider inside it.
 - The contrast floors are data (`themeContrastChecks`) and the parser reports the same sentences.
   Failing floors are grouped by the colour to change, each with what to do and a Fix that clears all of that colour's checks; "Fix all" covers every one, and Save, Publish and Export refuse while any fails.

@@ -161,6 +161,25 @@ void main() {
     expect(find.text('Could not load the list.'), findsNothing);
   });
 
+  testWidgets('with fromTop it waits and fails that far down, in the middle', (
+    tester,
+  ) async {
+    Widget view({Object? error}) => AppAsyncView<List<int>>(
+          value: AppAsyncState(error: error),
+          data: (context, list) => const SizedBox(),
+          errorMessage: 'Could not load the list.',
+          fromTop: 16,
+        );
+    await _pump(tester, view());
+    final spinner = tester.getRect(find.byType(AppSpinner));
+    expect(spinner.top, 16);
+    expect(spinner.center.dx, 150);
+
+    await _pump(tester, view(error: 'boom'));
+    final error = tester.getRect(find.byType(AppErrorState));
+    expect((error.top, error.left, error.right), (16, 0, 300));
+  });
+
   testWidgets('an empty result is told apart from an error', (tester) async {
     await _pump(
       tester,

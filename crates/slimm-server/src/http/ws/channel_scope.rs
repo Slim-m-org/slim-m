@@ -91,21 +91,21 @@ pub(super) fn channel_of(event: &Event) -> Option<ChannelId> {
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
+        | Event::ImportChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
+        | Event::HostChanged { .. }
         | Event::AccountNotificationsChanged { .. }
-        | Event::EphemeralMessage { .. }
+        | Event::BotReply(_)
         | Event::InteractionCreated { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
-        | Event::CommandTaken { .. }
-        | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
-        | Event::InteractionForm { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::SpaceListChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::CallRingDeclined(_)

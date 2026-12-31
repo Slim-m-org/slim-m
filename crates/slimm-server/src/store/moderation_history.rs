@@ -31,6 +31,7 @@ use uuid::Uuid;
 
 use super::Store;
 use super::reports::Report;
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 /// One `moderation_audit_log` row, read back for the history feed. Never
@@ -153,13 +154,24 @@ impl Store {
             });
         }
 
-        merged.sort_by(|a, b| {
+        merged.arrange_by(|a, b| {
             event_time(b)
                 .cmp(&event_time(a))
                 .then_with(|| tie_key(b).cmp(&tie_key(a)))
         });
         merged.truncate(limit.max(0) as usize);
         Ok(merged)
+    }
+
+    /// Every channel that bears `name`, deleted ones too.
+    pub async fn channels_ever_named(&self, name: &str) -> anyhow::Result<Vec<ChannelId>> {
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: ChannelId" FROM channels WHERE name = ? AND kind != 'dm'"#,
+            name
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids)
     }
 
     /// Resolved reports only, newest-resolved first - the mirror image of

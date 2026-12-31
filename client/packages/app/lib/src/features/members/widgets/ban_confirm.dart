@@ -14,12 +14,12 @@ Future<String?> confirmBan(BuildContext context, String name) =>
       title: 'Ban $name from this Space?',
       // "cannot sign in again" is about this account, not this person.
       message:
-          'They will be signed out and cannot sign in again, and any '
-          'invites they handed out stop working. They lose their private '
-          'threads. Everything they wrote stays, '
-          'still shown as theirs. You can let them back in later. '
-          'This does not stop them making a new account and rejoining, '
-          'especially if this Space is open to anyone with a link.',
+          'They will be signed out and cannot sign in again, and any invites '
+          'they created stop working. They lose their private threads. '
+          'Everything they wrote stays, still shown as theirs. You can let '
+          'them back in later. This does not stop them making a new account '
+          'and rejoining, especially if this Space is open to anyone with a '
+          'link.',
       confirmLabel: 'Ban',
       fieldNote: 'Others who can ban, and bots, can read this reason.',
     );

@@ -79,7 +79,7 @@ class _JoinWaitScreenState extends ConsumerState<JoinWaitScreen> {
           ? wait.isUnreachable
                 ? const JoinWaitFrame(
                     title: 'Could not reach this Space',
-                    subtitle: 'Trying again by itself.',
+                    subtitle: 'Retrying automatically.',
                   )
                 : const Center(child: AppSpinner(size: AppSpinnerSize.lg))
           : _page(status),
@@ -125,7 +125,7 @@ class _OpensByItself extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            'This page opens the Space by itself.',
+            'This page opens the Space automatically.',
             style: AppText.body.copyWith(color: tokens.textPrimary),
           ),
         ),

@@ -250,6 +250,7 @@ async fn create(
                 slow_mode_window_ms,
                 read_by_author: true,
                 hides_previews: sent_as.hides_previews,
+                to_discord: None,
                 wake,
             },
         )

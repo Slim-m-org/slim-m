@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart'
 
 import 'audio_event_scope.dart';
 import 'audio_gain.dart' as rtc_gain;
+import 'call_seal.dart';
 import 'join_failure.dart';
 import 'join_timings.dart';
 import 'video_orphans.dart';
@@ -91,7 +92,7 @@ class VoiceCallFlow {
   /// Whether the SFU lets this client publish, each time it changes mid-call.
   Stream<bool> get publishPermission => _publishPermission.stream;
 
-  /// Joins a room with a server-minted token; [canPublish] only stops a listen-only join from opening the microphone, and rejoining leaves the old connection first.
+  /// Joins a room with a server-minted token, encrypted with [seal] when there is one; [canPublish] only stops a listen-only join from opening the microphone, and rejoining leaves the old connection first.
   /// Overlapping calls serialize, so a second tap or a channel switch mid-connect waits and the state ends as the last caller asked.
   /// A join also waits, up to [kJoinWaitsForLeave], for a leave still tearing down: livekit's cleanup of that room stops the platform audio session.
   /// A leave asked after this join, while it still waits its turn, is the newer ask: the join then opens nothing.
@@ -102,6 +103,7 @@ class VoiceCallFlow {
     bool cameraEnabled = false,
     bool canPublish = true,
     CallAudioPlan audio = CallAudioPlan.standard,
+    CallSeal? seal,
   }) {
     final leavesAtAsk = _leavesAsked;
     final previous = _joining ?? Future<void>.value();
@@ -116,6 +118,7 @@ class VoiceCallFlow {
             cameraEnabled: cameraEnabled,
             canPublish: canPublish,
             audio: audio,
+            seal: seal,
             leavesAtAsk: leavesAtAsk,
           ),
         );
@@ -204,6 +207,7 @@ class VoiceCallFlow {
     required bool cameraEnabled,
     required bool canPublish,
     required CallAudioPlan audio,
+    required CallSeal? seal,
     required int leavesAtAsk,
   }) async {
     // A leave asked while this queued behind another join is the newer ask.
@@ -222,7 +226,7 @@ class VoiceCallFlow {
     droppedWhileSharing = false;
     _setState(VoiceSessionState.connecting);
     final generation = _generation;
-    await _core.devices.forgetUnplugged();
+    await _core.devices.readyToJoin(opensMic: canPublish && microphoneEnabled);
     if (disposed || generation != _generation) return;
     final sessionTaken = _core.audioSession.begin(audio);
     final sessionOwner = _core.audioSession.epoch;
@@ -232,26 +236,28 @@ class VoiceCallFlow {
       unawaited(_core.audioSession.end(owner: sessionOwner));
       return;
     }
-    final joining = _core.createRoom();
+    _core.returns.next();
+    final joining =
+        seal == null ? _core.createRoom() : _core.createSealedRoom(seal);
     room = joining;
     _listen(joining);
     _core.setupLog.start();
     try {
+      if (seal != null) {
+        await seal.ready();
+        if (!identical(room, joining)) return;
+      }
       _core.joinTimings.mark(JoinStage.connectStarted);
       _core.healthWatch.health.signalUrl = Uri.tryParse(url);
+      _core.joinMic.begin(asked: microphoneEnabled);
       await joining.connect(url, token);
       // A leave or newer join took this room mid-connect and tore it down.
       if (!identical(room, joining)) return;
       _connectedRoom = joining;
       _core.joinTimings.mark(JoinStage.connected);
       // Apart from the connect: a muted preview or a token without SPEAK must not fail the join.
-      final wantMic = _core.readiness.mayPublish &&
-          _core.micRecovery.wantedAtJoin(microphoneEnabled);
-      final micFailed = wantMic && !await _core.micRecovery.setEnabled(true);
+      final micOpened = await _core.joinMic.settled();
       if (!identical(room, joining)) return;
-      if (microphoneEnabled) {
-        _core.joinProbe.noteEvent(micFailed ? 'Mic did not open' : 'Mic open');
-      }
       _core.refresh();
       _setState(VoiceSessionState.connected);
       // A slow webcam must not hold "connected" back; see CameraJoin.
@@ -269,10 +275,10 @@ class VoiceCallFlow {
         );
       }
       // Read again: a mute asked while that open was failing must not be retried open.
-      if (micFailed && _core.micRecovery.wantedAtJoin(true)) {
+      if (micOpened == false && _core.micRecovery.wantedAtJoin(true)) {
         _core.micRecovery.retryAfterJoin();
       }
-      if (!wantMic) await _core.readiness.primeMuted();
+      if (micOpened == null) await _core.readiness.primeMuted();
     } catch (e, stack) {
       if (!identical(room, joining)) {
         return AppLog.swallowed(LogTag.voice, 'A join taken over', e, stack);
@@ -300,10 +306,11 @@ class VoiceCallFlow {
           audio.refsOf(joining), trackId, rtc_gain.holdArrivedAudio),
     );
     _cancelEvents = joining.events.listen((event) {
-      _noteTransport(event);
+      noteTransport(_core.healthWatch.health.reconnect, event);
       _core.mic.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
+      if (event is lk.RoomConnectedEvent && room == joining) _onAnswered();
       final replaced = audioReplacedBy(event);
       if (replaced != null) audio.trackReplaced(replaced);
       if (event is lk.TrackSubscribedEvent &&
@@ -318,6 +325,7 @@ class VoiceCallFlow {
           event.publication.source == lk.TrackSource.screenShareVideo &&
           !isSharingScreen(joining.localParticipant)) {
         unawaited(_core.share.ended());
+        _core.freedMemory.giveBackSoon();
       }
       if (event is lk.RoomDisconnectedEvent) {
         return _onDisconnected(event.reason);
@@ -329,6 +337,13 @@ class VoiceCallFlow {
       _core.stats.syncHold();
       _core.refresh();
     });
+  }
+
+  /// The SFU answered; the media connection livekit's own connect waits for is still being made.
+  void _onAnswered() {
+    if (state != VoiceSessionState.connecting || !_core.joinMic.early) return;
+    _connectedRoom = room;
+    _core.joinMic.publish();
   }
 
   /// A full restart publishes again what the call had, so whatever was closed meanwhile lands open.
@@ -370,26 +385,6 @@ class VoiceCallFlow {
           (await track.getReceiverStats())?.packetsReceived,
       onAudio: () => _core.joinTimings.mark(JoinStage.firstRemoteAudio),
     );
-  }
-
-  /// Folds the SDK's reconnect events into [VoiceHealth.reconnect]; observation only.
-  void _noteTransport(lk.RoomEvent event) {
-    final tracker = _core.healthWatch.health.reconnect;
-    switch (event) {
-      case lk.RoomReconnectingEvent():
-        tracker.started(ReconnectKind.restart);
-      case lk.RoomResumingEvent():
-        tracker.started(ReconnectKind.resume);
-      case lk.RoomAttemptReconnectEvent():
-        tracker.attempted(
-          event.attempt,
-          event.maxAttemptsRetry,
-          event.nextRetryDelaysInMs,
-        );
-      case lk.RoomReconnectedEvent():
-        tracker.ended('reconnected');
-      default:
-    }
   }
 
   /// Pauses what a half-repaired transport would only mislead, and rebuilds the roster from the live room once it is back.
@@ -470,6 +465,7 @@ class VoiceCallFlow {
     await _releaseCapture(_core.videoOrphans.takeAll());
     // Nothing else ends it: the call is failed, not left, so no teardown runs.
     await teardownStep(() => _core.audioSession.end(owner: audioOwner));
+    _core.freedMemory.giveBackSoon();
   }
 
   /// Stops capture the room's own disconnect leaves running: the microphone and any video a failed republish orphaned.
@@ -499,6 +495,9 @@ class VoiceCallFlow {
     // Synchronously, and before anything else; see this method's own doc.
     final leaving = room;
     room = null;
+    // Also before anything else, so no reconnect starts while the call ends.
+    _core.returns.current.end();
+    _core.joinMic.drop();
     final videos = _core.videoOrphans.takeAll();
     _core.healthWatch.health.reconnect.ended('left the call');
     _core.camera.cancelJoin();
@@ -525,6 +524,7 @@ class VoiceCallFlow {
     if (leaving != null) {
       await teardownStep(() => leaving.disconnect().timeout(kLeaveGoodbyeWait));
       await teardownStep(leaving.dispose);
+      _core.freedMemory.giveBackSoon();
     }
     await teardownStep(() => _core.audioSession.end(owner: audioOwner));
     if (callEpoch != _callEpoch) return _releaseCapture(videos);

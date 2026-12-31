@@ -18,6 +18,7 @@ const _channel = 'c1';
 Future<void> _pump(
   WidgetTester tester, {
   required List<api.VoiceRosterParticipant> here,
+  AppPresence presence = AppPresence.online,
 }) async {
   const kiki = api.UserProfile(
     id: 'kiki',
@@ -33,7 +34,7 @@ Future<void> _pump(
           _channel,
         ).overrideWith((ref) async => const [kiki]),
         presenceSeedProvider(_channel).overrideWith((ref) async {}),
-        presenceForProvider('kiki').overrideWithValue(AppPresence.online),
+        presenceForProvider('kiki').overrideWithValue(presence),
       ],
       child: MaterialApp(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
@@ -72,6 +73,20 @@ void main() {
     );
 
     expect(find.text('Ann is here'), findsOneWidget);
+    expect(find.textContaining('Kiki is online'), findsOneWidget);
+  });
+
+  testWidgets('someone with another Space on screen is as online', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      here: const [
+        api.VoiceRosterParticipant(userId: 'ann', displayName: 'Ann'),
+      ],
+      presence: AppPresence.elsewhere,
+    );
+
     expect(find.textContaining('Kiki is online'), findsOneWidget);
   });
 }

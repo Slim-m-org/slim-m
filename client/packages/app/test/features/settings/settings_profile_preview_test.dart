@@ -177,7 +177,7 @@ void main() {
           createdAt: 0,
           roleColors: [null, 3],
         ),
-        AppTokens.dark.surfaceRaised,
+        [AppTokens.dark.surfaceRaised],
       ),
     );
   });

@@ -2,8 +2,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# The call-audio listener links libwebrtc, so it builds on its own (decision 0105).
-exclude = ["crates/slimm-listener", "vendor"]
+# The call-audio listener links libwebrtc (decision 0105), and the video transcoder stays out of the server's build (0180).
+exclude = ["crates/slimm-listener", "crates/slimm-video-transcoder", "vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -69,10 +69,9 @@ curve25519-dalek = { version = "4.1", default-features = false }
 # Without `wat`, a parser for modules as text: modules come compiled.
 # `portable-dispatch` keeps a run's native stack flat in every build; see docs/dependencies.md.
 wasmi = { version = "2.0.2", default-features = false, features = ["std", "stable", "validate", "memory64", "portable-dispatch"] }
-# IANA-timezone-aware datetime arithmetic for the notification schedule
-# (decision 0033): `tzdb-bundle-always` embeds the whole tz database in the
-# binary, since the distroless release image ships no /usr/share/zoneinfo.
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always", "serde"] }
+# IANA-timezone-aware datetime arithmetic for the notification schedule (decision 0033).
+# Without its own copy of the zones: the server embeds them deflated (src/time_zones.rs), since the image has no /usr/share/zoneinfo.
+jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 
 # Decodes JPEG/PNG/GIF/WebP to cut the inline attachment preview; every other codec is off (binary size budget, decode attack surface). See docs/dependencies.md.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
@@ -89,6 +88,10 @@ resvg = { version = "=0.50.0", default-features = false, features = ["text", "ra
 # One SQLite for everything that links it, and one that can encrypt its files (decision 0157).
 [patch.crates-io]
 libsqlite3-sys = { path = "vendor/libsqlite3-sys" }
+# Its glyph names as a table, not 444 KB of code; see vendor/lopdf/README.md.
+lopdf = { path = "vendor/lopdf" }
+# No `log` records from its macros, 430 KB of code nothing read; see vendor/tracing/README.md.
+tracing = { path = "vendor/tracing" }
 
 [profile.dev]
 # Line tables, not full DWARF. Each integration test binary statically links

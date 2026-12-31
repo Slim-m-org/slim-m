@@ -2,171 +2,83 @@
 /// The first card after a copy: what the owner needs to open the doors.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:slimm_api/api.dart' show ImportOrigin;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../invite_link.dart';
-import '../../../providers/providers.dart';
-import '../../../providers/server_info.dart';
-import '../../../providers/toasts.dart';
 import '../../../routing/routes.dart';
-import '../../../widgets/run_guarded.dart';
-import '../../members/providers/member_actions.dart';
+import '../../auth/widgets/new_device_banner_host.dart' show signInWhen;
+import '../../host/providers/host.dart';
+import '../../settings/providers/display_preferences.dart';
 import '../../settings/widgets/settings_detail_row.dart';
-import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
-import '../providers/claim_requests.dart';
-import '../providers/move_server_words.dart';
-import '../../../widgets/copy_with_notice.dart';
+import '../providers/move_step.dart';
 
-/// Long enough for people who rarely look there.
-const _inviteLifetime = Duration(days: 30);
+class MoveServerReady extends ConsumerWidget {
+  const MoveServerReady(this.way, {super.key});
 
-class MoveServerReady extends ConsumerStatefulWidget {
-  const MoveServerReady({
-    super.key,
-    required this.hasPeople,
-    required this.origin,
-  });
-
-  final ImportOrigin origin;
-
-  /// Somebody who was copied has not claimed their messages yet.
-  final bool hasPeople;
+  final MoveWay way;
 
   @override
-  ConsumerState<MoveServerReady> createState() => _MoveServerReadyState();
+  Widget build(BuildContext context, WidgetRef ref) => SettingsSectionCard(
+    topGap: AppSpacing.s16,
+    children: [
+      SettingsDetailRow(
+        icon: AppIcons.hash,
+        title: 'Look around first',
+        detail: 'Check the channels and say hello.',
+        trailing: AppButton(
+          label: 'Open the Space',
+          size: AppButtonSize.sm,
+          onPressed: () => context.go(Routes.channels),
+        ),
+        stackTrailingWhenNarrow: true,
+        stackBelowWidth: 340,
+      ),
+      SettingsDetailRow(
+        icon: AppIcons.invite,
+        title: 'Then invite your people',
+        detail: 'A ready message with a link to the apps and the browser.',
+        trailing: AppButton(
+          label: 'Tell your group',
+          variant: AppButtonVariant.primary,
+          size: AppButtonSize.sm,
+          onPressed: () => ref.read(moveTellingProvider.notifier).state = true,
+        ),
+        stackTrailingWhenNarrow: true,
+        stackBelowWidth: 340,
+      ),
+      ...switch (way) {
+        MoveWay.host => [
+          // Only the host knows, and an old copy is no news of theirs any more.
+          if (ref.watch(hostProvider).valueOrNull?.move case final move?)
+            _BotLeft(move.leftAt),
+        ],
+        // The report below says what to do with the token or the export.
+        MoveWay.ownBot || MoveWay.slack => const [],
+      },
+    ],
+  );
 }
 
-class _MoveServerReadyState extends ConsumerState<MoveServerReady>
-    with GuardedActionState<MoveServerReady> {
-  bool _busy = false;
+class _BotLeft extends ConsumerWidget {
+  const _BotLeft(this.at);
 
-  /// What to paste there, once its invite is made.
-  String? _text;
-
-  Future<void> _make({required String space, required String? claiming}) async {
-    final server = ref.read(serverUrlProvider);
-    final actions = ref.read(memberActionsProvider);
-    setState(() => _busy = true);
-    String? text;
-    await guard(
-      whatFailed: 'create the invite',
-      action: () async {
-        final expires = DateTime.now().add(_inviteLifetime);
-        final invite = await actions.createInvite(
-          reuse: true,
-          expiresAt: expires.millisecondsSinceEpoch,
-        );
-        text = inviteForOldPlace(
-          widget.origin,
-          space: space,
-          link: buildInviteLink(server: server, code: invite.code),
-          claiming: claiming,
-        );
-      },
-    );
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _text = text ?? _text;
-    });
-  }
-
-  void _copy(String text) {
-    unawaited(
-      copyWithNotice(ref.read(toastsProvider.notifier), text, 'Invite copied.'),
-    );
-  }
+  /// Null while it is still there.
+  final int? at;
 
   @override
-  Widget build(BuildContext context) {
-    final server = ref.watch(serverInfoProvider).valueOrNull;
-    final way = ref.watch(claimWayProvider(widget.origin));
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final text = _text;
-    return SettingsSectionCard(
-      title: widget.origin == ImportOrigin.slack
-          ? 'Your workspace is here'
-          : 'Your server is here',
-      description: 'Now bring your people.',
-      children: [
-        SettingsDetailRow(
-          icon: AppIcons.hash,
-          title: 'Look around first',
-          detail: 'Say hello, and see that the channels are right.',
-          trailing: AppButton(
-            label: 'Open the Space',
-            size: AppButtonSize.sm,
-            onPressed: () => context.go(Routes.channels),
-          ),
-          stackTrailingWhenNarrow: true,
-          stackBelowWidth: 340,
-        ),
-        SettingsDetailRow(
-          icon: AppIcons.invite,
-          title: 'Invite them on ${widget.origin.label}',
-          detail: 'A ready message with a link to the apps and the browser.',
-          trailing: text == null
-              ? AppButton(
-                  label: 'Write the invite',
-                  variant: AppButtonVariant.primary,
-                  size: AppButtonSize.sm,
-                  busy: _busy,
-                  onPressed: () => unawaited(
-                    _make(
-                      space: server?.displayName ?? 'slim-m',
-                      claiming: widget.hasPeople
-                          ? claimingWords(widget.origin, way: way)
-                          : null,
-                    ),
-                  ),
-                )
-              : null,
-          stackTrailingWhenNarrow: true,
-          stackBelowWidth: 340,
-        ),
-        if (actionError case final error?)
-          SettingsCardBlock(
-            children: [
-              AppErrorState(message: error, onDismiss: clearActionError),
-            ],
-          ),
-        if (text != null)
-          SettingsCardBlock(
-            gap: AppSpacing.s12,
-            children: [
-              SelectableText(
-                text,
-                style: AppText.ui.copyWith(color: tokens.textPrimary),
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: AppButton(
-                  label: 'Copy',
-                  semanticLabel: 'Copy the invite for ${widget.origin.label}',
-                  icon: AppIcons.copy,
-                  variant: AppButtonVariant.primary,
-                  onPressed: () => _copy(text),
-                ),
-              ),
-              Text(
-                'Anybody with the link can join, for 30 days.',
-                style: AppText.caption.copyWith(color: tokens.textSecondary),
-              ),
-            ],
-          ),
-        SettingsInfoLine(
-          widget.origin == ImportOrigin.slack
-              ? exportAfterwards
-              : botAfterwards,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => switch (at) {
+    null => const SettingsDetailRow(
+      icon: AppIcons.clock,
+      title: 'Our bot is leaving your Discord server.',
+    ),
+    final at => SettingsDetailRow(
+      icon: AppIcons.allPassed,
+      title:
+          'Our bot left your Discord server '
+          '${signInWhen(at, use24Hour: watchUse24Hour(ref, context))}.',
+    ),
+  };
 }

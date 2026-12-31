@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A timeout reaches the routes that start or end conversations: opening a DM, making a group,
-//! adding to one and deleting one, while leaving and hiding stay open.
+//! adding to one, renaming one and deleting one, while leaving and hiding stay open.
 
 use axum::http::StatusCode;
 use serde_json::json;
@@ -43,7 +43,7 @@ async fn a_timed_out_member_cannot_open_a_dm_or_make_a_group() {
 }
 
 #[tokio::test]
-async fn a_timed_out_member_cannot_add_to_or_delete_a_group_but_can_leave_it() {
+async fn a_timed_out_member_cannot_add_to_rename_or_delete_a_group_but_can_leave_it() {
     let h = harness().await;
     let admin = person(&h, "admin").await;
     let (a, b, c, d) = (
@@ -60,6 +60,11 @@ async fn a_timed_out_member_cannot_add_to_or_delete_a_group_but_can_leave_it() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "timed_out");
     let (status, body) = call(&h, "DELETE", &format!("/dms/groups/{channel}"), &a, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "timed_out");
+    let rename = json!({ "name": "mine" });
+    let group = format!("/dms/groups/{channel}");
+    let (status, body) = call(&h, "PATCH", &group, &a, Some(rename)).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "timed_out");
     assert_eq!(list(&h, &b).await.len(), 1, "the group is still there");

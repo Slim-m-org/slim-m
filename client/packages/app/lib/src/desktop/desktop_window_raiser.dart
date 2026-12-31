@@ -41,6 +41,14 @@ class DesktopWindowRaiser {
   /// The `slimm://` links later launches handed to this instance.
   Stream<Uri> get links => _secondInstances.links;
 
+  /// [raise] for a `slimm://` link where nothing else does it. macOS brings
+  /// the app forward by itself, which leaves a window hidden by closing it
+  /// hidden; the Linux and Windows runners send `focus` with every link.
+  Future<void> raiseForLink() async {
+    final platform = _platform() ?? currentDesktopPlatform();
+    if (platform == DesktopPlatform.macOS) await raise();
+  }
+
   /// Shows the window and restores a minimised one.
   ///
   /// show() un-hides a tray-hidden window; restore() raises a minimised one.

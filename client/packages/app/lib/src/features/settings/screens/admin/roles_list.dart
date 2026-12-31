@@ -272,6 +272,17 @@ class _RolesListState extends ConsumerState<RolesList>
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final bot = _botOf(role);
+    final selected = widget.nav && role.id == widget.selectedId;
+    final grounds = selected
+        ? [tokens.accentSoft]
+        : [
+            tokens.surfaceBase,
+            tokens.surfaceRaised,
+            Color.alphaBlend(
+              AppRaisedSurfaceScope.wash(tokens, pressed: false),
+              tokens.surfaceRaised,
+            ),
+          ];
     return AppListRow(
       leading: SizedBox.square(
         dimension: AppAvatarSize.s20,
@@ -280,7 +291,7 @@ class _RolesListState extends ConsumerState<RolesList>
             : Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: roleDotColor(role.color, tokens),
+                    color: roleDotColor(role.colour, tokens, grounds),
                     shape: BoxShape.circle,
                   ),
                   child: const SizedBox(width: 10, height: 10),
@@ -290,7 +301,7 @@ class _RolesListState extends ConsumerState<RolesList>
       label: role.name,
       subtitle: bot?.displayName,
       height: bot == null ? 34 : null,
-      selected: widget.nav && role.id == widget.selectedId,
+      selected: selected,
       // Rows stay at their real rank (decision 0092); the bot's name under the role's says whose it is.
       trailing: role.isManagedByBot || role.isBotsRole
           ? const AppBadge(variant: AppBadgeVariant.tag, label: 'Bot')

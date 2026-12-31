@@ -75,6 +75,8 @@ class StreamControlsReveal extends StatefulWidget {
     this.tapToggles = false,
     this.idleHides = false,
     this.wakesOnKey = false,
+    this.hasKeyboard,
+    this.staysForScreenReader = false,
   });
 
   /// [hold] is told true while a control needs the strip to stay (a menu is
@@ -97,6 +99,12 @@ class StreamControlsReveal extends StatefulWidget {
 
   /// A key press brings the controls back, so a keyboard can reach them once they idled out.
   final bool wakesOnKey;
+
+  /// Whether the keyboard is in the window this is in, asked at each key; null where there is only one window.
+  final bool Function()? hasKeyboard;
+
+  /// Keeps the controls up for a screen reader also where a pointer leaving would hide them; [idleHides] always does.
+  final bool staysForScreenReader;
 
   @override
   State<StreamControlsReveal> createState() => _StreamControlsRevealState();
@@ -122,10 +130,24 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
     if (widget.wakesOnKey) HardwareKeyboard.instance.addHandler(_onKey);
   }
 
+  @override
+  void didUpdateWidget(StreamControlsReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.wakesOnKey != oldWidget.wakesOnKey) {
+      HardwareKeyboard.instance.removeHandler(_onKey);
+      if (widget.wakesOnKey) HardwareKeyboard.instance.addHandler(_onKey);
+    }
+    if (widget.idleHides == oldWidget.idleHides) return;
+    _idleTimer?.cancel();
+    // The pointer that asked for full screen may not move again.
+    if (widget.idleHides && _hovered) _idleSoon();
+  }
+
   bool _onKey(KeyEvent event) {
     if (event is KeyDownEvent &&
         mounted &&
-        KeyboardFocusWithin.focusKeys.contains(event.logicalKey)) {
+        KeyboardFocusWithin.focusKeys.contains(event.logicalKey) &&
+        (widget.hasKeyboard?.call() ?? true)) {
       _touch(PointerDeviceKind.touch);
     }
     return false;
@@ -168,13 +190,15 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
 
   void _moved(PointerEvent event) {
     if (event.kind == PointerDeviceKind.touch) return;
-    if (widget.idleHides) {
-      _idleTimer?.cancel();
-      _idleTimer = Timer(kStreamControlsTouchHold, () {
-        if (mounted) setState(() => _hovered = false);
-      });
-    }
+    if (widget.idleHides) _idleSoon();
     if (!_hovered) setState(() => _hovered = true);
+  }
+
+  void _idleSoon() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(kStreamControlsTouchHold, () {
+      if (mounted) setState(() => _hovered = false);
+    });
   }
 
   void _toggleTouch() {
@@ -204,9 +228,10 @@ class _StreamControlsRevealState extends State<StreamControlsReveal> {
 
   @override
   Widget build(BuildContext context) {
-    // A screen reader needs the controls to stay, so idling never hides them there.
+    // Controls that are hidden are not read out either.
     final keepShown =
-        widget.idleHides && MediaQuery.accessibleNavigationOf(context);
+        (widget.idleHides || widget.staysForScreenReader) &&
+        MediaQuery.accessibleNavigationOf(context);
     final shown =
         keepShown || _hovered || _keyboard.holds || _touched || _holds > 0;
     return MouseRegion(

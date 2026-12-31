@@ -4,9 +4,11 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import 'call_restore.dart' show forgetCallToRestore;
+import 'join_ask.dart';
 import 'voice_auto_rejoin.dart';
 import 'voice_call_clock.dart';
 import 'voice_elsewhere.dart';
@@ -30,7 +32,7 @@ class VoiceRejoin {
   final VoiceAutoRejoin _attempts;
   final VoiceCallClock _callClock;
   final Ref _ref;
-  final Future<void> Function(String channelId) _join;
+  final Future<void> Function(String channelId, JoinAsk ask) _join;
 
   /// Whether a timeout of this account is on, so a removal is read as that timeout. A connected
   /// call ends it, since the server lets nobody timed out connect; the device's clock has no say.
@@ -64,12 +66,30 @@ class VoiceRejoin {
   /// The channel the server said it took this account out of for a call on another device.
   String? _movedAway;
 
+  /// What the ended call says instead of "moved", when the server had another reason.
+  String? _movedWhy;
+
+  /// Set once the SFU blamed another device, until a call connects here again.
+  bool _wasBlamed = false;
+
   /// Told when a call stops being this device's to end on record, so nothing forgets it later either.
   void Function()? onHeldElsewhere;
 
-  /// Shown when this device stayed out of a call because the account is on one elsewhere.
+  /// Shown when this device stayed out of a call because its person took one elsewhere, over by now or not.
   static const onCallElsewhere =
-      "You're on a call on another device, so this one did not rejoin.";
+      'You joined a call on another device, so this one did not rejoin.';
+
+  /// Shown when this device stayed out of a call a moderator had removed its person from.
+  static const removedFromCall = 'You were removed from this call.';
+
+  /// What to say when the server let this device not come back by itself, or null when [error]
+  /// is about something else.
+  static String? whyStaysOut(api.ConflictException error) =>
+      switch (error.code) {
+        api.ConflictException.onCallElsewhereCode => onCallElsewhere,
+        api.ConflictException.removedFromCallCode => removedFromCall,
+        _ => null,
+      };
 
   /// Whether [channelId]'s place on record is not this device's to end: another device holds
   /// the call, or the SFU blamed one for the drop and nothing has cleared it yet.
@@ -82,13 +102,17 @@ class VoiceRejoin {
     _blamedOnOtherDevice = null;
     _heldElsewhere = null;
     _movedAway = null;
+    _wasBlamed = false;
     _timedOut = false;
   }
 
   /// The server refused this device's own comeback to [channelId]: the account's call is elsewhere by now.
-  void noteOnCallElsewhere(String channelId) {
+  void noteOnCallElsewhere(
+    String channelId, [
+    String message = onCallElsewhere,
+  ]) {
     if (_current.channelId != channelId) return;
-    _holdElsewhere(channelId, onCallElsewhere);
+    _holdElsewhere(channelId, message);
   }
 
   /// Whether the server said it ended [channelId]'s call here for one on another device.
@@ -98,12 +122,16 @@ class VoiceRejoin {
   /// The server ended this device's call in [channelId] because the account joined one on another device.
   ///
   /// The frame and the SFU's drop race: a drop already shown gets its reason now, and one still to come reads it from [movedAway].
-  void noteMovedAway(String channelId) {
+  void noteMovedAway(String channelId, {String? because}) {
     if (_current.channelId != channelId) return;
     _movedAway = channelId;
+    _movedWhy = because;
     if (_current.state != VoiceSessionState.failed || _current.joining) return;
     _attempts.cancelPending();
-    _holdElsewhere(channelId, VoiceDisconnect.movedToOtherDevice.message);
+    _holdElsewhere(
+      channelId,
+      because ?? VoiceDisconnect.movedToOtherDevice.message,
+    );
   }
 
   void _holdElsewhere(String channelId, String message) {
@@ -112,7 +140,11 @@ class VoiceRejoin {
     _heldElsewhere = channelId;
     onHeldElsewhere?.call();
     _callClock.forget();
-    _access.state = _current.copyWith(error: message, rejoining: false);
+    _access.state = _current.copyWith(
+      error: message,
+      rejoining: false,
+      endedElsewhere: true,
+    );
   }
 
   VoiceState get _current => _access.state;
@@ -163,11 +195,16 @@ class VoiceRejoin {
       _forgetCallToRestore();
     }
     _blamedOnOtherDevice = blamed ? channelId : null;
+    _wasBlamed = _wasBlamed || blamed;
     _heldElsewhere = moved ? channelId : null;
     if (blamed || moved) onHeldElsewhere?.call();
     _access.state = _current.copyWith(
       state: VoiceSessionState.failed,
-      error: blamed ? _checkingMessage : dropped.message,
+      error: blamed
+          ? _checkingMessage
+          : (moved ? _movedWhy : null) ?? dropped.message,
+      endedElsewhere:
+          moved || dropped == VoiceDisconnect.replacedByOtherDevice && !blamed,
       clearConnectedAt: true,
     );
     if (wasConnected && rejoinable && channelId != null) {
@@ -198,6 +235,7 @@ class VoiceRejoin {
     _access.state = _current.copyWith(
       error: VoiceDisconnect.replacedByOtherDevice.message,
       rejoining: false,
+      endedElsewhere: true,
     );
     return true;
   }
@@ -234,6 +272,9 @@ class VoiceRejoin {
     });
   }
 
+  /// Joins the call in [channelId] again now, as after a drop, because it cannot go on as it is.
+  Future<void> joinAgain(String channelId) => _attemptAutoRejoin(channelId);
+
   /// One attempt, and the decision about the next one.
   ///
   /// Chained from its own outcome rather than from the session's state
@@ -244,12 +285,21 @@ class VoiceRejoin {
   Future<void> _attemptAutoRejoin(String channelId) async {
     // A hang-up or another channel already moved on; this attempt is not about that call.
     if (_current.channelId != channelId) return;
+    // Another device's call by now, or one the server ended here.
+    if (_heldElsewhere == channelId || movedAway(channelId)) return;
     if (await _replaced(channelId)) return;
     // A join made by hand while the room was asked is the call now.
     if (_current.channelId != channelId || _current.joining) return;
     autoAttemptChannel = channelId;
     try {
-      await _join(channelId);
+      await _join(
+        channelId,
+        JoinAsk.comeback(
+          uncheckedMessage: _wasBlamed
+              ? VoiceDisconnect.replacedByOtherDevice.message
+              : VoiceDisconnect.connectionLost.message,
+        ),
+      );
     } finally {
       autoAttemptChannel = null;
     }

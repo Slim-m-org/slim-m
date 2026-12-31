@@ -11,6 +11,7 @@ use slimm_discord::ids::Snowflake;
 
 use super::caller::{Ask, At, Caller};
 use super::spot::Spot;
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::fault::Answer;
 use crate::discord::view::is_archived;
@@ -124,7 +125,7 @@ async fn put_away(
             None => since(shown).and_then(|at| moment(&at).ok()) < Some(before),
         });
     }
-    threads.sort_by_key(|(_, shown)| std::cmp::Reverse(since(shown)));
+    threads.arrange_by_key(|(_, shown)| std::cmp::Reverse(since(shown)));
     let has_more = threads.len() > limit;
     threads.truncate(limit);
     answer(caller, threads, has_more).await

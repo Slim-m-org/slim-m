@@ -77,7 +77,7 @@ async fn settle_emptied(job: &Job) -> Result<(), Stop> {
             return Err(Stop::Later(Problem::new(
                 EMPTIED,
                 format!(
-                    "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; go on later to look again: if it is still so then, you are asked about each of these channels"
+                    "Discord shows nothing in channels that held {lost} of the {all} copied messages, which looks like a fault there, so nothing was deleted; continue later to check again: if nothing has changed, you are asked about each of these channels"
                 ),
             )));
         }

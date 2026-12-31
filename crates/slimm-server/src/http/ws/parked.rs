@@ -141,7 +141,7 @@ pub(crate) async fn expect(state: &AppState, parked: Vec<Standing>) {
         let place = PresenceGuard::take_up(state, &standing).await;
         expected().push((standing, place));
     }
-    tokio::spawn(async {
+    crate::blocking::detached(async {
         let back = tokio::time::timeout(parking::PATIENCE, work::sockets_back()).await;
         if back.is_err() {
             wait_no_longer();

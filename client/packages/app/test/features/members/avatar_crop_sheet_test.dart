@@ -14,7 +14,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/members/widgets/avatar_crop_sheet.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_tile_crop_marks.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_banner.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_participant_tiles.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 /// A 1x1 PNG, which is all the sheet needs to lay itself out.
@@ -114,6 +116,9 @@ Future<void> _openSheet(WidgetTester tester, Size window) async {
   await tester.pumpAndSettle();
 }
 
+/// The whole cropped picture, dimmed parts included.
+final _frame = find.byKey(const Key('crop-frame'));
+
 void main() {
   for (final window in const [
     Size(1280, 900), // the desktop window an e2e run uses
@@ -186,16 +191,70 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    final top = tester.getRect(find.byKey(const Key('crop-unseen-top')));
-    final bottom = tester.getRect(find.byKey(const Key('crop-unseen-bottom')));
+    final seen = tester.getRect(find.byKey(const Key('crop-seen')));
+    final frame = tester.getRect(_frame);
     expect(
-      top.width / (bottom.bottom - top.top),
+      frame.width / frame.height,
       moreOrLessEquals(kProfileBannerCropAspect, epsilon: 0.01),
     );
     expect(
-      top.width / (bottom.top - top.bottom),
+      seen.width / seen.height,
       moreOrLessEquals(kProfileBannerAspect, epsilon: 0.01),
     );
+    expect(seen.width, moreOrLessEquals(frame.width));
     expect(find.textContaining('The card shows the clear part'), findsOne);
   });
+
+  for (final size in const [Size(390, 844), Size(1280, 800), Size(844, 390)]) {
+    testWidgets('the frame of a call tile picture dims what a tile may cut off '
+        'at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark, AppTokens.dark),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showAvatarCropSheet(
+                  context,
+                  _png,
+                  circular: false,
+                  aspect: kCallTilePictureAspect,
+                  shownAspect: kCallTileWidestAspect,
+                  narrowestShown: kCallTileNarrowestAspect,
+                  shownHint: 'A tile may cut off the dimmed edges.',
+                  over: const CallTileCropMarks(),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final seen = tester.getRect(find.byKey(const Key('crop-seen')));
+      final frame = tester.getRect(_frame);
+      void ratio(double width, double height, double wanted) =>
+          expect(width / height, moreOrLessEquals(wanted, epsilon: 0.01));
+      ratio(frame.width, frame.height, kCallTilePictureAspect);
+      ratio(frame.width, seen.height, kCallTileWidestAspect);
+      ratio(seen.width, frame.height, kCallTileNarrowestAspect);
+      expect(seen.center.dx, moreOrLessEquals(frame.center.dx));
+      expect(seen.center.dy, moreOrLessEquals(frame.center.dy));
+      expect(find.textContaining('A tile may cut off'), findsOne);
+      final mark = tester.getRect(find.byKey(const Key('crop-avatar-mark')));
+      expect(mark.center.dx, moreOrLessEquals(frame.center.dx));
+      expect(mark.height, lessThan(frame.height));
+      expect(
+        tester.getRect(find.text('Use picture')).bottom,
+        lessThanOrEqualTo(size.height),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

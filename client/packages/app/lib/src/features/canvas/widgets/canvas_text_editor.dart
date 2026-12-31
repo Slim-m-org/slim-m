@@ -266,7 +266,7 @@ class _CanvasTextEditorState extends ConsumerState<CanvasTextEditor> {
         label: 'Text style',
         child: CanvasSelectionBar(
           colour: canvasTextBarColour(context, _colorKey),
-          colourLabel: 'Text colour',
+          colourLabel: 'Text color',
           colourEntries: canvasTextColourEntries(
             context: context,
             ref: ref,

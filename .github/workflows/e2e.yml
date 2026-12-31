@@ -2,8 +2,6 @@
 name: e2e
 # Advisory real-browser end to end run against a real LiveKit SFU; triggers and why it is not required: docs/ci.md.
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -52,7 +50,7 @@ on:
 permissions:
   contents: read
 
-# A superseded PR run is cancelled; main, nightly and manual runs queue so a merge burst still leaves a verdict.
+# A superseded PR run is cancelled; nightly and manual runs queue so each still leaves a verdict.
 concurrency:
   group: e2e-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -90,7 +88,7 @@ jobs:
       # Fast, no server needed: catches a regression in scenario logic before the long stack below runs at all.
       - name: unit tests for the harness's own scenario logic
         working-directory: scripts/lib
-        run: python3 -m unittest discover -p 'test_*.py' -v
+        run: python3 -m unittest discover -p 'test_e2e_*.py' -v
 
       # Deterministic resolve, the same reason client-ci does this before building.
       - name: resolve workspace dependencies

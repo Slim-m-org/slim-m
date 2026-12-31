@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_select_row.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -20,6 +19,7 @@ import 'package:slimm_platform/testing.dart';
 
 import '../../support/fake_api.dart';
 import '../../ui_snapshot_support.dart';
+import '../../support/space_screens.dart';
 
 const _json = {'content-type': 'application/json'};
 
@@ -89,6 +89,9 @@ Future<List<Object?>> _pump(
   for (var i = 0; i < 4; i++) {
     await tester.pump(const Duration(milliseconds: 300));
   }
+  await tester.ensureVisible(find.text('More checks'));
+  await tester.tap(find.text('More checks'));
+  await tester.pump(const Duration(milliseconds: 300));
   return patches;
 }
 

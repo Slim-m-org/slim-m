@@ -68,6 +68,13 @@ pub(super) async fn profile_calls(c: &mut Contract, root: &str, admin_id: &str, 
     c.get("getBanner", &format!("/users/{admin_id}/banner"), root)
         .await;
     c.bare("deleteBanner", "DELETE", "/me/banner", root).await;
+    let own = "/me/call-tile-picture";
+    let png = Payload::Bytes(PNG.to_vec());
+    c.call("uploadCallTilePicture", "POST", own, Some(root), png)
+        .await;
+    let shown = format!("/users/{admin_id}/call-tile-picture");
+    c.get("getCallTilePicture", &shown, root).await;
+    c.bare("deleteCallTilePicture", "DELETE", own, root).await;
 
     c.json(
         "setPresenceActivity",

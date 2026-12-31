@@ -3,8 +3,10 @@
 /// profile cache is cleared (a reconnect) or an id is evicted (a rename).
 library;
 
+import 'package:flutter/material.dart' show Scaffold;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/members/providers/user_profiles.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/report_history_pane.dart';
 
 import '../settings/report_card_harness.dart';
 
@@ -51,9 +53,8 @@ void main() {
             '"until":null,"created_at":0}',
       ],
       profiles: {'mod-1': 'Mod One', 'user-1': 'Some User'},
+      screen: const Scaffold(body: ReportHistoryPane()),
     );
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
     expect(find.text('Some User'), findsOneWidget);
 
     h.container.read(batchProfilesControllerProvider.notifier).clear();

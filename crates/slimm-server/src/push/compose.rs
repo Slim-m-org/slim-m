@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use super::channel_names::ChannelNames;
 use super::recipients::{MentionReach, message_audience};
 use super::{SentMessage, envelope, preview_text, send_id};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{PushTarget, Store, now_ms};
 
@@ -21,6 +22,7 @@ pub(super) async fn audience(
         reply_ping: sent.reply_ping,
         mass_authority: sent.mass_authority,
         only: sent.mention_only.clone(),
+        stored: store.meant_through_discord(sent.message_id).await?,
         here,
     };
     let (mut recipients, mut mentioned) = message_audience(
@@ -82,7 +84,7 @@ pub(super) async fn sealed(
     };
     // Sorted by text above, while a repeat goes out in the order of the first send.
     let place: HashMap<_, _> = targets.iter().map(|t| t.device_id).zip(0..).collect();
-    messages.sort_by_key(|message| place.get(&message.device_id).copied().unwrap_or(usize::MAX));
+    messages.arrange_by_key(|message| place.get(&message.device_id).copied().unwrap_or(usize::MAX));
     match store.push_send_id_key().await {
         Ok(key) => send_id::name_all(&key, message_id, &mut messages),
         Err(err) => tracing::warn!(error = %err, "push: sending without ids"),

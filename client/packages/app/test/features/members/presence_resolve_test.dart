@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/members/providers/presence_controller.dart';
+import 'package:slimm_app/src/features/members/providers/presence_elsewhere.dart';
 import 'package:slimm_app/src/features/members/providers/presence_view.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -32,6 +33,30 @@ void main() {
         resolvePresence(reported: api.PresenceState.offline, isSelf: false),
         AppPresence.offline,
       );
+    });
+
+    test('online with another Space on screen is a state of its own', () {
+      expect(
+        resolvePresence(
+          reported: api.PresenceState.online,
+          isSelf: false,
+          elsewhere: true,
+        ),
+        AppPresence.elsewhere,
+      );
+    });
+
+    test('away, do not disturb and offline look as they always did', () {
+      for (final (reported, drawn) in [
+        (api.PresenceState.away, AppPresence.away),
+        (api.PresenceState.dnd, AppPresence.dnd),
+        (api.PresenceState.offline, AppPresence.offline),
+      ]) {
+        expect(
+          resolvePresence(reported: reported, isSelf: false, elsewhere: true),
+          drawn,
+        );
+      }
     });
 
     test('not reported yet is unknown, never offline', () {
@@ -63,6 +88,17 @@ void main() {
   group('the signed-in user', () {
     test('is never unknown to themself', () {
       expect(resolvePresence(reported: null, isSelf: true), AppPresence.online);
+    });
+
+    test('is online where they look, whatever the server still says', () {
+      expect(
+        resolvePresence(
+          reported: api.PresenceState.online,
+          isSelf: true,
+          elsewhere: true,
+        ),
+        AppPresence.online,
+      );
     });
 
     test('reads the server report when no choice was made', () {
@@ -110,6 +146,7 @@ void main() {
         {for (final s in AppPresence.values) s: s.word},
         {
           AppPresence.online: 'online',
+          AppPresence.elsewhere: 'online in another Space',
           AppPresence.away: 'away',
           AppPresence.dnd: 'do not disturb',
           AppPresence.offline: 'offline',
@@ -144,6 +181,19 @@ void main() {
       expect(c.read(presenceForProvider('me')), AppPresence.online);
       expect(c.read(presenceForProvider('other')), AppPresence.away);
       expect(c.read(presenceForProvider('stranger')), AppPresence.unknown);
+    });
+
+    test('another Space on their screen is drawn, on ours it never is', () {
+      final c = container({
+        'me': api.PresenceState.online,
+        'other': api.PresenceState.online,
+      });
+      addTearDown(c.dispose);
+      c.read(presenceElsewhereProvider.notifier)
+        ..apply('me', elsewhere: true)
+        ..apply('other', elsewhere: true);
+      expect(c.read(presenceForProvider('other')), AppPresence.elsewhere);
+      expect(c.read(presenceForProvider('me')), AppPresence.online);
     });
 
     test('a live report and a local choice both reach it', () async {

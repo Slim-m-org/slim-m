@@ -3,6 +3,7 @@
 /// line budget and re-exported there, as every `models_*` file is.
 library;
 
+import 'models_copied_mentions.dart';
 import 'text_marks.dart';
 
 /// What a message was forwarded from.
@@ -29,6 +30,7 @@ class ForwardedMessage {
     required this.createdAt,
     required this.content,
     this.removed = false,
+    this.copiedMentions = const [],
   });
 
   final String messageId;
@@ -59,18 +61,23 @@ class ForwardedMessage {
   /// and the card says so instead.
   final bool removed;
 
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
+
   factory ForwardedMessage.fromJson(Map<String, dynamic> json) =>
       ForwardedMessage(
         messageId: json['message_id'] as String,
         channelId: json['channel_id'] as String,
         authorId: json['author_id'] as String?,
-        authorDisplayName:
-            capOptionalMarks(json['author_display_name'] as String?),
+        authorDisplayName: capOptionalMarks(
+          json['author_display_name'] as String?,
+        ),
         authorAvatarUpdatedAt: json['author_avatar_updated_at'] as int?,
         webhookUsername: capOptionalMarks(json['webhook_username'] as String?),
         webhookAvatarToken: json['webhook_avatar_token'] as String?,
         createdAt: json['created_at'] as int,
         content: json['content'] as String,
         removed: json['removed'] as bool? ?? false,
+        copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
       );
 }

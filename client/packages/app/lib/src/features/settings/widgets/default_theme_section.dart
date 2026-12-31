@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Space settings > Customize: the theme new members start with, picked on
+/// Space settings > Name and look: the theme new members start with, picked on
 /// the same page members pick theirs.
 library;
 
@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../routing/space_panes.dart';
 import '../providers/theme_gallery.dart';
 import 'settings_detail_row.dart';
 import 'settings_section_header.dart';
@@ -15,9 +16,10 @@ import 'theme_preview.dart';
 import 'themes_page.dart';
 
 SettingsSubPage defaultThemeSubPage() => SettingsSubPage(
-  id: 'default-theme',
+  id: SpaceSubPage.defaultTheme,
+  urlId: SpaceSubPage.defaultTheme,
   title: 'Default theme',
-  backLabel: 'Back to Customize',
+  backLabel: 'Back to Name and look',
   builder: (_) => const ThemesPage(picksDefault: true),
 );
 

@@ -56,7 +56,7 @@ class MoveServerClaiming extends ConsumerWidget {
                 : 'They say "This was me"',
             detail:
                 'On the profile of their old name. You answer in Space '
-                'settings, Account recovery, whenever you have time.',
+                'settings, Joining and invites, whenever you have time.',
           ),
         if (codes) ...[
           SettingsDetailRow(

@@ -14,7 +14,8 @@ import '../../channels/providers/channel_permissions.dart'
     show myVisibleChannelsProvider;
 import '../../channels/widgets/channel_kind_icon.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
-import '../../members/widgets/role_color.dart' show roleDotColor;
+import '../../members/widgets/role_color.dart'
+    show RoleColour, RoleColoursOfProfile, roleDotColor;
 import '../../palette/widgets/command_palette_items.dart'
     show memberMatchReason, memberMatchesQuery;
 import '../../palette/widgets/palette_person_body.dart';
@@ -255,13 +256,16 @@ class PersonOrRolePicker extends ConsumerWidget {
       leading: Icon(
         AppIcons.shield,
         size: AppSizes.icon16,
-        color: roleDotColor(role.color, tokens),
+        color: roleDotColor(role.color, tokens, [
+          tokens.surfaceRaised,
+          tokens.surfaceSunken,
+        ]),
       ),
     ),
   );
 }
 
-typedef _HeldRole = ({String id, String name, int? color});
+typedef _HeldRole = ({String id, String name, RoleColour color});
 
 List<_HeldRole> _heldRoles(List<api.UserProfile> members) {
   final roles = <String, _HeldRole>{};
@@ -271,7 +275,7 @@ List<_HeldRole> _heldRoles(List<api.UserProfile> members) {
       roles[id] ??= (
         id: id,
         name: member.roles[i],
-        color: member.roleColors.elementAtOrNull(i),
+        color: member.roleColourAt(i),
       );
     }
   }

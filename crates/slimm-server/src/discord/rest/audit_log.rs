@@ -10,6 +10,7 @@ use slimm_discord::ids::{Kind, Snowflake};
 use uuid::Uuid;
 
 use super::caller::{Ask, At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::fault::Answer;
 use crate::discord::view::{AuditSight, people_of};
@@ -94,7 +95,7 @@ async fn list(
         false => store.audit_lines(&search).await?,
     };
     let mut people: Vec<Uuid> = lines.iter().flat_map(people_of).collect();
-    people.sort_unstable();
+    people.arrange();
     people.dedup();
     caller.view.meet(people.iter().copied()).await?;
     let mut users = Vec::with_capacity(people.len());

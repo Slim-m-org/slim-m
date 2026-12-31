@@ -45,6 +45,65 @@ void main() {
     });
   });
 
+  testWidgets('files can come smaller where the server knows how', (
+    tester,
+  ) async {
+    final world = await pumpMoveServer(
+      tester,
+      (world) => world.import = importJson('ready', {
+        'options': {'optimize_files': false},
+      }),
+    );
+    expect(
+      find.text('Every file stays exactly as it was sent.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.bySemanticsLabel('Copy files'));
+    await settle(tester);
+    expect(find.text('File quality'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Copy files'));
+    await settle(tester);
+    await tester.tap(find.text('Compressed'));
+    await settle(tester);
+    expect(
+      find.text('Compresses images, not videos, and discards the originals.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Start copying'));
+    await settle(tester);
+    expect(
+      world.writes.single.$2['options'],
+      containsPair('optimize_files', true),
+    );
+  });
+
+  testWidgets('with a video transcoder the choice is about videos too', (
+    tester,
+  ) async {
+    await pumpMoveServer(
+      tester,
+      (world) => world
+        ..hasVideoTranscoder = true
+        ..import = importJson('ready', {
+          'options': {'optimize_files': true},
+        }),
+    );
+    expect(
+      find.text(
+        'Images are compressed during the import, videos afterward, '
+        'and originals are discarded.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an older server is not asked for a file quality', (
+    tester,
+  ) async {
+    await pumpMoveServer(tester, (world) => world.import = importJson('ready'));
+    expect(find.text('File quality'), findsNothing);
+  });
+
   testWidgets('a later copy may compare the recent messages only', (
     tester,
   ) async {
@@ -171,7 +230,7 @@ void main() {
       ..onWrite = (_) => world.import = importJson('ready');
     await tester.enterText(find.byKey(_token), 'other');
     await tester.pump();
-    await tester.tap(find.text('Go on'));
+    await tester.tap(find.text('Continue'));
     await settle(tester);
     expect(find.text('All 3'), findsOneWidget);
     expect(find.byKey(_token), findsNothing);

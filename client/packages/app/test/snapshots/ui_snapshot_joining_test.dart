@@ -9,12 +9,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/features/join_wait/screens/join_wait_screen.dart';
 import 'package:slimm_app/src/features/join_wait/widgets/join_requests_banner_host.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 import '../support/join_server.dart';
 import '../support/mock_app_version.dart';
 import '../ui_snapshot_support.dart';
+import '../support/space_screens.dart';
 
 const _viewports = {'phone': Size(390, 844), 'desktop': Size(1280, 800)};
 
@@ -50,7 +50,7 @@ final _scenes = <String, _Scene>{
         'approval': 'always',
       },
     page: const SignInScreen(),
-    tap: 'Create an account instead',
+    tap: 'Create an account',
     height: null,
   ),
   'wait_approval': _waits(() => JoinServer(steps: ['approval'])),

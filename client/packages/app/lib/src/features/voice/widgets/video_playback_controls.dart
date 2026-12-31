@@ -45,9 +45,11 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout, kTouchSlop;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../messages/providers/video_volume.dart';
 import 'video_controls_bar.dart';
 import 'video_touch_scrub.dart';
 
@@ -67,7 +69,7 @@ const Duration kVideoControlsAutoHide = Duration(seconds: 3);
 /// `fullscreen_video_overlay.dart`): it sits on top of a video, not the
 /// app's own background, so it has to stay legible whichever theme the rest
 /// of the app is currently in.
-class VideoPlaybackControls extends StatefulWidget {
+class VideoPlaybackControls extends ConsumerStatefulWidget {
   const VideoPlaybackControls({
     super.key,
     required this.player,
@@ -100,21 +102,23 @@ class VideoPlaybackControls extends StatefulWidget {
   final Duration autoHideDelay;
 
   @override
-  State<VideoPlaybackControls> createState() => _VideoPlaybackControlsState();
+  ConsumerState<VideoPlaybackControls> createState() =>
+      _VideoPlaybackControlsState();
 }
 
-class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
+class _VideoPlaybackControlsState extends ConsumerState<VideoPlaybackControls>
     with WidgetsBindingObserver {
   bool _visible = true;
   bool _hovered = false;
   bool _visibilityChosen = false;
   bool _focusInside = false;
 
-  /// The level unmuting returns to, so mute then unmute keeps a chosen volume.
-  double _unmutedVolume = 100;
   bool _playing = false;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+
+  /// What the player reports. It follows [videoVolumeProvider], which every
+  /// video in a message shares.
   double _volume = 100;
 
   /// The slider's displayed value while a scrub is in flight, overriding the
@@ -153,8 +157,9 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
     _playing = state.playing;
     _position = state.position;
     _duration = state.duration;
-    _volume = state.volume;
-    if (_volume > 0) _unmutedVolume = _volume;
+    // The shared level, not the player's: its stream is not listened to yet.
+    _volume = ref.read(videoVolumeProvider).heard;
+    if (state.volume != _volume) unawaited(widget.player.setVolume(_volume));
     WidgetsBinding.instance.addObserver(this);
     _playingSub = widget.player.stream.playing.listen((value) {
       if (!mounted) return;
@@ -275,22 +280,26 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
   }
 
   void _toggleMute() {
-    if (_volume > 0) _unmutedVolume = _volume;
-    widget.player.setVolume(_volume > 0 ? 0 : _unmutedVolume);
+    unawaited(ref.read(videoVolumeProvider.notifier).toggleMute());
     _showControls();
   }
 
-  void _setVolume(double value) {
-    if (value > 0) _unmutedVolume = value;
-    widget.player.setVolume(value);
+  void _dragVolume(double value) {
     setState(() => _volume = value);
+    ref.read(videoVolumeProvider.notifier).drag(value);
     _showControls();
   }
+
+  void _settleVolume(double value) =>
+      unawaited(ref.read(videoVolumeProvider.notifier).settle(value));
 
   @override
   Widget build(BuildContext context) {
     final fade = AppMotion.reduced(context, AppMotion.fast);
     final touch = AppTouchTargets.of(context);
+    ref.listen(videoVolumeProvider, (_, next) {
+      unawaited(widget.player.setVolume(next.heard));
+    });
     return Focus(
       onFocusChange: _onFocusChange,
       child: MouseRegion(
@@ -316,34 +325,40 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
             // Forced dark: see the class doc for why this ignores the app theme.
             Theme(
               data: forcedDarkTheme,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (touch && !_hovered)
-                    LayoutBuilder(
-                      builder: (context, frame) => Column(
-                        children: [
-                          Expanded(
-                            child: _CenterPlayArea(
-                              show: !_playing,
-                              frameHeight: frame.maxHeight,
-                              onPressed: _togglePlay,
-                            ),
+              child: LayoutBuilder(
+                builder: (context, frame) {
+                  final low = frame.maxHeight < VideoControlsBar.height(touch);
+                  final bar = _bar(fade, low: low);
+                  if (touch && !_hovered) {
+                    return Column(
+                      children: [
+                        Expanded(
+                          child: _CenterPlayArea(
+                            show: !_playing,
+                            frameHeight: frame.maxHeight,
+                            onPressed: _togglePlay,
                           ),
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            heightFactor: _visible ? 1 : 0,
-                            child: _bar(fade),
-                          ),
-                        ],
-                      ),
-                    )
-                  else ...[
-                    if (!_playing)
-                      Center(child: _CenterPlayButton(onPressed: _togglePlay)),
-                    Align(alignment: Alignment.bottomCenter, child: _bar(fade)),
-                  ],
-                ],
+                        ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: _visible ? 1 : 0,
+                          child: bar,
+                        ),
+                      ],
+                    );
+                  }
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // A low frame has the bar's own play button in the way.
+                      if (!_playing && !(low && _visible))
+                        Center(
+                          child: _CenterPlayButton(onPressed: _togglePlay),
+                        ),
+                      Align(alignment: Alignment.bottomCenter, child: bar),
+                    ],
+                  );
+                },
               ),
             ),
           ],
@@ -352,7 +367,7 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
     );
   }
 
-  Widget _bar(Duration fade) {
+  Widget _bar(Duration fade, {required bool low}) {
     return Listener(
       onPointerDown: _scrubGate.pointerDown,
       onPointerMove: _scrubGate.pointerMove,
@@ -374,10 +389,12 @@ class _VideoPlaybackControlsState extends State<VideoPlaybackControls>
               volume: _volume,
               isFullscreen: widget.isFullscreen,
               saving: widget.saving,
+              low: low,
               onPlayPause: _togglePlay,
               onScrub: _scrub,
               onToggleMute: _toggleMute,
-              onVolume: _setVolume,
+              onVolume: _dragVolume,
+              onVolumeEnd: _settleVolume,
               onToggleFullscreen: widget.onToggleFullscreen,
               onSave: widget.onSave,
             ),

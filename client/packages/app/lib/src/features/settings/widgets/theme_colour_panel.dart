@@ -7,6 +7,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/colour_picking.dart';
 import '../providers/theme_draft.dart';
 import '../providers/theme_links.dart';
 import '../providers/theme_picker_check.dart';
@@ -20,20 +21,22 @@ Future<void> showThemeColourSheet(
   String token,
 ) async {
   final mark = draft.mark();
-  final picked = await showAppColourPicker(
+  final picked = await pickAppColour(
     context,
     initial: draft.document.colours[token]!.withValues(alpha: 1),
-    title: themeTokenLabels[token]!,
+    label: themeTokenLabels[token]!,
+    title: themeTokenLabels[token],
     caption: themeLinkNote(draft.links, token),
-    confirmLabel: 'Done',
+    anchored: false,
     onChanged: (c) => draft.setColour(token, c),
     extraBuilder: (context, colour) =>
         _ThemeColourExtras(draft: draft, token: token, colour: colour),
   );
-  if (picked == null) {
+  final colour = picked?.colour;
+  if (colour == null) {
     draft.restore(mark);
   } else {
-    draft.setColour(token, picked);
+    draft.setColour(token, colour);
   }
 }
 
@@ -58,12 +61,9 @@ class ThemeColourPanel extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context) => AppColourPicker(
+  Widget build(BuildContext context) => AppColourPickerInline(
     key: Key('theme-picker-$token'),
-    beside: true,
     initial: draft.document.colours[token]!.withValues(alpha: 1),
-    confirmLabel: 'Done',
-    confirmVariant: AppButtonVariant.secondary,
     onChanged: (c) => draft.setColour(token, c),
     extraBuilder: (context, colour) => _ThemeColourExtras(
       draft: draft,
@@ -105,7 +105,7 @@ class _ThemeColourExtras extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      spacing: AppSpacing.s12,
+      spacing: AppSpacing.s8,
       children: [
         if (check != null)
           _Line(

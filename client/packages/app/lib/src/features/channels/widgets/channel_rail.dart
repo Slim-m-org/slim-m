@@ -32,6 +32,7 @@ import 'channel_rail_refused_notice.dart';
 import 'channel_rail_selection_marker.dart';
 import 'channel_rail_sections.dart';
 import 'dm_rail_section.dart';
+import '../../move_server/widgets/move_server_line.dart';
 import '../../palette/widgets/command_palette.dart';
 import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/menu_host.dart';
@@ -200,6 +201,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
               ),
             ),
             const ForeignAnswerNotice(),
+            const MoveServerLine(),
             const OwnerChecklistRow(),
             Expanded(
               child: Stack(

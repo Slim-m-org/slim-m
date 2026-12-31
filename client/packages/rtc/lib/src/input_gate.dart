@@ -150,6 +150,9 @@ class InputGateMonitor {
   InputGateRate _rate = InputGateRate.display;
   void Function()? _onVoiceChanged;
 
+  /// Runs when the gate stopped answering, so nobody knows what the chain does.
+  void Function()? onGaveUp;
+
   /// Readings while started, about every [interval].
   Stream<InputGateReading> get readings => _levels.stream;
 
@@ -249,6 +252,7 @@ class InputGateMonitor {
     final wasVoice = _voice;
     stop();
     if (wasVoice) onVoiceChanged();
+    onGaveUp?.call();
   }
 
   Future<void> _poll(void Function() onVoiceChanged) async {

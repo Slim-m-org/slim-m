@@ -182,10 +182,7 @@ void main() {
 /// Fails a capture that did not reach the state its name promises.
 void _expectStep(_Step step) {
   final (title, text) = switch (step) {
-    _Step.firstContact => (
-      'Sign in or create an account',
-      'Create an account instead',
-    ),
+    _Step.firstContact => ('Sign in or create an account', 'Create an account'),
     _Step.noAccount => ('Create your account', 'No account named dana'),
     _Step.wrongPassword => ('Welcome back', 'Wrong password for dana.'),
   };

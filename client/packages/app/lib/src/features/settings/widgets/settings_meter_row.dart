@@ -14,6 +14,7 @@ class SettingsMeterRow extends StatelessWidget {
     this.of,
     this.fraction,
     this.warn = false,
+    this.description,
   });
 
   final String label;
@@ -27,6 +28,9 @@ class SettingsMeterRow extends StatelessWidget {
 
   /// Draws the value in the danger colour, for a pool sitting at its ceiling.
   final bool warn;
+
+  /// One short line under the bar, for a number that asks what to do about it.
+  final String? description;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +77,13 @@ class SettingsMeterRow extends StatelessWidget {
           if (fraction != null) ...[
             const SizedBox(height: AppSpacing.s8),
             _FillBar(fraction: fraction!, warn: warn),
+          ],
+          if (description case final description?) ...[
+            const SizedBox(height: AppSpacing.s8),
+            Text(
+              description,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           ],
         ],
       ),

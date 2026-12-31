@@ -9,6 +9,7 @@ use super::AcceptedSegment;
 use super::commands::names::{Person, match_people};
 use super::commands::{Act, Order};
 use super::recent_names::{RecentNames, Seen};
+use crate::arrange::Arrange as _;
 use crate::http::AppState;
 use crate::hub::{Event, SpokenAct, SpokenCandidate, SpokenConfirm};
 use crate::ids::{ChannelId, UserId};
@@ -96,11 +97,11 @@ async fn try_offer(
     }
     let mut ids: Vec<UserId> = listed.iter().map(|p| p.user_id).collect();
     ids.extend(recent.iter().map(|seen| seen.user_id));
-    ids.sort_by_key(ToString::to_string);
+    ids.arrange_by_key(ToString::to_string);
     ids.dedup();
     ids.retain(|id| *id != speaker);
     let mut people = named(state, &ids).await?;
-    people.sort_by(|a, b| a.username.cmp(&b.username));
+    people.arrange_by(|a, b| a.username.cmp(&b.username));
     Ok(Some(confirm(speaker, channel, order, &people, recent)))
 }
 

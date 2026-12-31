@@ -17,6 +17,7 @@ import 'package:slimm_app/src/features/voice/providers/hand_news.dart';
 import 'package:slimm_app/src/features/voice/providers/own_hand.dart';
 import 'package:slimm_app/src/features/voice/providers/call_dock_hint.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/raised_hands_list.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/providers.dart'
@@ -120,12 +121,19 @@ Override _api() => apiProvider.overrideWith((ref) {
           'voice_enabled': true,
           'capabilities': ['raised_hands'],
           'soundboard_enabled': stored['soundboard_enabled'] ?? true,
+          'raised_hands_enabled': stored['raised_hands_enabled'] ?? true,
         });
       case '/space/settings':
         if (request.method == 'PATCH') {
           stored.addAll(jsonDecode(request.body) as Map<String, Object?>);
         }
         return json(stored);
+      case '/space/screen-share':
+        return json({'max_height': 2160});
+      case '/space/video-limits':
+        return json({'codec': 'auto', 'max_bitrate_kbps': 0});
+      case '/space/afk':
+        return json({'timeout_minutes': 0, 'action': 'disconnect'});
       case '/soundboard':
         return json([
           for (final (i, name) in ['Air horn', 'Rimshot'].indexed)
@@ -325,6 +333,81 @@ void main() {
         },
       );
     });
+
+    for (final (name, call) in [
+      ('out', _call(3)),
+      ('out-up', _call(3, hands: ['user-nick'])),
+    ]) {
+      testWidgets('the hand taken out of the bar, $name, $viewport', (
+        tester,
+      ) async {
+        await renderSurfaceThemes(
+          tester,
+          '/channels/c-main',
+          viewport,
+          _themes,
+          (t) => 'hands-$name-$viewport-$t',
+          knownTransient: true,
+          overrides: [
+            _api(),
+            _rights(),
+            voiceControllerProvider.overrideWith(
+              (ref) => SnapshotVoiceController(ref, call),
+            ),
+          ],
+          afterSettle: (tester) async {
+            final bar = tester.element(find.byIcon(AppIcons.moreHorizontal));
+            await ProviderScope.containerOf(bar, listen: false)
+                .read(voiceSettingsControllerProvider.notifier)
+                .setDockPinned(dockHandId, false);
+            await tester.pump();
+          },
+        );
+      });
+    }
+
+    testWidgets('raised hands switch, $viewport', (tester) async {
+      await renderSurfaceThemes(
+        tester,
+        '/settings/space?pane=space-voice',
+        viewport,
+        _themes,
+        (t) => 'hands-switch-$viewport-$t',
+        overrides: [_api()],
+      );
+    });
+
+    for (final theme in _themes) {
+      testWidgets('the list of dock controls, $viewport, $theme', (
+        tester,
+      ) async {
+        await renderSurface(
+          tester,
+          '/channels/c-main',
+          viewport,
+          theme,
+          'hands-pins-$viewport-$theme',
+          knownTransient: true,
+          overrides: [
+            _api(),
+            _rights(),
+            voiceControllerProvider.overrideWith(
+              (ref) => SnapshotVoiceController(ref, _call(3)),
+            ),
+          ],
+          afterSettle: (tester) async {
+            await tester.tap(find.byIcon(AppIcons.moreHorizontal).last);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            final pins = find.text('Show in dock');
+            if (pins.evaluate().isEmpty) return;
+            await tester.tap(pins);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+          },
+        );
+      });
+    }
 
     testWidgets('soundboard switch, $viewport', (tester) async {
       await renderSurfaceThemes(

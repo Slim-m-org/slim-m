@@ -106,13 +106,13 @@ Future<void> main([List<String> args = const []]) async {
 
   final host = createAccountHost(shell, await resolveOfficialServer());
   final container = host.createFirst();
-  // Before the router or anything else reads the address, so the owner's claim link is gone from it at once.
-  container.read(claimTokenProvider.notifier).state = takeClaimToken(
-    container.read(webPageProvider),
-    rewriteAddress,
-  );
-  // A claim link typed into an open tab only changes the fragment, which loads nothing by itself.
-  reloadOnAddress(isClaimLink);
+  // Before the router or anything else reads the address, so the owner's link is gone from it at once.
+  final link = takeOwnerLink(container.read(webPageProvider), rewriteAddress);
+  container.read(claimTokenProvider.notifier).state = link.claim;
+  container.read(groupComesFromProvider.notifier).state = link.from;
+  container.read(resetLinkProvider.notifier).state = link.reset;
+  // Such a link typed into an open tab only changes the fragment, which loads nothing by itself.
+  reloadOnAddress(isOwnerLink);
   // Before anything that can throw, so startup failures land in the log too.
   installDiagnostics(container);
   unawaited(LastRun.watch());
@@ -290,7 +290,11 @@ Future<void> _restoreAndConnect(
     appBadgeSyncProvider,
     notificationReadSyncProvider,
   ]);
-  DeepLinkListener.start(container, forwarded: shell.forwardedLinks);
+  DeepLinkListener.start(
+    container,
+    forwarded: shell.forwardedLinks,
+    bringForward: shell.raiseForLink,
+  );
   ShareIntake.start(container);
 }
 

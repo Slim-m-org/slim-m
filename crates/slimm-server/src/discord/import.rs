@@ -5,30 +5,41 @@
 //! The reading side is the `slimm-discord-reader` crate; this side only sees its
 //! `Source`. docs/discord-compat/mapping.md says what becomes of every field.
 
+mod activity;
 mod asked;
+pub(crate) mod banner;
 mod book;
 mod check;
+mod claimed_picture;
 mod closed;
-mod code;
+pub(in crate::discord) mod code;
 mod connect;
 mod counts;
+mod emoji;
 mod erase;
 mod expire;
+mod expressions;
 mod family;
 mod files;
 mod files_that_fit;
+mod gifs;
 mod gone;
+pub(in crate::discord) mod hand;
 mod hosted;
 mod job;
 mod last_time;
 mod layout;
+mod links;
 mod live;
 mod make_way;
 mod map;
+mod mend;
 mod names;
+mod new_address;
 mod pace;
 mod patience;
 mod people;
+mod pictures;
 mod post_pictures;
 mod posts;
 mod privates;
@@ -41,6 +52,7 @@ mod rights;
 mod run;
 mod slack;
 mod small;
+mod speed;
 mod status;
 mod stopped;
 mod structure;
@@ -58,11 +70,16 @@ use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
 pub use crate::store::discord_import::{Gone, Removal, Removed};
-pub(crate) use erase::{announce_claim, claim_waiting, erase_in};
+pub use activity::{Kind, Now, Recent};
+pub use banner::copy_missing_banner;
+pub(in crate::discord) use connect::invite;
+pub use emoji::mend as mend_emoji;
+pub(crate) use erase::{announce_claim, claim_waiting, erase_in, link_changed};
 pub use erase::{claimed, erase, sweep};
 pub use expire::expire;
 pub(crate) use expire::{A_FILE_RESTS_MS, RESTS_AT_MOST_MS};
-pub use hosted::{HostedFiles, Wish};
+pub use expressions::mend as mend_expressions;
+pub use hosted::{HostMove, HostedFiles, Wish};
 pub use job::{Check, Options};
 pub(crate) use names::Search;
 pub use patience::WaitingFor;
@@ -72,12 +89,14 @@ pub use slack::{ExportStatus, NoPart, PART_MAX, Settings as SlackSettings};
 pub use slimm_discord_reader::Config as SourceConfig;
 pub use slimm_slack_reader::{Origins as SlackOrigins, Summary as SlackSummary};
 pub use status::{Choice, Refusal, Status};
+pub(in crate::discord) use stopped::IN_TIME;
 
 use crate::config::Config;
 use crate::ids::UserId;
 use crate::state::AppState;
 use crate::store::SessionContext;
 use crate::store::discord_import::{Import, ImportState, NewImport, Origin};
+use activity::Activity;
 use code::CodePlace;
 use connect::Wanted;
 use job::{Job, Stop};
@@ -104,6 +123,7 @@ struct Inner {
     address: Option<String>,
     /// Where the bot of whoever hosts this server is reached, if somebody does.
     gate: Option<hosted::Gate>,
+    host: hosted::HostSays,
     /// Never held while Discord is asked.
     live: Mutex<Option<Live>>,
     /// Held by whoever signs the bot in.
@@ -114,9 +134,13 @@ struct Inner {
     cancelled: Notify,
     /// Held until a copy that was stopped has written its last; taken before `live`.
     stopping: Mutex<()>,
+    /// Held by whoever puts right what is copied already, so that its pictures are never fetched
+    /// and made smaller beside those of others.
+    mending: Arc<Mutex<()>>,
     names: Names,
     code: CodePlace,
     patience: Arc<Patience>,
+    activity: Arc<Activity>,
     /// Whether something ends a copy that nobody goes on with.
     is_watched: AtomicBool,
 }
@@ -135,6 +159,7 @@ impl Imports {
         }
         if let Some(cdn) = &config.discord_cdn_url {
             reader.cdn = cdn.trim_end_matches('/').to_owned();
+            reader.media = reader.cdn.clone();
             reader.file_origins = vec![reader.cdn.clone()];
         }
         let address = config.discord_redirect_uri.as_deref().and_then(origin_of);
@@ -151,6 +176,7 @@ impl Imports {
         Self::with(ReaderConfig {
             api: gone.clone(),
             cdn: gone.clone(),
+            media: gone.clone(),
             file_origins: vec![gone],
             ..ReaderConfig::default()
         })
@@ -158,6 +184,11 @@ impl Imports {
 
     pub fn with(config: ReaderConfig) -> Self {
         Self::known_as(config, None)
+    }
+
+    /// How Discord is reached and what this server calls itself, for the link.
+    pub(super) fn reach(&self) -> (ReaderConfig, Option<String>) {
+        (self.0.config.clone(), self.0.address.clone())
     }
 
     pub fn known_as(config: ReaderConfig, address: Option<String>) -> Self {
@@ -170,7 +201,15 @@ impl Imports {
 
     /// For tests: a server that is hosted, with the address of the gate and its key there.
     pub fn hosted(config: ReaderConfig, (url, key): (String, String)) -> Self {
-        let gate = Some(hosted::Gate { url, key });
+        let has_line = false;
+        let gate = Some(hosted::Gate { url, key, has_line });
+        Self::made(config, (SlackSettings::of(&Config::default()), None), gate)
+    }
+
+    /// For tests: a hosted server that also speaks to its host directly.
+    pub fn hosted_with_line(config: ReaderConfig, (url, key): (String, String)) -> Self {
+        let has_line = true;
+        let gate = Some(hosted::Gate { url, key, has_line });
         Self::made(config, (SlackSettings::of(&Config::default()), None), gate)
     }
 
@@ -189,17 +228,24 @@ impl Imports {
             slack,
             address,
             gate,
+            host: hosted::HostSays::default(),
             live: Mutex::default(),
             turn: Mutex::default(),
             receiving: Mutex::default(),
             cancelled: Notify::new(),
             stopping: Mutex::default(),
+            mending: Arc::default(),
             names: Names::default(),
             code: CodePlace::default(),
             patience: Arc::default(),
+            activity: Arc::default(),
             is_watched: AtomicBool::default(),
         };
         Self(Arc::new(inner), None)
+    }
+
+    fn reader_config(&self) -> &ReaderConfig {
+        &self.0.config
     }
 
     /// The address the owner is shown. Without one that was set, a request has to name it.
@@ -240,6 +286,7 @@ impl Imports {
         self.offer(state, &mut new, (&reader, space));
         *live = Some(new);
         drop(live);
+        tell::open_apps(state);
         self.shown(state).await
     }
 
@@ -270,7 +317,7 @@ impl Imports {
             match imports.agreed(&state, id, &agreement).await {
                 // On its own, because a new code waits for this task.
                 Ok(true) => {
-                    tokio::spawn(async move {
+                    crate::blocking::detached(async move {
                         if let Err(err) = imports.woken(&state).await {
                             tracing::warn!(?err, "nobody listens for the end of an agreement yet");
                         }
@@ -347,6 +394,7 @@ impl Imports {
             .agree_discord_import(id, guild, Some(owner), at)
             .await?;
         self.0.code.clear(id);
+        tell::open_apps(state);
         Ok(is_agreed)
     }
 
@@ -354,7 +402,7 @@ impl Imports {
     fn listen(&self, state: &AppState, live: &mut Live, source: Arc<dyn Source>) {
         let (imports, state, id) = (self.clone(), state.clone(), live.id);
         live.source = Some(source.clone());
-        let task = tokio::spawn(async move {
+        let task = crate::blocking::detached(async move {
             let end = source.end().await;
             imports.over(&state, id, Stop::Ended(end), &source).await;
         });
@@ -375,10 +423,11 @@ impl Imports {
         }
         // Only the first start says what to copy; after that there is a place to go on from.
         if import.state == ImportState::Ready {
-            let options = match options {
+            let mut options = match options {
                 Some(options) => options,
                 None => serde_json::from_str(&import.options).unwrap_or_default(),
             };
+            options.hosted = self.is_hosted(state, import.id).await?;
             let text = serde_json::to_string(&options).map_err(anyhow::Error::from)?;
             let looks_again = options.check != Check::Off;
             let turn = self.turn_to_write(state).await?;
@@ -431,24 +480,33 @@ impl Imports {
             book: RwLock::new(book::Book {
                 key,
                 origin: import.origin,
+                stores: book::stores_of(import.origin, &self.0.config),
                 ..book::Book::default()
             }),
             writing: Mutex::new(()),
             new_files: Notify::new(),
+            is_sync: false,
             rights: rights::Rights::default(),
             closed: RwLock::default(),
             unlisted: RwLock::default(),
             patience: self.0.patience.clone(),
+            activity: self.0.activity.clone(),
         });
+        self.0.activity.begin(id);
+        tell::open_apps(state);
         found.counts = None;
         let (imports, state) = (self.clone(), state.clone());
         let source = job.source.clone();
+        let with_pictures = job.options.avatars && job.origin == Origin::Discord;
         found.work = Some(crate::sleep::work::spawn("discord_import", async move {
             match run::run(job).await {
                 Ok(()) => {
+                    if let Err(err) = mend::after_a_copy(&state, with_pictures).await {
+                        tracing::warn!(error = %err, "copied people could not be put right yet");
+                    }
                     tell::owner(&state, id);
                     // Forgetting a copy ends its work, which is this task.
-                    tokio::spawn(async move {
+                    crate::blocking::detached(async move {
                         drop(imports.forget(id).await);
                         slack::tidy(&state).await;
                     });

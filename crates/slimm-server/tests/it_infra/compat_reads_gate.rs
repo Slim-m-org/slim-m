@@ -9,8 +9,8 @@ use std::path::Path;
 
 use crate::support::{code_only, rust_files_under};
 
-/// The copy of a Discord server, which works for the Space's administrator and answers no bot.
-const NOT_FOR_BOTS: [&str; 2] = ["import", "import.rs"];
+/// The copy of a Discord server and its link, which work for the Space's administrator and answer no bot.
+const NOT_FOR_BOTS: [&str; 4] = ["import", "import.rs", "link", "link.rs"];
 
 /// What every bot in the server may know, what is the bot's own, and the checks themselves.
 const OPEN: &[(&str, &str)] = &[
@@ -76,6 +76,10 @@ const OPEN: &[(&str, &str)] = &[
         "two row numbers, which leave the server in no answer",
     ),
     ("list_custom_emoji", "every member sees the emoji"),
+    (
+        "copied_emoji_named",
+        "every member sees the emoji, and the names come from what the bot reads",
+    ),
     ("list_roles", "every member sees the roles"),
     (
         "list_roles_with_member_counts",

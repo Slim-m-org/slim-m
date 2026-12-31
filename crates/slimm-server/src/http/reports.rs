@@ -28,7 +28,7 @@ pub(in crate::http) use self::reports_guards::report_visible_in;
 use self::reports_guards::{missing_or_closed, require_manage_messages};
 use self::reports_mine::my_report_status;
 use self::reports_pictures::Viewer;
-use self::reports_voice_move::resolve_voice_moves;
+use self::reports_voice_move::resolve_call_places;
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, Query, WRITE};
@@ -342,7 +342,7 @@ async fn history(
         .store
         .moderation_history(after, &hidden, limit)
         .await?;
-    resolve_voice_moves(&state, ctx.user_id, &mut items).await?;
+    resolve_call_places(&state, ctx.user_id, &mut items).await?;
 
     let mut dtos: Vec<_> = items
         .into_iter()

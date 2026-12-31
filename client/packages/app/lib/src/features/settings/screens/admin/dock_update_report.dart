@@ -6,10 +6,7 @@ library;
 import 'package:slimm_api/api.dart' as api;
 
 import '../../../../providers/admin_providers.dart';
-
-/// An installed module that has an update, and the community source to install
-/// it from (null for the official one).
-typedef DockOutdated = ({api.DockIndexEntry entry, String? source});
+import '../../providers/dock_outdated.dart';
 
 /// A module that was updated and then left without access it had.
 typedef DockLeftBare = ({api.DockIndexEntry entry, List<String> lost});

@@ -32,7 +32,7 @@ impl World {
         number(&self.app.admin.id.to_string())
     }
 
-    async fn owner_does(&self, method: &str, path: &str, body: Value) -> Value {
+    pub(super) async fn owner_does(&self, method: &str, path: &str, body: Value) -> Value {
         self.native(&self.app.admin.token, method, path, body).await
     }
 }
@@ -198,6 +198,26 @@ async fn a_bot_reads_only_what_its_rights_reach() {
         reply.body["audit_log_entries"][0]["changes"][0]["new_value"],
         "Reds"
     );
+}
+
+/// An exact colour and the nearest one beside it are one field to a bot.
+#[tokio::test]
+async fn a_role_change_names_the_colour_once() {
+    let world = World::with("audit-colour", MANAGER).await;
+    let role = world.app.create_role("Reds", 0).await;
+    let body = json!({"color": 3, "color_rgb": 0x12_3456, "hoist": true});
+    world
+        .owner_does("PATCH", &format!("/roles/{role}"), body)
+        .await;
+    let changed = &world.log("?action_type=31").await[0];
+    let mut keys: Vec<_> = changed["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| change["key"].as_str().unwrap())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["color", "hoist"]);
 }
 
 /// The act is told, as natively, and neither the channel's name nor where a message was.

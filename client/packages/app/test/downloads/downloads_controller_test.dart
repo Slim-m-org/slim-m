@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/downloads/downloads_controller.dart';
+import 'package:slimm_app/src/providers/toasts.dart';
 
 import '../downloads_harness.dart';
 
@@ -71,6 +72,24 @@ void main() {
       expect(tasks().single.attachment.size, 8);
     },
   );
+
+  test('a picture that was made smaller is saved as what it is now', () async {
+    harness();
+    const small = api.Attachment(
+      id: 'img1',
+      filename: 'shot.png',
+      contentType: 'image/jpeg',
+      size: 8,
+    );
+    final started = controller().start(small);
+    await until(() => server.body.hasListener);
+    await server.body.close();
+    await started;
+    expect(dialog.filenames, ['shot.jpg']);
+    expect(tasks().single.name, 'shot.jpg');
+    final said = container.read(toastsProvider).single.message;
+    expect(said, 'Saved shot.jpg.');
+  });
 
   test('an attachment with no kept original starts nothing', () async {
     harness();

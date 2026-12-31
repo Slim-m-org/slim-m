@@ -61,6 +61,7 @@ void main() {
     expect(container.read(voiceSettingsControllerProvider).dockPinned, [
       'soundboard',
       'canvas',
+      'call-hand',
     ]);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('slimm.voice.dock_pinned_canvas_default'), isTrue);

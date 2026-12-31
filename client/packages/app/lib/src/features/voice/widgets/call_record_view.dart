@@ -27,7 +27,7 @@ String callRecordLabel({
   api.CallOutcome.answered =>
     durationMs == null ? 'Call' : 'Call · ${formatCallLength(durationMs)}',
   api.CallOutcome.timedOut => viewerIsCaller ? 'No answer' : 'Missed call',
-  api.CallOutcome.canceled => viewerIsCaller ? 'Call cancelled' : 'Missed call',
+  api.CallOutcome.canceled => viewerIsCaller ? 'Call canceled' : 'Missed call',
   api.CallOutcome.declined =>
     viewerIsCaller ? 'Call declined' : 'You declined this call',
   // An unknown outcome still happened; never leave the body empty.

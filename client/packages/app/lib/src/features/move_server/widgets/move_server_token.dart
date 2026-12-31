@@ -90,11 +90,14 @@ class MoveServerTokenForm extends ConsumerStatefulWidget {
     super.key,
     required this.submitLabel,
     required this.onSubmit,
+    this.helper = 'Like a password for the bot. Deleted when the copy ends.',
     this.other,
   });
 
   final String submitLabel;
   final Future<void> Function(MoveServerActions actions, String token) onSubmit;
+
+  final String helper;
 
   /// A way out beside the button that sends the token.
   final Widget? other;
@@ -159,9 +162,7 @@ class _MoveServerTokenFormState extends ConsumerState<MoveServerTokenForm> {
     children: [
       SettingsField(
         label: 'Bot token',
-        helper: _refused == null
-            ? 'Like a password for the bot. Deleted when the copy ends.'
-            : null,
+        helper: _refused == null ? widget.helper : null,
         child: AppInput(
           key: const Key('move-server-token'),
           controller: _token,
@@ -224,11 +225,11 @@ class MoveServerNewToken extends StatelessWidget {
         2,
         title: 'Paste it here',
         detail: cancel == null
-            ? 'The copy goes on from the same place.'
+            ? 'The copy continues where it stopped.'
             : 'Then you make a new code for the owner.',
       ),
       MoveServerTokenForm(
-        submitLabel: 'Go on',
+        submitLabel: 'Continue',
         other: cancel,
         onSubmit: (actions, token) => actions.replaceToken(token),
       ),

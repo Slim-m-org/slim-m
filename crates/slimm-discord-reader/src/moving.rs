@@ -4,13 +4,15 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use serde_json::Value;
+use reqwest::Method;
+use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
 
 use crate::consent::Agreement;
 use crate::error::{End, ReadError};
 use crate::fair::Lane;
 use crate::files::FileStream;
+use crate::http::Call;
 use crate::reader::Reader;
 use crate::source::{Cursor, Event, Source, ThreadPage};
 
@@ -18,7 +20,7 @@ use crate::source::{Cursor, Event, Source, ThreadPage};
 const LISTS: u64 = u64::MAX - 1;
 
 pub struct Move {
-    reader: Arc<Reader>,
+    pub(crate) reader: Arc<Reader>,
     guild: u64,
     owner: u64,
     end: watch::Receiver<Option<End>>,
@@ -43,16 +45,20 @@ impl Move {
             .map_or(Ok(()), |end| Err(ReadError::Ended(end)))
     }
 
-    /// Reads unless the agreement is over, and throws away what came back after it ended.
     async fn get(&self, weight: u64, path: String) -> Result<Value, ReadError> {
-        self.going()?;
         let lane = Lane {
             moving: self.guild,
             weight,
         };
+        self.ask(lane, Call::new(Method::GET, &path)).await
+    }
+
+    /// Asks unless the agreement is over, and throws away what came back after it ended.
+    pub(crate) async fn ask(&self, lane: Lane, call: Call<'_>) -> Result<Value, ReadError> {
+        self.going()?;
         let mut end = self.end.clone();
         let read = tokio::select! {
-            read = self.reader.http.get(lane, &path) => read,
+            read = self.reader.http.call(lane, call) => read,
             _ = end.wait_for(Option::is_some) => Err(ReadError::NotFound),
         };
         self.going()?;
@@ -112,11 +118,15 @@ impl Source for Move {
     fn confirm(&self) -> BoxFuture<'_, Result<(), ReadError>> {
         Box::pin(async move {
             self.going()?;
+            // It hears of a new owner and of a bot that was thrown out before anybody asks.
+            if self.reader.config.is_gate {
+                return Ok(());
+            }
             match self.reader.owner_now(self.guild).await {
                 Ok((owner, _)) if owner == self.owner => {}
-                Ok((owner, _)) => self.reader.consents.owner_is(self.guild, owner),
+                Ok((owner, _)) => self.reader.shared.consents.owner_is(self.guild, owner),
                 Err(ReadError::NotFound | ReadError::Forbidden) => {
-                    self.reader.consents.end(self.guild, End::BotRemoved);
+                    self.reader.shared.consents.end(self.guild, End::BotRemoved);
                 }
                 Err(err) => return Err(err),
             }
@@ -255,9 +265,24 @@ impl Source for Move {
         })
     }
 
+    fn fresh_addresses(&self, old: Vec<String>) -> BoxFuture<'_, Result<Vec<String>, ReadError>> {
+        let body = json!({ "attachment_urls": old });
+        Box::pin(async move {
+            let path = "/attachments/refresh-urls";
+            let lane = Lane {
+                moving: self.guild,
+                weight: 0,
+            };
+            let call = Call::new(Method::POST, path).json(&body);
+            let mut answer = self.ask(lane, call).await?;
+            let fresh = rows_of(&mut answer, "refreshed_urls").into_iter();
+            let fresh = fresh.filter_map(|one| Some(one["refreshed"].as_str()?.to_owned()));
+            Ok(fresh.collect())
+        })
+    }
+
     fn picture(&self, path: String) -> BoxFuture<'_, Result<FileStream, ReadError>> {
-        let cdn = self.reader.config.cdn.trim_end_matches('/');
-        self.file(format!("{cdn}/{path}"))
+        self.file(self.reader.config.picture(&path))
     }
 
     fn events(&self) -> broadcast::Receiver<Arc<Event>> {

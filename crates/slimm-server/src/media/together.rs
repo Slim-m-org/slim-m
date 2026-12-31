@@ -9,7 +9,6 @@ use futures_util::{StreamExt, TryStreamExt};
 use super::blob_store::{BlobName, blocking, placement_at, remove_file};
 use super::content_place::seal_file;
 use super::durable::{self, Settling};
-use super::originals::ORIGINAL_SUFFIX;
 use super::{Media, PreparedAttachment, to_hex};
 use crate::store::PlacedBlob;
 
@@ -19,18 +18,8 @@ const AT_ONCE: usize = 8;
 /// A content blob stored plain, and the size its row records.
 pub(crate) struct PlainBlob {
     pub(crate) sha256: [u8; 32],
-    pub(crate) is_original: bool,
+    pub(crate) suffix: &'static str,
     pub(crate) size: u64,
-}
-
-impl PlainBlob {
-    fn suffix(&self) -> &'static str {
-        if self.is_original {
-            ORIGINAL_SUFFIX
-        } else {
-            ""
-        }
-    }
 }
 
 impl Media {
@@ -50,7 +39,7 @@ impl Media {
     }
 
     async fn seal_one_beside(&self, blob: PlainBlob) -> io::Result<Option<PlacedBlob>> {
-        let (hex, suffix) = (to_hex(&blob.sha256), blob.suffix());
+        let (hex, suffix) = (to_hex(&blob.sha256), blob.suffix);
         let Some(keys) = self.sealing.upload_keys() else {
             return Ok(None);
         };

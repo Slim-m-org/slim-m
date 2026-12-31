@@ -25,6 +25,7 @@ class VoiceToken {
     required this.canPublish,
     this.isAfkChannel = false,
     this.call,
+    this.comebackChecked = false,
   });
 
   final String url;
@@ -39,6 +40,10 @@ class VoiceToken {
   /// The call this is for; null from a server without encrypted calls.
   final TokenCall? call;
 
+  /// The server checked that a rejoin asked with `automatic` is still this device's to make;
+  /// false from a server without that check.
+  final bool comebackChecked;
+
   factory VoiceToken.fromJson(Map<String, dynamic> json) => VoiceToken(
         url: json['url'] as String,
         room: json['room'] as String,
@@ -47,6 +52,7 @@ class VoiceToken {
         canPublish: json['can_publish'] as bool,
         isAfkChannel: json['is_afk_channel'] as bool? ?? false,
         call: TokenCall.tryParse(json['call']),
+        comebackChecked: json['comeback_checked'] as bool? ?? false,
       );
 }
 
@@ -295,6 +301,7 @@ class CallAudioStatus {
     this.session,
     this.startable = const [],
     this.transcribable = false,
+    this.isTranscribingSpace = false,
   });
 
   final CallAudioState? session;
@@ -302,6 +309,9 @@ class CallAudioStatus {
 
   /// The Space transcribes on request and nothing is hearing this call yet (decision 0113).
   final bool transcribable;
+
+  /// The Space writes transcripts, on request or always, whatever this call allows.
+  final bool isTranscribingSpace;
 
   factory CallAudioStatus.fromJson(Map<String, dynamic> json) =>
       CallAudioStatus(
@@ -313,5 +323,7 @@ class CallAudioStatus {
             CallAudioModule.fromJson(m as Map<String, dynamic>),
         ],
         transcribable: json['transcribable'] as bool? ?? false,
+        isTranscribingSpace:
+            (json['transcription'] as String? ?? 'off') != 'off',
       );
 }

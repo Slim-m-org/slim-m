@@ -116,6 +116,19 @@ void main() {
     );
   });
 
+  testWidgets(
+    'the buttons name the person, and the list says what comes back',
+    (tester) async {
+      await _pump(tester, perms: Perm.administrator);
+      expect(find.bySemanticsLabel('Let Bob back in'), findsOneWidget);
+      expect(find.bySemanticsLabel('Delete Bob'), findsOneWidget);
+      expect(
+        find.text('Letting someone back in restores their access.'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('the invite they joined with is shown (issue 1774)', (
     tester,
   ) async {

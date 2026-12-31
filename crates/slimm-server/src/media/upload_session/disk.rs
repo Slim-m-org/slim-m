@@ -174,7 +174,7 @@ pub(in crate::media) fn drop_sealed_sessions(uploads: &Path) -> io::Result<()> {
 pub(super) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    tokio::task::spawn_blocking(f)
+    crate::blocking::blocking(f)
         .await
         .unwrap_or_else(|e| Err(io::Error::other(e)))
 }

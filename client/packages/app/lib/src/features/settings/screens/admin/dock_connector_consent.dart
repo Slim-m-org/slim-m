@@ -107,7 +107,7 @@ class _ConnectorConsentState extends State<_ConnectorConsent> {
                     style: AppText.body.copyWith(color: tokens.textPrimary),
                   ),
                   const SizedBox(height: AppSpacing.s8),
-                  if (labels.isEmpty) _line(tokens, 'Do nothing in your space'),
+                  if (labels.isEmpty) _line(tokens, 'Do nothing in your Space'),
                   for (final label in labels) _line(tokens, label),
                   const SizedBox(height: AppSpacing.s4),
                   Text(

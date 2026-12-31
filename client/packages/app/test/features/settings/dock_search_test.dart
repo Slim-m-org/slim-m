@@ -15,8 +15,9 @@ import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
+
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -43,10 +44,10 @@ Widget _app(ProviderContainer container) => UncontrolledProviderScope(
   child: MaterialApp.router(
     theme: buildTheme(Brightness.dark, AppTokens.dark),
     routerConfig: GoRouter(
-      initialLocation: Routes.adminDock,
+      initialLocation: Routes.spaceSettings,
       routes: [
         GoRoute(
-          path: Routes.adminDock,
+          path: Routes.spaceSettings,
           builder: (context, state) => const DockScreen(),
         ),
       ],

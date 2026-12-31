@@ -75,6 +75,18 @@ void main() {
       lessThanOrEqualTo(AppSizes.rowTouch + 2 * AppSpacing.s4 + 2),
     );
     expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsOneWidget);
+    final box = tester.getRect(find.byKey(const Key('composer-action-bar')));
+    final pill = tester.getRect(
+      find
+          .descendant(
+            of: find.byKey(CallKeyboardPill.pillKey),
+            matching: find.byWidgetPredicate(
+              (w) => w is DecoratedBox && w.decoration is BoxDecoration,
+            ),
+          )
+          .first,
+    );
+    expect((pill.left, pill.right), (box.left, box.right));
     await tester.tap(find.byTooltip('Mute'));
     await tester.tap(find.byTooltip('Leave call'));
     expect(controller.calls, ['mute', 'leave']);

@@ -24,13 +24,17 @@ import 'voice_controller_harness.dart' show FakeSession;
 
 class _RecordingPlayer implements SoundClipPlayer {
   final played = <({Uint8List bytes, String mimeType, double volume})>[];
+  bool refuses = false;
 
   @override
   Future<void> play(
     Uint8List bytes, {
     required String mimeType,
     required double volume,
-  }) async => played.add((bytes: bytes, mimeType: mimeType, volume: volume));
+  }) async {
+    if (refuses) throw StateError('no decoder');
+    played.add((bytes: bytes, mimeType: mimeType, volume: volume));
+  }
 }
 
 const _played = api.SoundboardPlayed(
@@ -40,7 +44,12 @@ const _played = api.SoundboardPlayed(
 );
 
 class _Rig {
-  _Rig({bool soundsOn = true, this.failingFetches = 0, double? volume}) {
+  _Rig({
+    bool soundsOn = true,
+    this.failingFetches = 0,
+    double? volume,
+    Map<String, double> own = const {'clip-1': 1},
+  }) : own = {...own} {
     SharedPreferences.setMockInitialValues({
       soundboardSoundsEnabledKey: soundsOn,
       'slimm.voice.soundboard_volume': ?volume,
@@ -60,6 +69,10 @@ class _Rig {
             contentType: 'audio/wav',
           );
         }),
+        soundClipVolumesProvider.overrideWith((ref) async {
+          listReads++;
+          return {...this.own};
+        }),
         voiceControllerProvider.overrideWith(
           (ref) => FakeVoiceController(ref, session: session),
         ),
@@ -73,6 +86,10 @@ class _Rig {
 
   final int failingFetches;
   var fetches = 0;
+
+  /// The clips' own volumes as the server lists them now.
+  final Map<String, double> own;
+  var listReads = 0;
   Completer<void>? fetchGate;
   final events = StreamController<api.ServerEvent>.broadcast();
   final player = _RecordingPlayer();
@@ -97,11 +114,13 @@ Future<_Rig> _rig({
   bool soundsOn = true,
   int failingFetches = 0,
   double? volume,
+  Map<String, double> own = const {'clip-1': 1},
 }) async {
   final rig = _Rig(
     soundsOn: soundsOn,
     failingFetches: failingFetches,
     volume: volume,
+    own: own,
   );
   addTearDown(rig.dispose);
   await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -237,6 +256,54 @@ void main() {
     await sounds.select(true);
     await rig.hear();
     expect(rig.player.played.single.volume, closeTo(0.125, 1e-9));
+  });
+
+  test("a clip's own volume scales what the listener chose", () async {
+    final rig = await _rig(volume: 0.5, own: {'clip-1': 0.4});
+    await rig.hear();
+    expect(rig.player.played.single.volume, closeTo(0.4 * 0.125, 1e-9));
+
+    await rig.session.setVolumeFor('user-bob', 2);
+    await rig.container.read(soundboardVolumeProvider.notifier).setVolume(1);
+    await rig.hear();
+    expect(
+      rig.player.played.last.volume,
+      closeTo(0.4, 1e-9),
+      reason: 'turning a person up never makes the clip louder than it is',
+    );
+    expect(rig.listReads, 1, reason: 'one list answers for the session');
+  });
+
+  test('a clip newer than the list read so far has its volume too', () async {
+    final rig = await _rig();
+    await rig.hear();
+    rig.own['clip-2'] = 0.25;
+    await rig.hear(
+      const api.SoundboardPlayed(
+        channelId: 'c1',
+        clipId: 'clip-2',
+        playerId: 'user-bob',
+      ),
+    );
+    expect(rig.player.played.last.volume, 0.25);
+    expect(rig.listReads, 2);
+  });
+
+  test('a clip that did not load is named until another starts', () async {
+    final rig = await _rig(failingFetches: 1);
+    await rig.hear();
+    final failed = rig.container.read(failedClipProvider);
+    expect(failed, (id: 'clip-1', wasLoaded: false));
+    await rig.hear();
+    expect(rig.container.read(failedClipProvider), isNull);
+  });
+
+  test('a clip this device cannot play is told apart from that', () async {
+    final rig = await _rig();
+    rig.player.refuses = true;
+    await rig.hear();
+    final failed = rig.container.read(failedClipProvider);
+    expect(failed, (id: 'clip-1', wasLoaded: true));
   });
 
   test('a soundboard volume of zero is silent without being muted', () async {

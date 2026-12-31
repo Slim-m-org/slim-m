@@ -31,6 +31,13 @@ Future<void> _pump(
   final contentKey = GlobalKey();
   final stack = SettingsSubPageStack();
   addTearDown(stack.dispose);
+  final pane = SettingsPane(
+    id: 'p',
+    label: 'Notifications',
+    icon: AppIcons.notificationsOn,
+    perSpace: perSpace,
+    builder: (_) => const Text('content'),
+  );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [serverInfoProvider.overrideWith((ref) async => _info)],
@@ -38,13 +45,9 @@ Future<void> _pump(
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: SettingsPaneBody(
-            pane: SettingsPane(
-              id: 'p',
-              label: 'Notifications',
-              icon: AppIcons.notificationsOn,
-              perSpace: perSpace,
-              builder: (_) => const Text('content'),
-            ),
+            page: pane,
+            pane: pane,
+            onTab: (_) {},
             contentKey: contentKey,
             stack: stack,
             pageKey: (_) => GlobalKey(),

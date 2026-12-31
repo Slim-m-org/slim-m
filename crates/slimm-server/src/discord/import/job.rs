@@ -11,6 +11,7 @@ use slimm_discord_reader::{End, ReadError, Source};
 use tokio::sync::{Mutex, Notify};
 use uuid::Uuid;
 
+use super::activity::Activity;
 use super::book::Book;
 use super::files::LONGEST_REST;
 use super::patience::{Patience, WaitingFor};
@@ -47,10 +48,14 @@ pub struct Options {
     pub files: bool,
     /// Fetches the newest files first, and leaves out what this server has no room for.
     pub files_that_fit: bool,
+    /// Pictures that get smaller are stored so, and what was sent is not kept.
+    pub optimize_files: bool,
     pub avatars: bool,
     /// Give everyone the rights they have on Discord although this Space is in use.
     pub everyone_rights: bool,
     pub check: Check,
+    /// With the bot of whoever hosts this server. Never the client's to say.
+    pub hosted: bool,
 }
 
 impl Default for Options {
@@ -61,16 +66,18 @@ impl Default for Options {
             private_threads: true,
             files: true,
             files_that_fit: false,
+            optimize_files: false,
             avatars: true,
             everyone_rights: false,
             check: Check::Counts,
+            hosted: false,
         }
     }
 }
 
 /// Why a copy stopped before its end.
 #[derive(Debug)]
-pub(super) enum Stop {
+pub(in crate::discord) enum Stop {
     /// The owner's agreement is over, so the copy is as well.
     Ended(End),
     /// Discord does not accept the token any more.
@@ -112,12 +119,15 @@ pub(super) struct Job {
     /// never stand in line behind more than one.
     pub writing: Mutex<()>,
     pub new_files: Notify,
+    /// Never ends, so what a copy does once at its end is done as things come.
+    pub is_sync: bool,
     pub rights: Rights,
     /// Channels that let fewer people in on Discord than here; nothing new goes into them.
     pub closed: RwLock<HashSet<Snowflake>>,
     /// Private threads copied before of which Discord does not say who is in them now.
     pub unlisted: RwLock<HashSet<Snowflake>>,
     pub patience: Arc<Patience>,
+    pub activity: Arc<Activity>,
 }
 
 const FIRST_WAIT: Duration = Duration::from_secs(2);

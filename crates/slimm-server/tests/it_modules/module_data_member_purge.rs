@@ -248,4 +248,36 @@ async fn a_purge_that_never_ran_is_finished_by_the_retry_and_then_forgotten() {
     let xp = rig.ok(json!({ "op": "count", "table": "xp" }));
     assert_eq!(xp["count"], json!(0));
     assert!(store.pending_module_data_purges().await.unwrap().is_empty());
+    assert_eq!(recorded(&store).await, ["module_purges"]);
+}
+
+async fn recorded(store: &Store) -> Vec<String> {
+    let all = store.sweep_statuses().await.unwrap();
+    all.into_iter().map(|sweep| sweep.name).collect()
+}
+
+/// A run that left somebody behind is not a run, so the admins hear of it once it keeps failing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_that_fails_records_no_run() {
+    let (path, _db) = TestDbGuard::new("slimm-member-purge-failing");
+    let (dir, _dir) = TestDirGuard::new("slimm-member-purge-failing-files");
+    let config = Config {
+        port: 0,
+        database_path: path,
+        hash_concurrency: 2,
+        ..Config::default()
+    };
+    let store = Store::new(db::connect(&config).await.unwrap()).with_modules_dir(dir.clone());
+    let admin = store.create_account("root", "Root", "x").await.unwrap();
+    store.bootstrap_deployment(admin.id).await.unwrap();
+    let gone = store.create_account("gone", "Gone", "x").await.unwrap().id;
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("scores.db"), "not a database").unwrap();
+    store.close_account_for_deletion(gone, None).await.unwrap();
+
+    let state = support::app::state(store.clone());
+    http::dock::retry_member_purges(&state).await.unwrap();
+
+    assert_eq!(store.pending_module_data_purges().await.unwrap(), [gone]);
+    assert!(recorded(&store).await.is_empty());
 }

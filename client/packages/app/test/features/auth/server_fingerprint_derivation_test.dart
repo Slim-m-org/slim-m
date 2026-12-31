@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/auth/widgets/server_identity_changed_step.dart';
 import 'package:slimm_app/src/features/auth/widgets/server_identity_fingerprint.dart';
-import 'package:slimm_app/src/features/auth/widgets/server_identity_words.dart';
+import 'package:slimm_app/src/features/auth/providers/server_identity_words.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 api.ServerIdentity _identity(List<int> key) => api.ServerIdentity(

@@ -38,7 +38,11 @@ class SettingsEntry {
     this.gate,
     this.gatedKeywords = const [],
     this.keywordGate,
+    this.place,
   });
+
+  /// Where a result says it is; null names the pane.
+  final String? place;
 
   /// App state the entry needs to exist, resolved by `settingsGatedEntries`.
   final SettingsGate? gate;
@@ -72,6 +76,7 @@ class SettingsEntry {
     keywords: [...keywords, ...more],
     conditional: conditional,
     available: available,
+    place: place,
   );
 
   /// Shown only on some platforms or in some states, so a render may lack it.
@@ -79,6 +84,13 @@ class SettingsEntry {
 }
 
 const personalSettingsIndex = <SettingsEntry>[
+  SettingsEntry(
+    'profile',
+    'Profile from another Space',
+    description: 'Name, picture, banner, color, pronouns and about text.',
+    keywords: ['copy profile', 'import', 'avatar', 'same picture'],
+    conditional: true,
+  ),
   SettingsEntry(
     'profile',
     'How others see you',
@@ -93,19 +105,27 @@ const personalSettingsIndex = <SettingsEntry>[
   SettingsEntry(
     'profile',
     'Ring around your picture',
-    description: 'On your profile card, in your colour.',
-    keywords: ['profile colour', 'avatar ring'],
+    description: 'On your profile card, in your color.',
+    keywords: ['profile color', 'avatar ring'],
   ),
   SettingsEntry(
     'profile',
     'Your tile in calls',
     description: 'Everyone in the call sees it.',
-    keywords: ['call tile', 'background', 'banner', 'colour', 'color'],
+    keywords: [
+      'call tile',
+      'background',
+      'banner',
+      'picture',
+      'image',
+      'colour',
+      'color',
+    ],
   ),
   SettingsEntry(
     'profile',
     'About you',
-    keywords: ['bio', 'pronouns', 'profile colour', 'color'],
+    keywords: ['bio', 'pronouns', 'profile color', 'color'],
   ),
   SettingsEntry(
     'profile',
@@ -113,12 +133,6 @@ const personalSettingsIndex = <SettingsEntry>[
     description:
         'Shown to people who see your status, never when appearing offline.',
     keywords: ['status', 'rich presence'],
-  ),
-  SettingsEntry(
-    'profile',
-    "Show what I'm listening to",
-    description: 'Shows the track from a media player on this device.',
-    keywords: ['music', 'now playing', 'song', 'media player'],
   ),
   SettingsEntry(
     connectionsPane,
@@ -151,10 +165,16 @@ const personalSettingsIndex = <SettingsEntry>[
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
-    "Share what I'm playing",
-    description: 'Shows your Steam game to people who see your status.',
-    keywords: ['game', 'steam', 'playing', 'activity', 'status'],
+    connectionsPane,
+    'Show my game',
+    keywords: [
+      "share what I'm playing",
+      'game',
+      'steam',
+      'playing',
+      'activity',
+      'status',
+    ],
     gate: SettingsGate.steamLinked,
     conditional: true,
   ),
@@ -197,11 +217,25 @@ const personalSettingsIndex = <SettingsEntry>[
     conditional: true,
   ),
   SettingsEntry(
-    'profile',
-    'Show my Spotify track',
-    description: 'Shows your track even when you play on another device.',
-    keywords: ['listening', 'music', 'now playing', 'song', 'spotify'],
+    connectionsPane,
+    'Show my track',
+    keywords: [
+      'show my spotify track',
+      'listening',
+      'music',
+      'now playing',
+      'song',
+      'spotify',
+    ],
     gate: SettingsGate.spotifyLinked,
+    conditional: true,
+  ),
+  SettingsEntry(
+    connectionsPane,
+    "Show what I'm listening to",
+    description: 'Shows the track from a media player on this device.',
+    keywords: ['music', 'now playing', 'song', 'media player'],
+    gate: SettingsGate.listening,
     conditional: true,
   ),
   SettingsEntry(
@@ -234,6 +268,13 @@ const personalSettingsIndex = <SettingsEntry>[
     'Delete account',
     description: 'Permanently removes you and signs out every device.',
     keywords: ['remove account', 'close account', 'erase'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    _devicesPage,
+    'Your Spaces on new devices',
+    description: 'One Space you trust can remember the others.',
+    keywords: ['sync', 'servers', 'new phone', 'remember my spaces', 'list'],
     conditional: true,
   ),
   SettingsEntry(
@@ -302,6 +343,14 @@ const personalSettingsIndex = <SettingsEntry>[
     'notifications',
     'Notify me for',
     keywords: ['mentions', 'all messages', 'push'],
+  ),
+  SettingsEntry(
+    'notifications',
+    'Server alerts',
+    description: 'Pushes and banners when the server needs attention.',
+    keywords: ['mute alerts', 'server health', 'warning'],
+    gate: SettingsGate.manageServer,
+    conditional: true,
   ),
   SettingsEntry('notifications', 'When to notify'),
   SettingsEntry(

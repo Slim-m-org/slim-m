@@ -26,13 +26,15 @@ const POLL: Duration = Duration::from_secs(2);
 /// the backup's own media folder shows as well, the ids those belong to, module ids and versions.
 const FACTS: &[&str] = &[
     "CREATE TABLE facts._sqlx_migrations AS SELECT version, success FROM old._sqlx_migrations",
-    "CREATE TABLE facts.attachments AS SELECT sha256, size, original_size FROM old.attachments",
+    "CREATE TABLE facts.attachments AS SELECT sha256, size, original_size, full_size, \
+     small_sha256 FROM old.attachments",
     "CREATE TABLE facts.sealed_blobs AS SELECT * FROM old.sealed_blobs",
     "CREATE TABLE facts.lost_sealed_blobs AS SELECT * FROM old.lost_sealed_blobs",
     "CREATE TABLE facts.profile_files AS SELECT * FROM old.profile_files",
     "CREATE TABLE facts.users AS SELECT id, 'not shown' AS username, avatar_updated_at, \
-     banner_updated_at, deleted_at FROM old.users \
-     WHERE avatar_updated_at IS NOT NULL OR banner_updated_at IS NOT NULL",
+     banner_updated_at, call_tile_picture_updated_at, deleted_at FROM old.users \
+     WHERE avatar_updated_at IS NOT NULL OR banner_updated_at IS NOT NULL \
+     OR call_tile_picture_updated_at IS NOT NULL",
     "CREATE TABLE facts.space_settings AS SELECT id, banner_updated_at, icon_updated_at \
      FROM old.space_settings",
     "CREATE TABLE facts.linked_accounts AS SELECT provider, user_id, avatar_updated_at \
@@ -56,7 +58,7 @@ pub fn spawn(config: &Config, key: DataKey, encrypted: bool) {
         return;
     }
     let config = config.clone();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut answered = None;
         let mut poll = tokio::time::interval(POLL);
         loop {
@@ -98,7 +100,7 @@ impl Request {
 async fn answer(config: &Config, key: &DataKey, request: &Request, folder: &Path) {
     let into = folder.join(&request.id);
     let work = (config.clone(), key.clone(), request.modules, into.clone());
-    let made = tokio::task::spawn_blocking(move || {
+    let made = crate::blocking::blocking(move || {
         let (config, key, modules, into) = work;
         take(&config, &key, modules, &into)
     })

@@ -20,6 +20,7 @@ class Bot {
     this.prefix,
     this.discordRights = const [],
     this.online = false,
+    this.callTilePictureUpdatedAt,
   });
 
   factory Bot.fromJson(Map<String, dynamic> json) => Bot(
@@ -37,6 +38,7 @@ class Bot {
                 .toList(growable: false) ??
             const [],
         online: json['online'] as bool? ?? false,
+        callTilePictureUpdatedAt: json['call_tile_picture_updated_at'] as int?,
       );
 
   final String userId;
@@ -70,6 +72,9 @@ class Bot {
 
   /// The bot holds a live socket right now, hidden or not.
   final bool online;
+
+  /// Its call tile picture's version, also one its profile does not name for being out of use.
+  final int? callTilePictureUpdatedAt;
 
   bool get isRevoked => tokenName == null;
 }
@@ -228,4 +233,24 @@ extension SlimmApiBots on SlimmApi {
   /// Removes a bot's banner, so its profile colour shows again.
   Future<void> deleteBotBanner(String botUserId) =>
       send('DELETE', '/bots/$botUserId/banner', expectNoContent: true);
+
+  /// Uploads (or replaces) the picture on a bot's call tile.
+  Future<UserProfile> uploadBotCallTilePicture(
+    String botUserId,
+    List<int> bytes,
+  ) async {
+    final json = await send(
+      'POST',
+      '/bots/$botUserId/call-tile-picture',
+      bytes: bytes,
+    );
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes the picture on a bot's call tile.
+  Future<void> deleteBotCallTilePicture(String botUserId) => send(
+        'DELETE',
+        '/bots/$botUserId/call-tile-picture',
+        expectNoContent: true,
+      );
 }

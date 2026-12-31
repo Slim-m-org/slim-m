@@ -3,6 +3,7 @@ library;
 
 import 'package:drift/drift.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'copied_mentions.dart';
 import 'database.dart';
 import 'message_gist.dart';
 import 'message_store.dart';
@@ -38,6 +39,7 @@ MessagesCompanion rowFor(
     authorDisplayName: Value(message.authorDisplayName),
     seq: Value(message.seq),
     content: message.content,
+    copiedMentions: Value(encodeMentions(message.copiedMentions)),
     createdAt: message.createdAt,
     editedAt: Value(message.editedAt),
     pending: const Value(false),
@@ -46,6 +48,13 @@ MessagesCompanion rowFor(
     mentionsMe: Value(message.mentionsMe),
     mentionUnsure: const Value(false),
     gist: Value(gist?.encode()),
+    onDiscord:
+        Value(message.onDiscord || (!complete && held?.onDiscord == true)),
+    sentToDiscord: Value(
+      complete
+          ? message.sentToDiscord
+          : _nextOnDiscord(held?.sentToDiscord, message.sentToDiscord),
+    ),
   );
   final withPreviews = message.linkPreviewsRemoved
       ? row.copyWith(linkPreviewsRemoved: const Value(true))
@@ -60,8 +69,18 @@ MessagesCompanion rowFor(
     forwardedAuthorAvatarUpdatedAt: Value(forwarded.authorAvatarUpdatedAt),
     forwardedCreatedAt: Value(forwarded.createdAt),
     forwardedContent: Value(forwarded.content),
+    forwardedMentions: Value(encodeMentions(forwarded.copiedMentions)),
     forwardedRemoved: Value(forwarded.removed),
   );
+}
+
+/// A frame may leave it out, and the answer to a send can come after the news
+/// that Discord has it.
+api.DiscordReply? _nextOnDiscord(
+    api.DiscordReply? held, api.DiscordReply? said) {
+  final isOvertaken =
+      held == api.DiscordReply.sent && said == api.DiscordReply.waiting;
+  return isOvertaken ? held : said ?? held;
 }
 
 /// [MessageStore.removeForwardSnapshot]'s body, split out to keep that file under its budget.
@@ -70,6 +89,7 @@ Future<void> removeForwardSnapshot(SlimmDatabase db, String messageId) async {
     const MessagesCompanion(
       forwardedRemoved: Value(true),
       forwardedContent: Value(''),
+      forwardedMentions: Value(null),
       forwardedAuthorId: Value(null),
       forwardedAuthorDisplayName: Value(null),
       forwardedAuthorAvatarUpdatedAt: Value(null),
@@ -84,6 +104,7 @@ Future<void> writeEdit(
   String messageId,
   String content,
   int? editedAt,
+  List<api.CopiedMention> mentions,
 ) async {
   final update = db.update(db.messages)..where((m) => m.id.equals(messageId));
   if (editedAt != null) {
@@ -93,6 +114,7 @@ Future<void> writeEdit(
   await update.write(
     MessagesCompanion.custom(
       content: Variable(content),
+      copiedMentions: Variable(encodeMentions(mentions)),
       editedAt: Variable(editedAt),
       mentionsMe: const Constant(false),
       mentionUnsure: db.messages.mentionsMe | db.messages.mentionUnsure,

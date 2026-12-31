@@ -22,7 +22,7 @@ mod audit;
 mod channels;
 mod common;
 mod components;
-mod embeds;
+pub(crate) mod embeds;
 mod emoji;
 mod guild;
 mod invites;
@@ -46,7 +46,6 @@ pub(crate) use emoji::native_reaction;
 pub(crate) use guild::MEMBERS_PER_CALL;
 pub(crate) use people::picture_hash;
 pub(crate) use places::Places;
-pub(crate) use roles::nearest_color;
 pub(crate) use shown::ToldMessage;
 pub(crate) use threads::is_archived;
 

@@ -77,8 +77,8 @@ void main() {
     );
     expect(find.text('Member 2'), findsOneWidget);
     expect(find.text('settings reset'), findsOneWidget);
-    expect(find.text('linux - 0.1.0+1'), findsNWidgets(2));
-    expect(find.textContaining('- 2 KB'), findsNWidgets(2));
+    expect(find.text('linux · 0.1.0+1'), findsNWidgets(2));
+    expect(find.textContaining('· 2 KB'), findsNWidgets(2));
     expect(find.byTooltip('Download'), findsNWidgets(2));
   });
 

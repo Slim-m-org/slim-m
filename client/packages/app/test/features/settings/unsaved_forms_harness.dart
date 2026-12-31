@@ -15,6 +15,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/admin_setup/screens/admin_setup_steps.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_settings_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/photo_rows.dart';
 import 'package:slimm_app/src/features/settings/screens/space_settings_screen.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
@@ -47,6 +48,15 @@ final storedWrites = <String, Map<String, Object?>>{};
 
 Future<http.Response> _serve(http.Request request) async {
   final path = request.url.path;
+  if (request.method == 'POST' && path == '/invites') {
+    return _json({
+      'code': 'FRESH',
+      'uses': 0,
+      'created_at': 0,
+      'revoked': false,
+      'usable': true,
+    });
+  }
   if (request.method != 'GET') {
     await holdWrites?.future;
     if (refuseWrites) return http.Response('{"error":"boom"}', 500);
@@ -119,6 +129,7 @@ Future<GoRouter> openForm(
   WidgetTester tester,
   String location, {
   Object? extra,
+  int permissions = _permissions,
 }) async {
   tester.view.physicalSize = const Size(1200, 2400);
   tester.view.devicePixelRatio = 1;
@@ -128,7 +139,7 @@ Future<GoRouter> openForm(
       keyStoreProvider.overrideWithValue(InMemoryKeyStore()),
       sessionProvider.overrideWithValue(api.SessionStore(tokens: tokens)),
       liveEventsProvider.overrideWithValue(const Stream.empty()),
-      myPermissionsProvider.overrideWithValue(_permissions),
+      myPermissionsProvider.overrideWithValue(permissions),
       storeProvider.overrideWith((ref) async {
         final db = data.SlimmDatabase(NativeDatabase.memory());
         ref.onDispose(db.close);
@@ -156,7 +167,7 @@ Future<GoRouter> openForm(
         ),
       ),
       GoRoute(
-        path: '${Routes.adminDock}/:moduleId',
+        path: Routes.adminDockModulePattern,
         pageBuilder: (context, state) => modalPage(
           context,
           DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
@@ -188,13 +199,16 @@ Future<GoRouter> openForm(
   });
   unawaited(router.push(location, extra: extra));
   await pumpFrames(tester, frames: 30);
+  final formats = find.byKey(photoFormatsFoldKey);
+  if (formats.evaluate().isNotEmpty) await press(tester, formats);
   return router;
 }
 
+Finder _input(String field) =>
+    find.byWidgetPredicate((w) => w is AppInput && w.semanticLabel == field);
+
 Future<void> typeInto(WidgetTester tester, String field, String text) async {
-  final input = find.byWidgetPredicate(
-    (w) => w is AppInput && w.semanticLabel == field,
-  );
+  final input = _input(field);
   await tester.ensureVisible(input);
   await tester.enterText(input, text);
   await pumpFrames(tester);
@@ -206,10 +220,21 @@ Future<void> press(WidgetTester tester, Finder target) async {
   await pumpFrames(tester, frames: 30);
 }
 
-Future<void> pressSave(WidgetTester tester, String label) async {
-  final button = find.byWidgetPredicate(
+/// Presses the first [label] button that can be, below the field [under] if it is named.
+Future<void> pressSave(
+  WidgetTester tester,
+  String label, {
+  String? under,
+}) async {
+  final top = under == null ? null : tester.getTopLeft(_input(under)).dy;
+  final buttons = find.byWidgetPredicate(
     (w) => w is AppButton && !w.disabled && w.label == label,
   );
-  await tester.ensureVisible(button.first);
-  await press(tester, button.first);
+  for (final (i, _) in buttons.evaluate().indexed) {
+    final button = buttons.at(i);
+    if (top != null && tester.getTopLeft(button).dy < top) continue;
+    await tester.ensureVisible(button);
+    return press(tester, button);
+  }
+  fail('no $label to press');
 }

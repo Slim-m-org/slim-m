@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Names that end up in paths, so what is not plain is refused before anybody can use it.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -190,4 +191,14 @@ impl fmt::Display for Position {
     fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(to, "{}-{}-{}", self.epoch, self.run, self.k)
     }
+}
+
+/// What `collect` makes of pairs, one `insert` at a time: `collect` sorts a copy of them first, with
+/// a sort that is compiled for every kind of value, 6 KB each.
+pub fn by_file<V>(pairs: impl IntoIterator<Item = (DbFile, V)>) -> BTreeMap<DbFile, V> {
+    let mut map = BTreeMap::new();
+    for (file, value) in pairs {
+        map.insert(file, value);
+    }
+    map
 }

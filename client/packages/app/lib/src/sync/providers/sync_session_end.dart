@@ -12,6 +12,7 @@ import '../../features/settings/providers/theme_selection.dart';
 import '../../features/members/providers/presence_activity.dart';
 import '../../features/members/providers/presence_controller.dart';
 import '../../features/members/providers/presence_devices.dart';
+import '../../features/members/providers/presence_elsewhere.dart';
 import '../../features/messages/providers/message_extras.dart';
 import '../../features/voice/providers/dm_call_activity.dart';
 import '../../features/voice/providers/dm_call_ring_controller.dart';
@@ -74,6 +75,7 @@ Future<void> clearSessionState(Ref ref, {String? leaver}) async {
   ref.read(presenceControllerProvider.notifier).clear();
   ref.read(presenceActivityProvider.notifier).clear();
   ref.read(presenceDevicesProvider.notifier).clear();
+  ref.read(presenceElsewhereProvider.notifier).clear();
   // A session can end without the user asking; see this method's own doc.
   unawaited(ref.read(voiceControllerProvider.notifier).leave());
   try {

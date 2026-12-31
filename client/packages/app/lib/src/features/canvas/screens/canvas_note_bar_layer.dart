@@ -134,7 +134,7 @@ class CanvasNoteBarLayer extends ConsumerWidget {
     if (box != null) {
       return CanvasSelectionBar(
         colour: canvasTextBarColour(context, box.colorKey),
-        colourLabel: 'Text colour',
+        colourLabel: 'Text color',
         colourEntries: canvasTextColourEntries(
           context: context,
           ref: ref,
@@ -151,7 +151,7 @@ class CanvasNoteBarLayer extends ConsumerWidget {
     void change(CanvasNoteStyle next) => onStyle(id, next);
     return CanvasSelectionBar(
       colour: canvasNoteBarColour(style!),
-      colourLabel: 'Colours',
+      colourLabel: 'Colors',
       colourEntries: canvasNoteColourEntries(
         context: context,
         ref: ref,

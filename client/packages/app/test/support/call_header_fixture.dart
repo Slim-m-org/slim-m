@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/channel_by_id_provider.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -123,19 +124,29 @@ Future<CallFixture> joinCall(
   double height = 844,
   bool withCanvasBar = false,
   bool withStrip = false,
+  double textScale = 1,
+  List<Override> overrides = const [],
+  http.Client? client,
+  bool connects = true,
+  AppPointerKind? pointer,
+  Widget? header,
+  double? windowWidth,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final harness = VoiceHarness();
   final session = FakeSession();
   final controller = harness.controllerWith(
     session,
-    voiceApi(),
+    client ?? voiceApi(),
     extraOverrides: [
       ...callPeople(members, online),
       // A real sync would fail against no server and leave a retry timer behind once a render lets real time pass.
       syncControllerProvider.overrideWith(NoopSyncController.new),
+      ...overrides,
     ],
   );
   addTearDown(harness.dispose);
@@ -149,12 +160,21 @@ Future<CallFixture> joinCall(
           theme: dark
               ? buildTheme(Brightness.dark, AppTokens.dark)
               : buildTheme(Brightness.light, AppTokens.light),
+          builder: (context, child) => _around(
+            context,
+            child!,
+            pointer: pointer,
+            windowWidth: windowWidth,
+          ),
           home: Scaffold(
-            body: _withStrip(
-              withStrip,
-              _callBody(
-                voice: VoiceScreen(channelId: 'channel-1', isDm: isDm),
-                withCanvasBar: withCanvasBar && width >= kCompactWidth,
+            body: _under(
+              header,
+              _withStrip(
+                withStrip,
+                _callBody(
+                  voice: VoiceScreen(channelId: 'channel-1', isDm: isDm),
+                  withCanvasBar: withCanvasBar && width >= kCompactWidth,
+                ),
               ),
             ),
           ),
@@ -163,10 +183,39 @@ Future<CallFixture> joinCall(
     ),
   );
   await controller.join('channel-1');
-  session.emitState(VoiceSessionState.connected);
+  if (connects) session.emitState(VoiceSessionState.connected);
   await tester.pump();
   return CallFixture(tester, harness, session);
 }
+
+/// The app's pointer watcher, and [windowWidth] as the window around a pane this narrow.
+Widget _around(
+  BuildContext context,
+  Widget child, {
+  required AppPointerKind? pointer,
+  required double? windowWidth,
+}) {
+  if (windowWidth != null) {
+    final media = MediaQuery.of(context);
+    child = MediaQuery(
+      data: media.copyWith(size: Size(windowWidth, media.size.height)),
+      child: child,
+    );
+  }
+  return pointer == null
+      ? child
+      : AppPointerInput(initial: pointer, child: child);
+}
+
+Widget _under(Widget? header, Widget body) => header == null
+    ? body
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(child: body),
+        ],
+      );
 
 /// The collapsed call strip under the call, for tests of what rebuilds it.
 Widget _withStrip(bool strip, Widget body) => !strip

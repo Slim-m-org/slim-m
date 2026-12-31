@@ -38,6 +38,9 @@ async fn a_code_makes_a_member_who_they_were() {
         share_activity: false,
     };
     store.save_linked_account(member, &account).await.unwrap();
+    let (media, name) = (&desk.state.media, member.to_string());
+    let linked = media.write_linked_avatar("discord", &name, b"of Discord".to_vec());
+    linked.await.unwrap();
     let path = format!("/discord-import/people/{ben}/claim-code");
     let (status, issued) = desk
         .ask(("POST", &path), json!({ "password": KNOWN_PASSWORD }))
@@ -62,6 +65,8 @@ async fn a_code_makes_a_member_who_they_were() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
+    let profile = store.user_profile(member).await.unwrap().unwrap();
+    assert_eq!(profile.avatar_updated_at, None);
     // The next export finds them.
     desk.copy(&desk.small(false)).await;
     assert_eq!(desk.said("old-crew").await[0].0, "Benjamin");

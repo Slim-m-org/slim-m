@@ -10,6 +10,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord_reader::ReadError;
 use tokio::task::JoinSet;
 
+use super::activity;
 use super::check::{self, Missed, Repairs};
 use super::gone;
 use super::job::{Check, Job, Stop, note};
@@ -113,8 +114,11 @@ pub(super) async fn check(job: &Arc<Job>, head: Snowflake) -> Result<(), Stop> {
             }
         }
     }
-    let _turn = job.writing.lock().await;
-    Ok(store.finish_discord_family(head).await?)
+    {
+        let _turn = job.writing.lock().await;
+        store.finish_discord_family(head).await?;
+    }
+    Ok(activity::tell_channel(job, head).await?)
 }
 
 /// The first id of a millisecond.
@@ -180,7 +184,11 @@ async fn read_again(
             let Some(channel) = channels.next() else {
                 break;
             };
-            readers.spawn(stretches(job.clone(), channel, spans.clone()));
+            readers.spawn(crate::blocking::boxed(stretches(
+                job.clone(),
+                channel,
+                spans.clone(),
+            )));
         }
         match readers.join_next().await {
             Some(done) => done.map_err(anyhow::Error::from)??,

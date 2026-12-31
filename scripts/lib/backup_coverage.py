@@ -23,12 +23,15 @@ NOT_BACKED_UP_DIRECTORIES = {
 MIRRORED_NAMES = {
     ("content", '""'): _SYNC_ATTACHMENTS,
     ("content", "ORIGINAL_SUFFIX"): "backup_side_files._kept_originals",
+    ("content", "SMALL_SUFFIX"): _SYNC_ATTACHMENTS,
     ("content_kind", "Attachment"): _SYNC_ATTACHMENTS,
+    ("content_kind", "Small"): _SYNC_ATTACHMENTS,
     ("content_kind", "Original"): "backup_side_files._kept_originals",
     ("write_profile", "user_id"): "backup_lib.sync_avatars",
     ("write_profile", "SPACE_BANNER_KEY"): "backup_side_files._space_files",
     ("write_profile", "SPACE_ICON_KEY"): "backup_side_files._space_files",
     ("write_profile", "&user_banner_key(user_id)"): "backup_side_files._user_banners",
+    ("write_profile", "&call_tile_key(user_id)"): "backup_side_files._call_tile_pictures",
     ("write_profile", "&linked_key(provider, user_id)"): "backup_side_files._linked_pictures",
     ("write_profile", "&post_key(id)"): "backup_side_files._post_pictures",
 }
@@ -43,6 +46,9 @@ NOT_BACKED_UP_NAMES = {
     ("avatars_dir", "name"): "remove_profile_file, which only deletes an orphan the sweep found",
     ("content", "target.kind.suffix()"): _PLACED,
     ("content", "self.kind.suffix()"): _PLACED,
+    ("content", "first"): "the form of an attachment its row names, listed above",
+    ("content", "or"): "its other form, for a read while a smaller file takes its place",
+    ("content", "form(is_small).suffix()"): "one of the two forms above, looked at to see which is there",
     ("content", "suffix"): "the plain twin of a sealed content name above, which the sweep removes",
     ("content", '&format!(".{}{bucket}", variant.tag())'): "a preview, rebuilt on demand",
     ("named", "key"): "the profile pictures listed under write_profile",
@@ -56,7 +62,7 @@ NOT_BACKED_UP_NAMES = {
 # Each `Media::write_*`, so a new one is noticed even when it reuses a known path builder.
 WRITERS = {
     "write_attachment", "write_avatar", "write_user_banner", "write_space_banner",
-    "write_space_icon", "write_linked_avatar", "write_original",
+    "write_space_icon", "write_linked_avatar", "write_original", "write_call_tile_picture",
     # blob_store::write_sync, which every whole-blob writer above goes through.
     "write_sync",
     # A data export's scratch section, which the server expires.
@@ -68,10 +74,12 @@ SERVER_CONSTANTS = {
     "SPACE_BANNER_KEY": side.SPACE_BANNER,
     "SPACE_ICON_KEY": side.SPACE_ICON,
     "ORIGINAL_SUFFIX": side.ORIGINAL_SUFFIX,
+    "SMALL_SUFFIX": side.SMALL_SUFFIX,
 }
 # The server function that spells each prefixed name -> the prefix the backup expects.
 SERVER_PREFIXES = {
     "user_banner_key": side.USER_BANNER_PREFIX,
+    "call_tile_key": side.CALL_TILE_PREFIX,
     "linked_key": side.LINKED_PICTURE_PREFIX,
     "post_key": side.POST_PICTURE_PREFIX,
 }
@@ -80,6 +88,7 @@ SERVER_PREFIXES = {
 PICTURE_COLUMNS = {
     ("users", "avatar_updated_at"),
     ("users", "banner_updated_at"),
+    ("users", "call_tile_picture_updated_at"),
     ("space_settings", "banner_updated_at"),
     ("space_settings", "icon_updated_at"),
     ("linked_accounts", "avatar_updated_at"),

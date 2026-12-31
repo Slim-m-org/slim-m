@@ -16,6 +16,7 @@ import 'list_check.dart';
 import 'own_keys.dart';
 import 'peer.dart';
 import 'seen_keys.dart';
+import 'server_refusals.dart';
 
 /// Who gets this app's keys and whose keys it has, for one call (section 6).
 ///
@@ -93,7 +94,7 @@ class CallKeySession {
 
   late final KeyDelivery _delivery = KeyDelivery(
     KeyDeliveryHost(
-      cards: () => _peers.keys,
+      cards: () => _hasList ? _peers.keys : const [],
       send: _sendOwn,
       onRefused: _handle,
       // Shorter than for asking: until it arrives somebody hears nothing or knows an older list.
@@ -113,6 +114,9 @@ class CallKeySession {
     ),
   );
   bool _isListComplete = false;
+
+  /// Before the server's first list this app knows only who came later, and would tell that as everybody.
+  bool _hasList = false;
 
   Timer? _askTimer;
   int _asks = 0;
@@ -290,7 +294,7 @@ class CallKeySession {
         if (_bringsAgain) _bringTimer = Timer(Duration.zero, _bring);
         return;
       }
-      if (!_mayPass(error)) return _end(CallKeyEnd.refused);
+      if (!mayPass(error)) return _end(CallKeyEnd.refused);
       _bringTimer = Timer(_wait(_bringTries++), () => unawaited(_bring()));
     } finally {
       _isBringing = false;
@@ -304,7 +308,10 @@ class CallKeySession {
     final asOf = _news;
     try {
       final state = await _server.readKeys(cardId);
+      final isFirst = !_hasList;
       if (!_isOver) _apply(state, asOf);
+      // Whoever came before the list was known got nothing yet.
+      if (isFirst && !_isOver) _delivery.sendToAll();
       return true;
     } on ApiException catch (error) {
       if (!_isOver) _handle(error);
@@ -327,6 +334,7 @@ class CallKeySession {
       _peers[person.cardId]?.announce(person.number);
     }
     _isListComplete = state.isComplete;
+    _hasList = true;
     if (state.isComplete) {
       final listed = {for (final person in state.people) person.cardId};
       _peers.values
@@ -335,7 +343,7 @@ class CallKeySession {
           .forEach(_drop);
     }
     for (final key in state.keys) {
-      _open(key.cardId, key.sealed);
+      _open(key.cardId, key.sealed, isLive: false);
     }
   }
 
@@ -399,7 +407,7 @@ class CallKeySession {
 
   // Their keys.
 
-  void _open(String fromCard, Uint8List sealed) {
+  void _open(String fromCard, Uint8List sealed, {bool isLive = true}) {
     final peer = _peers[fromCard];
     if (peer == null) {
       if (_early.length < maxPeople) _early[fromCard] = sealed;
@@ -423,7 +431,7 @@ class CallKeySession {
       AppLog.info(LogTag.voice, 'A call key was not taken: ${refused.reason}');
       return;
     }
-    _list.heard(fromCard, opened.list, opened.order);
+    _list.heard(fromCard, opened.list, opened.order, isLive: isLive);
     final secret = opened.secret;
     if (secret == null) return;
     peer.take(
@@ -530,23 +538,10 @@ class CallKeySession {
 
   /// Ends the session when [error] says that there is nothing left to do here.
   bool _endsWith(ApiException error) {
-    final end = switch (error) {
-      ConflictException(code: CallRefusal.isOver) => CallKeyEnd.callOver,
-      ConflictException(code: CallRefusal.cardReplaced) => CallKeyEnd.replaced,
-      ConflictException(code: CallRefusal.isFull) => CallKeyEnd.full,
-      _ => null,
-    };
+    final end = endFor(error);
     if (end != null) _end(end);
     return end != null;
   }
-
-  bool _mayPass(ApiException error) => switch (error) {
-    BadRequestException() ||
-    ForbiddenException() ||
-    NotFoundException() ||
-    NotConfiguredException() => false,
-    _ => true,
-  };
 
   Duration _wait(int tries) =>
       Duration(seconds: _waits[tries.clamp(0, _waits.length - 1)]);

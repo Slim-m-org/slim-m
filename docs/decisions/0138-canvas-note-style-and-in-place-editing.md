@@ -123,6 +123,7 @@ Taken by the agent that coordinates "Move my server", not by the owner, who may 
 Bots written for Discord put `[words](address)` in nearly every embed, and drawn as typed it makes their messages hard to read.
 Messages by bots and webhooks, and messages copied from Discord, therefore draw it as a link, in the message, its embeds and its layouts.
 What people here write stays as typed, in messages as on notes, and so does a reported message in the administration.
+A copied message stays one after its author claimed their account: it is older than the account, so it was not written here.
 
 A link must never lead somewhere it does not say:
 

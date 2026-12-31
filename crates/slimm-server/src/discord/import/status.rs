@@ -18,6 +18,7 @@ use super::live::{ENDED, Live};
 use super::privates;
 use super::report::{self, Progress, Report};
 use super::slack::ExportStatus;
+use crate::arrange::Arrange as _;
 use crate::state::AppState;
 use crate::store::discord_import::{Import, ImportState, Origin};
 
@@ -31,12 +32,20 @@ pub enum Refusal {
     /// Discord said no.
     Discord(String),
     Read(ReadError),
+    /// Whoever hosts this Space said no, or nothing.
+    Host(crate::host_line::Refused),
     Internal(anyhow::Error),
 }
 
 impl From<anyhow::Error> for Refusal {
     fn from(err: anyhow::Error) -> Self {
         Self::Internal(err)
+    }
+}
+
+impl From<crate::host_line::Refused> for Refusal {
+    fn from(refused: crate::host_line::Refused) -> Self {
+        Self::Host(refused)
     }
 }
 
@@ -72,6 +81,10 @@ pub struct Status {
     pub progress: Progress,
     /// How many private threads of the server have a place here, with those that are here already.
     pub private_places: i64,
+    /// Whether it reads through the gate of whoever hosts this server.
+    pub is_hosted: bool,
+    /// The same, and still so after the end.
+    pub bot_of_host: bool,
     pub report: Option<Report>,
     pub created_at: i64,
     pub finished_at: Option<i64>,
@@ -131,7 +144,7 @@ impl Imports {
             .iter()
             .filter_map(Channel::read)
             .collect();
-        channels.sort_by_key(|c| (c.position, c.id));
+        channels.arrange_by_key(|c| (c.position, c.id));
         let names: HashMap<_, _> = channels
             .iter()
             .filter(|c| c.place == Place::Category)
@@ -227,12 +240,15 @@ impl Imports {
 
     async fn status_of(&self, state: &AppState, import: Import) -> anyhow::Result<Status> {
         let code = self.0.code.of(import.id);
-        let mut progress = report::progress(&state.store, &import).await?;
+        let seen = self.0.activity.seen(import.id);
+        let mut progress = report::progress(&state.store, &import, &seen).await?;
         if import.state == ImportState::Running {
             progress.waiting_for = self.0.patience.told();
         }
         let is_hosted = self.is_hosted(state, import.id).await?;
         let private_places = privates::places(&state.store, import.guild_id).await?;
+        let options: Options = serde_json::from_str(&import.options).unwrap_or_default();
+        let report = report::of(&state.store, &import).await?;
         Ok(Status {
             id: import.id,
             origin: import.origin.as_str(),
@@ -243,13 +259,12 @@ impl Imports {
                 .guild_id
                 .map(|id| (Snowflake(id as u64), import.guild_name.clone())),
             code: code.filter(|_| import.state == ImportState::Waiting),
-            options: serde_json::from_str(&import.options).unwrap_or_default(),
-            report: import
-                .report
-                .as_deref()
-                .and_then(|text| serde_json::from_str(text).ok()),
+            bot_of_host: is_hosted || options.hosted,
+            options,
+            report,
             progress,
             private_places,
+            is_hosted,
             bot_name: import.bot_name,
             is_settled: self.address() == Some(import.space.as_str()),
             space: import.space,

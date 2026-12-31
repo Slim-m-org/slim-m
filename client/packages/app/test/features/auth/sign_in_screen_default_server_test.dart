@@ -122,7 +122,7 @@ void main() {
       page: Uri.parse('https://chat.example/app/'),
     );
 
-    expect(find.text('Server'), findsNothing);
+    expect(find.text('Space address'), findsNothing);
     expect(find.text('Use a different Space'), findsOneWidget);
   });
 
@@ -204,7 +204,7 @@ void main() {
 
       expect(find.text('Sign in or create an account'), findsOneWidget);
       expect(find.text('I already have an account'), findsNothing);
-      expect(find.text('Create an account instead'), findsOneWidget);
+      expect(find.text('Create an account'), findsOneWidget);
       expect(find.widgetWithText(AppButton, 'Continue'), findsOneWidget);
     },
   );

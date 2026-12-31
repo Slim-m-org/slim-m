@@ -42,6 +42,7 @@ dependencies:
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
   slimm_api:
+  slimm_call_keys:
   slimm_data:
   slimm_design_system:
   slimm_platform:
@@ -106,6 +107,8 @@ dev_dependencies:
   vm_service: ^15.0.0
   # Only imported from test/, to fake a socket whose close never completes.
   web_socket_channel: ^3.0.0
+  # Only imported from test/, to read a bot's compose file back; already resolved via slimm_api.
+  yaml: ^3.1.2
 flutter:
   uses-material-design: true
   # A checked-in copy of the repo-root `assets/audio/notifications/` (see its
@@ -155,5 +158,7 @@ flutter:
     - assets/themes/ink-pines/
     - assets/themes/city-lights/
     - assets/themes/fig/
+    # Written by scripts/update-bot-catalogue.py.
+    - assets/bots/catalogue.json
     # Release notes older than the compiled ones; loaded when somebody asks for them.
     - assets/whats_new/older_entries.json

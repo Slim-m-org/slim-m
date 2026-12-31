@@ -150,6 +150,18 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('the banner switch', () {
+    testWidgets('the switch tells its name once', (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(_banner('p-author'));
+      await tester.pump();
+
+      final node = tester.getSemantics(
+        find.bySemanticsLabel('Mention the author'),
+      );
+      expect(node.tooltip, isEmpty);
+      handle.dispose();
+    });
+
     testWidgets('starts on and flips off and on', (tester) async {
       await tester.pumpWidget(_banner('ada'));
       expect(find.text('On'), findsOneWidget);

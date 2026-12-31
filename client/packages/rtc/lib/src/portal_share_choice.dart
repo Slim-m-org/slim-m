@@ -11,7 +11,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'read_timeout.dart';
 import 'screen_share.dart';
 
-/// What the local share captures as the portal's chooser answered; null before that, and wherever no portal chooses.
+/// What the local share captures as the portal's or the browser's chooser answered; null before that, and wherever neither chooses.
 ///
 /// A process-wide notifier like `localShareCapturedSize`, so the test doubles that implement `VoiceSession` stay valid.
 final localShareSurface = ValueNotifier<ShareSurface?>(null);

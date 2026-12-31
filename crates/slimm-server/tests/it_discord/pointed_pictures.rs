@@ -5,12 +5,14 @@ use axum::body::Body;
 use axum::http::Request;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use image::ImageFormat;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use serde_json::{Value, json};
 use slimm_server::http::link_preview::LinkPreviews;
 use slimm_server::permissions::Permissions;
 use tower::ServiceExt;
 
-use super::emoji::still;
+use super::emoji::{MANAGES, asked, own_shelf, still};
 use super::guild::PICTURE;
 use super::interactions::stage_in;
 use super::support::app::TestApp;
@@ -90,6 +92,55 @@ async fn a_picture_of_ours_is_shown_from_here() {
         .await;
     let now = shown(&world).await[0]["image_token"].clone();
     assert!(now.is_string() && now != before, "apps keep the old one");
+}
+
+/// The type a bot is told and the type the bytes are.
+async fn fetched(world: &World, path: &str) -> (String, Option<ImageFormat>) {
+    let request = Request::get(path).body(Body::empty()).unwrap();
+    let answer = world.app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(answer.status().as_u16(), 200, "{path}");
+    let kind = answer.headers()["content-type"].to_str().unwrap().into();
+    let bytes = axum::body::to_bytes(answer.into_body(), 1 << 24).await;
+    let bytes = bytes.unwrap();
+    assert!(image::load_from_memory(&bytes).is_ok(), "{path}");
+    (kind, image::guess_format(&bytes).ok())
+}
+
+#[tokio::test]
+async fn a_bot_that_asks_for_a_png_gets_no_webp() {
+    let world = World::with("pointed-format", MANAGES).await;
+    let see_through = image::RgbaImage::from_fn(1400, 1100, |x, y| {
+        let mixed = (x ^ y.wrapping_mul(0x9E37_79B9)).wrapping_mul(0x85EB_CA6B);
+        let grain = if x < 60 {
+            (mixed >> 13) as u8 & 0xC0
+        } else {
+            0
+        };
+        image::Rgba([grain, 60, 30, (y / 5) as u8])
+    });
+    let mut png = Vec::new();
+    let small = PngEncoder::new_with_quality(&mut png, CompressionType::Best, FilterType::NoFilter);
+    see_through.write_with_encoder(small).unwrap();
+    let emoji = asked("wide", "png", &png);
+    let picture = &emoji["image"];
+    let change = json!({"avatar": picture, "banner": picture});
+    let me = world.ok("PATCH", "/users/@me", change).await;
+    let made = world.ok("POST", &own_shelf(&world), emoji.clone()).await;
+    let hash = |field: &str| me[field].as_str().unwrap().to_owned();
+    let id = &world.bot_id;
+    for place in [
+        format!("/cdn/avatars/{id}/{}", hash("avatar")),
+        format!("/cdn/banners/{id}/{}", hash("banner")),
+        format!("/cdn/emojis/{}", made["id"].as_str().unwrap()),
+    ] {
+        let webp = ("image/webp".to_owned(), Some(ImageFormat::WebP));
+        assert_eq!(fetched(&world, &format!("{place}.webp")).await, webp);
+        for ending in ["png?size=512", "PNG", "jpg", "jpeg"] {
+            let png = ("image/png".to_owned(), Some(ImageFormat::Png));
+            let path = format!("{place}.{ending}");
+            assert_eq!(fetched(&world, &path).await, png, "{path}");
+        }
+    }
 }
 
 #[tokio::test]

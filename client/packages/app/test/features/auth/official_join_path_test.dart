@@ -130,7 +130,7 @@ void main() {
       expect(find.text('SECURITY CHECK'), findsNothing);
       expect(find.text('Sign in or create an account'), findsOneWidget);
       expect(find.text('Create your account'), findsNothing);
-      expect(find.text('Server'), findsNothing);
+      expect(find.text('Space address'), findsNothing);
       expect(find.text('Display name'), findsNothing);
       expect(find.byType(TextField), findsNWidgets(2));
     });
@@ -147,7 +147,10 @@ void main() {
       expect(find.byType(TextField), findsNWidgets(2), reason: 'no code');
       expect(find.text('SECURITY CHECK'), findsNothing);
       expect(find.text('Create your account'), findsOneWidget);
-      expect(find.text('I already have an account'), findsOneWidget);
+      expect(
+        find.textContaining('I already have an account on'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('you accept the terms of use'),
         findsOneWidget,

@@ -11,7 +11,7 @@ use uuid::Uuid;
 /// How long an owner has to type it.
 pub(super) const LASTS: Duration = Duration::from_secs(15 * 60);
 
-pub(super) fn new_code() -> String {
+pub(in crate::discord) fn new_code() -> String {
     const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut random = [0u8; 8];
     OsRng.fill_bytes(&mut random);

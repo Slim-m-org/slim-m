@@ -45,8 +45,11 @@ class CanvasImagePaste {
     required this.onError,
     required this.timedOutUntil,
     required this.mayPlace,
+    this.refusal = _takesFiles,
     this.onBitmapAttached,
   });
+
+  static String? _takesFiles() => null;
 
   final api.SlimmApi client;
   final String channelId;
@@ -71,6 +74,9 @@ class CanvasImagePaste {
   /// upload: the platform's own paste route reaches here with no key or tool
   /// in between, and an upload the place then refuses is left orphaned.
   final bool Function() mayPlace;
+
+  /// Why this channel takes no file from the caller, else null.
+  final String? Function() refusal;
 
   /// Told when a decoded paste becomes an object's bitmap, so the image budget counts it.
   final void Function(String id, ui.Image image)? onBitmapAttached;
@@ -108,6 +114,7 @@ class CanvasImagePaste {
   Future<void> _stage(Uint8List bytes, String filename, {ui.Offset? at}) async {
     // A repeated Ctrl+V while one image is still uploading would place it twice.
     if (_staging || !mayPlace()) return;
+    if (refusal() case final reason?) return onError(reason);
     _staging = true;
     final id = newCanvasObjectId();
     // Now, not at the upload's end: what is picked during it stays selected.
@@ -194,7 +201,11 @@ class CanvasImagePaste {
     ui.Image decoded,
   ) async {
     try {
-      return await client.uploadAttachment(bytes, filename: filename);
+      return await client.uploadAttachment(
+        bytes,
+        filename: filename,
+        channelId: channelId,
+      );
     } on api.ApiException catch (e) {
       decoded.dispose();
       if (!_stopped) {

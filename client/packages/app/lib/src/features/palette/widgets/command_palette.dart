@@ -39,6 +39,7 @@ import '../../channels/widgets/category_tree.dart' show categoryPaths;
 import '../../modules/providers/app_launch.dart' show appLaunchProvider;
 import '../providers/conversation_search_memory.dart';
 import '../../messages/providers/author_is_bot.dart';
+import '../../messages/widgets/copied_mention_names.dart';
 import '../providers/palette_copied_people.dart';
 import '../providers/palette_message_search.dart';
 import 'palette_searches.dart';
@@ -147,6 +148,8 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
   }
 
   final _chips = GlobalKey<PaletteFilterChipsState>();
+  // The two widths place the field differently; keyed, it keeps its cursor across them.
+  final _inputKey = GlobalKey();
   final _channels = StoreStream<List<Channel>>((s) => s.watchChannels());
   final _categories = StoreStream<List<ChannelCategoryRow>>(
     (s) => s.watchCategories(),
@@ -343,7 +346,8 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       focusNode: _field.focusNode,
       autofocus: true,
       size: compact ? AppInputSize.lg : AppInputSize.md,
-      placeholder: label,
+      // A phone has no room for the whole hint; a screen reader still gets it.
+      placeholder: compact && !_messagesOnly ? 'Search' : label,
       icon: Icon(
         AppIcons.search,
         size: AppSizes.icon16,
@@ -404,7 +408,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
 
     final shell = CommandPaletteFrame(
       compact: compact,
-      input: input,
+      input: KeyedSubtree(key: _inputKey, child: input),
       chips: chips,
       results: results,
       footer: touch
@@ -447,6 +451,7 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
         currentChannelId: widget.currentChannelId,
         apps: ref.watch(appLaunchProvider).valueOrNull ?? const [],
         mentionNames: ref.watch(mentionNamesProvider),
+        nameOf: watchNamesOf(ref, _messages.mentions),
         around: ref.watch(aroundUserIdsProvider),
         bots: {
           for (final hit in _messages.results)

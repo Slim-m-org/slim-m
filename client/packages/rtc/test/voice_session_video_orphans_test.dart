@@ -50,6 +50,9 @@ class _Published extends Fake
   lk.TrackSource get source => track.source;
 
   @override
+  String get name => 'screen_share';
+
+  @override
   bool get muted => false;
 }
 

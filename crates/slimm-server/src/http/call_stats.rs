@@ -19,6 +19,7 @@ use crate::ids::CallTranscriptId;
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
 use crate::store::TranscriptionMode;
+use crate::time_zones::time_zone;
 
 const MAX_DAYS: i64 = 3650;
 const DAY_MS: i64 = 86_400_000;
@@ -189,8 +190,9 @@ async fn read(
     }
     let zone = match params.tz.as_deref() {
         None => TimeZone::UTC,
-        Some(name) => TimeZone::get(name)
-            .map_err(|_| ApiError::BadRequest("tz must be an IANA time zone name"))?,
+        Some(name) => {
+            time_zone(name).ok_or(ApiError::BadRequest("tz must be an IANA time zone name"))?
+        }
     };
     let only = match params.transcript_id.as_deref() {
         None => None,

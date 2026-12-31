@@ -65,13 +65,13 @@ class AudioPlayersSoundClipPlayer implements SoundClipPlayer {
           .timeout(_release, onTimeout: () {})
           .whenComplete(player.dispose),
     );
-    await playQuietly(
-      () => player.play(
-        BytesSource(bytes, mimeType: mimeType),
-        volume: volume * AudioPlayersSoundPlayer.playbackVolume,
-        ctx: soundAudioContext,
-      ),
+    Future<void> start() => player.play(
+      BytesSource(bytes, mimeType: mimeType),
+      volume: volume * AudioPlayersSoundPlayer.playbackVolume,
+      ctx: soundAudioContext,
     );
+    // Not every iPhone and Mac reads Ogg, and whoever pressed play has to hear of that.
+    await (mimeType.contains('ogg') ? start() : playQuietly(start));
     unawaited(afterPlay?.call());
   }
 

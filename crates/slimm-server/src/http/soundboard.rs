@@ -57,6 +57,7 @@ pub struct SoundClipDto {
     pub uploader_id: Option<String>,
     pub created_at: i64,
     pub emoji: Option<String>,
+    pub volume: f64,
 }
 
 impl From<SoundClip> for SoundClipDto {
@@ -68,6 +69,7 @@ impl From<SoundClip> for SoundClipDto {
             uploader_id: clip.uploader_id,
             created_at: clip.created_at,
             emoji: clip.emoji,
+            volume: clip.volume,
         }
     }
 }

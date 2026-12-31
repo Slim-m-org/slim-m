@@ -11,6 +11,7 @@ use slimm_discord::inbound_space::Channel;
 use slimm_discord_reader::{Cursor, ReadError};
 use tokio::sync::watch;
 
+use super::activity::{self, Kind};
 use super::family::{TOO_FRESH_MS, head_of};
 use super::job::{Job, Stop, note};
 use super::layout::chosen;
@@ -18,8 +19,8 @@ use super::problem::{DISCORD_AWAY, DISK_FULL, Problem};
 use super::structure::Listing;
 use super::walk::{self, PAGE, Trouble};
 use super::{
-    files, gone, people, post_pictures, posts, privates, proof, report, rights, structure, topics,
-    words,
+    expressions, files, gifs, gone, links, people, pictures, posts, privates, proof, report,
+    rights, structure, topics, words,
 };
 use crate::hub::Event;
 use crate::store::discord_import::{ChannelRow, ChannelState, Note, Phase};
@@ -104,11 +105,16 @@ async fn keep_watch(job: &Job) -> Stop {
     }
 }
 
+async fn begins(job: &Job, phase: Phase) -> Result<(), Stop> {
+    let store = &job.state.store;
+    store.set_discord_import_phase(job.id, phase).await?;
+    super::tell::open_apps(&job.state);
+    Ok(())
+}
+
 async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     let store = &job.state.store;
-    store
-        .set_discord_import_phase(job.id, Phase::Structure)
-        .await?;
+    begins(job, Phase::Structure).await?;
     if job.options.identity {
         people::identity(job).await?;
     }
@@ -118,25 +124,29 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
     note_findings(job).await?;
     let listing = structure::copy(job).await?;
     plan_anew(job).await;
+    activity::tell(job, Kind::Structure).await?;
     store
-        .set_discord_import_phase(job.id, Phase::People)
+        .begin_counting_discord_files(job.guild_column())
         .await?;
+    begins(job, Phase::People).await?;
     people::copy(job).await?;
+    activity::tell(job, Kind::People).await?;
     // Members' apps ask again whether there is an old account to claim.
     job.state.hub.publish(Event::SpaceSettingsChanged);
     privates::members(job).await?;
     people::emoji(job).await?;
+    activity::tell(job, Kind::Emojis).await?;
     topics::name_people(job).await?;
-    store
-        .set_discord_import_phase(job.id, Phase::History)
-        .await?;
+    begins(job, Phase::History).await?;
     let (all_asked, last) = watch::channel(false);
+    if job.options.files {
+        gifs::of_earlier_messages(job).await?;
+        links::of_earlier_messages(job).await?;
+    }
     let texts = async {
         walk::copy(job).await?;
         plan_anew(job).await;
-        store
-            .set_discord_import_phase(job.id, Phase::Finishing)
-            .await?;
+        begins(job, Phase::Finishing).await?;
         // What was made or said on Discord while the long walk went on.
         let listing = match job.source.is_live() {
             true => {
@@ -153,25 +163,26 @@ async fn steps(job: &Arc<Job>) -> Result<(), Stop> {
         catch_up(job, listing).await?;
         proof::look(job).await?;
         structure::keep_the_rest(job).await?;
-        // Nobody listens any more when files are not wanted.
         all_asked.send(true).ok();
         Ok::<(), Stop>(())
     };
+    let pictures = pictures::copy(job, last.clone());
     let files = async {
         if job.options.files {
-            files::copy(job.clone(), last).await
+            files::copy(job.clone(), last).await?;
+            job.activity.files_are_here();
+            Ok(())
         } else {
             Ok(())
         }
     };
-    tokio::try_join!(texts, files)?;
-    if job.options.avatars {
-        people::avatars(job).await?;
-    }
-    post_pictures::copy(job, job.options.avatars).await?;
+    tokio::try_join!(texts, pictures, files)?;
+    expressions::once_more(job).await?;
+    super::emoji::after_a_copy(&job.state).await;
     super::sweep(&job.state).await?;
     gone::ask(job).await?;
     report::finish(job).await?;
+    crate::smaller::begin_new_videos(&job.state).await;
     super::erase::forget_owners(&job.state).await;
     Ok(())
 }

@@ -1,30 +1,36 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Members with their roles and nicknames, bans, and the pictures of both people and emoji.
 
-use futures_util::{StreamExt, TryStreamExt};
+use std::time::Duration;
+
+use futures_util::StreamExt;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use slimm_discord::ids::{Kind, Snowflake};
 use slimm_discord::inbound::Person;
 use slimm_discord::inbound_space::{Emoji, Guild, Member};
-use slimm_discord_reader::ReadError;
+use slimm_discord_reader::{FileStream, ReadError};
 use slimm_slack_reader::{NOT_STATED, WORKSPACE};
 
 use super::book::KnownEmoji;
+use super::emoji::keep;
+use super::expressions;
 use super::files::no_room;
 use super::job::{Job, Stop};
 use super::map::person_row;
-use crate::emoji::{AddError, MAX_IMAGE_BYTES, validate_image};
-use crate::http::storage_room::{Incoming, reserve_room};
+use super::pictures::{Look, Picture, fitted};
+use super::structure::keep_list;
+use crate::arrange::Arrange as _;
+use crate::emoji::MAX_IMAGE_BYTES;
 use crate::hub::{Event, Renumbered};
 use crate::ids::UserId;
-use crate::store::discord_import::{Origin, PersonRow, StoredFile, imported_name};
+use crate::media::{MAX_EMOJI_SIDE, Motion, check_image};
+use crate::store::discord_import::{NewEmoji, Origin, PersonRow, imported_name};
 use crate::store::now_ms;
 
 const LIST_PAGE: usize = 1000;
 /// Pictures fetched at once; the file store has no limit of its own.
 pub(super) const AT_ONCE: usize = 8;
-const PICTURE_MAX: u64 = 8 * 1024 * 1024;
+pub(super) const PICTURE_MAX: u64 = 8 * 1024 * 1024;
 
 /// Loads who is known already, then reads members and bans.
 pub(super) async fn copy(job: &Job) -> Result<(), Stop> {
@@ -98,7 +104,7 @@ async fn bans(job: &Job) -> Result<(), Stop> {
     Ok(())
 }
 
-fn ban_row(origin: Origin, value: &Value) -> Option<PersonRow> {
+pub(super) fn ban_row(origin: Origin, value: &Value) -> Option<PersonRow> {
     let person = Person::read(&value["user"])?;
     let reason = value["reason"].as_str().unwrap_or("").to_owned();
     Some(PersonRow {
@@ -107,7 +113,7 @@ fn ban_row(origin: Origin, value: &Value) -> Option<PersonRow> {
     })
 }
 
-fn member_row(origin: Origin, mut member: Member) -> PersonRow {
+pub(super) fn member_row(origin: Origin, mut member: Member) -> PersonRow {
     // What is empty is not kept, and so a missing one says that the export did not say.
     let stated = member.keep.remove(WORKSPACE);
     let stated = stated
@@ -125,7 +131,7 @@ fn member_row(origin: Origin, mut member: Member) -> PersonRow {
     }
 }
 
-async fn save(job: &Job, rows: Vec<PersonRow>) -> anyhow::Result<()> {
+pub(super) async fn save(job: &Job, rows: Vec<PersonRow>) -> anyhow::Result<()> {
     let rows: Vec<_> = {
         let book = job.book.read().expect("nothing panics under this lock");
         rows.into_iter()
@@ -165,9 +171,13 @@ pub(super) async fn refresh_book(job: &Job) -> anyhow::Result<()> {
             Some((slimm_slack_reader::own_emoji(&one.name), id, one.name))
         }));
     }
+    let elsewhere = store.copied_emoji_rows().await?.into_iter();
     let mut book = job.book.write().expect("nothing panics under this lock");
+    book.emoji_elsewhere = elsewhere.map(|one| (one.snowflake(), one)).collect();
     book.accounts = accounts;
     book.blocked = blocked;
+    // Somebody may have unlinked their account.
+    book.members.clear();
     for (id, name, member) in known {
         if let Some(member) = member {
             book.members.insert(id, member);
@@ -188,8 +198,15 @@ pub(super) async fn refresh_blocked(job: &Job) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The server's own emoji, before the messages that react with them.
+/// The server's own emoji, before the messages that react with them. Stickers and sounds come with
+/// them, since the files of messages may take all the room there is.
 pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
+    if job.source.is_live() {
+        let store = &job.state.store;
+        store.want_expressions_again(job.guild).await?;
+        keep_list(job, "soundboard-sounds").await?;
+        return expressions::of_a_copy(job).await;
+    }
     let raw = job.patiently(|| job.source.guild()).await?;
     let Some(guild) = Guild::read(&raw) else {
         return Ok(());
@@ -203,7 +220,7 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
             .collect()
     };
     // Fetched together but placed by age, so that the same one always gets the number.
-    missing.sort_by_key(|emoji| emoji.id);
+    missing.arrange_by_key(|emoji| emoji.id);
     let mut pictures = futures_util::stream::iter(missing)
         .map(|emoji| async move {
             let end = if emoji.animated { "gif" } else { "png" };
@@ -229,66 +246,51 @@ pub(super) async fn emoji(job: &Job) -> Result<(), Stop> {
     Ok(())
 }
 
-const AT_LIMIT: &str = "the Space is at its custom emoji limit";
-
 /// `None` when it is here now, else why it is not.
 async fn place_emoji(job: &Job, emoji: &Emoji, bytes: Vec<u8>) -> Result<Option<String>, Stop> {
-    if job.state.store.custom_emoji_room().await? == Some(0) {
-        return Ok(Some(AT_LIMIT.to_owned()));
+    let header = match check_image(&bytes, Motion::AnimatedAllowed, MAX_EMOJI_SIDE) {
+        Ok(header) => header,
+        Err(err) => return Ok(Some(format!("it cannot be an emoji here: {err:?}"))),
+    };
+    let name = format!("{}.img", emoji.name);
+    let kept = keep(
+        &job.state,
+        (bytes, header.content_type, &name),
+        async |file| {
+            let new = NewEmoji {
+                guild: job.guild,
+                kind: None,
+                number: emoji.id,
+                id: emoji.id.imported_uuid(Kind::Emoji, &job.key),
+                name: &emoji.name,
+                file: &file,
+                is_moving: header.animated,
+            };
+            job.state.store.place_copied_emoji(&new).await
+        },
+    );
+    let placed = kept.await?.ok_or_else(no_room)?;
+    if let Some(name) = placed.filter(|name| *name != emoji.name.to_ascii_lowercase()) {
+        job.note("emoji_renamed", &emoji.name, &name).await?;
     }
-    let sha256 = Sha256::digest(&bytes).to_vec();
-    // Two names that differ in case alone, or one the Space has already, get a number.
-    for n in 1..100 {
-        let name = if n == 1 {
-            emoji.name.clone()
-        } else {
-            format!("{}_{n}", emoji.name)
-        };
-        let image = match validate_image(&name, bytes.clone()) {
-            Ok(image) => image,
-            Err(AddError::BuiltinName) => continue,
-            Err(err) => return Ok(Some(format!("it cannot be an emoji here: {err:?}"))),
-        };
-        let file = StoredFile {
-            sha256: &sha256,
-            size: bytes.len() as i64,
-            content_type: image.content_type,
-            filename: &format!("{}.img", image.name),
-        };
-        let size = Incoming::unwritten(bytes.len() as i64);
-        let Ok(_room) = reserve_room(&job.state, size, None).await else {
-            return Err(no_room());
-        };
-        let placing = job.state.media.blob_guard().await;
-        job.state
-            .media
-            .write_attachment(&crate::media::to_hex(&sha256), image.bytes)
-            .await
-            .map_err(anyhow::Error::from)?;
-        let id = emoji.id.imported_uuid(Kind::Emoji, &job.key);
-        let placed = job
-            .state
-            .store
-            .place_discord_emoji((job.guild, emoji.id), id, &image.name, &file)
-            .await?;
-        drop(placing);
-        if placed {
-            if image.name != emoji.name.to_ascii_lowercase() {
-                job.note("emoji_renamed", &emoji.name, &image.name).await?;
-            }
-            return Ok(None);
-        }
-        // The last place may have gone while this one was being written.
-        if job.state.store.custom_emoji_room().await? == Some(0) {
-            return Ok(Some(AT_LIMIT.to_owned()));
-        }
-    }
-    Ok(Some("every name for it is taken".to_owned()))
+    Ok(None)
 }
 
 /// A small picture whole, or why there is none.
-async fn picture(job: &Job, path: &str, most: u64) -> Result<Result<Vec<u8>, String>, Stop> {
-    let stream = match job.patiently(|| job.source.picture(path.to_owned())).await {
+pub(super) async fn picture(
+    job: &Job,
+    path: &str,
+    most: u64,
+) -> Result<Result<Vec<u8>, String>, Stop> {
+    let answer = job.patiently(|| job.source.picture(path.to_owned())).await;
+    whole(answer, most).await
+}
+
+pub(super) async fn whole(
+    answer: Result<FileStream, ReadError>,
+    most: u64,
+) -> Result<Result<Vec<u8>, String>, Stop> {
+    let stream = match answer {
         Ok(stream) => stream,
         Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
         Err(err) => return Ok(Err(err.to_string())),
@@ -355,59 +357,115 @@ pub(super) async fn identity(job: &Job) -> Result<(), Stop> {
             Err(why) => job.note("picture", "server", &why).await?,
         }
     }
+    super::banner::copy(job, &guild).await?;
     job.state.hub.publish(Event::SpaceSettingsChanged);
     Ok(())
 }
 
-/// Pictures of everybody who wrote or is a member, last of all.
-pub(super) async fn avatars(job: &Job) -> Result<(), Stop> {
+/// Pictures of everybody who wrote or is a member. When Discord refuses, for how long it does.
+pub(super) async fn avatars(job: &Job, look: &mut Look) -> Result<Option<Duration>, Stop> {
     let mut after = None;
-    loop {
-        let people = job
-            .state
-            .store
-            .imported_people_without_picture(after, 200)
-            .await?;
+    let mut is_new = false;
+    let mut refused = None;
+    while refused.is_none() {
+        let store = &job.state.store;
+        let people = store.imported_people_without_picture(after, 200).await?;
         let Some(last) = people.last() else {
-            return Ok(());
+            break;
         };
         after = Some(last.0);
-        futures_util::stream::iter(people)
-            .map(|(user, id, avatar)| avatar_of(job, user, id, avatar))
-            .buffer_unordered(AT_ONCE)
-            .try_collect::<()>()
-            .await?;
+        let mut wanted: Vec<Avatar> = people.into_iter().map(Avatar::of).collect();
+        {
+            // Whoever asked to be left out is still listed until everything of theirs is gone.
+            let book = job.book.read().expect("nothing panics under this lock");
+            wanted.retain(|one| look.wants(&one.path) && !book.is_blocked(one.of));
+        }
+        let is_patient = look.is_last;
+        let mut fetched = futures_util::stream::iter(wanted)
+            .map(|one| async move {
+                let picture = picture_of(job, &one, is_patient).await;
+                (one, picture)
+            })
+            .buffer_unordered(look.at_once());
+        while let Some((one, picture)) = fetched.next().await {
+            match picture? {
+                Picture::Here(bytes) => is_new |= one.store(job, bytes).await?,
+                Picture::Missing if look.did_not_come(one.path) => {
+                    job.tally("avatars", "avatars", NOT_FETCHED).await?;
+                }
+                Picture::Missing => {}
+                Picture::Later(wait) => {
+                    refused = Some(wait);
+                    break;
+                }
+            }
+        }
+    }
+    if is_new {
+        job.state.hub.imported_pictures_changed();
+    }
+    Ok(refused)
+}
+
+pub(super) const NOT_FETCHED: &str = "pictures that could not be fetched";
+
+struct Avatar {
+    user: UserId,
+    of: Snowflake,
+    hash: String,
+    path: String,
+}
+
+/// Where the picture `imported_people_without_picture` names is. Slack's has no path of its own.
+pub(super) fn picture_path(id: Snowflake, wanted: &str) -> String {
+    match wanted.contains('/') {
+        true => wanted.to_owned(),
+        false => format!("avatars/{id}/{wanted}.png"),
     }
 }
 
-/// A profile picture in the size they have here; `None` when there is none to be had.
-pub(super) async fn fitted(job: &Job, path: &str) -> Result<Option<Vec<u8>>, Stop> {
-    let Ok(bytes) = picture(job, path, PICTURE_MAX).await? else {
-        return Ok(None);
-    };
-    let fitted = crate::media::fit_profile_image(bytes, crate::media::AVATAR_SIDE).await;
-    Ok(fitted.ok())
+/// The picture they chose for the server, else their usual one.
+async fn picture_of(job: &Job, one: &Avatar, is_patient: bool) -> Result<Picture, Stop> {
+    let picture = fitted(job, &one.path, is_patient).await?;
+    if !matches!(picture, Picture::Missing) {
+        return Ok(picture);
+    }
+    let store = &job.state.store;
+    match store.usual_picture_instead(one.user, &one.hash).await? {
+        Some(usual) => fitted(job, &usual, is_patient).await,
+        None => Ok(picture),
+    }
 }
 
-async fn avatar_of(job: &Job, user: UserId, id: Snowflake, avatar: String) -> Result<(), Stop> {
-    let path = format!("avatars/{id}/{avatar}.png?size=256");
-    let Some(fitted) = fitted(job, &path).await? else {
-        return Ok(job
-            .tally("avatars", "avatars", "pictures that could not be fetched")
-            .await?);
-    };
-    let guard = job.state.media.profile_guard().await;
-    job.state
-        .media
-        .write_avatar(&user.to_string(), fitted)
-        .await
-        .map_err(anyhow::Error::from)?;
-    drop(guard);
-    job.state
-        .store
-        .imported_picture_stored(user, &avatar)
-        .await?;
-    Ok(())
+impl Avatar {
+    fn of((user, of, hash): (UserId, Snowflake, String)) -> Self {
+        let path = picture_path(of, &hash);
+        Self {
+            user,
+            of,
+            hash,
+            path,
+        }
+    }
+
+    /// False when the person was removed or claimed their account while the picture was fetched.
+    async fn store(&self, job: &Job, bytes: Vec<u8>) -> Result<bool, Stop> {
+        let (media, name) = (&job.state.media, self.user.to_string());
+        let _guard = media.profile_guard().await;
+        media
+            .write_avatar(&name, bytes)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let store = &job.state.store;
+        let is_wanted = store.imported_picture_stored(self.user, &self.hash).await?;
+        if !is_wanted {
+            media
+                .delete_avatar(&name)
+                .await
+                .map_err(anyhow::Error::from)?;
+        }
+        Ok(is_wanted)
+    }
 }
 
 /// Somebody known by a number alone, until a message or list names them.

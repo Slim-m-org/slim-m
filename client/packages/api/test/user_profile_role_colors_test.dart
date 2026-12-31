@@ -32,6 +32,53 @@ void main() {
     expect(profile.roleColors, [null, 6, null]);
   });
 
+  test('exact colours lie beside the nearest ones, and may be absent', () {
+    final json = _json([null, 6, 2])
+      ..['role_colors_rgb'] = [null, 0xFF0000, 'red'];
+    final profile = UserProfile.fromJson(json);
+    expect(profile.roleColorsRgb, [null, 0xFF0000, null]);
+    final older = UserProfile.fromJson(_json([null, 6, 2]));
+    expect(older.roleColorsRgb, isEmpty);
+    expect(profile == older, isFalse, reason: 'a name repaints');
+  });
+
+  test('a role says its exact colour and whether its server keeps one', () {
+    Role role(Map<String, Object?> more) => Role.fromJson({
+          'id': 'r-1',
+          'name': 'Crew',
+          'permissions': 0,
+          'is_everyone': false,
+          'created_at': 0,
+          ...more,
+        });
+    final exact = role({'color': 6, 'color_rgb': 0xFF0000});
+    expect((exact.color, exact.colorRgb), (6, 0xFF0000));
+    expect(exact.takesAnyColour, isTrue);
+    expect(role({'color': 6, 'color_rgb': null}).takesAnyColour, isTrue);
+    expect(role({'color': 6}).takesAnyColour, isFalse);
+  });
+
+  test('roles from a copied server stand apart from the ones held', () {
+    final json = {
+      ..._json()..addAll({'roles': <String>[], 'role_ids': <String>[]}),
+      'copied_roles': [
+        {'id': 'r-9', 'name': 'Crew', 'color': 10, 'color_rgb': 0xFFFFFF},
+        {'id': 'r-8', 'name': 'Regulars', 'color': null},
+      ],
+    };
+    final profile = UserProfile.fromJson(json);
+    expect(profile.copiedRoles, const [
+      CopiedRole(id: 'r-9', name: 'Crew', color: 10, colorRgb: 0xFFFFFF),
+      CopiedRole(id: 'r-8', name: 'Regulars'),
+    ]);
+    expect(profile.roleIds, isEmpty);
+    expect(profile, UserProfile.fromJson(json));
+    expect(UserProfile.fromJson(_json()).copiedRoles, isEmpty);
+    expect(
+        profile == UserProfile.fromJson({...json, 'copied_roles': <Object>[]}),
+        isFalse);
+  });
+
   test('the ladder fields read through, and absent on an older server', () {
     final current = UserProfile.fromJson({
       ..._json(),

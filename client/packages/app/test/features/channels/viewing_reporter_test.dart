@@ -23,14 +23,18 @@ class _RecordingSync extends NoopSyncController {
   final viewed = <Set<String>>[];
 
   @override
-  void notifyViewing(Iterable<String> channelIds, {bool active = false}) =>
-      viewed.add(channelIds.toSet());
+  void notifyViewing(
+    Iterable<String> channelIds, {
+    bool active = false,
+    bool elsewhere = false,
+  }) => viewed.add(channelIds.toSet());
 }
 
 void main() {
   late ProviderContainer container;
   late List<Set<String>> sent;
   late List<bool> actives;
+  late List<bool> elsewheres;
   late ViewingReporter reporter;
   late AppLifecycleNotifier window;
 
@@ -40,13 +44,15 @@ void main() {
     container = ProviderContainer(overrides: [windowLifecycle(window)]);
     sent = [];
     actives = [];
+    elsewheres = [];
     reporter = container.read(
       Provider((ref) {
         return ViewingReporter(
           ref,
-          send: (channels, active) {
+          send: (channels, active, elsewhere) {
             sent.add(channels);
             actives.add(active);
+            elsewheres.add(elsewhere);
           },
           interval: const Duration(seconds: 30),
         );
@@ -148,6 +154,42 @@ void main() {
     });
   });
 
+  group('another Space on screen', () {
+    void leaveFor(bool other) {
+      container.read(accountActiveProvider.notifier).state = !other;
+      container.read(otherSpaceOnScreenProvider.notifier).state = other;
+      reporter.refresh();
+    }
+
+    test('is said once, though nothing is open, and taken back once', () {
+      fakeAsync((async) {
+        leaveFor(true);
+        reporter.refresh();
+        async.elapse(const Duration(minutes: 5));
+        expect(elsewheres, [true], reason: 'it holds until the next report');
+        leaveFor(false);
+        reporter.refresh();
+        expect(elsewheres, [true, false]);
+      });
+    });
+
+    test('is said again to a new connection, which knows nothing', () {
+      leaveFor(true);
+      reporter.connected();
+      expect(elsewheres, [true, true]);
+    });
+
+    test(
+      'is never said by the Space on screen, whatever the host last said',
+      () {
+        container.read(otherSpaceOnScreenProvider.notifier).state = true;
+        container.read(mountedChannelsProvider).register('c1');
+        expect(elsewheres, [false]);
+        expect(reporter.elsewhere(), isFalse);
+      },
+    );
+  });
+
   test('constant pointer input creates no timers', () {
     fakeAsync((async) {
       reporter.noteInput();
@@ -166,7 +208,7 @@ void main() {
     final second = ProviderContainer();
     addTearDown(second.dispose);
     final extra = second.read(
-      Provider((ref) => ViewingReporter(ref, send: (_, _) {})),
+      Provider((ref) => ViewingReporter(ref, send: (_, _, _) {})),
     );
     input.add(extra);
     expect(input.reporterCount, base + 1);
@@ -178,7 +220,7 @@ void main() {
     final closing = ProviderContainer();
     closing.read(
       Provider((ref) {
-        final owned = ViewingReporter(ref, send: (_, _) {});
+        final owned = ViewingReporter(ref, send: (_, _, _) {});
         ref.onDispose(owned.dispose);
         return owned;
       }),

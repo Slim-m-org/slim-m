@@ -10,13 +10,10 @@ client/packages/app/lib/src/features/auth/screens/sign_in_connect.dart
 client/packages/app/lib/src/features/auth/widgets/client_too_old_gate.dart 2
 client/packages/app/lib/src/features/auth/widgets/invite_preview_image.dart
 client/packages/app/lib/src/features/auth/widgets/server_identity_change_gate.dart
-client/packages/app/lib/src/features/auth/widgets/server_identity_confirmation.dart
-client/packages/app/lib/src/features/canvas/widgets/canvas_custom_colours.dart
 client/packages/app/lib/src/features/composer/widgets/composer_edit_last.dart 3
 client/packages/app/lib/src/features/messages/widgets/fullscreen_image_actions.dart
 client/packages/app/lib/src/features/modules/widgets/call_scene_stage.dart
 client/packages/app/lib/src/features/settings/screens/admin/debug_log_row.dart
-client/packages/app/lib/src/features/settings/screens/admin/dock_module_screen.dart 2
 client/packages/app/lib/src/features/settings/screens/admin/dock_update_all.dart
 client/packages/app/lib/src/features/settings/widgets/call_diagnostics_row.dart
 client/packages/app/lib/src/features/settings/widgets/notification_settings_rows.dart

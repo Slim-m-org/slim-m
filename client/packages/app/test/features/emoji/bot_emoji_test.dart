@@ -18,7 +18,6 @@ import 'package:slimm_app/src/features/emoji/providers/emoji_catalog_provider.da
 import 'package:slimm_app/src/features/emoji/widgets/custom_emoji_image.dart';
 import 'package:slimm_app/src/features/emoji/widgets/emoji_picker_panel.dart';
 import 'package:slimm_app/src/features/emoji/widgets/emoji_picker_sheets.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
@@ -29,6 +28,7 @@ import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _spaces = {
   'id': 'e-space',

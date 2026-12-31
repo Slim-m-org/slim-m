@@ -126,7 +126,7 @@ async fn a_timed_out_member_cannot_name_or_rename_a_group() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = call(
+    let (status, body) = call(
         &h,
         "PATCH",
         &format!("/dms/groups/{channel}"),
@@ -134,7 +134,8 @@ async fn a_timed_out_member_cannot_name_or_rename_a_group() {
         Some(json!({ "name": "loud" })),
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "timed_out");
     assert!(list(&h, &b).await[0]["group"]["name"].is_null());
 }
 

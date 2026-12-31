@@ -23,7 +23,7 @@ use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{OpenThreadError, ThreadListItem};
+use crate::store::{CopiedMention, OpenThreadError, ThreadListItem};
 
 /// Every body here is a small JSON document; refused well before axum's 2 MB default.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -95,7 +95,8 @@ async fn open(
                 last_reply_at: None,
             }));
     }
-    Ok(Json(thread.channel.into()))
+    let discord_sync = state.store.discord_sync_of(thread.channel.id).await?;
+    Ok(Json(ChannelDto::from(thread.channel).synced(discord_sync)))
 }
 
 #[derive(Serialize)]
@@ -120,6 +121,9 @@ struct ThreadParentDto {
     parent_attachments: Vec<AttachmentDto>,
     /// When the server stored the parent message, in the same epoch milliseconds as `Message::created_at`.
     parent_created_at: Option<i64>,
+    /// Whom `parent_content` means, when it was copied from elsewhere.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copied_mentions: Vec<CopiedMention>,
 }
 
 impl ThreadParentDto {
@@ -133,6 +137,7 @@ impl ThreadParentDto {
         parent_author_display_name: None,
         parent_attachments: Vec::new(),
         parent_created_at: None,
+        copied_mentions: Vec::new(),
     };
 }
 
@@ -197,6 +202,12 @@ async fn thread_parent(
             .map(AttachmentDto::from)
             .collect()
     };
+    let ids = [parent.parent_message_id];
+    let mentions = state
+        .store
+        .mentions_in_messages(&ids)
+        .await?
+        .remove(&ids[0]);
     Ok(Json(ThreadParentDto {
         parent_channel_id: Some(parent.parent_channel_id.to_string()),
         parent_channel_name: name,
@@ -207,6 +218,7 @@ async fn thread_parent(
         parent_author_display_name,
         parent_attachments,
         parent_created_at,
+        copied_mentions: mentions.unwrap_or_default(),
     }))
 }
 
@@ -226,10 +238,13 @@ struct ThreadListItemDto {
     last_reply_at: Option<i64>,
     /// How many of this thread's live messages the caller has not yet read.
     unread_count: i64,
+    /// Whom `parent_content` means, when it was copied from elsewhere.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copied_mentions: Vec<CopiedMention>,
 }
 
-impl From<ThreadListItem> for ThreadListItemDto {
-    fn from(item: ThreadListItem) -> Self {
+impl ThreadListItemDto {
+    fn new(item: ThreadListItem, copied_mentions: Vec<CopiedMention>) -> Self {
         Self {
             id: item.thread_channel_id.to_string(),
             parent_message_id: item.parent_message_id.to_string(),
@@ -240,6 +255,7 @@ impl From<ThreadListItem> for ThreadListItemDto {
             reply_count: item.reply_count,
             last_reply_at: item.last_reply_at,
             unread_count: item.unread_count,
+            copied_mentions,
         }
     }
 }
@@ -267,7 +283,11 @@ async fn list(
         return Err(ApiError::Forbidden);
     }
     let items = state.store.list_threads(channel_id, ctx.user_id).await?;
-    Ok(Json(
-        items.into_iter().map(ThreadListItemDto::from).collect(),
-    ))
+    let parents: Vec<MessageId> = items.iter().map(|item| item.parent_message_id).collect();
+    let mut mentions = state.store.mentions_in_messages(&parents).await?;
+    let dto = |item: ThreadListItem| {
+        let whom = mentions.remove(&item.parent_message_id);
+        ThreadListItemDto::new(item, whom.unwrap_or_default())
+    };
+    Ok(Json(items.into_iter().map(dto).collect()))
 }

@@ -60,6 +60,7 @@ impl From<Refusal> for ApiError {
             Refusal::Discord(why) => Self::ConflictDetail(why),
             Refusal::Read(ReadError::Token) => Self::ConflictDetail(WRONG_TOKEN.to_owned()),
             Refusal::Read(why) => Self::ConflictDetail(why.to_string()),
+            Refusal::Host(refused) => super::discord_links::refused_by_host(refused),
             Refusal::Internal(err) => err.into(),
         }
     }
@@ -97,7 +98,9 @@ async fn show(
         removal: imports.removal(&state).await?.map(Into::into),
         names_shown: imports.names_shown(&state).await?,
         import: imports.status(&state).await?.map(Into::into),
+        host_move: imports.host_move().await,
         last_copy: imports.last_copy(&state).await?.map(Into::into),
+        has_video_transcoder: state.video_transcoder.is_set(),
     }))
 }
 

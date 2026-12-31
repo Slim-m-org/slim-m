@@ -54,6 +54,7 @@ class VoiceLeftPage extends ConsumerWidget {
         wasInCall: !cameToRead || voice.justLeftChannelId == channelId,
         errorMessage: errorMessage,
         canRetry: canRetry,
+        endedElsewhere: voice.endedElsewhere,
         onRetry: onRejoin,
         recap: recap,
       );
@@ -63,6 +64,7 @@ class VoiceLeftPage extends ConsumerWidget {
       channelId: channelId,
       errorMessage: errorMessage,
       canRetry: canRetry,
+      endedElsewhere: voice.endedElsewhere,
       recap: recap,
       onJoin: onJoin,
       onJoinWithMic: () => onJoin(withMic: true),

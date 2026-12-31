@@ -72,20 +72,23 @@ Five things of ours keep that from costing silence once the network is back:
 - `RoutedSignalClient` ends LiveKit's own check early.
   After a failed restart LiveKit asks the server for the reason, over a connect without any limit, and TCP's pauses held the repair for seconds after a longer loss.
 
+Before every resume and restart `CallEngine` also asks our server whether the call is still this device's, and dials nothing without a yes.
+While the media still flows, a server that is away is asked again for as long as that lasts, so a restart of our server ends no call and spends none of LiveKit's ten attempts.
+
 The browser gives a page no way to end a socket it is still opening, so the web app has the first of these only in part, and `TcpRace`, `ReachReturn` and the shorter check not at all.
 
 ## Uplink test
 
-An admin can measure what the server host can send, from Voice and screen share in Space settings.
+An admin can measure what the server host can send, from Calls in Space settings, folded under "Video and connection".
 `POST /space/uplink-test` uploads about 40 MB of zeros to `SLIMM_UPLINK_TEST_URL`, which defaults to `https://speed.cloudflare.com/__up`.
 The upload stops after 20 seconds, and a slow link is then rated on the bytes the sender had taken by that point.
 It needs MANAGE_SERVER, is recorded in the audit log as `space.uplink_test`, and sits behind the write rate limit.
 It is refused with 409 while any voice session is open, because the upload would hurt the call, and with 429 within a minute of the last result.
 A second test while one runs is refused with 409.
 The last 10 results are kept in `uplink_tests`, and `GET /space/uplink-test` returns them newest first.
-The page shows the last result as "Measured <date>, <n> Mbit/s", a suggested share ceiling, and how many viewers each tier can serve.
+The row shows the last result as "<n> Mbit/s, <date>", and under it a suggested screen share quality and how many viewers each tier can serve.
 Only 70% of the measured rate counts as usable, which leaves room for call audio and overhead.
 The server sends one copy of a share to every viewer, so a share watched by 4 people costs 4 times its bitrate, and the counts cover every viewer of every share.
-The suggested ceiling is the tallest resolution at 30 fps that serves 4 viewers at once, never below 720p.
+The suggested quality is the tallest resolution at 30 fps that serves 4 viewers at once, never below 720p.
 Bitrates come from `ScreenShareQuality.bitrateTable`, and simulcast layers are not counted.
 The suggestion is advice only; the ceiling itself is still set under Screen share quality.

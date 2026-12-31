@@ -22,7 +22,7 @@ List<String> moduleAboutLines(api.ModuleInfo module) {
     if (module.posts)
       'Posts messages as whoever runs it, marked as this module.',
     if (module.capabilities.contains('kv.store'))
-      'Remembers data for this space.',
+      'Remembers data for this Space.',
     if (module.runsOnItsOwn)
       'Runs on a timer and posts as itself in a channel an admin chose.',
   ];

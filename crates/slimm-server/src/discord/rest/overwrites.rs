@@ -244,7 +244,9 @@ async fn current(native: &Native, address: &str) -> Answer<Rows> {
         };
         (whose, bits)
     };
-    Ok(body.overwrites.into_iter().map(read).collect())
+    Ok(crate::arrange::map_of(
+        body.overwrites.into_iter().map(read),
+    ))
 }
 
 /// Makes `asked` the whole list. Only what differs is written, so an overwrite the bot may not

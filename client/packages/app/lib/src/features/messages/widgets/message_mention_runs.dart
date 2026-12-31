@@ -47,6 +47,7 @@ List<InlineNode> collapseMentionRuns(List<InlineNode> nodes) {
 
 String? _mentionKey(InlineNode node) => switch (node) {
   InlineMention(:final raw) => 'u:${raw.toLowerCase()}',
+  InlinePerson(:final userId) => 'p:$userId',
   InlineRoleMention(:final name) => 'r:${name.toLowerCase()}',
   _ => null,
 };

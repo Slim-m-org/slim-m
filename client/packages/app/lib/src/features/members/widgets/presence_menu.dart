@@ -178,6 +178,8 @@ class _PresenceMenuButtonState extends ConsumerState<PresenceMenuButton> {
               heightFactor: 1,
               child: FocusableTapTarget(
                 semanticLabel: 'Change your status',
+                // The picture tells the status there is now.
+                labelSaysAll: false,
                 ringRadius: AppRadii.full,
                 onTap: () {
                   AppHaptics.selection();
@@ -278,9 +280,12 @@ class _PresenceMenuItemsState extends ConsumerState<_PresenceMenuItems>
             selected: presence == current,
             // surfaceRaised, not the default, because the dnd notch and the
             // appear-offline slash punch their mark here.
-            trailing: PresenceIndicator(
-              presence: presence,
-              backgroundColor: tokens.surfaceRaised,
+            // The row's own word says it.
+            trailing: ExcludeSemantics(
+              child: PresenceIndicator(
+                presence: presence,
+                backgroundColor: tokens.surfaceRaised,
+              ),
             ),
             onTap: () => unawaited(_select(visibility)),
           ),

@@ -75,7 +75,7 @@ class CallRowOptions {
     this.toggle,
     this.hints = true,
     this.ownsShortcuts = true,
-    this.handInRow = true,
+    this.besideTools = false,
   });
 
   final double width;
@@ -91,8 +91,10 @@ class CallRowOptions {
   /// See [CallControls.ownsShortcuts].
   final bool ownsShortcuts;
 
-  /// False beside a canvas's tools, whose pan tool is the same picture of a hand.
-  final bool handInRow;
+  /// Whether a canvas's tools share the card, where the hand has a pin of its own ([boardHandId]).
+  final bool besideTools;
+
+  String get handId => besideTools ? boardHandId : dockHandId;
 }
 
 /// The card rows for a call: one call row, with the optional controls inline
@@ -116,6 +118,7 @@ List<Widget> callRowsWithExtras(
       fit: callRowFitFor(context, ref, options, extras: extras),
       pinRoom: callRowPinRoom(context, ref, options, extras: extras),
       hand: callRowHandSlot(context, ref, options, extras: extras),
+      handId: options.handId,
       hints: options.hints,
       ownsShortcuts: options.ownsShortcuts,
     ),
@@ -136,31 +139,49 @@ bool _rowFits(BuildContext context, CallRowOptions options, DockSplit split) {
   );
 }
 
-/// The hand is a button of its own while the row holds it with everything the person pinned; it never pushes one of those out.
+/// Whether the person keeps the hand in this bar, or has it up right now and should not forget it.
+bool _handBelongs(WidgetRef ref, CallRowOptions options) {
+  final channelId = options.voice.channelId;
+  if (channelId == null || !ref.watch(handsOfferedProvider(channelId))) {
+    return false;
+  }
+  final pinned = ref.watch(
+    voiceSettingsControllerProvider.select(
+      (s) => s.dockPinned.contains(options.handId),
+    ),
+  );
+  return pinned || ref.watch(ownHandRaisedProvider);
+}
+
+/// The hand is a button of its own while the row holds it with everything the person pinned.
+/// Down, it never pushes one of those out; up, it takes their place and then the carets', so that nobody forgets it.
 HandSlot callRowHandSlot(
   BuildContext context,
   WidgetRef ref,
   CallRowOptions options, {
   required List<DockItem> extras,
 }) {
-  final channelId = options.voice.channelId;
-  if (!options.handInRow ||
-      channelId == null ||
-      !ref.watch(handsOfferedProvider(channelId))) {
-    return HandSlot.more;
-  }
-  final items = _itemsFor(context, ref, options, extras, hand: HandSlot.row);
-  final split = splitDockItems(
-    items,
-    pinned: ref.watch(
-      voiceSettingsControllerProvider.select((s) => s.dockPinned),
-    ),
-    inlineAllowed: true,
+  if (!_handBelongs(ref, options)) return HandSlot.more;
+  final pinned = ref.watch(
+    voiceSettingsControllerProvider.select((s) => s.dockPinned),
   );
-  if (_rowFits(context, options, split)) return HandSlot.row;
-  return listenOnlyReason(ref, options.voice) == null
-      ? HandSlot.more
-      : HandSlot.camera;
+  for (final slot in const [HandSlot.row, HandSlot.alone]) {
+    final split = splitDockItems(
+      _itemsFor(context, ref, options, extras, hand: slot),
+      pinned: pinned,
+      inlineAllowed: true,
+    );
+    if (_rowFits(context, options, split)) return slot;
+  }
+  if (listenOnlyReason(ref, options.voice) != null) return HandSlot.camera;
+  if (!ref.watch(ownHandRaisedProvider)) return HandSlot.more;
+  final ahead = splitDockItems(
+    _itemsFor(context, ref, options, extras, hand: HandSlot.ahead),
+    pinned: pinned,
+    inlineAllowed: false,
+  );
+  final fit = _unpinnedFit(context, options, ahead);
+  return fit.index < DockFit.noCamera.index ? HandSlot.ahead : HandSlot.more;
 }
 
 /// The widest form of the row for [options] that fits.
@@ -181,15 +202,21 @@ DockFit callRowFitFor(
   )) {
     return DockFit.pinned;
   }
-  if (_rowFits(
+  return _unpinnedFit(
     context,
     options,
     splitDockItems(items, pinned: pinned, inlineAllowed: false),
-  )) {
-    return DockFit.moreOnly;
-  }
-  return _narrowFit(context, options, hasMore: items.isNotEmpty);
+  );
 }
+
+/// The widest form that holds [split], whose pinned controls are in More.
+DockFit _unpinnedFit(
+  BuildContext context,
+  CallRowOptions options,
+  DockSplit split,
+) => _rowFits(context, options, split)
+    ? DockFit.moreOnly
+    : _narrowFit(context, options, optionalCount: split.buttonCount);
 
 /// Whether every control still in More would land inline if pinned, by the same fit [callRowFitFor] applies.
 bool callRowPinRoom(
@@ -234,7 +261,12 @@ List<DockItem> _itemsFor(
   switchCameraButton: const SizedBox.shrink(),
   switchCamera: () {},
   hand: hand ?? callRowHandSlot(context, ref, options, extras: extras),
+  handId: options.handId,
 );
+
+/// The hand's place in a row that is only drawn where everything pinned fits.
+HandSlot roomyHandSlot(WidgetRef ref, CallRowOptions options) =>
+    _handBelongs(ref, options) ? HandSlot.row : HandSlot.more;
 
 /// How many optional buttons (More included) the pinned form of [options] draws, and whether the music one carries a caret.
 ({int count, bool musicCaret}) dockInlineCount(
@@ -248,7 +280,7 @@ List<DockItem> _itemsFor(
     toggle: options.toggle,
   );
   final split = splitDockItems(
-    _itemsFor(context, ref, options, extras),
+    _itemsFor(context, ref, options, extras, hand: roomyHandSlot(ref, options)),
     pinned: ref.watch(
       voiceSettingsControllerProvider.select((s) => s.dockPinned),
     ),
@@ -317,16 +349,15 @@ double _rowWidth(
 DockFit _narrowFit(
   BuildContext context,
   CallRowOptions options, {
-  required bool hasMore,
+  required int optionalCount,
 }) {
-  final more = hasMore ? 1 : 0;
   // Share keeps its caret at pointer density.
   final caret = AppTouchTargets.of(context) ? 0.0 : AppSpacing.s24;
   bool fits(int controls, [double carets = 0]) =>
       _rowWidth(context, controlCount: controls, carets: carets) <=
       options.width;
-  if (fits(5 + more, caret)) return DockFit.tight;
-  if (fits(5 + more)) return DockFit.noShareCaret;
+  if (fits(5 + optionalCount, caret)) return DockFit.tight;
+  if (fits(5 + optionalCount)) return DockFit.noShareCaret;
   return fits(4 + 1) ? DockFit.noCamera : DockFit.essentials;
 }
 

@@ -185,10 +185,9 @@ void main() {
 
   test('a mute asked while the join reads the devices to open the mic wins',
       () async {
-    final joined = join();
-    await pumpEventQueue();
     devices.listGate = Completer<void>();
     gate.complete();
+    final joined = join();
     await pumpEventQueue();
     expect(session.state, VoiceSessionState.connecting);
 

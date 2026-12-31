@@ -22,6 +22,7 @@ import 'attachment_reveal.dart';
 import 'attachment_view.dart' show kInlineImageMax;
 import '../../../widgets/cover_resize_image.dart';
 import 'fullscreen_image_viewer.dart';
+import 'steady_picture_box.dart';
 
 class ProxiedImage extends ConsumerStatefulWidget {
   const ProxiedImage({
@@ -106,13 +107,20 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
               ),
       );
     }
-    if (bytes == null) return const SizedBox.shrink();
+    final size = bytes == null
+        ? seenPictureSize(widget.token)
+        : rememberPictureSize(widget.token, bytes, decodeWidth: decodeWidth);
+    if (bytes == null && (size == null || !loaded.isLoading)) {
+      return const SizedBox.shrink();
+    }
     return _framed(
       const BoxConstraints(
         maxWidth: kInlineImageMax,
         maxHeight: kInlineImageMax,
       ),
-      _image(ResizeImage(BoundedMemoryImage(bytes), width: decodeWidth), bytes),
+      bytes == null
+          ? SteadyPictureBox(size: size!, child: const SizedBox.expand())
+          : _image(SizedPicture(bytes, width: decodeWidth), bytes, size: size),
     );
   }
 
@@ -137,20 +145,22 @@ class _ProxiedImageState extends ConsumerState<ProxiedImage> {
     );
   }
 
-  Widget _image(ImageProvider picture, Uint8List bytes) => Hero(
+  Widget _image(ImageProvider picture, Uint8List bytes, {Size? size}) => Hero(
     tag: _heroTag,
     child: AnimationGate(
       child: Image(
         image: picture,
         fit: BoxFit.cover,
+        gaplessPlayback: true,
         excludeFromSemantics: true,
         errorBuilder: (context, error, stackTrace) {
           _onBroken();
           return const SizedBox.shrink();
         },
         // Only what was drawn opens.
-        frameBuilder: (context, child, frame, _) =>
-            frame == null ? child : _opening(child, bytes),
+        frameBuilder: (context, child, frame, _) => frame == null
+            ? SteadyPictureBox.maybe(size: size, child: child)
+            : _opening(child, bytes),
       ),
     ),
   );

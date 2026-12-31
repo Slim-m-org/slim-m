@@ -71,3 +71,8 @@ A newcomer who picks a name that is taken is told the password is wrong for that
 
 - Opening on "Sign in" instead: it moves the wrong guess onto newcomers and still leaves two forms that look alike.
 - Making the two forms look different: it depends on people reading the title, which is what did not happen.
+
+## Added 2026-12-30
+
+At a Space this device has never signed in to, the typed password is emptied when the form turns into the one for creating an account (decision 0175).
+There, a taken name while creating an account no longer reads as under "What it costs": it says the name is taken on this Space and to pick another.

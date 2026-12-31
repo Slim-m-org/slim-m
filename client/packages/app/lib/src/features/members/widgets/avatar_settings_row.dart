@@ -110,10 +110,10 @@ class _AvatarSettingsRowState extends ConsumerState<AvatarSettingsRow>
     final botId = widget.botId;
     final onRow = botId == null
         ? null
-        : botPictureErrorProvider((botId: botId, banner: false));
+        : botPictureErrorProvider((botId: botId, which: ProfilePicture.avatar));
     if (onRow != null) container.read(onRow.notifier).state = null;
     final failure = await runGuarded(whatFailed: whatFailed, action: action);
-    if (failure == null) refreshPictureOwner(container, botId);
+    if (failure == null) refreshPictureOwner(container, botId).ignore();
     if (mounted) {
       if (failure != null) setActionError(failure);
       setState(() => _busy = false);
