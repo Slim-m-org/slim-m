@@ -156,7 +156,9 @@ void main() {
           .map((text) => text.data)
           .whereType<String>()
           .firstWhere(_footerWords.contains);
+      await tester.pumpWidget(const SizedBox());
       container.dispose();
+      await tester.pump();
     }
 
     expect(

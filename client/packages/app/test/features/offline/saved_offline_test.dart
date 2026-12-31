@@ -30,6 +30,8 @@ Future<OfflineApp> _open(WidgetTester tester, OfflineServer server) async {
   await tester.pump(const Duration(seconds: 1));
   unawaited(showSavedMessagesSheet(tester.element(find.text('random'))));
   await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump(const Duration(milliseconds: 100));
   return app;
 }
 
