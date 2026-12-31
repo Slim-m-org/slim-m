@@ -19,16 +19,24 @@ enum AudioFactsChannel {
       result(FlutterMethodNotImplemented)
       return
     }
+    // The audio server can answer slowly while a route changes.
+    DispatchQueue.global(qos: .utility).async {
+      let reply = read()
+      DispatchQueue.main.async { result(reply) }
+    }
+  }
+
+  private static func read() -> [String: Any] {
     let session = AVAudioSession.sharedInstance()
     let route = session.currentRoute
-    result([
+    return [
       "inputs": entries(
         routed: route.inputs.map(port), listed: (session.availableInputs ?? []).map(port),
         rate: session.sampleRate, channels: session.inputNumberOfChannels),
       "outputs": entries(
         routed: route.outputs.map(port), listed: [],
         rate: session.sampleRate, channels: session.outputNumberOfChannels),
-    ])
+    ]
   }
 
   private static func port(_ description: AVAudioSessionPortDescription) -> Port {

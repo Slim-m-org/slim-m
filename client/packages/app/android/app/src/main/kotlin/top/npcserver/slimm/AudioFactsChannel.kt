@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 
 /**
  * Answers `slimm/audio_facts` `read` with the devices `AudioManager` lists.
@@ -17,7 +18,9 @@ class AudioFactsChannel(private val context: Context) {
     private data class Live(val device: AudioDeviceInfo, val rate: Int, val channels: Int)
 
     fun attach(messenger: BinaryMessenger) {
-        MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
+        // Each query is a call into the audio server, which must not hold up a frame.
+        val queue = messenger.makeBackgroundTaskQueue()
+        MethodChannel(messenger, CHANNEL, StandardMethodCodec.INSTANCE, queue).setMethodCallHandler { call, result ->
             when (call.method) {
                 "read" -> result.success(read())
                 else -> result.notImplemented()
