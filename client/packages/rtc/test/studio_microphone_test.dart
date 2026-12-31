@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:slimm_api/api.dart' show LogLevel;
 import 'package:slimm_rtc/rtc.dart';
 
 import 'support/session_fakes.dart';
@@ -179,6 +178,13 @@ void main() {
 
     expect(bitrate(), kStudioMicrophoneBitrate);
     expect(usual, isNot(kStudioMicrophoneBitrate));
+    // livekit_client inverts the flag: true switches redundant audio off.
+    expect(
+        switching
+            .roomOptions(const lk.RoomOptions())
+            .defaultAudioPublishOptions
+            .red,
+        isTrue);
   });
 
   test('a host without the native chain has no Studio', () async {

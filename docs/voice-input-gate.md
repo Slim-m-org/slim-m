@@ -125,6 +125,12 @@ Voice settings offers Strongest as a third choice, only where the host can run i
 A saved Strongest on a host that cannot run it is Strong.
 The picker is a select row (a sheet on a phone), because four choices wrap in a segmented row at 390 px wide.
 
+## Studio
+
+"Studio", beside the noise suppression choices on Linux and Windows, turns every stage above off and libwebrtc's filters with them, and publishes at 128 kbps (decision 0185).
+It is saved on its own (`slimm.voice.studio`), so the other choices are as they were when it is left.
+The chain still runs and keeps its 20 ms delay; no stage changes a sample.
+
 ## Phones and the browser
 
 Since 2026-11-22 the capture chain (Strong, the gate, the dynamics and the leveler) runs on Android, iPhone and in a browser as well, from the same `common/cpp` sources, so every choice in Voice settings means the same thing everywhere.

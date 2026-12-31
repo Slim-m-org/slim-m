@@ -57,7 +57,6 @@ mixin VideoQualityRecorder {
 
   bool? lastStudioMicrophone;
 
-  @override
   void setStudioMicrophone(bool on) => lastStudioMicrophone = on;
 
   bool? lastStrongNoiseSuppression;
