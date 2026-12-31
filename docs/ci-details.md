@@ -954,6 +954,8 @@ Both jobs also run `.github/actions/release-supervisor-image`, which does the sa
 It signs the manifest-list digest, which covers both arch images and every tag that resolves to it.
 
 It also requires that *every* arch actually built, and that requirement has to be written out.
+Its limit is 60 minutes: the arm64 build takes 17 to 30, starts without a cache on purpose, and once hit a 30 minute limit seconds before its last push.
+
 `server-image` is a `fail-fast: false` matrix, so one arch can fail while the other succeeds.
 A job carrying any `if:` at all loses GitHub's implicit "every need succeeded" gate, and `server-image-merge`'s condition named only `verify-server-ci` - so a failed arch left it assembling a manifest out of whichever digests did arrive.
 That publishes a **single-arch** image under the version tag, `sha-<commit>` and, when `decide-latest-tag.sh` allows it, `latest`, with the job green and nothing saying an architecture is missing.
