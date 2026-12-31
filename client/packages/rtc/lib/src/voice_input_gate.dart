@@ -80,6 +80,18 @@ class VoiceInputGate {
 
   bool get supported => gate.supported;
 
+  /// Whether quiet frames are being silenced.
+  bool get gateOn => gate.supported && _gateEnabled;
+
+  /// Which noise filter really runs on the microphone.
+  String get noiseFilter {
+    if (gate.supported && !strong.fellBack) {
+      if (strong.nativeStrongest) return 'strongest';
+      if (strong.nativeStrong) return 'strong';
+    }
+    return switching.effectiveProcessing.noiseSuppression ? 'standard' : 'off';
+  }
+
   Future<void> dispose() async {
     await _captureReadings.cancel();
   }

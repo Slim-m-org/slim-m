@@ -32,6 +32,7 @@ export 'src/screen_share_audio_options.dart';
 export 'src/screen_share_cursor.dart';
 export 'src/screen_share_failure.dart';
 export 'src/broadcast_bridge.dart';
+export 'src/voice_audio_facts.dart' show PhoneMic;
 export 'src/call_diagnostics.dart'
     show CallDiagnostics, kDiagnosticsSummaryCap, kDiagnosticsTimelineCap;
 export 'src/call_link.dart' show CallLink, MediaRoute, kSignalSilentAfter;

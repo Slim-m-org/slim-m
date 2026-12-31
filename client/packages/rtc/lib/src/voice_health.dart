@@ -11,6 +11,7 @@ import 'call_ping_share.dart';
 import 'call_link.dart';
 import 'own_link_watch.dart';
 import 'voice_reconnect_tracker.dart';
+import 'voice_audio_facts.dart' show PhoneMic;
 import 'voice_cause_note.dart';
 import 'voice_health_intervals.dart';
 import 'voice_health_stream.dart';
@@ -54,6 +55,12 @@ const Duration kTimerLateBy = Duration(seconds: 1);
 const Duration kStaleAfter = Duration(seconds: 30);
 
 class VoiceHealth {
+  /// The microphone in use when it sounds like a phone call; see `VoiceAudioFacts`.
+  final phoneMic = ValueNotifier<PhoneMic?>(null);
+
+  /// The ids of the microphones now in phone quality, for the picker's mark.
+  Future<Set<String>> Function() phoneQualityInputs = () async => const {};
+
   VoiceHealth({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;

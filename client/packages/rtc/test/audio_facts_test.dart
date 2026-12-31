@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_rtc/src/audio_facts.dart';
+import 'package:slimm_rtc/src/audio_facts_parse.dart';
+
+const _sources = '''
+[{"name":"alsa_input.usb-Blue_Yeti","description":"Yeti Stereo Microphone",
+  "monitor_source":"","sample_specification":"s16le 2ch 48000Hz",
+  "properties":{"device.bus":"usb"}},
+ {"name":"bluez_input.AA_BB","description":"Anna's AirPods Pro",
+  "monitor_source":"","sample_specification":"s16le 1ch 16000Hz",
+  "properties":{"device.api":"bluez5","api.bluez5.profile":"headset-head-unit"}},
+ {"name":"alsa_input.pci-0000","description":"Built-in Audio Analog Stereo",
+  "monitor_source":"","sample_specification":"s32le 2ch 44100Hz",
+  "properties":{"device.bus":"pci","device.form_factor":"internal"}},
+ {"name":"x.monitor","monitor_source":"x","sample_specification":"s16le 2ch 48000Hz"}]''';
+
+void main() {
+  test('pulse sources give kind, real rate and channels', () {
+    final found = parsePulseFacts(_sources);
+    expect(found.keys, [
+      'pulse:alsa_input.usb-Blue_Yeti',
+      'pulse:bluez_input.AA_BB',
+      'pulse:alsa_input.pci-0000',
+    ]);
+    final yeti = found['pulse:alsa_input.usb-Blue_Yeti']!;
+    expect((yeti.kind, yeti.rate, yeti.channels), (AudioKind.usb, 48000, 2));
+    final pods = found['pulse:bluez_input.AA_BB']!;
+    expect((pods.kind, pods.rate), (AudioKind.handsFree, 16000));
+    expect(found['pulse:alsa_input.pci-0000']!.kind, AudioKind.builtIn);
+  });
+
+  test('native maps are read per platform, and what is missing stays unknown',
+      () {
+    final win = parseNativeFacts('windows', {
+      'name': 'Headset (WH-1000XM4 Hands-Free)',
+      'enumerator': 'BTHHFENUM',
+      'formFactor': 5,
+      'rate': 16000,
+      'channels': 1,
+    });
+    expect((win.kind, win.rate), (AudioKind.handsFree, 16000));
+    expect(parseNativeFacts('windows', {'enumerator': 'BTHENUM'}).kind,
+        AudioKind.bluetooth);
+    expect(
+        parseNativeFacts('windows', {'enumerator': 'USB'}).kind, AudioKind.usb);
+    expect(parseNativeFacts('windows', {'enumerator': 'HDAUDIO'}).kind,
+        AudioKind.unknown);
+    expect(
+        parseNativeFacts('windows', {'enumerator': 'HDAUDIO', 'formFactor': 4})
+            .kind,
+        AudioKind.unknown);
+    expect(parseNativeFacts('macos', {'transport': 'bltn'}).kind,
+        AudioKind.builtIn);
+    expect(parseNativeFacts('macos', {'transport': 'blue'}).kind,
+        AudioKind.bluetooth);
+    expect(parseNativeFacts('ios', {'portType': 'BluetoothHFP'}).kind,
+        AudioKind.handsFree);
+    expect(parseNativeFacts('ios', {'portType': 'MicrophoneBuiltIn'}).kind,
+        AudioKind.builtIn);
+    // AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+    expect(parseNativeFacts('android', {'type': 7}).kind, AudioKind.handsFree);
+    final none = parseNativeFacts('android', const {});
+    expect(
+        (none.kind, none.rate, none.channels), (AudioKind.unknown, null, null));
+  });
+
+  test('a shared name keeps only maker and model words', () {
+    expect(publicDeviceName("Anna's AirPods Pro"), 'AirPods Pro');
+    expect(publicDeviceName('Headset (WH-1000XM4 Hands-Free)'),
+        'Headset WH-1000XM4 Hands-Free');
+    expect(
+        publicDeviceName('Bob Smith iPhone Microphone'), 'iPhone Microphone');
+    expect(publicDeviceName("Marie's Buds"), 'Buds');
+    expect(publicDeviceName('Kevin'), '');
+  });
+
+  test('phone quality needs a measured low rate or a certain hands-free kind',
+      () {
+    const low = DeviceFacts(rate: 16000, kind: AudioKind.usb);
+    const hfp = DeviceFacts(kind: AudioKind.handsFree);
+    const bt = DeviceFacts(kind: AudioKind.bluetooth);
+    expect(low.phoneQuality, isTrue);
+    expect(hfp.phoneQuality, isTrue);
+    expect(bt.phoneQuality, isFalse);
+    expect(const DeviceFacts().phoneQuality, isFalse);
+  });
+
+  test('the report line names kind, rate, channels and how it was chosen', () {
+    expect(
+      deviceLine(
+          'mic',
+          const DeviceFacts(
+              name: "Anna's AirPods",
+              kind: AudioKind.handsFree,
+              rate: 16000,
+              channels: 1),
+          picked: false),
+      'audio-facts mic: "AirPods" kind=hands-free rate=16000 channels=1 system default',
+    );
+    expect(deviceLine('speaker', null, picked: true),
+        'audio-facts speaker: kind=unknown rate=unknown channels=unknown picked');
+  });
+
+  test('the codec line comes from what was negotiated', () {
+    expect(
+      codecLine([
+        (
+          id: 'c1',
+          type: 'codec',
+          values: {
+            'mimeType': 'audio/red',
+            'sdpFmtpLine': '111/111',
+          }
+        ),
+        (
+          id: 'c2',
+          type: 'codec',
+          values: {
+            'mimeType': 'audio/opus',
+            'sdpFmtpLine': 'minptime=10;useinbandfec=1',
+          }
+        ),
+        (
+          id: 'o',
+          type: 'outbound-rtp',
+          values: {
+            'kind': 'audio',
+            'codecId': 'c1',
+            'targetBitrate': 48000,
+          }
+        ),
+      ]),
+      'audio-facts codec: opus red=on fec=on dtx=off target=48kbps',
+    );
+    expect(codecLine(const []), isNull);
+  });
+}

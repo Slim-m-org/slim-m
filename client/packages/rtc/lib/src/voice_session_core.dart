@@ -6,6 +6,9 @@
 /// public members here, and [VoiceCallFlow] drives the call lifecycle over it.
 library;
 
+import 'audio_facts_reader.dart';
+import 'mic_facts_sources.dart';
+import 'voice_audio_facts.dart';
 import 'dart:async';
 
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -148,6 +151,40 @@ class VoiceSessionCore {
       mic: mic,
       switching: devices.switching,
     );
+    final facts = VoiceAudioFacts(
+      VoiceAudioFactsHost(
+        read: AudioFactsReader(
+          // Injected devices mean a test, which must not talk to the real sound server.
+          pulse: pulse ??
+              (audioDevices == null ? PulseAudio() : PulseAudio.inert()),
+          chosenInput: () => devices.inputInUse,
+          chosenOutput: () => devices.outputInUse,
+          webTrack: () => micTrackSettings(flow.room),
+        ).read,
+        chain: () {
+          final processing = devices.switching.effectiveProcessing;
+          return (
+            noiseFilter: micGate.noiseFilter,
+            echoRemoval: processing.echoCancellation,
+            autoGain: processing.autoGainControl,
+            gate: lk.lkPlatformIs(lk.PlatformType.web) ? null : micGate.gateOn,
+            thresholdDb: micGate.thresholdDb,
+          );
+        },
+        volumeAbove100: () => [
+          ...?flow.room?.remoteParticipants.keys,
+        ].any((id) => listener.volumeFor(id) > 1),
+        codecStats: () => micCodecStats(flow.room),
+        micOpen: () => mic.open,
+        readings: () => micGate.gate.readings,
+        note: healthWatch.diagnostics.noteAudioFacts,
+        diag: diag,
+        offersNotice: !(mobile ?? lk.lkPlatformIsMobile()),
+        phoneMic: healthWatch.health.phoneMic,
+      ),
+    );
+    healthWatch.health.phoneQualityInputs = facts.phoneQualityInputs;
+    audioFacts = facts;
     devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;
     final onPhone = mobile ?? lk.lkPlatformIsMobile();
@@ -291,6 +328,7 @@ class VoiceSessionCore {
   final VoiceAudioSession audioSession;
   late final VoiceListenerAudio listener;
   late final VoiceHealthWatch healthWatch;
+  late final VoiceAudioFacts audioFacts;
   late final MicPort mic;
   late final VoiceAudioDevices devices;
   late final VoiceInputGate micGate;
