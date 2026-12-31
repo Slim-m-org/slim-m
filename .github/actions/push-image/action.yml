@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+#
+# GHCR now and then refuses a finished image ("blob unknown to registry") and takes it on a second try.
+# The second try runs on the same builder, so the built layers are still there. A real build error fails twice.
+# Needs, from the calling job: the commit checked out, docker buildx set up and a GHCR login.
+name: push image
+description: docker/build-push-action, tried a second time when the first try fails.
+
+inputs:
+  context:
+    description: build context
+    required: true
+  file:
+    description: Dockerfile
+    required: true
+  platforms:
+    description: target platforms
+    required: true
+  build-args:
+    description: newline-separated build arguments
+    default: ""
+  tags:
+    description: newline-separated tags
+    default: ""
+  outputs:
+    description: buildx output, such as a push by digest
+    default: ""
+  push:
+    description: push the tags
+    default: "false"
+  sbom:
+    description: sbom attestation
+    default: ""
+  provenance:
+    description: provenance attestation
+    default: ""
+  cache-from:
+    description: layer cache to read
+    default: ""
+  cache-to:
+    description: layer cache to write
+    default: ""
+
+outputs:
+  digest:
+    description: digest of the image from the try that worked
+    value: ${{ steps.again.outputs.digest || steps.first.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      id: first
+      continue-on-error: true
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        platforms: ${{ inputs.platforms }}
+        build-args: ${{ inputs.build-args }}
+        tags: ${{ inputs.tags }}
+        outputs: ${{ inputs.outputs }}
+        push: ${{ inputs.push }}
+        sbom: ${{ inputs.sbom }}
+        provenance: ${{ inputs.provenance }}
+        cache-from: ${{ inputs.cache-from }}
+        cache-to: ${{ inputs.cache-to }}
+
+    - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+      if: steps.first.outcome == 'failure'
+      id: again
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        platforms: ${{ inputs.platforms }}
+        build-args: ${{ inputs.build-args }}
+        tags: ${{ inputs.tags }}
+        outputs: ${{ inputs.outputs }}
+        push: ${{ inputs.push }}
+        sbom: ${{ inputs.sbom }}
+        provenance: ${{ inputs.provenance }}
+        cache-from: ${{ inputs.cache-from }}
+        cache-to: ${{ inputs.cache-to }}

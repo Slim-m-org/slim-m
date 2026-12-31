@@ -10,7 +10,7 @@
 .github/workflows/compose-smoke.yml 16
 .github/workflows/flatpak-ci.yml 4
 .github/workflows/hygiene.yml 3
-.github/workflows/main-builds.yml 7
+.github/workflows/main-builds.yml 6
 .github/workflows/push-relay-contract.yml 6
 .github/workflows/release.yml 12
 .github/workflows/schema-ci.yml 6
