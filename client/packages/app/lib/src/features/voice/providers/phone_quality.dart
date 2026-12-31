@@ -11,9 +11,9 @@ import '../../../providers/session_scope.dart';
 import 'voice_controller.dart';
 
 /// Picker ids of the microphones in phone quality now.
-final phoneQualityInputsProvider = FutureProvider.autoDispose<Set<String>>((
-  ref,
-) {
+///
+/// Kept alive: a disposal scheduled as a menu closes would outlive its screen.
+final phoneQualityInputsProvider = FutureProvider<Set<String>>((ref) {
   final controller = ref.watch(voiceControllerProvider.notifier);
   final changes = controller.devices.audioDeviceChanges.listen(
     (_) => ref.invalidateSelf(),
