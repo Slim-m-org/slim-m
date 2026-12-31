@@ -1932,7 +1932,6 @@ dependencies = [
  "cbc",
  "ecb",
  "flate2",
- "getrandom 0.4.3",
  "indexmap",
  "itoa",
  "log",

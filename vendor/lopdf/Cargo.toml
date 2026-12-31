@@ -19,7 +19,6 @@ bitflags = "2.8.0"
 cbc = "0.1.2"
 ecb = "0.1.2"
 flate2 = "1.0"
-getrandom = "0.4"
 indexmap = "2.2.3"
 itoa = "1.0"
 log = "0.4"
@@ -32,3 +31,7 @@ stringprep = "0.1.5"
 thiserror = "2.0.3"
 ttf-parser = "0.25.1"
 weezl = "0.1"
+
+# Its library is called md5, which the search for unused dependencies does not see.
+[package.metadata.cargo-machete]
+ignored = ["md-5"]
