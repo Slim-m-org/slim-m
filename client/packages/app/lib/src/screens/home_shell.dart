@@ -64,7 +64,6 @@ import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/voice/widgets/raised_hand_notices.dart';
 import '../features/channels/widgets/rail_slot.dart';
-import '../downloads/download_failures.dart';
 import '../widgets/read_only_banner_host.dart';
 import '../widgets/pane_reading_order.dart';
 import '../widgets/shell_focus_anchor.dart';
@@ -159,11 +158,9 @@ class HomeShell extends ConsumerWidget {
                                         child: RulesGateBannerHost(
                                           child: UpdateBannerHost(
                                             child: WebUpdateBannerHost(
-                                              child: DownloadFailureHost(
-                                                child: DatabaseResetNotice(
-                                                  child: AppBackgroundHost(
-                                                    child: scaffold,
-                                                  ),
+                                              child: DatabaseResetNotice(
+                                                child: AppBackgroundHost(
+                                                  child: scaffold,
                                                 ),
                                               ),
                                             ),

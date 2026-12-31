@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/downloads/download_state_icon.dart';
 import 'package:slimm_app/src/features/voice/widgets/video_controls_bar.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -39,7 +40,7 @@ Future<void> _pump(
                 scrubMs: null,
                 volume: volume,
                 isFullscreen: false,
-                saving: false,
+                save: kFileNotSaving,
                 low: low,
                 onPlayPause: () {},
                 onScrub: (_) {},

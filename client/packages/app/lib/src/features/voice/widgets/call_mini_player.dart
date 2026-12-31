@@ -22,7 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../composer/providers/composer_extent.dart';
+import '../../../providers/composer_extent.dart';
 import '../../modules/providers/running_game.dart' show gameBarReserveProvider;
 import '../providers/call_mini_player.dart';
 import '../providers/mini_player_shown.dart';

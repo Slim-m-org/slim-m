@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/downloads/download_failures.dart';
 import 'package:slimm_app/src/features/messages/providers/attachment_bytes.dart';
 import 'package:slimm_app/src/features/messages/providers/attachment_preview_bytes.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -141,9 +140,8 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const Scaffold(
-            body: DownloadFailureHost(child: AttachmentView(attachment: pdf)),
-          ),
+          builder: toastHost,
+          home: const Scaffold(body: AttachmentView(attachment: pdf)),
         ),
       ),
     );

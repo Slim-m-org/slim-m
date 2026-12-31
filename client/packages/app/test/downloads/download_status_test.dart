@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
-import 'package:slimm_app/src/downloads/download_failures.dart';
 import 'package:slimm_app/src/downloads/download_open.dart';
 import 'package:slimm_app/src/downloads/download_target.dart';
 import 'package:slimm_app/src/downloads/downloads_controller.dart';
@@ -21,6 +20,7 @@ import 'package:slimm_app/src/widgets/transfer_meter.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../downloads_harness.dart';
+import '../support/toast_host.dart';
 
 class _PathedTarget extends FakeTarget implements PathedDownloadTarget {
   _PathedTarget(this.savedPath);
@@ -154,10 +154,9 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: buildTheme(Brightness.light, AppTokens.light),
+            builder: toastHost,
             home: Scaffold(
-              body: DownloadFailureHost(
-                child: Center(child: AttachmentChip(attachment: attachment)),
-              ),
+              body: Center(child: AttachmentChip(attachment: attachment)),
             ),
           ),
         ),
@@ -167,7 +166,7 @@ void main() {
     Future<void> settle(WidgetTester tester) =>
         tester.pump(const Duration(milliseconds: 200));
 
-    testWidgets('the chip shows amount, and a card elsewhere lists it', (
+    testWidgets('the card shows the amount and the chip only a ring', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -176,8 +175,8 @@ void main() {
       server.body.add(List.filled(40, 0));
       await settle(tester);
 
-      expect(find.text('40 B of 100 B'), findsNWidgets(2));
-      expect(find.byTooltip('Cancel download'), findsNWidgets(2));
+      expect(find.text('40 B of 100 B'), findsOneWidget);
+      expect(find.byTooltip('Cancel download'), findsOneWidget);
       unawaited(server.body.close());
       await settle(tester);
       await tester.pump(const Duration(seconds: 31));
@@ -190,7 +189,7 @@ void main() {
       server.body.add([1, 2]);
       await settle(tester);
 
-      await tester.tap(find.byTooltip('Cancel download').first);
+      await tester.tap(find.byTooltip('Cancel download'));
       await settle(tester);
 
       expect(container.read(downloadsProvider), isEmpty);
@@ -216,7 +215,7 @@ void main() {
       server.body.add(List.filled(2048, 0));
       await settle(tester);
 
-      expect(find.text('2 KB received'), findsNWidgets(2));
+      expect(find.text('2 KB received'), findsOneWidget);
       unawaited(server.body.close());
       await settle(tester);
       await tester.pump(const Duration(seconds: 31));
@@ -231,9 +230,9 @@ void main() {
       unawaited(server.body.close());
       await settle(tester);
 
-      expect(find.text('Saved'), findsNWidgets(2));
-      await tester.tap(find.text('Open').first);
-      await tester.tap(find.text('Show in folder').first);
+      expect(find.text('Saved'), findsOneWidget);
+      await tester.tap(find.byTooltip('Open'));
+      await tester.tap(find.byTooltip('Show in folder'));
       await settle(tester);
       expect(opened, [
         Uri.file('/home/u/Downloads/Win11.iso.pdf'),
@@ -251,8 +250,8 @@ void main() {
       unawaited(server.body.close());
       await settle(tester);
 
-      expect(find.text('Open'), findsNothing);
-      expect(find.text('Show in folder'), findsWidgets);
+      expect(find.byTooltip('Open'), findsNothing);
+      expect(find.byTooltip('Show in folder'), findsOneWidget);
       await tester.pump(const Duration(seconds: 31));
     });
 

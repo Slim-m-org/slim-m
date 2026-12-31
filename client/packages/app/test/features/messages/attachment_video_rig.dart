@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/downloads/download_state_icon.dart';
 import 'package:slimm_app/src/features/messages/providers/message_extras.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_video_player.dart';
 import 'package:slimm_app/src/features/voice/widgets/video_playback_controls.dart';
@@ -77,7 +78,7 @@ class VideoRig {
     Player player,
     VoidCallback onToggleFullscreen,
     VoidCallback onSave,
-    bool saving,
+    FileSave save,
   ) {
     final (width, height) = (player.state.width, player.state.height);
     final size = width == null || height == null
@@ -99,7 +100,7 @@ class VideoRig {
       isFullscreen: false,
       onToggleFullscreen: onToggleFullscreen,
       onSave: onSave,
-      saving: saving,
+      save: save,
       child: drawn,
     );
   }
@@ -124,8 +125,8 @@ class VideoRig {
       (_) => FakeVideoController(),
     ),
     attachmentVideoSurfaceProvider.overrideWithValue(
-      (player, _, onToggleFullscreen, onSave, saving) =>
-          surface(player, onToggleFullscreen, onSave, saving),
+      (player, _, onToggleFullscreen, onSave, save) =>
+          surface(player, onToggleFullscreen, onSave, save),
     ),
   ];
 }

@@ -21,6 +21,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../../api_failure.dart';
+import '../../../downloads/download_state_icon.dart';
 import '../../../downloads/downloads_controller.dart';
 import '../../../media_relay/relay_player.dart';
 import '../../../providers/app_lifecycle.dart';
@@ -100,7 +101,7 @@ typedef AttachmentVideoSurfaceBuilder =
       VideoController Function() controller,
       VoidCallback onToggleFullscreen,
       VoidCallback onSave,
-      bool saving,
+      FileSave save,
     );
 
 final attachmentVideoSurfaceProvider = Provider<AttachmentVideoSurfaceBuilder>(
@@ -110,13 +111,13 @@ final attachmentVideoSurfaceProvider = Provider<AttachmentVideoSurfaceBuilder>(
         controller,
         onToggleFullscreen,
         onSave,
-        saving,
+        save,
       ) => VideoPlaybackControls(
         player: player,
         isFullscreen: false,
         onToggleFullscreen: onToggleFullscreen,
         onSave: onSave,
-        saving: saving,
+        save: save,
         // No default media_kit chrome; see video_playback_controls.dart's doc.
         child: Video(controller: controller(), controls: null),
       ),
@@ -469,12 +470,7 @@ class _AttachmentVideoPlayerState extends ConsumerState<AttachmentVideoPlayer>
   ];
 
   Widget _frame(AppTokens tokens) {
-    final saving = ref.watch(
-      downloadsProvider.select(
-        (tasks) =>
-            tasks.any((t) => t.running && t.attachment.id == attachment.id),
-      ),
-    );
+    final save = watchFileSave(ref, attachment.id);
     final size = formatByteSize(attachment.size);
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.control),
@@ -489,7 +485,7 @@ class _AttachmentVideoPlayerState extends ConsumerState<AttachmentVideoPlayer>
                 () => _playback!.controller,
                 _openFullscreen,
                 _save,
-                saving,
+                save,
               )
             : _heldBehindTap
             ? AttachmentVideoHeld(
