@@ -211,7 +211,7 @@ class _WhoCanJoin extends StatelessWidget {
           )
         : lobby
         ? (AppIcons.voiceLobby, lobbyDescription)
-        : (AppIcons.members, 'Anyone in this space can join');
+        : (AppIcons.members, 'Anyone in this Space can join');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

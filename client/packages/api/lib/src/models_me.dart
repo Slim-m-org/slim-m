@@ -21,6 +21,8 @@ class Me {
     required this.permissions,
     this.avatarUpdatedAt,
     this.bannerUpdatedAt,
+    this.callTilePictureUpdatedAt,
+    this.keepsCallTilePicture = false,
     this.timedOutUntil,
     this.timeoutReason,
     this.statusText,
@@ -40,6 +42,7 @@ class Me {
     this.roles = const [],
     this.roleIds = const [],
     this.roleColors = const [],
+    this.roleColorsRgb = const [],
   });
 
   final String id;
@@ -58,12 +61,20 @@ class Me {
   final List<String> roles;
   final List<String> roleIds;
   final List<int?> roleColors;
+  final List<int?> roleColorsRgb;
 
   /// Same meaning as [UserProfile.avatarUpdatedAt].
   final int? avatarUpdatedAt;
 
   /// Same meaning as [UserProfile.bannerUpdatedAt].
   final int? bannerUpdatedAt;
+
+  /// Same meaning as [UserProfile.callTilePictureUpdatedAt].
+  final int? callTilePictureUpdatedAt;
+
+  /// Whether the server keeps a picture for a call tile at all; false from one
+  /// older than it, which refuses [CallTileGround.picture].
+  final bool keepsCallTilePicture;
 
   /// When the caller's own timeout lifts, or null.
   ///
@@ -131,6 +142,8 @@ class Me {
         permissions: json['permissions'] as int,
         avatarUpdatedAt: json['avatar_updated_at'] as int?,
         bannerUpdatedAt: json['banner_updated_at'] as int?,
+        callTilePictureUpdatedAt: json['call_tile_picture_updated_at'] as int?,
+        keepsCallTilePicture: json.containsKey('call_tile_picture_updated_at'),
         timedOutUntil: json['timed_out_until'] as int?,
         timeoutReason: json['timeout_reason'] as String?,
         statusText: _capped(json['status_text']),
@@ -150,6 +163,9 @@ class Me {
         roles: _strings(json['roles']),
         roleIds: _strings(json['role_ids']),
         roleColors: ((json['role_colors'] as List<dynamic>?) ?? const [])
+            .map((c) => c as int?)
+            .toList(growable: false),
+        roleColorsRgb: ((json['role_colors_rgb'] as List<dynamic>?) ?? const [])
             .map((c) => c as int?)
             .toList(growable: false),
       );

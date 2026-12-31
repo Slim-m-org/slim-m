@@ -59,6 +59,7 @@ Future<List<String>> _failuresFor(void Function(HttpResponse) answer) async {
       attachment: videoAttachment,
       onProgress: (_) {},
     ),
+    volume: 100,
   );
   return failures;
 }

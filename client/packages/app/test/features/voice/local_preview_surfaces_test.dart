@@ -29,6 +29,8 @@ const _me = VoiceParticipant(
   isMuted: false,
   isLocal: true,
   isScreenSharing: true,
+  // Another program's window; a whole screen is not previewed, see own_share_mirror_test.dart.
+  shareSurface: ShareSurface.window,
   isCameraOn: true,
 );
 

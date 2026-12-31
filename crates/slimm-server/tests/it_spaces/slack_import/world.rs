@@ -137,7 +137,8 @@ impl Desk {
                 waited < Duration::from_secs(60),
                 "still waiting: {import:#}"
             );
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            // Asking more often runs into the limit for one person when the machine is busy.
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
 

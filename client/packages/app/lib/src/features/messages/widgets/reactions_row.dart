@@ -179,7 +179,7 @@ class _ReactionsRowState extends State<ReactionsRow> {
       ),
       null when isBotEmojiToken(reaction.emoji) => pictured(
         (ref, size) => chipOf(
-          spoken: ref.watch(unknownBotEmojiProvider),
+          spoken: ref.watch(unlistedEmojiProvider(reaction.emoji)),
           glyph: BotEmoji(reaction.emoji, named: false, size: size),
         ),
       ),

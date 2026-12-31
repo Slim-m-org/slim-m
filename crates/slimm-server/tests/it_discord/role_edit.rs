@@ -40,11 +40,8 @@ async fn a_role_is_made_changed_and_deleted() {
         (&made["hoist"], &made["mentionable"]),
         (&json!(true), &json!(true))
     );
-    let shown = made["color"].as_i64().unwrap();
-    assert_eq!(
-        (shown, &made["colors"]["primary_color"]),
-        (0xC7_5B5B, &json!(shown))
-    );
+    assert_eq!(made["color"], 0xFF_0000);
+    assert_eq!(made["colors"]["primary_color"], 0xFF_0000);
     let rights = |role: &Value| {
         role["permissions"]
             .as_str()
@@ -203,4 +200,55 @@ async fn a_bot_with_no_role_of_its_own_dresses_the_role_it_makes() {
 
     assert_eq!(made["hoist"], true);
     assert_ne!(made["color"], 0);
+}
+
+#[tokio::test]
+async fn a_bot_gets_back_the_very_colour_it_set() {
+    let world = World::with("role-colour", MODERATOR).await;
+    let made = world
+        .ok("POST", &world.roles(), json!({"name": "Hue"}))
+        .await;
+    assert_eq!(made["color"], 0);
+    let path = world.one_role(&made);
+    for asked in [0xFF_0000, 0xFE_0000, 0xFF_FFFF, 1] {
+        let edited = world.ok("PATCH", &path, json!({ "color": asked })).await;
+        assert_eq!(edited["color"], asked);
+        assert_eq!(world.get(&path).await["colors"]["primary_color"], asked);
+    }
+    let newer = json!({"color": 5, "colors": {"primary_color": 0x12_3456}});
+    let edited = world.ok("PATCH", &path, newer).await;
+    assert_eq!(edited["color"], 0x12_3456);
+    for (wrong, code) in [(-1, "NUMBER_TYPE_MIN"), (0x0100_0000, "NUMBER_TYPE_MAX")] {
+        let body = json!({ "color": wrong });
+        let said = world.refused(("PATCH", &path), body, 400, 50035).await;
+        assert_eq!(
+            said["errors"]["color"]["_errors"][0]["code"], code,
+            "{said}"
+        );
+    }
+    let cleared = world.ok("PATCH", &path, json!({"color": 0})).await;
+    assert_eq!(cleared["color"], 0);
+}
+
+/// Zero is no colour for a bot, and black is one here.
+#[tokio::test]
+async fn a_colour_set_in_the_app_is_the_one_bots_see() {
+    let world = World::with("role-colour-app", MODERATOR).await;
+    let made = world
+        .ok("POST", &world.roles(), json!({"name": "Hue"}))
+        .await;
+    let path = world.one_role(&made);
+    let roles = world.app.store.list_roles().await.unwrap();
+    let id = roles.iter().find(|role| role.name == "Hue").unwrap().id;
+    for (body, seen) in [
+        (json!({"color_rgb": 0x00_0080}), 0x00_0080),
+        (json!({"color_rgb": 0}), 1),
+        (json!({"color": 6}), 0xC7_5B5B),
+        (json!({"color": null}), 0),
+    ] {
+        world
+            .owner_does("PATCH", &format!("/roles/{id}"), body)
+            .await;
+        assert_eq!(world.get(&path).await["color"], seen);
+    }
 }

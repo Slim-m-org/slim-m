@@ -3,6 +3,7 @@
 /// that show it instead of the call pill. See docs/decisions/0068-multiple-servers-in-one-app.md.
 library;
 
+import '../../../routing/call_press.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -93,7 +94,7 @@ class _CallElsewhereViewState extends ConsumerState<CallElsewhereView> {
     await host?.switchTo(widget.entry.account.origin);
     // A no-op for a real voice channel; load-bearing for a DM.
     account.read(dmCallOpenProvider.notifier).state = channelId;
-    router.go(Routes.channel(channelId));
+    router.go(Routes.channel(channelId), extra: CallPress());
   }
 
   @override

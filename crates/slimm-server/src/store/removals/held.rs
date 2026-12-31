@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! The times in which a token of a bot was live, and who was shown it.
 
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 
 /// Sorted spans that do not overlap, both ends included. A live token has no end.
@@ -10,7 +11,7 @@ struct Spans(Vec<(i64, i64)>);
 impl Spans {
     fn merge(&mut self) {
         self.0.retain(|(start, end)| start <= end);
-        self.0.sort_unstable();
+        self.0.arrange();
         self.0.dedup_by(|next, last| {
             let touches = next.0 <= last.1;
             if touches {
@@ -70,7 +71,7 @@ impl Issued {
     ) -> Self {
         let span = |(from, to, by): (i64, Option<i64>, _)| (from, to.unwrap_or(i64::MAX), by);
         let mut spans: Vec<_> = tokens.map(span).collect();
-        spans.sort_unstable_by_key(|&(from, to, _)| (from, to));
+        spans.arrange_by_key(|&(from, to, _)| (from, to));
         Self(spans)
     }
 

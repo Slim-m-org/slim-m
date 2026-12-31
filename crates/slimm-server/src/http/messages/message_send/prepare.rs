@@ -2,9 +2,12 @@
 //! Everything a send is asked before it is stored, in an order that gives nothing away: whether
 //! the sender may write there at all comes before anything that could tell what is there.
 
+use axum::http::StatusCode;
+
 use super::Sender;
 use crate::components::ComponentRow;
 use crate::components::layout::{Piece, covered_files};
+use crate::discord::link::NoAnswer;
 use crate::http::attachment_ids::parse_attachment_ids;
 use crate::http::channel_slow_mode::enforce_slow_mode;
 use crate::http::embeds;
@@ -32,6 +35,8 @@ pub(super) struct Ready {
     pub reply_to: Option<MessageId>,
     /// Whether the reply pings the author it answers.
     pub mention_reply: bool,
+    /// Whether it goes to Discord as well.
+    pub to_discord: bool,
     pub forward: Option<ForwardSource>,
     pub repost_author: Option<UserId>,
     /// The press or command it answers.
@@ -93,6 +98,9 @@ pub(super) async fn ready(sender: &Sender<'_>, mut req: SendRequest) -> Result<R
     let needed = files.needed();
     write_refusal::require(state, user, channel, needed).await?;
     let id = MessageId(parse_uuid(&req.id)?);
+    if let Some(plain) = state.store.without_copied_emoji(&req.content, "").await? {
+        req.content = plain;
+    }
     let mut look = look(sender, id, &mut req).await?;
     // Everything that shows a file without the layout asks the file whether it is hidden.
     if let Some(layout) = &look.layout {
@@ -120,6 +128,12 @@ pub(super) async fn ready(sender: &Sender<'_>, mut req: SendRequest) -> Result<R
         true => None,
         false => enforce_slow_mode(state, channel, user).await?,
     };
+    if req.to_discord && req.forwarded_from_id.is_some() {
+        return Err(ApiError::BadRequest("a forward stays in this Space"));
+    }
+    if req.to_discord && !stored_already {
+        ask_discord(sender, (reply_to, content)).await?;
+    }
     let forward = forwarded(sender, req.forwarded_from_id.as_deref(), stored_already).await?;
     if !stored_already {
         let has_files = !files.ids.is_empty();
@@ -158,6 +172,7 @@ pub(super) async fn ready(sender: &Sender<'_>, mut req: SendRequest) -> Result<R
         silent: req.silent || sender.sent_as.is_silent,
         reply_to,
         mention_reply: req.mention_reply,
+        to_discord: req.to_discord,
         forward,
         repost_author,
         press,
@@ -218,6 +233,36 @@ impl Look {
         fields.extend(shown.map(|name| Field::new(name, USERNAME_MAX_CHARS)));
         fields
     }
+}
+
+/// Refuses an answer that could not go to Discord, before anything of it is stored.
+async fn ask_discord(
+    sender: &Sender<'_>,
+    answer: (Option<MessageId>, &str),
+) -> Result<(), ApiError> {
+    let place = (sender.user, sender.channel);
+    let links = &sender.state.discord_links;
+    let (message, code) = match links.may_answer(sender.state, place, answer).await? {
+        Ok(()) => return Ok(()),
+        Err(NoAnswer::NotOnDiscord) => (
+            "only an answer to a message that came from Discord can go there",
+            "not_on_discord",
+        ),
+        Err(NoAnswer::NoAccount) => (
+            "link a Discord account that is a member of that server first",
+            "discord_account_needed",
+        ),
+        Err(NoAnswer::TooMany(wait)) => {
+            return Err(ApiError::RateLimited {
+                retry_after_seconds: wait.as_secs() + 1,
+            });
+        }
+    };
+    Err(ApiError::Coded {
+        status: StatusCode::UNPROCESSABLE_ENTITY,
+        message,
+        code,
+    })
 }
 
 /// What a forward copies; a retry has it already, but a malformed id is still a 400 there.

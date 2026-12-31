@@ -107,6 +107,10 @@ async fn with_bots_emoji_names(store: &Store, mut text: String) -> String {
     if !text.contains("_z") {
         return text;
     }
+    match store.without_copied_emoji(&text, "").await {
+        Ok(plain) => text = plain.unwrap_or(text),
+        Err(err) => tracing::warn!(error = %err, "push: failed to name a copied emoji"),
+    }
     match store.list_custom_emoji().await {
         Ok(all) => {
             for emoji in all {
@@ -185,6 +189,7 @@ mod tests {
             image_url: None,
             thumbnail_url: None,
             fields: Vec::new(),
+            mentions: Vec::new(),
         }
     }
 
@@ -197,6 +202,8 @@ mod tests {
             spoiler: false,
             voice: None,
             transcript: None,
+            video: None,
+            gif: None,
             original: None,
         }
     }
@@ -254,6 +261,7 @@ mod tests {
             webhook_username: None,
             webhook_picture: None,
             removed,
+            mentions: Vec::new(),
         }
     }
 

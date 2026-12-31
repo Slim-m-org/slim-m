@@ -81,6 +81,11 @@ fn app1_with<'a>(chunks: &'a [Chunk], id: &[u8]) -> Option<&'a [u8]> {
         .find_map(|c| c.payload().strip_prefix(id))
 }
 
+/// Whether the file runs to its end mark; a decoder fills up what a cut one lacks in grey.
+pub fn is_complete(bytes: &[u8]) -> bool {
+    walk(bytes).is_some()
+}
+
 /// The EXIF TIFF block, if the file carries one.
 pub fn exif_of(bytes: &[u8]) -> Option<Vec<u8>> {
     app1_with(&walk(bytes)?, EXIF_ID).map(<[u8]>::to_vec)

@@ -11,8 +11,8 @@
 #
 # Scope is Dart, Rust, Python, shell, YAML (inline workflow `run:` blocks
 # included), TOML, and the native and web sources (Swift, Kotlin, C, C++,
-# Objective-C, TypeScript, JavaScript). Generated files and the vendored
-# wayland-scanner output are skipped.
+# Objective-C, TypeScript, JavaScript). Generated files, the vendored
+# wayland-scanner output and the source of the crates in vendor/ are skipped.
 #
 # Shell, YAML and TOML only have `#` comments, and a `#` block is also how such
 # a file documents itself, so the leading block at the top of the file (shebang,
@@ -99,7 +99,7 @@ over=0
 
 while IFS= read -r file; do
   case $file in
-    *.g.dart | *.freezed.dart | .sqlx/* | */generated/* | *generated_plugin_registrant.* | */GeneratedPluginRegistrant.swift | *-protocol.c | *-protocol.h) continue ;;
+    vendor/*/src/* | *.g.dart | *.freezed.dart | .sqlx/* | */generated/* | *generated_plugin_registrant.* | */GeneratedPluginRegistrant.swift | *-protocol.c | *-protocol.h) continue ;;
     *) ;;
   esac
   checked=$((checked + 1))

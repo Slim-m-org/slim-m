@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use slimm_discord::inbound::{list, says_something};
+use slimm_discord::inbound::{FORWARDED_STICKERS, LOTTIE, STICKERS, list, says_something};
 use uuid::Uuid;
 
 use super::lost::LOST;
@@ -30,8 +30,6 @@ const SAID: [&str; 15] = [
     SAID_AT,
     LOST,
 ];
-/// An animated drawing that is no picture.
-const LOTTIE: i64 = 3;
 
 pub(crate) type Unshown = BTreeMap<&'static str, i64>;
 
@@ -94,7 +92,7 @@ fn count(extras: &Value, reactions: i64, found: &mut Unshown) {
                     there.count().saturating_sub(reactions as usize),
                 );
             }
-            "sticker_items" => {
+            STICKERS | FORWARDED_STICKERS => {
                 let stickers = list(value).iter();
                 let moving = stickers.filter(|s| s["format_type"].as_i64() == Some(LOTTIE));
                 add("moving_stickers", moving.count());

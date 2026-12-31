@@ -35,6 +35,33 @@ void main() {
     });
   }
 
+  test('on a surface white does not read on, any colour goes darker', () {
+    const surface = Color(0xFF9A9AA8);
+    for (final color in const [
+      Color(0xFFFFFFFF),
+      Color(0xFFFF0000),
+      Color(0xFF8888FF),
+    ]) {
+      final nudged = nudgeForContrast(color, surface, minRatio: 4.5);
+      expect(contrastRatio(nudged, surface), inInclusiveRange(4.5, 4.7));
+    }
+  });
+
+  test('mixing keeps a pale colour pale and stops where it reads', () {
+    const pink = Color(0xFFFFD1DC);
+    const surface = Color(0xFFF7F8FA);
+    final mixed = mixForContrast(pink, [surface], minRatio: 4.5);
+    expect(contrastRatio(mixed, surface), inInclusiveRange(4.5, 4.6));
+    double saturation(Color c) => HSVColor.fromColor(c).saturation;
+    expect(saturation(mixed), closeTo(saturation(pink), 0.02));
+    expect(
+      HSLColor.fromColor(mixed).hue,
+      closeTo(HSLColor.fromColor(pink).hue, 3),
+    );
+    expect(mixForContrast(const Color(0xFF333333), [surface]),
+        const Color(0xFF333333));
+  });
+
   test('a custom colour maps to the preset it looks most like', () {
     const presets = AppCanvasColors.cursors;
     expect(nearestColourIndex(presets[2], presets), 2);

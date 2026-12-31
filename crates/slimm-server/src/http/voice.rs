@@ -8,7 +8,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +22,6 @@ use super::write_refusal;
 use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
-use crate::presence::Visibility;
 use crate::ratelimit::Class;
 use crate::store::{Channel, DM_CHANNEL_KIND};
 use crate::voice::{
@@ -35,7 +34,7 @@ pub(super) mod voice_call_audio;
 pub(super) mod voice_calls;
 pub(super) mod voice_encryption;
 pub(super) mod voice_grants;
-mod voice_hands;
+pub(super) mod voice_hands;
 mod voice_heartbeat;
 mod voice_held;
 pub(super) mod voice_join_gates;
@@ -46,6 +45,7 @@ pub(super) mod voice_notify_prefs;
 pub(super) mod voice_one_call;
 pub(super) mod voice_ring;
 pub(super) mod voice_rooms;
+pub(super) mod voice_rosters;
 pub(super) mod voice_self_state;
 pub(crate) mod voice_sent;
 pub(super) mod voice_take_out;
@@ -73,6 +73,11 @@ struct TokenParams {
     /// Set by a client rejoining by itself after a drop, which gives way to a call made since.
     #[serde(default)]
     automatic: bool,
+    /// Set by a client following a move somebody made; only the device that holds the call may.
+    #[serde(default)]
+    moved: bool,
+    /// How long ago the person pressed, for a join that waited for the server to come back.
+    waited_ms: Option<u64>,
     /// The highest version of the call key formats the app can do; absent for one that has none.
     encryption: Option<u8>,
     /// Set once the caller agreed to a direct or group call that is not encrypted.
@@ -99,7 +104,6 @@ fn is_tab_id(tab: &str) -> bool {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/channels/{channel_id}/voice/token", post(token))
-        .route("/channels/{channel_id}/voice/roster", get(roster))
         .route(
             "/channels/{channel_id}/voice/heartbeat",
             post(voice_heartbeat::beat).delete(forget_heartbeat),
@@ -149,6 +153,10 @@ struct TokenResponse {
     /// Set for the AFK channel, where nobody speaks or raises a hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     is_afk_channel: bool,
+    /// Set on a rejoin asked with `automatic=true`, which this server refuses unless the call is
+    /// still that device's. An app that must know this stays out when it is missing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    comeback_checked: bool,
     /// What the call is; absent where encrypted calls are switched off.
     #[serde(skip_serializing_if = "Option::is_none")]
     call: Option<voice_encryption::CallModeDto>,
@@ -163,6 +171,7 @@ impl TokenResponse {
             expires_at: t.expires_at,
             can_publish: t.can_publish,
             is_afk_channel: false,
+            comeback_checked: false,
             call: call.map(Into::into),
         }
     }
@@ -245,9 +254,12 @@ async fn token(
     };
     let grants = voice_grants::allowed(&state, ctx.user_id, channel_id, permissions).await;
 
-    if params.automatic {
-        voice_one_call::check_comeback(&state, ctx.user_id, channel_id, &device).await?;
-    }
+    let comeback = voice_one_call::Comeback {
+        automatic: params.automatic,
+        moved: params.moved,
+        waited_ms: params.waited_ms,
+    };
+    voice_one_call::check_comeback(&state, ctx.user_id, channel_id, &device, comeback).await?;
 
     let joining = voice_encryption::Joining {
         user_id: ctx.user_id,
@@ -267,18 +279,28 @@ async fn token(
         .map(|u| u.display_name.as_str())
         .unwrap_or("unknown");
 
-    match state
-        .voice
-        .mint_with(channel_id, ctx.user_id, grants, display_name, device)
-    {
+    match state.voice.mint_with(
+        channel_id,
+        ctx.user_id,
+        grants,
+        display_name,
+        device.clone(),
+    ) {
         Ok(token) => {
             tracing::debug!(%channel_id, user_id = %ctx.user_id, automatic = params.automatic, "voice: join token issued");
             state
                 .voice
                 .asked_calls()
                 .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
+            if comeback.is_a_press() && !state.store.is_bot(ctx.user_id).await? {
+                state
+                    .store
+                    .choose_call(ctx.user_id, channel_id, &device)
+                    .await?;
+            }
             Ok(Json(TokenResponse {
                 is_afk_channel: voice_grants::is_afk_channel(&state, channel_id).await,
+                comeback_checked: params.automatic,
                 ..TokenResponse::new(token, call)
             }))
         }
@@ -290,6 +312,15 @@ async fn token(
     }
 }
 
+#[derive(Deserialize)]
+struct GoodbyeParams {
+    /// The caller's card in an encrypted call.
+    card_id: Option<String>,
+    /// How long ago they hung up, for a goodbye that was held up on the way out.
+    #[serde(default)]
+    left_ms: u64,
+}
+
 /// Drops the caller's heartbeat after a clean leave, so the sweep never calls
 /// the SFU about someone already gone. Authentication only: forgetting your
 /// own liveness exposes nothing, and a revoked permission must not block
@@ -299,7 +330,7 @@ async fn forget_heartbeat(
     Authed(ctx): Authed,
     parts: Parts,
     Path(channel_id): Path<String>,
-    Query(params): Query<voice_heartbeat::HeartbeatParams>,
+    Query(params): Query<GoodbyeParams>,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
@@ -308,6 +339,12 @@ async fn forget_heartbeat(
         && voice_keys::is_replaced(&state, channel_id, ctx.user_id, &card)?
     {
         return Ok(StatusCode::NO_CONTENT);
+    }
+    if !state.store.is_bot(ctx.user_id).await? {
+        state
+            .store
+            .hang_up_call(ctx.user_id, channel_id, ctx.device_id, params.left_ms)
+            .await?;
     }
     let was_really_on_the_call = state.voice.say_goodbye(ctx.user_id, channel_id);
     if was_really_on_the_call {
@@ -343,112 +380,6 @@ async fn forget_heartbeat(
         .await;
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Serialize)]
-struct RosterParticipantDto {
-    user_id: String,
-    display_name: String,
-    is_sharing_screen: bool,
-    has_video: bool,
-    is_muted: bool,
-    is_deafened: bool,
-    /// When their raised hand went up, in unix milliseconds; absent while it is down.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    hand_raised_at: Option<i64>,
-    /// Whether this is the caller's own connection from the device asking, so a leftover of it never reads as another device.
-    this_device: bool,
-}
-
-#[derive(Serialize)]
-struct RosterResponse {
-    participants: Vec<RosterParticipantDto>,
-    call_age_ms: Option<i64>,
-}
-
-/// Who is in a channel's voice room, gated on `VIEW_CHANNEL` like reading its
-/// messages. Hidden participants are left out for everyone but themselves,
-/// and `call_age_ms` is computed over the shown list so it cannot betray
-/// one. An unreachable SFU answers 503, since that is not an empty room.
-async fn roster(
-    Authed(ctx): Authed,
-    parts: Parts,
-    Path(channel_id): Path<String>,
-    Query(tab): Query<TabParams>,
-    State(state): State<AppState>,
-) -> Result<Json<RosterResponse>, ApiError> {
-    enforce(&state, &parts, Some(&ctx), Class::AuthedRead)?;
-    let channel_id = ChannelId(parse_uuid(&channel_id)?);
-    let device = tab.device(ctx.device_id)?;
-
-    let permissions = state
-        .store
-        .permissions_in_channel(ctx.user_id, channel_id)
-        .await?;
-    if !permissions.contains(Permissions::VIEW_CHANNEL) {
-        return Err(ApiError::Forbidden);
-    }
-
-    let connected = match state.voice.list_participants_shared(channel_id).await {
-        Ok(list) => list,
-        Err(VoiceError::Unavailable) => {
-            return Err(ApiError::NotConfigured(
-                "this server has no voice configured",
-            ));
-        }
-        Err(VoiceError::Internal(err)) => {
-            tracing::warn!(%err, "could not list a channel's voice participants");
-            return Err(ApiError::Unavailable);
-        }
-    };
-
-    // One batched lookup rather than one per participant; see `Store::presence_visibility_many`.
-    let other_ids: Vec<UserId> = connected
-        .iter()
-        .map(|p| p.user_id)
-        .filter(|&id| id != ctx.user_id)
-        .collect();
-    let visibilities = state.store.presence_visibility_many(&other_ids).await?;
-
-    let mut earliest_join: Option<i64> = None;
-    let mut participants = Vec::with_capacity(connected.len());
-    let my_device = state.voice.device_tag(channel_id, device);
-    for participant in connected {
-        if participant.user_id != ctx.user_id
-            && visibilities.get(&participant.user_id) == Some(&Visibility::Hidden)
-        {
-            continue;
-        }
-        earliest_join = earliest_join
-            .into_iter()
-            .chain(participant.joined_at_ms)
-            .min();
-        let this_device = participant.user_id == ctx.user_id
-            && voice_one_call::is_device(&participant, my_device.as_deref(), ctx.device_id);
-        participants.push(RosterParticipantDto {
-            this_device,
-            user_id: participant.user_id.to_string(),
-            display_name: participant.display_name,
-            is_sharing_screen: participant.is_sharing_screen,
-            has_video: participant.has_video,
-            is_muted: participant.is_muted,
-            is_deafened: participant.is_deafened,
-            hand_raised_at: participant.hand_raised_at,
-        });
-    }
-
-    // An age rather than a start time, so a client with a skewed clock still reads the same call length.
-    let call_age_ms = match earliest_join {
-        Some(joined) => {
-            let began = voice_calls::call_start(&state, ctx.user_id, channel_id, joined).await?;
-            Some((crate::store::now_ms() - began).max(0))
-        }
-        None => None,
-    };
-    Ok(Json(RosterResponse {
-        participants,
-        call_age_ms,
-    }))
 }
 
 /// Evicts a participant from a channel's voice room, gated on `KICK_MEMBERS`

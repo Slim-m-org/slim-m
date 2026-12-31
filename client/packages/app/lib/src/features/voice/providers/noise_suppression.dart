@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Which noise suppression the microphone uses on a host with the native
-/// capture chain: libwebrtc's own (standard), rnnoise ahead of it (strong),
+/// capture chain: libwebrtc's own (standard), rnnoise in its place (strong),
 /// or DeepFilterNet with rnnoise beside it (strongest, Linux and Windows).
 /// [NoiseSuppressionChoice.spaceDefault] is what a member who has not chosen
 /// is saved as: it follows the Space's choice on `/version`, only ever Standard

@@ -12,16 +12,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/action_labels.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_entity_row.dart';
-import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
+import '../../support/invite_sheet.dart';
+import '../../support/space_screens.dart';
 import '../../ui_snapshot_support.dart' show loadRealFonts;
 
 const _tokens = TokenPair(
@@ -31,16 +31,19 @@ const _tokens = TokenPair(
   accessExpiresAt: 0,
 );
 
-String _inv(String code) => jsonEncode({
-  'code': code,
-  'max_uses': null,
-  'uses': 0,
-  'expires_at': null,
-  'created_at': 0,
-  'revoked': false,
-  'usable': true,
-  'role_grant': null,
-});
+String _inv(String code, {int uses = 0, int? maxUses, Duration? lasts}) =>
+    jsonEncode({
+      'code': code,
+      'max_uses': maxUses,
+      'uses': uses,
+      'expires_at': lasts == null
+          ? null
+          : DateTime.now().add(lasts).millisecondsSinceEpoch,
+      'created_at': 0,
+      'revoked': false,
+      'usable': true,
+      'role_grant': null,
+    });
 
 const _json = {'content-type': 'application/json'};
 
@@ -62,28 +65,40 @@ Future<void> _pump(
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const InvitesScreen(),
+        home: const InvitesTabScreen(),
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
-String _past(String code, {required bool revoked}) => jsonEncode({
-  'code': code,
-  'max_uses': 1,
-  'uses': revoked ? 0 : 1,
-  'expires_at': null,
-  'created_at': 0,
-  'revoked': revoked,
-  'usable': false,
-  'role_grant': null,
-});
+String _past(String code, {required bool revoked, int? expiresAt}) =>
+    jsonEncode({
+      'code': code,
+      'max_uses': 1,
+      'uses': revoked ? 0 : 1,
+      'expires_at': expiresAt,
+      'created_at': 0,
+      'revoked': revoked,
+      'usable': false,
+      'role_grant': null,
+    });
 
 void main() {
+  testWidgets('one use is said in the singular', (tester) async {
+    await _pump(tester, (request) async {
+      final list = [_past('code-used', revoked: false)];
+      return http.Response('[${list.join(',')}]', 200, headers: _json);
+    });
+
+    await tester.tap(find.text('Past invites'));
+    await pumpFrames(tester);
+    expect(find.textContaining('1/1 use ·'), findsOneWidget);
+  });
+
   setUpAll(loadRealFonts);
 
-  testWidgets('used and revoked invites are set apart from the active ones', (
+  testWidgets('used and revoked invites are folded away and counted', (
     tester,
   ) async {
     await _pump(tester, (request) async {
@@ -95,21 +110,38 @@ void main() {
       return http.Response('[${list.join(',')}]', 200, headers: _json);
     });
 
-    Finder within(String title, String code) => find.descendant(
-      of: find.byWidgetPredicate(
-        (w) => w is SettingsSectionCard && w.title == title,
-      ),
-      matching: find.text(code),
-    );
-    expect(within('Active invites', 'code-live'), findsOneWidget);
-    expect(within('Active invites', 'code-used'), findsNothing);
-    expect(within('Past invites', 'code-used'), findsOneWidget);
-    expect(within('Past invites', 'code-gone'), findsOneWidget);
+    expect(find.text('code-live'), findsOneWidget);
+    expect(find.text('code-used'), findsNothing);
     expect(
-      find.bySemanticsLabel('Revoke invite'),
+      find.bySemanticsLabel(RegExp('^Past invites, 2, collapsed')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Past invites'));
+    await pumpFrames(tester);
+    expect(find.text('code-used'), findsOneWidget);
+    expect(find.text('code-gone'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('^Revoke invite')),
       findsOneWidget,
       reason: 'only the invite still in force can be revoked',
     );
+  });
+
+  testWidgets('every button of a row says which invite it is for', (
+    tester,
+  ) async {
+    await _pump(tester, (request) async {
+      return http.Response(
+        '[${_inv('code-a')},${_inv('code-b')}]',
+        200,
+        headers: _json,
+      );
+    });
+    for (final code in ['code-a', 'code-b']) {
+      for (final does in ['Copy link of', 'Copy code of', 'Revoke']) {
+        expect(find.bySemanticsLabel('$does invite $code'), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('a past code is read in full on the smallest phone', (
@@ -130,6 +162,8 @@ void main() {
           headers: _json,
         );
       });
+      await tester.tap(find.text('Past invites'));
+      await pumpFrames(tester);
       final shown = tester.renderObject<RenderParagraph>(find.text(code));
       expect(shown.overflow, TextOverflow.clip, reason: code);
       expect(shown.didExceedMaxLines, isFalse, reason: code);
@@ -186,8 +220,8 @@ void main() {
       );
       expect(errorIn('code-b'), findsOneWidget, reason: 'precondition');
 
-      await tester.tap(find.text(ActionLabels.createInvite));
-      await tester.pumpAndSettle();
+      await openInviteSheet(tester);
+      await submitInvite(tester);
       expect(find.text('code-c'), findsWidgets);
 
       expect(
@@ -199,6 +233,120 @@ void main() {
     },
   );
 
+  testWidgets('a new link stands on top until it is done with or revoked', (
+    tester,
+  ) async {
+    final codes = <String>[];
+    await _pump(tester, (request) async {
+      if (request.method == 'GET' && request.url.path == '/invites') {
+        return http.Response('[${codes.map(_inv).join(',')}]', 200);
+      }
+      if (request.method == 'POST') {
+        codes.insert(0, 'fresh-${codes.length}');
+        return http.Response(_inv(codes.first), 200, headers: _json);
+      }
+      codes.remove(request.url.pathSegments.last);
+      return http.Response('', 204);
+    });
+
+    await openInviteSheet(tester);
+    await submitInvite(tester);
+    final link = find.textContaining('/invite/fresh-0');
+    expect(
+      tester.getRect(link).bottom,
+      lessThan(tester.getRect(find.text('fresh-0')).top),
+    );
+    await tester.tap(find.text('Done'));
+    await pumpFrames(tester);
+    expect(link, findsNothing);
+    expect(find.text('fresh-0'), findsOneWidget, reason: 'still in the list');
+
+    await openInviteSheet(tester);
+    await submitInvite(tester);
+    expect(find.textContaining('/invite/fresh-1'), findsOneWidget);
+    await tester.tap(find.byIcon(AppIcons.revoke).first);
+    await pumpFrames(tester, frames: 30);
+    await tester.tap(find.text('Revoke'));
+    await pumpFrames(tester, frames: 30);
+    expect(find.textContaining('fresh-1'), findsNothing);
+  });
+
+  testWidgets('a row says what is left of its uses and its time', (
+    tester,
+  ) async {
+    final invites = [
+      _inv('a', uses: 1, lasts: const Duration(days: 7)),
+      _inv('b', maxUses: 5, lasts: const Duration(hours: 25)),
+      _inv('c', lasts: const Duration(hours: 5)),
+      _inv('d', lasts: const Duration(seconds: 90)),
+      _past(
+        'gone',
+        revoked: true,
+        expiresAt: DateTime(2199, 1, 2).millisecondsSinceEpoch,
+      ),
+    ];
+    await _pump(
+      tester,
+      (request) async =>
+          http.Response('[${invites.join(',')}]', 200, headers: _json),
+    );
+    expect(find.text('1 use · 7 days left'), findsOneWidget);
+    expect(find.text('0/5 uses · 1 day left'), findsOneWidget);
+    expect(find.text('0 uses · 5 hours left'), findsOneWidget);
+    expect(find.text('0 uses · 2 minutes left'), findsOneWidget);
+    expect(
+      find.byTooltip(RegExp(r'^Ends .+\d')),
+      findsNWidgets(4),
+      reason: 'the exact moment is still there to look up',
+    );
+    await tester.tap(find.text('0/5 uses · 1 day left'));
+    await pumpFrames(tester);
+    expect(find.textContaining(RegExp(r'^Ends .+\d')), findsOneWidget);
+    await tester.tap(find.text('Past invites'));
+    await pumpFrames(tester);
+    expect(find.text('0/1 use · Expires 2199-01-02'), findsOneWidget);
+  });
+
+  testWidgets('older invites can be asked for with the past ones folded', (
+    tester,
+  ) async {
+    final asked = <String?>[];
+    await _pump(tester, (request) async {
+      final before = request.url.queryParameters['before'];
+      asked.add(before);
+      final page = before == null
+          ? [
+              for (var i = 0; i < invitePageSize; i++)
+                _past('code-$i', revoked: false),
+            ]
+          : [_past('code-old', revoked: true)];
+      return http.Response('[${page.join(',')}]', 200, headers: _json);
+    });
+    expect(find.text('No active invites'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('^Past invites, $invitePageSize\\+, collapsed'),
+      ),
+      findsOneWidget,
+    );
+    // Below both cards: it brings active invites as well as past ones.
+    final past = find.bySemanticsLabel(RegExp('^Past invites, '));
+    expect(
+      tester.getRect(find.text('Load more')).top,
+      greaterThan(tester.getRect(past).bottom + AppSpacing.s8),
+    );
+    await tester.tap(find.text('Load more'));
+    await pumpFrames(tester);
+    expect(asked, [null, 'code-${invitePageSize - 1}']);
+    expect(find.text('Load more'), findsNothing);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('^Past invites, ${invitePageSize + 1}, collapsed'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a use limit of zero is refused inline and never sent', (
     tester,
   ) async {
@@ -208,10 +356,10 @@ void main() {
       return http.Response('[]', 200, headers: _json);
     });
 
+    await openInviteSheet(tester);
     await tester.enterText(find.byType(TextField).first, '0');
     await tester.pump();
-    await tester.tap(find.text(ActionLabels.createInvite));
-    await tester.pumpAndSettle();
+    await submitInvite(tester);
 
     expect(posts, isEmpty);
     expect(find.textContaining('leave blank for unlimited'), findsOneWidget);

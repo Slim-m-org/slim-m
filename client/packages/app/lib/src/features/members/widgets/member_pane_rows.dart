@@ -28,6 +28,7 @@ import 'member_moderation_gates.dart';
 import 'member_profile.dart';
 import 'member_row_badges.dart';
 import 'module_row_badges.dart';
+import 'name_ground.dart';
 import 'role_color.dart';
 import '../../modules/providers/module_display_settings.dart';
 import '../../voice/providers/member_voice_channel.dart';
@@ -193,11 +194,14 @@ class MemberRow extends ConsumerWidget {
 
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final offline = status == AppPresence.offline;
-    final nameColor = memberNameColor(displayed, tokens.surfaceSunken);
+    final grounds = (selected ? NameGround.tickedMember : NameGround.member).of(
+      context,
+    );
+    final nameColor = memberNameColor(displayed, grounds);
     Color dimmed(Color? colour) => offlineNameColor(
       colour,
       neutral: tokens.textSecondary,
-      surface: tokens.surfaceSunken,
+      grounds: grounds,
     );
     final row = LayoutBuilder(
       builder: (context, box) {

@@ -6,7 +6,7 @@
 /// different set for the same person.
 ///
 /// Deliberately thin. Volume is the slider itself, first in the list, so one
-/// right click is enough to change it. Moderation is one row, not
+/// right click is enough to change it, with the stream's right below the voice's. Moderation is one row, not
 /// a wall of rows, matching `member_profile.dart`'s own precedent: tapping
 /// it opens that same full profile popover, pre-seeded onto
 /// [MemberModerateView] via `initiallyModerating`, so the permission checks
@@ -34,7 +34,8 @@ import 'close_when_gone.dart';
 import 'participant_actions.dart';
 import 'participant_stream_menu.dart';
 import 'menu_volume_row.dart';
-import 'participant_audio_controls.dart' show ParticipantMuteForMeMenuItem;
+import 'participant_audio_controls.dart'
+    show ParticipantMuteForMeMenuItem, voiceVolumeLabel;
 import '../providers/voice_flags.dart';
 import 'move_participant_popover.dart';
 import '../../channels/providers/channel_permissions.dart'
@@ -61,15 +62,18 @@ List<Widget> participantCallMenuItems(
   final host = menuHostContext(context);
   // The card hangs off the opener while it lives; a widened phone list takes it away.
   BuildContext live() => context.mounted ? context : host;
-  List<Widget> streamRows({required bool autofocusVolume}) =>
-      participantStreamMenuItems(
-        context,
-        ref,
-        identity: participant.identity,
-        close: close,
-        withFullscreen: withFullscreen,
-        autofocusStreamVolume: autofocusVolume,
-      );
+  List<Widget> streamRows({
+    required bool autofocusVolume,
+    bool volumeShownAbove = false,
+  }) => participantStreamMenuItems(
+    context,
+    ref,
+    identity: participant.identity,
+    close: close,
+    withFullscreen: withFullscreen,
+    autofocusStreamVolume: autofocusVolume,
+    volumeShownAbove: volumeShownAbove,
+  );
   if (participant.isLocal) return streamRows(autofocusVolume: true);
 
   final controller = ref.read(voiceControllerProvider.notifier);
@@ -110,6 +114,11 @@ List<Widget> participantCallMenuItems(
     ),
   );
 
+  // Beside each other, or nobody can tell which of the two they are turning down.
+  final streamVolume = withStreams && actions.contains(ParticipantAction.volume)
+      ? participantStreamVolume(ref, participant.identity, autofocus: false)
+      : null;
+
   return [
     if (sourceChannel != null)
       CloseWhenGone(
@@ -118,10 +127,10 @@ List<Widget> participantCallMenuItems(
         channelId: sourceChannel,
         close: close,
       ),
-    for (final action in actions)
+    for (final action in actions) ...[
       switch (action) {
         ParticipantAction.volume => MenuVolumeRow(
-          label: 'Volume for you',
+          label: voiceVolumeLabel,
           identity: participant.identity,
           controller: controller,
         ),
@@ -195,9 +204,12 @@ List<Widget> participantCallMenuItems(
           },
         ),
       },
+      if (action == ParticipantAction.volume) ?streamVolume,
+    ],
     if (withStreams)
       ...streamRows(
         autofocusVolume: !actions.contains(ParticipantAction.volume),
+        volumeShownAbove: streamVolume != null,
       ),
   ];
 }

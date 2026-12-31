@@ -3,7 +3,9 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,8 +19,11 @@ import '../../../providers/providers.dart';
 import '../../../providers/session_scope.dart';
 import 'bluetooth_permission_provider.dart';
 import 'call_connect_failure.dart';
+import 'call_encryption.dart';
+import 'call_refusal.dart';
 import 'call_owner.dart';
 import 'dm_call.dart';
+import 'join_ask.dart';
 import 'join_timings_provider.dart';
 import 'other_audio_setting.dart';
 import 'voice_input_settings.dart';
@@ -74,6 +79,7 @@ class VoiceSfuConnect {
     this._input,
     this._rejoin, {
     required this.onSpeakLost,
+    required this.forgetCall,
   });
 
   final VoiceSession _session;
@@ -86,7 +92,34 @@ class VoiceSfuConnect {
   /// Told of a revoke mid-call, so a camera or share between two steps does not go on.
   final void Function() onSpeakLost;
 
+  /// Tells the server this device is out of its call.
+  final Future<void> Function() forgetCall;
+
   VoiceState get _current => _access.state;
+
+  late final CallEncryptionController _encryption =
+      _ref.read(callEncryptionProvider.notifier)
+        ..host = CallEncryptionHost(
+          end: _endCall,
+          joinAgain: _joinAgain,
+          movedAway: _rejoin.noteMovedAway,
+        );
+
+  /// Leaves a call whose encryption is over, and shows why in its place.
+  Future<void> _endCall(String channelId, String message) async {
+    if (_current.channelId != channelId) return;
+    await _session.leave();
+    if (_current.channelId != channelId || _current.joining) return;
+    unawaited(forgetCall());
+    failJoin(() => false, message);
+  }
+
+  /// Joins again in place of a call that went deaf; a refused join must not leave the old room open.
+  Future<void> _joinAgain(String channelId) async {
+    await _rejoin.joinAgain(channelId);
+    bool superseded() => _current.channelId != channelId || _current.joining;
+    if (await endCallSwitchedFrom(superseded)) unawaited(forgetCall());
+  }
 
   /// Follows a Speak grant or revoke the server pushes to a call in progress.
   StreamSubscription<bool> watchPublishPermission() =>
@@ -120,9 +153,10 @@ class VoiceSfuConnect {
     String channelId,
     bool mutedByCaller,
     bool Function() superseded,
+    JoinAsk ask,
   ) async {
     try {
-      await connect(channelId, mutedByCaller, superseded);
+      await connect(channelId, mutedByCaller, superseded, ask);
     } on api.NotConfiguredException catch (error, stack) {
       api.AppLog.swallowed(
         api.LogTag.voice,
@@ -141,9 +175,24 @@ class VoiceSfuConnect {
             ? 'You do not have permission to join this channel.'
             : describeApiFailure(_joinCallTask, error),
       );
+    } on CallNotJoined catch (refused) {
+      failJoin(superseded, refused.message);
     } on api.ApiException catch (e, stack) {
       if (e is api.ConflictException && e.isOnCallElsewhere) {
-        return _yieldComeback(channelId, superseded);
+        return _yieldComeback(
+          channelId,
+          superseded,
+          VoiceRejoin.onCallElsewhere,
+        );
+      }
+      if (e is api.ConflictException) {
+        final canEncrypt = _encryption.version != null;
+        final refusal = callRefusalMessage(e, canEncrypt: canEncrypt);
+        // Somebody may leave a full call, but no second try makes this app encrypt.
+        final retryable = e.code == api.CallRefusal.isFull;
+        if (refusal != null) {
+          return failJoin(superseded, refusal, retryable: retryable);
+        }
       }
       api.reportFailure(api.LogTag.voice, _joinCallTask, e, stack);
       failJoin(
@@ -169,10 +218,14 @@ class VoiceSfuConnect {
     }
   }
 
-  /// The server refused a rejoin nobody asked for; moving the call back here stays the person's choice.
-  void _yieldComeback(String channelId, bool Function() superseded) {
-    failJoin(superseded, VoiceRejoin.onCallElsewhere, retryable: true);
-    if (!superseded()) _rejoin.noteOnCallElsewhere(channelId);
+  /// A join nobody pressed for that may not be made; bringing the call here stays the person's choice.
+  void _yieldComeback(
+    String channelId,
+    bool Function() superseded,
+    String why,
+  ) {
+    failJoin(superseded, why, retryable: true);
+    if (!superseded()) _rejoin.noteOnCallElsewhere(channelId, why);
   }
 
   /// Asks for a token and opens the session; every write is dropped once [superseded] says a newer call took over.
@@ -180,18 +233,34 @@ class VoiceSfuConnect {
     String channelId,
     bool mutedByCaller,
     bool Function() superseded,
+    JoinAsk ask,
   ) async {
+    final hasAgreed = _encryption.takeAgreement(channelId);
     final timings = _ref.read(joinTimingsProvider)
       ..mark(JoinStage.tokenRequested);
+    _session.prepareJoin();
+    // A refused token ends the join before this is awaited.
+    final asksMuted = _joinMuted.asksFor(_ref, channelId)..ignore();
     final token = await _ref
         .read(apiProvider)
         .voiceToken(
           channelId,
-          automatic: _rejoin.autoAttemptChannel == channelId,
+          automatic: ask.automatic,
+          moved: ask.moved,
+          waitedMs: switch (ask.pressedAt) {
+            // A clock set back meanwhile must not make a number the server refuses.
+            final at? => max(0, clock.now().difference(at).inMilliseconds),
+            null => null,
+          },
+          encryption: _encryption.version,
+          agreesToNormal: hasAgreed,
         );
     timings.mark(JoinStage.tokenReceived);
-    final mutedByChannel = await _joinMuted.asksFor(_ref, channelId);
+    final mutedByChannel = await asksMuted;
     if (superseded()) return;
+    if (ask.uncheckedMessage case final why? when !token.comebackChecked) {
+      return _yieldComeback(channelId, superseded, why);
+    }
     final insecureReason = insecureSfuReason(token.url);
     if (insecureReason != null) {
       _access.state = _current.copyWith(
@@ -224,15 +293,50 @@ class VoiceSfuConnect {
       letOthersPlay: await loadLetOtherAudioPlay(_ref),
     );
     if (superseded()) return;
-    await _session.join(
-      url: token.url,
-      token: token.token,
-      audio: audio,
-      // A token that cannot publish gets no mic or camera request, which would only fail.
-      microphoneEnabled: microphoneAtJoin,
-      cameraEnabled: _current.cameraEnabled && token.canPublish,
-      canPublish: token.canPublish,
-    );
+    final seal = _encryption.concerns(channelId, token)
+        ? await _encryption.prepare(
+            channelId,
+            token,
+            hasAgreed: hasAgreed,
+            isRejoin: _rejoin.autoAttemptChannel == channelId,
+          )
+        : null;
+    // A token that cannot publish gets no mic or camera request, which would only fail.
+    final cameraAtJoin = _current.cameraEnabled && token.canPublish;
+    if (seal == null) {
+      if (superseded()) return;
+      await _session.join(
+        url: token.url,
+        token: token.token,
+        audio: audio,
+        microphoneEnabled: microphoneAtJoin,
+        cameraEnabled: cameraAtJoin,
+        canPublish: token.canPublish,
+      );
+    } else {
+      if (!superseded()) {
+        await _session.joinSealed(
+          seal,
+          url: token.url,
+          token: token.token,
+          audio: audio,
+          microphoneEnabled: microphoneAtJoin,
+          cameraEnabled: cameraAtJoin,
+          canPublish: token.canPublish,
+        );
+      }
+      if (superseded() || _session.state != VoiceSessionState.connected) {
+        _encryption.abandon(seal);
+      } else {
+        _encryption.connected(
+          seal,
+          until: _session.states.firstWhere(
+            (s) => s != VoiceSessionState.connected,
+            orElse: () => VoiceSessionState.idle,
+          ),
+        );
+      }
+    }
     if (superseded()) return;
     // Show the push-to-talk-closed mic in the button; scoped to PTT so the canPublish path is untouched.
     if (_input.pushToTalkEnabled && _current.microphoneEnabled) {

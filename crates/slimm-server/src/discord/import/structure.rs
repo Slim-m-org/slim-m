@@ -16,32 +16,16 @@ use super::closed;
 use super::job::{Job, Stop, note};
 use super::layout::{Layout, chosen, name_of};
 use super::make_way::make_way;
+use super::mend;
 use super::people;
 use super::privates;
 use super::problem::{DISCORD_AWAY, Problem};
+use crate::arrange::Arrange as _;
 use crate::hub::{Event, Renumbered};
 use crate::permissions::Permissions;
 use crate::permissions::names::names_of;
 use crate::store::discord_import::{Everyone, Laying, LeftOut, ListedChannel, NewRole, POWERS};
-use crate::store::now_ms;
-
-/// slim-m's role colours, in the order `rolePalette` in the client names them.
-const PALETTE: [u32; 10] = [
-    0xC9A227, 0x58B4D8, 0x7A8FA6, 0x8A6FA8, 0x6FA88A, 0xA87A6F, 0xC75B5B, 0xD08A3E, 0xC46FA0,
-    0x4FA3A0,
-];
-
-fn nearest_color(rgb: u32) -> i64 {
-    let part = |color: u32, shift: u32| i64::from(color >> shift & 0xff);
-    let distance = |other: u32| -> i64 {
-        [16, 8, 0]
-            .iter()
-            .map(|&shift| (part(rgb, shift) - part(other, shift)).pow(2))
-            .sum()
-    };
-    let nearest = (0..PALETTE.len()).min_by_key(|&index| distance(PALETTE[index]));
-    nearest.unwrap_or(0) as i64
-}
+use crate::store::{RoleColor, now_ms};
 
 /// The last message of every channel and thread as Discord listed it, and which threads were open.
 #[derive(Default)]
@@ -57,6 +41,8 @@ pub(super) async fn copy(job: &Job) -> Result<Listing, Stop> {
     let guild = Guild::read(&raw)
         .ok_or_else(|| Stop::Later(Problem::new(DISCORD_AWAY, "Discord sent no server")))?;
     let store = &job.state.store;
+    // First, so that a colour somebody chooses while this copy runs is not taken for an older one's.
+    mend::roles(&job.state).await?;
     keep(job, "guild", &json!([raw])).await?;
     keep(job, "role", &raw["roles"]).await?;
     keep(job, "emoji", &raw["emojis"]).await?;
@@ -178,7 +164,9 @@ async fn keep(job: &Job, kind: &str, list: &Value) -> anyhow::Result<()> {
             }
             // What has no number of its own must not meet that of another server.
             let made = Snowflake(job.guild.0 + n as u64);
-            let id = slimm_discord::inbound::id(&object["id"]).unwrap_or(made);
+            let id = slimm_discord::inbound::id(&object["id"])
+                .or_else(|| slimm_discord::inbound::id(&object["sound_id"]))
+                .unwrap_or(made);
             (id, object.to_string())
         })
         .collect();
@@ -188,40 +176,42 @@ async fn keep(job: &Job, kind: &str, list: &Value) -> anyhow::Result<()> {
         .await
 }
 
-/// Lists slim-m has no counterpart for. A bot may lack the right to see one; the report says so.
+/// Lists slim-m has no counterpart for.
 pub(super) async fn keep_the_rest(job: &Job) -> Result<(), Stop> {
     for name in [
         "scheduled-events",
-        "soundboard-sounds",
         "webhooks",
         "auto-moderation/rules",
         "onboarding",
         "welcome-screen",
     ] {
-        match job.patiently(|| job.source.list(name)).await {
-            Ok(value) => {
-                let list = match &value {
-                    Value::Array(_) => value,
-                    Value::Object(fields) if fields.contains_key("items") => value["items"].clone(),
-                    _ => json!([value]),
-                };
-                let count = slimm_discord::inbound::list(&list).len();
-                keep(job, name, &list).await?;
-                if count > 0 {
-                    job.note(
-                        "kept_only",
-                        name,
-                        &format!("{count} kept beside the Space, shown nowhere"),
-                    )
-                    .await?;
-                }
-            }
-            Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
-            Err(ReadError::NotFound) => {}
-            Err(err) => job.note("not_read", name, &err.to_string()).await?,
+        let count = keep_list(job, name).await?;
+        if count > 0 {
+            let detail = format!("{count} kept beside the Space, shown nowhere");
+            job.note("kept_only", name, &detail).await?;
         }
     }
     Ok(())
+}
+
+/// Keeps a list of the server and says how long it is. A bot may lack the right to see one; the
+/// report says so.
+pub(super) async fn keep_list(job: &Job, name: &'static str) -> Result<usize, Stop> {
+    match job.patiently(|| job.source.list(name)).await {
+        Ok(value) => {
+            let list = match &value {
+                Value::Array(_) => value,
+                Value::Object(fields) if fields.contains_key("items") => value["items"].clone(),
+                _ => json!([value]),
+            };
+            keep(job, name, &list).await?;
+            return Ok(slimm_discord::inbound::list(&list).len());
+        }
+        Err(err @ (ReadError::Ended(_) | ReadError::Token)) => return Err(err.into()),
+        Err(ReadError::NotFound) => {}
+        Err(err) => job.note("not_read", name, &err.to_string()).await?,
+    }
+    Ok(0)
 }
 
 async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
@@ -240,7 +230,7 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
         .map_or(0, |role| role.permissions.bits());
     let mut ordered: Vec<_> = guild.roles.iter().collect();
     // Discord lets two roles share a place; the older one is above then.
-    ordered.sort_by_key(|role| (role.position, std::cmp::Reverse(role.id)));
+    ordered.arrange_by_key(|role| (role.position, std::cmp::Reverse(role.id)));
     for role in ordered {
         let lost = rights_without_a_place(role.permissions);
         if !lost.is_empty() {
@@ -266,7 +256,10 @@ async fn roles(job: &Job, guild: &Guild) -> anyhow::Result<()> {
             snowflake: role.id,
             name: name_of(&role.name, "role"),
             permissions: to_slim(role.permissions, 0),
-            color: role.color.map(nearest_color),
+            color: role
+                .color
+                .map(|rgb| RoleColor::exact(rgb.into()))
+                .unwrap_or_default(),
             hoist: role.hoist,
             mentionable: role.mentionable,
         });
@@ -366,16 +359,4 @@ async fn threads(
     let mut seen = HashSet::new();
     found.retain(|thread| seen.insert(thread.id));
     Ok(found)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::nearest_color;
-
-    #[test]
-    fn a_colour_finds_its_nearest_neighbour() {
-        assert_eq!(nearest_color(0xC9A227), 0);
-        assert_eq!(nearest_color(0xFF0000), 6);
-        assert_eq!(nearest_color(0x00FFFF), 1);
-    }
 }

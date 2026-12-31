@@ -186,7 +186,7 @@ impl ModuleHost {
                     return Err(RunError::HashMismatch);
                 }
                 // The wall cap is the module's own run time: compiling it is the host's cost, paid once.
-                tokio::task::spawn_blocking(move || compiled_module(&digest, &wasm))
+                crate::blocking::blocking(move || compiled_module(&digest, &wasm))
                     .await
                     .map_err(|_| RunError::Trap("module compile did not complete".to_owned()))??
             }
@@ -197,7 +197,7 @@ impl ModuleHost {
         let task_meter = Arc::clone(meter);
         let started = Arc::new(AtomicBool::new(false));
         let task_started = Arc::clone(&started);
-        let task = tokio::task::spawn_blocking(move || {
+        let task = crate::blocking::blocking(move || {
             let _slot = permit;
             task_started.store(true, Ordering::Relaxed);
             run_sync(&module, limits, &input, (surface, deadline), &task_meter)

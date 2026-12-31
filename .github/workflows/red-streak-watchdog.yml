@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 name: red-streak-watchdog
 
-# Opens an issue when e2e or main-builds sits red for a streak, since neither gates anything; see docs/ci.md.
+# Opens an issue when e2e, e2e-playwright or main-builds sits red for a streak, since none gates anything; see docs/ci.md.
 
 on:
   schedule:
@@ -26,6 +26,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          # Two, not the default three: on main this runs once a night, so each extra run is another day.
+          FAILURE_THRESHOLD: "2"
+        run: bash scripts/check-workflow-red-streak.sh
+
+  e2e-playwright:
+    name: e2e-playwright has not been red for several runs in a row
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: check the streak and manage the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FAILURE_THRESHOLD: "2"
+          WATCHDOG_WORKFLOW: e2e-playwright.yml
+          WATCHDOG_SUBJECT: e2e-playwright
+          WATCHDOG_LABEL: e2e-playwright-red-streak
+          WATCHDOG_WHY: |
+            e2e-playwright.yml runs on main once a night, is advisory and gates no
+            PR or release, so nothing else notices this on its own.
+            See docs/ci.md's e2e section.
         run: bash scripts/check-workflow-red-streak.sh
 
   # Its own job so one red workflow never stops the other being checked; the script exits non-zero on a streak.

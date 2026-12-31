@@ -19,12 +19,12 @@ import 'package:slimm_app/src/role_ladder.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/role_detail.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/role_detail_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart';
 import 'package:slimm_app/src/features/members/widgets/role_color.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
 import '../../support/fake_sync.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'self',
@@ -80,14 +80,14 @@ Future<void> _pump(
       child: MaterialApp.router(
         theme: buildTheme(Brightness.light, AppTokens.light),
         routerConfig: GoRouter(
-          initialLocation: Routes.adminRoles,
+          initialLocation: Routes.spaceSettings,
           routes: [
             GoRoute(
-              path: Routes.adminRoles,
+              path: Routes.spaceSettings,
               builder: (context, state) => const RolesScreen(),
             ),
             GoRoute(
-              path: '${Routes.adminRoles}/:roleId',
+              path: Routes.adminRolePattern,
               builder: (context, state) =>
                   RoleDetailScreen(roleId: state.pathParameters['roleId']!),
             ),
@@ -254,7 +254,10 @@ void main() {
         _role('role-mod', 'mod'),
       ], size: size);
 
-      final create = find.widgetWithText(AppButton, ActionLabels.createRole);
+      // A phone's title leaves room for the plus alone.
+      final create = size.width < kCompactWidth
+          ? find.byTooltip(ActionLabels.createRole)
+          : find.widgetWithText(AppButton, ActionLabels.createRole);
       expect(create, findsOneWidget);
       final button = tester.getRect(create);
       final title = tester.getRect(find.text('Roles'));
@@ -281,7 +284,7 @@ void main() {
     await pumpFrames(tester, frames: 40);
 
     expect(find.text('mod'), findsOneWidget);
-    expect(find.text('View server as this role'), findsOneWidget);
+    expect(find.text('View Space as this role'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Permissions')).dx,
       closeTo(AppSpacing.s16, 1),

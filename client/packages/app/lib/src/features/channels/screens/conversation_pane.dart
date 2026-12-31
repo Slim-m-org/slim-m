@@ -105,7 +105,7 @@ class ConversationPane extends ConsumerWidget {
                   kind: channel.kind,
                   createsRooms: channel.createsRooms,
                   name: channel.name,
-                  topic: channel.topic,
+                  topic: channel.about,
                   restricted: channel.restricted,
                   isThread: channel.parentMessageId != null,
                 ),

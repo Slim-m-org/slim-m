@@ -32,6 +32,6 @@ fn words(waiting: i64) -> String {
         many => format!("{many} members ask"),
     };
     format!(
-        "{who} for old messages that were copied here. Answer in Space settings, Account recovery."
+        "{who} for old messages that were copied here. Answer in Space settings, Joining and invites."
     )
 }

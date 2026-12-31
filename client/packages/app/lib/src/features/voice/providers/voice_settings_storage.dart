@@ -15,6 +15,12 @@ import 'voice_settings_state.dart';
 /// The id the dock's pin list knows the canvas button by.
 const dockCanvasId = 'canvas';
 
+/// The raised hand in a call's own bar.
+const dockHandId = 'call-hand';
+
+/// The raised hand beside a canvas's tools, a choice of its own: the pan tool there is the same picture, so it starts in More.
+const boardHandId = 'raise-hand';
+
 /// Where each voice preference is stored.
 abstract final class VoiceSettingKeys {
   static const sounds = 'slimm.voice.join_leave_sounds_enabled';
@@ -27,6 +33,7 @@ abstract final class VoiceSettingKeys {
   static const showCaptions = 'slimm.voice.show_captions';
   static const dockPinned = 'slimm.voice.dock_pinned';
   static const dockCanvasDefaulted = 'slimm.voice.dock_pinned_canvas_default';
+  static const dockHandDefaulted = 'slimm.voice.dock_pinned_hand_default';
   static const pushToTalkEnabled = 'slimm.voice.push_to_talk_enabled';
   static const pushToTalkKeyId = 'slimm.voice.push_to_talk_key_id';
   static const sensitivity = 'slimm.voice.activity_sensitivity';

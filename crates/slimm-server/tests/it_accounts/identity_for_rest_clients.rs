@@ -40,7 +40,7 @@ async fn me_carries_the_same_role_fields_as_the_users_lookup() {
     let (_, me) = call_as(&router, "GET", "/me", &bob.0, None).await;
     let (_, user) = call_as(&router, "GET", &format!("/users/{}", bob.1), &bob.0, None).await;
     assert_eq!(me["roles"], json!(["helper"]), "{me}");
-    for field in ["roles", "role_ids", "role_colors"] {
+    for field in ["roles", "role_ids", "role_colors", "role_colors_rgb"] {
         assert_eq!(me[field], user[field], "{field}");
     }
 }
@@ -49,7 +49,7 @@ async fn me_carries_the_same_role_fields_as_the_users_lookup() {
 async fn me_roles_are_empty_not_missing_without_a_role() {
     let (router, _guard, _alice, bob) = world("slimm-me-no-roles").await;
     let (_, me) = call_as(&router, "GET", "/me", &bob.0, None).await;
-    for field in ["roles", "role_ids", "role_colors"] {
+    for field in ["roles", "role_ids", "role_colors", "role_colors_rgb"] {
         assert_eq!(me[field], json!([]), "{field}");
     }
 }

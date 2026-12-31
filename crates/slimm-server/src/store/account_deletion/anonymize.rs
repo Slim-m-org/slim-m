@@ -75,6 +75,11 @@ pub(super) async fn anonymize_authored_content(
     );
     exec!(
         tx,
+        "UPDATE discord_links SET started_by = NULL WHERE started_by = ?",
+        user_id
+    );
+    exec!(
+        tx,
         "UPDATE discord_removals SET started_by = NULL WHERE started_by = ?",
         user_id
     );
@@ -222,7 +227,7 @@ pub(super) async fn anonymize_authored_content(
     Ok(rooms)
 }
 
-/// A `voice_kick` line keeps the room's name and no id, so it is renamed only when every
+/// An older `voice_kick` line keeps the room's name and no id, so it is renamed only when every
 /// channel that bore that exact name at the time was one of this account's rooms.
 /// Runs before the rooms are renamed, which is the last record of what they were called.
 async fn neutralize_logged_room_names(

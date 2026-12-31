@@ -225,6 +225,7 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
             messageId: message.id,
             content: message.content,
             attachments: message.attachments,
+            mentions: message.copiedMentions,
           ),
           trailing: AppIconButton(
             icon: AppIcons.removeFromList,

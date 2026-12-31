@@ -21,13 +21,15 @@ A message that somebody deletes takes its side rows with it.
 | --- | --- | --- |
 | `id` | here | Kept on the import, and the number of the everyone role. |
 | `name`, `icon` | here | Name and picture of the Space, unless the owner of the Space turns that off. An animated icon becomes a still picture. |
-| `description`, `banner`, `splash`, `discovery_splash` | aside | Only the hashes of the pictures are kept, not the pictures. |
+| `banner` | here | The Space's banner, together with the name and picture, unless the Space has one already. An animated banner becomes a still picture. A Space that was copied before banners were gets it once after the update, without the bot. Only the first server whose name and picture were taken is asked. |
+| `description`, `splash`, `discovery_splash` | aside | Only the hashes of the pictures are kept, not the pictures. |
 | `owner_id` | not kept | Decides who may allow the import, and is remembered with that import alone. It gives no rights here. |
 | `rules_channel_id`, `system_channel_id`, `afk_channel_id`, `afk_timeout`, `public_updates_channel_id` | aside | The administrator sets their own in the Space. |
 | `default_message_notifications` | here | Only mentions: the default of every channel the copy makes. A later copy changes none that is here, and what a member chose wins. |
 | `verification_level`, `explicit_content_filter`, `mfa_level`, `nsfw_level` | aside | No such setting. |
 | `features`, `premium_*`, `vanity_url_code`, `preferred_locale`, every other field | aside | |
-| Scheduled events, soundboard sounds, AutoMod rules, onboarding, welcome screen | aside | Listed in the report with their number. The sound files are not fetched. |
+| Soundboard sounds | here | With name, emoji and volume, in the Space's soundboard. A name that is taken gets a number. They do not count towards the 48 clips people may add. |
+| Scheduled events, AutoMod rules, onboarding, welcome screen | aside | Listed in the report with their number. |
 | Webhooks | aside | Without token and address, which are secrets. The bot API makes its own. |
 | Invites, integrations, audit log, templates, stage instances | not kept | An invite leads to Discord; the others are not read at all. |
 
@@ -61,7 +63,7 @@ A message that somebody deletes takes its side rows with it.
 | Discord | Goes to | Notes |
 | --- | --- | --- |
 | `name`, `position`, `hoist`, `mentionable` | here | Below the roles the Space had. Where two roles share a place, the older one is above, as on Discord. The role all bots share goes below the copied ones, so that copied administrators can add bots, unless a role that is not a bot's own is below it already. A bot that was here before and has no role of its own can then be managed (kicked, revoked, given a new token) by people whose copied role allows it; a role of its own from before the copy, or moving "Bots" up by hand, protects such a bot. |
-| `color`, `colors` | here | The nearest of the ten role colours. The exact colour stays aside. |
+| `color`, `colors` | here | The exact colour, with the nearest of the palette beside it for older apps, see [Role colours](#role-colours). Of a gradient only the first colour counts; the rest stays aside. |
 | `permissions` | here | See Permissions. |
 | `icon`, `unicode_emoji`, `tags`, `flags` | aside | |
 | `managed` | here | The role of a bot, of boosters or of a subscription becomes an ordinary role, which the report says. |
@@ -151,11 +153,12 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 
 | Discord | Goes to | Notes |
 | --- | --- | --- |
-| `id`, `username`, `global_name`, `avatar` | here | An account nobody can sign in to, `name@discord`, marked `is_imported`. Whoever linked their Discord account is their own account from the start. |
+| `id`, `username`, `global_name`, `avatar` | here | An account nobody can sign in to, `name@discord`, marked `is_imported`. Whoever linked their Discord account is their own account from the start. Pictures are fetched as soon as the people are known, beside messages and files. |
 | `discriminator` | here | Only bots still have one; it becomes part of the name. |
-| `bot` | here | `is_bot` on the profile. The account is no bot of this Space. |
-| `nick`, `roles`, `joined_at` | here | The nickname is the shown name. Roles count once the person claims the account. A member who linked their account before the copy gets nickname and roles with it, once; their own name and picture are never touched. |
-| Server avatar, `premium_since`, `communication_disabled_until`, `flags`, `pending` | aside | |
+| `bot` | here | `is_bot` on the profile. The account is no bot of this Space. Discord calls a webhook a bot too; here it is `is_webhook` alone. A bot that answers somebody does that through a webhook with its own number and stays a bot. |
+| `nick`, `roles`, `joined_at` | here | The nickname is the shown name. Roles count once the person claims the account. Until then they are only shown, as `copied_roles` on the profile: the name has their colour and the card lists them, and they give no right, take no mention and count nobody. They follow what becomes of the roles here, and are left out for people who were banned and while names are hidden. A member who linked their account before the copy gets nickname and roles with it, once; their own name and picture are never touched. Whoever claims a copied account and has no picture gets the one it has, or else the one their linked Discord account brought; that happens at the claim, and once after an update for earlier claims, so a picture they remove stays away. |
+| Server avatar | here | It goes before the usual picture, as on Discord, when one server was copied into the Space. With more than one, or when it is gone by the time it is fetched, the usual picture is taken. Pictures of people are asked for 512 pixels wide. |
+| `premium_since`, `communication_disabled_until`, `flags`, `pending` | aside | |
 | Banner, accent colour, badges, clan, status | not kept | Not sent with members, or about the person and not the server. |
 | Members who never wrote | here | They wait for their owner and are in no list. |
 | Bans | here | With the reason. A banned person cannot claim the old account, and neither can anybody while the Space has banned or kicked the copied account or whoever claimed it. They are no bans of the Space, because they name a Discord account and not one here. A ban that was lifted on Discord stays here until the copy is removed. |
@@ -168,20 +171,24 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `content` | here | Up to 4000 characters, as long as slim-m allows. |
 | `edited_timestamp` | here | Discord does not hand out what was written before the edit. |
 | `author` | here | |
-| `webhook_id`, name and picture of a webhook message | here | Both stay with each message. Each different picture is kept here once, 256 pixels wide, at most 20,000 of them, the most used first; the report counts the rest, which stay addresses on Discord. |
-| Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. |
-| Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. |
-| Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number. |
-| Dates (`<t:...>`) and mentions of commands | text | A date in words in UTC, and the name of the command. |
+| `webhook_id`, name and picture of a webhook message | here | Both stay with each message, and a post without a picture shows the initials of its name. The account behind them has no picture of its own, so nothing shows that of another post. Each different picture is kept here once, 256 pixels wide, at most 20,000 of them, the most used first, except for the first 10,000, which come while messages are still read; the report counts the rest, which stay addresses on Discord. |
+| Mentions of people | text | `\@Name` for somebody who is not here, so that nobody is meant by accident, and `@name` for a member. `copied_mentions` on the message says which account each of them is now, and the app shows a chip that leads there. It notifies nobody. |
+| Mentions of roles | text | `@[Role]`, as slim-m writes them. A role whose name has a `]` is plain text. One that was gone on Discord reads `@unknown-role`. |
+| Mentions of channels | here | `<#id>` with the id the channel has here. One that was not copied keeps Discord's number, which reads `#unknown-channel`. |
+| Dates (`<t:...>`) | here | On the reader's own clock. In a topic it is a date in words in UTC. |
+| Mentions of commands | text | The name of the command. |
 | Custom emoji in text | here | `:name:` |
 | `mention_everyone`, `mention_roles`, `mentions`, `mention_channels` | not kept | Say again what the text says. Old messages notify nobody. |
 | `attachments` | here | Copied as they are, with name, size, spoiler mark and the waveform of voice messages at 64 points. |
 | Description of an attachment, unknown fields of it | aside | slim-m has no picture description on files yet. |
 | `embeds` written by a bot | here | Cards. A picture uploaded with a card becomes a file of the message, because its address runs out after a day. |
-| `embeds` made from a link | aside | slim-m makes its own preview of a link. |
+| `embeds` made from a link to a gif (`gifv`) | here | The short silent video Discord shows is fetched as a file of the message, from Discord's own copy and else from Klipy, Tenor or Giphy, and played in place of the link. When neither has it any more, the link stays. It is covered when its link stands behind a spoiler. A message copied without its gif gets it with the next copy. |
+| Links to files in Discord's own store (`cdn.discordapp.com/attachments/...`, `media.discordapp.net/attachments/...`) | here | Their addresses run out, so the file is fetched like an upload, under the same limits, and Discord is asked for a new address first. When it comes, the link is taken out of a message that says nothing else, and stays where words stand around it. One in code stays code. When it is gone, the link stays and the report names the file. While Discord cannot be asked for a new address, the link stays too, and the next copy tries again. A file that came with another message of a copy is not fetched again, when channel, number and name in the link are all its own. A forward that somebody here made of the message gets the file with it. A message copied before that gets the file with the next copy, unless it was edited here. |
+| `embeds` made from any other link | aside | slim-m makes its own preview of a link. |
 | Icons of author and footer, video, provider | aside | |
 | `reactions` | here | As a number. Who reacted takes one request per emoji and message and is not read. |
-| Reactions with an emoji of another server, super reactions | aside | |
+| Reactions with an emoji of another server | here | With its picture, or without one where Discord has it no longer. |
+| Super reactions | aside | |
 | `pinned` | here | In the order of the pins. |
 | `message_reference` of a reply | here | A reply to a deleted message says so. |
 | `message_reference` of a forward, `message_snapshots` | here | Text, files and cards. It leads to the original once that is copied from the channel Discord names; until then, and when the id is in use by another message here, it leads nowhere. Discord's numbers of the original and its channel are kept beside it. |
@@ -191,13 +198,16 @@ The report names the channel, the role and what was left out as `rule_rights`, a
 | `components`: buttons that open a page | here | Up to five rows. |
 | Text inside `components` | text | When the message has no text of its own. |
 | All other buttons and menus | aside | They only work with the bot that sent them. |
-| `sticker_items` | here | As a picture. A Lottie sticker has no picture and stays aside. |
+| `sticker_items` | here | As a picture. A Lottie sticker has no picture, so a line of text has its name. |
 | Messages of the system (joined, boosted, pinned, ...) | text | A line in italics by the person it is about, one for each type. An unknown type says its number. |
 | Thread starter (21) | not kept | Points at a message that is copied itself. |
 | `activity`, `actor`, `application`, `interaction_metadata`, `call`, `role_subscription_data`, `resolved`, `purchase_notification` | aside | |
 | `nonce`, `tts`, `position`, `application_id`, `flags` that say how a message was sent | not kept | `nonce` belongs to the sender's client, `position` follows from the order, `application_id` is kept with the webhook. Other flags are kept aside. |
 
 The text as Discord sent it stays aside wherever it was changed, and wherever it mentions somebody; so do the texts of cards and forwards.
+Whom a copied text means is worked out from it each time a message is read, so it follows a claimed account, one that was given back and one that was deleted.
+While the names of copied people are hidden, only members, bots and webhooks are named beside a text.
+A message that was edited here says nothing about that any more, because other words may stand in it.
 Who somebody is stands in many other fields as well: who made an emoji, an event or a webhook, who used a command, who is seen in a clip.
 Those fields are not kept, here or with the server.
 
@@ -235,8 +245,43 @@ Their number is made zero in everything that is kept aside, and a copy that is o
 | --- | --- | --- |
 | Emoji: picture, name, `animated` | here | Names are lower case here. A name that is taken gets a number, which the report says. |
 | Emoji: `roles`, `managed`, `available`, `require_colons` | aside | Everybody can use an emoji here. |
-| Emoji beyond what a Space can hold | aside | Named in the report. |
-| Stickers of the server | aside | slim-m has no stickers. Those that were sent are pictures in their messages. |
+| Emoji beyond the Space's own limit | here | The limit is raised to the number of emoji, which the report says. It leaves no room for another one. |
+| Stickers of the server | here | As custom emoji, since slim-m has no stickers. The report says how many came. The name is in lower case with `_` for spaces and without what an emoji name cannot have; one with letters of another script is `sticker` where nothing is left of it, and the report has both names. Those that were sent are pictures in their messages. |
+| Lottie stickers of the server | aside | They have no picture that could be an emoji. The report names them. |
+
+Emoji of other servers, and those the server had deleted, belong to the copied messages alone.
+The server asks Discord's public file store for each picture once, without the bot, and keeps it; no reader's app asks Discord.
+They are in no picker, do not count towards the emoji limit, and become a plain name in a new message.
+One that Discord has no picture of any more is its name in the text, and a sign for a missing picture on a reaction.
+`GET /emoji` tells a member only of those that stand in a channel they may read.
+A program can remove one like any other emoji (`DELETE /emoji/{id}`, for whoever manages emoji); the app has no button for it.
+A Space export has them with the name they had on Discord.
+
+The same runs once after the update in a Space that was copied before, from what was kept, and brings the reactions, the names of Lottie stickers and the pictures of gif stickers.
+It goes on by itself after a restart, and looks every hour for what Discord did not hand out.
+Every message that changes is sent to connected apps and bots as an edit.
+Forwarded stickers in messages from before cannot come back, because nothing of them was kept.
+The same holds for a reaction with a deleted emoji that Discord gave no name for, unless another reaction of that message was kept beside it.
+Emoji in the titles and field names of cards, in poll answers and in topics stay names.
+
+### Emoji, stickers and sounds that did not come at first
+
+Discord's file store hands out emoji (`emojis/<id>`), stickers (`stickers/<id>`) and sounds (`soundboard-sounds/<id>`) without a bot.
+A moving emoji is asked for as WebP first, because one that was uploaded as WebP or AVIF is refused as GIF.
+A picture that is too large for an emoji is asked for again in a smaller size.
+Where one address fails, the next one is asked; a moving emoji becomes a still picture only when the others failed for hours.
+
+What the file store does not hand out during a copy is asked for again: a few times by the copy, then by the server, later each time, for several days.
+The same look brings what a Space that was copied before is missing, from the lists that were kept.
+Nothing comes twice: an emoji or a sound that somebody removed or renamed here stays as they left it, also after a new copy.
+An emoji that somebody had added here already, with the same name and the same picture, is taken as it is and stays when the copied server is removed.
+An emoji that comes after its messages takes its place in them, in the text and in the reactions, so that there is one of it and not two.
+Only a copy that ended well is completed by itself.
+One that an administrator cancelled, that failed, or that was stopped on Discord is not; a new copy does that.
+The report shows how things are now, so names leave it when they have come.
+
+Sounds are stored as Discord sends them, as MP3 or Ogg.
+One whose emoji belongs to another server has none here.
 
 ## How the copy is compared
 
@@ -273,6 +318,11 @@ So it reads every channel again from the newest message to the oldest and compar
 - Reactions and votes are brought up to date, although they change without an edit.
 - What was pinned since is pinned here too.
 - A message whose time of editing is the same is left alone, so nothing is written for what did not change.
+
+While the sync runs ([link.md](link.md)) nothing has to be copied again.
+Doing it all the same does no harm: both give a message the same id, so nothing is there twice, and the sync goes on beside the copy.
+A copy leaves out what our own webhooks wrote there, also after the sync ended, because those answers are here already.
+A sync that was paused goes on where it was, also after days, without a copy in between.
 
 It takes as long as reading takes, about a second for a hundred messages in the largest channel, but files that are here are not loaded again.
 Stopped in the middle, it goes on in each channel where it was: after every page of a hundred messages it writes down how far it is.
@@ -317,7 +367,7 @@ It runs in the background, in blocks, and goes on after a restart; no new copy b
 | Messages, files, reactions and threads that were copied | What members wrote here, also those who have deleted their account since |
 | Channels and categories without anything of members | A channel in which members wrote, opened a thread, drew on the canvas or have a module writing, with only that in it; the last channel of the Space |
 | Roles no member has | Roles a member has |
-| Emoji | Name and picture of the Space, and what everyone may do |
+| Emoji, and the banner if it came with this server and nobody chose another since | Name and picture of the Space, and what everyone may do |
 | People who did not claim their account, with their pictures | Messages that somebody claimed as theirs |
 | The numbers from Discord but for the server's, the token, the reports | Who asked to be left out, so that no later copy brings them back |
 
@@ -331,8 +381,46 @@ When the server stops in the middle of a removal, it goes on with what is left. 
 ## What was weighed
 
 - **Extended slim-m**: accounts marked as imported, reactions and poll votes without a person (`imported_reactions`, `imported_poll_votes`), and channel counters that start at 2^40.
-- **Side table instead of a new feature**: stickers, events, AutoMod, onboarding, age gate, exact colours, picture descriptions. Each is a product decision of its own. The data waits, so a later version can use it without Discord.
+- **Side table instead of a new feature**: events, AutoMod, onboarding, age gate, picture descriptions. Each is a product decision of its own. The data waits, so a later version can use it without Discord.
 - **Text instead of a new feature**: system messages, forum titles and tags.
+
+## How copied text reads in the app
+
+The stored text is as described above; these are rules of the app and need no new copy.
+
+- `__underline__`, `***bold italic***`, `> ` and `>>> ` read as on Discord, in what is written in slim-m too. A `>` with no space after it is no quote.
+  A `>>> ` quote ends at a code block, where Discord goes on after it.
+- In messages written in slim-m before, `__init__` outside backticks is now underlined (it was italic), and `>word` is no longer a quote.
+- A link to a Discord message (`discord.com/channels/...`, also `ptb.`, `canary.` and `discordapp.com`) opens the copy, when there is one that the reader may see; otherwise it opens Discord. `GET /copied-messages/{number}` answers the same 404 for no copy and for a hidden one.
+- `[words](address)` stays a link after its author claimed their account: what is older than the account was copied, and was not written here.
+  A copied message written after its author's account here was made, or edited here since, still shows the brackets.
+
+## Role colours
+
+A copied role has the exact colour Discord sent, as `roles.color_rgb` ([0176](../decisions/0176-exact-role-colours.md)).
+`roles.color` holds the nearest of ten, or a neutral one for white, grey and nearly black, for an app that knows only those.
+The app moves a colour far enough to be read on the theme and changes nothing that is stored.
+
+## Copies made by an older server
+
+A server that learned to show people better puts right what it stored before at its next start, without the bot.
+It works in small steps beside everything else and goes on after a restart.
+The banner, the pictures of claimed accounts, bots, roles, pictures of people and then the emoji of messages come one after another, so that a small server never holds the pictures of two of them.
+Role colours are looked at once, at that start or before a new copy lays its first role (`copied_roles_exact` in `server_meta`).
+The rest is looked at in every start until the pictures are there (`copied_people_mended`).
+While a copy runs it waits for the next start; one that is only paused keeps nothing from coming.
+What changed in a thread is not told to open apps, which do not list threads: whoever opens it reads it anew.
+When stickers came back, the last report no longer names them as missing.
+A new copy that fetched pictures sets both marks itself.
+
+- Webhooks were shown as one person. Name and picture of every post were kept all along and appear at once.
+- A bot that left counts as a webhook when the first message that was copied answered somebody. It is a bot again when any of its messages says that it answered. When none does, it stays a webhook: the list of the server's webhooks, where the bot could read it, is no proof, because deleted webhooks are missing from it too. This is looked at after every copy as well.
+- Server avatars were kept by name. The pictures are fetched from Discord's open file store, and the usual ones once more in 512 pixels, unless the copy left pictures out. Somebody whose pictures are both gone keeps the one that is here. After five failures in a row, or when not one picture came, the next start tries again.
+- Roles get the exact colour that was kept from Discord, unless somebody here gave them another one or took it away. Whoever picks a colour after that keeps it, whatever is copied later. Somebody who had picked the very colour an older server would have given cannot be told from nobody, so that role gets the exact one too. A role that got another colour on Discord between two older copies keeps the one it has here, because the colour it was copied with is not stored any more.
+- Roles of people who have not joined were kept and appear at once.
+
+Pictures of webhook posts stay as they were fetched, 256 pixels wide.
+An app older than exact colours shows the nearest of its ten. For white, grey and nearly black it shows the colour of the next lower role instead, or none.
 
 ## What the client does not draw yet
 

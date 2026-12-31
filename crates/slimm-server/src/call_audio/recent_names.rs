@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 /// A person not seen for this long is forgotten.
@@ -64,14 +65,14 @@ impl RecentNames {
                     .filter(|(_, at)| **at >= cutoff)
                     .map(|(name, _)| name.clone())
                     .collect();
-                names.sort();
+                names.arrange();
                 (!names.is_empty()).then_some(Seen {
                     user_id: *user_id,
                     names,
                 })
             })
             .collect();
-        seen.sort_by_key(|s| s.user_id.to_string());
+        seen.arrange_by_key(|s| s.user_id.to_string());
         seen
     }
 }

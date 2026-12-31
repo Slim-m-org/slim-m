@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use uuid::Uuid;
 
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 use crate::store::now_ms;
 
@@ -84,7 +85,7 @@ impl Cache {
                 .iter()
                 .map(|(key, cached)| (key.clone(), cached.inserted_at))
                 .collect();
-            by_age.sort_by_key(|(_, at)| *at);
+            by_age.arrange_by_key(|(_, at)| *at);
             for (key, _) in by_age.into_iter().take(guard.len() / 2) {
                 guard.remove(&key);
             }
@@ -159,7 +160,7 @@ fn evict_owner_overflow(entries: &mut HashMap<String, CachedGif>, owner: UserId)
         return;
     };
     // Tokens are UUIDv7, so the key breaks a tie within one millisecond in mint order.
-    held.sort_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
+    held.arrange_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
     for (key, _) in held.into_iter().take(excess) {
         entries.remove(&key);
     }

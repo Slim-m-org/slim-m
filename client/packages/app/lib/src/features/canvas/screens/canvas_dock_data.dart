@@ -54,7 +54,11 @@ class CanvasDockData {
     this.toolsHidden = false,
     this.onToggleToolsHidden,
     this.readOnly = false,
+    this.channelId,
   });
+
+  /// The board's channel, so the stamp picker offers only what may be sent there.
+  final String? channelId;
 
   final CanvasTool tool;
   final ValueChanged<CanvasTool> onToolChanged;

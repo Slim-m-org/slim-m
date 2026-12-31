@@ -21,15 +21,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart'
-    show rolesProvider;
+    show myPermissionsProvider, rolesProvider;
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/channel_permissions_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
@@ -44,6 +40,7 @@ import 'package:slimm_platform/testing.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import '../../support/dead_voice_session.dart';
+import '../../support/space_screens.dart';
 
 /// An iPhone with a notch, in logical points.
 const double _topInset = 59;
@@ -294,7 +291,13 @@ void main() {
   testWidgets('the invites list is inset', (tester) async {
     // Wider on purpose: the four-option expiry AppSegmentedControl.inline
     // overflows by 114px at 390, which is a separate defect from this inset.
-    await _pump(tester, const InvitesScreen(), size: const Size(540, 400));
+    await _pump(
+      tester,
+      const InvitesScreen(),
+      size: const Size(540, 400),
+      // For whoever has Space settings the list is a tab there.
+      overrides: [myPermissionsProvider.overrideWithValue(0)],
+    );
 
     _expectPaddedForIndicator(tester, find.byType(ListView), 'the invite list');
   });

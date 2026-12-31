@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../widgets/sheet_item_list.dart';
+import 'settings_card_count.dart';
 import 'settings_section_header.dart';
 
 /// Every row is in one list bounded to part of the window, so a long catalog
@@ -23,7 +24,6 @@ class SettingsCatalogCard extends StatelessWidget {
     this.above = const [],
     this.listKey,
     this.bounded = true,
-    this.belowSection = false,
   });
 
   final String title;
@@ -31,7 +31,7 @@ class SettingsCatalogCard extends StatelessWidget {
   /// Beside the title, such as "14 of 48"; null shows none.
   final String? count;
 
-  /// Between the title and the rows, such as a search field.
+  /// Between the title and the rows, such as an upload that failed.
   final List<Widget> above;
 
   final int itemCount;
@@ -43,28 +43,16 @@ class SettingsCatalogCard extends StatelessWidget {
   /// Marks the list's bounding box, for a test that measures it.
   final Key? listKey;
 
-  /// Whether another section stands above it on the page, so it keeps the usual gap on a phone too.
-  final bool belowSection;
-
   /// False lays out every row, for a catalog with a small hard cap, so the
   /// card never stops short of the page with a row cut in half.
   final bool bounded;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final count = this.count;
-    final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     return SettingsSectionCard(
       title: title,
-      // The first section under a phone's app bar, as the compact settings list's first group is.
-      topGap: compact && !belowSection ? AppSpacing.s8 : kSettingsSectionTopGap,
-      trailing: count == null
-          ? null
-          : Text(
-              count,
-              style: AppText.caption.copyWith(color: tokens.textSecondary),
-            ),
+      trailing: count == null ? null : SettingsCardCount(count),
       children: [
         ...above,
         if (itemCount == 0)

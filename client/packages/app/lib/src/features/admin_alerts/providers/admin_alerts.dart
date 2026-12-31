@@ -13,6 +13,7 @@ import '../../../permissions.dart';
 import '../../../providers/live_events.dart';
 import '../../../providers/providers.dart';
 import '../../../routing/routes.dart';
+import '../../../routing/space_panes.dart';
 import '../../../providers/session_scope.dart';
 import '../../../sync/providers/sync_settling.dart';
 
@@ -27,8 +28,11 @@ final adminAlertsProvider = FutureProvider.autoDispose<api.AdminAlerts?>((
   return client.fetchAdminAlerts();
 });
 
-/// The kind that is answered under Account recovery.
+/// The kind that is answered under Joining.
 const claimRequestsAlert = 'claim_requests';
+
+/// The kind that is dealt with on Storage.
+const lowDiskAlert = 'disk_low';
 
 /// Alerts the admin hid from the banner this session, by kind and subject.
 final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) {
@@ -36,10 +40,15 @@ final dismissedAdminAlertsProvider = StateProvider<Set<String>>((ref) {
   return {};
 });
 
-/// Where an alert is dealt with; the ones without a page of their own are listed in Storage.
-String adminAlertPlace(api.AdminAlert alert) => alert.kind == claimRequestsAlert
-    ? Routes.adminAccountRecovery
-    : Routes.adminStorage;
+/// The page of Space settings an alert is dealt with on; the ones without a page of their own are listed on Server health.
+String adminAlertPane(api.AdminAlert alert) => switch (alert.kind) {
+  claimRequestsAlert => SpacePane.joining,
+  lowDiskAlert => SpacePane.storage,
+  _ => SpacePane.health,
+};
+
+String adminAlertPlace(api.AdminAlert alert) =>
+    Routes.spaceSettingsPane(adminAlertPane(alert));
 
 String adminAlertKey(api.AdminAlert alert) => '${alert.kind}:${alert.subject}';
 
@@ -56,6 +65,16 @@ final bannerAdminAlertsProvider = Provider.autoDispose<List<api.AdminAlert>>((
         alert,
   ];
 });
+
+/// The open alert about the disk, which Storage shows on top.
+final lowDiskAlertProvider = Provider.autoDispose<api.AdminAlert?>(
+  (ref) => ref
+      .watch(adminAlertsProvider)
+      .valueOrNull
+      ?.open
+      .where((alert) => alert.kind == lowDiskAlert)
+      .firstOrNull,
+);
 
 /// Saves the caller's mute, then re-reads the list so the switch shows what the server holds.
 ///

@@ -30,12 +30,14 @@ api.Me _me({
   String id = 'u1',
   bool trial = false,
   int permissions = 0,
+  bool isOwner = false,
 }) => api.Me(
   id: id,
   username: 'new',
   displayName: 'New',
   createdAt: _now.subtract(age).millisecondsSinceEpoch,
   permissions: permissions,
+  isOwner: isOwner,
   trial: trial,
 );
 
@@ -174,6 +176,18 @@ void main() {
         final state = await _settled(rig.container(_me(), places: places));
         expect(shown(state), (false, true, false));
       }
+    });
+
+    test('the owner gets the hint, below the news that it is done', () async {
+      final owner = _me(permissions: Perm.manageServer, isOwner: true);
+      final c = rig.container(owner, places: server);
+      final state = await _settled(c);
+      expect(shown(state), (false, false, true));
+      expect((state.active, state.offered), (false, true));
+      // Asked for, it stays through the sign-in at Discord as for anybody.
+      await c.read(firstRunControllerProvider.notifier).askOldMessages();
+      final again = await _settled(rig.container(owner, places: server));
+      expect(shown(again), (true, false, false));
     });
 
     test('an old member gets the hint instead, once', () async {

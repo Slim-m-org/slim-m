@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_local_notifications_linux/src/flutter_local_notifications.dart'
     as linux;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_platform/platform.dart' show LocalNotifications;
 import 'package:slimm_platform/src/linux_notification_identity_io.dart';
 
 class _TestChannelPlugin extends FlutterLocalNotificationsPlatform {}
@@ -35,6 +36,15 @@ void main() {
 
     expect(FlutterLocalNotificationsPlatform.instance,
         isA<linux.LinuxFlutterLocalNotificationsPlugin>());
+    expect(FlutterLocalNotificationsPlatform.instance, isNot(same(registered)));
+  });
+
+  test('naming the notifications at startup swaps the Linux plugin too', () {
+    linux.LinuxFlutterLocalNotificationsPlugin.registerWith();
+    final registered = FlutterLocalNotificationsPlatform.instance;
+
+    LocalNotifications.nameLinuxNotifications();
+
     expect(FlutterLocalNotificationsPlatform.instance, isNot(same(registered)));
   });
 }

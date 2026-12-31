@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::rules::{Rule, holds};
 use crate::{
     DbFile, FileAtHome, FilePlan, LogReply, Mark, Millis, Moment, Open, OpenReply, Position,
-    Record, Trust, Version,
+    Record, Trust, Version, by_file,
 };
 pub use words::{DiskStep, RunStart, SpaceAct, SpaceEvent, Why};
 
@@ -211,10 +211,9 @@ impl Space {
                 trust: Trust::Whole,
             };
             let safe = self.safe.iter();
-            Some(
-                safe.map(|(file, mark)| (file.clone(), at_home(mark)))
-                    .collect(),
-            )
+            Some(by_file(
+                safe.map(|(file, mark)| (file.clone(), at_home(mark))),
+            ))
         } else {
             self.start.files.clone()
         };
@@ -307,7 +306,7 @@ impl Space {
             FilePlan::Remove => Some((file.clone(), None)),
             _ => None,
         };
-        let files: BTreeMap<_, _> = plans.iter().filter_map(fetch).collect();
+        let files = by_file(plans.iter().filter_map(fetch));
         if let (false, Some(from)) = (files.is_empty(), after) {
             let n = self.number();
             let step = DiskStep::NoteFetching;
@@ -348,7 +347,7 @@ impl Space {
             self.hold(record, acts);
         }
         let marks = home.into_iter().map(|(file, it)| (file, it.mark));
-        self.handed = marks.collect();
+        self.handed = by_file(marks);
         let start = Record::Start {
             after,
             files: self.handed.clone(),

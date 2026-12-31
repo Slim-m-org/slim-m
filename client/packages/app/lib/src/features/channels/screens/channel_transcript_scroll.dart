@@ -129,6 +129,15 @@ class TranscriptScrollTracker {
     if (wasAtLatest) markRead(_latestSeq, _lastReadSeq, _manuallyUnread);
   }
 
+  /// A jump has put its row in place, which moves the list during layout and
+  /// so tells no scroll listener. Far from the latest one the arrow shows at
+  /// once: nobody scrolled there, so there is no direction to wait for.
+  void landed() {
+    if (_disposed || !controller.hasClients) return;
+    _onScrollChanged();
+    if (_scrolledAwayEnough) scrolledAway.value = true;
+  }
+
   /// Marks read again against the last seqs seen, for a reader who could not
   /// see the newest message until now (a window just brought to the front).
   void markReadIfAtLatest() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! `role_colors` on a profile: every member can colour a name by its highest
-//! coloured role without `GET /roles`, which needs MANAGE_ROLES.
+//! coloured role without `GET /roles`, which needs MANAGE_ROLES. `role_colors_rgb` lies beside it
+//! and says the exact colours.
 
 use axum::Router;
 use axum::http::StatusCode;
@@ -225,4 +226,32 @@ async fn a_colour_change_reaches_the_roster_and_author_lookups() {
         .call("GET", &format!("/users/{}", w.bob), &w.reader, Value::Null)
         .await;
     assert_eq!(single["role_colors"], json!([9]));
+}
+
+#[tokio::test]
+async fn exact_colours_lie_beside_the_nearest_ones_wherever_a_member_is_read() {
+    let w = world().await;
+    let exact = w.role("Exact", None).await;
+    let uri = format!("/roles/{exact}");
+    let body = json!({"color_rgb": 0xFF_0000});
+    let (status, _) = w.call("PATCH", &uri, &w.admin, body).await;
+    assert_eq!(status, StatusCode::OK);
+    let index = w.role("Index", Some(6)).await;
+    let plain = w.role("Plain", None).await;
+    for role in [&exact, &index, &plain] {
+        w.grant(&w.bob, role).await;
+    }
+    let by_name = |role: &Value| match role.as_str() {
+        Some("Exact") => (json!(6), json!(0xFF_0000)),
+        Some("Index") => (json!(6), Value::Null),
+        _ => (Value::Null, Value::Null),
+    };
+    let path = format!("/users/{}", w.bob);
+    let (_, single) = w.call("GET", &path, &w.reader, Value::Null).await;
+    for bob in [w.listed(&w.bob).await, w.resolved(&w.bob).await, single] {
+        let names = bob["roles"].as_array().unwrap();
+        let (near, exact): (Vec<_>, Vec<_>) = names.iter().map(by_name).unzip();
+        assert_eq!(bob["role_colors"], json!(near));
+        assert_eq!(bob["role_colors_rgb"], json!(exact));
+    }
 }

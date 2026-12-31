@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
@@ -12,22 +13,36 @@ import '../../settings/widgets/settings_detail_row.dart';
 import '../../settings/widgets/settings_disclosure.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../../discord_sync/providers/discord_sync.dart';
+import '../providers/host_move.dart';
 import '../providers/move_server_report.dart';
 import '../providers/move_server_words.dart';
 
 /// A server can lose thousands of files; the rest is only counted.
 const _maxShown = 50;
 
-class MoveServerOutcome extends StatelessWidget {
-  const MoveServerOutcome(this.import, {super.key, this.newer});
+class MoveServerOutcome extends ConsumerWidget {
+  const MoveServerOutcome(
+    this.import, {
+    super.key,
+    this.newer,
+    this.host,
+    this.isBotLeftSaid = false,
+  });
+
+  /// The card above already says that the host's bot left.
+  final bool isBotLeftSaid;
 
   final api.DiscordImport import;
+
+  /// What the host's page says of the newest one, when it was with the host's bot.
+  final api.DiscordHostMove? host;
 
   /// One that was cancelled or failed since.
   final api.DiscordImport? newer;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final report = import.report;
     final groups = groupedReport(report?.differences ?? const []);
     return Column(
@@ -41,15 +56,24 @@ class MoveServerOutcome extends StatelessWidget {
           children: [
             _summary(report),
             if (newer case final newer?)
-              MoveServerNewerEnded(newer, since: import),
+              MoveServerNewerEnded(newer, since: import, host: host)
+            else if (_ending case final ending?)
+              SettingsInfoLine(ending, warn: true),
             if (import.problem case final problem?
                 when import.state == api.DiscordImportState.failed)
               SettingsCardBlock(
                 children: [AppErrorState(message: sentenceCase(problem))],
               ),
-            if (newer != null || import.state != api.DiscordImportState.done)
-              if (import.origin == api.ImportOrigin.discord)
-                const SettingsInfoLine(botAfterwards),
+            if (usedOwnBot(import) && !ref.watch(discordSyncGoesOnProvider))
+              const SettingsInfoLine(botAfterwards)
+            else if (import.origin == api.ImportOrigin.slack &&
+                newer == null &&
+                import.state == api.DiscordImportState.done)
+              const SettingsInfoLine(exportAfterwards),
+            if (!isBotLeftSaid &&
+                (newer ?? import).botOfHost &&
+                host?.botLeftAt != null)
+              SettingsInfoLine('The bot has left ${host!.serverName}.'),
           ],
         ),
         if (groups.isNotEmpty)
@@ -60,12 +84,14 @@ class MoveServerOutcome extends StatelessWidget {
                 : null,
             children: [
               for (final MapEntry(:key, :value) in groups.entries)
-                _Group(key, value, import.origin),
+                _Group(key, value, import),
             ],
           ),
       ],
     );
   }
+
+  String? get _ending => import.botOfHost ? host?.ending : null;
 
   Widget _summary(api.DiscordImportReport? report) {
     final (icon, title) = switch (import.state) {
@@ -91,16 +117,37 @@ class MoveServerOutcome extends StatelessWidget {
           'took ${roughTime(report.seconds)}',
         ],
       ].join(', '),
+      below: switch (report) {
+        final report? when report.smallerPictures > 0 => _Smaller(report),
+        _ => null,
+      },
     );
   }
+}
+
+/// What storing the pictures smaller was good for.
+class _Smaller extends StatelessWidget {
+  const _Smaller(this.report);
+
+  final api.DiscordImportReport report;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '${countOf(report.smallerPictures, 'image', 'images')} compressed, '
+    '${formatByteSize(report.smallerSavedBytes)} saved.',
+    style: AppText.caption.copyWith(
+      color: Theme.of(context).extension<AppTokens>()!.textSecondary,
+    ),
+  );
 }
 
 /// The one line a copy is worth that was cancelled or failed after the one
 /// whose report is shown, [since], or before any messages came at all.
 class MoveServerNewerEnded extends StatelessWidget {
-  const MoveServerNewerEnded(this.import, {super.key, this.since});
+  const MoveServerNewerEnded(this.import, {super.key, this.since, this.host});
 
   final api.DiscordImport import;
+  final api.DiscordHostMove? host;
   final api.DiscordImport? since;
 
   @override
@@ -112,6 +159,9 @@ class MoveServerNewerEnded extends StatelessWidget {
         ? 'A newer copy'
         : 'A newer copy of $name';
     final when = since == null ? 'before any messages came' : 'before its end';
+    if (host?.ending case final ending? when import.botOfHost) {
+      return SettingsInfoLine(ending, warn: true);
+    }
     return switch ((import.state, import.problem)) {
       (api.DiscordImportState.failed, final problem?) => SettingsCardBlock(
         children: [AppErrorState(message: sentenceCase(problem))],
@@ -126,20 +176,21 @@ class MoveServerNewerEnded extends StatelessWidget {
 }
 
 class _Group extends StatelessWidget {
-  const _Group(this.group, this.differences, this.origin);
+  const _Group(this.group, this.differences, this.import);
 
   final ReportGroup group;
   final List<api.DiscordImportDifference> differences;
-  final api.ImportOrigin origin;
+  final api.DiscordImport import;
 
   @override
   Widget build(BuildContext context) {
+    final origin = import.origin;
     final more = differences.length - _maxShown;
     return SettingsDisclosure(
       title: origin.told(group.title),
       summary: formatCount(differences.length),
       children: [
-        SettingsInfoLine(origin.told(group.hint), warn: group.warn),
+        SettingsInfoLine(origin.told(hintOf(group, import)), warn: group.warn),
         for (final difference in differences.take(_maxShown))
           _Difference(difference, origin),
         if (more > 0) SettingsInfoLine('And ${formatCount(more)} more.'),
@@ -163,8 +214,7 @@ class _Difference extends StatelessWidget {
         final detail? => origin.told(detail),
         null => null,
       },
-      // The line of the total says its number itself.
-      trailing: difference.count > 1 && difference.kind != 'files_failed'
+      trailing: difference.count > 1 && !saysItsNumber.contains(difference.kind)
           ? Text(
               formatCount(difference.count),
               style: AppText.caption.copyWith(

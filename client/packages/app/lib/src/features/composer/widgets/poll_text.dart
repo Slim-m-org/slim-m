@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../emoji/providers/emoji_catalog_provider.dart';
+import '../../messages/widgets/copied_mentions.dart' show withPeople;
 import '../../messages/widgets/message_text_spans.dart';
 
 class PollText extends ConsumerStatefulWidget {
@@ -49,7 +50,7 @@ class _PollTextState extends ConsumerState<PollText> {
       TextSpan(
         style: style,
         children: inlineTextSpans(
-          widget.text,
+          withPeople(widget.text, const []),
           customEmoji: ref.watch(customEmojiIndexProvider),
           ambientStyle: style,
           linkColor: tokens.accent,

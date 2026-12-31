@@ -178,6 +178,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('slimm.voice.dock_pinned'), [
       'canvas',
+      'call-hand',
       'soundboard',
     ]);
     await tester.pumpWidget(const SizedBox());

@@ -67,7 +67,7 @@ class DockUninstallRow extends StatelessWidget {
   Widget build(BuildContext context) => SettingsSectionCard(
     children: [
       SettingsDetailRow(
-        title: 'Remove from this space',
+        title: 'Remove from this Space',
         detail: 'Its permissions and role grants go too.',
         trailing: AppButton(
           label: 'Uninstall',

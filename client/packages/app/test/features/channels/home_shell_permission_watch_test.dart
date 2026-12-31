@@ -22,6 +22,7 @@ import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 
 import '../settings/home_shell_harness.dart';
+import '../../support/space_screens.dart';
 
 void main() {
   testWidgets('a RoleChanged refetches meProvider with only the shell '

@@ -34,18 +34,12 @@ class LinkedAccountPicture extends ConsumerWidget {
         )
         .valueOrNull;
     if (bytes == null) return fallback;
-    final edge = decodeEdge(context, size, minRatio: 2, oversample: 3);
     return ExcludeSemantics(
       child: UserAvatar(
         name: account.username,
         userId: null,
         size: size,
-        image: ResizeImage(
-          MemoryImage(bytes),
-          width: edge,
-          height: edge,
-          policy: ResizeImagePolicy.fit,
-        ),
+        image: shapedPicture(context, bytes, size),
       ),
     );
   }

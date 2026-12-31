@@ -11,6 +11,7 @@ use slimm_discord::ids::Snowflake;
 use slimm_discord::user::User;
 
 use super::caller::{Ask, At, Caller};
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::native::dto::Reactor;
@@ -165,7 +166,7 @@ async fn people(
         let next = format!("{path}?limit={PAGE_MAX}&after={}", segment(&cursor));
         native = caller.native.get(&next).await;
     }
-    found.sort_by_key(|user| user.id);
+    found.arrange_by_key(|user| user.id);
     let after = page.after.unwrap_or(Snowflake(0));
     let limit = page.limit.unwrap_or(PAGE).clamp(1, PAGE_MAX);
     let page = found.into_iter().filter(|user| user.id > after).take(limit);

@@ -25,7 +25,7 @@ import 'link_preview_store.dart';
 /// Held past the last watcher, sized past a transcript pane's worth of
 /// linked messages, so an ordinary scroll does not refetch every card.
 final _recentPreviews = KeepAliveCache(256);
-final _recentImages = KeepAliveCache(128);
+final _recentImages = FileKeepAliveCache(desktopMb: 16, phoneMb: 8);
 
 /// Links whose preview was refetched for a stale image token, so a token
 /// that stays dead (the image really is gone) costs one refetch, not a loop.
@@ -107,36 +107,42 @@ Future<void> _revalidate({
 /// A preview's proxied image bytes, keyed by its `imageToken`. Null on a
 /// stale token (a 404), the same fallback `avatarBytesProvider` makes.
 final linkPreviewImageBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List?, String>((ref, token) async {
-      _recentImages.hold(ref, token);
+    .family<Uint8List?, String>((ref, token) {
       var disposed = false;
       ref.onDispose(() => disposed = true);
       final api = ref.watch(apiProvider);
       final cache = ref.watch(linkPreviewCacheProvider);
       final key = linkPreviewImageKey(ref.watch(serverUrlProvider), token);
-      final stored = await cache.read(key);
-      if (stored != null) return stored;
-      try {
-        final fetched = await fetchRetrying(
-          ref,
-          () => api.fetchLinkPreviewImage(token),
-          isDisposed: () => disposed,
-        );
-        unawaited(cache.write(key, fetched.bytes));
-        return fetched.bytes;
-      } on NotFoundException catch (error, stack) {
-        AppLog.swallowed(
-          LogTag.ui,
-          'The link preview image is gone',
-          error,
-          stack,
-        );
-        return null;
-      } catch (_) {
-        // A cached failure would replay for every later view of this image.
-        _recentImages.release(token);
-        rethrow;
-      }
+      return _recentImages.file(
+        ref,
+        token,
+        name: key,
+        load: () async {
+          final stored = await cache.read(key);
+          if (stored != null) return stored;
+          try {
+            final fetched = await fetchRetrying(
+              ref,
+              () => api.fetchLinkPreviewImage(token),
+              isDisposed: () => disposed,
+            );
+            unawaited(cache.write(key, fetched.bytes));
+            return fetched.bytes;
+          } on NotFoundException catch (error, stack) {
+            AppLog.swallowed(
+              LogTag.ui,
+              'The link preview image is gone',
+              error,
+              stack,
+            );
+            return null;
+          } catch (_) {
+            // A cached failure would replay for every later view of this image.
+            _recentImages.release(token);
+            rethrow;
+          }
+        },
+      );
     });
 
 /// Opens a Spotify item from its link preview card; replaced in tests.

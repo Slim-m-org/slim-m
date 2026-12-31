@@ -13,6 +13,15 @@ import 'settings_search.dart';
 /// The default space above a section's title.
 const double kSettingsSectionTopGap = 28;
 
+/// Above a tab's first card when it has no title: close to the tabs, as a
+/// search field in its place is.
+const double kSettingsFirstCardGap = AppSpacing.s16;
+
+/// Above the first title of a pane that scrolls itself, which the frame has
+/// already moved [kSettingsFirstCardGap] down.
+const double kSettingsFirstTitleGap =
+    kSettingsSectionTopGap - kSettingsFirstCardGap;
+
 /// For a pane of many short cards, like Profile.
 const double kDenseSectionTopGap = 18;
 
@@ -118,7 +127,10 @@ class SettingsSectionCard extends StatelessWidget {
             children: [
               Expanded(child: header),
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                // Both put a button's middle level with the title's.
+                padding: EdgeInsets.only(
+                  bottom: AppTouchTargets.of(context) ? 0 : 6,
+                ),
                 child: trailing,
               ),
             ],

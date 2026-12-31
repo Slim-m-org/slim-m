@@ -119,3 +119,11 @@ An option without choices is free form and offers nothing.
 - Whether advertisement ever grows into a real interaction model. The `name`-keyed shape is left stable enough to support that later, but nothing here designs it.
 - The server-side ephemeral message primitive named above (built later, see decision 0037).
 - Any change to the pre-existing module-command newest-first collision resolution; this record only guarantees it does not add a second version of that problem.
+
+## Where a bot answers
+
+A bot limited by its own settings can still view channels it says nothing in.
+The server cannot know that, so the registration takes an optional `channels` list and the composer lists the bot's commands only there, in their threads, and in the private chat with the bot.
+There a command registered with `dm: false` is left out.
+This narrows the list only: messages are delivered as before.
+A bot left out of a channel does not hide another bot's command of the same name there.

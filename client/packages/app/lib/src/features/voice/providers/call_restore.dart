@@ -6,18 +6,20 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag;
 import 'package:slimm_data/data.dart' show ChannelKinds;
-import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
+import 'package:slimm_rtc/rtc.dart' show VoiceDisconnect, VoiceSessionState;
 
 import '../../../providers/app_lifecycle.dart' show phonePutAwayProvider;
 import '../../../providers/providers.dart';
 import '../../accounts/providers/account_slot.dart' show accountActiveProvider;
 import 'call_owner.dart' show otherAccountInCall;
+import 'join_ask.dart';
 import 'join_press.dart';
 import 'transcription_notice.dart';
 import 'voice_controller.dart';
@@ -40,6 +42,7 @@ class CallToRestore {
     required this.muted,
     this.deafened = false,
     this.restart = false,
+    this.tab,
   });
 
   final String channelId;
@@ -51,6 +54,9 @@ class CallToRestore {
   /// The app restarted itself, so the call comes back without asking.
   final bool restart;
 
+  /// Which running copy of the app wrote it; two browser tabs share one record.
+  final String? tab;
+
   String encode() => jsonEncode({
     'channel': channelId,
     'user': userId,
@@ -58,6 +64,7 @@ class CallToRestore {
     'muted': muted,
     'deafened': deafened,
     'restart': restart,
+    'tab': tab,
   });
 
   static CallToRestore? decode(String? raw) {
@@ -71,6 +78,7 @@ class CallToRestore {
         muted: json['muted'] as bool,
         deafened: json['deafened'] as bool? ?? false,
         restart: json['restart'] as bool? ?? false,
+        tab: json['tab'] as String?,
       );
     } catch (error, stack) {
       AppLog.swallowed(
@@ -85,6 +93,9 @@ class CallToRestore {
 
   CallToRestore restarting(DateTime now) => _with(at: now, restart: true);
 
+  /// The same call once its person is asked about it, so their yes is what brings it back.
+  CallToRestore asked() => _with(at: at, restart: false);
+
   CallToRestore _with({required DateTime at, required bool restart}) =>
       CallToRestore(
         channelId: channelId,
@@ -93,6 +104,7 @@ class CallToRestore {
         muted: muted,
         deafened: deafened,
         restart: restart,
+        tab: tab,
       );
 }
 
@@ -102,6 +114,7 @@ class CallRestore {
 
   final SharedPreferences _prefs;
   final DateTime Function() _now;
+  final String _tab = '${Random().nextInt(0x7fffffff)}';
 
   /// Process-wide: once the app is restarting or quitting, a call torn down on the way out says nothing.
   static bool _closing = false;
@@ -122,15 +135,19 @@ class CallRestore {
       at: _now(),
       muted: muted,
       deafened: deafened,
+      tab: _tab,
     );
     await _prefs.setString(callRestoreKey, call.encode());
   }
 
-  /// Drops [userId]'s record; another account's live call keeps its own.
+  /// Drops [userId]'s record; the live call of another account or tab keeps its own.
   Future<void> forget(String userId) async {
     if (_closing) return;
+    // A browser tab caches preferences, so another tab's write is read again.
+    await _prefs.reload();
     final stored = CallToRestore.decode(_prefs.getString(callRestoreKey));
     if (stored != null && stored.userId != userId) return;
+    if (stored?.tab != null && stored?.tab != _tab) return;
     await _prefs.remove(callRestoreKey);
   }
 
@@ -301,9 +318,12 @@ final rejoinRestoredCallProvider =
     Provider<Future<void> Function(CallToRestore call)>(
       (ref) => (call) async {
         final voice = ref.read(voiceControllerProvider.notifier);
-        await (call.muted
-            ? voice.joinMuted(call.channelId)
-            : voice.join(call.channelId));
+        final ask = call.restart
+            ? JoinAsk.comeback(
+                uncheckedMessage: VoiceDisconnect.connectionLost.message,
+              )
+            : JoinAsk.press;
+        await voice.joinAs(call.channelId, ask, muted: call.muted);
         if (!call.deafened) return;
         if (!await _connects(ref, call.channelId)) return;
         if (!ref.read(voiceFlagsAtOnce).deafened) await voice.toggleDeafen();

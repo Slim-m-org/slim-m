@@ -155,7 +155,7 @@ impl Pack {
         part: (u64, u64),
     ) -> mpsc::Receiver<io::Result<Bytes>> {
         let (send, receive) = mpsc::channel(4);
-        tokio::task::spawn_blocking(move || {
+        crate::blocking::blocking(move || {
             let give = |bytes| send.blocking_send(Ok(bytes)).is_ok();
             if let Err(error) = write(&folder, &self.entries, self.mtime, part, give) {
                 tracing::error!(%error, "the pack could not be read to its end");

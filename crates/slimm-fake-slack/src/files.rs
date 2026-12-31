@@ -25,6 +25,33 @@ pub fn picture() -> Vec<u8> {
     png.into_inner()
 }
 
+/// The header of a video from a phone: 1920 by 1080 lying down, to be turned by a quarter.
+pub fn video() -> Vec<u8> {
+    let part = |kind: &[u8; 4], content: &[u8]| {
+        let size = (content.len() as u32 + 8).to_be_bytes();
+        [&size, &kind[..], content].concat()
+    };
+    let numbers = |all: &[u32]| {
+        all.iter()
+            .flat_map(|n| n.to_be_bytes())
+            .collect::<Vec<u8>>()
+    };
+    let turn = numbers(&[0, 1 << 16, 0, u32::MAX << 16, 0, 0, 0, 0, 1 << 30]);
+    let place = numbers(&[1920 << 16, 1080 << 16]);
+    let place = [numbers(&[1]), vec![0; 36], turn, place].concat();
+    let mut entry = vec![0; 78];
+    entry[24..28].copy_from_slice(&numbers(&[1920 << 16 | 1080]));
+    let samples = [numbers(&[0, 1]), part(b"avc1", &entry)].concat();
+    let samples = part(b"minf", &part(b"stbl", &part(b"stsd", &samples)));
+    let kind = part(b"hdlr", &[&[0; 8], &b"vide"[..], &[0; 13]].concat());
+    let track = [
+        part(b"tkhd", &place),
+        part(b"mdia", &[kind, samples].concat()),
+    ];
+    let movie = part(b"moov", &part(b"trak", &track.concat()));
+    [part(b"ftyp", b"isom\0\0\x02\0isom"), movie].concat()
+}
+
 async fn file(Path((id, name)): Path<(String, String)>, uri: Uri) -> Response {
     let is_let_in = |query: &str| query.contains("t=xoxe-") && !query.contains("expired");
     if !uri.query().is_some_and(is_let_in) {
@@ -37,6 +64,7 @@ async fn file(Path((id, name)): Path<(String, String)>, uri: Uri) -> Response {
     match name.rsplit('.').next() {
         _ if id.contains("GONE") => StatusCode::NOT_FOUND.into_response(),
         Some("png") => ([(header::CONTENT_TYPE, "image/png")], picture()).into_response(),
+        Some("mp4") => ([(header::CONTENT_TYPE, "video/mp4")], video()).into_response(),
         _ => ([(header::CONTENT_TYPE, "text/plain")], bytes_of(&id)).into_response(),
     }
 }

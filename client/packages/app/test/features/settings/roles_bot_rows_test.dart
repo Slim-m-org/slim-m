@@ -94,7 +94,7 @@ Future<void> _pump(
               builder: (context, state) => Scaffold(body: home),
             ),
             GoRoute(
-              path: Routes.adminBots,
+              path: Routes.spaceSettings,
               builder: (context, state) => const Text('bots page'),
             ),
           ],

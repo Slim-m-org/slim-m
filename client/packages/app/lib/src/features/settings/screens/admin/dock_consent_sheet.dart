@@ -202,7 +202,7 @@ class _DockConsentSheetState extends State<DockConsentSheet> {
         ] else
           Text(
             dockRunsCode(_manifest)
-                ? 'It runs code on your server with no access to your space.'
+                ? 'It runs code on your server with no access to your Space.'
                 : dockNoAccessNote,
             style: AppText.body.copyWith(color: tokens.textSecondary),
           ),

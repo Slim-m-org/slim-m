@@ -15,6 +15,7 @@ use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::privates::MOST;
+use crate::arrange::Arrange as _;
 
 /// How long the first answer waits, so that a small server is counted in it.
 const WAITS: Duration = Duration::from_secs(10);
@@ -75,9 +76,9 @@ impl Counts {
             .filter(|channel| has_messages(channel))
             .cloned()
             .collect();
-        holding.sort_by_key(|channel| std::cmp::Reverse(guess(channel, before)));
+        holding.arrange_by_key(|channel| std::cmp::Reverse(guess(channel, before)));
         let into = found.clone();
-        let task = tokio::spawn(async move {
+        let task = crate::blocking::detached(async move {
             tokio::join!(
                 messages(&source, &holding, &into),
                 private_threads(&source, &holding, &into)

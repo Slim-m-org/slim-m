@@ -128,6 +128,23 @@ fn png(b: &[u8]) -> Option<(u32, u32, bool)> {
     }
 }
 
+/// Whether a PNG says its colours are not the usual ones: a profile or a colour space of its own,
+/// or a brightness curve or primaries that no `sRGB` chunk overrides.
+pub(super) fn png_has_own_colours(b: &[u8]) -> bool {
+    let (mut at, mut is_described, mut is_usual) = (8, false, false);
+    while let (Some(len), Some(kind)) = (be32(b, at), b.get(at + 4..at + 8)) {
+        match kind {
+            b"iCCP" | b"cICP" => return true,
+            b"gAMA" | b"cHRM" => is_described = true,
+            b"sRGB" => is_usual = true,
+            b"IDAT" | b"IEND" => break,
+            _ => {}
+        }
+        at += 12 + len as usize;
+    }
+    is_described && !is_usual
+}
+
 /// The frame size is in the first start-of-frame segment; scanning stops at
 /// start-of-scan, which no well-formed JPEG reaches before one.
 fn jpeg(b: &[u8]) -> Option<(u32, u32, bool)> {
@@ -175,15 +192,36 @@ pub fn jpeg_coefficient_bytes_per_pixel(bytes: &[u8]) -> u64 {
     let Some((0xC2 | 0xC6 | 0xCA | 0xCE, _, _, at)) = jpeg_frame(bytes) else {
         return 0;
     };
-    let count = bytes.get(at + 9).copied().map_or(0, usize::from);
-    let sampling: Vec<(u64, u64)> = (0..count)
-        .filter_map(|i| bytes.get(at + 11 + 3 * i).copied())
-        .map(|hv| (u64::from(hv >> 4).max(1), u64::from(hv & 15).max(1)))
-        .collect();
+    let sampling = jpeg_sampling(bytes, at);
     let max_h = sampling.iter().map(|s| s.0).max().unwrap_or(1);
     let max_v = sampling.iter().map(|s| s.1).max().unwrap_or(1);
     let samples: u64 = sampling.iter().map(|s| s.0 * s.1).sum();
     (2 * samples).div_ceil(max_h * max_v)
+}
+
+/// The sampling factors, across and down, of each component of the frame that begins at `at`.
+fn jpeg_sampling(bytes: &[u8], at: usize) -> Vec<(u64, u64)> {
+    let count = bytes.get(at + 9).copied().map_or(0, usize::from);
+    (0..count)
+        .filter_map(|i| bytes.get(at + 11 + 3 * i).copied())
+        .map(|hv| (u64::from(hv >> 4).max(1), u64::from(hv & 15).max(1)))
+        .collect()
+}
+
+/// How many pixels share one colour in a JPEG, across and down: 2 and 2 where both are halved.
+pub fn jpeg_chroma(bytes: &[u8]) -> (u8, u8) {
+    let Some((_, _, _, at)) = jpeg_frame(bytes) else {
+        return (1, 1);
+    };
+    let sampling = jpeg_sampling(bytes, at);
+    let [light, colours @ ..] = &sampling[..] else {
+        return (1, 1);
+    };
+    // The finer of the two colours decides.
+    let across = colours.iter().map(|it| it.0).max().unwrap_or(light.0);
+    let down = colours.iter().map(|it| it.1).max().unwrap_or(light.1);
+    let shared = |light: u64, colour: u64| u8::try_from(light / colour).unwrap_or(1).max(1);
+    (shared(light.0, across), shared(light.1, down))
 }
 
 /// The canvas of a GIF whose later blocks lie past what was read. It is reported as animated,
@@ -251,7 +289,7 @@ fn walk_gif(r: &mut impl Read) -> Option<(u32, u32, bool)> {
 pub async fn gif_file(blob: &BlobRef) -> Option<ImageHeader> {
     let blob = blob.clone();
     let walked =
-        tokio::task::spawn_blocking(move || walk_gif(&mut BufReader::new(blob.open_sync().ok()?)))
+        crate::blocking::blocking(move || walk_gif(&mut BufReader::new(blob.open_sync().ok()?)))
             .await
             .ok()??;
     let (width, height, animated) = walked;

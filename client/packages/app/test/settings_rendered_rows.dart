@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/main.dart' show appChromeBuilder;
+import 'package:slimm_app/src/features/host/providers/host.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
 import 'package:slimm_app/src/features/settings/widgets/appearance_theme_card.dart';
@@ -30,6 +31,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'features/voice/voice_snapshot_fixtures.dart'
     show SnapshotVoiceController;
+import 'support/made_up_host.dart';
 import 'ui_snapshot_support.dart';
 
 /// One settings row as rendered: its label and whatever describes it.
@@ -49,6 +51,7 @@ Future<({ProviderContainer container, SlimmDatabase db})> pumpSettingsAt(
     extraOverrides: [
       // The pane for an import only exists for an owner who has one.
       hasImportProvider.overrideWithValue(true),
+      hostProvider.overrideWith(() => StillHost(exampleHost('nothing'))),
       roleLadderProvider.overrideWithValue(
         RoleLadder(permissions: Perm.all, isOwner: true),
       ),

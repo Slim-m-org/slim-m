@@ -21,13 +21,13 @@ import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/bots_screen.dart';
 import 'package:slimm_app/src/widgets/toast_overlay.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -124,11 +124,13 @@ void main() {
       return http.Response('{}', 200);
     });
 
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
 
     expect(find.text(_botToken), findsOneWidget);
+    expect(find.text('Username'), findsNothing, reason: 'the sheet closed');
 
     // A rebuild must not take it away; there is no second chance to read it.
     await tester.pump();
@@ -157,8 +159,9 @@ void main() {
       );
     });
 
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
     expect(find.text(_botToken), findsOneWidget);
 
@@ -299,21 +302,22 @@ void main() {
       return http.Response('[]', 200);
     });
 
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Copy env block'));
+    await tester.tap(find.byTooltip('Copy .env lines'));
     await tester.pump();
 
     expect(
       copied,
       'SLIMM_URL=http://localhost:8080\nSLIMM_BOT_TOKEN=$_botToken\n',
     );
-    expect(find.textContaining('SLIMM_BOT_TOKEN'), findsNothing);
+    expect(find.textContaining('SLIMM_BOT_TOKEN='), findsNothing);
 
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppButton, 'Copy env block'), findsNothing);
+    expect(find.byTooltip('Copy .env lines'), findsNothing);
   });
 
   testWidgets('a revoked bot stays listed, with no Revoke item left', (
@@ -346,7 +350,8 @@ void main() {
   ) async {
     await _pump(tester, (request) => http.Response('[]', 200));
 
-    expect(find.byType(AppToggle), findsOneWidget);
+    await openCreateSheet(tester, 'Create bot');
+    expect(find.byType(AppToggle), findsOneWidget, reason: 'Hide bots');
     expect(find.text('None granted'), findsOneWidget);
 
     await tester.tap(find.text('Permissions'));
@@ -360,6 +365,7 @@ void main() {
     (tester) async {
       await _pump(tester, (request) => http.Response('[]', 200));
 
+      await openCreateSheet(tester, 'Create bot');
       final field = tester.getRect(find.text('Username')).left;
       final permissions = tester.getRect(find.text('Permissions')).left;
       expect(permissions, closeTo(field, 1));
@@ -389,13 +395,14 @@ void main() {
       return http.Response('[]', 200);
     }, mine: Perm.sendMessages | Perm.viewChannel);
 
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper');
     await tester.tap(find.text('Permissions'));
     await tester.pumpAndSettle();
     toggle(tester, 'Send messages').onChanged!(true);
     await tester.pump();
     expect(find.text('1 granted'), findsOneWidget);
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
 
     expect(body?['username'], 'helper');
@@ -428,6 +435,7 @@ void main() {
       return http.Response('[]', 200);
     });
 
+    await openCreateSheet(tester, 'Create bot');
     final prefixField = find.bySemanticsLabel('Bot command prefix');
     expect(
       tester.widget<TextField>(find.byType(TextField).at(1)).controller?.text,
@@ -437,7 +445,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'helper');
     await tester.enterText(find.byType(TextField).at(1), '~');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
 
     expect(body?['prefix'], '~');
@@ -472,6 +480,7 @@ void main() {
       (request) => http.Response('[]', 200),
       mine: Perm.viewChannel,
     );
+    await openCreateSheet(tester, 'Create bot');
     await tester.tap(find.text('Permissions'));
     await tester.pumpAndSettle();
 
@@ -485,7 +494,8 @@ void main() {
       if (request.method == 'POST') posted = true;
       return http.Response('[]', 200);
     });
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await openCreateSheet(tester, 'Create bot');
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
     expect(posted, isFalse);
   });
@@ -497,8 +507,9 @@ void main() {
       if (request.method == 'POST') return http.Response('down', 500);
       return http.Response('[]', 200);
     });
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
     expect(find.textContaining('create the bot'), findsOneWidget);
     expect(errorToasts(tester), isEmpty);

@@ -14,6 +14,7 @@ use slimm_discord_reader::ReadError;
 
 use super::job::{Job, Stop, note};
 use super::layout::chosen;
+use crate::arrange::Arrange as _;
 use crate::discord::channel_extras::{ChannelExtras, ThreadExtra};
 use crate::hub::Event;
 use crate::store::Store;
@@ -47,7 +48,7 @@ pub(super) async fn left_out(job: &Job, threads: &[Channel]) -> anyhow::Result<H
     let ids: Vec<_> = threads.iter().map(|thread| here(thread)).collect();
     let (known, all) = job.state.store.private_threads_here(&ids).await?;
     threads.retain(|thread| !known.contains(&here(thread)));
-    threads.sort_by_key(|thread| {
+    threads.arrange_by_key(|thread| {
         let last = thread.last_message.unwrap_or(thread.id);
         (thread.is_archived, std::cmp::Reverse(last))
     });

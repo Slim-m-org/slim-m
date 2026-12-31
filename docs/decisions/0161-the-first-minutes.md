@@ -80,3 +80,7 @@ A client reads a server too old to say so as having them.
   They are signed in when both name and password are right, and told the name is taken when the password is not.
 - A slip in a new password that nobody looked at locks the account until an admin helps.
 - Fewer new members will set a picture on their first day.
+
+## Added 2026-12-30
+
+The button that turns to creating an account now reads "Create an account" at a Space never signed in to, and is as wide as the primary one (decision 0175).

@@ -4,7 +4,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,15 +16,29 @@ import '../../../widgets/run_guarded.dart';
 import '../../settings/widgets/settings_info_line.dart';
 import '../../settings/widgets/settings_meter_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
+import '../providers/host_move.dart';
 import '../providers/move_server.dart';
+import '../providers/move_server_line.dart';
 import '../providers/move_server_steps.dart';
 import '../providers/move_server_words.dart' show OriginWords;
+import 'move_server_host.dart';
 import 'move_server_step_list.dart';
 
 class MoveServerProgress extends ConsumerStatefulWidget {
-  const MoveServerProgress(this.import, {super.key});
+  const MoveServerProgress(
+    this.import, {
+    super.key,
+    this.isStuck = false,
+    this.host,
+  });
 
   final api.DiscordImport import;
+
+  /// The host waits for something else first, which a card above asks for.
+  final bool isStuck;
+
+  /// What the host's page says of it, when it goes with the host's bot.
+  final api.DiscordHostMove? host;
 
   @override
   ConsumerState<MoveServerProgress> createState() => _MoveServerProgressState();
@@ -34,9 +47,6 @@ class MoveServerProgress extends ConsumerStatefulWidget {
 class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
     with GuardedActionState<MoveServerProgress> {
   bool _busy = false;
-
-  /// The highest seen: going on after a pause repeats the first steps quickly.
-  late double _whole;
 
   Future<void> _run(String whatFailed, Future<void> Function() action) async {
     setState(() => _busy = true);
@@ -50,43 +60,38 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
       context,
       title: 'Stop this copy?',
       message:
-          'What is here already stays, and you can remove it afterwards. A new '
-          'copy goes on from there; '
-          '${widget.import.origin == api.ImportOrigin.slack ? 'you choose the export again' : 'the owner on Discord agrees again'}.',
+          'What is here already stays, and you can remove it afterwards. A '
+          'new copy continues from there; $_again.',
       confirmLabel: 'Stop copying',
       cancelLabel: 'Keep going',
     );
     if (confirmed && mounted) await _run('stop the copy', actions.cancel);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _whole = wholeShare(widget.import);
-  }
-
-  @override
-  void didUpdateWidget(MoveServerProgress old) {
-    super.didUpdateWidget(old);
-    final now = wholeShare(widget.import);
-    final isSame = old.import.id == widget.import.id;
-    _whole = isSame ? math.max(_whole, now) : now;
-  }
+  /// What a new copy asks of the owner once more.
+  String get _again => switch (widget.import) {
+    api.DiscordImport(origin: api.ImportOrigin.slack) =>
+      'you choose the export again',
+    api.DiscordImport(botOfHost: true) => 'you add the bot again',
+    _ => 'the owner on Discord agrees again',
+  };
 
   @override
   Widget build(BuildContext context) {
     final import = widget.import;
     final paused = import.state == api.DiscordImportState.paused;
     final wantsToken = wantsAnotherToken(import);
+    final host = import.botOfHost ? widget.host : null;
+    final repair = host?.repair;
+    final whole = ref.watch(highestShareProvider).of(import, host);
     final now = stepOf(import);
     final steps = stepsOf(import);
     final time = timeLeftWords(import);
     return SettingsSectionCard(
-      title: paused
-          ? '${import.guildName ?? 'The copy'} is paused'
-          : 'Copying ${import.guildName ?? 'your server'}',
+      topGap: AppSpacing.s16,
       children: [
-        if (pauseWords(import) case final words? when paused && !wantsToken)
+        if (pauseWords(import) case final words?
+            when paused && !widget.isStuck && (!wantsToken || import.botOfHost))
           SettingsCardBlock(
             children: [
               AppErrorState(message: import.origin.told(sentenceCase(words))),
@@ -95,11 +100,12 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
         SettingsMeterRow(
           label:
               'Step ${steps.indexOf(now) + 1} of ${steps.length}: ${now.title}',
-          value: '${(_whole * 100).round()}%',
-          of: paused || time == null ? null : '- $time',
-          fraction: _whole,
+          value: '${(whole * 100).round()}%',
+          fraction: whole,
         ),
-        if (waitWords(import.progress) case final words? when !paused)
+        if (host != null && repair != null && !widget.isStuck)
+          MoveServerRepair(host)
+        else if (waitWords(import.progress) case final words? when !paused)
           Semantics(
             liveRegion: true,
             child: SettingsInfoLine(import.origin.told(words), warn: true),
@@ -108,18 +114,25 @@ class _MoveServerProgressState extends ConsumerState<MoveServerProgress>
         SettingsCardBlock(
           gap: AppSpacing.s12,
           children: [
-            _buttons(paused, canContinue: !wantsToken),
+            _buttons(paused, canContinue: !wantsToken && !widget.isStuck),
             if (actionError case final error?)
               AppErrorState(message: error, onDismiss: clearActionError),
           ],
         ),
-        SettingsInfoLine(
-          paused
-              ? wantsToken
-                    ? 'It goes on once the bot has its new token.'
-                    : 'Continue goes on from the same place.'
-              : canCloseWords,
-        ),
+        if (repair != null)
+          const SettingsInfoLine('What is here stays.')
+        else if (!paused) ...[
+          // Below the buttons, which would jump when it comes and goes above them.
+          if (time != null) SettingsInfoLine(sentenceCase(time)),
+          const SettingsInfoLine(canCloseWords),
+        ] else if (!wantsToken && !widget.isStuck)
+          const SettingsInfoLine('Continue resumes where it stopped.')
+        else if (wantsToken && !import.botOfHost)
+          const SettingsInfoLine('It resumes once the bot has its new token.'),
+        if (paused && host != null && repair == null)
+          SettingsInfoLine(
+            'The bot stays in ${host.serverName} and is offline there.',
+          ),
         const SettingsInfoLine('Everybody can use the Space meanwhile.'),
       ],
     );

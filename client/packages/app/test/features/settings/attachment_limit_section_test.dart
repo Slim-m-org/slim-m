@@ -14,10 +14,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/attachment_limit_section.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/largest_file_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
+import '../../support/settings_select.dart';
 import '../../support/toast_host.dart';
 
 const _mib = 1024 * 1024;
@@ -51,11 +52,11 @@ Widget _app(MockClient client) => ProviderScope(
   ],
   child: MaterialApp(
     theme: buildTheme(Brightness.dark, AppTokens.dark),
-    home: const Scaffold(
-      body: SingleChildScrollView(child: AttachmentLimitSection()),
-    ),
+    home: const Scaffold(body: SingleChildScrollView(child: LargestFileRow())),
   ),
 );
+
+const _label = 'Largest file';
 
 MockClient _server({
   required int serverMax,
@@ -79,15 +80,13 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_app(_server(serverMax: 2048 * _mib)));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
-    expect(find.text('Attachment size limit'), findsWidgets);
-    for (final label in ['25 MB', '100 MB', '500 MB', '1 GB']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.text('5 GB'), findsNothing);
-    expect(find.text('10 GB'), findsNothing);
-    expect(find.text('Server maximum'), findsOneWidget);
+    expect(shownChoice(tester, _label), 'Server maximum');
+    expect(
+      [for (final c in selectRow(tester, _label).choices) c.label],
+      ['25 MB', '100 MB', '500 MB', '1 GB', 'Server maximum'],
+    );
   });
 
   testWidgets('choosing a preset patches its size in bytes', (tester) async {
@@ -95,14 +94,11 @@ void main() {
     await tester.pumpWidget(
       _app(_server(serverMax: 2048 * _mib, patches: patches)),
     );
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('500 MB'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('500 MB'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
+    await choose(tester, _label, '500 MB');
 
     expect(patches, [500 * _mib]);
+    expect(shownChoice(tester, _label), '500 MB');
   });
 
   testWidgets('Server maximum clears the admin limit with 0', (tester) async {
@@ -112,12 +108,8 @@ void main() {
         _server(serverMax: 2048 * _mib, current: 100 * _mib, patches: patches),
       ),
     );
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Server maximum'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Server maximum'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
+    await choose(tester, _label, 'Server maximum');
 
     expect(patches, [0]);
   });
@@ -128,46 +120,32 @@ void main() {
     await tester.pumpWidget(
       _app(_server(serverMax: 2048 * _mib, refusePatch: true)),
     );
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('100 MB'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('100 MB'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AppErrorState), findsOneWidget);
-    expect(errorToasts(tester), isEmpty);
-  });
-
-  testWidgets('fits a phone width without overflowing', (tester) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(_server(serverMax: 10240 * _mib)));
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(find.text('10 GB'), findsOneWidget);
-  });
-
-  testWidgets('every choice, Server maximum included, sits on screen at 360', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      _app(_server(serverMax: 20480 * _mib, current: 7 * 1024 * _mib)),
-    );
     await pumpFrames(tester);
+    await choose(tester, _label, '100 MB');
 
-    for (final label in ['25 MB', '10 GB', '7 GB', 'Server maximum']) {
-      final rect = tester.getRect(find.text(label));
-      expect(rect.left, greaterThanOrEqualTo(0), reason: label);
-      expect(rect.right, lessThanOrEqualTo(360), reason: label);
-    }
-    final selected = tester.getRect(find.text('7 GB'));
-    expect(selected.height, greaterThan(0));
-    expect(tester.takeException(), isNull);
+    expect(find.byWidgetPredicate((w) => w is AppErrorState), findsOneWidget);
+    expect(errorToasts(tester), isEmpty);
+    expect(shownChoice(tester, _label), 'Server maximum');
   });
+
+  testWidgets(
+    'every choice, one between the presets too, is on screen at 360',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(_server(serverMax: 20480 * _mib, current: 7 * 1024 * _mib)),
+      );
+      await pumpFrames(tester);
+      await openChoices(tester, _label);
+
+      for (final label in ['25 MB', '10 GB', '7 GB', 'Server maximum']) {
+        final rect = tester.getRect(find.text(label).last);
+        expect(rect.left, greaterThanOrEqualTo(0), reason: label);
+        expect(rect.right, lessThanOrEqualTo(360), reason: label);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

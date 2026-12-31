@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The two optional services that sit in calls: the call-audio listener (decision 0105) and the
-//! bridge for Discord voice bots (docs/discord-compat/voice.md). The server dials both.
+//! The optional services beside the server that it dials: the call-audio listener (decision 0105)
+//! and the bridge for Discord voice bots (docs/discord-compat/voice.md), which sit in calls, and
+//! the transcoder that makes videos smaller (decision 0180).
 
 use super::Config;
 
-/// The shortest secret accepted for either.
+/// The shortest secret accepted for any of them.
 pub const MIN_SIDECAR_SECRET_CHARS: usize = 32;
 
 /// Where the call-audio listener is and how to authenticate to it.
@@ -36,14 +37,16 @@ impl BridgeSettings {
 /// when it has no address.
 fn checked(
     prefix: &str,
+    scheme: &str,
     url: Option<&str>,
     secret: Option<&str>,
 ) -> anyhow::Result<Option<(String, String)>> {
     let Some(url) = url else {
         return Ok(None);
     };
-    if !(url.starts_with("ws://") || url.starts_with("wss://")) {
-        anyhow::bail!("{prefix}_URL ({url}) must start with ws:// or wss://");
+    let rest = url.strip_prefix(scheme).unwrap_or_default();
+    if !(rest.starts_with("://") || rest.starts_with("s://")) {
+        anyhow::bail!("{prefix}_URL ({url}) must start with {scheme}:// or {scheme}s://");
     }
     crate::sidecar_url::validate(url, &format!("{prefix}_URL"))?;
     let secret = secret.unwrap_or_default();
@@ -62,7 +65,7 @@ impl Config {
             self.listener_url.as_deref(),
             self.listener_secret.as_deref(),
         );
-        let Some((url, secret)) = checked("SLIMM_LISTENER", url, secret)? else {
+        let Some((url, secret)) = checked("SLIMM_LISTENER", "ws", url, secret)? else {
             return Ok(None);
         };
         Ok(Some(ListenerSettings {
@@ -76,7 +79,7 @@ impl Config {
     pub fn voice_bridge_settings(&self) -> anyhow::Result<Option<BridgeSettings>> {
         let url = self.voice_bridge_url.as_deref();
         let secret = self.voice_bridge_secret.as_deref();
-        let Some((url, secret)) = checked("SLIMM_VOICE_BRIDGE", url, secret)? else {
+        let Some((url, secret)) = checked("SLIMM_VOICE_BRIDGE", "ws", url, secret)? else {
             return Ok(None);
         };
         Ok(Some(BridgeSettings {
@@ -84,6 +87,13 @@ impl Config {
             secret,
             livekit_url: self.livekit_url_or(self.voice_bridge_livekit_url.as_deref())?,
         }))
+    }
+
+    /// The video transcoder's address and secret, or `None` when its URL is unset.
+    pub fn video_transcoder_settings(&self) -> anyhow::Result<Option<(String, String)>> {
+        let url = self.video_transcoder_url.as_deref();
+        let secret = self.video_transcoder_secret.as_deref();
+        checked("SLIMM_VIDEO_TRANSCODER", "http", url, secret)
     }
 
     /// The address a service was given for LiveKit, or else the one clients use.
@@ -123,5 +133,29 @@ mod tests {
         ] {
             assert!(config(url, secret).voice_bridge_settings().is_err());
         }
+    }
+
+    #[test]
+    fn the_video_transcoder_needs_a_private_address_and_a_long_secret() {
+        let secret = "s".repeat(32);
+        let settings = |url: &str, secret: &str| {
+            let config = Config {
+                video_transcoder_url: Some(url.to_owned()),
+                video_transcoder_secret: Some(secret.to_owned()),
+                ..Config::default()
+            };
+            config.video_transcoder_settings()
+        };
+        assert!(
+            Config::default()
+                .video_transcoder_settings()
+                .unwrap()
+                .is_none()
+        );
+        assert!(settings("http://video-transcoder-api:9600", &secret).is_ok());
+        assert!(settings("https://videos.example.com", &secret).is_ok());
+        assert!(settings("ws://video-transcoder-api:9600", &secret).is_err());
+        assert!(settings("http://videos.example.com", &secret).is_err());
+        assert!(settings("http://video-transcoder-api:9600", "short").is_err());
     }
 }

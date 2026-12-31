@@ -6,15 +6,20 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart' as api;
+
 import '../../messages/providers/message_search.dart'
     show matchedAttachmentName, matchedVoiceTranscript;
 import '../../messages/providers/message_search_query.dart';
 import '../../messages/providers/posted_as.dart';
+
 import 'package:slimm_design_system/design_system.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../providers/providers.dart' show sessionProvider;
+
 import 'package:slimm_data/data.dart';
+
 import '../../channels/widgets/channel_kind_icon.dart';
 import '../../channels/widgets/group_avatar_stack.dart';
 import 'command_palette_items.dart';
@@ -316,6 +321,7 @@ class PaletteResultRow extends StatelessWidget {
                       knownUsernames: knownUsernames,
                       knownRoleNames: knownRoleNames,
                       customEmoji: customEmoji,
+                      copiedMentions: message.copiedMentions,
                     ),
               PaletteMessageMeta(
                 message: message,

@@ -20,6 +20,7 @@ class SettingsSegmentedRow<T> extends StatelessWidget {
     required this.onChanged,
     this.description,
     this.footnote,
+    this.footnoteIsLive = false,
   });
 
   final String label;
@@ -30,6 +31,9 @@ class SettingsSegmentedRow<T> extends StatelessWidget {
 
   /// Extra caption under the description, for a state the choice cannot show.
   final String? footnote;
+
+  /// Whether a screen reader says [footnote] when it appears, for one that reports progress.
+  final bool footnoteIsLive;
 
   /// The least room the label keeps beside the control; with less, the
   /// control drops under it instead of squeezing it.
@@ -49,9 +53,12 @@ class SettingsSegmentedRow<T> extends StatelessWidget {
         Text(label, style: AppText.ui.copyWith(color: tokens.textPrimary)),
         for (final line in [description, footnote].nonNulls) ...[
           const SizedBox(height: 2),
-          Text(
-            line,
-            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          Semantics(
+            liveRegion: footnoteIsLive && line == footnote,
+            child: Text(
+              line,
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
           ),
         ],
       ],

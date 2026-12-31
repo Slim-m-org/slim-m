@@ -6,6 +6,7 @@
 /// that people return to. It reads the local store, so it works offline.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -132,7 +133,7 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
   void _openFirst() {
     final first = _list.currentState?.firstShown;
     if (_query.text.trim().isEmpty || first == null) return;
-    context.go(Routes.channel(first));
+    context.go(Routes.channel(first), extra: CallPress());
   }
 }
 

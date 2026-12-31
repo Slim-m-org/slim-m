@@ -4,8 +4,13 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:slimm_design_system/design_system.dart';
+
+import '../providers/bounded_image_decode.dart';
+import 'cover_resize_image.dart';
 
 /// The `cacheWidth`/`cacheHeight` (or [ResizeImage] `width`/`height`) an
 /// image drawn at [logicalSize] should decode to.
@@ -41,4 +46,23 @@ int decodeEdge(
 }) {
   final ratio = math.max(MediaQuery.devicePixelRatioOf(context), minRatio);
   return math.max(1, (logicalSize * ratio * scale * oversample).round());
+}
+
+/// A stored picture for an avatar or icon drawn at [size] by [AppShapedImage].
+///
+/// Half as many pixels again as the shape is baked at: looked at beside the
+/// source, less shows as grain in fine detail and more shows no difference.
+ImageProvider shapedPicture(
+  BuildContext context,
+  Uint8List bytes,
+  double size,
+) {
+  final edge = decodeEdge(
+    context,
+    size,
+    minRatio: kShapeBakeDensity,
+    oversample: 1.5,
+  );
+  // The shape crops a square, so the shorter side has to be large enough.
+  return CoverResizeImage(BoundedMemoryImage(bytes), edge: edge);
 }

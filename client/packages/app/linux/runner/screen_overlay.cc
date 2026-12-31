@@ -343,7 +343,9 @@ int AppMonitor() {
     GtkWidget* window = GTK_WIDGET(l->data);
     GdkWindow* surface = gtk_widget_get_window(window);
     bool ours = std::find(g_windows.begin(), g_windows.end(), window) != g_windows.end();
-    if (ours || surface == nullptr || !gtk_widget_get_visible(window)) continue;
+    // A pop-out is a plain GtkWindow and may stand on another monitor.
+    if (ours || !GTK_IS_APPLICATION_WINDOW(window)) continue;
+    if (surface == nullptr || !gtk_widget_get_visible(window)) continue;
     GdkMonitor* on = gdk_display_get_monitor_at_window(display, surface);
     for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
       if (gdk_display_get_monitor(display, i) == on) found = i;

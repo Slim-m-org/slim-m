@@ -64,7 +64,7 @@ impl Told {
 impl Translator {
     pub(super) fn remember(&mut self, channels: &[Arc<Channel>], threads: &[Arc<Channel>]) {
         let all = channels.iter().chain(threads);
-        self.channels = all.map(|one| (one.id, one.clone())).collect();
+        self.channels = crate::arrange::map_of(all.map(|one| (one.id, one.clone())));
     }
 }
 

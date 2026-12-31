@@ -209,18 +209,19 @@ class WakeUpServer {
     final channel = RegExp(r'^/channels/([^/]+)/(.+)$').firstMatch(path);
     if (channel != null) {
       return switch (channel[2]) {
-        'voice/roster' => {
-          'participants': [
-            for (final id in inCall[channel[1]] ?? const <String>[])
-              {'user_id': id, 'display_name': id},
-          ],
-        },
+        'voice/roster' => {'participants': _participants(channel[1]!)},
         'permissions' => {'permissions': _everything},
         'read' => {'last_read_seq': 0, 'latest_seq': 0, 'unread': 0},
         _ => const <Object>[],
       };
     }
     return switch (path) {
+      '/voice/rosters' => {
+        'channels': [
+          for (final c in channels.where((c) => c.kind == 'voice'))
+            {'channel_id': c.id, 'participants': _participants(c.id)},
+        ],
+      },
       '/version' => {'name': 'slim-m', 'version': '0.138.0', 'protocol': 1},
       '/me' => {
         'id': me,
@@ -255,6 +256,11 @@ class WakeUpServer {
       _ => const <Object>[],
     };
   }
+
+  List<Object> _participants(String channelId) => [
+    for (final id in inCall[channelId] ?? const <String>[])
+      {'user_id': id, 'display_name': id},
+  ];
 
   static http.Response _json(int status, Object body) => http.Response(
     jsonEncode(body),

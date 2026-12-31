@@ -18,6 +18,7 @@
 /// row asks directly instead of depending on one.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -45,7 +46,7 @@ void openVoiceChannel(
   // Leaving its open chat or its details is a fresh arrival, which VoiceScreen joins itself.
   final uri = router.routerDelegate.currentConfiguration.uri;
   final looking = Routes.opensChat(uri) || Routes.opensDetails(uri);
-  router.go(Routes.channel(channelId));
+  router.go(Routes.channel(channelId), extra: CallPress());
   // The drawer closes by itself only when another channel is picked.
   if (alreadySelected) Scaffold.maybeOf(context)?.closeDrawer();
   if (voiceChannelTapShouldRejoin(

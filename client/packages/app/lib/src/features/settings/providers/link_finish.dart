@@ -162,6 +162,7 @@ class LinkFinisher {
   final LinkStatusController status;
   final void Function() onLinked;
   String? _lastDelivered;
+  String? _refused;
   bool _closed = false;
 
   void close() => _closed = true;
@@ -184,6 +185,7 @@ class LinkFinisher {
       }
       return null;
     } on api.NotFoundException {
+      _refused = code;
       return const LinkFailure(linkCodeRefused, aboutCode: true);
     } on api.ApiException catch (error, stack) {
       return LinkFailure(
@@ -198,11 +200,16 @@ class LinkFinisher {
   }
 
   /// [complete] for a code that arrived as a link, reporting through [status].
-  /// A code already handled is ignored, but one that failed for a reason other
-  /// than the code can be delivered again.
+  /// A code that linked is ignored from then on, a refused one is told about
+  /// again without asking, and any other failure can be tried again.
   Future<void> completeDelivered(String raw) async {
     final code = parseLinkCode(raw);
-    if (code == null || code == _lastDelivered) return;
+    if (code == null) return;
+    if (code == _refused) {
+      status.set(const LinkFailed(linkCodeRefused));
+      return;
+    }
+    if (code == _lastDelivered) return;
     _lastDelivered = code;
     status.set(const LinkFinishing());
     final failure = await complete(code);

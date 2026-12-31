@@ -16,7 +16,7 @@ use crate::support;
 use support::app::call;
 use support::openapi::{Method, extract_router_routes};
 
-const ALLOWED: [(&str, &str); 15] = [
+const ALLOWED: [(&str, &str); 17] = [
     ("POST", "/identity/proof"),
     ("POST", "/auth/login"),
     ("POST", "/auth/totp/verify"),
@@ -24,6 +24,7 @@ const ALLOWED: [(&str, &str); 15] = [
     ("POST", "/auth/ws-ticket"),
     ("POST", "/auth/reset"),
     ("POST", "/admin/users/{user_id}/reset-code"),
+    ("POST", "/host/page"),
     ("POST", "/auth/logout"),
     ("DELETE", "/devices/{device_id}"),
     ("DELETE", "/push"),
@@ -32,6 +33,7 @@ const ALLOWED: [(&str, &str); 15] = [
     ("POST", "/exports/member"),
     ("POST", "/exports/space"),
     ("POST", "/downloads/links"),
+    ("POST", "/me/space-list/open"),
 ];
 
 fn concrete(path: &str) -> String {
@@ -52,7 +54,7 @@ fn refused(body: &Value) -> bool {
 async fn every_writing_route_is_refused_unless_it_is_listed() {
     let (store, _guard) = support::new_store("slimm-read-only-walk").await;
     let admin = support::app::register_account(&store, "ada").await;
-    let state = support::app::state(store);
+    let state = support::app::builder(store).space_lists(true).build();
     state.hub.set_read_only();
     let router = slimm_server::http::router(state);
 

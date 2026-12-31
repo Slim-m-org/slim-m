@@ -70,7 +70,7 @@ class _ImageExportActionsState extends ConsumerState<ImageExportActions> {
   Future<void> _share(Rect? origin) => _run('share', (exporter, bytes) async {
     await exporter.share(
       bytes,
-      filename: widget.image.filename,
+      filename: widget.image.savedName,
       contentType: widget.image.contentType,
       origin: origin,
     );

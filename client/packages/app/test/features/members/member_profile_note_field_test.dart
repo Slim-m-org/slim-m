@@ -106,6 +106,17 @@ Future<void> _blur(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a written note keeps a name for a screen reader', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, _container(_Wire(initial: 'likes modular')));
+
+    // This engine keeps the faded hint in the name, the web one drops it.
+    expect(tester.getSemantics(_note).label, startsWith('Private note'));
+    handle.dispose();
+  });
+
   testWidgets('leaving the field PUTs the trimmed note and refetches it', (
     tester,
   ) async {

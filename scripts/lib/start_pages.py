@@ -137,7 +137,7 @@ def files(switches: Switches, site: Path) -> dict[str, str]:
         ("/app/", "look", "Try the official Space", "Look around first."),
     ]), art=site_art.start, lead=words.WHAT_IS_A_SPACE, back="/")
     add("/start/join/", "Join a Space on slim-m", "Join a Space", words.JOIN,
-        art=site_art.join, lead=words.JOIN_LEAD, back="/start/", scripts=("start",))
+        art=site_art.join, lead=words.JOIN_LEAD, back="/start/", scripts=("start", "open-app"))
     add("/start/app/", "Get the slim-m app", "Get the app", words.app(),
         art=site_art.app, lead="For Linux, Windows, Mac, iPhone, iPad and Android.", choice=words.SYSTEM_NAMES)
 

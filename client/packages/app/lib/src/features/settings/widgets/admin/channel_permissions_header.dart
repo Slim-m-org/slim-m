@@ -12,6 +12,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../members/widgets/user_avatar.dart';
 import 'channel_permissions_grid_rows.dart';
+import 'channel_permissions_row_sizes.dart';
 
 /// Why `@everyone` has no remove: its column is the base every member starts from.
 const everyoneColumnTooltip =
@@ -64,6 +65,26 @@ double headerBandHeight(
 
 /// Between a header cell's text and its neighbour's.
 const double _cellGutter = 2;
+
+/// [label]'s words as measured; a cut name ends in dots on the word itself, so each carries them.
+List<String> _nameWords(String label) => [
+  for (final word in label.split(RegExp(r'[\s-]+')))
+    label.contains(' ') ? '$word \u2026' : word,
+];
+
+/// The cell width at which no column's name or count breaks inside a word.
+double headerCellWidth(BuildContext context, List<GridColumn> columns) {
+  final measure = GridNameMeasure.of(context);
+  final names = measure.widest([
+    for (final column in columns) ..._nameWords(column.label),
+  ], AppText.caption);
+  final counts = measure.widest([
+    for (final column in columns)
+      for (final line in summaryLines(column.allowCount, column.denyCount))
+        ...line.split(' '),
+  ], AppText.micro);
+  return math.max(names, counts) + 2 * _cellGutter;
+}
 
 /// The principal columns' headers, kept in step with the body by
 /// [controller]; the body is what the user drags.
@@ -157,6 +178,12 @@ class HeaderCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    // A word wider than the cell is shortened on one line rather than broken over two.
+    final wordsFit =
+        GridNameMeasure.of(
+          context,
+        ).widest(_nameWords(column.label), AppText.caption) <=
+        width - 2 * _cellGutter;
     return SizedBox(
       width: width,
       child: Padding(
@@ -192,7 +219,8 @@ class HeaderCell extends StatelessWidget {
                   const SizedBox(height: AppSpacing.s4),
                   Text(
                     column.label,
-                    maxLines: nameLines,
+                    maxLines: wordsFit ? nameLines : 1,
+                    softWrap: wordsFit,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: AppText.caption.copyWith(color: tokens.textPrimary),
@@ -259,7 +287,7 @@ class ColumnSummary extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final line in lines)
-            Text(line, maxLines: 1, textAlign: TextAlign.center, style: style),
+            Text(line, textAlign: TextAlign.center, style: style),
         ],
       ),
     );

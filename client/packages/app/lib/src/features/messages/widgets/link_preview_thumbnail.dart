@@ -15,6 +15,7 @@ import '../../../widgets/image_decode.dart';
 import '../providers/attachment_preview_quality.dart';
 import '../providers/link_preview.dart';
 import 'attachment_view.dart' show AttachmentView, kInlineImageMax;
+import 'steady_picture_box.dart';
 
 class LinkPreviewThumbnail extends ConsumerWidget {
   const LinkPreviewThumbnail({
@@ -56,7 +57,8 @@ class LinkPreviewThumbnail extends ConsumerWidget {
     final previewScale = ref
         .watch(attachmentPreviewQualityControllerProvider)
         .decodeScale;
-    final bytes = ref.watch(linkPreviewImageBytesProvider(token)).valueOrNull;
+    final loaded = ref.watch(linkPreviewImageBytesProvider(token));
+    final bytes = loaded.valueOrNull;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final box = bounds;
     if (fill) {
@@ -78,11 +80,12 @@ class LinkPreviewThumbnail extends ConsumerWidget {
           borderRadius: BorderRadius.circular(radius),
           child: AnimationGate(
             child: Image(
-              image: ResizeImage(
-                BoundedMemoryImage(bytes),
+              image: SizedPicture(
+                bytes,
                 height: decodeEdge(context, box.height, scale: previewScale),
               ),
               fit: BoxFit.contain,
+              gaplessPlayback: true,
               frameBuilder: (context, child, frame, synchronous) =>
                   frame == null && !synchronous ? placeholder : child,
               errorBuilder: (context, error, stackTrace) => placeholder,
@@ -91,7 +94,17 @@ class LinkPreviewThumbnail extends ConsumerWidget {
         ),
       );
     }
-    if (bytes == null) return const SizedBox.shrink();
+    final decodeWidth = decodeEdge(
+      context,
+      kInlineImageMax,
+      scale: previewScale,
+    );
+    final size = bytes == null
+        ? seenPictureSize(token)
+        : rememberPictureSize(token, bytes, decodeWidth: decodeWidth);
+    if (bytes == null && (size == null || !loaded.isLoading)) {
+      return const SizedBox.shrink();
+    }
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -104,21 +117,20 @@ class LinkPreviewThumbnail extends ConsumerWidget {
           decoration: BoxDecoration(
             border: Border.all(color: tokens.borderSubtle),
           ),
-          child: AnimationGate(
-            child: Image(
-              image: ResizeImage(
-                BoundedMemoryImage(bytes),
-                width: decodeEdge(
-                  context,
-                  kInlineImageMax,
-                  scale: previewScale,
+          child: bytes == null
+              ? SteadyPictureBox(size: size!, child: const SizedBox.expand())
+              : AnimationGate(
+                  child: Image(
+                    image: SizedPicture(bytes, width: decodeWidth),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    frameBuilder: (context, child, frame, _) => frame == null
+                        ? SteadyPictureBox.maybe(size: size, child: child)
+                        : child,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  const SizedBox.shrink(),
-            ),
-          ),
         ),
       ),
     );
@@ -173,11 +185,12 @@ class _CoverFill extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: AnimationGate(
         child: Image(
-          image: ResizeImage(
-            BoundedMemoryImage(data),
+          image: SizedPicture(
+            data,
             width: decodeEdge(context, kInlineImageMax, scale: decodeScale),
           ),
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           width: double.infinity,
           height: double.infinity,
           errorBuilder: (context, error, stackTrace) => sunken,

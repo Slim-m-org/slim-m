@@ -146,7 +146,10 @@ void main() {
     await tester.tap(find.text('I already have an account'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(signInField('Server'), 'https://other.example');
+    await tester.enterText(
+      signInField('Space address'),
+      'https://other.example',
+    );
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 

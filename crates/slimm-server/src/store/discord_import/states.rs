@@ -20,7 +20,7 @@ macro_rules! words {
         }
     };
 }
-pub(super) use words;
+pub(in crate::store) use words;
 
 words!(ImportState {
     Waiting = "waiting",

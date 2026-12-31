@@ -12,6 +12,7 @@ use slimm_discord::user::User;
 use uuid::Uuid;
 
 use super::View;
+use crate::arrange::Arrange as _;
 use crate::discord::native::dto::Person;
 use crate::ids::{RoleId, UserId};
 use crate::store::now_ms;
@@ -34,7 +35,7 @@ impl View {
     /// Reads these people in as few calls as possible; [`View::person`] then finds them at hand.
     pub(crate) async fn meet(&self, ids: impl IntoIterator<Item = Uuid>) -> anyhow::Result<()> {
         let mut unknown: Vec<Uuid> = ids.into_iter().collect();
-        unknown.sort_unstable();
+        unknown.arrange();
         unknown.dedup();
         unknown.retain(|id| !self.common.people().contains_key(id));
         for chunk in unknown.chunks(PEOPLE_PER_CALL) {

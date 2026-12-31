@@ -27,6 +27,8 @@ import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
 
+import '../../support/colour_picking.dart';
+
 const _tokens = TokenPair(
   userId: 'self',
   accessToken: 'access',
@@ -134,16 +136,19 @@ void main() {
     expect(patches, isEmpty);
   });
 
-  testWidgets('tapping a Profile colour swatch saves that colour', (
+  testWidgets('keeping a colour in the Profile colour picker saves it', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     final patches = await _pump(tester, const ProfileColourRow());
 
-    await tester.tap(find.bySemanticsLabel(RegExp('^Profile colour: Green\$')));
-    await tester.pumpAndSettle();
+    await pickHex(
+      tester,
+      'Profile colour',
+      hexOfColour(AppCanvasColors.cursors[4]),
+    );
 
-    expect(patches, contains(equals({'profile_color': 4})));
+    expect(patches.single['profile_color'], 4);
     semantics.dispose();
   });
 

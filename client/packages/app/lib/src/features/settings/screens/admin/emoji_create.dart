@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../../action_labels.dart';
 import '../../providers/emoji_limit.dart';
+import '../../widgets/settings_create_button.dart';
 import 'emoji_add_dialog.dart';
 import 'emoji_intake.dart';
 
@@ -51,11 +52,10 @@ class EmojiCreateButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final full = ref.watch(customEmojiFullProvider);
-    return AppButton(
-      label: full ? 'Limit reached' : ActionLabels.createEmoji,
-      icon: AppIcons.add,
-      disabled: full,
-      onPressed: () => unawaited(showEmojiAddDialog(context)),
+    final label = full ? 'Limit reached' : ActionLabels.createEmoji;
+    return SettingsCreateButton(
+      label: label,
+      onPressed: full ? null : () => unawaited(showEmojiAddDialog(context)),
     );
   }
 }

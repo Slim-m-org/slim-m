@@ -24,7 +24,7 @@ void main() {
   ) async {
     await pumpSoundboard(tester, SoundboardWire());
     expect(find.text('Clips'), findsOneWidget);
-    expect(find.text('1 of 48'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
     expect(find.text('Air horn'), findsOneWidget);
     expect(find.text('1.5 s'), findsOneWidget);
   });
@@ -42,40 +42,80 @@ void main() {
     expect(find.text('Clip 40', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets(
-    'on a phone the switch starts just under the title bar, the clips a section below it',
-    (tester) async {
-      await pumpSoundboard(tester, SoundboardWire(), width: 390);
-      double below(String heading, double from) =>
-          tester.getTopLeft(find.text(heading)).dy - from;
-
-      final bar = tester.getBottomLeft(soundboardTitleBar).dy;
-      expect(below('Calls', bar), AppSpacing.s16 + AppSpacing.s8);
-      final card = find.ancestor(
-        of: find.text('Soundboard in calls'),
-        matching: find.byWidgetPredicate(
-          (w) =>
-              w is DecoratedBox && w.position == DecorationPosition.foreground,
-        ),
-      );
-      expect(
-        below('Clips', tester.getBottomLeft(card.first).dy),
-        kSettingsSectionTopGap,
-      );
-    },
-  );
-
-  testWidgets('a server without the switch shows the clips alone', (
+  testWidgets('more clips than people may add are searched, not all built', (
     tester,
   ) async {
-    await pumpSoundboard(tester, SoundboardWire(switchable: false), width: 390);
-    final gap =
-        tester.getTopLeft(find.text('Clips')).dy -
-        tester.getBottomLeft(soundboardTitleBar).dy;
+    final wire = SoundboardWire();
+    wire.clips.addAll([
+      for (var i = 2; i <= 300; i++)
+        {
+          'id': 'c$i',
+          'name': 'copied $i',
+          'duration_ms': 900,
+          'created_at': i,
+          'volume': 0.3,
+        },
+    ]);
+    final player = RecordingClipPlayer();
+    await pumpSoundboard(tester, wire, player: player);
 
-    expect(find.text('Soundboard in calls'), findsNothing);
-    expect(gap, AppSpacing.s16 + AppSpacing.s8);
+    expect(find.text('300'), findsOneWidget);
+    expect(
+      find.textContaining('copied ', skipOffstage: false).evaluate().length,
+      lessThan(40),
+    );
+    expect(
+      tester.widget<AppButton>(soundboardCreateButton).disabled,
+      isFalse,
+      reason: 'copied clips take no place from others',
+    );
+
+    await tester.enterText(clipNameField, 'AIR');
+    await tester.pump();
+    expect(find.text('Air horn'), findsOneWidget);
+    expect(find.text('1 of 300'), findsOneWidget);
+    await tester.enterText(clipNameField, 'nothing');
+    await tester.pump();
+    expect(find.text('No clips match "nothing".'), findsOneWidget);
   });
+
+  testWidgets('listening plays a clip at its own volume', (tester) async {
+    final wire = SoundboardWire();
+    wire.clips[0] = {...wire.clips[0], 'volume': 0.3};
+    final player = RecordingClipPlayer();
+    await pumpSoundboard(tester, wire, player: player);
+    await tester.tap(find.bySemanticsLabel('Listen to Air horn'));
+    await waitUntil(tester, () => player.played.isNotEmpty);
+    expect(player.played.single.volume, 0.3);
+  });
+
+  testWidgets('while the soundboard is off one line above the clips says so', (
+    tester,
+  ) async {
+    await pumpSoundboard(tester, SoundboardWire(isOn: false), width: 390);
+    final line = find.bySemanticsLabel('Soundboard in calls, Off');
+    expect(line, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Clips')).dy - tester.getBottomLeft(line).dy,
+      closeTo(kSettingsSectionTopGap, 1),
+    );
+  });
+
+  for (final isSwitchable in [true, false]) {
+    testWidgets(
+      'an on soundboard, switchable $isSwitchable, shows only clips',
+      (tester) async {
+        final wire = SoundboardWire(switchable: isSwitchable);
+        await pumpSoundboard(tester, wire, width: 390);
+        final gap =
+            tester.getTopLeft(find.text('Clips')).dy -
+            tester.getBottomLeft(soundboardTitleBar).dy;
+
+        expect(find.text('Soundboard in calls'), findsNothing);
+        expect(gap, closeTo(AppSpacing.s16 + kSettingsSectionTopGap, 1));
+      },
+    );
+  }
 
   testWidgets(
     'a clip the server seeded with no uploader renders like any other',
@@ -85,7 +125,7 @@ void main() {
       expect(find.text('0.8 s'), findsOneWidget);
       expect(find.bySemanticsLabel('Edit Rimshot'), findsOneWidget);
       expect(find.byIcon(AppIcons.music), findsNWidgets(2), reason: 'no emoji');
-      expect(find.text('2 of 48'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
     },
   );
 

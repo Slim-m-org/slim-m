@@ -4,6 +4,8 @@
 /// the error that belongs to no field.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -12,6 +14,21 @@ import '../../../widgets/labeled_field.dart';
 import '../../../widgets/server_notice.dart';
 import 'sign_in_invite_notice.dart';
 import 'sign_in_wording.dart';
+
+/// Puts the keyboard away and brings the top of a form that just changed back into view.
+void showFromTop(GlobalKey top) {
+  FocusManager.instance.primaryFocus?.unfocus();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = top.currentContext;
+    if (context == null || !context.mounted) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        context,
+        duration: AppMotion.reduced(context, AppMotion.base),
+      ),
+    );
+  });
+}
 
 /// The Space's address, shown for every server but the compiled-in official one.
 class SignInServerField extends StatelessWidget {
@@ -32,7 +49,7 @@ class SignInServerField extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: AppSpacing.s8),
     child: LabeledField(
-      label: 'Server',
+      label: 'Space address',
       child: AppInput(
         controller: controller,
         focusNode: focusNode,
@@ -41,7 +58,7 @@ class SignInServerField extends StatelessWidget {
         errorText: error,
         keyboardType: TextInputType.url,
         autocorrect: false,
-        semanticLabel: 'Server',
+        semanticLabel: 'Space address',
         onChanged: onChanged,
       ),
     ),
@@ -58,6 +75,8 @@ class SignInNotices extends StatelessWidget {
     required this.creatingAccount,
     this.noAccountNamed,
     this.push = true,
+    this.space,
+    this.choosePassword = false,
   });
 
   /// What the server said about itself, or null while it has not.
@@ -70,6 +89,12 @@ class SignInNotices extends StatelessWidget {
   /// Whether to say that push is missing; somebody invited has nothing to choose by it.
   final bool push;
 
+  /// What the notice about an unknown name calls this Space.
+  final String? space;
+
+  /// See [NoAccountNotice.choosePassword].
+  final bool choosePassword;
+
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -78,7 +103,11 @@ class SignInNotices extends StatelessWidget {
       if (probed case final version? when creatingAccount)
         InviteRequiredNotice(version: version),
       if (noAccountNamed case final name? when creatingAccount)
-        NoAccountNotice(username: name, space: probed?.displayName),
+        NoAccountNotice(
+          username: name,
+          space: space,
+          choosePassword: choosePassword,
+        ),
       if (creatingAccount)
         for (final warning in serverWarningsFor(probed))
           ServerNotice(icon: warning.icon, message: warning.message),

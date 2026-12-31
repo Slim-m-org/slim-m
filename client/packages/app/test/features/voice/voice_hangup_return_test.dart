@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/providers/toasts.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/routing/routes.dart';
@@ -46,7 +47,9 @@ _inCall(WidgetTester tester, double width) async {
     const api.Channel(id: 'c1', name: 'lounge', kind: 'voice', createdAt: 1),
   ]);
   await pumpAtWidth(tester, s.container, width, location: Routes.channel('t1'));
-  tester.element(find.byType(HomeShell)).go(Routes.channel('c1'));
+  tester
+      .element(find.byType(HomeShell))
+      .go(Routes.channel('c1'), extra: CallPress());
   await tester.pumpAndSettle();
   return (container: s.container, db: s.db, voice: voice);
 }

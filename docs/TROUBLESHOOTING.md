@@ -40,7 +40,7 @@ Related symptoms:
 
 `docker compose logs server` only reaches back to when the container was last created, and every update recreates it.
 The same lines are in `/data/logs`, kept for 14 days; see [OPERATING.md](OPERATING.md#server-logs).
-Before reproducing a bug, set Space settings, Debug logs to Compact so the files hold the detail, and download them from the same pane afterwards.
+Before reproducing a bug, set Space settings, Server health, Logs to Compact so the files hold the detail, and download them from the same page afterwards.
 
 ## The server restarts in a loop after a version change
 
@@ -56,9 +56,10 @@ Check `docker compose logs server` for the line starting `Error:`.
 - A startup warning that `SLIMM_LIVEKIT_API_SECRET` is under 32 characters: voice still works, but a later release will refuse such a secret.
   Generate a new pair with `docker run --rm livekit/livekit-server generate-keys` and set it in LiveKit and in `.env`.
 
-## "Open in browser" on an invite page is missing or leads nowhere
+## "Open in web" on an invite page is missing or leads nowhere
 
-The invite page shows that button only when `https://<your domain>/app/version.json` answers, which needs the `web` service running (not switched off with `SLIMM_WEB_CLIENT=0`) and the `/app` route in `deploy/Caddyfile` or your own proxy, then `docker compose up -d`.
+The invite page leaves that button out, or says "This Space only opens in the app.", when `https://<your domain>/app/version.json` answers with an error or something other than the web client's version.
+The button needs the `web` service running (not switched off with `SLIMM_WEB_CLIENT=0`) and the `/app` route in `deploy/Caddyfile` or your own proxy, then `docker compose up -d`.
 A server from before November 2026 linked the button to an address the web client image does not serve; upgrade, or open `https://<your domain>/app/` and choose "I have an invite".
 
 ## The web client says "Could not load channels"
@@ -129,7 +130,7 @@ Start with how the client was installed; [INSTALL.md](INSTALL.md#updates-and-uni
   Install through `install.cmd` (Windows) or `install.sh` (Linux tarball) to get a self-updating layout.
 - Windows shows "Windows protected your PC": the build is unsigned.
   Choose **More info**, then **Run anyway**.
-- macOS refuses to open the app: allow it under System Settings, Privacy & Security, Open Anyway, or clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`.
+- macOS refuses to open an app older than 0.176: update it, or allow it under System Settings, Privacy & Security, Open Anyway, or clear the quarantine flag with `xattr -d com.apple.quarantine <path to slim-m.app>`.
   The self-update on macOS has never run on a real Mac, so treat it as unconfirmed.
 - A client reports it is too old: the server has a minimum version set (`SLIMM_MIN_CLIENT_VERSION`).
   Unset it, or have the member update.

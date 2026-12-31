@@ -122,7 +122,13 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _harness(const MessagePreviewText(messageId: 'm1', content: _content)),
+      _harness(
+        const MessagePreviewText(
+          messageId: 'm1',
+          content: _content,
+          mentions: [],
+        ),
+      ),
     );
     await tester.pump();
 

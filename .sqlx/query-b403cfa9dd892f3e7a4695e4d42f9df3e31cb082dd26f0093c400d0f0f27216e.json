@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE discord_links SET started_by = NULL WHERE started_by = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "b403cfa9dd892f3e7a4695e4d42f9df3e31cb082dd26f0093c400d0f0f27216e"
+}

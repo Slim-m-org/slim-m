@@ -112,10 +112,10 @@ class _PaintedPictureState extends State<_PaintedPicture> {
     final pixels = widget.width * MediaQuery.devicePixelRatioOf(context);
     final steps = (pixels / _step).ceil().clamp(1, 100);
     final ThemePictureData(:bytes, :name) = widget.data;
-    final next = ResizeImage(
-      name == null ? BoundedMemoryImage(bytes) : NamedMemoryImage(name, bytes),
+    final next = SizedPicture(
+      bytes,
+      name: name,
       width: steps * _step,
-      policy: ResizeImagePolicy.fit,
     ).resolve(createLocalImageConfiguration(context));
     if (next.key == _stream?.key) return;
     _stream?.removeListener(_listener);

@@ -388,7 +388,7 @@ fn warm_image(previews: &LinkPreviews, token: Option<String>) {
     let (Some(token), Some(service)) = (token, previews.live_shared()) else {
         return;
     };
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let _ = load_image(&service, &token, || Ok(())).await;
     });
 }

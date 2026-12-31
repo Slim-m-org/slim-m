@@ -16,7 +16,11 @@ import '../../../providers/providers.dart';
 import '../../../spotify/spotify_link.dart';
 import '../../members/providers/activity_sharing_settings.dart';
 import '../../members/providers/blocks_controller.dart' show blockedIdsKey;
+import '../../members/providers/profile_copy_controller.dart'
+    show profileCopyLeftKey;
 import '../../settings/providers/totp_codes_unseen.dart';
+import '../../space_list/providers/space_list_providers.dart';
+import '../../voice/providers/encrypted_before.dart' show encryptedBeforeKey;
 import '../../voice/providers/jellyfin_credential_store.dart';
 import 'account.dart' show originOf;
 import 'account_services.dart' show ProviderReader, otherAccountNeedsPushKey;
@@ -30,7 +34,8 @@ String leftBehindKey(Uri server) => '$leftBehindPrefix${originOf(server)}';
 ///
 /// One Spotify link serves every Space of one person, so it goes only when no
 /// other account is signed in. [returning] is somebody signing straight in
-/// again: their link stays, and somebody else signing in instead removes it.
+/// again: their link and the note of encrypted calls stay, and somebody else
+/// signing in instead removes them.
 Future<void> forgetPersonOnDevice(
   ProviderReader read,
   String? userId, {
@@ -42,9 +47,11 @@ Future<void> forgetPersonOnDevice(
       final prefs = await read(preferencesProvider.future);
       await prefs.remove(blockedIdsKey(userId));
       await prefs.remove(totpCodesUnseenKey(userId));
+      await prefs.remove(profileCopyLeftKey(userId));
     });
   }
   if (!returning) {
+    await _attempt('the list of Spaces', () => forgetSpaceListOf(read, userId));
     if (!otherAccountNeedsPushKey(read)) {
       await _attempt('the Spotify link', () async {
         await read(spotifyLinkerProvider).unlink();
@@ -53,9 +60,10 @@ Future<void> forgetPersonOnDevice(
         await prefs.remove(activitySwitchStorageKey(shareSpotifyKey, userId));
       });
     }
-    await _attempt('the note of who left', () async {
+    await _attempt('the notes of calls and of who left', () async {
       if (userId == null) return;
       final prefs = await read(preferencesProvider.future);
+      await prefs.remove(encryptedBeforeKey(userId));
       for (final key in prefs.getKeys().toList()) {
         if (key.startsWith(leftBehindPrefix) && prefs.get(key) == userId) {
           await prefs.remove(key);

@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::admin_alerts::backup_status::BackupReport;
-use crate::media::originals::ORIGINAL_SUFFIX;
+use crate::media::originals::{ORIGINAL_SUFFIX, SMALL_SUFFIX};
 use crate::media::{self, Media};
 use crate::media::{Checked, Resealed};
 use crate::store::{self, Store};
@@ -198,10 +198,11 @@ async fn drop_plain_duplicates(store: &Store, media: &Media) {
         return;
     };
     for (name, _) in files {
-        let (hex, suffix) = match name.strip_suffix(ORIGINAL_SUFFIX) {
-            Some(hex) => (hex, ORIGINAL_SUFFIX),
-            None => (name.as_str(), ""),
-        };
+        let suffix = [ORIGINAL_SUFFIX, SMALL_SUFFIX]
+            .into_iter()
+            .find(|suffix| name.ends_with(suffix))
+            .unwrap_or_default();
+        let hex = &name[..name.len() - suffix.len()];
         let lowercase_hex = hex
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
@@ -209,7 +210,10 @@ async fn drop_plain_duplicates(store: &Store, media: &Media) {
             continue;
         };
         let recorded = store.has_sealed_blob(&sha256, suffix).await;
-        if !matches!(recorded, Ok(true)) {
+        // What a smaller file took the place of has no size to be checked by; the leak scan has it.
+        let is_replaced =
+            suffix.is_empty() && !matches!(store.is_stored_small(&sha256).await, Ok(false));
+        if is_replaced || !matches!(recorded, Ok(true)) {
             continue;
         }
         match media.remove_plain_duplicate(hex, suffix).await {
@@ -311,7 +315,7 @@ async fn throttle(bytes: u64, bytes_per_sec: u64) {
 
 /// Runs the sweep for as long as the server does, resting between passes with nothing to do.
 pub(crate) fn spawn_blob_seal_sweep(store: Store, media: Media, settings: SweepSettings) {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut state = SweepState::default();
         let mut last = None;
         loop {

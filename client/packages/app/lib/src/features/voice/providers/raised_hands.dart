@@ -28,7 +28,9 @@ List<VoiceParticipant> raisedHandsOf(List<VoiceParticipant> people) =>
 
 /// The people themselves, for the list; a change in anything about one of them redraws it.
 final raisedHandsProvider = Provider.autoDispose<List<VoiceParticipant>>(
-  (ref) => raisedHandsOf(ref.watch(voiceParticipantsProvider)),
+  (ref) => ref.watch(raisedHandsEnabledProvider)
+      ? raisedHandsOf(ref.watch(voiceParticipantsProvider))
+      : const [],
 );
 
 /// Their identities alone, so speaking and mutes never redraw what only counts the hands.

@@ -40,6 +40,9 @@ const double _dockClearance = 76;
 /// The clearance a caller that does not measure its dock gets.
 const double defaultDockClearance = _dockClearance;
 
+/// The stage's own box, for a test to measure.
+const callStageKey = Key('call-stage');
+
 /// The whole in-call body: a compact header, then the fitted stage.
 class CallStageLayout extends ConsumerWidget {
   const CallStageLayout({
@@ -134,39 +137,48 @@ class CallStageLayout extends ConsumerWidget {
         AppSpacing.s16,
         AppSpacing.s16 + dockClearance,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CallStageNotice(channelId: voice.channelId, isDm: isDm),
-          if (!isDm && voice.channelId != null)
-            WatchSessionGate(
-              channelId: voice.channelId!,
-              participantIds: [for (final p in participants) p.identity],
+      child: CallStageNotice(
+        channelId: voice.channelId,
+        isDm: isDm,
+        banners: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isDm && voice.channelId != null)
+              WatchSessionGate(
+                channelId: voice.channelId!,
+                participantIds: [for (final p in participants) p.identity],
+              ),
+            if (!isDm && voice.channelId != null)
+              CallAudioBanner(channelId: voice.channelId!),
+          ],
+        ),
+        stage: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: CallStageFitView(
+                key: callStageKey,
+                participants: withPendingPeers(participants, gap.connecting),
+                shares: shares,
+                poppedOutShares: poppedOutSharers,
+                unwatchedShares: unwatchedShares,
+                hiddenCameras: hiddenCameras,
+                focused: watch.focused,
+                directStage: directStage,
+                callScene: callScene,
+                controller: controller,
+                onOpenProfile: onOpenProfile,
+                onStopWatching: watching.stop,
+                onFocus: watching.focus,
+                menuItemsBuilder: menuItemsBuilder,
+              ),
             ),
-          if (!isDm && voice.channelId != null)
-            CallAudioBanner(channelId: voice.channelId!),
-          const SizedBox(height: AppSpacing.s8),
-          Expanded(
-            child: CallStageFitView(
-              participants: withPendingPeers(participants, gap.connecting),
-              shares: shares,
-              poppedOutShares: poppedOutSharers,
-              unwatchedShares: unwatchedShares,
-              hiddenCameras: hiddenCameras,
-              focused: watch.focused,
-              directStage: directStage,
-              callScene: callScene,
-              controller: controller,
-              onOpenProfile: onOpenProfile,
-              onStopWatching: watching.stop,
-              onFocus: watching.focus,
-              menuItemsBuilder: menuItemsBuilder,
-            ),
-          ),
-          // Under the stage and above the dock's clearance, so captions never cover a tile or a share.
-          if (!isDm && channelId != null)
-            CallCaptionsStrip(channelId: channelId),
-        ],
+            // Under the stage and above the dock's clearance, so captions never cover a tile or a share.
+            if (!isDm && channelId != null)
+              CallCaptionsStrip(channelId: channelId),
+          ],
+        ),
       ),
     );
   }

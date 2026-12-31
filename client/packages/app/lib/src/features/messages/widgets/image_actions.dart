@@ -75,7 +75,10 @@ Future<String?> saveImageToDevice(
   final exporter = ref.read(imageExporterProvider);
   final toasts = ref.read(toastsProvider.notifier);
   try {
-    final saved = await exporter.save(await loadBytes(), filename: name);
+    final saved = await exporter.save(
+      await loadBytes(),
+      filename: image.savedName,
+    );
     if (saved) {
       toasts.show(
         exporter.savesToLibrary ? 'Saved to photos.' : 'Saved.',

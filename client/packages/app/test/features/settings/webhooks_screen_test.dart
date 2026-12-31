@@ -16,13 +16,16 @@ import 'package:slimm_app/src/providers/admin_providers.dart'
     show webhooksProvider;
 import 'package:slimm_app/src/providers/live_events.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/webhook_row.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/webhooks_screen.dart';
 import 'package:slimm_data/data.dart' show MessageStore, SlimmDatabase;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
+import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = TokenPair(
   userId: 'user-1',
@@ -39,6 +42,12 @@ String _webhookJson({int? lastDeliveryAt}) => jsonEncode({
   'last_delivery_at': lastDeliveryAt,
   'created_by_display_name': 'root',
 });
+
+/// Picks [action] in the menu of the only webhook.
+Future<void> _choose(WidgetTester tester, String action) async {
+  await openBotMenu(tester);
+  await tester.tap(botMenuItem(action));
+}
 
 /// The photo menu opening or closing, and the list read again behind it.
 Future<void> _menuMoves(WidgetTester tester) async {
@@ -132,9 +141,9 @@ void main() {
 
     expect(find.textContaining('Never delivered yet.'), findsOneWidget);
 
-    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
+    await _choose(tester, 'New URL');
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(AppButton, 'Rotate').last);
+    await tester.tap(find.widgetWithText(AppButton, 'New URL').last);
     await tester.pumpAndSettle();
 
     expect(posted, ['/webhooks/wh-1/rotate']);
@@ -162,14 +171,13 @@ void main() {
     }, width: 360);
     expect(asked, contains('GET /users/account-1/avatar'));
 
-    final change = find.bySemanticsLabel('Change the picture of sonarr');
-    await tester.tap(change);
+    await _choose(tester, 'Picture');
     await _menuMoves(tester);
     await tester.tap(find.text('Remove photo'));
     await waitUntil(tester, () => !pictured);
     expect(asked, contains('DELETE /webhooks/wh-1/avatar'));
     await _menuMoves(tester);
-    await tester.tap(change);
+    await _choose(tester, 'Picture');
     await _menuMoves(tester);
     expect(find.text('Choose photo'), findsOneWidget);
     expect(find.text('Remove photo'), findsNothing);
@@ -199,15 +207,13 @@ void main() {
       }
       return http.Response('{}', 200);
     });
-    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
+    await _choose(tester, 'New URL');
     await pumpFrames(tester);
-    await tester.tap(find.widgetWithText(AppButton, 'Rotate').last);
+    await tester.tap(find.widgetWithText(AppButton, 'New URL').last);
     await waitUntil(tester, () => posts == 1);
 
-    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
-    await pumpFrames(tester);
-
-    expect(find.widgetWithText(AppButton, 'Rotate'), findsNothing);
+    await openBotMenu(tester);
+    expect(tester.widget<AppMenuItem>(botMenuItem('New URL')).onTap, isNull);
     expect(posts, 1);
     expect(
       find.text('http://localhost:8080/webhooks/wh-1/token-1'),
@@ -243,9 +249,9 @@ void main() {
       return http.Response('{}', 200);
     });
 
-    await tester.tap(find.bySemanticsLabel('Rotate sonarr'));
+    await _choose(tester, 'New URL');
     await pumpFrames(tester);
-    await tester.tap(find.widgetWithText(AppButton, 'Rotate').last);
+    await tester.tap(find.widgetWithText(AppButton, 'New URL').last);
     await pumpFrames(tester);
     listed = false;
     ProviderScope.containerOf(
@@ -253,7 +259,7 @@ void main() {
       listen: false,
     ).invalidate(webhooksProvider);
     await pumpFrames(tester);
-    expect(find.bySemanticsLabel('Rotate sonarr'), findsNothing);
+    expect(find.bySemanticsLabel('Manage sonarr'), findsNothing);
     hold.complete();
     await pumpFrames(tester, frames: 30);
 
@@ -295,6 +301,7 @@ void main() {
       return http.Response('[]', 200, headers: _json);
     }, store: store);
 
+    await openCreateSheet(tester, 'Create webhook');
     await tester.tap(find.text('Choose a channel'));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
@@ -305,7 +312,7 @@ void main() {
     expect(find.widgetWithText(AppButton, 'alerts'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'sonarr');
     await tester.pump();
-    await tester.tap(find.widgetWithText(AppButton, 'Create webhook'));
+    await tester.tap(createSubmit('Create webhook'));
     await tester.pumpAndSettle();
 
     expect(body, {'channel_id': 'chan-1', 'label': 'sonarr'});
@@ -326,8 +333,9 @@ void main() {
       if (request.method == 'POST') posted = true;
       return http.Response('[]', 200, headers: _json);
     });
+    await openCreateSheet(tester, 'Create webhook');
     await tester.enterText(find.byType(TextField).first, 'sonarr');
-    await tester.tap(find.widgetWithText(AppButton, 'Create webhook'));
+    await tester.tap(createSubmit('Create webhook'));
     await tester.pumpAndSettle();
     expect(posted, isFalse);
   });
@@ -344,7 +352,7 @@ void main() {
       return http.Response('[${_webhookJson()}]', 200, headers: _json);
     });
 
-    await tester.tap(find.bySemanticsLabel('Rename sonarr'));
+    await _choose(tester, 'Rename');
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'radarr');
     await tester.pump();
@@ -368,14 +376,14 @@ void main() {
       return http.Response('[${_webhookJson()}]', 200, headers: _json);
     });
 
-    await tester.tap(find.bySemanticsLabel('Revoke sonarr'));
+    await _choose(tester, 'Revoke');
     await tester.pumpAndSettle();
     expect(find.text('Revoke sonarr?'), findsOneWidget);
     await tester.tap(find.widgetWithText(AppButton, 'Cancel'));
     await tester.pumpAndSettle();
     expect(posted, isEmpty);
 
-    await tester.tap(find.bySemanticsLabel('Revoke sonarr'));
+    await _choose(tester, 'Revoke');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppButton, 'Revoke').last);
     await tester.pumpAndSettle();
@@ -389,7 +397,7 @@ void main() {
       if (request.method == 'POST') return http.Response('down', 500);
       return http.Response('[${_webhookJson()}]', 200, headers: _json);
     });
-    await tester.tap(find.bySemanticsLabel('Revoke sonarr'));
+    await _choose(tester, 'Revoke');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(AppButton, 'Revoke').last);
     await tester.pumpAndSettle();
@@ -402,14 +410,24 @@ void main() {
     expect(find.text('No webhooks yet.'), findsOneWidget);
   });
 
-  testWidgets('a webhook row fits a phone with its three actions', (
+  testWidgets('a webhook fits a phone, says who made it and has one menu', (
     tester,
   ) async {
     await _pump(tester, (request) {
       return http.Response('[${_webhookJson()}]', 200, headers: _json);
     }, width: 360);
     expect(tester.takeException(), isNull);
-    expect(find.bySemanticsLabel('Rotate sonarr'), findsOneWidget);
+    expect(find.text('Made by root. Never delivered yet.'), findsOneWidget);
+
+    await openBotMenu(tester);
+    for (final label in ['Rename', 'New URL', 'Revoke']) {
+      expect(botMenuItem(label), findsOneWidget);
+    }
+    expect(
+      botMenuItem('Picture'),
+      findsNothing,
+      reason: 'a server too old to give a webhook one',
+    );
   });
 
   testWidgets(
@@ -421,13 +439,9 @@ void main() {
         }
         return http.Response('{}', 200, headers: _json);
       });
+      await openCreateSheet(tester, 'Create webhook');
       bool disabled() =>
-          tester
-              .widget<AppButton>(
-                find.widgetWithText(AppButton, 'Create webhook'),
-              )
-              .onPressed ==
-          null;
+          tester.widget<AppButton>(createSubmit('Create webhook')).disabled;
 
       expect(disabled(), isTrue);
       await tester.enterText(find.bySemanticsLabel('Webhook label'), 'sonarr');

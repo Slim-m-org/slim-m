@@ -244,6 +244,7 @@ class ThreadRow extends ConsumerWidget {
       subtitle: MessagePreviewText(
         messageId: thread.parentMessageId,
         content: thread.parentContent,
+        mentions: thread.copiedMentions,
       ),
       trailing: _ReplyCount(thread: thread),
     );

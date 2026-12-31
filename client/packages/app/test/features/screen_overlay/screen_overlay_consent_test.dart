@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/screen_overlay/providers/screen_overlay_controller.dart';
+import 'package:slimm_app/src/features/voice/providers/video_pause.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_settings_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/screen_share_stage.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -125,43 +126,35 @@ void main() {
     tester,
   ) async {
     final rig = OverlayRig(source: _window);
-    await tester.pump();
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: rig.container,
-        child: MaterialApp(
-          theme: buildTheme(Brightness.dark, AppTokens.dark),
-          home: const Scaffold(
-            body: SizedBox(
-              width: 800,
-              height: 450,
-              child: ScreenShareStage(
-                sharerName: 'Me',
-                isLocal: true,
-                previewMarksOf: 'me',
-                child: ColoredBox(color: Color(0xFF20252B)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    await _showOwnPreview(tester, rig);
     expect(find.text('look here'), findsNothing);
 
-    rig.sync.events.add(
-      const api.CanvasScreenAnnotation(
-        channelId: 'call',
-        userId: 'viewer',
-        targetUserId: 'me',
-        kind: 'note',
-        annotationId: 'n1',
-        points: [0.4, 0.4],
-        text: 'look here',
-        color: 'annotation',
-        ended: true,
-        allowed: false,
-      ),
+    await _viewerWrites(tester, rig);
+    expect(find.text('look here'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    rig.container.dispose();
+  });
+
+  testWidgets('a paused preview shows no notes until it goes on', (
+    tester,
+  ) async {
+    final paused = StateProvider<bool>((ref) => false);
+    final rig = OverlayRig(
+      source: _window,
+      overrides: [
+        localPreviewPausedProvider.overrideWith((ref) => ref.watch(paused)),
+      ],
     );
+    await _showOwnPreview(tester, rig);
+    await _viewerWrites(tester, rig);
+    expect(find.text('look here'), findsOneWidget);
+
+    rig.container.read(paused.notifier).state = true;
+    await tester.pump();
+    expect(find.text('look here'), findsNothing);
+
+    rig.container.read(paused.notifier).state = false;
     await tester.pump();
     await tester.pump();
     expect(find.text('look here'), findsOneWidget);
@@ -172,46 +165,54 @@ void main() {
 
   testWidgets('with drawing off the preview shows nothing', (tester) async {
     final rig = OverlayRig(allow: false);
-    await tester.pump();
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: rig.container,
-        child: MaterialApp(
-          theme: buildTheme(Brightness.dark, AppTokens.dark),
-          home: const Scaffold(
-            body: SizedBox(
-              width: 800,
-              height: 450,
-              child: ScreenShareStage(
-                sharerName: 'Me',
-                isLocal: true,
-                previewMarksOf: 'me',
-                child: ColoredBox(color: Color(0xFF20252B)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    rig.sync.events.add(
-      const api.CanvasScreenAnnotation(
-        channelId: 'call',
-        userId: 'viewer',
-        targetUserId: 'me',
-        kind: 'note',
-        annotationId: 'n1',
-        points: [0.4, 0.4],
-        text: 'look here',
-        color: 'annotation',
-        ended: true,
-        allowed: false,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
+    await _showOwnPreview(tester, rig);
+    await _viewerWrites(tester, rig);
     expect(find.text('look here'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     rig.container.dispose();
   });
+}
+
+Future<void> _showOwnPreview(WidgetTester tester, OverlayRig rig) async {
+  await tester.pump();
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: rig.container,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark, AppTokens.dark),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 800,
+            height: 450,
+            child: ScreenShareStage(
+              sharerName: 'Me',
+              isLocal: true,
+              previewMarksOf: 'me',
+              child: ColoredBox(color: Color(0xFF20252B)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _viewerWrites(WidgetTester tester, OverlayRig rig) async {
+  rig.sync.events.add(
+    const api.CanvasScreenAnnotation(
+      channelId: 'call',
+      userId: 'viewer',
+      targetUserId: 'me',
+      kind: 'note',
+      annotationId: 'n1',
+      points: [0.4, 0.4],
+      text: 'look here',
+      color: 'annotation',
+      ended: true,
+      allowed: false,
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
 }

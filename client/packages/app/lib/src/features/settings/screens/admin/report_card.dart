@@ -49,9 +49,16 @@ import 'report_card_labels.dart';
 import 'report_card_quick_actions.dart';
 
 class ReportCard extends ConsumerStatefulWidget {
-  const ReportCard({super.key, required this.report});
+  const ReportCard({
+    super.key,
+    required this.report,
+    this.topGap = kSettingsSectionTopGap,
+  });
 
   final api.Report report;
+
+  /// See [SettingsSectionHeader.topGap].
+  final double topGap;
 
   @override
   ConsumerState<ReportCard> createState() => _ReportCardState();
@@ -200,6 +207,7 @@ class _ReportCardState extends ConsumerState<ReportCard>
     );
 
     return SettingsSectionCard(
+      topGap: widget.topGap,
       title: switch (report.subjectKind) {
         api.ReportSubject.message => 'Reported message',
         api.ReportSubject.ephemeralMessage => 'Reported private message',

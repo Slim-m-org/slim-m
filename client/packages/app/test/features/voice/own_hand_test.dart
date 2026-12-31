@@ -70,6 +70,21 @@ void main() {
     });
   });
 
+  _scripted('a hand up in a Space that switched hands off is let go quietly', (
+    rig,
+    hand,
+    time,
+  ) {
+    _raise(rig, hand, time);
+    rig.voice.show(HandRig.call(mine: rig.mine, rejoining: true));
+    rig.refusals.add((403, 'raised hands are switched off in this Space'));
+    rig.refusalCode = 'raised_hands_off';
+    rig.voice.show(HandRig.call());
+    time.elapse(_second * 10);
+    expect(rig.sent, [true, true], reason: 'asked once, not again');
+    expect(hand.state.failure, isNull);
+  });
+
   _scripted('a hand somebody else lowered stays down after a reconnect', (
     rig,
     hand,

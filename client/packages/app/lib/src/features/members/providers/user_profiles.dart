@@ -78,6 +78,12 @@ final knownProfileProvider = Provider.autoDispose
           : (present: found.hasValue, profile: found.valueOrNull);
     });
 
+/// Whether nobody has [userId] any more, which is false until it is known.
+final isGoneProvider = Provider.autoDispose.family<bool, String>((ref, userId) {
+  final found = ref.watch(knownProfileProvider(userId));
+  return found.present && found.profile == null;
+});
+
 /// Resolves several ids in one round trip, for a caller that needs more than
 /// one at a time (a report card needs its reporter and, for a user report,
 /// its subject) and would otherwise cost one request per id.
@@ -115,13 +121,18 @@ class BatchProfilesController
         case api.RoleChanged(:final roleId):
           _refresh([
             for (final entry in state.entries)
-              if (entry.value?.roleIds.contains(roleId) ?? false) entry.key,
+              if (entry.value case final person? when _shows(person, roleId))
+                entry.key,
           ]);
         default:
           break;
       }
     });
   }
+
+  static bool _shows(api.UserProfile person, String roleId) =>
+      person.roleIds.contains(roleId) ||
+      person.copiedRoles.any((role) => role.id == roleId);
 
   final Ref _ref;
   late final StreamSubscription<api.ServerEvent> _sub;

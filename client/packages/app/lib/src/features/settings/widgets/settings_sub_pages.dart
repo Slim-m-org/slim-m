@@ -52,7 +52,9 @@ abstract interface class SettingsLeaveGuard {
 class SettingsSubPageStack extends ChangeNotifier {
   final _pages = <SettingsSubPage>[];
   final _guards = <int, SettingsLeaveGuard>{};
-  final _paneGuards = <SettingsLeaveGuard>[];
+
+  /// Each with how many pages stood above the pane when it came: its own page is the top one of those.
+  final _paneGuards = <SettingsLeaveGuard, int>{};
   bool _blocking = false;
   bool _disposed = false;
 
@@ -65,7 +67,7 @@ class SettingsSubPageStack extends ChangeNotifier {
       _pages.isEmpty ? null : _guards[_pages.length - 1];
 
   bool get blocking =>
-      _paneGuards.any((g) => g.blocking) ||
+      _paneGuards.keys.any((g) => g.blocking) ||
       _guards.values.any((g) => g.blocking);
 
   /// What `?page=` carries: the nearest page from the top that has a link.
@@ -81,6 +83,10 @@ class SettingsSubPageStack extends ChangeNotifier {
     final top = guard;
     if (_pages.isEmpty) return false;
     if (top != null && top.blocking && !await top.confirmLeave()) return false;
+    final draft = _paneGuards.keys
+        .where((g) => g.blocking && _paneGuards[g] == _pages.length)
+        .firstOrNull;
+    if (draft != null && !await draft.confirmLeave()) return false;
     _release(_pages.length - 1);
     _pages.removeLast();
     _changed();
@@ -99,15 +105,15 @@ class SettingsSubPageStack extends ChangeNotifier {
     _onGuard();
   }
 
-  /// Adds a draft of the pane itself, under every page; no page change releases it.
+  /// Adds a draft of the pane, or of the page open now; no page change releases it, but leaving its page asks.
   void addPaneGuard(SettingsLeaveGuard guard) {
-    _paneGuards.add(guard);
+    _paneGuards[guard] = _pages.length;
     if (guard is Listenable) (guard as Listenable).addListener(_onGuard);
     _onGuard();
   }
 
   void removePaneGuard(SettingsLeaveGuard guard) {
-    if (!_paneGuards.remove(guard)) return;
+    if (_paneGuards.remove(guard) == null) return;
     if (guard is Listenable) (guard as Listenable).removeListener(_onGuard);
     _onGuard();
   }
@@ -120,7 +126,7 @@ class SettingsSubPageStack extends ChangeNotifier {
         return false;
       }
     }
-    final unsaved = _paneGuards.where((g) => g.blocking).firstOrNull;
+    final unsaved = _paneGuards.keys.where((g) => g.blocking).firstOrNull;
     return unsaved == null || await unsaved.confirmLeave();
   }
 
@@ -164,7 +170,7 @@ class SettingsSubPageStack extends ChangeNotifier {
     for (final index in _guards.keys.toList()) {
       _release(index);
     }
-    for (final guard in [..._paneGuards]) {
+    for (final guard in [..._paneGuards.keys]) {
       removePaneGuard(guard);
     }
     super.dispose();

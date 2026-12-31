@@ -340,3 +340,89 @@ async fn the_bots_rights_blocks_and_deletion_hold() {
     let (status, _) = w.try_send(&w.bot, &w.thread, body).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// The names are kept in memory, so every way one comes or goes has to reach them.
+#[tokio::test]
+async fn a_name_that_comes_or_goes_is_noticed_at_once() {
+    let w = world("agent-renames").await;
+    let store = &w.app.store;
+    let member = &w.app.member.token;
+    let ask = |name: &str| {
+        let body = json!({"agent_name": name});
+        let w = &w;
+        async move { w.try_send(&w.bot, &w.general, body).await.0 }
+    };
+    assert_eq!(ask("Zelda").await, StatusCode::OK);
+
+    let renamed = Some(json!({"display_name": "Zelda"}));
+    w.ok(member, "PATCH", "/me", renamed).await;
+    assert_eq!(ask("Zelda").await, StatusCode::BAD_REQUEST);
+    let renamed = Some(json!({"display_name": "Somebody"}));
+    w.ok(member, "PATCH", "/me", renamed).await;
+    assert_eq!(ask("Zelda").await, StatusCode::OK);
+
+    let who = w.app.member.id;
+    let by = w.app.admin.id;
+    store.set_nickname(who, "Zelda", by).await.unwrap();
+    assert_eq!(ask("Zelda").await, StatusCode::BAD_REQUEST);
+    store.clear_nickname(who, by).await.unwrap();
+    assert_eq!(ask("Zelda").await, StatusCode::OK);
+
+    assert_eq!(ask("Yorick").await, StatusCode::OK);
+    let new = store.create_account("yorick", "Yorick", "x").await.unwrap();
+    assert_eq!(ask("Yorick").await, StatusCode::BAD_REQUEST);
+    store
+        .close_account_for_deletion(new.id, None)
+        .await
+        .unwrap();
+    assert_eq!(ask("Yorick").await, StatusCode::OK);
+}
+
+/// A webhook's account is nobody's name until a copy says a person stands behind it.
+#[tokio::test]
+async fn a_name_a_copy_brings_or_takes_is_noticed_at_once() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-agent-copied").await;
+    let insert = "INSERT INTO users (id, username, display_name, created_at, is_webhook)
+                  VALUES (?, ?, ?, 1, 1)";
+    let (hook, other) = (UserId::generate(), UserId::generate());
+    for (id, name) in [(hook, "Zelda"), (other, "Yorick")] {
+        sqlx::query(insert)
+            .bind(id)
+            .bind(name.to_lowercase())
+            .bind(name)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let taken = |name: &'static str| {
+        let store = &store;
+        async move {
+            let names = store.taken_names().await.unwrap();
+            names.is_somebody_elses(name, UserId::generate())
+        }
+    };
+    assert!(!taken("Zelda").await);
+
+    sqlx::query(
+        "INSERT INTO imported_people (user_id, snowflake, display_name) VALUES (?, 7, 'z')",
+    )
+    .bind(hook)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(taken("Zelda").await, "named");
+
+    sqlx::query("UPDATE imported_people SET user_id = ?")
+        .bind(other)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!taken("Zelda").await, "moved from");
+    assert!(taken("Yorick").await, "moved to");
+
+    sqlx::query("DELETE FROM imported_people")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!taken("Yorick").await, "gone");
+}

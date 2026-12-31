@@ -88,6 +88,7 @@ The version in the host guide is `<span data-version>`.
 | `scripts/lib/compare_table.py` | What comes over, on `/move/` from Discord and on `/move/slack/` from Slack, with the reason in the row, and where each was read |
 | `deploy/site/start/` | The pages, written by `scripts/build-start-pages.py`, never by hand |
 | `deploy/site/home/start.js` | Reads a pasted invite; nothing that is typed leaves the browser |
+| `deploy/site/home/open-app.js` | Shows "Nothing opened?" under "Open in app"; a copy of the server's `crates/slimm-server/src/http/open_app.js` |
 | `deploy/site/home/choice.js` | Which system is shown, on get the app and in the host guide |
 | `deploy/start/host-systems.toml` | The boxes of the host guide that differ by system |
 | `scripts/lib/site_choice.py` | The links to choose a system with and the boxes they swap |

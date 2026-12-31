@@ -11,6 +11,7 @@
 /// message context menu; these are the member row's names for them.
 library;
 
+import '../../../routing/call_press.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -67,7 +68,7 @@ Future<void> messageMember(
     action: () async {
       final channelId = await openDirectMessage(container, profile.id);
       if (host.mounted && routerPosition(router) == where) {
-        router.go(Routes.channel(channelId));
+        router.go(Routes.channel(channelId), extra: CallPress());
       }
     },
   );
@@ -91,7 +92,7 @@ Future<void> callMember(
       final channelId = await openDirectMessage(container, profile.id);
       final waited = host.mounted && routerPosition(router) == where;
       if (!waited && channelOnTop(router) != channelId) return;
-      router.go(Routes.channel(channelId));
+      router.go(Routes.channel(channelId), extra: CallPress());
       // Nobody rings from a phone that was locked meanwhile.
       if (container.read(phonePutAwayProvider)) return;
       startDmCall(container.read, channelId);

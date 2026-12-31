@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import '../../../routing/close_screen.dart';
+import 'settings_pane.dart';
 
 /// A pane's heading row beside the nav: its name, any pane actions, and the
 /// close that the app bar used to carry (personal settings redesign,
@@ -43,6 +44,81 @@ class SettingsPaneHeading extends StatelessWidget {
             ),
           ),
           ...?actions,
+          if (onClose != null)
+            AppIconButton(
+              icon: AppIcons.dismiss,
+              semanticLabel: 'Close settings',
+              tooltip: 'Close settings',
+              onPressed: onClose,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The heading of a [SettingsInnerPage] beside the nav: a back arrow and a breadcrumb.
+class SettingsInnerHeading extends StatelessWidget {
+  const SettingsInnerHeading(
+    this.page, {
+    super.key,
+    required this.onBack,
+    this.onClose,
+  });
+
+  final SettingsInnerPage page;
+  final VoidCallback onBack;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return SizedBox(
+      height: AppSizes.controlLg,
+      child: Row(
+        spacing: AppSpacing.s8,
+        children: [
+          AppIconButton(
+            icon: AppIcons.back,
+            semanticLabel: page.backLabel,
+            tooltip: page.backLabel,
+            iconSize: AppSizes.icon16,
+            onPressed: onBack,
+          ),
+          Expanded(
+            child: Row(
+              spacing: AppSpacing.s8,
+              children: [
+                Flexible(
+                  child: GestureDetector(
+                    onTap: onBack,
+                    child: Text(
+                      page.parent,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.body.copyWith(color: tokens.textSecondary),
+                    ),
+                  ),
+                ),
+                Text(
+                  '/',
+                  style: AppText.heading.copyWith(color: tokens.textSecondary),
+                ),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      page.title,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.heading.copyWith(
+                        color: tokens.textPrimary,
+                        fontWeight: AppWeights.semi,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           if (onClose != null)
             AppIconButton(
               icon: AppIcons.dismiss,

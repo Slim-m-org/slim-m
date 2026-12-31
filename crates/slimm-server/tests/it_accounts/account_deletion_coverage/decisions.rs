@@ -33,7 +33,9 @@ const STAMP_ROW: &str =
 /// and the entry is the record that somebody did.
 pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("account_purges", "user_id", OnDelete::Purge),
+    ("host_owner_reset", "user_id", OnDelete::Purge),
     ("web_app_saves", "user_id", OnDelete::Purge),
+    ("voice_call_choices", "user_id", OnDelete::Purge),
     ("web_app_store", "user_id", OnDelete::Purge),
     (
         "module_data_purges",
@@ -262,6 +264,7 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
     ("user_blocks", "blocker_id", OnDelete::Purge),
     ("user_totp_factors", "user_id", OnDelete::Purge),
     ("username_collision_renames", "user_id", OnDelete::Purge),
+    ("space_lists", "user_id", OnDelete::Purge),
     ("user_favorites", "user_id", OnDelete::Purge),
     ("user_notes", "author_id", OnDelete::Purge),
     (
@@ -281,10 +284,27 @@ pub(super) const DECISIONS: &[(&str, &str, OnDelete)] = &[
         OnDelete::Keep("Discord's number of that server's owner, not an account here"),
     ),
     ("discord_imports", "started_by", OnDelete::Anonymize),
+    (
+        "discord_links",
+        "bot_id",
+        OnDelete::Keep("Discord's number of the link's own bot, not an account here"),
+    ),
+    (
+        "discord_links",
+        "owner_id",
+        OnDelete::Keep("Discord's number of that server's owner, not an account here"),
+    ),
+    ("discord_links", "started_by", OnDelete::Anonymize),
+    ("discord_link_reactors", "user_id", OnDelete::Purge),
     ("discord_claim_codes", "issued_by", OnDelete::Purge),
     ("imported_claim_requests", "member_id", OnDelete::Purge),
     ("imported_claim_requests", "imported_id", OnDelete::Purge),
     ("discord_members", "user_id", OnDelete::Purge),
+    (
+        "ban_covered_people",
+        "user_id",
+        OnDelete::Keep("whom a ban covers, which stands until somebody lifts it"),
+    ),
     ("discord_vouched", "user_id", OnDelete::Purge),
     ("discord_thread_members", "user_id", OnDelete::Purge),
     ("discord_removals", "started_by", OnDelete::Anonymize),

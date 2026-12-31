@@ -54,7 +54,29 @@ use world::Contract;
 
 /// Operations this test cannot drive, each with the reason. Anything not on
 /// this list must be called.
+const WITH_A_HOST: &str = "exists only on a server with a host; tests/it_accounts/host_line.rs \
+    and host_owner_reset.rs drive it against a made-up one.";
+
 const UNCOVERED: &[(&str, &str)] = &[
+    ("getHost", WITH_A_HOST),
+    ("openHostPage", WITH_A_HOST),
+    ("startHostTrip", WITH_A_HOST),
+    ("chooseHostServer", WITH_A_HOST),
+    ("letHostServerGo", WITH_A_HOST),
+    ("askDiscordOwner", WITH_A_HOST),
+    ("endDiscordOwnerAsk", WITH_A_HOST),
+    ("startHostCopy", WITH_A_HOST),
+    ("answerHostPerson", WITH_A_HOST),
+    ("removeHostWayBack", WITH_A_HOST),
+    ("lookHostAgain", WITH_A_HOST),
+    ("answerHostReset", WITH_A_HOST),
+    ("resetHostedOwner", WITH_A_HOST),
+    ("endHostedSecondStep", WITH_A_HOST),
+    (
+        "pauseSmallerFiles",
+        "needs a pass that is still at work, which one over this space's few files may not be; \
+         tests/it_chat/attachments/smaller_files.rs pauses one, and the answer is getSmallerFiles's.",
+    ),
     (
         "showHostedMove",
         "exists only on a server with a host, and copies a whole Discord server; \
@@ -79,6 +101,11 @@ const UNCOVERED: &[(&str, &str)] = &[
         "inviteAfterHostedMove",
         "exists only on a server with a host, and copies a whole Discord server; \
          tests/it_spaces/discord_import/hosted.rs drives it against a made-up one.",
+    ),
+    (
+        "followHostedSync",
+        "exists only on a server with a host, and says how its sync with Discord stands; \
+         tests/it_spaces/discord_link/hosted.rs drives it against a made-up one.",
     ),
     (
         "confirmDataKeyExport",
@@ -248,6 +275,11 @@ const UNCOVERED: &[(&str, &str)] = &[
         "its 204 needs a reachable LiveKit room service, which this harness has none \
          of, and has no body to check; tests/it_voice/voice_move.rs drives it against a fake \
          room service.",
+    ),
+    (
+        "listVoiceRosters",
+        "needs a reachable LiveKit room service, as listVoiceRoster does; its shape and \
+         permission rules are covered by tests/it_voice/voice_rosters.rs",
     ),
     (
         "listVoiceRoster",

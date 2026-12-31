@@ -26,6 +26,7 @@ import '../widgets/desktop_settings_section.dart';
 import '../widgets/display_settings_page.dart';
 import '../widgets/performance_settings_section.dart';
 import '../../members/widgets/avatar_settings_section.dart';
+import '../../members/widgets/copy_profile_section.dart';
 import '../widgets/personal_account_sections.dart';
 import '../widgets/personal_status_sections.dart';
 import '../../members/widgets/profile_fields_section.dart';
@@ -38,6 +39,7 @@ import '../widgets/themes_page.dart';
 import '../widgets/totp_section.dart';
 import '../widgets/troubleshooting_pane.dart';
 import '../../auth/widgets/change_password_section.dart';
+import '../../space_list/widgets/space_list_section.dart';
 import '../../voice/providers/call_stats.dart';
 import '../../voice/screens/call_stats_pane.dart';
 import '../../voice/screens/voice_settings_screen.dart';
@@ -102,6 +104,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   const SettingsProfilePreview(),
                   const AvatarSettingsSection(),
                   ProfileFieldsSection(focusAbout: focusAbout),
+                  const CopyProfileSection(),
                   const ActivitySharingSection(),
                 ],
               ),
@@ -123,6 +126,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   _SignInSection(),
                   AppLockSection(),
                   DevicesSection(),
+                  SpaceListSection(),
                   AccountSection(),
                 ],
               ),

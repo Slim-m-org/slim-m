@@ -95,14 +95,19 @@ Future<int?> decodedSourceEdge(Uint8List bytes) async {
 /// Shows [bytes] in a viewport the user can pan and zoom, and returns the
 /// cropped PNG, or null if they backed out. A wider [aspect] (width over
 /// height) crops a banner; it is encoded [_bannerOutputWidth] wide. When less
-/// of it will be drawn, [shownAspect] dims what stays out of sight.
+/// of it will be drawn, [shownAspect] dims what stays out of sight, [shownHint]
+/// says so, and [narrowestShown] adds the sides a narrower box leaves out.
+/// [over] is drawn in the frame and left out of the crop.
 Future<Uint8List?> showAvatarCropSheet(
   BuildContext context,
   Uint8List bytes, {
   bool circular = true,
   double aspect = 1,
   double? shownAspect,
+  double? narrowestShown,
+  String shownHint = 'The card shows the clear part.',
   String title = 'Crop your picture',
+  Widget? over,
 }) {
   return showAppSheet<Uint8List>(
     context,
@@ -113,6 +118,9 @@ Future<Uint8List?> showAvatarCropSheet(
       circular: circular,
       aspect: aspect,
       shownAspect: shownAspect,
+      narrowestShown: narrowestShown ?? aspect,
+      shownHint: shownHint,
+      over: over,
     ),
   );
 }
@@ -126,13 +134,19 @@ class _AvatarCropSheet extends StatefulWidget {
     required this.bytes,
     required this.circular,
     required this.aspect,
+    required this.narrowestShown,
+    required this.shownHint,
     this.shownAspect,
+    this.over,
   });
 
   final String title;
   final Uint8List bytes;
   final double aspect;
   final double? shownAspect;
+  final double narrowestShown;
+  final String shownHint;
+  final Widget? over;
 
   /// An avatar is drawn round; a space icon is a rounded square.
   final bool circular;
@@ -241,7 +255,11 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
     final size = MediaQuery.sizeOf(context);
     final edge = widget.aspect == 1
         ? math.min(size.width - AppSpacing.s32, size.height * 0.5)
-        : math.min(size.width - AppSpacing.s32, 488.0);
+        : [
+            size.width - AppSpacing.s32,
+            488.0,
+            size.height * 0.5 * widget.aspect,
+          ].reduce(math.min);
     final viewportHeight = edge / widget.aspect;
     final shown = widget.shownAspect;
     final framed = RepaintBoundary(
@@ -272,14 +290,17 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
                 : Stack(
                     children: [
                       framed,
-                      for (final side in const [
-                        Alignment.topCenter,
-                        Alignment.bottomCenter,
-                      ])
-                        _Unseen(
-                          side: side,
-                          height: (viewportHeight - edge / shown) / 2,
+                      Positioned.fill(
+                        key: const Key('crop-frame'),
+                        child: _Unseen(
+                          strip: (viewportHeight - edge / shown) / 2,
+                          side:
+                              (edge - viewportHeight * widget.narrowestShown) /
+                              2,
                         ),
+                      ),
+                      if (widget.over case final over?)
+                        Positioned.fill(child: IgnorePointer(child: over)),
                     ],
                   ),
           );
@@ -300,7 +321,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
               widget.title,
               caption: shown == null
                   ? 'Drag to move, pinch to zoom.'
-                  : 'Drag to move, pinch to zoom. The card shows the clear part.',
+                  : 'Drag to move, pinch to zoom. ${widget.shownHint}',
               padding: EdgeInsets.zero,
             ),
             const SizedBox(height: AppSpacing.s16),
@@ -339,28 +360,50 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
   }
 }
 
-/// A strip of the picture that is uploaded but not drawn on the card.
+/// Dims what is uploaded but not always drawn: a [strip] above and below the part that is, and a [side] left and right of it.
 class _Unseen extends StatelessWidget {
-  const _Unseen({required this.side, required this.height});
+  const _Unseen({required this.strip, required this.side});
 
-  final Alignment side;
-  final double height;
+  final double strip;
+  final double side;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: Align(
-          alignment: side,
-          child: Container(
-            key: Key(side.y < 0 ? 'crop-unseen-top' : 'crop-unseen-bottom'),
-            height: height,
-            width: double.infinity,
-            color: tokens.surfaceBase.withValues(alpha: 0.7),
-          ),
+    final inset = EdgeInsets.symmetric(vertical: strip, horizontal: side);
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _UnseenPainter(
+          inset: inset,
+          colour: tokens.surfaceBase.withValues(alpha: 0.7),
+        ),
+        child: Padding(
+          padding: inset,
+          child: const SizedBox.expand(key: Key('crop-seen')),
         ),
       ),
     );
   }
+}
+
+/// One shape rather than four strips, which leave hairlines where they meet between pixels.
+class _UnseenPainter extends CustomPainter {
+  const _UnseenPainter({required this.inset, required this.colour});
+
+  final EdgeInsets inset;
+  final Color colour;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final whole = Offset.zero & size;
+    canvas.drawDRRect(
+      RRect.fromRectAndRadius(whole, Radius.zero),
+      RRect.fromRectAndRadius(inset.deflateRect(whole), Radius.zero),
+      Paint()..color = colour,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_UnseenPainter old) =>
+      old.inset != inset || old.colour != colour;
 }

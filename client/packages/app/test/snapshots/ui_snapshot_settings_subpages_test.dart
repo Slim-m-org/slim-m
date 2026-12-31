@@ -1,70 +1,43 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The sub pages the settings cleanup moved things onto: Customize's one save
-/// bar and its landing preview, the emoji add page, and the one-sheet "add to
+/// The sub pages the settings cleanup moved things onto: Name and look's one
+/// save bar and its landing preview, the emoji add page, and the one-sheet "add to
 /// the permissions grid" picker.
 library;
 
-import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 
 import '../ui_snapshot_support.dart';
-
-Future<void> _openPane(WidgetTester tester, String pane) async {
-  final row = find.widgetWithText(AppListRow, pane);
-  final nav = find
-      .ancestor(
-        of: find.widgetWithText(AppListRow, 'Reports'),
-        matching: find.byWidgetPredicate((w) => w is Scrollable),
-      )
-      .evaluate()
-      .first;
-  await tester.scrollUntilVisible(
-    row,
-    120,
-    scrollable: find.byElementPredicate((e) => e == nav),
-  );
-  await tester.pump();
-  await tester.tap(row);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
-}
 
 void main() {
   setUpAll(loadRealFonts);
 
   for (final viewport in phoneAndDesktop) {
-    // A phone opens Customize as its own route, which the fixture router lacks.
-    if (viewport == 'desktop') {
-      testWidgets('customize with its landing preview at $viewport', (
+    testWidgets('name and look with its landing preview at $viewport', (
+      tester,
+    ) async {
+      await renderSurface(
         tester,
-      ) async {
-        await renderSurface(
-          tester,
-          '/settings/space',
-          viewport,
-          'dark',
-          'subpage-customize-$viewport-dark',
-          settleNestedResolve: true,
-          afterSettle: (tester) async {
-            await _openPane(tester, 'Customize');
-            await tester.pump(const Duration(milliseconds: 500));
-          },
-        );
-      });
-    }
+        Routes.spaceSettingsPane(SpacePane.look),
+        viewport,
+        'dark',
+        'subpage-customize-$viewport-dark',
+        settleNestedResolve: true,
+        afterSettle: (tester) => tester.pump(const Duration(milliseconds: 500)),
+      );
+    });
 
     testWidgets('emoji add page at $viewport', (tester) async {
       await renderSurface(
         tester,
-        '/settings/space',
+        Routes.spaceSettingsPane(SpacePane.emoji),
         viewport,
         'dark',
         'subpage-emoji-add-$viewport-dark',
         settleNestedResolve: true,
         afterSettle: (tester) async {
-          await _openPane(tester, 'Emoji');
-          await tester.tap(find.text('Create emoji').first);
+          await tester.tap(find.bySemanticsLabel('Create emoji').first);
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
         },

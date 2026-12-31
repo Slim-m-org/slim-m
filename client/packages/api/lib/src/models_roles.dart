@@ -18,6 +18,8 @@ class Role {
     this.mentionable = false,
     this.hoist = false,
     this.color,
+    this.colorRgb,
+    this.takesAnyColour = false,
     required this.createdAt,
     this.managedBotId,
     this.isBotsRole = false,
@@ -48,6 +50,14 @@ class Role {
   /// An index into the role palette, or null for no colour.
   final int? color;
 
+  /// The exact colour as 0xRRGGBB, which wins over [color]; null when the role
+  /// has one of the palette or none. [color] is then the nearest index.
+  final int? colorRgb;
+
+  /// Whether the server that sent this role keeps exact colours. An older one
+  /// knows only the first ten of the palette.
+  final bool takesAnyColour;
+
   /// Unix milliseconds.
   final int createdAt;
 
@@ -77,6 +87,8 @@ class Role {
         mentionable: json['mentionable'] as bool? ?? false,
         hoist: json['hoist'] as bool? ?? false,
         color: json['color'] as int?,
+        colorRgb: json['color_rgb'] as int?,
+        takesAnyColour: json.containsKey('color_rgb'),
         createdAt: json['created_at'] as int,
         managedBotId: json['managed_bot_id'] as String?,
         isBotsRole: json['is_bots_role'] as bool? ?? false,

@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::arrange::Arrange as _;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -213,7 +214,7 @@ impl Tally {
 
     fn vocabulary_stats(&self) -> Vec<VocabularyWord> {
         let mut words: Vec<_> = self.vocabulary.iter().collect();
-        words.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        words.arrange_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
         words
             .into_iter()
             .take(VOCABULARY_LIMIT)
@@ -269,7 +270,7 @@ impl Tally {
         }
         let total: i64 = self.fillers.values().sum();
         let mut phrases: Vec<_> = self.fillers.iter().map(|(p, n)| (*p, *n)).collect();
-        phrases.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        phrases.arrange_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
         Some(FillerStats {
             total,
             per_100_words: round1(total as f64 * 100.0 / self.english_words as f64),
@@ -288,7 +289,7 @@ impl Tally {
                 own.push(language_stat(code, lang, self.talk_ms));
             }
         }
-        own.sort_by(|a, b| b.talk_ms.cmp(&a.talk_ms).then(a.code.cmp(&b.code)));
+        own.arrange_by(|a, b| b.talk_ms.cmp(&a.talk_ms).then(a.code.cmp(&b.code)));
         if other.talk_ms > 0 {
             let mut row = language_stat(OTHER, &other, self.talk_ms);
             row.pace = None;

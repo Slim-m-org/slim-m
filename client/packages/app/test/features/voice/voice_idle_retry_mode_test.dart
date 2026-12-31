@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
@@ -18,7 +19,6 @@ import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
-import 'package:slimm_app/src/routing/launch_route.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
@@ -64,9 +64,6 @@ Future<_Rig> _open(WidgetTester tester, {bool pageLoad = true}) async {
   var tokenRequests = 0;
   final container = ProviderContainer(
     overrides: [
-      launchRouteProvider.overrideWithValue(
-        LaunchRoute(pageLoad ? '/channels/channel-1' : '/channels'),
-      ),
       voiceRosterProvider.overrideWith(
         (ref, channelId) => const Stream<List<VoiceRosterParticipant>>.empty(),
       ),
@@ -100,13 +97,25 @@ Future<_Rig> _open(WidgetTester tester, {bool pageLoad = true}) async {
     ],
   );
   addTearDown(container.dispose);
+  const page = Scaffold(body: VoiceScreen(channelId: 'channel-1'));
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const Scaffold(body: VoiceScreen(channelId: 'channel-1')),
-      ),
+      // A screen with no router around it counts as pressed for; one a page load landed on does not.
+      child: pageLoad
+          ? MaterialApp.router(
+              theme: buildTheme(Brightness.light, AppTokens.light),
+              routerConfig: GoRouter(
+                initialLocation: '/channels/channel-1',
+                routes: [
+                  GoRoute(path: '/channels/:id', builder: (_, _) => page),
+                ],
+              ),
+            )
+          : MaterialApp(
+              theme: buildTheme(Brightness.light, AppTokens.light),
+              home: page,
+            ),
     ),
   );
   return (session: session, container: container);

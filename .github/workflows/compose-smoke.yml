@@ -111,7 +111,7 @@ jobs:
             exit 1
           }
           ask -f https://localhost:8443/app/ | grep flutter_bootstrap.js >/dev/null
-          ask -f https://localhost:8443/ | grep 'Open in browser' >/dev/null
+          ask -f https://localhost:8443/ | grep 'Open in web' >/dev/null
           # A path that only begins like /app is the server's; only nginx sends x-frame-options.
           if ask -D - -o /dev/null https://localhost:8443/appx | grep -i '^x-frame-options' >/dev/null; then
             echo "::error::/appx was answered by the web client"

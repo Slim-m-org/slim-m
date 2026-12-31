@@ -27,6 +27,9 @@ class CallPathSoundClipPlayer implements SoundClipPlayer {
   });
 }
 
-/// The server accepts only mp3 and wav clips (decision 0118).
-String clipFileExtension(String mimeType) =>
-    mimeType.contains('wav') ? 'wav' : 'mp3';
+/// An upload is mp3 or wav, and a clip copied from Discord mp3 or Ogg (decision 0118).
+String clipFileExtension(String mimeType) => switch (mimeType) {
+  _ when mimeType.contains('wav') => 'wav',
+  _ when mimeType.contains('ogg') => 'ogg',
+  _ => 'mp3',
+};

@@ -109,7 +109,7 @@ impl Imports {
         Ok(())
     }
 
-    pub(super) async fn is_working(&self, id: Uuid) -> bool {
+    pub(in crate::discord) async fn is_working(&self, id: Uuid) -> bool {
         let live = self.0.live.lock().await;
         live.as_ref().is_some_and(|l| l.id == id && l.is_working())
     }
@@ -201,6 +201,7 @@ impl Imports {
             if !state.store.pause_discord_import_in(turn, id, None).await? {
                 return Ok(false);
             }
+            super::tell::open_apps(state);
             let live = live.as_mut().filter(|live| live.id == id);
             live.and_then(|live| live.work.take())
         };

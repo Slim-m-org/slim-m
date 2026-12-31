@@ -96,16 +96,26 @@ Future<void> showRaisedHands(BuildContext anchor, String channelId) =>
         mainAxisSize: MainAxisSize.min,
         children: [
           const AppSheetHeader(_title),
-          RaisedHandsList(channelId: channelId),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.s16),
+            child: RaisedHandsList(channelId: channelId, inSheet: true),
+          ),
         ],
       ),
     );
 
 /// Closes the surface it sits in once the last hand is down.
 class RaisedHandsList extends ConsumerStatefulWidget {
-  const RaisedHandsList({super.key, required this.channelId});
+  const RaisedHandsList({
+    super.key,
+    required this.channelId,
+    this.inSheet = false,
+  });
 
   final String channelId;
+
+  /// Under a sheet's title, whose left edge the rows then keep.
+  final bool inSheet;
 
   @override
   ConsumerState<RaisedHandsList> createState() => _RaisedHandsListState();
@@ -137,29 +147,40 @@ class _RaisedHandsListState extends ConsumerState<RaisedHandsList> {
     });
     final hands = ref.watch(raisedHandsProvider);
     final mayLower = ref.watch(mayLowerHandsProvider(channelId));
+    // A row starts 8 in and a menu item 10, against the sheet title's 16.
+    final rowInset = widget.inSheet ? AppSpacing.s8 : 0.0;
+    final itemInset = widget.inSheet ? 6.0 : 0.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (index, person) in hands.indexed)
-          _HandRow(
+          Padding(
             key: ValueKey(person.identity),
-            place: index + 1,
-            person: person,
-            onLower: person.isLocal
-                ? () => toggleOwnHand(ref)
-                : mayLower
-                ? () => unawaited(_lower((hands) => hands.of(person.identity)))
-                : null,
+            padding: EdgeInsets.symmetric(horizontal: rowInset),
+            child: _HandRow(
+              place: index + 1,
+              placeAlign: widget.inSheet ? TextAlign.start : TextAlign.center,
+              person: person,
+              onLower: person.isLocal
+                  ? () => toggleOwnHand(ref)
+                  : mayLower
+                  ? () =>
+                        unawaited(_lower((hands) => hands.of(person.identity)))
+                  : null,
+            ),
           ),
         if (mayLower && hands.length > 1) ...[
           const AppMenuDivider(),
           // Its own node, or it would be read as one button with the menu's title.
-          Semantics(
-            container: true,
-            child: AppMenuItem(
-              label: 'Lower all hands',
-              onTap: () => unawaited(_lower((hands) => hands.all())),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: itemInset),
+            child: Semantics(
+              container: true,
+              child: AppMenuItem(
+                label: 'Lower all hands',
+                onTap: () => unawaited(_lower((hands) => hands.all())),
+              ),
             ),
           ),
         ],
@@ -175,13 +196,14 @@ class _RaisedHandsListState extends ConsumerState<RaisedHandsList> {
 
 class _HandRow extends StatelessWidget {
   const _HandRow({
-    super.key,
     required this.place,
+    required this.placeAlign,
     required this.person,
     required this.onLower,
   });
 
   final int place;
+  final TextAlign placeAlign;
   final VoiceParticipant person;
 
   /// Null for somebody else's hand without the right to lower it.
@@ -203,7 +225,7 @@ class _HandRow extends StatelessWidget {
             width: AppSpacing.s16,
             child: Text(
               '$place',
-              textAlign: TextAlign.center,
+              textAlign: placeAlign,
               style: AppText.caption.copyWith(
                 color: tokens.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],

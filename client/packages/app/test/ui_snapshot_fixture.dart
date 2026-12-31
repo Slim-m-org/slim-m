@@ -18,28 +18,17 @@ import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/page_transitions.dart';
 import 'support/fake_mic_preview.dart' show quietMicPreview;
-import 'package:slimm_app/src/features/settings/screens/admin/account_recovery_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/analytics_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/channel_permissions_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/removed_members_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/role_detail_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/roles_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/server_metrics_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/audit_log_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
 import 'package:slimm_app/src/features/settings/screens/debug_log_screen.dart';
 import 'package:slimm_app/src/features/voice/screens/call_stats_screen.dart';
-import 'package:slimm_app/src/routing/router.dart' show threadModalPage;
+import 'package:slimm_app/src/routing/thread_pages.dart' show threadModalPage;
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/screens/home_shell.dart';
 import 'package:slimm_app/src/features/auth/screens/onboarding_screen.dart';
 import 'package:slimm_app/src/features/auth/screens/sign_in_screen.dart';
 import 'package:slimm_app/src/routing/settings_pages.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_platform/testing.dart';
 import 'ui_snapshot_channel_settings.dart';
@@ -151,23 +140,9 @@ GoRouter fixtureRouter(String location) => GoRouter(
     ),
     GoRoute(path: '/settings/space', pageBuilder: spaceSettingsPage),
     GoRoute(
-      path: '/settings/reports',
-      pageBuilder: (context, state) =>
-          modalPage(context, const ReportsScreen()),
-    ),
-    GoRoute(
       path: '/settings/invites',
       pageBuilder: (context, state) =>
           modalPage(context, const InvitesScreen()),
-    ),
-    GoRoute(
-      path: '/settings/joining',
-      pageBuilder: (context, state) =>
-          modalPage(context, const JoiningScreen()),
-    ),
-    GoRoute(
-      path: '/settings/roles',
-      pageBuilder: (context, state) => modalPage(context, const RolesScreen()),
     ),
     GoRoute(
       path: '/settings/roles/:roleId',
@@ -177,51 +152,8 @@ GoRouter fixtureRouter(String location) => GoRouter(
       ),
     ),
     channelSettingsFixtureRoute,
-    GoRoute(
-      path: '/settings/permissions',
-      pageBuilder: (context, state) =>
-          modalPage(context, const ChannelPermissionsScreen()),
-    ),
-    GoRoute(
-      path: '/settings/emoji',
-      pageBuilder: (context, state) => modalPage(context, const EmojiScreen()),
-    ),
-    GoRoute(
-      path: '/settings/removed-members',
-      pageBuilder: (context, state) =>
-          modalPage(context, const RemovedMembersScreen()),
-    ),
-    GoRoute(
-      path: '/settings/analytics',
-      pageBuilder: (context, state) =>
-          modalPage(context, const AnalyticsScreen()),
-    ),
-    GoRoute(
-      path: '/settings/performance',
-      pageBuilder: (context, state) =>
-          modalPage(context, const PerformanceScreen()),
-    ),
-    GoRoute(
-      path: '/settings/storage',
-      pageBuilder: (context, state) =>
-          modalPage(context, const StorageScreen()),
-    ),
-    GoRoute(
-      path: '/settings/audit-log',
-      pageBuilder: (context, state) =>
-          modalPage(context, const AuditLogScreen()),
-    ),
-    GoRoute(
-      path: '/settings/server-metrics',
-      pageBuilder: (context, state) =>
-          modalPage(context, const ServerMetricsScreen()),
-    ),
-    GoRoute(
-      path: '/settings/account-recovery',
-      pageBuilder: (context, state) =>
-          modalPage(context, const AccountRecoveryScreen()),
-    ),
-    ...dockFixtureRoutes,
+    dockModuleFixtureRoute,
+    ...oldSpaceRoutes(),
     GoRoute(
       path: Routes.callStats,
       pageBuilder: (context, state) =>

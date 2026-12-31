@@ -12,6 +12,7 @@ use tokio::task::JoinHandle;
 use super::super::AppState;
 use super::voice_take_out::take_out;
 use super::{voice_grants, voice_held, voice_join_gates};
+use crate::arrange::Arrange as _;
 use crate::hub::{Event, moves_permissions};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
@@ -26,7 +27,7 @@ const EVICT_CONCURRENCY: usize = 8;
 /// Subscribes before the task starts, so a change published after this call is never missed.
 pub fn spawn_voice_access_watch(state: AppState) -> JoinHandle<()> {
     let events = state.hub.subscribe();
-    tokio::spawn(watch(state, events))
+    crate::blocking::detached(watch(state, events))
 }
 
 async fn watch(state: AppState, mut events: Receiver<Event>) {
@@ -73,7 +74,7 @@ pub async fn evict_who_lost_access(state: &AppState) {
     }
     stream::iter(lost)
         .for_each_concurrent(EVICT_CONCURRENCY, |(user_id, channel_id)| {
-            evict_refused_heartbeat(state, user_id, channel_id)
+            cut_off(state, user_id, channel_id)
         })
         .await;
     stream::iter(staying)
@@ -84,10 +85,10 @@ pub async fn evict_who_lost_access(state: &AppState) {
 }
 
 /// Everyone on a call by either record: a heartbeat, or the join webhook of a member who never beat.
-fn on_a_call(state: &AppState) -> Vec<(UserId, ChannelId)> {
+pub(super) fn on_a_call(state: &AppState) -> Vec<(UserId, ChannelId)> {
     let mut calls = state.voice.calls();
     calls.extend(state.voice.live_state().everyone_present());
-    calls.sort_unstable_by_key(|(user, channel)| (user.0, channel.0));
+    calls.arrange_by_key(|(user, channel)| (user.0, channel.0));
     calls.dedup();
     calls
 }
@@ -100,9 +101,27 @@ pub(in crate::http) async fn evict_refused_heartbeat(
     state: &AppState,
     user_id: UserId,
     channel_id: ChannelId,
-) {
-    if take_out(state, channel_id, user_id, "they lost access").await {
+) -> bool {
+    let is_out = take_out(state, channel_id, user_id, "they lost access").await;
+    if is_out {
         tracing::info!(%channel_id, "removed a voice participant who lost access");
+    }
+    is_out
+}
+
+/// [`evict_refused_heartbeat`] for a permission change, which the moderation log hears of. Only
+/// for somebody who was on the call, since anybody may send a heartbeat to any channel.
+pub(super) async fn cut_off(state: &AppState, user_id: UserId, channel_id: ChannelId) {
+    let was_on = on_a_call(state).contains(&(user_id, channel_id));
+    if !evict_refused_heartbeat(state, user_id, channel_id).await || !was_on {
+        return;
+    }
+    if let Err(err) = state
+        .store
+        .record_voice_access_lost(user_id, channel_id)
+        .await
+    {
+        tracing::warn!(%err, %channel_id, "could not write who lost access to a call");
     }
 }
 
@@ -131,6 +150,9 @@ pub(in crate::http) async fn evict_join_without_access(
     let stays = access && keeps_a_live_device(state, user_id, channel_id, holder).await;
     let stays = stays && !super::voice_rooms::past_user_limit(state, channel_id, user_id).await;
     let stays = stays && !voice_join_gates::refuses_renewed_join(state, user_id, channel_id).await;
+    if stays && super::voice_one_call::end_unchosen(state, user_id, channel_id).await {
+        return false;
+    }
     if !stays {
         evict_refused_heartbeat(state, user_id, channel_id).await;
     } else if held.is_some() {
@@ -188,7 +210,7 @@ pub(in crate::http) async fn evict_calls_without_live_device(state: &AppState, u
             .filter(|(user, _)| *user == user_id)
             .map(|(_, channel)| channel),
     );
-    channels.sort_unstable_by_key(|channel| channel.0);
+    channels.arrange_by_key(|channel| channel.0);
     channels.dedup();
     if channels.is_empty() {
         return;

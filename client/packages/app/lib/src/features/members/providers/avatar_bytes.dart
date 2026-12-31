@@ -28,29 +28,35 @@ typedef AvatarKey = ({String userId, int? updatedAt});
 /// while the fetch is in flight; callers fall back to initials either way.
 /// Sized past a member pane and a transcript's worth of authors, so an
 /// ordinary switch between two channels evicts nothing.
-final _recent = KeepAliveCache(128);
+final _recent = FileKeepAliveCache(desktopMb: 24, phoneMb: 12);
 
 final avatarBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List?, AvatarKey>((ref, key) async {
-      // Held past the last watcher, or a channel switch refetches every face.
-      _recent.hold(ref, key);
+    .family<Uint8List?, AvatarKey>((ref, key) {
       final cache = ref.watch(avatarCacheProvider);
       final diskKey = serverScopedKey(
         ref.watch(serverUrlProvider),
         '${key.userId}-${key.updatedAt}',
       );
-      final cached = await cache.read(diskKey);
-      if (cached != null) return cached;
-      final api = ref.watch(apiProvider);
-      final bytes = await fetchProfileMedia(
+      // Held past the last watcher, or a channel switch refetches every face.
+      return _recent.file(
         ref,
-        () => api.fetchAvatar(key.userId, version: key.updatedAt),
-        cache: _recent,
-        key: key,
-        noneMessage: 'This user has no avatar',
+        key,
+        name: diskKey,
+        load: () async {
+          final cached = await cache.read(diskKey);
+          if (cached != null) return cached;
+          final api = ref.watch(apiProvider);
+          final bytes = await fetchProfileMedia(
+            ref,
+            () => api.fetchAvatar(key.userId, version: key.updatedAt),
+            cache: _recent,
+            key: key,
+            noneMessage: 'This user has no avatar',
+          );
+          if (bytes != null) unawaited(cache.write(diskKey, bytes));
+          return bytes;
+        },
       );
-      if (bytes != null) unawaited(cache.write(diskKey, bytes));
-      return bytes;
     });
 
 /// A person's picture as it is now, with the version that names it, for a surface that is not a widget; both are null for someone with no avatar, and the bytes alone while the fetch is in flight.

@@ -63,7 +63,7 @@ void main() {
 
     await tester.tap(find.text('I already have an account'));
     await settle();
-    await tester.enterText(signInField('Server'), _first);
+    await tester.enterText(signInField('Space address'), _first);
     await settle();
     await tester.enterText(signInField('Username'), 'ann');
     await tester.enterText(signInField('Password'), 'correct horse');

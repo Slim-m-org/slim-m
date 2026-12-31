@@ -6,7 +6,6 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::webhooks::shown_name;
 use crate::ids::{MessageId, UserId};
-use crate::look_alike::look;
 
 /// The name to show on message `id`, by the rules of a webhook post's and never one that passes
 /// for somebody here. Unlike a webhook's it is refused, as nobody has to keep an old sender alive.
@@ -31,7 +30,12 @@ pub(super) async fn honored(
     let Some(name) = shown_name("agent_name", asked)? else {
         return Ok(None);
     };
-    if !is_somebodys(state, bot, &name).await? {
+    if !state
+        .store
+        .taken_names()
+        .await?
+        .is_somebody_elses(&name, bot)
+    {
         return Ok(Some(name));
     }
     match state.store.message_including_deleted(id).await? {
@@ -40,13 +44,4 @@ pub(super) async fn honored(
             "agent_name looks like the name of somebody here",
         )),
     }
-}
-
-/// Off the async workers: a large community takes tens of milliseconds to compare.
-async fn is_somebodys(state: &AppState, bot: UserId, name: &str) -> anyhow::Result<bool> {
-    let others = state.store.names_of_others(bot).await?;
-    let wanted = look(name);
-    let compared =
-        tokio::task::spawn_blocking(move || others.iter().any(|other| look(other) == wanted));
-    Ok(compared.await?)
 }

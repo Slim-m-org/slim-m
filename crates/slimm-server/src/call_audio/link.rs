@@ -63,7 +63,7 @@ impl Link {
 pub fn spawn(settings: &ListenerSettings) -> (Link, mpsc::UnboundedReceiver<LinkEvent>) {
     let (out, outbound) = mpsc::unbounded_channel();
     let (events, inbound) = mpsc::unbounded_channel();
-    tokio::spawn(run(settings.clone(), outbound, events));
+    crate::blocking::detached(run(settings.clone(), outbound, events));
     (Link { out }, inbound)
 }
 

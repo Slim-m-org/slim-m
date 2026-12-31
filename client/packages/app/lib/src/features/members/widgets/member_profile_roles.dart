@@ -36,8 +36,8 @@ const double _reachAbove = 6;
 /// The card's menu rows sit this far in from its edge; see `_Section`.
 const double _rowInset = 6;
 
-/// One held role as the card draws it.
-typedef _HeldRole = ({String? id, String name, int? color});
+/// One role as the card draws it; without an [id] nobody can take it away.
+typedef _HeldRole = ({String? id, String name, RoleColour color});
 
 class MemberProfileRoles extends ConsumerStatefulWidget {
   const MemberProfileRoles({
@@ -66,8 +66,10 @@ class _MemberProfileRolesState extends ConsumerState<MemberProfileRoles>
         (
           id: i < p.roleIds.length ? p.roleIds[i] : null,
           name: p.roles[i],
-          color: i < p.roleColors.length ? p.roleColors[i] : null,
+          color: p.roleColourAt(i),
         ),
+      for (final role in p.copiedRoles)
+        (id: null, name: role.name, color: role.colour),
     ];
   }
 
@@ -238,7 +240,7 @@ class _RolePill extends StatefulWidget {
   final String name;
 
   /// The role's palette index, or null for the neutral dot.
-  final int? color;
+  final RoleColour color;
   final VoidCallback? onRemove;
   final String removeLabel;
 
@@ -253,7 +255,7 @@ class _RolePillState extends State<_RolePill> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final dot = roleDotColor(widget.color, tokens);
+    final dot = roleDotColor(widget.color, tokens, [tokens.surfaceBase]);
     final onRemove = widget.onRemove;
     final crossShown = onRemove != null && (_hovered || _focused);
     Widget mark = AnimatedSwitcher(

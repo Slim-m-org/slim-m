@@ -11,6 +11,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../channels/providers/linkable_channels.dart';
 import '../../members/providers/mention_names.dart';
 import '../providers/message_extras.dart';
+import 'copied_mention_names.dart';
 import 'preview_emoji_text.dart';
 import 'reply_target_summary.dart' show previewLine;
 
@@ -20,6 +21,7 @@ String watchPreviewLine(
   WidgetRef ref, {
   required String messageId,
   required String content,
+  required List<api.CopiedMention> mentions,
   List<api.Attachment>? attachments,
 }) {
   final held = ref.watch(
@@ -31,7 +33,7 @@ String watchPreviewLine(
     messageExtrasProvider.select((extras) => extras[messageId]?.poll?.question),
   );
   return previewLine(
-    content,
+    watchWithPeople(ref, content, mentions),
     attachments ?? held,
     pollQuestion: question,
     mentionNames: ref.watch(mentionNamesProvider),
@@ -44,11 +46,13 @@ class MessagePreviewText extends ConsumerWidget {
     super.key,
     required this.messageId,
     required this.content,
+    required this.mentions,
     this.attachments,
   });
 
   final String messageId;
   final String content;
+  final List<api.CopiedMention> mentions;
   final List<api.Attachment>? attachments;
 
   @override
@@ -60,6 +64,7 @@ class MessagePreviewText extends ConsumerWidget {
         messageId: messageId,
         content: content,
         attachments: attachments,
+        mentions: mentions,
       ),
       source: content,
       maxLines: 2,

@@ -60,8 +60,7 @@ class SyncEventApplier {
       case MessageCreated():
         await _onMessageCreated(event, api, store, isCurrent);
       case MessageEdited(:final message, :final opSeq):
-        await _materialise(message.channelId, api, store, isCurrent);
-        if (!isCurrent()) return;
+        // Nothing to change in a channel that is not held, so it is not asked for.
         await _applyLiveOp(
           (channelId: message.channelId, opSeq: opSeq),
           store,

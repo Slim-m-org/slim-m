@@ -28,6 +28,7 @@ import '../features/voice/providers/call_shortcut_registry.dart';
 import '../features/voice/providers/channel_look_route.dart';
 import '../features/voice/providers/push_to_talk_gate.dart';
 import '../providers/providers.dart';
+import '../providers/server_info.dart';
 import '../routing/routes.dart';
 
 /// While [previewing] a role, nothing that navigates or shows the caller's own content is bound.
@@ -85,7 +86,8 @@ Map<ShortcutActivator, VoidCallback> shellShortcutBindings(
           .toggleDeafen(HoldSource.inWindow, () => call()?.toggleDeafen()),
     if (cameraCall != null) cameraCall: () => call()?.toggleCamera(),
     if (shareCall != null) shareCall: () => call()?.toggleShare(),
-    if (handCall != null) handCall: () => call()?.toggleHand(),
+    if (handCall != null && ref.watch(raisedHandsEnabledProvider))
+      handCall: () => call()?.toggleHand(),
     if (leaveCall != null) leaveCall: () => call()?.leave(),
     if (markCall != null)
       markCall: () => ref

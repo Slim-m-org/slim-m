@@ -6,7 +6,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -25,7 +26,8 @@ class SettingsHighlight extends InheritedNotifier<ValueNotifier<String?>> {
 }
 
 /// Wraps a settings row: when search opens it, scrolls it into view and
-/// briefly tints it so the eye lands on the setting it searched for.
+/// briefly tints it so the eye lands on the setting it searched for. While it
+/// is lit it stays in view, also when something above it loads.
 class SettingsHighlightTarget extends StatefulWidget {
   const SettingsHighlightTarget({
     super.key,
@@ -43,8 +45,12 @@ class SettingsHighlightTarget extends StatefulWidget {
 
 class _SettingsHighlightTargetState extends State<SettingsHighlightTarget> {
   static const _hold = Duration(milliseconds: 1400);
+  static const _alignment = 0.3;
   bool _lit = false;
   Timer? _fade;
+
+  /// Where the scroll view had to be to show the row, when it was last moved there.
+  double? _place;
 
   @override
   void didChangeDependencies() {
@@ -55,19 +61,33 @@ class _SettingsHighlightTargetState extends State<SettingsHighlightTarget> {
     _lit = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.3,
-          duration: AppMotion.reduced(context, AppMotion.base),
-        ),
-      );
+      _follow(Duration.zero);
       _fade = Timer(_hold, () {
         if (!mounted) return;
         setState(() => _lit = false);
         if (highlight.value == widget.label) highlight.value = null;
       });
     });
+  }
+
+  /// Looks again after every frame drawn while the row is lit.
+  void _follow(Duration _) {
+    if (!mounted || !_lit) return;
+    final row = context.findRenderObject()!;
+    final place = RenderAbstractViewport.maybeOf(
+      row,
+    )?.getOffsetToReveal(row, _alignment).offset;
+    if (_place == null || place != _place) {
+      _place = place;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignment: _alignment,
+          duration: AppMotion.reduced(context, AppMotion.base),
+        ),
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_follow);
   }
 
   @override
@@ -247,7 +267,7 @@ class _SettingsSearchAreaState extends State<SettingsSearchArea> {
   );
 
   String _where(SettingsEntry entry) {
-    final section = widget.paneLabels[entry.pane] ?? entry.pane;
+    final section = entry.place ?? widget.paneLabels[entry.pane] ?? entry.pane;
     final description = entry.description;
     return description == null ? section : '$section · $description';
   }

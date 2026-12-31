@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../support/async_wait.dart';
+
 const _wide = Size(1280, 900);
 const _phone = Size(390, 844);
 
@@ -455,5 +457,25 @@ void main() {
 
     expect(rig.guard.asked, 1);
     expect(find.text('guarded body'), findsOneWidget);
+  });
+
+  testWidgets("leaving a page asks about that page's own draft", (
+    tester,
+  ) async {
+    final rig = _Rig();
+    rig.pushed = _page('one', builder: (_) => _DraftedPane(rig.guard));
+    await rig.pump(tester, const Size(1280, 900));
+    await tester.tap(find.text('open page'));
+    await pumpFrames(tester, frames: 20);
+
+    await tester.tap(find.byTooltip('Back to Appearance'));
+    await pumpFrames(tester, frames: 20);
+    expect(rig.guard.asked, 1);
+    expect(find.text('drafted pane'), findsOneWidget);
+
+    rig.guard.answer = true;
+    await tester.tap(find.byTooltip('Back to Appearance'));
+    await pumpFrames(tester, frames: 20);
+    expect(find.text('drafted pane'), findsNothing);
   });
 }

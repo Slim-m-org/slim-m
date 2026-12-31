@@ -30,13 +30,10 @@ void main() {
     expect(await screen.find([_at(0, 'DP-5'), _at(1920, 'DP-6')]), 1);
   });
 
-  test(
-    'a position no monitor has finds nothing, for the shape to decide',
-    () async {
-      reported = (x: 5, y: 5, width: 1920, height: 1080);
-      expect(await screen.find([_at(0, 'DP-5'), _at(1920, 'DP-6')]), isNull);
-    },
-  );
+  test('a position no monitor has finds nothing', () async {
+    reported = (x: 5, y: 5, width: 1920, height: 1080);
+    expect(await screen.find([_at(0, 'DP-5'), _at(1920, 'DP-6')]), isNull);
+  });
 
   test('after a change the name finds it, not the old position', () async {
     final before = [_at(0, 'DP-5'), _at(1920, 'DP-6')];

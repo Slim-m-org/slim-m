@@ -31,7 +31,7 @@ His answer on 2026-11-17: build "View as role" now, server-computed, read-only, 
 
 ## Client
 
-- Roles > a role shows "View server as this role" for a role the viewer reaches (and `@everyone`) when they hold Manage roles.
+- Roles > a role shows "View Space as this role" for a role the viewer reaches (and `@everyone`) when they hold Manage roles.
   Beside the name at 600 and wider, under it below 600.
 - The shell is swapped for the preview while one is active: a fixed accent banner "Viewing as X - read-only" with Exit, the role's rail (shared `SectionLabel`, `AppListRow`, `ChannelKindIcon` and `CategoryTree`), and in place of messages a summary of what the role can do in the opened channel.
   No composer, menus, unread state or drag.

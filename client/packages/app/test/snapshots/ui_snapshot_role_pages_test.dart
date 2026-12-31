@@ -15,7 +15,8 @@ import 'package:slimm_app/src/features/settings/providers/notification_preferenc
 import 'package:slimm_app/src/features/settings/providers/notification_schedule_controller.dart';
 import 'package:slimm_app/src/providers/providers.dart'
     show apiProvider, sessionProvider;
-import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 import '../ui_snapshot_support.dart';
@@ -172,6 +173,12 @@ final _shots = <_Shot>[
     taps: const ['admin'],
   ),
   (
+    name: 'display',
+    space: _small,
+    page: 'roles',
+    taps: const ['admin', 'Display'],
+  ),
+  (
     name: 'members-small',
     space: _small,
     page: 'roles',
@@ -207,8 +214,7 @@ void main() {
           tester,
           switch (shot.page) {
             'personal' => '/settings',
-            _ when phone => '/settings/roles',
-            _ => '/settings/space',
+            _ => Routes.spaceSettingsPane(SpacePane.roles),
           },
           viewport,
           darkAndLight,
@@ -223,14 +229,6 @@ void main() {
             ),
           ],
           afterSettle: (tester) async {
-            if (!phone && shot.page == 'roles') {
-              final row = find.widgetWithText(AppListRow, 'Roles');
-              await tester.ensureVisible(row);
-              await tester.pump();
-              await tester.tap(row);
-              await tester.pump();
-              await tester.pump(const Duration(milliseconds: 700));
-            }
             for (final text in shot.taps) {
               await _tap(tester, text);
             }

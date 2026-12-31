@@ -34,10 +34,12 @@ use crate::viewing::ViewingTracker;
 
 mod device_sockets;
 mod devices;
+mod elsewhere;
 mod heartbeat;
 
 use devices::DeviceCounts;
 pub use devices::DeviceKind;
+use elsewhere::Screens;
 pub use heartbeat::{
     BeatDue, BeatRecorded, DEFAULT_TTL as HEARTBEAT_DEFAULT_TTL, MAX_TTL as HEARTBEAT_MAX_TTL,
 };
@@ -162,6 +164,8 @@ struct Entry {
     activities: ActivitySlots,
     /// Live sockets per kind of client, so a viewer can tell phone from desktop.
     devices: DeviceCounts,
+    /// Which live sockets show another Space.
+    screens: Screens,
     /// A REST heartbeat holding this entry open, counted among `connections`.
     beat: Option<heartbeat::Beat>,
 }
@@ -222,6 +226,7 @@ impl PresenceTracker {
             visibility: None,
             activities: ActivitySlots::default(),
             devices: DeviceCounts::default(),
+            screens: Screens::default(),
             beat: None,
         });
         let before = entry.devices.signature();
@@ -258,8 +263,11 @@ impl PresenceTracker {
     }
 
     /// Marks a connected user as recently active, resetting the idle clock.
-    pub fn touch(&self, user_id: UserId) {
+    /// Returns `true` when that ended an idle spell.
+    pub fn touch(&self, user_id: UserId) -> bool {
+        let was_idle = self.is_idle(user_id);
         self.touch_at(user_id, Instant::now());
+        was_idle
     }
 
     /// [`Self::touch`] with an explicit clock.

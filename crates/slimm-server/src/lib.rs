@@ -41,6 +41,7 @@ mod forward_backfill;
 mod forward_events;
 mod full_disk;
 pub(crate) mod hidden_chars;
+pub mod host_line;
 pub mod http;
 pub mod hub;
 pub mod identity;
@@ -80,6 +81,8 @@ pub use presence::presence_activity;
 pub use presence::typing;
 pub use presence::viewing;
 mod alarm;
+mod arrange;
+mod blocking;
 mod process_metrics;
 pub mod push;
 pub mod ratelimit;
@@ -88,10 +91,13 @@ pub mod room_cleanup;
 pub mod serve;
 mod sidecar_url;
 pub mod sleep;
+pub mod smaller;
+mod startup_checks;
 pub mod state;
 pub mod store;
 mod sweeps;
 mod thread_events;
+pub mod time_zones;
 pub mod totp;
 pub mod tts;
 pub mod voice;
@@ -105,6 +111,7 @@ pub use data_key_cli::{KeyCheck, check_data_key, export_data_key};
 pub use database_cli::{change_data_key, export_database, unseal_database};
 pub use operator_cli::{clear_totp, import_emoji};
 pub use portal_links_cli::portal_links;
+pub mod video_sizes;
 pub mod voice_transcripts;
 pub use private_files::release_private_files;
 pub use sweeps::{
@@ -120,63 +127,9 @@ pub use voice_session_sweeps::{
     run_voice_session_sweep_pass,
 };
 
+use startup_checks::{log_fd_limit, log_server_identity, name_new_space, warn_if_unclaimed};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-
-/// Prints this deployment's identity fingerprint where its operator can read
-/// it, as the same five words a client shows when a pinned key changes.
-///
-/// A client that sees the key change asks the person to check it with whoever
-/// runs the server, so the operator needs a copy to read aloud. It is public
-/// information by construction - every client that connects is handed it - so
-/// logging it discloses nothing. Generating the keypair on the first call is
-/// also why this runs here: the line doubles as the record of when a
-/// deployment's identity was established.
-async fn log_server_identity(store: &store::Store) -> anyhow::Result<()> {
-    let identity = store.server_identity().await?;
-    tracing::info!(
-        fingerprint = %identity.fingerprint_words().join(" "),
-        "server identity; a client whose pinned key changed shows these words, so read them out"
-    );
-    Ok(())
-}
-
-/// Applies `SLIMM_SPACE_NAME` to a new database; a name the settings page would refuse stops the start.
-async fn name_new_space(store: &store::Store, name: Option<&str>) -> anyhow::Result<()> {
-    let Some(name) = name else { return Ok(()) };
-    let name = http::validate_space_name(name).map_err(|_| {
-        anyhow::anyhow!(
-            "SLIMM_SPACE_NAME is not a name a Space can have: 1 to 64 visible characters"
-        )
-    })?;
-    if store.name_new_space(name).await? {
-        tracing::info!("the new Space is named from SLIMM_SPACE_NAME");
-    }
-    Ok(())
-}
-
-/// Says so, loudly, while the deployment has no administrator yet.
-///
-/// The first account to register claims the deployment: it is granted the
-/// admin role and seeds `@everyone` and the first channels. Until that
-/// happens the invite gate is skipped entirely, because there is nobody to
-/// issue an invite. So between `docker compose up` and the operator getting
-/// round to registering, whoever reaches `/auth/register` first becomes the
-/// permanent administrator - and the stack is already publicly reverse-proxied
-/// by then.
-///
-/// That window is short and usually harmless, but it is invisible, which is
-/// the part worth fixing. An operator who reads their own startup log should
-/// not have to learn this from the source.
-async fn warn_if_unclaimed(store: &store::Store, token_set: bool) -> anyhow::Result<()> {
-    if !store.is_bootstrapped().await? && !token_set {
-        tracing::warn!(
-            "this deployment has no administrator yet; the first account to \
-             register claims it, so register yours before sharing the address"
-        );
-    }
-    Ok(())
-}
 
 /// Loads configuration, opens the embedded database (running migrations), and
 /// serves the HTTP surface until a shutdown signal.
@@ -198,7 +151,7 @@ pub async fn run() -> anyhow::Result<()> {
         tracing::error!(error = format!("{error:#}"), "server stopped");
     }
     // The file writer is a detached thread that dies with the process, taking unwritten lines.
-    tokio::task::spawn_blocking(|| logging.flush()).await?;
+    crate::blocking::blocking(|| logging.flush()).await?;
     served
 }
 
@@ -348,7 +301,9 @@ async fn serve(
     let code_runner = code_runner::CodeRunner::new(&config)?;
     let call_audio = call_audio::CallAudio::new(config.listener_settings()?);
     let tts = tts::TtsService::of(&call_audio, store.clone(), voice.clone(), hub.clone());
+    let video_transcoder = smaller::VideoTranscoder::new(config.video_transcoder_settings()?);
     let discord_imports = discord::import::Imports::new(&config);
+    let discord_links = discord::link::Links::of(&discord_imports, &config, store.data_key())?;
     let state = state::Services {
         store,
         auth,
@@ -363,8 +318,11 @@ async fn serve(
         code_runner,
         call_audio,
         tts,
+        video_transcoder,
         discord_imports,
         client_downloads: http::get_app::ClientDownloads::new(),
+        space_lists: config.space_list,
+        discord_links,
     };
     let state = state::AppState::from(state);
     log_copy::trace::now("the state is there");
@@ -413,7 +371,7 @@ async fn serve(
         None => router,
     };
     log_copy::trace::now("the router is made");
-    tokio::spawn(http::learn_capabilities(state.clone(), router.clone()));
+    crate::blocking::detached(http::learn_capabilities(state.clone(), router.clone()));
     let router = router
         .layer(axum::Extension(http::BackupStatusDir(
             config.backup_status_dir.clone(),
@@ -421,7 +379,8 @@ async fn serve(
         .layer(axum::Extension(http::ServerLogsDir(
             logging.dir().map(std::path::Path::to_path_buf),
         )));
-    let (mut router, links) = http::LinkedServices::mount(router, &config, steam)?;
+    let line = host_line::HostLine::new(&config, state.store.data_key())?;
+    let (mut router, links) = http::LinkedServices::mount(router, &config, steam, line)?;
     if let Some(token) = &config.claim_token {
         router = router.layer(axum::Extension(http::ClaimToken::new(token)));
     }
@@ -472,24 +431,6 @@ impl Served {
             sleeper.finished().await;
         }
         Ok(())
-    }
-}
-
-fn log_fd_limit(limit: Option<fd_limit::FdLimit>) {
-    let Some(limit) = limit else {
-        return;
-    };
-    tracing::info!(
-        inherited = limit.inherited,
-        soft = limit.soft,
-        hard = limit.hard,
-        "open file limit"
-    );
-    if limit.connection_cap(hub::MAX_CONNECTIONS) < hub::MAX_CONNECTIONS {
-        tracing::warn!(
-            soft = limit.soft,
-            "the open file limit is too low for the live connection cap; raise the container's nofile ulimit"
-        );
     }
 }
 

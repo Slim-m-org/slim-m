@@ -30,6 +30,7 @@ pub use home::{
 };
 pub use ids::{
     BadName, DbFile, Epoch, FileId, Hex16, HostId, Position, Run, ServerVersion, Sha256, SpaceId,
+    by_file,
 };
 pub use log::{LogAnswer, LogFrame, LogReply, Mark, Note, PART_LIMIT, Record};
 pub use numbers::Numbers;

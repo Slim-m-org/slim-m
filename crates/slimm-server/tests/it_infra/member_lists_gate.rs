@@ -59,6 +59,16 @@ const KEPT: &[(&str, usize, &str)] = &[
         2,
         "whether a role is held; copied people",
     ),
+    (
+        "store/discord_import/meant.rs",
+        1,
+        "for ids it is given, and who waits is behind none",
+    ),
+    (
+        "store/discord_import/own_words.rs",
+        3,
+        "whether anybody ever was here or wrote, those who wait as well",
+    ),
     ("store/discord_import/rules.rs", 1, "whether a role is held"),
     (
         "store/discord_import/structure.rs",
@@ -92,13 +102,10 @@ const KEPT: &[(&str, usize, &str)] = &[
     ("store/presence.rs", 1, "for ids it is given"),
     ("store/push.rs", 1, "one device's own account"),
     ("store/recovery.rs", 2, "one code's own account"),
-    (
-        "store/roles.rs",
-        2,
-        "narrowed by who sees the channel; for ids it is given",
-    ),
+    ("store/roles.rs", 1, "narrowed by who sees the channel"),
     ("store/roles/role_bots.rs", 1, "deletes a role"),
     ("store/roles/role_hoist.rs", 1, "for ids it is given"),
+    ("store/roles/role_members.rs", 1, "for ids it is given"),
     (
         "store/trial_accounts.rs",
         1,

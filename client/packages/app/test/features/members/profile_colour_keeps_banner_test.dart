@@ -5,7 +5,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +18,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/colour_picking.dart';
 import '../../support/fake_api.dart';
 
 const _tokens = TokenPair(
@@ -96,17 +96,17 @@ Future<_Server> _pump(WidgetTester tester) async {
   return server;
 }
 
+final _green = hexOfColour(AppCanvasColors.cursors[4]);
+
 Future<void> _tapGreen(WidgetTester tester, _Server server) async {
-  await tester.tap(find.bySemanticsLabel('Profile colour: Green'));
+  await pickHex(tester, 'Profile colour', _green);
   await waitUntil(tester, () => server.colour == 4);
 }
 
-bool _selected(WidgetTester tester, String name) =>
-    tester
-        .getSemantics(find.bySemanticsLabel('Profile colour: $name'))
-        .flagsCollection
-        .isSelected ==
-    Tristate.isTrue;
+bool _shows(WidgetTester tester, int preset) => find
+    .text(hexOfColour(AppCanvasColors.cursors[preset]))
+    .evaluate()
+    .isNotEmpty;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -116,7 +116,7 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     final server = await _pump(tester);
-    expect(_selected(tester, 'Pink'), isTrue);
+    expect(_shows(tester, 0), isTrue);
     server.requests.clear();
 
     await _tapGreen(tester, server);
@@ -125,20 +125,20 @@ void main() {
     expect(server.requests, isNot(contains('DELETE /me/banner')));
     expect(server.bannerSet, isTrue);
     expect(find.text('Image'), findsOneWidget);
-    expect(_selected(tester, 'Green'), isTrue);
-    expect(_selected(tester, 'Pink'), isFalse);
+    expect(_shows(tester, 4), isTrue);
+    expect(_shows(tester, 0), isFalse);
     semantics.dispose();
   });
 
-  testWidgets('the colour swatches sit on their own row below the banner', (
+  testWidgets('the colour sits on its own row below the banner', (
     tester,
   ) async {
     await _pump(tester);
     final banner = tester.getRect(
       find.bySemanticsLabel('Change profile banner image'),
     );
-    final pink = tester.getRect(find.bySemanticsLabel('Profile colour: Pink'));
-    expect(pink.top, greaterThanOrEqualTo(banner.bottom));
+    final colour = tester.getRect(colourRow('Profile colour'));
+    expect(colour.top, greaterThanOrEqualTo(banner.bottom));
   });
 
   testWidgets('Remove drops the banner image and does not touch the colour', (
@@ -153,14 +153,14 @@ void main() {
     expect(server.requests.first, 'DELETE /me/banner');
     expect(server.requests, isNot(contains('PATCH /me')));
     expect(find.text('Image'), findsNothing);
-    expect(find.text('Profile colour'), findsWidgets);
+    expect(colourRow('Profile colour'), findsOne);
   });
 
   testWidgets('a refused colour leaves the banner image alone', (tester) async {
     final server = await _pump(tester);
     server.refuseColour = true;
 
-    await tester.tap(find.bySemanticsLabel('Profile colour: Green'));
+    await pickHex(tester, 'Profile colour', _green);
     await waitUntil(tester, () => server.requests.contains('PATCH /me'));
 
     expect(server.requests, isNot(contains('DELETE /me/banner')));

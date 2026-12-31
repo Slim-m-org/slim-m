@@ -82,7 +82,7 @@ impl Hub {
             Verdict::Drop => {}
             Verdict::SendAt(at) => {
                 let hub = self.clone();
-                tokio::spawn(async move {
+                crate::blocking::detached(async move {
                     tokio::time::sleep_until(at).await;
                     hub.voice_nudges.sent(channel_id);
                     hub.publish(Event::VoiceActivityChanged { channel_id });

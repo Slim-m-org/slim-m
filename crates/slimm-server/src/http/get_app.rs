@@ -173,7 +173,7 @@ impl Source {
     /// A task of its own, so the request is finished whether or not anybody is still waiting.
     fn refresh_behind(source: &Arc<Self>, gate: OwnedMutexGuard<()>) -> JoinHandle<Downloads> {
         let source = source.clone();
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             // Another refresh may have ended between the caller's look and its taking the gate.
             let downloads = match source.fresh() {
                 Some(downloads) => downloads,

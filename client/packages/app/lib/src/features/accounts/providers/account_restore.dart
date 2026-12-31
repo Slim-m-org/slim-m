@@ -9,6 +9,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_platform/platform.dart';
 
 import '../../../providers/fresh_install.dart';
+import '../../auth/providers/first_contact.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/web_session.dart';
 import 'account_host.dart';
@@ -53,6 +54,12 @@ Future<bool> restoreAccountSession(
   if (account == null) return false;
   final container = runtime.container;
   container.read(chosenServerProvider.notifier).restore(account.serverUrl);
+  // The mark only: a Space with no pinned key is not thereby new here.
+  await recallFirstContact(
+    container.read(firstContactServersProvider.notifier),
+    container.read(keyStoreProvider),
+    account.serverUrl,
+  );
   try {
     final stored = await store.readSession(account);
     // The container may have been pointed at another server while the store answered.

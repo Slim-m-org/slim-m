@@ -10,12 +10,12 @@ import 'package:go_router/go_router.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
-import '../../../external_link.dart';
 import '../../../message_link.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
 import '../../../routing/routes.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
+import '../../messages/providers/invite_preview.dart' show openWrittenLink;
 import '../../messages/widgets/message_jump.dart' show jumpToMessage;
 import '../widgets/canvas_note_spans.dart' show noteChannelLinkPrefix;
 
@@ -89,7 +89,7 @@ NoteTap? noteTapAt(
   }
 }
 
-/// Opens a note's link: a web address outside the app, a message or a channel inside it.
+/// Opens a note's link: a web address outside the app; an invite, a message or a channel inside it.
 void openNoteLink(BuildContext context, WidgetRef ref, String url) {
   if (url.startsWith(noteChannelLinkPrefix)) {
     final channelId = url.substring(noteChannelLinkPrefix.length);
@@ -98,7 +98,7 @@ void openNoteLink(BuildContext context, WidgetRef ref, String url) {
   }
   final message = parseMessageLink(url);
   if (message == null) {
-    openExternalHttpUrl(url);
+    openWrittenLink(ref, url);
     return;
   }
   if (!messageLinkIsHere(message, ref.read(serverUrlProvider))) {

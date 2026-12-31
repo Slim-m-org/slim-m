@@ -222,17 +222,16 @@ String _lastReplyLabel(int epochMs, {required bool use24Hour}) {
 /// through `AttachmentView` now; this is what it shows for an image still
 /// in flight, or on a server too old to answer the fetch at all.
 class AttachmentPlaceholder extends StatelessWidget {
-  const AttachmentPlaceholder({super.key, this.width = 420, this.height = 168});
+  const AttachmentPlaceholder({super.key});
 
-  final double width;
-  final double height;
+  static const Size size = Size(420, 168);
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
-      width: width,
-      height: height,
+      width: size.width,
+      height: size.height,
       decoration: BoxDecoration(
         color: tokens.stripe,
         border: Border.all(color: tokens.borderSubtle),

@@ -149,7 +149,7 @@ void main() {
     );
 
     expect(
-      _field('Server'),
+      _field('Space address'),
       findsNothing,
       reason: 'the address is not a decision on this path',
     );

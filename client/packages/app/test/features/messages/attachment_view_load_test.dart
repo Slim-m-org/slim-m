@@ -9,16 +9,19 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/messages/providers/attachment_bytes.dart';
+import 'package:slimm_app/src/features/messages/providers/attachment_preview_bytes.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_gallery.dart';
 import 'package:slimm_app/src/features/messages/widgets/attachment_image_states.dart';
 import 'package:slimm_design_system/design_system.dart';
+import '../../support/declared_size_png.dart';
 import '../../support/fake_sync.dart';
 import '../../support/fake_api.dart';
 
@@ -70,6 +73,9 @@ Future<http.Response> _status(int code, {String body = ''}) async =>
 Future<http.Response> _ok() async =>
     http.Response.bytes(Uint8List.fromList(_png), 200);
 
+const _tick = Duration(milliseconds: 20);
+final _attachments = find.byKey(const ValueKey('attachments'));
+
 final _shown = ValueNotifier<bool>(true);
 
 Future<ProviderContainer> _pump(
@@ -99,6 +105,7 @@ Future<ProviderContainer> _pump(
                 ? Padding(
                     padding: const EdgeInsets.all(16),
                     child: MessageAttachments(
+                      key: const ValueKey('attachments'),
                       attachments: attachments ?? [_image(0)],
                     ),
                   )
@@ -110,6 +117,19 @@ Future<ProviderContainer> _pump(
   );
   return ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
 }
+
+/// Runs until the bytes are in, without the real time a decode needs.
+Future<void> _pumpUntilArrived(WidgetTester tester) async {
+  await tester.pump();
+  for (var i = 0; i < 20 && find.text('Loading').evaluate().isNotEmpty; i++) {
+    await tester.pump(_tick);
+  }
+  expect(find.text('Loading'), findsNothing);
+}
+
+/// The lone picture's pixels, null until its first frame.
+Object? _drawnPicture(WidgetTester tester) =>
+    tester.allRenderObjects.whereType<RenderImage>().single.image;
 
 /// Lets a hanging request finish so its transport deadline timer is cleared.
 Future<void> _release(
@@ -137,6 +157,74 @@ void main() {
     expect(box.width, 358);
     expect(find.bySemanticsLabel('Loading photo-0.png'), findsOneWidget);
     await _release(tester, hang);
+  });
+
+  testWidgets('a picture built again waits at the size it was drawn at', (
+    tester,
+  ) async {
+    final hang = Completer<http.Response>();
+    final container = await _pump(
+      tester,
+      _Server([
+        () async => http.Response.bytes(solidPng(300, 420), 200),
+        () => hang.future,
+      ]),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future<void>.delayed(_tick));
+      await tester.pump(_tick);
+    }
+    expect(find.text('Loading'), findsNothing);
+    final drawn = tester.getSize(_attachments);
+
+    _shown.value = false;
+    await tester.pump();
+    container.invalidate(attachmentPreviewBytesProvider);
+    _shown.value = true;
+    await tester.pump(_tick);
+
+    expect(find.text('Loading'), findsOneWidget);
+    expect(tester.getSize(_attachments).height, closeTo(drawn.height, 1));
+    await _release(tester, hang);
+  });
+
+  testWidgets('a picture takes its own room as soon as its file has arrived', (
+    tester,
+  ) async {
+    final hang = Completer<http.Response>();
+    final answer = http.Response.bytes(solidPng(300, 420), 200);
+    // Another id than the test above: sizes seen are kept for the session.
+    final container = await _pump(
+      tester,
+      _Server([() => hang.future]),
+      attachments: [_image(7)],
+    );
+    await tester.pump(_tick);
+    final waiting = tester.getSize(_attachments).height;
+    hang.complete(answer);
+    await _pumpUntilArrived(tester);
+    expect(_drawnPicture(tester), isNull);
+    final arrived = tester.getSize(_attachments).height;
+    expect(arrived, greaterThan(waiting + 100));
+
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future<void>.delayed(_tick));
+      await tester.pump(_tick);
+    }
+    expect(_drawnPicture(tester), isNotNull);
+    final drawn = tester.getSize(_attachments).height;
+    expect(drawn, arrived);
+
+    _shown.value = false;
+    await tester.pump();
+    container.invalidate(attachmentPreviewBytesProvider);
+    imageCache
+      ..clear()
+      ..clearLiveImages();
+    _shown.value = true;
+    await _pumpUntilArrived(tester);
+    expect(_drawnPicture(tester), isNull);
+    expect(tester.getSize(_attachments).height, closeTo(drawn, 1));
   });
 
   testWidgets('gallery tiles hold their square while loading', (tester) async {

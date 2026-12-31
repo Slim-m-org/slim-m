@@ -17,9 +17,13 @@ library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
 
 import 'features/canvas/canvas_pane_harness.dart';
+
+/// A board the caller may draw on and put a picture on.
+const _mayPaste = Perm.viewChannel | Perm.useCanvas | Perm.attachFiles;
 
 const _channel = MethodChannel('top.npcserver.slimm/clipboard_image');
 
@@ -67,7 +71,7 @@ void main() {
     tester,
   ) async {
     _mockClipboard(canvasPngFixture);
-    final fixture = CanvasPaneFixture();
+    final fixture = CanvasPaneFixture(channelPermissions: _mayPaste);
     final container = fixture.container();
     addTearDown(container.dispose);
     addTearDown(fixture.events.close);
@@ -134,7 +138,10 @@ void main() {
       tester,
     ) async {
       _mockClipboard(canvasPngFixture);
-      final fixture = CanvasPaneFixture(attachmentUploadStatus: refusal.key);
+      final fixture = CanvasPaneFixture(
+        channelPermissions: _mayPaste,
+        attachmentUploadStatus: refusal.key,
+      );
       final container = fixture.container();
       addTearDown(container.dispose);
       addTearDown(fixture.events.close);

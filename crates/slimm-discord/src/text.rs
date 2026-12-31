@@ -13,11 +13,13 @@ use serde::{Deserialize, Serialize};
 use crate::ids::Snowflake;
 
 mod discord;
+mod files;
 mod native;
 mod shortcodes;
 mod time;
 
 pub use discord::{DiscordToken, scan_discord, to_native};
+pub use files::{FileLink, file_links, file_path, without_file_link};
 pub use native::{NativeToken, scan_native, to_discord};
 pub use shortcodes::{standard_emoji, with_standard_emoji};
 pub use time::with_written_times;

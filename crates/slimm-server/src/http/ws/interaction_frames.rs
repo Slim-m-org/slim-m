@@ -6,7 +6,7 @@ use super::authorization::{Authorization, read_with_retry};
 use super::frames::ServerFrame;
 use super::interaction_click_frame::InteractionClickFrame;
 use crate::components::form::Form;
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::permissions::Permissions;
 use crate::store::{Interaction, InteractionKind, SessionContext, Store};
 
@@ -40,7 +40,7 @@ pub(super) async fn authorize(
             })
             .await,
         ),
-        Event::InteractionForm { interaction, form } => Some(
+        Event::BotReply(BotReply::InteractionForm { interaction, form }) => Some(
             deliver_to(store, ctx, interaction, interaction.clicker_id, || {
                 ServerFrame::InteractionForm {
                     interaction_id: interaction.id.to_string(),
@@ -52,7 +52,7 @@ pub(super) async fn authorize(
             })
             .await,
         ),
-        Event::InteractionAnswered { interaction } => Some(
+        Event::BotReply(BotReply::InteractionAnswered { interaction }) => Some(
             deliver_to(store, ctx, interaction, interaction.clicker_id, || {
                 ServerFrame::InteractionAnswered {
                     interaction_id: interaction.id.to_string(),

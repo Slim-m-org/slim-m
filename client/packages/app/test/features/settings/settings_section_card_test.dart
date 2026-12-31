@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_hairline.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_refresh_button.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -247,4 +248,29 @@ void main() {
     expect(fills, isNotEmpty);
     expect(fills, everyElement(isNot(AppTokens.light.surfaceRaised)));
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  for (final width in const [390.0, 1280.0]) {
+    testWidgets('a button beside the title is level with it at $width', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = Size(width, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _harness(
+          SettingsSectionCard(
+            title: 'On disk',
+            trailing: SettingsRefreshButton(label: 'Refresh', onPressed: () {}),
+            children: const [Text('free')],
+          ),
+        ),
+      );
+
+      expect(
+        tester.getCenter(find.bySemanticsLabel('Refresh').first).dy,
+        closeTo(tester.getCenter(find.text('On disk')).dy, 3),
+      );
+    });
+  }
 }

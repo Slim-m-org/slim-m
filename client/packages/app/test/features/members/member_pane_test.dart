@@ -95,7 +95,9 @@ void main() {
       ];
       final grouped = groupRoster(members, {
         '1': AppPresence.online,
+        '2': AppPresence.offline,
         '3': AppPresence.online,
+        '4': AppPresence.offline,
       });
 
       expect(grouped.online.map((m) => m.displayName), ['Mo', 'Zed']);
@@ -121,12 +123,13 @@ void main() {
       expect(grouped.offline.single.displayName, 'Offline Otto');
     });
 
-    test('a member absent from the status map counts as offline', () {
+    test('a member absent from the status map is claimed neither way', () {
       final members = [_profile('1', 'Ren')];
       final grouped = groupRoster(members, const {});
 
       expect(grouped.online, isEmpty);
-      expect(grouped.offline.single.displayName, 'Ren');
+      expect(grouped.offline, isEmpty);
+      expect(grouped.unreported.single.displayName, 'Ren');
     });
 
     test('an empty member list produces two empty groups', () {
@@ -136,35 +139,33 @@ void main() {
     });
   });
 
-  testWidgets(
-    'the pane groups real members as offline before presence resolves',
-    (tester) async {
-      final container = ProviderContainer(
-        overrides: _overrides(
-          members: [_profile('1', 'Priya'), _profile('2', 'Kess')],
-        ),
-      );
-      addTearDown(container.dispose);
+  testWidgets('the pane calls nobody offline before presence resolves', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: _overrides(
+        members: [_profile('1', 'Priya'), _profile('2', 'Kess')],
+      ),
+    );
+    addTearDown(container.dispose);
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildTheme(Brightness.light, AppTokens.light),
-            home: const Scaffold(body: AppMemberPane(channelId: 'c1')),
-          ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: const Scaffold(body: AppMemberPane(channelId: 'c1')),
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      // Before the presence fetch resolves, both members default to offline
-      // rather than being guessed as online.
-      expect(find.textContaining('OFFLINE · 2'), findsOneWidget);
-      expect(find.text('Priya'), findsOneWidget);
-      expect(find.text('Kess'), findsOneWidget);
-      expect(find.textContaining('MEMBERS · 2'), findsOneWidget);
-    },
-  );
+    expect(find.textContaining('OFFLINE'), findsNothing);
+    expect(find.textContaining('ONLINE'), findsNothing);
+    expect(find.text('Priya'), findsOneWidget);
+    expect(find.text('Kess'), findsOneWidget);
+    expect(find.textContaining('MEMBERS · 2'), findsOneWidget);
+  });
 
   testWidgets('the pane regroups once real presence resolves', (tester) async {
     final container = ProviderContainer(

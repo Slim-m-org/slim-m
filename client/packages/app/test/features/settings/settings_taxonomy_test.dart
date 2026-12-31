@@ -15,7 +15,6 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:slimm_app/src/action_labels.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/settings/widgets/personal_account_sections.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
@@ -38,13 +37,13 @@ const List<(String?, String)> _panes = [
 ];
 
 const _spaceRows = [
+  'Name and look',
+  'Emoji and sounds',
+  'Joining and invites',
+  'Members',
+  'Roles and permissions',
   'Reports',
-  'Invites',
-  'Roles',
-  'Channel permissions',
-  'Who can join',
-  'Emoji',
-  'Account recovery',
+  'Server health',
 ];
 
 /// The wide nav sets group names in capitals; the compact menu's card headers do not.
@@ -207,8 +206,6 @@ void main() {
     await pumpSpaceSettings(tester, allPermissionBits);
 
     for (final (_, pane) in _panes) {
-      // Both nav lists name the call defaults the same, by design.
-      if (pane == ActionLabels.spaceVoice) continue;
       expect(find.text(pane), findsNothing, reason: '$pane leaked onto Space');
     }
     expect(find.text('Version'), findsNothing);

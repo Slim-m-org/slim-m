@@ -96,7 +96,7 @@ impl Auth {
     pub async fn hash_password(&self, password: String) -> Result<String, HashError> {
         let permit = self.acquire().await?;
         let argon = self.argon.clone();
-        let joined = tokio::task::spawn_blocking(move || {
+        let joined = crate::blocking::blocking(move || {
             let _permit = permit;
             let salt = SaltString::generate(&mut OsRng);
             argon
@@ -115,7 +115,7 @@ impl Auth {
     pub async fn verify_password(&self, password: String, phc: String) -> Result<bool, HashError> {
         let permit = self.acquire().await?;
         let argon = self.argon.clone();
-        tokio::task::spawn_blocking(move || {
+        crate::blocking::blocking(move || {
             let _permit = permit;
             match PasswordHash::new(&phc) {
                 Ok(parsed) => argon.verify_password(password.as_bytes(), &parsed).is_ok(),

@@ -98,7 +98,7 @@ class _ReactionChipWhoState extends ConsumerState<ReactionChipWho> {
           ? const {}
           : ref.watch(botEmojiNamesProvider),
       unknownBots: isBotEmojiToken(widget.reaction.emoji)
-          ? ref.watch(unknownBotEmojiProvider)
+          ? ref.watch(unlistedEmojiProvider(widget.reaction.emoji))
           : 'emoji',
     );
     final summary = _summary();

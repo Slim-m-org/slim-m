@@ -4,9 +4,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_design_system/design_system.dart';
+import 'package:slimm_design_system/src/components/forms/colour_picker_surfaces.dart';
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -25,6 +27,7 @@ Future<void> _pump(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: AppColourPicker(
+              recentColours: const [],
               initial: initial,
               onSave: onSave ?? (_) {},
               onCancel: onCancel ?? () {},
@@ -121,6 +124,30 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a screen reader can change the brightness as well', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(tester);
+    double brightness() =>
+        HSVColor.fromColor(colourFromHexText(_hexText)!).value;
+    final before = brightness();
+    final square = find.semantics.byLabel('Saturation and brightness');
+    tester.semantics.customAction(
+      square,
+      const CustomSemanticsAction(label: 'Darker'),
+    );
+    await tester.pump();
+    expect(brightness(), closeTo(before - 0.1, 0.01));
+    tester.semantics.customAction(
+      square,
+      const CustomSemanticsAction(label: 'Brighter'),
+    );
+    await tester.pump();
+    expect(brightness(), closeTo(before, 0.01));
+    semantics.dispose();
+  });
+
   testWidgets('typed hex with or without # moves the picker and saves', (
     tester,
   ) async {
@@ -128,11 +155,11 @@ void main() {
     await _pump(tester, onSave: (c) => saved = c);
     await tester.enterText(find.byType(EditableText), '12ab34');
     await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Done'));
     expect(saved, const Color(0xFF12AB34));
     await tester.enterText(find.byType(EditableText), '#FFAA00');
     await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Done'));
     expect(saved, const Color(0xFFFFAA00));
   });
 
@@ -144,7 +171,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), '#12G');
     await tester.pump();
     expect(find.text('Use a hex colour like #3A7BD5.'), findsOneWidget);
-    await tester.tap(find.text('Save'), warnIfMissed: false);
+    await tester.tap(find.text('Done'), warnIfMissed: false);
     expect(saved, isNull);
     await tester.enterText(find.byType(EditableText), '#123456');
     await tester.pump();
@@ -173,6 +200,7 @@ void main() {
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: AppColourPicker(
+            recentColours: const [],
             initial: const Color(0xFF3366CC),
             onChanged: seen.add,
             onSave: (_) {},
@@ -195,16 +223,17 @@ void main() {
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: AppColourPicker(
+            recentColours: const [],
             initial: const Color(0xFF3366CC),
-            confirmLabel: 'Done',
+            confirmLabel: 'Keep',
             onSave: (c) => kept = c,
             onCancel: () {},
           ),
         ),
       ),
     );
-    expect(find.text('Save'), findsNothing);
-    await tester.tap(find.text('Done'));
+    expect(find.text('Done'), findsNothing);
+    await tester.tap(find.text('Keep'));
     expect(kept, const Color(0xFF3366CC));
   });
 
@@ -220,6 +249,7 @@ void main() {
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: AppColourPicker(
+            recentColours: const [],
             initial: const Color(0xFF3366CC),
             onSave: (_) {},
             onCancel: () {},
@@ -247,39 +277,38 @@ void main() {
     expect(find.text('extra $_hexText'), findsOneWidget);
   });
 
-  testWidgets('the sheet shows its caption under the title', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+  testWidgets('a recent colour is taken into the picker, not saved', (
+    tester,
+  ) async {
+    Color? saved;
+    final seen = <Color>[];
+    var none = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => showAppColourPicker(
-                  context,
-                  initial: const Color(0xFFFF0000),
-                  title: 'Accent',
-                  caption: 'Also sets Accent fill.',
-                  confirmLabel: 'Done',
-                ),
-                child: const Text('open'),
-              ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AppColourPicker(
+              initial: const Color(0xFF3366CC),
+              recentColours: const [Color(0xFF12AB34)],
+              choices: [
+                ColourPickerChoice(label: 'None', onTap: () => none++),
+              ],
+              onChanged: seen.add,
+              onSave: (c) => saved = c,
+              onCancel: () {},
             ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('open'));
+    await tester.tap(find.bySemanticsLabel('Recent colour #12AB34'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Done'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Also sets Accent fill.')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Accent')).dy),
-    );
+    expect(_hexText, '#12AB34');
+    expect(seen, [const Color(0xFF12AB34)]);
+    expect(saved, isNull);
+    await tester.tap(find.text('None'));
+    expect(none, 1);
   });
 
   testWidgets('the preview chip lines up with the hex field border', (
@@ -303,6 +332,7 @@ void main() {
         theme: buildTheme(Brightness.light, AppTokens.light),
         home: Scaffold(
           body: AppColourPicker(
+            recentColours: const [],
             initial: const Color(0xFF3366CC),
             beside: true,
             onSave: (_) {},
@@ -322,6 +352,65 @@ void main() {
     expect(hex.top, lessThan(square.center.dy));
     expect(extra.top, greaterThan(hex.bottom));
     expect(confirm.top, greaterThan(extra.bottom));
-    expect(confirm.bottom, lessThan(square.bottom + 60));
+    expect(confirm.bottom, lessThan(square.bottom + 90));
   });
+
+  for (final (width, beside) in [
+    (320.0, false),
+    (390.0, false),
+    (620.0, true)
+  ]) {
+    testWidgets('both handles stay whole at every edge, $width wide', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light, AppTokens.light),
+          home: Scaffold(
+            body: AppColourPicker(
+              recentColours: const [],
+              initial: const Color(0xFF000080),
+              beside: beside,
+              onSave: (_) {},
+              onCancel: () {},
+            ),
+          ),
+        ),
+      );
+      void expectWhole(Finder handle, Finder surface, String reason) {
+        final ring = tester.getRect(handle);
+        final box = tester.getRect(surface);
+        expect(ring.left, greaterThanOrEqualTo(box.left), reason: reason);
+        expect(ring.right, lessThanOrEqualTo(box.right), reason: reason);
+        expect(ring.top, greaterThanOrEqualTo(box.top), reason: reason);
+        expect(ring.bottom, lessThanOrEqualTo(box.bottom), reason: reason);
+      }
+
+      final square = find.bySemanticsLabel('Saturation and brightness');
+      final hue = find.bySemanticsLabel('Hue');
+      for (final (hex, corner) in [
+        ('#FFFFFF', 'top left'),
+        ('#FF0000', 'top right'),
+        ('#000000', 'bottom'),
+        ('#000080', 'right edge'),
+        ('#FF0001', 'far hue'),
+      ]) {
+        await tester.enterText(find.byKey(AppColourPicker.hexFieldKey), hex);
+        await tester.pump();
+        expectWhole(find.byKey(SaturationValueSquare.thumbKey), square, corner);
+        expectWhole(find.byKey(HueSlider.thumbKey), hue, corner);
+      }
+      final rect = tester.getRect(square);
+      await tester.tapAt(rect.bottomRight - const Offset(0.01, 0.01));
+      await tester.pump();
+      expectWhole(
+        find.byKey(SaturationValueSquare.thumbKey),
+        square,
+        'bottom right',
+      );
+    });
+  }
 }

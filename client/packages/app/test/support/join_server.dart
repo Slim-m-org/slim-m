@@ -58,6 +58,9 @@ final class JoinServer {
   bool isDown = false;
   bool hasChecks = true;
 
+  /// Whether the list of who waits answers with a failure.
+  bool failsWaiting = false;
+
   final waiting = <Map<String, Object?>>[];
   Map<String, Object?> checks = {
     'approval': false,
@@ -76,6 +79,10 @@ final class JoinServer {
     'rules_channel_id': null,
     'joins_paused': false,
   };
+
+  String joinPolicy = 'open';
+
+  bool hasTrials = false;
 
   /// Whether the server knows the limits of the first day.
   bool hasLimit = true;
@@ -155,11 +162,10 @@ final class JoinServer {
       }),
       'POST /space/rules/accept' => _done('rules'),
       'GET /me/links' => joinJson([if (isLinked) linkedAccountJson('discord')]),
-      'GET /join/requests' when hasChecks => joinJson({
-        'requests': waiting,
-        'total': waiting.length,
-        'next': null,
-      }),
+      'GET /join/requests' when failsWaiting => joinJson({'error': 'no'}, 500),
+      'GET /join/requests' when hasChecks => _waitingPage(
+        request.url.queryParameters,
+      ),
       'GET /space/join-checks' when hasChecks => joinJson(checks),
       'PATCH /space/join-checks' => () {
         checks = {...checks, ...body};
@@ -170,11 +176,18 @@ final class JoinServer {
         gate = body;
         return joinJson(gate);
       }(),
+      'PATCH /space/settings' => () {
+        joinPolicy = body['join_policy'] as String? ?? joinPolicy;
+        if (checks['returning'] == 'auto') {
+          checks = {...checks, 'returning_active': joinPolicy == 'open'};
+        }
+        return joinJson({'join_policy': joinPolicy});
+      }(),
       'GET /space/settings' => joinJson({
-        'join_policy': 'open',
+        'join_policy': joinPolicy,
         if (hasLimit) 'new_account_limit_seconds': 86400,
         if (hasLimit) 'new_account_limit_automatic': true,
-        'trial_accounts': false,
+        'trial_accounts': hasTrials,
         'totp_policy': 'optional',
       }),
       'GET /version' => joinJson({
@@ -188,6 +201,17 @@ final class JoinServer {
       'GET /channels' => joinJson(const <Object>[]),
       _ => joinJson({'error': 'not found'}, 404),
     };
+  }
+
+  http.Response _waitingPage(Map<String, String> query) {
+    final after = waiting.indexWhere((p) => p['user_id'] == query['after']);
+    final rest = waiting.skip(after + 1);
+    final page = rest.take(int.parse(query['limit'] ?? '50')).toList();
+    return joinJson({
+      'requests': page,
+      'total': waiting.length,
+      'next': page.length < rest.length ? page.last['user_id'] : null,
+    });
   }
 
   http.Response _done(String step) {

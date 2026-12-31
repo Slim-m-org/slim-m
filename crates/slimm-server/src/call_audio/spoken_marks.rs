@@ -64,7 +64,7 @@ impl Ears {
             Parsed::Moderate(order) => {
                 let (state, segment) = (state.clone(), segment.clone());
                 let recent = self.recent.near(segment.channel, segment.start_ms);
-                tokio::spawn(async move {
+                crate::blocking::detached(async move {
                     spoken_moderation::offer(&state, &segment, order, recent).await;
                 });
                 return;

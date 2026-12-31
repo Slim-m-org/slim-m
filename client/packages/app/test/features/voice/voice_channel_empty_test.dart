@@ -23,7 +23,7 @@ import '../../support/async_wait.dart';
 import '../../support/call_header_fixture.dart';
 import '../../support/mid_flight_capture.dart';
 
-const _anyone = 'Anyone in this space can join';
+const _anyone = 'Anyone in this Space can join';
 
 const _noCalls = api.VoiceCallHistory(
   retentionDays: 0,
@@ -160,7 +160,7 @@ void main() {
         paneWidth: width,
       );
       expect(find.text('lounge'), findsOneWidget);
-      expect(find.text('Anyone in this space can join'), findsOneWidget);
+      expect(find.text('Anyone in this Space can join'), findsOneWidget);
       final name = tester.getCenter(find.text('lounge'));
       expect(name.dx, closeTo(width / 2, 1));
       expect(name.dy, closeTo(1100 / 2, 160), reason: 'vertically centred');

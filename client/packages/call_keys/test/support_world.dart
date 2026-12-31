@@ -229,6 +229,12 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   /// Its requests get lost, while news still reaches it.
   bool isCutOff = false;
 
+  /// Its requests arrive, and the answers get lost.
+  bool losesAnswers = false;
+
+  /// Only the answers to its card get lost, so its first list is one it asks for later.
+  bool losesCardAnswers = false;
+
   /// How many key messages it had for each receiving card.
   final sentTo = <String, int>{};
 
@@ -261,7 +267,9 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
       rethrow;
     }
     await Future<void>.delayed(world.delay());
-    if (!world.arrives()) throw const TransportException('lost on the way');
+    if (losesAnswers || !world.arrives()) {
+      throw const TransportException('lost on the way');
+    }
     return done;
   }
 
@@ -277,7 +285,13 @@ class FakeApp implements CallKeyServer, CallFrameKeys {
   }
 
   @override
-  Future<CallKeysState> putCard(Uint8List card) => _asked(() {
+  Future<CallKeysState> putCard(Uint8List card) async {
+    final state = await _putCard(card);
+    if (losesCardAnswers) throw const TransportException('lost on the way');
+    return state;
+  }
+
+  Future<CallKeysState> _putCard(Uint8List card) => _asked(() {
     if (!world.inCall.contains(user)) {
       throw const ForbiddenException(
         'join the call first',

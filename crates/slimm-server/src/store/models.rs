@@ -160,6 +160,8 @@ pub struct User {
     pub avatar_updated_at: Option<i64>,
     /// When the caller's profile banner image was set, or `None` for the colour; migration 0137.
     pub banner_updated_at: Option<i64>,
+    /// When the picture of their own for their call tile was set, or `None` for none; migration 0466.
+    pub call_tile_picture_updated_at: Option<i64>,
     /// A short free-text status line ("in a meeting", "afk"), or `None` for
     /// none set. Rides alongside `display_name` (migration 0044): set from
     /// personal settings, shown in the member pane under the name, and
@@ -208,7 +210,8 @@ pub enum Imported {
 }
 
 impl Imported {
-    /// From what [`super::users`] selects: 1 for a person, 2 for a bot, 3 for a webhook.
+    /// From what [`super::users`] selects: 1 for a person, 2 for a bot, 3 for a webhook. Discord
+    /// calls every webhook a bot as well.
     pub(super) fn from_column(kind: Option<i64>) -> Option<Self> {
         Some(match kind? {
             2 => Self::Bot,

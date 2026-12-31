@@ -4,10 +4,12 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use slimm_discord::ids::{Kind, Snowflake};
 use slimm_fake_discord::rest::TOKEN;
 use slimm_fake_discord::{Fake, Limits, Spec, World, serve};
 use slimm_fake_slack::small;
 use slimm_server::discord::import::{Imports, SourceConfig};
+use slimm_server::discord::link::Links;
 
 use super::text;
 use crate::response_contract::world::{Contract, Payload};
@@ -28,6 +30,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         SourceConfig {
             api: format!("{base}/api/v10"),
             cdn: format!("{base}/cdn"),
+            media: format!("{base}/media"),
             file_origins: vec![base],
             per_second: 5000,
             only_guild: None,
@@ -97,6 +100,7 @@ pub(crate) async fn discord_import_calls(c: &mut Contract, root: &str) {
         .get("listImportedPeople", "/imported-people?limit=3", root)
         .await;
     assert_eq!(found.as_array().map(Vec::len), Some(3), "{found}");
+    discord_link_calls(c, root, &fake).await;
     c.json(
         "setDiscordImportNames",
         "PUT",
@@ -160,6 +164,81 @@ async fn an_export_arrives(c: &mut Contract, root: &str) {
     .await;
     let read = until(c, root, "ready").await;
     assert_eq!(read["import"]["export"]["preview"]["direct"], 2, "{read}");
+}
+
+/// The copied server's two-way link, through every state as well.
+async fn discord_link_calls(c: &mut Contract, root: &str, fake: &Fake) {
+    c.state.discord_links = Links::beside(&c.state.discord_imports);
+    let begin = json!({ "token": TOKEN });
+    c.json("beginDiscordLink", "POST", "/discord-link", root, begin)
+        .await;
+    let waiting = c
+        .bare("renewDiscordLinkCode", "POST", "/discord-link/code", root)
+        .await;
+    agree(fake, &text(&waiting, "code")).await;
+    // It begins by itself once the owner agreed.
+    until_link(c, root, |link| link["live"] == true).await;
+    c.bare("pauseDiscordLink", "POST", "/discord-link/pause", root)
+        .await;
+    let options = json!({ "follow_bans": true });
+    c.json(
+        "setDiscordLinkOptions",
+        "PUT",
+        "/discord-link/options",
+        root,
+        options,
+    )
+    .await;
+    c.bare("runDiscordLink", "POST", "/discord-link/start", root)
+        .await;
+    let live = until_link(c, root, |link| link["live"] == true).await;
+    let channel = text(&live["channels"][0], "channel_id");
+    c.json(
+        "setDiscordLinkChannel",
+        "PUT",
+        &format!("/discord-link/channels/{channel}"),
+        root,
+        json!({ "mode": "in" }),
+    )
+    .await;
+    c.json(
+        "releaseDiscordLinkDeletes",
+        "POST",
+        "/discord-link/deletes",
+        root,
+        json!({ "from": "discord" }),
+    )
+    .await;
+    let aside = set_one_aside(c).await;
+    let path = format!("/discord-link/aside/{aside}");
+    c.bare("dismissDiscordLinkMessage", "DELETE", &path, root)
+        .await;
+    c.bare("stopDiscordLink", "DELETE", "/discord-link", root)
+        .await;
+}
+
+/// A mark that Discord refused again and again, on any message of a linked channel.
+async fn set_one_aside(c: &Contract) -> uuid::Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO discord_link_outbox (message_id, line, channel_id, not_before, why)
+         SELECT m.id, 'marks', m.channel_id, 8000000000000000000, 'refused'
+           FROM messages m JOIN discord_link_channels c ON c.channel_id = m.channel_id
+          WHERE m.deleted_at IS NULL LIMIT 1 RETURNING message_id",
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap()
+}
+
+async fn until_link(c: &mut Contract, root: &str, what: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..600 {
+        let shown = c.get("getDiscordLink", "/discord-link", root).await;
+        if what(&shown["link"]) {
+            return shown["link"].clone();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the link never came that far");
 }
 
 /// Asks about a copied channel the way a later copy does, and has it kept.
@@ -268,4 +347,19 @@ async fn claim_somebody(c: &mut Contract, root: &str) {
     ] {
         c.json(operation, "POST", path, &token, code.clone()).await;
     }
+    find_a_copied_message(c, root).await;
+}
+
+async fn find_a_copied_message(c: &mut Contract, root: &str) {
+    let id: uuid::Uuid = sqlx::query_scalar(
+        "SELECT m.id FROM imported_message_extras e JOIN messages m ON m.id = e.message_id
+          WHERE m.deleted_at IS NULL LIMIT 1",
+    )
+    .fetch_one(&c.pool)
+    .await
+    .unwrap();
+    let key = c.state.store.discord_key().await.unwrap();
+    let number = Snowflake::imported_from(id, Kind::Message, &key).expect("copied");
+    let path = format!("/copied-messages/{}", number.0);
+    c.get("findCopiedMessage", &path, root).await;
 }

@@ -18,12 +18,17 @@ const double boardStampMaxSide = 324;
 const double boardStampMinSide = 43;
 
 /// The Stamp tool from a key or the wheel with nothing armed: the picker opens over the middle of [pane].
-void showBoardStampPicker(BuildContext pane, {required VoidCallback onPicked}) {
+void showBoardStampPicker(
+  BuildContext pane, {
+  required String channelId,
+  required VoidCallback onPicked,
+}) {
   final box = pane.findRenderObject();
   if (box is! RenderBox || !box.hasSize) return;
   final middle = box.localToGlobal(box.size.center(Offset.zero));
   showStampPicker(
     pane,
+    channelId: channelId,
     anchorRect: Rect.fromCenter(center: middle, width: 0, height: 0),
     onPicked: (_) => onPicked(),
   );

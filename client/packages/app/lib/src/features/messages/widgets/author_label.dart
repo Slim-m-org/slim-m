@@ -13,7 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/user_profiles.dart';
 import '../../members/providers/person_name.dart';
-import '../../move_server/providers/move_server_words.dart';
+import '../../move_server/widgets/copied_mark.dart';
 import '../providers/posted_as.dart';
 import 'preview_emoji_text.dart';
 
@@ -106,7 +106,7 @@ ShownAuthor shownAuthor({
   );
 }
 
-/// The Bot/Webhook badge chips for [profile], meant to sit directly after a
+/// The Bot/Webhook badge chips and the copied mark for [profile], meant to sit directly after a
 /// name in a `Row`, as a plain (non-`Flexible`) sibling.
 ///
 /// `docs/decisions/0030-incoming-webhooks.md` calls the always-visible
@@ -135,7 +135,7 @@ List<Widget> authorBadges(api.UserProfile? profile) {
     ],
     if (profile case final person? when person.isImported) ...[
       const SizedBox(width: AppSpacing.s4),
-      AppBadge(variant: AppBadgeVariant.tag, label: cameFrom(person)),
+      CopiedMark(person),
     ],
     if (profile?.trial ?? false) ...[
       const SizedBox(width: AppSpacing.s4),

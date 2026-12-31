@@ -4,7 +4,6 @@
 library;
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,22 +19,6 @@ import '../providers/profile_colour_key.dart';
 import '../providers/user_profiles.dart';
 import '../../../widgets/image_decode.dart';
 import '../providers/profile_colour.dart';
-
-/// [bytes] decoded for an avatar drawn at [size].
-ImageProvider avatarPicture(
-  BuildContext context,
-  Uint8List bytes,
-  double size,
-) {
-  // 3x the painted pixels, floored at a 2x ratio for a compositor that scales without telling Flutter; the 512px source affords it. See decodeEdge.
-  final edge = decodeEdge(context, size, minRatio: 2, oversample: 3);
-  return ResizeImage(
-    MemoryImage(bytes),
-    width: edge,
-    height: edge,
-    policy: ResizeImagePolicy.fit,
-  );
-}
 
 /// A person's picture, or their initials when they have none (or no [userId]:
 /// a deleted account), at one of the [AppAvatarSize] steps.
@@ -182,7 +165,7 @@ class UserAvatar extends ConsumerWidget {
           .watch(avatarBytesProvider((userId: id, updatedAt: version)))
           .valueOrNull;
       if (bytes != null) {
-        picture = avatarPicture(context, bytes, size);
+        picture = shapedPicture(context, bytes, size);
       }
     }
     final avatar = AppAvatar(

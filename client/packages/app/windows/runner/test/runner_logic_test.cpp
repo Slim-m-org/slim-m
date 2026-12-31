@@ -10,6 +10,7 @@
 #include "../fullscreen_step.h"
 #include "../hotkey_modifiers.h"
 #include "../link_handoff.h"
+#include "../popout_full_screen.h"
 #include "../startup_handoff.h"
 #include "../web_app_geometry.h"
 #include "../youtube_player_geometry.h"
@@ -397,6 +398,46 @@ void TestShortcutRepairDue() {
   CHECK(slimm::TrimLineEnding("0.136.0\r\n") == "0.136.0");
 }
 
+// WS_OVERLAPPEDWINDOW | WS_VISIBLE, and what the engine leaves of it in full screen.
+constexpr uint32_t kPopOutWindow = 0x10CF0000;
+constexpr uint32_t kPopOutFull = 0x100B0000;
+const slimm::MonitorArea kSecondScreen{1920, 0, 4480, 1440};
+
+void AFullScreenPopOutCannotBeSnapped() {
+  CHECK(slimm::PopOutStyle(kPopOutWindow) == kPopOutWindow);
+  CHECK((slimm::PopOutStyle(kPopOutFull) & slimm::kMaximizeBox) == 0);
+}
+
+void AFullScreenPopOutAlwaysHasAWholeScreen() {
+  // Windows moves it off an unplugged screen with the size it had there.
+  slimm::WindowStep moved{1920, 0, 1920, 1080, true, true};
+  CHECK(slimm::HoldPopOutToMonitor(kPopOutFull, kSecondScreen, &moved));
+  CHECK(moved.x == 1920 && moved.y == 0);
+  CHECK(moved.width == 2560 && moved.height == 1440);
+  CHECK(!slimm::HoldPopOutToMonitor(kPopOutFull, kSecondScreen, &moved));
+
+  slimm::WindowStep only_moved{2000, 10, 0, 0, true, false};
+  CHECK(slimm::HoldPopOutToMonitor(kPopOutFull, kSecondScreen, &only_moved));
+  CHECK(only_moved.sizes && only_moved.width == 2560);
+}
+
+void AnyOtherPopOutMovesFreely() {
+  slimm::WindowStep step{100, 100, 640, 360, true, true};
+  CHECK(!slimm::HoldPopOutToMonitor(kPopOutWindow, kSecondScreen, &step));
+  CHECK(step.x == 100 && step.width == 640);
+  // Minimizing parks a window far outside every screen.
+  slimm::WindowStep parked{-32000, -32000, 160, 28, true, true};
+  CHECK(!slimm::HoldPopOutToMonitor(kPopOutFull | slimm::kMinimized,
+                                    kSecondScreen, &parked));
+  slimm::WindowStep order_only{0, 0, 0, 0, false, false};
+  CHECK(!slimm::HoldPopOutToMonitor(kPopOutFull, kSecondScreen, &order_only));
+}
+
+void OnlyAMaximizedOverhangIsKeptOut() {
+  CHECK(slimm::OverhangsMonitor({1912, -8, 4488, 1400}, kSecondScreen));
+  CHECK(!slimm::OverhangsMonitor(kSecondScreen, kSecondScreen));
+}
+
 int main() {
   TestPendingLinks();
   TestShortcutRepairDue();
@@ -432,6 +473,10 @@ int main() {
   OnlyTheOpenedLinkMayNavigate();
   EnteringFullScreenNeverPassesThroughTheOldSize();
   OnlyTheFullScreenMoveIsSized();
+  AFullScreenPopOutCannotBeSnapped();
+  AFullScreenPopOutAlwaysHasAWholeScreen();
+  AnyOtherPopOutMovesFreely();
+  OnlyAMaximizedOverhangIsKeptOut();
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);
     return 1;

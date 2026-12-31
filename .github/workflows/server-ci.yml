@@ -182,7 +182,7 @@ jobs:
       # Linked as .cargo/config.toml links the shipped musl build, so the size is comparable.
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
-          rustflags: "-C link-arg=-Wl,-z,pack-relative-relocs"
+          rustflags: "-C link-arg=-Wl,-z,pack-relative-relocs --remap-path-prefix=/home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/="
       - name: build (release)
         run: cargo build --locked --release --bin slimm-server
       - name: binary size budget

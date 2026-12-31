@@ -70,9 +70,11 @@ void main() {
       for (var i = 0; i < 24; i++) _clip(i, long: i % 3 == 0 && i < 15),
     ]);
 
-    final viewport = tester.getRect(
-      find.byWidgetPredicate((w) => w is Scrollable),
+    final grid = Scrollable.of(
+      tester.element(find.byKey(const ValueKey('c0'))),
     );
+    final box = grid.context.findRenderObject()! as RenderBox;
+    final viewport = box.localToGlobal(Offset.zero) & box.size;
     final sixth = _tile(tester, 15);
     expect(_tile(tester, 0).height, greaterThan(sixth.height));
     expect(viewport.top, _tile(tester, 0).top);

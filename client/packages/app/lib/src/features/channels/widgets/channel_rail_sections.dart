@@ -4,6 +4,7 @@
 /// docs/decisions/0006-channel-categories.md.
 library;
 
+import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -363,7 +364,7 @@ class _TextChannelRow extends ConsumerWidget {
           : null,
       trailingExtra: trailingExtra,
       revealTrailingExtraOnHover: true,
-      onTap: () => context.go(Routes.channel(channel.id)),
+      onTap: () => context.go(Routes.channel(channel.id), extra: CallPress()),
     );
   }
 }

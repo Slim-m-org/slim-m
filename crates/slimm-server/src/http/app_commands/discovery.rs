@@ -59,6 +59,7 @@ fn hint(command: Command) -> BotCommand {
         usage: None,
         permission: None,
         options,
+        dm: true,
     }
 }
 

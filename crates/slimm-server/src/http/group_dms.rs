@@ -17,7 +17,7 @@ use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce};
 use super::messages::parse_uuid;
 use super::names::validate_name;
 use super::new_account::{self, Act};
-use super::participant::require_participant;
+use super::participant::{require_not_timed_out, require_participant};
 use super::voice::voice_take_out::take_out;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
@@ -161,11 +161,13 @@ async fn add_member(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let new_member = UserId(parse_uuid(&req.user_id)?);
     new_account::ask(&state, ctx.user_id, Act::Reach(&[new_member])).await?;
-    state
+    let added = state
         .store
         .add_group_dm_member(ctx.user_id, channel_id, new_member)
         .await?;
-    state.hub.publish(Event::DmChanged { channel_id });
+    if added {
+        state.hub.publish(Event::DmChanged { channel_id });
+    }
     conversation(&state, ctx.user_id, channel_id).await
 }
 
@@ -179,7 +181,8 @@ async fn rename(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let name = optional_name(req.name.as_deref())?;
     new_account::ask(&state, ctx.user_id, Act::Show(name.as_slice())).await?;
-    // Roster, timeout and join gate in one answer; anyone short of it gets the not-found a stranger gets.
+    require_not_timed_out(&state, ctx.user_id).await?;
+    // Roster and join gate in one answer; anyone short of it gets the not-found a stranger gets.
     if !state
         .store
         .has_permission(ctx.user_id, channel_id, Permissions::SEND_MESSAGES)
@@ -237,9 +240,9 @@ async fn delete(
         state.hub.publish(Event::ChannelDeleted { channel_id });
     }
     // After the news, which must not wait for a slow SFU, and before the purge of what the call said.
-    super::channels::end_voice_room(&state, channel_id).await;
+    super::channels::channel_teardown::end_voice_room(&state, channel_id).await;
     if deleted {
-        super::channels::forget_transcripts_in_background(&state, channel_id);
+        super::channels::channel_teardown::forget_transcripts_in_background(&state, channel_id);
         // Prune now rather than at the next 6 hourly tick: the conversation is meant to be gone.
         let (store, media, hub) = (state.store.clone(), state.media.clone(), state.hub.clone());
         crate::sleep::work::spawn("clean_up", async move {

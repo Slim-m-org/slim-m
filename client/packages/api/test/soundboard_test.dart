@@ -53,6 +53,13 @@ void main() {
         SoundClip.fromJson({..._clip, 'uploader_id': null}).uploaderId, isNull);
   });
 
+  test('a clip carries its volume, and one from an older server is at full',
+      () {
+    expect(SoundClip.fromJson({..._clip, 'volume': 0.5}).volume, 0.5);
+    expect(SoundClip.fromJson({..._clip, 'volume': 0}).volume, 0.0);
+    expect(SoundClip.fromJson(_clip).volume, 1.0);
+  });
+
   test(
       'a clip carries its emoji, and one without, or from an older server, has none',
       () {

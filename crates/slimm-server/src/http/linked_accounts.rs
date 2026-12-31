@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::AppState;
 use super::error::ApiError;
 use super::extract::{Authed, Json, Query, enforce};
-use super::hosted_link::{self, Host};
+use super::hosted_link::Host;
 use super::joining::is_shown;
 use super::link_handoff;
 use super::link_proof::{self, CallbackQuery, MAX_NAME_CHARS, Proven, Service, StartDto};
@@ -34,6 +34,7 @@ use super::portal_link::PortalLinks;
 use super::slack_link::SLACK;
 use crate::config::Config;
 use crate::hidden_chars::name_from_elsewhere;
+use crate::host_line::HostLine;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::LinkedAccount;
@@ -71,9 +72,9 @@ struct DiscordApp {
 
 impl DiscordLinks {
     /// `None` unless the client id, secret and redirect URI are all set, or somebody hosts this server.
-    pub fn new(config: &Config) -> anyhow::Result<Option<Self>> {
+    pub fn new(config: &Config, line: Option<&HostLine>) -> anyhow::Result<Option<Self>> {
         if config.discord_client_id.is_none()
-            && let Some(host) = Host::new(config)?
+            && let Some(host) = Host::new(config, line)?
         {
             let places = (DISCORD_API, DISCORD_CDN);
             return Ok(Some(Self::build(("", "", ""), places, false, Some(host))?));
@@ -299,7 +300,7 @@ async fn callback(
     enforce(&state, &parts, None, Class::InviteCheck)?;
     let host = discord.as_ref().and_then(|one| one.inner.host.as_ref());
     let (service, query) = match host {
-        Some(_) => hosted_link::as_code(SERVICE, query),
+        Some(host) => host.as_code(SERVICE, query),
         None => (SERVICE, query),
     };
     let prove = discord.map(|Extension(discord)| {
@@ -347,8 +348,11 @@ async fn unlink(
     Authed(ctx): Authed,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    state.store.unlink_account(ctx.user_id, DISCORD).await?;
+    let was_linked = state.store.unlink_account(ctx.user_id, DISCORD).await?;
     super::joining::links_changed(&state, &ctx).await?;
+    if was_linked {
+        crate::discord::import::link_changed(&state).await?;
+    }
     purge_avatar_files(&state, ctx.user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }

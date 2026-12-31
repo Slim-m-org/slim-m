@@ -23,10 +23,6 @@ ImportOrigin originOfUsername(String username) =>
 /// The badge of somebody copied who has not joined.
 String cameFrom(UserProfile person) => 'From ${originOf(person).label}';
 
-/// `1 channel`, `1,204 channels`.
-String countOf(int n, String one, String many) =>
-    '${formatCount(n)} ${n == 1 ? one : many}';
-
 /// What somebody copied was called where they come from, besides their shown
 /// name, which several can share; null while names are hidden.
 String? usernameElsewhere(UserProfile person) =>
@@ -47,13 +43,17 @@ String? nameBeforeOrigin(String username) {
 const String connectionsPlace = 'Settings, Connections';
 
 /// Where the owner sets how long messages are kept.
-const String retentionPlace = ActionLabels.retentionAndLimits;
+const String retentionPlace = ActionLabels.messagesAndFiles;
 
 /// The bot's command as the owner picks it at Discord, the option that takes
 /// the code, and the button it answers with: `slimm-discord-reader/src/command.rs`.
 const String discordAgreeCommand = '/move start';
 const String discordCodeOption = 'code';
 const String discordAgreeButton = 'Copy this server';
+
+/// Whether the owner made the bot of [import], and so has its token to look after.
+bool usedOwnBot(DiscordImport import) =>
+    import.origin == ImportOrigin.discord && !import.botOfHost;
 
 /// The token is gone here, but Discord still takes it from whoever has it.
 const String botAfterwards =
@@ -64,14 +64,6 @@ const String botAfterwards =
 const String exportAfterwards =
     'The export is deleted from this server. Delete your own copy too once '
     'you no longer need it.';
-
-/// "about 3 minutes": what is known this roughly should not look exact.
-String roughTime(int seconds) {
-  if (seconds < 60) return 'less than a minute';
-  final minutes = (seconds / 60).round();
-  if (minutes < 90) return 'about ${countOf(minutes, 'minute', 'minutes')}';
-  return 'about ${countOf((minutes / 60).round(), 'hour', 'hours')}';
-}
 
 /// Discord hands out this many messages a second for each channel.
 const _messagesPerSecond = 100;

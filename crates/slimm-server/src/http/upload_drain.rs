@@ -103,7 +103,7 @@ fn spawn_drain(rest: BodyDataStream) {
     let Some(slot) = Draining::start() else {
         return;
     };
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let _slot = slot;
         let _ = tokio::time::timeout(DRAIN_MAX_TIME, discard(rest)).await;
     });

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO bot_command_registrations (bot_user_id, prefix, updated_at, channels)\n             VALUES (?, ?, ?, ?)\n             ON CONFLICT (bot_user_id) DO UPDATE SET prefix = excluded.prefix,\n                 updated_at = excluded.updated_at, channels = excluded.channels",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "36ae88fe6f63b983edea2cc2fd2369576c2d973509803585751aa1f9debb41eb"
+}

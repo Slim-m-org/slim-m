@@ -35,6 +35,7 @@ VoiceParticipant _p(
   isSpeaking: false,
   isMuted: muted,
   isScreenSharing: sharing,
+  shareSurface: local ? ShareSurface.window : ShareSurface.screen,
 );
 
 const _wide = Size(1200, 900);

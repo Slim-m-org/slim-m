@@ -191,8 +191,8 @@ void main() {
         ),
       );
       final second = controller.applyServerEventForTest(
-        MessageEdited(
-          Message.fromJson(_messageJson(id: 'm1', channelId: 'dm-1', seq: 1)),
+        MessageCreated(
+          Message.fromJson(_messageJson(id: 'm2', channelId: 'dm-1', seq: 2)),
         ),
       );
 
@@ -211,4 +211,33 @@ void main() {
       );
     },
   );
+
+  test('an edit in a channel this client does not hold asks for nothing, '
+      'however many come', () async {
+    final asked = <String>[];
+    final harness = _harness(
+      handle: (request) async {
+        asked.add(request.url.path);
+        return _json(<Object>[]);
+      },
+    );
+    addTearDown(harness.container.dispose);
+    final store = harness.store;
+    addTearDown(store.db.close);
+    final controller = harness.container.read(syncControllerProvider.notifier);
+
+    for (var n = 1; n <= 3; n++) {
+      await controller.applyServerEventForTest(
+        MessageEdited(
+          Message.fromJson(
+            _messageJson(id: 'm$n', channelId: 'thread-$n', seq: 1),
+          ),
+          opSeq: 7,
+        ),
+      );
+    }
+
+    expect(asked, isEmpty, reason: 'a copy can mend thousands of threads');
+    expect(await store.watchChannel('thread-1').first, isEmpty);
+  });
 }

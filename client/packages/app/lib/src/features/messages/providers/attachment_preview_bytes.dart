@@ -54,8 +54,8 @@ ByteCache createAttachmentPreviewCache() => kIsWeb
         trimEveryWrites: 25,
       );
 
-/// Previews are around a hundred times smaller than originals.
-final _recentPreviews = KeepAliveCache(48);
+/// Several channels' worth: a preview weighs 100 to 300 KB.
+final _recentPreviews = FileKeepAliveCache(desktopMb: 16, phoneMb: 8);
 
 /// Namespaces one server's cached previews so no other server can read or
 /// overwrite them, and so signing out can drop exactly that server's files.
@@ -120,25 +120,31 @@ Future<void> clearAttachmentPreviews(ByteCache cache, Uri server) =>
 typedef AttachmentPreviewKey = ({String id, int bucket});
 
 final attachmentPreviewBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, AttachmentPreviewKey>((ref, key) async {
+    .family<Uint8List, AttachmentPreviewKey>((ref, key) {
       final scope = attachmentPreviewScope(ref.watch(serverUrlProvider));
       final cacheKey = '$scope-${key.id}-${key.bucket}';
-      _recentPreviews.hold(ref, cacheKey);
       var disposed = false;
       ref.onDispose(() => disposed = true);
       final cache = ref.watch(attachmentPreviewCacheProvider);
-      final cached = await cache.read(cacheKey);
-      if (cached != null && looksLikeImage(cached)) return cached;
-      final api = ref.watch(apiProvider);
-      final bytes = await fetchAttachmentRetrying(
+      return _recentPreviews.file(
         ref,
-        () => api.fetchAttachment(key.id, previewWidth: key.bucket),
-        isDisposed: () => disposed,
-        onGiveUp: () => _recentPreviews.release(cacheKey),
+        cacheKey,
+        name: cacheKey,
+        load: () async {
+          final cached = await cache.read(cacheKey);
+          if (cached != null && looksLikeImage(cached)) return cached;
+          final api = ref.watch(apiProvider);
+          final bytes = await fetchAttachmentRetrying(
+            ref,
+            () => api.fetchAttachment(key.id, previewWidth: key.bucket),
+            isDisposed: () => disposed,
+            onGiveUp: () => _recentPreviews.release(cacheKey),
+          );
+          if (bytes.length <= attachmentPreviewEntryMaxBytes &&
+              looksLikeImage(bytes)) {
+            unawaited(cache.write(cacheKey, bytes));
+          }
+          return bytes;
+        },
       );
-      if (bytes.length <= attachmentPreviewEntryMaxBytes &&
-          looksLikeImage(bytes)) {
-        unawaited(cache.write(cacheKey, bytes));
-      }
-      return bytes;
     });

@@ -3,11 +3,14 @@
 /// a connection that is breaking up.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'raised_hand_pill.dart';
+import 'stage_cover.dart';
 import 'video_label_pill.dart';
 
 /// What a poor-connection mark says about [p], on a tile or a roster avatar.
@@ -41,7 +44,8 @@ const callTileAvatarKey = ValueKey('call-tile-avatar');
 /// The text a tapped poor-connection glyph opens, for tests to find.
 const poorConnectionMessageKey = ValueKey('participant-poor-connection-text');
 
-const double _kBadgeSize = 22;
+/// A badge's height and width.
+const double kTileBadgeSize = 22;
 
 /// Marks a call tile as a bot's, on a ground of its own because the tile's colour is anybody's.
 class TileBotTag extends StatelessWidget {
@@ -59,8 +63,8 @@ class TileBotTag extends StatelessWidget {
 
 /// The round chip every tile badge sits in.
 Widget _badgeCircle(AppTokens tokens, Widget icon) => Container(
-  width: _kBadgeSize,
-  height: _kBadgeSize,
+  width: kTileBadgeSize,
+  height: kTileBadgeSize,
   alignment: Alignment.center,
   decoration: BoxDecoration(
     color: tokens.surfaceRaised,
@@ -88,7 +92,7 @@ bool badgesReachAvatar(
   bool hears = false,
 }) {
   final count = tileBadgeCount(p, hears: hears);
-  final row = count * _kBadgeSize + (count - 1) * AppSpacing.s4;
+  final row = count * kTileBadgeSize + (count - 1) * AppSpacing.s4;
   return width - AppSpacing.s8 - row < (width + avatarSize) / 2;
 }
 
@@ -96,7 +100,7 @@ bool badgesReachAvatar(
 /// with [room] above it.
 bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   final count = tileBadgeCount(p, hears: hears);
-  final column = count * _kBadgeSize + (count - 1) * AppSpacing.s4;
+  final column = count * kTileBadgeSize + (count - 1) * AppSpacing.s4;
   return AppSpacing.s8 + column > room;
 }
 
@@ -115,18 +119,21 @@ bool badgesReachName(double room, VoiceParticipant p, {bool hears = false}) {
   if (hearingLeft) count--;
   if (p.isScreenSharing && shareHidden) count--;
   double taken(int across, int down) {
-    final height = down * _kBadgeSize + (down - 1) * AppSpacing.s4;
+    final height = down * kTileBadgeSize + (down - 1) * AppSpacing.s4;
     if (count < 1 || AppSpacing.s8 + height <= nameTop) return 0;
-    return across * _kBadgeSize + across * AppSpacing.s4;
+    return across * kTileBadgeSize + across * AppSpacing.s4;
   }
 
   final right = stacked ? taken(1, count) : taken(count, 1);
-  const badge = _kBadgeSize + AppSpacing.s4;
+  const badge = kTileBadgeSize + AppSpacing.s4;
   final left =
       (hearingLeft ? badge : 0.0) +
       (p.handRaised ? raisedHandRoom : 0.0) +
       (poor ? badge : 0.0);
-  return (left: AppSpacing.s8 + _kBadgeSize > nameTop ? left : 0, right: right);
+  return (
+    left: AppSpacing.s8 + kTileBadgeSize > nameTop ? left : 0,
+    right: right,
+  );
 }
 
 /// Whether somebody hears the call: crossed out for who does not.
@@ -303,58 +310,78 @@ typedef CallTileState = ({
   return (stacked: stacked, hearingLeft: hearingLeft);
 }
 
+/// How far down a tile its state badges start, below what a notice covers while [room] above the name lasts.
+double tileBadgeTop(BuildContext context, double room) => math.max(
+  AppSpacing.s8,
+  math.min(StageCover.of(context) + AppSpacing.s4, room),
+);
+
 /// Every state mark over a tile's face, in the order they paint.
-List<Widget> callTileBadges(
-  VoiceParticipant participant, {
-  required CallTileRoom room,
-  required CallTileState state,
-}) {
-  final width = room.width;
-  final hears = state.hears;
-  final poor = state.poorConnection && !participant.isLocal;
-  final (:stacked, :hearingLeft) = tileBadgePlacement(
-    participant,
-    room: room,
-    state: state,
-  );
-  return [
-    // Top corner, so the name keeps the tile's whole width and its "(you)".
-    if (!state.pending)
-      Positioned(
-        right: AppSpacing.s8,
-        top: AppSpacing.s8,
-        child: TileStateBadges(
-          participant: participant,
-          shareHidden: state.shareHidden,
-          hears: hears,
-          showHearing: !hearingLeft,
-          stacked: stacked,
-        ),
-      ),
-    // Last, so the sentence the connection badge opens paints over the state badges.
-    if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
-      Positioned(
-        left: AppSpacing.s8,
-        top: AppSpacing.s8,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.s4,
-          children: [
-            if (hearingLeft) TileHearingBadge(deafened: participant.isDeafened),
-            if (!state.pending && participant.handRaised)
-              RaisedHandPill(identity: participant.identity),
-            if (!state.pending && poor)
-              PoorConnectionBadge(
-                participant: participant,
-                maxTextWidth:
-                    width -
-                    2 * AppSpacing.s8 -
-                    (hearingLeft ? _kBadgeSize + AppSpacing.s4 : 0) -
-                    (participant.handRaised ? raisedHandRoom : 0),
-              ),
-          ],
-        ),
-      ),
-  ];
+class CallTileBadges extends StatelessWidget {
+  const CallTileBadges({
+    super.key,
+    required this.participant,
+    required this.room,
+    required this.state,
+  });
+
+  final VoiceParticipant participant;
+  final CallTileRoom room;
+  final CallTileState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final hears = state.hears;
+    final poor = state.poorConnection && !participant.isLocal;
+    final (:stacked, :hearingLeft) = tileBadgePlacement(
+      participant,
+      room: room,
+      state: state,
+    );
+    final down = stacked ? tileBadgeCount(participant, hears: hears) : 1;
+    final column = down * kTileBadgeSize + (down - 1) * AppSpacing.s4;
+    return Stack(
+      children: [
+        // Top corner, so the name keeps the tile's whole width and its "(you)".
+        if (!state.pending)
+          Positioned(
+            right: AppSpacing.s8,
+            top: tileBadgeTop(context, room.faceHeight - column),
+            child: TileStateBadges(
+              participant: participant,
+              shareHidden: state.shareHidden,
+              hears: hears,
+              showHearing: !hearingLeft,
+              stacked: stacked,
+            ),
+          ),
+        // Last, so the sentence the connection badge opens paints over the state badges.
+        if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
+          Positioned(
+            left: AppSpacing.s8,
+            top: tileBadgeTop(context, room.faceHeight - kTileBadgeSize),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.s4,
+              children: [
+                if (hearingLeft)
+                  TileHearingBadge(deafened: participant.isDeafened),
+                if (!state.pending && participant.handRaised)
+                  RaisedHandPill(identity: participant.identity),
+                if (!state.pending && poor)
+                  PoorConnectionBadge(
+                    participant: participant,
+                    maxTextWidth:
+                        room.width -
+                        2 * AppSpacing.s8 -
+                        (hearingLeft ? kTileBadgeSize + AppSpacing.s4 : 0) -
+                        (participant.handRaised ? raisedHandRoom : 0),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }

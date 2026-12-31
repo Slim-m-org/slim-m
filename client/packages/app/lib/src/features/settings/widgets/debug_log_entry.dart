@@ -69,6 +69,8 @@ class _DebugLogEntryState extends ConsumerState<DebugLogEntry> {
     return GestureDetector(
       onLongPress: _copy,
       child: FocusableTapTarget(
+        // An open entry holds its details and a button.
+        labelSaysAll: false,
         semanticLabel:
             '$_levelWord, ${entry.source}, ${entry.timestamp}: '
             '$message',

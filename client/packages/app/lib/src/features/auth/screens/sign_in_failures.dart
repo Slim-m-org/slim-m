@@ -8,12 +8,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../external_link.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/toasts.dart';
+import '../../settings/providers/linked_accounts.dart'
+    show externalUrlLauncherProvider;
 import '../providers/browser_reach.dart';
 import '../widgets/server_identity_confirmation.dart';
 import '../widgets/sign_in_error.dart';
+import '../widgets/lost_password_sheet.dart';
 import 'reset_password_sheet.dart';
+import 'sign_in_wording.dart' show unnamedSpace;
 
 /// [knownUsername] is set once the server has said that account exists.
 Future<(SignInErrorField, String)> explainSignInAttempt(
@@ -42,26 +47,58 @@ Future<(SignInErrorField, String)> explainAttemptFailure(
   offline: !ref.read(browserOnlineProvider)(),
 );
 
+/// Asks whether it is the owner who lost their password, whom the host lets in at [ownerResetUrl]; everybody else
+/// goes on to the code an admin gives. Answers false when nobody chose.
+Future<bool> _asksForCode(
+  BuildContext context,
+  String ownerResetUrl,
+  ExternalUrlLauncher launcher,
+) async {
+  final isMine = await showLostPasswordSheet(context);
+  if (isMine ?? false) {
+    await openExternalHttpUrl(ownerResetUrl, launcher: launcher);
+  }
+  return isMine == false;
+}
+
 /// Confirms identity the way a sign-in does and hands back no session, hence
-/// "sign in" rather than signing them in. Returns what to show when it failed.
-Future<(SignInErrorField, String)?> recoverAccount(
+/// "sign in" rather than signing them in. Returns the password that was set, or
+/// what to show when it failed.
+Future<({String? password, (SignInErrorField, String)? error})> recoverAccount(
   BuildContext context,
   WidgetRef ref,
-  Uri? target,
-) async {
+  Uri? target, {
+  String space = unnamedSpace,
+  String? ownerResetUrl,
+  String? code,
+}) async {
   final toasts = ref.read(toastsProvider.notifier);
+  final launcher = ref.read(externalUrlLauncherProvider);
+  if (ownerResetUrl != null) {
+    if (!await _asksForCode(context, ownerResetUrl, launcher)) {
+      return (password: null, error: null);
+    }
+    if (!context.mounted) return (password: null, error: null);
+  }
   try {
-    final done = await startAccountRecovery(context, ref, target);
-    if (done == true && context.mounted) {
+    final done = await startAccountRecovery(
+      context,
+      ref,
+      target,
+      space: space,
+      code: code,
+    );
+    final password = done?.password;
+    if (password != null && context.mounted) {
       toasts.show(
         'Password set. Sign in with your new password.',
         severity: AppToastSeverity.success,
       );
     }
-    return null;
+    return (password: password, error: null);
   } on ApiException catch (e, stack) {
     reportFailure(LogTag.auth, 'recover the account', e, stack);
-    if (!context.mounted) return null;
-    return explainAttemptFailure(ref, e, target);
+    if (!context.mounted) return (password: null, error: null);
+    return (password: null, error: await explainAttemptFailure(ref, e, target));
   }
 }

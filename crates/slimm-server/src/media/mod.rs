@@ -29,7 +29,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures_util::Stream;
+use axum::body::Bytes;
+use futures_util::{Stream, StreamExt};
 use uuid::Uuid;
 
 mod completed_uploads;
@@ -37,6 +38,7 @@ pub mod compress;
 mod memory_budget;
 pub use memory_budget::MemoryBudget;
 mod admission;
+mod as_png;
 mod blob_io;
 mod blob_ledger;
 pub mod blob_store;
@@ -60,16 +62,20 @@ pub use profile_record::PictureRecord;
 pub mod rekey;
 pub mod sealed_blob;
 mod set_aside;
+mod smaller;
 pub mod together;
 pub use set_aside::DAMAGED_SUFFIX;
 pub mod second_files;
 mod stored_blobs;
 pub use stored_blobs::{Checked, Resealed};
 mod stored_copy;
+mod stored_forms;
 mod stream;
 mod upload_session;
+mod video_header;
 mod waiting_picture;
 pub use admission::Reservation;
+pub use as_png::as_png;
 pub use blob_io::{AsyncBlob, BlobFile};
 pub use blob_ledger::{BlobLedger, LedgerChange, Placement};
 pub use blob_store::{BlobName, BlobRef, OwnedName, Sealing, UploadedFile};
@@ -81,7 +87,10 @@ pub use image_header::{
     ImageHeader, ImageProblem, MAX_EMOJI_SIDE, MAX_IMAGE_PIXELS, MAX_PROFILE_IMAGE_SIDE, Motion,
     check_image, gif_file,
 };
-pub use names::{from_hex, rfc5987_encode, sanitize_display_filename, sanitize_filename, to_hex};
+pub use names::{
+    from_hex, name_for_type, percent_decoded, rfc5987_encode, sanitize_display_filename,
+    sanitize_filename, to_hex,
+};
 pub use profile_image::{AVATAR_SIDE, BANNER_SIDE, FitError, fit_profile_image};
 pub use stream::{PendingAttachment, PreparedAttachment, StreamError};
 pub use upload_session::{
@@ -89,6 +98,7 @@ pub use upload_session::{
     Reserved, UPLOAD_PART_MAX_BYTES, UPLOAD_SESSION_ABANDONED, UPLOAD_SESSION_IDLE,
     UPLOAD_SESSION_TTL, UploadMeta, Uploads,
 };
+pub use video_header::VideoSize;
 pub use waiting_picture::{PlacedPicture, WaitingPicture};
 
 /// Largest attachment a single upload may store, for [`Media::for_tests`],
@@ -133,6 +143,8 @@ pub struct Media {
     blobs: Arc<tokio::sync::Mutex<()>>,
     /// Held across a profile picture's file and row changes, so a delete and an upload cannot interleave.
     profile_pictures: Arc<tokio::sync::Mutex<()>>,
+    /// Held while one stored or copied picture is made smaller, so there is only ever one.
+    shrinking: Arc<tokio::sync::Mutex<()>>,
     /// The picture files the last reconcile could not prove whole; see [`profile_record`].
     unproven_pictures: Arc<std::sync::Mutex<Vec<String>>>,
     memory: MemoryBudget,
@@ -196,6 +208,7 @@ impl Media {
             held: Arc::default(),
             blobs: Arc::default(),
             profile_pictures: Arc::default(),
+            shrinking: Arc::default(),
             unproven_pictures: Arc::default(),
             memory: memory.clone(),
             attachments_dir,
@@ -400,8 +413,7 @@ impl Media {
     /// disk, the same guarantee the size and ceiling checks upstream already
     /// promise.
     ///
-    /// Generic over the chunk type so this module keeps no dependency on axum's
-    /// body types; the HTTP layer passes its request body's data stream. The
+    /// Any stream of chunks will do; the HTTP layer passes its request body's data stream. The
     /// streaming machinery lives in [`stream`].
     pub async fn stream_attachment<S, B, E>(
         &self,
@@ -409,9 +421,10 @@ impl Media {
         max_bytes: u64,
     ) -> Result<PendingAttachment, StreamError>
     where
-        S: Stream<Item = Result<B, E>>,
-        B: AsRef<[u8]>,
+        S: Stream<Item = Result<B, E>> + Send,
+        B: Into<Bytes>,
     {
+        let body = std::pin::pin!(body.map(|chunk| chunk.map(Into::into).map_err(drop)));
         stream::stream_attachment(
             &self.attachments_dir,
             &self.sealing,
@@ -427,7 +440,7 @@ impl Media {
 /// and a message delete's attachment release call this for content that may
 /// already have been cleaned up by a previous, interrupted attempt.
 async fn remove(path: PathBuf) -> io::Result<()> {
-    tokio::task::spawn_blocking(move || match std::fs::remove_file(path) {
+    crate::blocking::blocking(move || match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
@@ -437,50 +450,7 @@ async fn remove(path: PathBuf) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod free_floor_tests {
-    use super::*;
-
-    const GIB: u64 = 1 << 30;
-
-    fn media_with_floor(bytes: u64) -> Media {
-        Media::for_tests().with_min_free_bytes(Some(bytes))
-    }
-
-    #[test]
-    fn only_bytes_not_yet_written_count_against_the_floor() {
-        let media = media_with_floor(2 * GIB);
-        let volume = (3 * GIB, 100 * GIB);
-        assert!(media.floor_breached(volume, GIB + 1, 0));
-        assert!(!media.floor_breached(volume, 0, 0));
-        assert!(!media.floor_breached(volume, GIB / 2, 0));
-    }
-
-    #[test]
-    fn what_open_sessions_still_have_to_write_is_what_the_floor_subtracts() {
-        let media = media_with_floor(2 * GIB);
-        let volume = (2_600_000_000, 100 * GIB);
-        assert!(media.floor_breached(volume, 0, GIB));
-        assert!(!media.floor_breached(volume, 0, 100_000_000));
-    }
-
-    #[tokio::test]
-    async fn a_held_file_already_on_the_volume_is_not_charged_to_the_floor_again() {
-        let media = media_with_floor(2 * GIB);
-        let received = media.reserve(GIB, 0);
-        let coming = media.reserve(30, 20);
-        let pending = media.pending_bytes(None, 0).await.unwrap();
-        assert_eq!((pending.declared, pending.unwritten), (GIB + 30, 20));
-        drop((received, coming));
-        let pending = media.pending_bytes(None, 0).await.unwrap();
-        assert_eq!((pending.declared, pending.unwritten), (0, 0));
-    }
-
-    #[test]
-    fn a_floor_that_is_off_never_refuses() {
-        let media = Media::for_tests().with_min_free_bytes(Some(0));
-        assert!(!media.floor_breached((0, GIB), GIB, GIB));
-    }
-}
+mod free_floor_tests;
 
 #[cfg(test)]
 mod temp_root_tests {

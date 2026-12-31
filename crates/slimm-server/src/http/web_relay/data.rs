@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::tickets::Grant;
+use crate::arrange::Arrange as _;
 use crate::http::module_caller::{module_caller_id, shown_names};
 use crate::store::{
     MAX_WEB_APP_BYTES, MAX_WEB_APP_KEYS, MAX_WEB_APP_VALUE_BYTES, SharedEntry, SharedRange, Store,
@@ -204,7 +205,7 @@ async fn write(
 /// Shared entries as a page sees them: a name and an id that means nothing outside this module.
 async fn shown(store: &Store, grant: &Grant, found: &[SharedEntry]) -> anyhow::Result<Vec<Value>> {
     let mut users: Vec<_> = found.iter().map(|e| e.user).collect();
-    users.sort_unstable_by_key(|u| u.0);
+    users.arrange_by_key(|u| u.0);
     users.dedup();
     let names = shown_names(store, &users).await?;
     let key = store.module_caller_key().await?;

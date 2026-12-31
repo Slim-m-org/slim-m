@@ -11,10 +11,10 @@
 //! database. `store/notification_schedule.rs` is the persistence half.
 
 use jiff::civil::Weekday;
-use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 
 use crate::notifications::{MINUTES_PER_DAY, NotificationPreference};
+use crate::time_zones::time_zone;
 
 /// Days in a week, and the length of [`Schedule::days`].
 pub const WEEKDAYS: usize = 7;
@@ -119,7 +119,7 @@ impl OffHoursMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
     /// An IANA time zone name (`"America/New_York"`), validated at write
-    /// time with [`TimeZone::get`]. Evaluation fails open - see
+    /// time with [`time_zone`]. Evaluation fails open - see
     /// [`Schedule::evaluate`] - if the stored name is ever unresolvable, so
     /// a tzdb downgrade or a corrupt row can never turn into a dropped
     /// notification.
@@ -181,7 +181,7 @@ impl Schedule {
     }
 
     fn zoned_now(&self, now_ms: i64) -> Option<Zoned> {
-        let tz = TimeZone::get(&self.timezone).ok()?;
+        let tz = time_zone(&self.timezone)?;
         let ts = Timestamp::from_millisecond(now_ms).ok()?;
         Some(ts.to_zoned(tz))
     }

@@ -9,8 +9,14 @@
 /// nothing in flight outlives the process that asked for it.
 library;
 
-/// A message's content as of its newest edit seen.
-typedef SeenEdit = ({String content, int editedAt});
+import 'package:slimm_api/api.dart' show CopiedMention;
+
+/// A message's content as of its newest edit seen, and whom that means.
+typedef SeenEdit = ({
+  String content,
+  List<CopiedMention> mentions,
+  int editedAt,
+});
 
 class RecentOps {
   RecentOps({this.capacity = 4096});
@@ -33,12 +39,17 @@ class RecentOps {
   bool isRemoved(String id) => _removed.contains(id);
 
   /// Records an edit of [id], keeping the newest when two are seen.
-  void edited(String id, String content, int? editedAt) {
+  void edited(
+    String id,
+    String content,
+    int? editedAt, [
+    List<CopiedMention> mentions = const [],
+  ]) {
     if (editedAt == null) return;
     final known = _edits[id];
     if (known != null && known.editedAt > editedAt) return;
     _edits.remove(id);
-    _edits[id] = (content: content, editedAt: editedAt);
+    _edits[id] = (content: content, mentions: mentions, editedAt: editedAt);
     if (_edits.length > capacity) _edits.remove(_edits.keys.first);
   }
 

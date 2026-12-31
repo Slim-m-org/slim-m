@@ -16,10 +16,11 @@ use super::extract::{
     AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce, require_manage_roles,
 };
 use super::messages::parse_uuid;
+use super::overwrite_batch::{BatchSetRequest, MAX_BATCH_ENTRIES};
 use super::overwrite_changes::{publish_changed, target_of, visible_before};
 use super::overwrites::{
-    BatchSetRequest, MAX_BATCH_ENTRIES, OverwriteDto, OverwritesDto, Target, check_bits,
-    parse_target, reach_target, refuse_ungrantable, require_member_target, require_writable_here,
+    OverwriteDto, OverwritesDto, Target, check_bits, parse_target, reach_target,
+    refuse_ungrantable, require_member_target, require_writable_here,
 };
 use super::role_ladder::Ladder;
 use super::space_owner::turn_for;

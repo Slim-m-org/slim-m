@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Where a media file the server sealed at rest lives, read without the data key.
 
-A sealed attachment or kept original is named by an HMAC only the data key can
+A sealed attachment, smaller file or kept original is named by an HMAC only the data key can
 compute, so the server records each one in the `sealed_blobs` table: its stored
 name, ciphertext size and ciphertext sha256. A key change sets the rows the new
 key cannot open aside in `lost_sealed_blobs`, files kept; such content is found
@@ -19,9 +19,10 @@ import re
 from pathlib import Path
 
 SEALED_SUFFIX = ".sealed"
+SMALL_SUFFIX = ".small"
 
 # A stored name is the hex of an HMAC-SHA256, then the content's suffix.
-_STORED_NAME = re.compile(r"^[0-9a-f]{64}(\.orig)?$")
+_STORED_NAME = re.compile(r"^[0-9a-f]{64}(\.orig|\.small)?$")
 
 
 class SealedBlobs:
@@ -58,16 +59,16 @@ class SealedBlobs:
                 found.append((sha.hex(), suffix, (name, size, digest.hex())))
         return found
 
-    def content_file(self, digest, suffix, size):
+    def content_file(self, digest, suffix, size, recorded=None):
         """(name, size, sha256 or None) of the file holding content `digest` with `suffix`.
 
         A sealed file is checked against its ciphertext digest; a plain attachment against its
-        own name; a plain kept original, which is not named by its own digest, by size alone.
+        own name; any other plain file against the `recorded` digest, or by size alone without one.
         """
         sealed = self._rows.get((digest, suffix))
         if sealed:
             return sealed
-        return digest + suffix, size, digest if suffix == "" else None
+        return digest + suffix, size, digest if suffix == "" else recorded
 
     def only_set_aside(self, digest, suffix):
         """Whether the content's only sealed copy was set aside, so a plain twin is the one the server reads."""

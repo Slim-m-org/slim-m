@@ -14,8 +14,10 @@ use sqlx::QueryBuilder;
 use crate::ids::{ChannelId, UserId};
 
 use super::discord::ids::settle_number;
-use super::dms::{DmConversation, GroupDm, new_dm_channel};
-use super::{Channel, Store, User, now_ms};
+use super::dms::new_dm_channel;
+use super::{Channel, Store, now_ms};
+
+mod conversations;
 
 /// Most participants a group holds, the creator included.
 pub const GROUP_DM_MAX_PARTICIPANTS: usize = 10;
@@ -233,7 +235,7 @@ impl Store {
         }
     }
 
-    /// Adds `new_member` on `actor`'s behalf.
+    /// Adds `new_member` on `actor`'s behalf; `false` if they were in already.
     ///
     /// Refused if any current member has a block with them, in either
     /// direction, so a person is never put in a room with someone they or
@@ -244,7 +246,7 @@ impl Store {
         actor: UserId,
         channel_id: ChannelId,
         new_member: UserId,
-    ) -> Result<(), GroupDmError> {
+    ) -> Result<bool, GroupDmError> {
         if self.user_profile(new_member).await?.is_none() || self.is_held(new_member).await? {
             return Err(GroupDmError::UserNotFound);
         }
@@ -262,7 +264,7 @@ impl Store {
         }
         // A retry of an add that went through is a success, not a conflict.
         if members.contains(&new_member) {
-            return Ok(());
+            return Ok(false);
         }
         if members.len() >= GROUP_DM_MAX_PARTICIPANTS {
             return Err(GroupDmError::Full);
@@ -296,7 +298,7 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     /// Takes `user_id` out of the group. The last one out deletes the channel.
@@ -364,112 +366,6 @@ impl Store {
             0 => Err(GroupDmError::NotFound),
             _ => Ok(()),
         }
-    }
-
-    /// The caller's conversation row for one group, as the DM list shows it.
-    pub async fn group_dm_conversation(
-        &self,
-        user_id: UserId,
-        channel_id: ChannelId,
-    ) -> Result<DmConversation, GroupDmError> {
-        self.list_group_conversations(user_id)
-            .await?
-            .into_iter()
-            .find(|(_, conversation)| conversation.channel_id == channel_id)
-            .map(|(_, conversation)| conversation)
-            .ok_or(GroupDmError::NotFound)
-    }
-
-    /// The caller's groups with their rosters and unread counts, with each one's last activity.
-    pub(super) async fn list_group_conversations(
-        &self,
-        user_id: UserId,
-    ) -> anyhow::Result<Vec<(i64, DmConversation)>> {
-        let rows = sqlx::query!(
-            r#"SELECT g.channel_id AS "channel_id!: ChannelId",
-                      c.created_at AS "created_at!",
-                      c.name AS "name!",
-                      COALESCE(
-                          (SELECT m.created_at FROM messages m
-                           WHERE m.channel_id = g.channel_id AND m.deleted_at IS NULL
-                           ORDER BY m.seq DESC LIMIT 1),
-                          c.created_at
-                      ) AS "activity_at!: i64"
-               FROM group_dm_members g
-               JOIN channels c ON c.id = g.channel_id AND c.deleted_at IS NULL
-               WHERE g.user_id = ?"#,
-            user_id
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        if rows.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let channel_ids: Vec<ChannelId> = rows.iter().map(|row| row.channel_id).collect();
-        let rosters = self.group_rosters(&channel_ids).await?;
-        let everyone: Vec<UserId> = rosters.iter().map(|(_, user)| *user).collect();
-        let profiles: std::collections::HashMap<UserId, User> = self
-            .user_profiles(&everyone)
-            .await?
-            .into_iter()
-            .map(|user| (user.id, user))
-            .collect();
-        let unread = self.unread_counts(user_id, &channel_ids).await?;
-
-        let mut conversations = Vec::with_capacity(rows.len());
-        for row in rows {
-            let members: Vec<User> = rosters
-                .iter()
-                .filter(|(channel, _)| *channel == row.channel_id)
-                .filter_map(|(_, member)| profiles.get(member).cloned())
-                .collect();
-            let Some(other) = members
-                .iter()
-                .find(|member| member.id != user_id)
-                .or(members.first())
-                .cloned()
-            else {
-                continue;
-            };
-            conversations.push((
-                row.activity_at,
-                DmConversation {
-                    channel_id: row.channel_id,
-                    other,
-                    unread: unread.get(&row.channel_id).copied().unwrap_or(0),
-                    created_at: row.created_at,
-                    group: Some(GroupDm {
-                        name: (!row.name.is_empty()).then_some(row.name),
-                        members,
-                    }),
-                },
-            ));
-        }
-        Ok(conversations)
-    }
-
-    /// `(channel, member)` for every roster row of `channel_ids`, oldest member first.
-    async fn group_rosters(
-        &self,
-        channel_ids: &[ChannelId],
-    ) -> anyhow::Result<Vec<(ChannelId, UserId)>> {
-        use sqlx::Row;
-        let mut rosters = Vec::new();
-        for chunk in channel_ids.chunks(super::MAX_IDS_PER_QUERY) {
-            let mut builder = QueryBuilder::new(
-                "SELECT channel_id, user_id FROM group_dm_members WHERE channel_id IN (",
-            );
-            let mut separated = builder.separated(", ");
-            for id in chunk {
-                separated.push_bind(*id);
-            }
-            builder.push(") ORDER BY joined_at, user_id");
-            for row in builder.build().fetch_all(&self.pool).await? {
-                rosters.push((row.try_get("channel_id")?, row.try_get("user_id")?));
-            }
-        }
-        Ok(rosters)
     }
 
     /// Which of `channel_ids` are groups `user_id` belongs to.

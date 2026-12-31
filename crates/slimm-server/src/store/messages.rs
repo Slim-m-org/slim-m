@@ -31,7 +31,7 @@ use super::attachments::{LinkError, release_message_attachments};
 use super::moderation_audit::{
     ModerationAction, ModerationAudit, Whereabouts, record_moderation_audit_at,
 };
-use super::{Message, Store, Wake, now_ms};
+use super::{Message, Store, ToDiscord, Wake, now_ms};
 use crate::ids::{ChannelId, MessageId, UserId};
 
 mod bot_marks;
@@ -197,6 +197,8 @@ pub struct SendRules {
     pub read_by_author: bool,
     /// Stores the message with its link previews already removed.
     pub hides_previews: bool,
+    /// Has the sync with Discord send it there as well.
+    pub to_discord: Option<ToDiscord>,
     /// Set while push is switched on and the caller goes on to push the message.
     pub wake: Option<Wake>,
 }
@@ -208,6 +210,7 @@ impl From<Option<i64>> for SendRules {
             slow_mode_window_ms,
             read_by_author: false,
             hides_previews: false,
+            to_discord: None,
             wake: None,
         }
     }

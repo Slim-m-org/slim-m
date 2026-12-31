@@ -35,14 +35,14 @@ Future<void> _tap(WidgetTester tester, Finder what) async {
   await settle(tester);
 }
 
-final _fromSlack = find.bySemanticsLabel('Import from Slack');
+final _fromSlack = find.bySemanticsLabel(RegExp(r'^Slack\. '));
 
 void main() {
   testWidgets('a server that cannot take an export does not ask', (
     tester,
   ) async {
     await pumpMoveServer(tester, (world) => world.capabilities = const []);
-    expect(find.text('Where are you moving from?'), findsNothing);
+    expect(find.text('Where is your group now?'), findsNothing);
     expect(find.text('Your Discord bot'), findsOneWidget);
   });
 
@@ -85,7 +85,7 @@ void main() {
     expect(find.text('Your Slack export'), findsOneWidget);
     expect(find.text('What cannot be copied'), findsOneWidget);
     await _tap(tester, find.text('Choose another place'));
-    await _tap(tester, find.bySemanticsLabel('Import from Discord'));
+    await _tap(tester, find.bySemanticsLabel(RegExp(r'^Discord\. ')));
     expect(find.text('Your Discord bot'), findsOneWidget);
   });
 

@@ -241,7 +241,7 @@ class VoiceJoinBar extends ConsumerWidget {
       for (final m in members)
         if (m.id != selfId &&
             !inCall.contains(m.id) &&
-            ref.watch(presenceForProvider(m.id)) == AppPresence.online)
+            ref.watch(presenceForProvider(m.id)).isOnline)
           m.displayName,
     ];
   }

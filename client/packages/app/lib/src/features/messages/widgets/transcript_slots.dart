@@ -46,7 +46,7 @@ class TranscriptTopSlot extends ConsumerWidget {
   final String? channelTopic;
   final bool channelIsThread;
   final bool channelIsVoice;
-  final DmAudience dmAudience;
+  final DmAudience? dmAudience;
   final Widget? threadParent;
 
   @override
@@ -72,12 +72,16 @@ class TranscriptTopSlot extends ConsumerWidget {
     if (channelIsThread) return threadParent ?? const SizedBox.shrink();
     // Not known to start here yet, and nothing to say about it either.
     if (isCopying == null) return const SizedBox.shrink();
+    // No name and no audience is a channel not read yet, not a direct message.
+    if (channelName == null && dmAudience == null) {
+      return const SizedBox.shrink();
+    }
     return ChannelStartHeader(
       name: channelName,
       topic: channelTopic,
       isThread: channelIsThread,
       isVoice: channelIsVoice,
-      audience: dmAudience,
+      audience: dmAudience ?? DmAudience.pair,
     );
   }
 }

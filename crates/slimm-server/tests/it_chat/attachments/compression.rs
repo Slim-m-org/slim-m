@@ -44,7 +44,7 @@ pub(super) fn exif_with_position(orientation: u8) -> Vec<u8> {
     out
 }
 
-fn noisy_photo(width: u32, height: u32) -> RgbImage {
+pub(super) fn noisy_photo(width: u32, height: u32) -> RgbImage {
     let mut state = 0x2545_f491_u32;
     RgbImage::from_fn(width, height, |x, y| {
         state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);

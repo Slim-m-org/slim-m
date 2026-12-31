@@ -2,12 +2,15 @@
 //! The pictures posts through webhooks were shown with. Discord keeps them only as long as the
 //! server there exists, so each different one is fetched once and kept here.
 
-use futures_util::{StreamExt, TryStreamExt};
+use std::time::Duration;
+
+use futures_util::StreamExt;
 use uuid::Uuid;
 
 use super::job::{Job, Stop, tally};
 use super::map::PICTURES;
-use super::people::{AT_ONCE, fitted};
+use super::people::NOT_FETCHED;
+use super::pictures::{Look, Picture, fitted};
 use crate::http::OwnPicture;
 use crate::store::discord_import::Note;
 
@@ -15,32 +18,61 @@ use crate::store::discord_import::Note;
 const HOST: &str = "https://cdn.discordapp.com/";
 /// A bridge can give every person a picture of their own. The ones used most come first.
 const MOST: i64 = 20_000;
+/// Before all messages are here nobody knows which are used most, so room is kept for those.
+const MOST_AT_FIRST: i64 = MOST / 2;
 
-/// Fetches what is not here yet, unless `is_wanted` is false, and has the posts name what is.
-pub(super) async fn copy(job: &Job, is_wanted: bool) -> Result<(), Stop> {
+/// Fetches what is not here yet, unless no pictures are wanted, and has the posts name what is.
+/// When Discord refuses, for how long it does.
+pub(super) async fn copy(job: &Job, look: &mut Look) -> Result<Option<Duration>, Stop> {
     let store = &job.state.store;
     let mut new = Vec::new();
+    let mut refused = None;
+    let mut is_new = false;
     for address in store.post_pictures_elsewhere(PICTURES).await? {
         // The sweep must not take a picture away while a post is about to name it again.
         let _guard = job.state.media.profile_guard().await;
         match store.kept_post_picture(&address).await? {
             Some(name) => store.name_post_picture(&address, &name).await?,
-            None if path_of(&address).is_some() => new.push(address),
+            None if path_of(&address).is_some_and(|path| look.wants(path)) => new.push(address),
             None => {}
         }
     }
-    if !is_wanted {
-        return Ok(());
+    if !job.options.avatars {
+        return Ok(None);
     }
-    let room = (MOST - store.count_post_pictures().await?).max(0) as usize;
+    let most = if look.is_last { MOST } else { MOST_AT_FIRST };
+    let room = (most - store.count_post_pictures().await?).max(0) as usize;
     let left = new.len().saturating_sub(room);
     new.truncate(room);
-    futures_util::stream::iter(new)
-        .map(|address| fetch(job, address))
-        .buffer_unordered(AT_ONCE)
-        .try_collect::<()>()
-        .await?;
-    if left > 0 {
+    let is_patient = look.is_last;
+    let mut fetched = futures_util::stream::iter(new)
+        .map(|address| async move {
+            let picture = fitted(job, path_of(&address).unwrap_or_default(), is_patient).await;
+            (address, picture)
+        })
+        .buffer_unordered(look.at_once());
+    while let Some((address, picture)) = fetched.next().await {
+        match picture? {
+            Picture::Here(bytes) => {
+                keep(job, &address, bytes).await?;
+                is_new = true;
+            }
+            Picture::Missing => {
+                let path = path_of(&address).unwrap_or_default().to_owned();
+                if look.did_not_come(path) {
+                    job.tally("avatars", "avatars", NOT_FETCHED).await?;
+                }
+            }
+            Picture::Later(wait) => {
+                refused = Some(wait);
+                break;
+            }
+        }
+    }
+    if is_new {
+        job.state.hub.imported_pictures_changed();
+    }
+    if refused.is_none() && left > 0 && look.is_last {
         let what = "pictures of posts that stay at Discord, because there are too many";
         let note = Note {
             count: left as i64,
@@ -48,7 +80,7 @@ pub(super) async fn copy(job: &Job, is_wanted: bool) -> Result<(), Stop> {
         };
         store.note_discord_import(job.id, &[note]).await?;
     }
-    Ok(())
+    Ok(refused)
 }
 
 /// `avatars/<id>/<hash>.png?size=256`, and nothing else a post may name.
@@ -60,15 +92,7 @@ fn path_of(address: &str) -> Option<&str> {
     (id.parse::<u64>().is_ok() && is_plain(hash)).then_some(path)
 }
 
-async fn fetch(job: &Job, address: String) -> Result<(), Stop> {
-    let Some(path) = path_of(&address) else {
-        return Ok(());
-    };
-    let Some(picture) = fitted(job, path).await? else {
-        return Ok(job
-            .tally("avatars", "avatars", "pictures that could not be fetched")
-            .await?);
-    };
+async fn keep(job: &Job, address: &str, picture: Vec<u8>) -> Result<(), Stop> {
     let id = Uuid::now_v7();
     let name = OwnPicture::Post(id).to_string();
     let (media, store) = (&job.state.media, &job.state.store);
@@ -77,8 +101,8 @@ async fn fetch(job: &Job, address: String) -> Result<(), Stop> {
         .write_post_picture(id, picture)
         .await
         .map_err(anyhow::Error::from)?;
-    store.keep_post_picture(id, &address, &name).await?;
-    store.name_post_picture(&address, &name).await?;
+    store.keep_post_picture(id, address, &name).await?;
+    store.name_post_picture(address, &name).await?;
     Ok(())
 }
 

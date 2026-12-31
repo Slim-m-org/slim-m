@@ -9,7 +9,7 @@ use super::blob_store::{self, BlobRef, OwnedName, Sealing};
 use super::content_place::{
     ContentKind, ContentTarget, remove_content, seal_existing, write_content,
 };
-use super::originals::ORIGINAL_SUFFIX;
+use super::originals::{ORIGINAL_SUFFIX, SMALL_SUFFIX};
 use super::{AsyncBlob, BlobFile, BlobName, Media};
 
 const SPACE_BANNER_KEY: &str = "space-banner";
@@ -40,12 +40,20 @@ impl Media {
         self
     }
 
-    fn content<'a>(&self, sha256_hex: &'a str, kind: ContentKind) -> ContentTarget<'a> {
+    pub(super) fn content<'a>(&self, sha256_hex: &'a str, kind: ContentKind) -> ContentTarget<'a> {
         ContentTarget {
             dir: self.attachments_dir.clone(),
             sha256_hex,
             kind,
         }
+    }
+
+    /// Which file of attachment `sha256_hex` is the attachment: what was sent, or the smaller one.
+    async fn current_kind(&self, sha256_hex: &str) -> io::Result<ContentKind> {
+        Ok(match self.ledger.is_stored_small(sha256_hex).await? {
+            true => ContentKind::Small,
+            false => ContentKind::Attachment,
+        })
     }
 
     /// Seals attachment `sha256_hex`, or its kept original, where it is still stored plain.
@@ -61,7 +69,7 @@ impl Media {
         let kind = if original {
             ContentKind::Original
         } else {
-            ContentKind::Attachment
+            self.current_kind(sha256_hex).await?
         };
         let target = self.content(sha256_hex, kind);
         seal_existing(target, keys, &self.ledger, &self.blobs).await
@@ -103,7 +111,11 @@ impl Media {
         let Some(keys) = self.sealing.upload_keys() else {
             return Ok(Checked::Sealed(None));
         };
-        let suffix = if original { ORIGINAL_SUFFIX } else { "" };
+        let suffix = if original {
+            ORIGINAL_SUFFIX
+        } else {
+            self.current_kind(sha256_hex).await?.suffix()
+        };
         if !self.plain_agrees(sha256_hex, suffix, size).await? {
             return Ok(
                 match self.set_aside_plain(sha256_hex, suffix, keys).await? {
@@ -136,8 +148,8 @@ impl Media {
         )
     }
 
-    /// Whether the plain copy of `sha256_hex` with `suffix` is `size` bytes and, for an attachment,
-    /// hashes to its name; a missing one has nothing to contradict it.
+    /// Whether the plain copy of `sha256_hex` with `suffix` is `size` bytes and, for a file as it
+    /// was sent, hashes to its name; a missing one has nothing to contradict it.
     pub(super) async fn plain_agrees(
         &self,
         sha256_hex: &str,
@@ -204,7 +216,7 @@ impl Media {
             .record(LedgerChange::RemovedStored { stored_name })
             .await?;
         let path = self.attachments_dir.join(name);
-        tokio::task::spawn_blocking(move || blob_store::remove_file(&path))
+        crate::blocking::blocking(move || blob_store::remove_file(&path))
             .await
             .unwrap_or_else(|e| Err(io::Error::other(e)))
     }
@@ -213,10 +225,16 @@ impl Media {
         &self.previews
     }
 
-    /// A stored attachment, to open later from a decoder or a response.
+    /// A stored attachment, to open later from a decoder. Where a leftover of what was sent still
+    /// lies beside the smaller file it opens that one: the same picture, at another length.
     pub fn attachment_blob(&self, sha256_hex: &str) -> BlobRef {
-        let name = OwnedName::content(sha256_hex, "");
+        self.either(sha256_hex, "", SMALL_SUFFIX)
+    }
+
+    fn either(&self, sha256_hex: &str, first: &str, or: &str) -> BlobRef {
+        let name = OwnedName::content(sha256_hex, first);
         BlobRef::new(self.attachments_dir.clone(), name, self.sealing.clone())
+            .or(OwnedName::content(sha256_hex, or))
     }
 
     pub async fn write_attachment(&self, sha256_hex: &str, bytes: Vec<u8>) -> io::Result<()> {
@@ -225,38 +243,41 @@ impl Media {
     }
 
     pub async fn read_attachment(&self, sha256_hex: &str) -> io::Result<Vec<u8>> {
-        let name = OwnedName::content(sha256_hex, "");
-        blob_store::read(self.attachments_dir.clone(), name, self.sealing.clone()).await
+        self.attachment_blob(sha256_hex).read().await
     }
 
     /// Opens a stored attachment for streaming, with its plaintext length. An open handle keeps
-    /// the file it opened even if a concurrent write or the sweep replaces the name.
+    /// the file it opened even if a concurrent write or the sweep replaces the name. The file is
+    /// the one its row describes, unless the row changed after the caller read it.
     pub async fn open_attachment(&self, sha256_hex: &str) -> io::Result<(AsyncBlob, u64)> {
-        let name = OwnedName::content(sha256_hex, "");
-        let blob =
-            blob_store::open(self.attachments_dir.clone(), name, self.sealing.clone()).await?;
+        let blob = match self.current_kind(sha256_hex).await? {
+            ContentKind::Small => self.either(sha256_hex, SMALL_SUFFIX, ""),
+            _ => self.attachment_blob(sha256_hex),
+        };
+        let blob = blob.open().await?;
         let len = blob.len();
         Ok((blob, len))
     }
 
     /// Opens a stored attachment for a blocking decoder; call it on the blocking pool.
     pub fn open_attachment_sync(&self, sha256_hex: &str) -> io::Result<BlobFile> {
-        blob_store::open_sync(
-            &self.attachments_dir,
-            BlobName::content(sha256_hex),
-            &self.sealing,
-        )
+        self.attachment_blob(sha256_hex).open_sync()
     }
 
     pub async fn delete_attachment(&self, sha256_hex: &str) -> io::Result<()> {
         self.previews.delete(sha256_hex).await?;
-        self.remove_attachment_blob(sha256_hex, ContentKind::Original)
-            .await?;
+        for kind in [ContentKind::Original, ContentKind::Small] {
+            self.remove_attachment_blob(sha256_hex, kind).await?;
+        }
         self.remove_attachment_blob(sha256_hex, ContentKind::Attachment)
             .await
     }
 
-    async fn remove_attachment_blob(&self, sha256_hex: &str, kind: ContentKind) -> io::Result<()> {
+    pub(super) async fn remove_attachment_blob(
+        &self,
+        sha256_hex: &str,
+        kind: ContentKind,
+    ) -> io::Result<()> {
         remove_content(self.content(sha256_hex, kind), &self.sealing, &self.ledger).await
     }
 
@@ -331,6 +352,18 @@ impl Media {
         self.delete_profile(&user_banner_key(user_id)).await
     }
 
+    pub async fn write_call_tile_picture(&self, user_id: &str, bytes: Vec<u8>) -> io::Result<()> {
+        self.write_profile(&call_tile_key(user_id), bytes).await
+    }
+
+    pub async fn read_call_tile_picture(&self, user_id: &str) -> io::Result<Vec<u8>> {
+        self.read_profile(&call_tile_key(user_id)).await
+    }
+
+    pub async fn delete_call_tile_picture(&self, user_id: &str) -> io::Result<()> {
+        self.delete_profile(&call_tile_key(user_id)).await
+    }
+
     pub async fn write_space_banner(&self, bytes: Vec<u8>) -> io::Result<()> {
         self.write_profile(SPACE_BANNER_KEY, bytes).await
     }
@@ -390,4 +423,9 @@ fn plain_hashes_to(dir: &Path, sha256_hex: &str) -> io::Result<bool> {
 /// A profile banner shares the avatar directory under a `banner-` prefix, which no UUID has.
 pub(super) fn user_banner_key(user_id: &str) -> String {
     format!("banner-{user_id}")
+}
+
+/// The call tile's own picture, beside the banner under a prefix of its own.
+pub(super) fn call_tile_key(user_id: &str) -> String {
+    format!("call-tile-{user_id}")
 }

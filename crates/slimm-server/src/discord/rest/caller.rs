@@ -20,6 +20,7 @@ use crate::discord::view::View;
 use crate::hidden_chars::is_hidden_char;
 use crate::http::in_process::Payer;
 use crate::ids::{ChannelId, MessageId, UserId};
+use crate::media::percent_decoded;
 use crate::ratelimit::Class;
 use crate::store::{Channel, Role};
 
@@ -69,17 +70,7 @@ impl FromRequestParts<Discord> for Caller {
 /// Reads a reason as Discord does: percent-encoded and at most 512 characters. A reason the
 /// moderation log would refuse loses the characters it refuses, so it never stops the act.
 fn said_reason(header: &[u8]) -> Option<String> {
-    let hex = |at: usize| {
-        let pair = header.get(at + 1..at + 3)?;
-        u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()
-    };
-    let (mut bytes, mut at) = (Vec::with_capacity(header.len()), 0);
-    while at < header.len() {
-        let escaped = (header[at] == b'%').then(|| hex(at)).flatten();
-        bytes.push(escaped.unwrap_or(header[at]));
-        at += if escaped.is_some() { 3 } else { 1 };
-    }
-    let text = String::from_utf8_lossy(&bytes);
+    let text = percent_decoded(header);
     let kept = text.chars().filter(|c| *c == '\n' || !is_hidden_char(*c));
     let kept: String = kept.take(REASON_MAX).collect();
     let kept = kept.trim();

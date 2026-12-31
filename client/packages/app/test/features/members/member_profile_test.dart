@@ -124,7 +124,7 @@ void main() {
       username: 'maya',
       displayName: 'House DJ',
       nickname: 'House DJ',
-      accountDisplayName: 'Maya',
+      accountDisplayName: 'Maya Lind',
       createdAt: 0,
     );
     await tester.pumpWidget(_harness(_body(renamed)));
@@ -132,7 +132,7 @@ void main() {
 
     expect(find.text('House DJ'), findsOneWidget);
     expect(find.text('@maya'), findsOneWidget);
-    expect(find.text('Account name: Maya'), findsOneWidget);
+    expect(find.text('Account name: Maya Lind'), findsOneWidget);
   });
 
   testWidgets('a long account name is not cut while the card has room', (
@@ -172,6 +172,24 @@ void main() {
     await tester.pumpWidget(_harness(_body(renamed)));
     await tester.pump();
 
+    expect(find.textContaining('Account name'), findsNothing);
+  });
+
+  testWidgets('an account name that repeats the handle adds no line', (
+    tester,
+  ) async {
+    const renamed = api.UserProfile(
+      id: 'user-maya',
+      username: 'MAYA',
+      displayName: 'House DJ',
+      nickname: 'House DJ',
+      accountDisplayName: 'Maya',
+      createdAt: 0,
+    );
+    await tester.pumpWidget(_harness(_body(renamed)));
+    await tester.pump();
+
+    expect(find.text('@MAYA'), findsOneWidget);
     expect(find.textContaining('Account name'), findsNothing);
   });
 

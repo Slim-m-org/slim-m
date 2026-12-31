@@ -28,6 +28,14 @@ class InlineMention extends InlineNode {
   final String raw;
 }
 
+/// Somebody a copied text names, by id; [name] is what the text calls them.
+/// Only `withPeople` makes the token this is read from.
+class InlinePerson extends InlineNode {
+  const InlinePerson(this.userId, this.name);
+  final String userId;
+  final String name;
+}
+
 /// A role mention's name, brackets stripped and trimmed: `@[Core Team]`
 /// parses to `Core Team`. Its own bracketed grammar rather than a widened
 /// [InlineMention] charset, so a role name can hold spaces and mixed case,
@@ -108,6 +116,11 @@ class InlineBold extends InlineNode {
 
 class InlineItalic extends InlineNode {
   const InlineItalic(this.children);
+  final List<InlineNode> children;
+}
+
+class InlineUnderline extends InlineNode {
+  const InlineUnderline(this.children);
   final List<InlineNode> children;
 }
 

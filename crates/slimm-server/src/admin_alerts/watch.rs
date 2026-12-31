@@ -5,7 +5,6 @@
 use std::time::Duration;
 
 use crate::push::RelayStanding;
-use crate::store::SweepStatus;
 
 /// How long LiveKit must stay unreachable before admins hear about it.
 pub const LIVEKIT_GRACE_MS: i64 = 2 * 60 * 1000;
@@ -70,32 +69,40 @@ pub fn disk_problem(free: u64, total: u64, floor_mb: u64) -> Option<String> {
     })
 }
 
-/// Names the recorded sweeps that have missed [`SWEEP_MISSED_TICKS`] ticks.
+/// How long after a start an overdue sweep gets for its first pass: it begins half a minute in.
+pub const SWEEP_FIRST_PASS: Duration = Duration::from_secs(5 * 60);
+
+/// What one look can say of a recorded sweep.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SweepStanding {
+    Fine,
+    /// This process has not run long enough to say; an alert already open stays.
+    Waiting,
+    Failing,
+}
+
+/// Judges a recorded sweep by its last run.
 ///
-/// A sweep records a run only when it succeeds, so missed ticks are failed passes. `uptime`
-/// keeps a server that was just started from blaming a sweep that never recorded a run and has
-/// not had its turns yet; a recorded run that is too old counts whatever the uptime.
-pub fn failing_sweeps(
-    schedule: &[(&str, Duration)],
-    recorded: &[SweepStatus],
+/// A sweep records a run only when it succeeds, so [`SWEEP_MISSED_TICKS`] missed ticks are failed
+/// passes. A server that was off has missed them without failing, hence `uptime`: an old run is
+/// held against a sweep once it has had [`SWEEP_FIRST_PASS`], and one that never ran once it has
+/// had its turns.
+pub fn sweep_standing(
+    interval: Duration,
+    last_run_at: Option<i64>,
     now_ms: i64,
     uptime: Duration,
-) -> Vec<String> {
-    schedule
-        .iter()
-        .filter_map(|(name, interval)| {
-            let allowance = *interval * SWEEP_MISSED_TICKS;
-            let last = recorded
-                .iter()
-                .find(|sweep| sweep.name == *name)
-                .map(|sweep| sweep.last_run_at);
-            if last.is_none() && uptime < allowance {
-                return None;
-            }
-            let overdue = last.is_none_or(|at| now_ms - at > allowance.as_millis() as i64);
-            overdue.then(|| (*name).to_owned())
-        })
-        .collect()
+) -> SweepStanding {
+    let allowance = interval * SWEEP_MISSED_TICKS;
+    let grace = match last_run_at {
+        Some(at) if now_ms - at <= allowance.as_millis() as i64 => return SweepStanding::Fine,
+        Some(_) => SWEEP_FIRST_PASS,
+        None => allowance,
+    };
+    match uptime < grace {
+        true => SweepStanding::Waiting,
+        false => SweepStanding::Failing,
+    }
 }
 
 /// How many picture files an alert names before it only counts the rest.
@@ -191,14 +198,6 @@ mod tests {
 
     const HOUR: Duration = Duration::from_secs(3600);
 
-    fn ran(name: &str, at: i64) -> SweepStatus {
-        SweepStatus {
-            name: name.to_owned(),
-            last_run_at: at,
-            last_reclaimed: 0,
-        }
-    }
-
     #[test]
     fn livekit_is_quiet_until_two_minutes_of_silence() {
         let mut watch = LivekitWatch::default();
@@ -263,32 +262,28 @@ mod tests {
 
     #[test]
     fn a_sweep_is_failing_after_three_missed_ticks() {
-        let schedule = [("token", 6 * HOUR)];
         let now = 100 * 3_600_000;
-        let stale = [ran("token", now - 19 * 3_600_000)];
-        assert_eq!(failing_sweeps(&schedule, &stale, now, 30 * HOUR), ["token"]);
-        let fresh = [ran("token", now - 17 * 3_600_000)];
-        assert!(failing_sweeps(&schedule, &fresh, now, 30 * HOUR).is_empty());
+        let ran = |hours_ago: i64| Some(now - hours_ago * 3_600_000);
+        let standing = |last| sweep_standing(6 * HOUR, last, now, 30 * HOUR);
+        assert_eq!(standing(ran(19)), SweepStanding::Failing);
+        assert_eq!(standing(ran(17)), SweepStanding::Fine);
     }
 
     #[test]
-    fn a_stale_recorded_run_is_failing_even_in_a_young_process() {
-        let schedule = [("token", 6 * HOUR)];
+    fn a_server_that_was_off_blames_no_sweep_before_its_first_pass() {
         let now = 100 * 3_600_000;
-        let stale = [ran("token", now - 19 * 3_600_000)];
-        assert_eq!(failing_sweeps(&schedule, &stale, now, HOUR), ["token"]);
-    }
-
-    #[test]
-    fn a_young_process_does_not_blame_a_sweep() {
-        let schedule = [("token", 6 * HOUR)];
-        assert!(failing_sweeps(&schedule, &[], 0, HOUR).is_empty());
+        let old = Some(now - 19 * 3_600_000);
+        let young = sweep_standing(6 * HOUR, old, now, Duration::from_secs(45));
+        assert_eq!(young, SweepStanding::Waiting);
+        let later = sweep_standing(6 * HOUR, old, now, SWEEP_FIRST_PASS);
+        assert_eq!(later, SweepStanding::Failing);
     }
 
     #[test]
     fn a_sweep_that_never_recorded_is_failing_once_it_has_had_its_turns() {
-        let schedule = [("attachments", HOUR)];
-        assert_eq!(failing_sweeps(&schedule, &[], 0, 4 * HOUR), ["attachments"]);
+        let standing = |uptime| sweep_standing(HOUR, None, 0, uptime);
+        assert_eq!(standing(HOUR), SweepStanding::Waiting);
+        assert_eq!(standing(4 * HOUR), SweepStanding::Failing);
     }
 
     #[test]

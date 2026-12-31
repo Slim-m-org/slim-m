@@ -38,6 +38,9 @@ class _Publication extends Fake
   final lk.TrackSource source;
 
   @override
+  String get name => 'screen_share';
+
+  @override
   bool get muted => false;
 
   @override

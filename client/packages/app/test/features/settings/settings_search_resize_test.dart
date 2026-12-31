@@ -68,9 +68,11 @@ void main() {
     await _resize(tester, 700);
     expect(_typed('volu'), findsOneWidget);
     expect(find.text('Volume'), findsOneWidget);
+    expect(tester.testTextInput.hasAnyClients, isTrue);
 
     await _resize(tester, 1000);
     expect(_typed('volu'), findsOneWidget);
+    expect(tester.testTextInput.hasAnyClients, isTrue);
   });
 
   testWidgets('it is still there after a phone leaves an open pane', (

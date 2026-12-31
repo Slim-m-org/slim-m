@@ -154,7 +154,7 @@ impl SecondFiles {
         let name = name.to_owned();
         let file = SecondFile { name, at };
         let (files, what) = (inner.files.clone(), stored(&file)?);
-        let sum = tokio::task::spawn_blocking(move || files.keep(what, &path)).await??;
+        let sum = crate::blocking::blocking(move || files.keep(what, &path)).await??;
         inner.store.end_second_file(&file, &sum).await
     }
 
@@ -185,7 +185,7 @@ impl SecondFiles {
         }
         let names: Vec<_> = gone.iter().map(stored).collect::<io::Result<_>>()?;
         let files = self.0.files.clone();
-        tokio::task::spawn_blocking(move || files.drop(&names)).await??;
+        crate::blocking::blocking(move || files.drop(&names)).await??;
         self.0.store.forget_second_files(&gone).await
     }
 
@@ -209,7 +209,7 @@ impl SecondFiles {
     pub(crate) async fn bring_all(&self) -> anyhow::Result<()> {
         for (name, is_picture) in self.0.store.second_files_kept().await? {
             let (this, dir) = (self.clone(), self.folder(is_picture).to_owned());
-            tokio::task::spawn_blocking(move || match dir.join(&name).exists() {
+            crate::blocking::blocking(move || match dir.join(&name).exists() {
                 true => Ok(true),
                 false => this.bring(&dir, &name),
             })
@@ -224,7 +224,7 @@ impl SecondFiles {
         let missing = self.0.store.second_files_missing(i64::MAX).await?;
         for names in missing.chunks(PASS as usize) {
             let (this, names) = (self.clone(), names.to_vec());
-            let here = tokio::task::spawn_blocking(move || this.that_are_here(names)).await?;
+            let here = crate::blocking::blocking(move || this.that_are_here(names)).await?;
             let begun = self.0.store.begin_second_files(here).await?;
             self.send_together(begun).await?;
         }
@@ -254,7 +254,7 @@ impl SecondFiles {
     async fn send_together(&self, files: Vec<SecondFile>) -> anyhow::Result<()> {
         let sent = futures_util::stream::iter(files).map(|file| {
             let this = self.clone();
-            tokio::task::spawn_blocking(move || {
+            crate::blocking::blocking(move || {
                 let sum = this
                     .0
                     .files
@@ -282,7 +282,7 @@ impl SecondFiles {
     /// Sends what is not there yet and drops what nobody needs, soon after the start and every minute.
     pub fn spawn_sweep(&self) {
         let this = self.clone();
-        tokio::spawn(async move {
+        crate::blocking::detached(async move {
             let mut wait = FIRST;
             loop {
                 tokio::time::sleep(wait).await;

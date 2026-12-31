@@ -5,8 +5,7 @@ import '../../app_metrics.dart';
 import '../../app_tokens.dart';
 import '../../app_typography.dart';
 
-/// The label, with an optional one-line subtitle (and a small icon before it)
-/// under it, split out of [AppListRow] to keep that file under its budget.
+/// The label, with an optional subtitle (and a small icon before it) under it, one line each unless it [wraps], split out of [AppListRow] to keep that file under its budget.
 class AppListRowLabel extends StatelessWidget {
   const AppListRowLabel({
     required this.label,
@@ -68,8 +67,8 @@ class AppListRowLabel extends StatelessWidget {
             Expanded(
               child: Text(
                 subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: wraps ? null : 1,
+                overflow: wraps ? null : TextOverflow.ellipsis,
                 style: AppText.caption.copyWith(color: subtitleColor),
               ),
             ),

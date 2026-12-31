@@ -14,6 +14,7 @@ use super::AppState;
 use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, WRITE};
 use super::messages::parse_uuid;
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::store::{BotCommand, BotCommandOption, SetBotCommandsError, VisibleBotCommand};
@@ -43,6 +44,12 @@ struct BotCommandDto {
     permission: Option<i64>,
     #[serde(default)]
     options: Vec<BotCommandOption>,
+    #[serde(default = "listed")]
+    dm: bool,
+}
+
+fn listed() -> bool {
+    true
 }
 
 impl From<BotCommandDto> for BotCommand {
@@ -53,6 +60,7 @@ impl From<BotCommandDto> for BotCommand {
             usage: dto.usage,
             permission: dto.permission,
             options: dto.options,
+            dm: dto.dm,
         }
     }
 }
@@ -62,6 +70,9 @@ struct SetBotCommandsRequest {
     prefix: String,
     #[serde(default)]
     commands: Vec<BotCommandDto>,
+    /// Where the bot answers; absent is everywhere it can view.
+    #[serde(default)]
+    channels: Option<Vec<String>>,
 }
 
 /// A bot's own registered set, unfiltered by any viewer's channel.
@@ -92,9 +103,17 @@ async fn set_commands(
         return Err(ApiError::Forbidden);
     }
     let commands: Vec<BotCommand> = body.commands.into_iter().map(BotCommand::from).collect();
+    let channels = body
+        .channels
+        .map(|ids| {
+            ids.iter()
+                .map(|id| parse_uuid(id).map(ChannelId))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
     match state
         .store
-        .set_bot_commands(ctx.user_id, &body.prefix, &commands)
+        .set_bot_commands(ctx.user_id, &body.prefix, &commands, channels.as_deref())
         .await
     {
         Ok(dropped) if dropped.is_empty() => Ok(StatusCode::NO_CONTENT.into_response()),
@@ -109,6 +128,9 @@ async fn set_commands(
         Err(SetBotCommandsError::TooManyCommands) => Err(ApiError::BadRequest(
             "a bot may register at most 50 commands",
         )),
+        Err(SetBotCommandsError::TooManyChannels) => {
+            Err(ApiError::BadRequest("a bot may name at most 100 channels"))
+        }
         Err(SetBotCommandsError::InvalidPrefix(msg) | SetBotCommandsError::InvalidCommand(msg)) => {
             Err(ApiError::BadRequest(msg))
         }
@@ -219,7 +241,7 @@ async fn list_channel_commands(
         }
     }
     let mut bot_ids: Vec<UserId> = commands.iter().map(|(c, _)| c.bot_user_id).collect();
-    bot_ids.sort_unstable();
+    bot_ids.arrange();
     bot_ids.dedup();
     // A timed-out bot keeps its registration but shows it to nobody, as a removed one does.
     let timed_out = state.store.timed_out_among_until(&bot_ids).await?;

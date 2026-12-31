@@ -16,12 +16,12 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_app/src/routing/routes.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/reports_screen.dart';
 import 'package:slimm_data/data.dart' hide Channel, Message;
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
 import '../../support/fake_sync.dart';
+import '../../support/space_screens.dart';
 
 const tokens = TokenPair(
   userId: 'mod-1',
@@ -119,6 +119,7 @@ Future<Harness> pumpReports(
   GoRouter? router,
   List<Override> overrides = const [],
   Future<void> Function(Call call)? beforeReply,
+  Widget screen = const ReportsScreen(),
 }) async {
   final calls = <Call>[];
   final container = ProviderContainer(
@@ -199,7 +200,7 @@ Future<Harness> pumpReports(
         )
       : MaterialApp(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const ReportsScreen(),
+          home: screen,
         );
 
   await tester.pumpWidget(

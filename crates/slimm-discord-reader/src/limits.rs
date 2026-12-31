@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use reqwest::Method;
 use reqwest::header::HeaderMap;
 use tokio::sync::{Mutex as Queue, OwnedMutexGuard};
 use tokio::time::Instant;
@@ -97,10 +98,19 @@ pub struct Route {
 }
 
 impl Route {
-    pub fn of(path: &str) -> Self {
-        let mut shape = String::new();
+    pub fn of(method: &Method, path: &str) -> Self {
+        let mut shape = method.as_str().to_owned();
         let mut major = String::new();
+        let mut before = "";
+        let is_keyed = path.starts_with("/webhooks/") || path.starts_with("/interactions/");
         for (at, part) in path.trim_matches('/').split('/').enumerate() {
+            // A key, or a character somebody reacted with.
+            let is_free = is_keyed && at == 2 || before == "reactions";
+            before = part;
+            if is_free {
+                shape.push_str("/x");
+                continue;
+            }
             let is_id = part.bytes().all(|b| b.is_ascii_digit());
             if at == 1 && is_id {
                 major = part.to_owned();
@@ -118,12 +128,31 @@ mod tests {
 
     #[test]
     fn a_route_is_its_shape_and_its_channel() {
-        let route = Route::of("/channels/12/messages/34");
-        assert_eq!(
-            (route.shape.as_str(), route.major.as_str()),
-            ("/channels/x/messages/x", "12")
-        );
-        assert_eq!(Route::of("/users/@me").shape, "/users/@me");
+        for (method, path, shape, major) in [
+            (
+                Method::GET,
+                "/channels/12/messages/34",
+                "GET/channels/x/messages/x",
+                "12",
+            ),
+            (Method::GET, "/users/@me", "GET/users/@me", ""),
+            (Method::POST, "/webhooks/5/a-key", "POST/webhooks/x/x", "5"),
+            (
+                Method::PATCH,
+                "/webhooks/5/a-key/messages/6",
+                "PATCH/webhooks/x/x/messages/x",
+                "5",
+            ),
+            (
+                Method::PUT,
+                "/channels/12/messages/34/reactions/%F0%9F%91%8D/@me",
+                "PUT/channels/x/messages/x/reactions/x/@me",
+                "12",
+            ),
+        ] {
+            let route = Route::of(&method, path);
+            assert_eq!((route.shape.as_str(), route.major.as_str()), (shape, major));
+        }
     }
 
     #[tokio::test(start_paused = true)]

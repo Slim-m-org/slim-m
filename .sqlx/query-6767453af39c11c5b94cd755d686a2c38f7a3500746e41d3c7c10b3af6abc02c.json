@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH others AS (\n                   SELECT id, username, display_name FROM users u\n                    WHERE deleted_at IS NULL\n                      AND (is_webhook = 0\n                           OR EXISTS (SELECT 1 FROM imported_people p WHERE p.user_id = u.id)))\n               SELECT id AS \"id!: UserId\", username AS \"name!: String\" FROM others\n               UNION ALL SELECT id, display_name FROM others\n               UNION ALL SELECT o.id, n.nickname FROM member_nicknames n JOIN others o ON o.id = n.user_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: UserId",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6767453af39c11c5b94cd755d686a2c38f7a3500746e41d3c7c10b3af6abc02c"
+}

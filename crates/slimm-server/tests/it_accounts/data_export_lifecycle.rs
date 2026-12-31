@@ -173,3 +173,27 @@ async fn a_restart_does_not_resume_an_export_past_the_staleness_window() {
             .is_empty()
     );
 }
+
+/// Only a pass that worked is a run, so the admins hear of an expiry that keeps failing.
+#[tokio::test]
+async fn an_expiry_pass_records_a_run_only_when_it_worked() {
+    let (store, pool, _guard) = support::new_store_with_pool("slimm-export-run").await;
+    let w = world(store.clone());
+    let ran = async || {
+        let all = store.sweep_statuses().await.unwrap();
+        all.iter().any(|sweep| sweep.name == "exports")
+    };
+    sqlx::query("ALTER TABLE data_exports RENAME TO data_exports_away")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(sweep_exports_once(&store, &w.media).await.is_err());
+    assert!(!ran().await);
+
+    sqlx::query("ALTER TABLE data_exports_away RENAME TO data_exports")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sweep_exports_once(&store, &w.media).await.unwrap();
+    assert!(ran().await);
+}

@@ -47,7 +47,7 @@ class _Name extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return ShortFileName(
-      task.attachment.filename,
+      task.name,
       style: AppText.ui.copyWith(color: tokens.textPrimary),
     );
   }
@@ -66,7 +66,7 @@ class _Running extends ConsumerWidget {
     final fraction = total == null || total <= 0
         ? null
         : (task.received / total).clamp(0.0, 1.0);
-    final name = task.attachment.filename;
+    final name = task.name;
     return Row(
       children: [
         Expanded(

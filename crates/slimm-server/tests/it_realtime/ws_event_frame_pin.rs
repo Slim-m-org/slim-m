@@ -149,12 +149,14 @@ fn sample_events(channel: ChannelId, alice: UserId, bob: UserId) -> Vec<Event> {
                 before: RoleLook {
                     name: "Mods".into(),
                     color: None,
+                    color_rgb: None,
                     hoist: false,
                     mentionable: false,
                 },
                 after: RoleLook {
                     name: "Moderators".into(),
                     color: Some(3),
+                    color_rgb: Some(0x8A_70_A9),
                     hoist: true,
                     mentionable: false,
                 },
@@ -310,6 +312,7 @@ async fn id_only_events_keep_their_wire_frames() {
     let (_, alice_ticket, alice) = user_ticket(&store, "alice").await;
     let (_, _, bob) = user_ticket(&store, "bob").await;
     store.assign_role(alice, role).await.unwrap();
+    store.settle_space_owner().await.unwrap();
     let channel = store.create_channel("general", "text").await.unwrap().id;
     let addr = serve(state.clone()).await;
     let mut ws = connect(addr, &alice_ticket).await;

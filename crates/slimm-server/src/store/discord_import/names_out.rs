@@ -17,7 +17,7 @@ use crate::store::{DetachedForward, Store};
 
 mod stored_messages;
 
-use stored_messages::forget_in_message;
+pub(super) use stored_messages::{Rewrite, change_forward, rewrite_message};
 
 /// The keys under which the texts of a message stay as Discord sent them, where they changed.
 pub(crate) const TEXT: &str = "text";
@@ -51,10 +51,17 @@ struct Changed {
 
 impl Texts {
     fn take_out(&mut self, kept: &Map<String, Value>, who: &Who<'_>) -> Changed {
+        self.rewrite(kept, &|sent, shown| {
+            without(sent, shown, who, Words::Message)
+        })
+    }
+
+    /// Gives every text that `new` has another one for, by how it was sent and what it is.
+    fn rewrite(&mut self, kept: &Map<String, Value>, new: &dyn Fn(&str, &str) -> Found) -> Changed {
         let mut is_lost = false;
         let mut change = |sent: &Value, shown: &mut String| -> bool {
             let sent = sent.as_str().unwrap_or("");
-            match without(sent, shown, who, Words::Message) {
+            match new(sent, shown) {
                 Found::Named(new) => *shown = new,
                 Found::Nothing => return false,
                 Found::Lost => {
@@ -156,9 +163,19 @@ impl Store {
             return Ok(None);
         };
         let (mut edited, mut lost) = (Vec::new(), 0);
+        let is_them = |id| erased.ids.contains(&id);
+        let who = Who {
+            is: &is_them,
+            names: &erased.names,
+        };
+        let change = Rewrite {
+            text: &|sent, shown| without(sent, shown, &who, Words::Message),
+            kept: &|body| numbers_out(body, is_them).into_owned(),
+            line: None,
+        };
         let mut tx = self.begin_write().await?;
         for id in found {
-            lost += u32::from(forget_in_message(&mut tx, id, erased, &mut edited).await?);
+            lost += u32::from(rewrite_message(&mut tx, id, &change, &mut edited).await?);
         }
         tx.commit().await?;
         if lost > 0 {

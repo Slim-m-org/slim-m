@@ -6,6 +6,7 @@ library;
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:slimm_api/api.dart' as api;
 
+import '../../messages/widgets/copied_mentions.dart' show NameOf;
 import '../providers/palette_message_search.dart';
 import '../providers/palette_query.dart';
 import 'command_palette_items.dart';
@@ -28,6 +29,9 @@ typedef PaletteBuildInputs = ({
   String? currentChannelId,
   List<api.App> apps,
   Map<String, String> mentionNames,
+
+  /// What the people are called whom the hits name.
+  NameOf nameOf,
   Set<String> around,
 
   /// The authors of the hits that are bots.
@@ -65,6 +69,7 @@ List<PaletteSection> buildPaletteSections(PaletteBuildInputs b) {
       currentChannelId: b.currentChannelId,
       channelsById: channelsById,
       mentionNames: b.mentionNames,
+      nameOf: b.nameOf,
       bots: b.bots,
     ),
     channels: channelSections(

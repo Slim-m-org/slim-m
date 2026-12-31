@@ -9,6 +9,9 @@ import 'package:slimm_app/src/features/settings/providers/settings_index.dart';
 
 import '../../settings_rendered_rows.dart';
 
+/// Rows that are one Space's own things, such as an installed module, and no setting.
+const _fixtureRows = {'Code Blocks'};
+
 void _checkPanes(String scope, String route, List<SettingsEntry> index) {
   final panes = {for (final e in index) (e.pane, e.page)};
   for (final (pane, page) in panes) {
@@ -19,7 +22,7 @@ void _checkPanes(String scope, String route, List<SettingsEntry> index) {
           tester,
           '$route?pane=$pane${page == null ? '' : '&page=$page'}',
         ))
-          row.label,
+          if (!_fixtureRows.contains(row.label)) row.label,
       };
       final indexed = {
         for (final e in index)

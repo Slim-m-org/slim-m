@@ -37,8 +37,10 @@ class CanvasToolButtons extends ConsumerWidget {
     required this.onShapeKindChanged,
     required this.pen,
     required this.onPenChanged,
+    this.channelId,
   });
 
+  final String? channelId;
   final CanvasTool tool;
   final ValueChanged<CanvasTool> onToolChanged;
   final bool canDraw;
@@ -63,6 +65,7 @@ class CanvasToolButtons extends ConsumerWidget {
                   ref.read(armedStampProvider).content == null
               ? showStampPicker(
                   anchor,
+                  channelId: channelId,
                   onPicked: (_) => onToolChanged(CanvasTool.stamp),
                 )
               : _pick(CanvasTool.stamp),
@@ -75,7 +78,8 @@ class CanvasToolButtons extends ConsumerWidget {
       visualHeight: AppSizes.icon28,
       optionsLabel: 'Choose a stamp',
       onOpenOptions: tool == CanvasTool.stamp
-          ? () => showStampPicker(anchor, onPicked: (_) {})
+          ? () =>
+                showStampPicker(anchor, channelId: channelId, onPicked: (_) {})
           : null,
       child: _stampButton(ref),
     ),

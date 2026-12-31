@@ -11,7 +11,7 @@ const GPS_RATIONALS: [u8; 24] = [
     52, 0, 0, 0, 1, 0, 0, 0, 31, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0,
 ];
 
-fn sample_exif(orientation: u16) -> Vec<u8> {
+pub(super) fn sample_exif(orientation: u16) -> Vec<u8> {
     fn entry(out: &mut Vec<u8>, tag: u16, kind: u16, count: u32, field: [u8; 4]) {
         out.extend_from_slice(&tag.to_le_bytes());
         out.extend_from_slice(&kind.to_le_bytes());
@@ -42,12 +42,12 @@ fn sample_exif(orientation: u16) -> Vec<u8> {
     out
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+pub(super) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 /// A gradient with per-pixel noise, so it neither compresses to nothing nor looks drawn.
-fn photo(width: u32, height: u32) -> RgbImage {
+pub(super) fn photo(width: u32, height: u32) -> RgbImage {
     let mut state = 0x2545_f491_u32;
     RgbImage::from_fn(width, height, |x, y| {
         state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -60,7 +60,7 @@ fn photo(width: u32, height: u32) -> RgbImage {
     })
 }
 
-fn jpeg_with(img: &RgbImage, quality: u8, exif: Option<&[u8]>) -> Vec<u8> {
+pub(super) fn jpeg_with(img: &RgbImage, quality: u8, exif: Option<&[u8]>) -> Vec<u8> {
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, quality)
         .encode(
@@ -189,6 +189,7 @@ fn an_oversized_photo_is_scaled_to_the_long_edge() {
     let candidate = inspect(Kind::Jpeg, &source).unwrap();
     let small = Settings {
         long_edge: 320,
+        short_edge: 200,
         ..DEFAULT_SETTINGS
     };
     let out = compress(candidate, &source, &p, &small).unwrap();
@@ -202,7 +203,7 @@ fn an_already_small_jpeg_is_stored_as_sent() {
     assert!(run(&source, Metadata::RemoveAll).is_none());
 }
 
-fn screenshot() -> RgbImage {
+pub(super) fn screenshot() -> RgbImage {
     RgbImage::from_fn(400, 300, |x, y| {
         if (x / 8 + y / 8) % 7 == 0 {
             image::Rgb([20, 20, 24])
@@ -212,7 +213,7 @@ fn screenshot() -> RgbImage {
     })
 }
 
-fn png_bytes(img: &RgbImage) -> Vec<u8> {
+pub(super) fn png_bytes(img: &RgbImage) -> Vec<u8> {
     let mut out = Vec::new();
     image::codecs::png::PngEncoder::new_with_quality(
         &mut out,
@@ -437,6 +438,7 @@ fn candidate(kind: Kind, width: u32, height: u32, coefficients: u64) -> Candidat
         width,
         height,
         coefficient_bytes_per_pixel: coefficients,
+        ..Candidate::default()
     }
 }
 
@@ -453,7 +455,7 @@ fn a_progressive_jpeg_reserves_its_whole_frame_coefficients() {
 fn a_png_converted_without_shrinking_reserves_a_full_size_output() {
     let settings = &DEFAULT_SETTINGS;
     let wide = candidate(Kind::Png, 8000, 6000, 0);
-    let floor = 8000 * 6000 * (OTHER_BYTES_PER_PIXEL + RESIZED_BYTES_PER_PIXEL);
+    let floor = 8000 * 6000 * 12;
 
     assert!(peak_bytes(wide, 0, settings) >= floor);
 }

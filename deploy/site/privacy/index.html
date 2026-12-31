@@ -18,7 +18,7 @@
 <link rel="icon" href="/home/img/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/home/fonts/IBMPlexSans-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/home/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/home/site.css?v=546159e7">
+<link rel="stylesheet" href="/home/site.css?v=3b5e6715">
 <script src="/home/rail.js?v=27b1430b" defer></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
 <div class="wrap">
 <div class="words">
 <h1>Privacy policy</h1>
-<p>Last updated 29 December 2026</p>
+<p>Last updated 30 December 2026</p>
 </div>
 <!--shell:art--><svg class="art" viewBox="0 0 448 256" aria-hidden="true"><path class="yellow" d="M177 112Q201 113 224 112Q246 113 270 112Q270 131 270 152Q269 169 271 190Q247 191 224 190Q201 190 179 190Q179 172 177 151Q179 131 178 111M194 112Q190 56 224 56Q257 56 254 112M226 137Q230 139 232 141Q233 143 232 145Q231 147 230 149Q228 151 226 151Q223 151 220 150Q218 150 217 148Q216 145 216 142Q216 140 218 138Q221 137 226 136M224 152Q224 162 224 170"/><path class="blue" d="M332 134Q342 138 344 143Q347 148 346 153Q346 158 342 162Q338 166 332 166Q327 167 322 164Q318 162 315 157Q312 152 313 147Q314 142 318 139Q323 136 333 133M348 151Q378 148 408 150Q407 158 407 164M392 150Q393 155 392 161"/><path class="red" d="M40 208Q62 208 82 208Q103 209 124 208Q144 209 166 209Q188 208 208 208Q228 208 250 208Q270 208 292 208M52 214l-5 9M74 214l-5 9M96 214l-5 9M118 214l-5 9M140 214l-5 9M162 214l-5 9M184 214l-5 9M206 214l-5 9M228 214l-5 9M250 214l-5 9M272 214l-5 9"/><path class="red" d="M108 162Q122 167 125 172Q128 177 128 182Q127 188 121 193Q115 198 108 198Q100 199 94 196Q87 193 83 188Q79 182 80 176Q82 171 88 167Q93 163 108 161M91 163Q97 156 104 155Q111 154 116 163M104 147Q106 147 107 149Q108 151 108 152Q107 154 106 154Q106 154 105 154Q104 155 102 154Q101 154 100 152Q100 151 100 150Q100 149 101 148Q102 147 105 148M80 172Q64 167 64 180Q64 192 83 189M127 187Q137 185 138 175Q138 165 143 164Q148 163 145 167Q142 171 138 182Q134 194 124 194M96 198Q95 201 95 206Q91 207 90 206M112 199Q114 204 113 206Q117 205 118 206M98 174v5M111 174v5M98 185Q104 191 111 186"/></svg><!--/shell:art-->
 </div>
@@ -72,7 +72,7 @@
 <li><a href="#reports">Debug logs you send</a></li>
 <li><a href="#push">Push notifications</a></li>
 <li><a href="#copied">A server copied from Discord or Slack</a></li>
-<li><a href="#move-bot">The official <span class="nb">Move to slim-m</span> bot</a></li>
+<li><a href="#move-bot">Our official Discord bot</a></li>
 <li><a href="#linking">Linking another account</a></li>
 <li><a href="#joining">Checks when you join</a></li>
 <li><a href="#others">Other things the app can talk to</a></li>
@@ -254,13 +254,15 @@ Once you've claimed your account, the messages are yours, and you can delete the
 </section>
 
 <section id="move-bot" aria-labelledby="move-bot-title">
-<h2 id="move-bot-title">The official <span class="nb">Move to slim-m</span> bot</h2>
-<p>For a Space that we host, the owner of a Discord server can copy it with our official bot, called <span class="nb">Move to slim-m</span>.
+<h2 id="move-bot-title">Our official Discord bot</h2>
+<p>For a Space that we host, the owner of a Discord server can copy it with our official bot. You see its name before you add it.
 Only the owner of the Discord server can do this. They sign in at Discord, which tells us who they are and which servers they own.</p>
 <p>The bot asks to View Channels and Read Message History, and nothing that writes.
 It reads what the copy needs: the server's name, channels, roles, emoji, members' names and pictures, and the messages, files, pins, polls and threads in the channels it can see.
 It doesn't copy private threads, bans or webhooks.
 The messages go into the new Space. The pages that run the move don't keep them.</p>
+<p>While it copies, everybody in the Discord server can see that. The bot is online with a status, which is the same in every server it is in, and one line in its own profile in that server says since when it copies.
+It sends no messages, neither in channels nor to anybody privately.</p>
 <p>The bot leaves the Discord server when the copy is done or stopped.
 Besides the Space itself, we keep the name and id of the Discord server, the owner's Discord id, the names of channels the bot couldn't see, the names of bots and helpers, and the counts shown on the page.
 These are blanked 30 days after the copy ends, or when the Space is closed, or at once if no copy was ever started. That a move took place stays on record.</p>
@@ -276,7 +278,7 @@ If Discord doesn't let us delete the webhook, we keep a note of that for a day, 
 <h2 id="linking-title">Linking another account</h2>
 <p>If you choose to link a Discord or Slack account, the official sign-in page at id.<span class="nb">slim-m.space</span> confirms that it's yours, so that your own old messages can be put under your name.
 You first see the address of the <span class="nb">slim-m</span> server that asked.
-If you go on, that server gets your Discord id and name, or your Slack name, your workspace's name and the ids of both.
+If you continue, that server gets your Discord id and name, or your Slack name, your workspace's name and the ids of both.
 For Slack, the page asks for your basic profile and takes only those names and ids from the answer.
 It doesn't ask for your email address.
 On the server, your Slack link and its names are shown to you and not to other members.

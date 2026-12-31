@@ -17,6 +17,7 @@ import '../../voice/providers/voice_flags.dart';
 import 'account.dart';
 import 'account_book.dart';
 import 'account_databases.dart';
+import 'account_ended.dart';
 import '../../../invite_pending.dart' show carryPendingInvite;
 import 'account_removal.dart';
 import 'account_restore_retry.dart';
@@ -309,9 +310,13 @@ class AccountHost extends ChangeNotifier {
   );
 
   void _onSessionChange(AccountRuntime runtime, {required bool signedIn}) {
+    final wasSignedIn = runtime.signedIn;
     runtime.signedIn = signedIn;
     if (signedIn && runtime == _pendingAdd) _returnTo = null;
     if (signedIn && runtime == _active) _persistActive(runtime, signedIn: true);
+    if (wasSignedIn && !signedIn && runtime == _active) {
+      moveOnFromEndedSignIn(this, runtime);
+    }
     _changed();
   }
 
@@ -374,12 +379,16 @@ class AccountHost extends ChangeNotifier {
   }
 
   /// Mounts an empty container at onboarding; sign-in runs unchanged inside it.
-  Future<void> beginAdd() async {
+  /// [prepare] gets it before it is on screen, as for a Space already picked.
+  Future<void> beginAdd({
+    void Function(ProviderContainer container)? prepare,
+  }) async {
     final current = _active;
     if (current == null) return;
     final slot = newSlot();
     final runtime = _track(AccountRuntime(slot, createContainer(slot)));
     await startServices(runtime);
+    prepare?.call(runtime.container);
     _returnTo = current;
     await _activate(runtime);
   }

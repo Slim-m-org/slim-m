@@ -109,7 +109,7 @@ fn rule(method: &str, segments: &[&str]) -> Rule {
                 ..,
             ],
         )
-        | ("GET", ["channels"])
+        | ("GET", ["channels" | "discord-link"])
         | (
             "GET",
             [

@@ -38,6 +38,9 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
         !canvasErrorBlocksDrawing(
           ref.read(canvasEngineProvider(widget.channelId)).error,
         ),
+    refusal: () => ref.read(mayAttachFilesProvider(widget.channelId))
+        ? null
+        : noFilesHereNotice,
     onBitmapAttached: _engine.hydrator.adopt,
   );
 
@@ -194,13 +197,21 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
   UnwatchedTileCardBuilder _unwatchedTileCard() {
     final shares = ref.watch(shareWatchProvider);
     final cameras = ref.watch(cameraWatchProvider);
+    final ownShareDraws = ref.watch(
+      ownSharePreviewProvider.select((p) => p.draws),
+    );
     return (
       VoiceParticipant participant, {
       required bool screenShare,
       required bool pressAnywhere,
     }) {
       if (!(screenShare ? shares : cameras).unwatched(participant.identity)) {
-        return null;
+        if (!screenShare || !participant.isLocal || ownShareDraws) return null;
+        return OwnSharePanel(
+          identity: participant.identity,
+          name: participant.name,
+          overFill: true,
+        );
       }
       void watch() =>
           watchStream(ref, participant.identity, screenShare: screenShare);
@@ -229,7 +240,13 @@ extension _CanvasPaneHelpers on _CanvasPaneState {
       identity: identity,
       screenShare: screenShare,
       watched: (_) => screenShare
-          ? voice.screenShareViewFor(identity, declaresInterest: false)
+          ? OwnSharePlaceScope(
+              place: OwnSharePlace.canvas,
+              child: voice.screenShareViewFor(
+                identity,
+                declaresInterest: false,
+              ),
+            )
           : voice.cameraViewFor(identity, declaresInterest: false),
       unwatched: (_, _) => const UnwatchedFeedFill(),
     );

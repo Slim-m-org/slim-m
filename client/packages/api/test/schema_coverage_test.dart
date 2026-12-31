@@ -45,6 +45,14 @@ import 'support/send_calls.dart';
 /// Routes reachable through something other than `_send`, so their absence
 /// from the scanned call set is not drift. Each key is `METHOD /normalized/path`.
 const Map<String, String> _allowlist = {
+  'DELETE /host/ask': 'ends the link early; the app leaves it to end by itself '
+      'after its seven days',
+  'POST /hosted/sync': 'the host of a hosted Space says how its sync stands; '
+      'no app calls it',
+  'PUT /discord-link/options': 'whether bans on Discord are followed; the app '
+      'has no control for it yet',
+  'DELETE /discord-link/aside/{}': 'gives up one message that did not reach '
+      'Discord; the app does not list them yet',
   'GET /healthz': 'an operator liveness probe for the load balancer, never '
       'called by this client: onboarding probes /version instead',
   'GET /ws': 'an HTTP upgrade opened by web_socket_channel in events.dart, '
@@ -80,6 +88,8 @@ const Map<String, String> _allowlist = {
       'same as GET /attachments/{}',
   'GET /users/{}/banner': 'reads raw bytes through SlimmApi._fetchBytes, the '
       'same as GET /users/{}/avatar',
+  'GET /users/{}/call-tile-picture': 'reads raw bytes through '
+      'SlimmApi._fetchBytes, the same as GET /users/{}/avatar',
   'GET /users/{}/links/discord/avatar': 'reads raw bytes through '
       'SlimmApi._fetchBytes, the same as GET /users/{}/avatar',
   'GET /exports/{}/download': 'streams the archive through '
@@ -181,6 +191,12 @@ const Map<String, String> _allowlist = {
       'who shows a key of their own; no client has it. See '
       'docs/discord-compat/hosted-move.md',
   'POST /hosted/move/invite': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'POST /hosted/owner-reset': 'for whoever hosts the server, '
+      'who shows a key of their own; no client has it. See '
+      'docs/discord-compat/hosted-move.md',
+  'POST /hosted/second-step-off': 'for whoever hosts the server, '
       'who shows a key of their own; no client has it. See '
       'docs/discord-compat/hosted-move.md',
   'GET /channels/{}/pins/count': 'the pins sheet shows no count, so the '

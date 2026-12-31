@@ -60,6 +60,7 @@ class ChannelKindIcon extends StatelessWidget {
     };
     return Tooltip(
       message: label,
+      excludeFromSemantics: true,
       child: Semantics(
         label: label,
         child: SizedBox.square(

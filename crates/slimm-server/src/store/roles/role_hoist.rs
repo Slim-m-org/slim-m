@@ -17,6 +17,8 @@ pub struct HeldRole {
     pub name: String,
     /// The role's palette index, or `None` when nobody chose one; see [`super::Role::color`].
     pub color: Option<i64>,
+    /// See [`super::Role::color_rgb`].
+    pub color_rgb: Option<i64>,
     /// Where it sits on the role ladder; see [`super::Role::position`].
     pub position: i64,
 }

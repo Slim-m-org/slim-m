@@ -18,8 +18,9 @@ const avatarCacheBytes = 32 * 1024 * 1024;
 const attachmentOriginalCacheBytes = 256 * 1024 * 1024;
 const linkPreviewCacheBytes = 64 * 1024 * 1024;
 
-/// A larger original is not worth the disk; it refetches like before.
-const attachmentOriginalEntryMaxBytes = 16 * 1024 * 1024;
+/// Memory lets a large original go first, so the disk takes all but the few
+/// that would push out everything else.
+const attachmentOriginalEntryMaxBytes = attachmentOriginalCacheBytes ~/ 2;
 
 final avatarCacheProvider = Provider<ByteCache>((ref) => NoopByteCache());
 final attachmentOriginalCacheProvider = Provider<ByteCache>(

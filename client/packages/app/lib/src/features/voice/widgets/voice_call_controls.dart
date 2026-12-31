@@ -41,7 +41,7 @@ import '../providers/shortcut_overrides.dart' show shortcutOverridesProvider;
 import '../providers/voice_controller.dart';
 import '../providers/voice_flags.dart';
 import '../providers/voice_settings_controller.dart'
-    show voiceSettingsControllerProvider;
+    show dockHandId, voiceSettingsControllerProvider;
 import 'camera_source_sheet.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
@@ -92,6 +92,7 @@ class CallControls extends ConsumerStatefulWidget {
     this.fit = DockFit.pinned,
     this.pinRoom = true,
     this.hand = HandSlot.more,
+    this.handId = dockHandId,
     this.hints = true,
     this.ownsShortcuts = true,
   });
@@ -109,6 +110,9 @@ class CallControls extends ConsumerStatefulWidget {
 
   /// Where the row carries the raised hand.
   final HandSlot hand;
+
+  /// The id its pin goes by in this bar.
+  final String handId;
 
   /// False in a dock with tools directly above, which a hint bubble would cover.
   final bool hints;
@@ -215,6 +219,7 @@ class _CallControlsState extends ConsumerState<CallControls> {
             : const SizedBox.shrink(),
         switchCamera: () => unawaited(_switchCamera(context)),
         hand: widget.hand,
+        handId: widget.handId,
       ),
       pinned: ref.watch(
         voiceSettingsControllerProvider.select((s) => s.dockPinned),

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::Row;
 
+use crate::arrange::Arrange as _;
 use crate::ids::{MessageId, UserId};
 use crate::store::{MAX_IDS_PER_QUERY, Store};
 
@@ -75,7 +76,7 @@ impl Store {
         authors: &mut HashMap<MessageId, UserId>,
     ) -> anyhow::Result<()> {
         let mut candidates: Vec<UserId> = authors.values().copied().collect();
-        candidates.sort_unstable();
+        candidates.arrange();
         candidates.dedup();
         let gone = self.deleted_unblocked_among(viewer, &candidates).await?;
         authors.retain(|_, author| !gone.contains(author));

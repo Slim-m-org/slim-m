@@ -87,7 +87,9 @@ async fn world() -> World {
                 usage: None,
                 permission: None,
                 options: Vec::new(),
+                dm: true,
             }],
+            None,
         )
         .await
         .unwrap();

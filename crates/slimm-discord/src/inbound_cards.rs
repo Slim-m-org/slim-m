@@ -60,6 +60,43 @@ pub fn read_cards(value: &Value, keep: &mut Map<String, Value>) -> Vec<Card> {
     embeds.iter().map(read_card).collect()
 }
 
+/// A gif behind a link, which Discord shows as a short silent video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gif {
+    /// The page somebody linked.
+    pub link: String,
+    /// Discord's own copy of the video, whose address does not run out; else [`Gif::elsewhere`].
+    pub address: String,
+    /// The video where the service of the gif has it.
+    pub elsewhere: Option<String>,
+    pub size: Option<(i64, i64)>,
+}
+
+/// No video of a gif is wider or higher.
+const LONGEST_SIDE: i64 = 16_384;
+
+pub fn read_gifs(embeds: &[Value]) -> Vec<Gif> {
+    embeds.iter().filter_map(read_gif).collect()
+}
+
+fn read_gif(e: &Value) -> Option<Gif> {
+    if e["type"].as_str() != Some("gifv") {
+        return None;
+    }
+    let side =
+        |of: &Value, name: &str| of[name].as_i64().filter(|s| (1..=LONGEST_SIDE).contains(s));
+    let size = [&e["video"], &e["thumbnail"]]
+        .into_iter()
+        .find_map(|of| side(of, "width").zip(side(of, "height")));
+    let elsewhere = text(&e["video"]["url"]);
+    Some(Gif {
+        link: text(&e["url"])?,
+        address: text(&e["video"]["proxy_url"]).or_else(|| elsewhere.clone())?,
+        elsewhere,
+        size,
+    })
+}
+
 fn read_card(e: &Value) -> Card {
     // A picture or GIF that Discord unfurled only has a thumbnail.
     let whole_picture = matches!(e["type"].as_str(), Some("image" | "gifv"));

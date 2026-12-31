@@ -4,6 +4,7 @@
 use super::AppState;
 use super::attachment_ids::parse_attachment_ids;
 use super::error::ApiError;
+use crate::arrange::Arrange as _;
 use crate::components::INTERACTION_WINDOW_MS;
 use crate::ids::{ChannelId, UserId};
 use crate::media::{from_hex, to_hex};
@@ -107,7 +108,7 @@ pub(super) async fn files_after(
     files.shown.retain(|file| order.contains(&file.id));
     files.own.retain(|id| order.contains(id));
     let place = |id: &String| order.iter().position(|one| one == id);
-    files.shown.sort_by_key(|file| place(&file.id));
+    files.shown.arrange_by_key(|file| place(&file.id));
     Ok(files)
 }
 

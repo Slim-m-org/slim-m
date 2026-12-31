@@ -49,7 +49,8 @@ class FakeVoiceController extends VoiceController {
   /// With [callLength], whether someone is still in the call at hang-up.
   bool othersStay;
 
-  /// Every recorded call, in order: `mute`, `deafen`, `leave` or `join:<id>`.
+  /// Every recorded call, in order: `mute`, `deafen`, `leave` or `join:<id>`, after a `waited`
+  /// when it was made for an earlier press.
   final calls = <String>[];
 
   List<String> get joins => [
@@ -89,6 +90,12 @@ class FakeVoiceController extends VoiceController {
         joinOutcome ??
         VoiceState(state: VoiceSessionState.connected, channelId: channelId);
     return Future.value();
+  }
+
+  @override
+  Future<void> joinWaited(DateTime until, Future<void> Function() join) {
+    if (recording) calls.add('waited');
+    return super.joinWaited(until, join);
   }
 
   @override

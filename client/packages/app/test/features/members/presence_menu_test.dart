@@ -67,6 +67,18 @@ Future<void> _pump(WidgetTester tester, {required bool reduceMotion}) async {
 }
 
 void main() {
+  testWidgets('each status choice is told once', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, reduceMotion: true);
+    await tester.tap(find.bySemanticsLabel('Change your status'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    for (final label in ['Online', 'Away', 'Do not disturb']) {
+      expect(tester.getSemantics(find.text(label)).label, label);
+    }
+    handle.dispose();
+  });
+
   testWidgets('the avatar scales down on finger-down and back up on release', (
     tester,
   ) async {

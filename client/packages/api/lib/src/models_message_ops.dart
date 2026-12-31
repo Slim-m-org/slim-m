@@ -13,6 +13,7 @@
 library;
 
 import 'models_call_record.dart';
+import 'models_copied_mentions.dart';
 
 /// One row of the message op stream.
 ///
@@ -47,6 +48,7 @@ sealed class MessageOp {
           call: json['call'] == null
               ? null
               : CallRecord.fromJson(json['call'] as Map<String, dynamic>),
+          copiedMentions: CopiedMention.listFrom(json['copied_mentions']),
         ),
       'delete' => MessageDeleteOp(
           seq: seq,
@@ -80,6 +82,7 @@ class MessageEditOp extends MessageOp {
     this.forwardedRemoved = false,
     this.linkPreviewsRemoved = false,
     this.call,
+    this.copiedMentions = const [],
   });
 
   final String? content;
@@ -95,6 +98,9 @@ class MessageEditOp extends MessageOp {
 
   /// The call the message records, as it is now: its length arrives as an edit.
   final CallRecord? call;
+
+  /// Whom [content] means where it names people, for one copied from elsewhere.
+  final List<CopiedMention> copiedMentions;
 }
 
 /// A message was deleted.

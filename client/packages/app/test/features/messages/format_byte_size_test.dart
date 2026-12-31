@@ -39,4 +39,11 @@ void main() {
   test('a module store reads in the same unit as everything else', () {
     expect(formatByteSize(5 * _mb), '5 MB');
   });
+
+  test('a rough time never sounds more exact than it is', () {
+    expect(roughTime(59), 'less than a minute');
+    expect(roughTime(60), 'about 1 minute');
+    expect(roughTime(7200), 'about 2 hours');
+    expect(roughTime(80 * 3600), 'about 3 days');
+  });
 }

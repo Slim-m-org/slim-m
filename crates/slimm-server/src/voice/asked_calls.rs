@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-//! The call each member last asked a join token for, which is the call their person chose last.
+//! When each member's join token was minted and what it let them publish.
 //!
 //! A connection can walk back into a room without asking: the SFU renews the token of everyone it
-//! accepts, so a device that lost its network rejoins on its own. What a join may do to the
-//! member's other calls is decided by this, never by which connection is the newest.
-//! It also remembers when each token was minted and what it let them publish, so a join with no
-//! recent mint is known to be a renewed token and a permission change knows what the SFU holds.
-//! In memory like its siblings, so a restart forgets it and a join then ends nothing.
+//! accepts, so a device that lost its network rejoins on its own. With this a join with no recent
+//! mint is known to be a renewed token, and a permission change knows what the SFU holds.
+//! In memory, so a restart forgets it; which call a person chose is kept by the store
+//! (`store/call_choices.rs`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -50,7 +49,6 @@ struct Minted {
 
 #[derive(Default)]
 struct Inner {
-    last: HashMap<UserId, ChannelId>,
     minted: HashMap<(UserId, ChannelId), Minted>,
 }
 
@@ -64,7 +62,6 @@ impl AskedCalls {
     /// that `can_encrypt` or not.
     pub fn note(&self, user_id: UserId, channel_id: ChannelId, grants: Grants, can_encrypt: bool) {
         let mut state = self.lock();
-        state.last.insert(user_id, channel_id);
         let now = Instant::now();
         state
             .minted
@@ -88,11 +85,6 @@ impl AskedCalls {
             .minted
             .get(&(user_id, channel_id))
             .is_some_and(|minted| minted.can_encrypt)
-    }
-
-    /// The channel `user_id` last asked a token for, if any since startup.
-    pub fn last(&self, user_id: UserId) -> Option<ChannelId> {
-        self.lock().last.get(&user_id).copied()
     }
 
     /// Whether a token for this call was minted inside one token lifetime, so a join on it is the

@@ -11,7 +11,6 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../../permissions.dart';
 import '../../../../providers/admin_providers.dart';
 import '../../../../widgets/anchored_popover_or_sheet.dart';
-import '../../widgets/settings_hairline.dart';
 
 /// The role picker, or nothing at all.
 ///
@@ -68,25 +67,15 @@ class InviteRoleGrantPicker extends ConsumerWidget {
           WidgetsBinding.instance.addPostFrameCallback((_) => onChanged(null));
         }
         if (grantable.isEmpty) return const SizedBox.shrink();
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SettingsHairline(),
-            Builder(
-              builder: (row) => AppListRow(
-                label: 'Role granted',
-                wraps: true,
-                meta: chosen?.name ?? 'None',
-                semanticLabel:
-                    'Role granted, currently ${chosen?.name ?? 'none'}',
-                trailing: const Icon(
-                  AppIcons.chevronRight,
-                  size: AppSizes.icon16,
-                ),
-                onTap: () => _open(row, grantable),
-              ),
-            ),
-          ],
+        return Builder(
+          builder: (row) => AppListRow(
+            label: 'Role granted',
+            wraps: true,
+            meta: chosen?.name ?? 'None',
+            semanticLabel: 'Role granted, currently ${chosen?.name ?? 'none'}',
+            trailing: const Icon(AppIcons.chevronRight, size: AppSizes.icon16),
+            onTap: () => _open(row, grantable),
+          ),
         );
       },
     );

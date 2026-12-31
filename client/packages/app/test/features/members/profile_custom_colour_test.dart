@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Custom swatch: what it shows, what each choice sends, and that a
+/// The profile colour row: what it shows, what each choice sends, and that a
 /// refusal stays on screen.
 library;
 
 import 'dart:convert';
-import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,10 +13,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_app/src/features/members/widgets/profile_colour_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/widgets/color_swatch_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/async_wait.dart';
+import '../../support/colour_picking.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
 
@@ -97,14 +96,8 @@ Future<_Harness> _pump(
   return h;
 }
 
-Future<void> _saveHex(WidgetTester tester, String hex) async {
-  await tester.tap(find.bySemanticsLabel('Profile colour: Custom'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.bySemanticsLabel('Hex colour'), hex);
-  await tester.pump();
-  await tester.tap(find.text('Save'));
-  await tester.pumpAndSettle();
-}
+Future<void> _saveHex(WidgetTester tester, String hex) =>
+    pickHex(tester, 'Profile colour', hex);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -115,14 +108,14 @@ void main() {
     final shown = ValueNotifier(true);
     addTearDown(shown.dispose);
     final h = await _pump(tester, shown: shown);
-    await tester.tap(find.bySemanticsLabel('Profile colour: Custom'));
+    await openColourRow(tester, 'Profile colour');
     await pumpFrames(tester, frames: 20);
 
     shown.value = false;
     await tester.pump();
-    await tester.enterText(find.bySemanticsLabel('Hex colour'), '#3366CC');
+    await tester.enterText(hexField, '#3366CC');
     await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.tap(doneButton);
     await pumpFrames(tester, frames: 20);
 
     expect(tester.takeException(), isNull);
@@ -143,18 +136,20 @@ void main() {
     });
   });
 
-  testWidgets('a preset sends only the index, which clears the custom one', (
+  testWidgets('a preset shows in the row, and Done alone sends nothing', (
     tester,
   ) async {
-    final h = await _pump(tester, customRgb: 0x3366CC);
-    await tester.tap(find.bySemanticsLabel('Profile colour: Green'));
-    await tester.pumpAndSettle();
-    expect(h.patches.single, {'profile_color': 4});
+    final h = await _pump(tester);
+    final preset = hexOfColour(AppCanvasColors.cursors.first);
+    expect(find.text(preset), findsOne);
+    await openColourRow(tester, 'Profile colour');
+    await tapAndPump(tester, doneButton);
+    expect(h.patches, isEmpty);
   });
 
   testWidgets('Cancel in the picker sends nothing', (tester) async {
     final h = await _pump(tester);
-    await tester.tap(find.bySemanticsLabel('Profile colour: Custom'));
+    await openColourRow(tester, 'Profile colour');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -174,45 +169,9 @@ void main() {
     expect(errorToasts(tester), isEmpty);
   });
 
-  testWidgets('with a custom colour set only Custom is selected', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
+  testWidgets('a custom colour is what the row shows', (tester) async {
     await _pump(tester, customRgb: 0x3366CC);
-    bool selected(String name) =>
-        tester
-            .getSemantics(find.bySemanticsLabel('Profile colour: $name'))
-            .flagsCollection
-            .isSelected ==
-        Tristate.isTrue;
-    expect(selected('Custom'), isTrue);
-    expect(selected('Pink'), isFalse);
-    semantics.dispose();
-  });
-
-  testWidgets('the swatch row draws the custom slot after the presets', (
-    tester,
-  ) async {
-    var taps = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(Brightness.light, AppTokens.light),
-        home: Scaffold(
-          body: ColorSwatchRow(
-            label: 'Colour',
-            colors: const [Color(0xFFFF0000)],
-            names: const ['Red'],
-            selected: null,
-            onSelect: (_) {},
-            custom: CustomSwatch(label: 'Custom', onTap: () => taps++),
-          ),
-        ),
-      ),
-    );
-    final red = tester.getCenter(find.bySemanticsLabel('Colour: Red'));
-    final custom = tester.getCenter(find.bySemanticsLabel('Colour: Custom'));
-    expect(custom.dx, greaterThan(red.dx));
-    await tester.tap(find.bySemanticsLabel('Colour: Custom'));
-    expect(taps, 1);
+    expect(colourRow('Profile colour'), findsOne);
+    expect(find.text('#3366CC'), findsOne);
   });
 }

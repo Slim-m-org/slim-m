@@ -149,8 +149,7 @@ async fn other_bodies_take_numbers_as_text_and_1_for_yes() {
     let roles = format!("/guilds/{}/roles", world.guild);
     let role = json!({"name": "loud", "color": "255", "hoist": 1, "mentionable": 0});
     let made = world.ok("POST", &roles, role).await;
-    // The nearest colour of the palette, and not none.
-    assert_ne!(made["color"], 0);
+    assert_eq!(made["color"], 255);
     assert_eq!(made["hoist"], true);
     let general = format!("/channels/{}", world.general);
     let edited = world.ok("PATCH", &general, json!({"nsfw": 1})).await;

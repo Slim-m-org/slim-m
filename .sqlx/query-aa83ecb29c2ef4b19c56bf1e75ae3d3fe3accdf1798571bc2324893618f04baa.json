@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sealed AS \"sealed!\", proof_hash AS \"proof_hash!\", revision AS \"revision!\"\n               FROM space_lists WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sealed!",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_lists",
+            "name": "sealed"
+          }
+        }
+      },
+      {
+        "name": "proof_hash!",
+        "ordinal": 1,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "space_lists",
+            "name": "proof_hash"
+          }
+        }
+      },
+      {
+        "name": "revision!",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "space_lists",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "aa83ecb29c2ef4b19c56bf1e75ae3d3fe3accdf1798571bc2324893618f04baa"
+}

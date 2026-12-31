@@ -272,15 +272,19 @@ fn parse_size(field: &[u8]) -> usize {
 
 /// Uploads a small PNG and returns its attachment id.
 pub async fn upload_png(w: &World, token: &str) -> String {
+    upload(w, token, "pixel.png", super::images::small_png()).await
+}
+
+pub async fn upload(w: &World, token: &str, name: &str, bytes: Vec<u8>) -> String {
     let response = w
         .router
         .clone()
         .oneshot(
             axum::http::Request::builder()
                 .method("POST")
-                .uri("/attachments?filename=pixel.png")
+                .uri(format!("/attachments?filename={name}"))
                 .header("authorization", format!("Bearer {token}"))
-                .body(axum::body::Body::from(super::images::small_png()))
+                .body(axum::body::Body::from(bytes))
                 .unwrap(),
         )
         .await

@@ -80,6 +80,7 @@ class SettingsDetailRow extends StatelessWidget {
     this.onErrorDismiss,
     this.stackTrailingWhenNarrow = false,
     this.stackBelowWidth = 520,
+    this.trailingPadsItself = false,
     this.detailMaxLines,
     this.below,
   });
@@ -124,6 +125,9 @@ class SettingsDetailRow extends StatelessWidget {
 
   /// The row width under which a stacked trailing moves under the text; more buttons need more, and so does larger text.
   final double stackBelowWidth;
+
+  /// Drops the end inset for a kebab, whose hit area already holds its glyph off the edge.
+  final bool trailingPadsItself;
 
   Widget? _detailLine(AppTokens tokens) {
     final style = AppText.caption.copyWith(
@@ -193,9 +197,11 @@ class SettingsDetailRow extends StatelessWidget {
     Widget row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: metrics.minHeight),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: metrics.inset,
-          vertical: metrics.vertical + 2,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          metrics.inset,
+          metrics.vertical + 2,
+          trailingPadsItself ? 0 : metrics.inset,
+          metrics.vertical + 2,
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {

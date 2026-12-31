@@ -21,7 +21,7 @@ pub async fn open_damaged(path: &str, key_file: Option<&str>) -> anyhow::Result<
     );
     let keys = BlobKeys::derive(&key(key_file).await?);
     let path = path.to_owned();
-    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+    crate::blocking::blocking(move || -> anyhow::Result<()> {
         let mut blob =
             open_sealed_file(Path::new(&path), &keys).with_context(|| format!("opening {path}"))?;
         blob.verify()

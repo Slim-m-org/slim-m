@@ -51,3 +51,19 @@ Future<void> leaveOtherAccountCalls(Ref ref) async {
     );
   }
 }
+
+/// Runs [takeOver] when the last other account's call ends; returns how to stop
+/// watching, or null with no account host.
+void Function()? watchCallOwnership(Ref ref, void Function() takeOver) {
+  final host = ref.read(accountHostProvider);
+  if (host == null) return null;
+  var blocked = otherAccountInCall(ref);
+  void changed() {
+    final was = blocked;
+    blocked = otherAccountInCall(ref);
+    if (was && !blocked) takeOver();
+  }
+
+  host.addListener(changed);
+  return () => host.removeListener(changed);
+}

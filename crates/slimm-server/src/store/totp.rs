@@ -342,15 +342,9 @@ impl Store {
     /// is the path that does revoke, because it has no such proof.
     pub async fn remove_totp_factor(&self, user_id: UserId) -> Result<(), TotpError> {
         let mut tx = self.begin_write().await?;
-        let removed = sqlx::query!("DELETE FROM user_totp_factors WHERE user_id = ?", user_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-        if removed == 0 {
+        if !forget_factor(&mut tx, user_id).await? {
             return Err(TotpError::NotEnrolled);
         }
-        delete_recovery_codes(&mut tx, user_id).await?;
-        discard_challenges(&mut tx, user_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -387,15 +381,9 @@ impl Store {
     ) -> Result<Vec<SessionId>, TotpError> {
         let now = now_ms();
 
-        let removed = sqlx::query!("DELETE FROM user_totp_factors WHERE user_id = ?", user_id)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-        if removed == 0 {
+        if !forget_factor(&mut tx, user_id).await? {
             return Err(TotpError::NotEnrolled);
         }
-        delete_recovery_codes(&mut tx, user_id).await?;
-        discard_challenges(&mut tx, user_id).await?;
 
         let live = revoke_all_live(&mut tx, user_id, None, now).await?;
 
@@ -414,6 +402,20 @@ impl Store {
         tx.commit().await?;
         Ok(live)
     }
+}
+
+/// Deletes the factor with its recovery codes and any outstanding challenge; `false` without one.
+pub(super) async fn forget_factor(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: UserId,
+) -> anyhow::Result<bool> {
+    let removed = sqlx::query!("DELETE FROM user_totp_factors WHERE user_id = ?", user_id)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    delete_recovery_codes(tx, user_id).await?;
+    discard_challenges(tx, user_id).await?;
+    Ok(removed > 0)
 }
 
 /// Mints a fresh recovery set inside an open transaction, dropping whatever was

@@ -64,7 +64,7 @@ impl Resolve for GuardResolver {
                 .collect();
             // Reading the networks of this machine may take a moment.
             let to_try = move || addresses_to_try(resolved, allow_private, most);
-            let to_try = tokio::task::spawn_blocking(to_try).await?;
+            let to_try = crate::blocking::blocking(to_try).await?;
             let to_try = to_try.ok_or("blocked address refused")?;
             Ok(Box::new(to_try.into_iter()) as Addrs)
         })

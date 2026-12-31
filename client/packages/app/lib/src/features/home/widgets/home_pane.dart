@@ -12,6 +12,7 @@ import '../../../widgets/space_icon.dart';
 import '../../../providers/server_info.dart';
 import '../../admin_setup/widgets/owner_checklist.dart';
 import '../../first_run/providers/first_run_controller.dart';
+import '../../move_server/providers/move_server_news.dart';
 import 'home_shortcuts.dart';
 import 'home_unread.dart';
 import 'home_update_card.dart';
@@ -51,6 +52,9 @@ class _HomePaneState extends ConsumerState<HomePane> {
       firstRunControllerProvider.select((s) => s.offered && !s.active),
     );
     final owns = watchOwnerChecklist(ref);
+    final (:standing, words: copyWords) = owns
+        ? ref.watch(copyStoryProvider)
+        : (standing: CopyStanding.none, words: null);
     final info = ref.watch(serverInfoProvider).valueOrNull;
     final name = info?.displayName ?? _fallbackName;
     final description = info?.spaceDescription?.trim();
@@ -72,18 +76,22 @@ class _HomePaneState extends ConsumerState<HomePane> {
                   spacing: AppSpacing.s24,
                   children: [
                     _Identity(
-                      title: owns
-                          ? '$name is ready'
-                          : offered
-                          ? 'Welcome to $name'
-                          : name,
-                      subtitle: (description?.isNotEmpty ?? false)
-                          ? description!
-                          : owns
-                          ? 'Invite friends, or say hello in a channel.'
-                          : offered
-                          ? 'A short setup gets your profile and alerts ready.'
-                          : 'Pick a channel to start reading.',
+                      title: switch (standing) {
+                        CopyStanding.isHere => '$name is ready',
+                        CopyStanding.none || CopyStanding.toBring
+                            when owns || offered =>
+                          'Welcome to $name',
+                        _ => name,
+                      },
+                      subtitle:
+                          copyWords ??
+                          ((description?.isNotEmpty ?? false)
+                              ? description!
+                              : owns
+                              ? 'Invite friends, or say hello in a channel.'
+                              : offered
+                              ? 'A short setup gets your profile and alerts ready.'
+                              : 'Pick a channel to start reading.'),
                       iconUpdatedAt: iconUpdatedAt,
                     ),
                     if (owns)

@@ -13,10 +13,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/settings_select.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -96,8 +97,9 @@ void main() {
   ) async {
     await tester.pumpWidget(_app('/space/canvas-cap'));
     await tester.pumpAndSettle();
-    await _tapOption(tester, '50,000');
-    expect(find.textContaining('Past what was measured'), findsOneWidget);
+    await _tapOption(tester, 'Canvas');
+    await choose(tester, 'Objects on one canvas', '50,000');
+    expect(shownChoice(tester, 'Objects on one canvas'), '50,000');
   });
 
   testWidgets('the screen share cap keeps the saved value when the refetch '
@@ -107,16 +109,23 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _tapOption(tester, '720p');
-    expect(find.textContaining('Shares are capped at'), findsOneWidget);
+    final quality = tester.widget<AppSegmentedControl>(
+      find.byWidgetPredicate(
+        (w) =>
+            w is AppSegmentedControl &&
+            w.semanticLabel == 'Screen share quality',
+      ),
+    );
+    expect(quality.options[quality.selectedIndex].label, '720p');
   });
 
   testWidgets('message retention keeps the saved value when the refetch '
       'fails', (tester) async {
     await tester.pumpWidget(_app('/space/retention'));
     await tester.pumpAndSettle();
-    await _tapOption(tester, '30 days');
+    await choose(tester, 'Keep messages', '30 days');
     await tester.tap(find.text('Delete old messages'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Prunes anything older'), findsOneWidget);
+    expect(shownChoice(tester, 'Keep messages'), '30 days');
   });
 }

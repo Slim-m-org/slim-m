@@ -186,9 +186,10 @@ Future<void> _openRowMenu(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Space settings opens on Channel permissions', (tester) async {
+  testWidgets('Space settings opens on the list of channels', (tester) async {
     await _pump(tester, const SpaceSettingsScreen());
-    expect(find.text('Channel permissions'), findsWidgets);
+    expect(find.text('Roles and permissions'), findsWidgets);
+    expect(find.text('Channels'), findsNothing, reason: 'the only tab');
   });
 
   testWidgets('the channel settings pane opens a working grid', (tester) async {

@@ -23,13 +23,13 @@ impl Fake {
         self.0.owner.store(user, Relaxed);
         let mut guild = super::guild::guild_json(self.world());
         guild["owner_id"] = json!(user.to_string());
-        let _ = self.0.events.send(("GUILD_UPDATE", guild));
+        self.0.events.send(("GUILD_UPDATE", guild));
     }
 
     pub fn remove_bot(&self) {
         self.0.removed.store(true, Relaxed);
         let id = self.world().guild.to_string();
-        let _ = self.0.events.send(("GUILD_DELETE", json!({ "id": id })));
+        self.0.events.send(("GUILD_DELETE", json!({ "id": id })));
     }
 
     pub fn is_removed(&self) -> bool {
@@ -78,7 +78,7 @@ impl Fake {
             "channel_id": self.world().channels[6].id.to_string(), "data": data,
             "member": { "user": person, "roles": [], "permissions": "8" },
         });
-        self.0.events.send(("INTERACTION_CREATE", event)).ok()?;
+        self.0.events.send(("INTERACTION_CREATE", event));
         for _ in 0..300 {
             if let Some(answer) = self.0.answers.lock().ok()?.get(&id) {
                 return Some(answer.clone());

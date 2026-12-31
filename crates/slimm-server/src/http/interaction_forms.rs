@@ -23,7 +23,7 @@ use super::interactions::{require_listening_bot, require_live_bot};
 use super::messages::parse_uuid;
 use super::participant::Participant;
 use crate::components::form::{self, Answers, Form};
-use crate::hub::Event;
+use crate::hub::{BotReply, Event};
 use crate::ids::{ChannelId, InteractionId};
 use crate::permissions::Permissions;
 use crate::store::{Interaction, InteractionInput, InteractionKind, SubmissionClaim, now_ms};
@@ -74,10 +74,12 @@ async fn open(
     };
     asking.narrow(&mut form).await?;
     answer(&state, &interaction).await?;
-    state.hub.publish(Event::InteractionForm {
-        interaction: Arc::new(interaction),
-        form: Arc::new(form),
-    });
+    state
+        .hub
+        .publish(Event::BotReply(BotReply::InteractionForm {
+            interaction: Arc::new(interaction),
+            form: Arc::new(form),
+        }));
     Ok(StatusCode::NO_CONTENT)
 }
 

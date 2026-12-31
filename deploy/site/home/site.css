@@ -190,6 +190,10 @@ input::placeholder{color:var(--soft);opacity:1}
 .found{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
 .found h2{overflow-wrap:anywhere}
 .found .actions{margin-top:var(--s3)}
+.nothing{margin-top:var(--s3);color:var(--soft);font-size:0.875rem}
+.nothing p{margin:0;transition:opacity 0.2s}
+.nothing a{padding:4px 2px;color:inherit;white-space:nowrap}
+[data-opens="quiet"] .nothing p{visibility:hidden;opacity:0}
 .systems{padding-block:0}
 .system{display:grid;grid-template-columns:1.75rem minmax(0,1fr) auto;gap:0 var(--s4);align-items:center;padding-block:var(--s3)}
 .system + .system{border-top:1px solid var(--line)}

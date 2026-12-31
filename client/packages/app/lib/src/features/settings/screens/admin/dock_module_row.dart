@@ -3,14 +3,15 @@
 /// `dock_screen.dart` so the community sections can reuse it.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../../routing/routes.dart';
 import '../../widgets/settings_detail_row.dart';
 import 'dock_install_consent.dart';
+import 'dock_module_page.dart';
 
 class DockModuleRow extends StatelessWidget {
   const DockModuleRow({
@@ -88,8 +89,14 @@ class DockModuleRow extends StatelessWidget {
           : entry.summary,
       onTap: blocked
           ? null
-          : () =>
-                context.push(Routes.adminDockModule(entry.id, source: source)),
+          : () => unawaited(
+              openDockModule(
+                context,
+                id: entry.id,
+                name: entry.name,
+                source: source,
+              ),
+            ),
       onTapSemanticLabel: 'View ${entry.name}',
       // Decorative: the row itself is the control, so this points the way without being a second, smaller target.
       trailing: blocked

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// Tells the server when the person is really at this device, so an untouched or sleeping machine shows away instead of online.
-/// Here means app input, host-wide input where known ([SystemIdle]), or being in a call that is not left running unattended; every account container reports.
+/// Here means app input, host-wide input where known ([SystemIdle]), or being in a call, in whichever Space, that is not left running unattended; every account container reports.
 library;
 
 import 'dart:async';
@@ -10,8 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 
+import '../../../providers/app_lifecycle.dart';
 import '../../../providers/sync_controller.dart';
 import '../../../providers/viewing_reporter.dart';
+import '../../accounts/providers/account_providers.dart';
 import '../../voice/providers/voice_flags.dart';
 
 /// How often an `active` frame goes out while the person is here; well inside
@@ -119,13 +121,24 @@ final presenceActivityReporterProvider = Provider<PresenceActivityReporter>((
   ref,
 ) {
   final sync = ref.read(syncControllerProvider.notifier);
+  T ofCall<T>(ProviderListenable<T> provider) =>
+      ref.read(accountHostProvider)?.callRuntime?.container.read(provider) ??
+      ref.read(provider);
   final reporter = PresenceActivityReporter(
     send: sync.notifyActive,
     inCall: () =>
-        ref.read(voiceFlagsProvider).state == VoiceSessionState.connected,
-    speaking: () => ref.read(_localSpeakingProvider),
+        ofCall(voiceFlagsProvider).state == VoiceSessionState.connected,
+    speaking: () => ofCall(_localSpeakingProvider),
     systemIdle: ref.read(systemIdleProvider),
   );
+  // On a phone only the person brings the app to the front; a computer's window can gain focus by itself.
+  if (ref.read(mobileLifecycleHostProvider)) {
+    ref.listen(
+      appFocusedProvider,
+      (_, isFocused) => isFocused ? reporter.noteInput() : null,
+      fireImmediately: true,
+    );
+  }
   sync.activeAtHello = reporter.hereAtHello;
   ViewingInput.instance.add(reporter);
   reporter.start();

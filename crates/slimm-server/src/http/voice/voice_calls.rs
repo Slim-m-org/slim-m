@@ -15,6 +15,7 @@ use super::super::AppState;
 use super::super::error::ApiError;
 use super::super::extract::{Authed, Json, Query, enforce};
 use super::super::messages::parse_uuid;
+use crate::arrange::Arrange as _;
 use crate::call_history::{Call, began_at, segment};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -262,7 +263,7 @@ async fn hidden_from(
         .map(|e| e.user_id)
         .filter(|&id| id != viewer)
         .collect();
-    people.sort();
+    people.arrange();
     people.dedup();
     let visibilities = state.store.presence_visibility_many(&people).await?;
     Ok(people

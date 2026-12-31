@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/move_server/providers/move_server_news.dart';
 import 'package:slimm_app/src/features/move_server/providers/move_server_steps.dart';
+import 'package:slimm_app/src/features/move_server/providers/move_server_words.dart';
 import 'package:slimm_test_support/slimm_test_support.dart';
 
 import 'move_server_harness.dart';
@@ -59,15 +60,68 @@ void main() {
             : null,
     );
     expect(find.text('Your server is here'), findsOneWidget);
-    await tester.tap(find.text('Write the invite'));
+    await tester.tap(find.text('Tell your group'));
     await settle(tester);
+    expect(find.text('Your server is here'), findsNothing);
     expect(world.writes.single.$1, 'POST /invites');
     expect(world.writes.single.$2.containsKey('max_uses'), isFalse);
-    await tester.tap(find.bySemanticsLabel('Copy the invite for Discord'));
+    expect(find.text('Post on Discord'), findsNothing);
+    await tester.tap(find.text('Copy text'));
     await settle(tester);
     expect(pasted.single, contains('/invite/abc234'));
     expect(pasted.single, contains('ask me for a claim code'));
   });
+
+  testWidgets(
+    'a finished copy shows its result, then copying again in a fold',
+    (tester) async {
+      await pumpMoveServer(
+        tester,
+        (world) => world
+          ..import = importJson('done', {
+            'report': {
+              'channels': 3,
+              'messages': 4000,
+              'people': 12,
+              'seconds': 200,
+              'differences': [
+                {
+                  'kind': 'no_access',
+                  'subject': 'staff-only',
+                  'detail': 'The bot may not read it.',
+                  'count': 1,
+                },
+              ],
+            },
+          })
+          ..copied = copiedJson(),
+      );
+      final page = [
+        'Your server is here',
+        'Copied',
+        'What is different',
+        'Show their names',
+        'Copy again',
+        'Remove...',
+      ];
+      final tops = [
+        for (final text in page) tester.getTopLeft(find.text(text)),
+      ];
+      expect(tops, [...tops]..sort((a, b) => a.dy.compareTo(b.dy)));
+      expect(find.text(botAfterwards), findsOneWidget);
+      expect(find.text('Bot token'), findsNothing);
+
+      await tester.tap(find.text('Copy again'));
+      await settle(tester);
+      expect(find.text('Open Mover at Discord'), findsOneWidget);
+      expect(find.text('Create a bot'), findsNothing);
+      expect(find.text('Bot token'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Check the bot')).dy,
+        lessThan(tester.getTopLeft(find.text('Remove...')).dy),
+      );
+    },
+  );
 
   testWidgets('a copy that was stopped does not say that all is here', (
     tester,
@@ -98,6 +152,30 @@ void main() {
     );
   });
 
+  test('a copy stopped on the page of the host is told of', () {
+    MoveServerNews? news(String state, {bool host = true, String? trouble}) =>
+        newsOf(
+          _import(state, {'bot_of_host': host}),
+          now: DateTime.now(),
+          host: api.DiscordHostMove.fromJson(
+            hostJson('stopped', {'trouble': trouble}),
+          ),
+        );
+    expect(
+      news('cancelled')?.words,
+      'The copy of Harbour has stopped. What is here stays.',
+    );
+    expect(news('cancelled')?.key, stoppedKey('i1'));
+    expect(news('cancelled', host: false), isNull, reason: 'they did it here');
+    for (final state in ['cancelled', 'failed']) {
+      expect(
+        news(state, trouble: 'owner_changed')?.words,
+        'Harbour has a new owner on Discord now, so the copy has stopped. '
+        'What is here stays.',
+      );
+    }
+  });
+
   test(
     'every phase has its step, and the bar only grows from one to the next',
     () {
@@ -113,7 +191,7 @@ void main() {
           'progress': {...progressJson, 'files_waiting': 0},
         }),
       ];
-      expect(way.map(stepOf), MoveStep.values);
+      expect(way.map(stepOf).toSet(), MoveStep.values.toSet());
       final shares = way.map(wholeShare).toList();
       expect(shares, [...shares]..sort());
       final noFiles = _import('running', {

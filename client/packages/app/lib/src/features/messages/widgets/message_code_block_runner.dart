@@ -17,6 +17,8 @@
 /// test) it falls back to the old per-viewer ephemeral run.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
@@ -29,6 +31,8 @@ import '../../../widgets/code_hidden_characters.dart';
 import 'message_code_lexer.dart';
 import '../../modules/widgets/module_command_output.dart';
 import '../../../widgets/run_guarded.dart';
+import '../../../widgets/copy_with_notice.dart';
+import '../../../providers/toasts.dart';
 import '../../modules/providers/module_actions.dart';
 
 class MessageCodeBlockRunner extends ConsumerStatefulWidget {
@@ -162,12 +166,20 @@ class _MessageCodeBlockRunnerState extends ConsumerState<MessageCodeBlockRunner>
           notice: hidden ? const _HiddenCharactersNotice() : null,
           // A long paste folds so it does not eat the transcript; the header (and its Run) stays, so it can be run without expanding.
           collapseAfterLines: _collapseAfterLines,
-          action: runner == null || hidden
+          // Shown without a hover, so a phone has it too.
+          action: hidden
               ? null
-              : _RunAction(
-                  running: _running,
-                  runner: runner,
-                  onPressed: () => _run(runner),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _CopyAction(code: widget.code),
+                    if (runner != null)
+                      _RunAction(
+                        running: _running,
+                        runner: runner,
+                        onPressed: () => _run(runner),
+                      ),
+                  ],
                 ),
         ),
         if (actionError != null) ...[
@@ -235,6 +247,23 @@ class _HiddenCharactersNotice extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CopyAction extends ConsumerWidget {
+  const _CopyAction({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppIconButton(
+    icon: AppIcons.copy,
+    semanticLabel: 'Copy code',
+    tooltip: 'Copy code',
+    size: AppIconButtonSize.sm,
+    onPressed: () => unawaited(
+      copyWithNotice(ref.read(toastsProvider.notifier), code, 'Code copied.'),
+    ),
+  );
 }
 
 /// The header's action slot while idle, or a spinner while a run is in

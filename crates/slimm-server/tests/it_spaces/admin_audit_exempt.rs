@@ -3,10 +3,13 @@
 //! recorded instead or why it is no admin change. A new route is in neither list until someone decides.
 
 const HOST: &str = "whoever hosts the server, with a key of their own";
+const WITH_THE_HOST: &str =
+    "between the owner and the host; nothing here changes until the copy starts";
 const LIVEKIT: &str = "LiveKit's signed callback";
 const BOT_OWN: &str = "a bot registering its own commands, not an admin change";
 const OWN_REPORT: &str = "a member's own report";
 const WEBHOOK_TOKEN: &str = "delivery by a webhook token, not an admin change";
+const LOOKS_ONLY: &str = "finds out what could be saved, and changes no file or setting";
 const KEY_EXPORT: &str =
     "records that an operator exported the data key; it changes no setting or member";
 const MEMBER_OWN: &str = "member-own action";
@@ -47,6 +50,18 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("DELETE", "/hosted/move", HOST),
     ("POST", "/hosted/move/pause", HOST),
     ("POST", "/hosted/move/invite", HOST),
+    ("POST", "/hosted/owner-reset", MOD_LOG),
+    ("POST", "/hosted/second-step-off", MOD_LOG),
+    ("POST", "/host/page", WITH_THE_HOST),
+    ("POST", "/host/trip", WITH_THE_HOST),
+    ("POST", "/host/server", WITH_THE_HOST),
+    ("POST", "/host/ask", WITH_THE_HOST),
+    ("DELETE", "/host/ask", WITH_THE_HOST),
+    ("POST", "/host/look", WITH_THE_HOST),
+    ("POST", "/host/me", OWN_ACCOUNT),
+    ("DELETE", "/host/me", OWN_ACCOUNT),
+    ("POST", "/host/reset", OWN_ACCOUNT),
+    ("POST", "/hosted/sync", HOST),
     ("PUT", "/bots/commands", BOT_OWN),
     ("PUT", "/bots/ui", BOT_OWN),
     ("POST", "/reports", OWN_REPORT),
@@ -55,6 +70,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/space/rules/accept", MEMBER_OWN),
     ("POST", "/channels/{channel_id}/voice/speaking", MEMBER_OWN),
     ("POST", "/space/themes", MEMBER_OWN),
+    ("POST", "/space/storage/smaller/check", LOOKS_ONLY),
     ("PUT", "/space/alerts/mute", MEMBER_OWN),
     ("POST", "/space/data-key/confirm", KEY_EXPORT),
     ("DELETE", "/admin/users/{user_id}/totp", MOD_LOG),
@@ -132,9 +148,11 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("DELETE", "/devices/{device_id}", OWN_ACCOUNT),
     ("DELETE", "/me/avatar", OWN_ACCOUNT),
     ("DELETE", "/me/banner", OWN_ACCOUNT),
+    ("DELETE", "/me/call-tile-picture", OWN_ACCOUNT),
     ("DELETE", "/me/links/discord", OWN_ACCOUNT),
     ("DELETE", "/me/links/slack", OWN_ACCOUNT),
     ("DELETE", "/me/nickname", OWN_DATA),
+    ("DELETE", "/me/space-list", OWN_ACCOUNT),
     ("DELETE", "/me/links/steam", OWN_ACCOUNT),
     (
         "DELETE",
@@ -162,6 +180,7 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/identity/proof", OWN_ACCOUNT),
     ("POST", "/me/avatar", OWN_ACCOUNT),
     ("POST", "/me/banner", OWN_ACCOUNT),
+    ("POST", "/me/call-tile-picture", OWN_ACCOUNT),
     ("POST", "/me/links/discord/complete", OWN_ACCOUNT),
     ("POST", "/me/links/discord/start", OWN_ACCOUNT),
     ("POST", "/me/links/slack/complete", OWN_ACCOUNT),
@@ -175,8 +194,10 @@ pub const EXEMPT_ROUTES: &[(&str, &str, &str)] = &[
         OWN_ACCOUNT,
     ),
     ("POST", "/sync", OWN_ACCOUNT),
+    ("POST", "/me/space-list/open", OWN_ACCOUNT),
     ("PUT", "/me/hold-music", OWN_ACCOUNT),
     ("PUT", "/me/nickname", OWN_DATA),
+    ("PUT", "/me/space-list", OWN_ACCOUNT),
     ("PUT", "/me/links/steam/sharing", OWN_ACCOUNT),
     ("PUT", "/messages/{message_id}/polls/vote", OWN_ACCOUNT),
     (

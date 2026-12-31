@@ -66,6 +66,7 @@ class _FlippableApi {
         'token': 'jwt',
         'expires_at': 0,
         'can_publish': true,
+        'comeback_checked': true,
       }),
       200,
       headers: {'content-type': 'application/json'},

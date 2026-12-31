@@ -15,8 +15,9 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/avatar_subject.dart';
+import '../providers/presence_view.dart';
 import '../../../format.dart';
-import '../../move_server/providers/move_server_words.dart';
+import '../../move_server/widgets/copied_mark.dart';
 import '../providers/status_text.dart';
 import 'member_handle_line.dart';
 import 'member_moderation_gates.dart' show timeoutActive;
@@ -54,7 +55,8 @@ class MemberProfileHeader extends ConsumerWidget {
 
     final nameStyle = AppText.body.copyWith(
       color:
-          memberNameColor(profile, tokens.surfaceRaised) ?? tokens.textPrimary,
+          memberNameColor(profile, [tokens.surfaceRaised]) ??
+          tokens.textPrimary,
       fontWeight: AppWeights.semi,
     );
     final handleOnly = _namedByHandle(profile);
@@ -68,10 +70,10 @@ class MemberProfileHeader extends ConsumerWidget {
     final statusText = ref.watch(
       statusTextProvider((userId: profile.id, snapshot: profile.statusText)),
     );
+    // The words a finger cannot rest on the avatar for.
+    final presenceHint = ref.watch(presenceForProvider(profile.id)).hint;
     final tag = isSelf
         ? 'You'
-        : profile.isImported
-        ? cameFrom(profile)
         : profile.trial
         ? 'Trial'
         : null;
@@ -86,8 +88,13 @@ class MemberProfileHeader extends ConsumerWidget {
               style: nameStyle,
             ),
           );
+    final mark = profile.isImported
+        ? CopiedMark(profile)
+        : tag == null
+        ? null
+        : AppBadge(variant: AppBadgeVariant.tag, label: tag);
     final names = <Widget>[
-      if (tag == null)
+      if (mark == null)
         plainName
       else
         Row(
@@ -95,12 +102,14 @@ class MemberProfileHeader extends ConsumerWidget {
           spacing: AppSpacing.s8,
           children: [
             Flexible(child: plainName),
-            AppBadge(variant: AppBadgeVariant.tag, label: tag),
+            mark,
           ],
         ),
       if (!handleOnly) handleLine,
       // Beside the picture the handle needs the whole line.
       if (pronouns != null) Text(pronouns, style: secondary),
+      if (presenceHint != null)
+        ExcludeSemantics(child: Text(presenceHint, style: secondary)),
       // On its own line: beside the handle it had half the row and was cut to a few letters.
       if (accountName != null)
         Text(
@@ -242,12 +251,13 @@ class MemberProfileHeader extends ConsumerWidget {
 }
 
 /// The account's own name when a nickname hides it everywhere else, or null
-/// when there is no nickname or it only repeats that name.
+/// when there is no nickname, or the nickname or the handle already says it.
 String? _nameUnderNickname(api.UserProfile profile) {
   final nickname = profile.nickname?.trim();
   final own = profile.accountDisplayName?.trim();
   if (nickname == null || own == null || own.isEmpty) return null;
-  return nickname.toLowerCase() == own.toLowerCase() ? null : own;
+  final alreadyShown = {nickname.toLowerCase(), profile.username.toLowerCase()};
+  return alreadyShown.contains(own.toLowerCase()) ? null : own;
 }
 
 /// No display name of their own: the server fills it with the username.

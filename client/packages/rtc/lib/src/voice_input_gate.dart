@@ -47,13 +47,17 @@ class VoiceInputGate {
       supported: gate.supported,
       supportsStrongest: gate.supported && supportsStrongestNoiseSuppression,
       onChanged: () => unawaited(apply()),
+      onNotRunning: () => unawaited(_fallBack()),
       log: _host.diag,
-      webrtcNoiseSuppression: () => switching.processing.noiseSuppression,
+      webrtcNoiseSuppression: () =>
+          switching.effectiveProcessing.noiseSuppression,
     );
+    gate.onGaveUp = () => unawaited(_fallBack());
     _captureReadings = gate.readings.listen(
       (r) => strong.onReading(
         strongActive: r.strongActive,
         strongestActive: r.strongestActive,
+        heard: r.levelDb > kInputFloorDb || !r.measured,
         micOpen: mic.open,
         step: r.step,
       ),
@@ -152,21 +156,31 @@ class VoiceInputGate {
   /// and room noise libwebrtc's own suppressor lets through; [strongest] adds
   /// DeepFilterNet, which costs more CPU.
   void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) {
-    final leveledBefore = levelsNatively;
+    final before = switching.effectiveProcessing;
     strong.setStrong(enabled, strongest: strongest);
     _host.refresh();
     unawaited(apply());
-    // The chain takes over levelling from libwebrtc's auto gain, which is fixed when the capture opens.
-    if (levelsNatively != leveledBefore &&
-        switching.processing.autoGainControl) {
+    // Our filter takes over from libwebrtc's own, which are fixed when the capture opens.
+    if (switching.effectiveProcessing != before) {
       unawaited(_host.reopenCapture('strong noise suppression changed'));
     }
   }
 
-  /// Whether the chain lifts quiet speech itself: whenever a suppressor runs
-  /// natively, since libwebrtc's auto gain ahead of it lifts quiet mouth
-  /// sounds into the band the suppressor keeps.
-  bool get levelsNatively => gate.supported && strong.nativeStrong;
+  /// Gives the capture libwebrtc's own filters back when ours does not run, once per choice.
+  Future<void> _fallBack() async {
+    final before = switching.effectiveProcessing;
+    if (!strong.fallBack()) return;
+    unawaited(apply());
+    if (switching.effectiveProcessing != before) {
+      await _host.reopenCapture('strong noise suppression is not running');
+    }
+  }
+
+  /// Whether one of our filters cleans the microphone, so the chain also lifts
+  /// quiet speech itself: libwebrtc's auto gain and suppression ahead of the
+  /// filter spoil what it keeps and what it removes.
+  bool get levelsNatively =>
+      gate.supported && strong.nativeStrong && !strong.fellBack;
 
   /// Sends the current settings to the native gate.
   Future<void> apply() async {

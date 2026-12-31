@@ -9,6 +9,7 @@ use slimm_fake_discord::rest::TOKEN;
 use slimm_fake_discord::world::Chan;
 use slimm_fake_discord::{Fake, Limits, Spec, World, messages, serve};
 use slimm_server::discord::import::{Difference, Imports, Options, SourceConfig, Status};
+use slimm_server::discord::link::Links;
 use slimm_server::http::AppState;
 use slimm_server::ids::UserId;
 use slimm_server::media::Media;
@@ -24,6 +25,7 @@ pub const SPACE: &str = "https://space.example";
 pub struct Side {
     pub fake: Fake,
     pub base: String,
+    pub config: SourceConfig,
     pub state: AppState,
     pub pool: SqlitePool,
     pub admin: UserId,
@@ -44,36 +46,59 @@ pub fn config(base: &str) -> SourceConfig {
     SourceConfig {
         api: format!("{base}/api/v10"),
         cdn: format!("{base}/cdn"),
+        media: format!("{base}/media"),
         file_origins: vec![base.to_owned()],
         per_second: 5000,
+        posts_a_minute: 100_000,
+        arrivals: Some((100_000.0, 100_000.0)),
         only_guild: None,
+        carries_all: true,
+        first_wait: Duration::from_millis(20),
+        slowest_wait: Duration::from_millis(200),
         ..SourceConfig::default()
     }
 }
 
-fn imports(base: &str) -> Imports {
-    Imports::with(config(base))
+fn imports(base: &SourceConfig) -> Imports {
+    Imports::with(base.clone())
 }
 
-fn state_of(store: Store, base: &str, media: &std::path::Path) -> AppState {
+fn state_of(store: Store, config: &SourceConfig, media: &std::path::Path) -> AppState {
+    let ledger = store.blob_ledger();
     let mut state = support::app::state(store);
-    state.discord_imports = imports(base);
-    state.media = Media::new(media, 50 * 1024 * 1024).unwrap();
+    state.discord_imports = imports(config);
+    state.discord_links = Links::beside(&state.discord_imports);
+    let media = Media::new(media, 50 * 1024 * 1024).unwrap();
+    state.media = media.with_ledger(ledger);
     state
 }
 
 impl Side {
     pub async fn new(prefix: &str, spec: Spec) -> Self {
-        let (base, fake) = discord(spec).await;
+        Self::beside(prefix, discord(spec).await).await
+    }
+
+    pub async fn beside(prefix: &str, (base, fake): (String, Fake)) -> Self {
+        let config = config(&base);
+        Self::reaching(prefix, (base, fake), config).await
+    }
+
+    /// `config` says which Discord it talks to.
+    pub async fn reaching(
+        prefix: &str,
+        (base, fake): (String, Fake),
+        config: SourceConfig,
+    ) -> Self {
         let (store, pool, db) = support::new_store_with_pool(prefix).await;
         let (media, dir) = TestDirGuard::new(prefix);
         let admin = store.create_user("admin", "Admin").await.unwrap().id;
         let rights = Permissions::VIEW_CHANNEL.union(Permissions::SEND_MESSAGES);
         store.create_role("everyone", rights, true).await.unwrap();
-        let state = state_of(store, &base, &media);
+        let state = state_of(store, &config, &media);
         Self {
             fake,
             base,
+            config,
             state,
             pool,
             admin,
@@ -111,7 +136,7 @@ impl Side {
     /// The same Space after its process died: nothing in memory is left.
     pub async fn restarted(&mut self) {
         self.imports().halt().await;
-        self.state = state_of(self.state.store.clone(), &self.base, &self.media);
+        self.state = state_of(self.state.store.clone(), &self.config, &self.media);
     }
 
     /// The same for one that is hosted, whose copies go through the gate.
@@ -119,6 +144,7 @@ impl Side {
         let imports = self.imports().clone();
         self.restarted().await;
         self.state.discord_imports = imports.as_after_a_restart();
+        self.state.discord_links = Links::beside(&self.state.discord_imports);
     }
 
     pub fn imports(&self) -> &Imports {

@@ -182,7 +182,7 @@ where
     F::Output: Send + 'static,
 {
     let running = task(what);
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let _running = running;
         work.await
     })

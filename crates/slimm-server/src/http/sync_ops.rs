@@ -14,8 +14,8 @@ use serde::Serialize;
 
 use super::AppState;
 use super::messages::CallDto;
-use crate::ids::ChannelId;
-use crate::store::{MessageOpEntry, MessageOpKind};
+use crate::ids::{ChannelId, MessageId};
+use crate::store::{CopiedMention, MessageOpEntry, MessageOpKind};
 
 /// An op cursor further behind than this returns `reset` instead of a backlog.
 pub(super) const OP_SNAPSHOT_GAP: i64 = 2_000;
@@ -53,6 +53,9 @@ pub(super) struct MessageOpDto {
     pub link_previews_removed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<CallDto>,
+    /// Whom `content` means, when it was copied from elsewhere.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copied_mentions: Vec<CopiedMention>,
 }
 
 /// What the ops half contributed to one scope.
@@ -130,6 +133,7 @@ pub(super) async fn ops_for_scope(
 
     let mut ops: Vec<MessageOpDto> = entries.into_iter().map(dto_from).collect();
     collapse_repeated_content(&mut ops);
+    add_mentions(state, &mut ops).await?;
     if trim_to_budget(&mut ops, byte_budget) {
         ops_has_more = true;
     }
@@ -174,7 +178,22 @@ fn dto_from(entry: MessageOpEntry) -> MessageOpDto {
         forwarded_removed: entry.forwarded_removed,
         link_previews_removed: entry.link_previews_removed,
         call: entry.call.map(CallDto::from),
+        copied_mentions: Vec::new(),
     }
+}
+
+/// Says whom the text of a copied message means, wherever an op brings one.
+async fn add_mentions(state: &AppState, ops: &mut [MessageOpDto]) -> anyhow::Result<()> {
+    let with_text = ops.iter().filter(|op| op.content.is_some());
+    let ids = with_text.filter_map(|op| op.message_id.parse().ok().map(MessageId));
+    let ids: Vec<MessageId> = ids.collect();
+    let mut found = state.store.mentions_in_messages(&ids).await?;
+    for op in ops.iter_mut().filter(|op| op.content.is_some()) {
+        let id = op.message_id.parse().ok().map(MessageId);
+        let whom = id.and_then(|id| found.remove(&id));
+        op.copied_mentions = whom.unwrap_or_default();
+    }
+    Ok(())
 }
 
 /// Blanks the content on every op but the last naming a given message.
@@ -207,7 +226,8 @@ fn collapse_repeated_content(ops: &mut [MessageOpDto]) {
 fn trim_to_budget(ops: &mut Vec<MessageOpDto>, budget: &mut usize) -> bool {
     let mut kept = 0usize;
     for (i, op) in ops.iter().enumerate() {
-        let cost = op.content.as_ref().map_or(0, std::string::String::len) + 64;
+        let content = op.content.as_ref().map_or(0, std::string::String::len);
+        let cost = content + CopiedMention::wire_cost(&op.copied_mentions) + 64;
         if i > 0 && cost > *budget {
             break;
         }
@@ -221,7 +241,9 @@ fn trim_to_budget(ops: &mut Vec<MessageOpDto>, budget: &mut usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MessageOpDto, collapse_repeated_content, effective_floor, trim_to_budget};
+    use super::{
+        CopiedMention, MessageOpDto, collapse_repeated_content, effective_floor, trim_to_budget,
+    };
 
     fn edit(id: &str, seq: i64, content: &str) -> MessageOpDto {
         MessageOpDto {
@@ -234,6 +256,7 @@ mod tests {
             forwarded_removed: false,
             link_previews_removed: false,
             call: None,
+            copied_mentions: Vec::new(),
         }
     }
 
@@ -248,6 +271,7 @@ mod tests {
             forwarded_removed: false,
             link_previews_removed: false,
             call: None,
+            copied_mentions: Vec::new(),
         }
     }
 
@@ -308,6 +332,20 @@ mod tests {
         assert!(trim_to_budget(&mut ops, &mut budget));
         assert_eq!(ops.len(), 1);
         assert_eq!(ops[0].message_id, "m1");
+    }
+
+    #[test]
+    fn whom_a_text_means_counts_as_well() {
+        let mention = CopiedMention {
+            user_id: uuid::Uuid::nil(),
+            start: 0,
+            text: "\\@Ann".to_owned(),
+        };
+        let mut ops = vec![edit("m1", 1, "a"), edit("m2", 2, "b")];
+        ops[1].copied_mentions = vec![mention; 10];
+        let mut budget = 500usize;
+        assert!(trim_to_budget(&mut ops, &mut budget));
+        assert_eq!(ops.len(), 1);
     }
 
     #[test]

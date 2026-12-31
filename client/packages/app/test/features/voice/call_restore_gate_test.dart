@@ -104,6 +104,7 @@ Future<(_CountingSession, ProviderContainer)> _open(
             'url': 'wss://sfu.invalid',
             'room': 'voice-1',
             'token': 'jwt',
+            'comeback_checked': true,
             'expires_at': 0,
             'can_publish': true,
           }),

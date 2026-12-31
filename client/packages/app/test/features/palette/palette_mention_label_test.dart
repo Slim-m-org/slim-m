@@ -41,4 +41,26 @@ void main() {
 
     expect(item.semanticLabel, 'ask @Robert');
   });
+
+  test('somebody a copied text names is read by the name they have now', () {
+    final item = messageResultItem(
+      api.Message.fromJson(const {
+        'id': 'm1',
+        'channel_id': 'c1',
+        'seq': 1,
+        'content': r'ask \@Old_name_ and \@Bo',
+        'created_at': 1,
+        'copied_mentions': [
+          {'user_id': 'u1', 'start': 4, 'text': r'\@Old_name_'},
+          {'user_id': 'u2', 'start': 20, 'text': r'\@Bo'},
+        ],
+      }),
+      channelLabel: '#general',
+      mentionNames: const {'bob': 'Robert'},
+      nameOf: (id) => id == 'u1' ? 'New *name*' : null,
+      onSelect: (_, _) async {},
+    );
+
+    expect(item.semanticLabel, 'ask @New *name* and @Bo');
+  });
 }

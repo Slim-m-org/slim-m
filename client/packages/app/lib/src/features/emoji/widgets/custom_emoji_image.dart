@@ -51,12 +51,7 @@ class CustomEmojiImage extends ConsumerWidget {
       child: switch (bytes) {
         AsyncData(:final value) => AnimationGate(
           child: Image(
-            image: ResizeImage(
-              BoundedMemoryImage(value),
-              width: edge,
-              height: edge,
-              policy: ResizeImagePolicy.fit,
-            ),
+            image: SizedPicture(value, width: edge, height: edge),
             fit: BoxFit.contain,
             gaplessPlayback: true,
           ),

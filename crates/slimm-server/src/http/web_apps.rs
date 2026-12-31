@@ -17,6 +17,7 @@ use super::error::ApiError;
 use super::extract::{AUTHED_READ, AuthedLimited, Json, READ, RateLimited, WRITE, limit_key};
 use super::participant::Participant;
 use super::web_relay::{self, Grant};
+use crate::arrange::Arrange as _;
 use crate::ids::UserId;
 use crate::ratelimit::Class;
 use crate::store::now_ms;
@@ -104,7 +105,7 @@ async fn list(
             max_players: app.max_players,
         });
     }
-    out.sort_by(|a, b| {
+    out.arrange_by(|a, b| {
         a.title
             .cmp(&b.title)
             .then_with(|| a.module_id.cmp(&b.module_id))

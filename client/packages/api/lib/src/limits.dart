@@ -66,7 +66,7 @@ abstract final class InputLimits {
   static const int welcomeMessage = 500;
 
   /// `roles::ROLE_COLOR_COUNT`: how many colours the role palette holds.
-  static const int roleColors = 10;
+  static const int roleColors = 11;
 
   /// `attachments::MAX_ATTACHMENTS_PER_MESSAGE`: files one message carries.
   static const int attachmentsPerMessage = 10;

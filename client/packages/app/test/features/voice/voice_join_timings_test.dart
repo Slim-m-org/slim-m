@@ -5,9 +5,17 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_app/src/features/voice/providers/join_timings_provider.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_join_muted.dart';
 import 'package:slimm_rtc/rtc.dart';
 
 import 'voice_controller_harness.dart';
+
+class _PreparedSession extends FakeSession {
+  int prepared = 0;
+
+  @override
+  void prepareJoin() => prepared++;
+}
 
 void main() {
   final harness = VoiceHarness();
@@ -55,4 +63,33 @@ void main() {
     await controller.join('channel-1');
     expect(tokenRequests, hasLength(2));
   });
+
+  test(
+    'what a join reads on the device starts before the token is in',
+    () async {
+      final session = _PreparedSession();
+      final asked = <String>[];
+      (int, int)? readByThen;
+      final controller = harness.controllerWith(
+        session,
+        voiceApi(
+          onRequest: (request) {
+            if (!request.url.path.endsWith('/voice/token')) return;
+            readByThen = (session.prepared, asked.length);
+          },
+        ),
+        extraOverrides: [
+          channelJoinMutedProvider.overrideWithValue((channelId) async {
+            asked.add(channelId);
+            return false;
+          }),
+        ],
+      );
+
+      await controller.join('channel-1');
+
+      expect(readByThen, (1, 1));
+      expect(asked, ['channel-1']);
+    },
+  );
 }

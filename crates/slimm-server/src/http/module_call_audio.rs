@@ -13,6 +13,7 @@ use super::error::ApiError;
 use super::extract::{Authed, AuthedLimited, Json, WRITE, enforce, require_manage_server};
 use super::messages::parse_uuid;
 use super::module_host::call_audio_approved;
+use crate::arrange::Arrange as _;
 use crate::call_audio::runtime;
 use crate::call_audio::session::EndReason;
 use crate::ids::{ChannelId, UserId};
@@ -55,7 +56,7 @@ async fn list(
 
 impl ChannelList {
     fn of(mut channels: Vec<ChannelId>) -> Self {
-        channels.sort_by_key(ToString::to_string);
+        channels.arrange_by_key(ToString::to_string);
         let channel_ids = channels.iter().map(ToString::to_string).collect();
         Self { channel_ids }
     }

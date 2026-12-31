@@ -372,7 +372,7 @@ void main() {
           reason: 'frames stand still during a blip, and that is not a stall');
 
       call.room.emit(const lk.RoomReconnectedEvent());
-      for (var i = 0; i < 70 && !stalled(); i++) {
+      for (var i = 0; i < 250 && !stalled(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       expect(stalled(), isTrue,

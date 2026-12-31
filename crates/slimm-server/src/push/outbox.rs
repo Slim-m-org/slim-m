@@ -271,7 +271,7 @@ fn log_given_up(count: u64) {
 /// Sends what an earlier process left and what the relay did not take, for the server's life.
 pub fn spawn_waiting_pushes(state: AppState) {
     let started_at = now_ms();
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let Some(enabled) = state.push.inner.clone() else {
             if let Err(err) = state.store.drop_all_pushes().await {
                 tracing::warn!(error = %err, "push: could not drop what waited for it");

@@ -10,11 +10,13 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::Serialize;
 
+use super::capability::Capability;
 use super::error::ApiError;
 use super::extract::{Json, READ, RateLimited};
-use super::linked_services::LinkedServices;
+use super::linked_services::{LinkedServices, owner_reset_url};
 use super::portal_link::PortalLinks;
 use super::{AppState, PROTOCOL_VERSION, build_id, capability, router};
+use crate::host_line::HostLine;
 use crate::store::JoinPolicy;
 
 /// Layered on the router when `SLIMM_MANAGED` is set.
@@ -81,6 +83,9 @@ pub(crate) struct Version {
     steam_link_enabled: bool,
     /// Whether somebody else runs this machine (`SLIMM_MANAGED`), so a client leaves out hints only an operator can act on.
     managed: bool,
+    /// Where the owner gets back in without a password, when the host of this server has a page for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner_reset_url: Option<String>,
     /// Everything can be read and nothing changed; see `SLIMM_READ_ONLY`.
     read_only: bool,
     /// The tallest resolution a screen share may publish at. Enforcement is
@@ -100,6 +105,8 @@ pub(crate) struct Version {
     strong_noise_suppression: bool,
     /// Whether calls have a soundboard, on `/version` so that every member's app hides the button.
     soundboard_enabled: bool,
+    /// Whether hands can be raised in calls, on `/version` for the same reason.
+    raised_hands_enabled: bool,
     /// Whether any member may create invites, on `/version` so a member's
     /// client can offer the action without reading admin settings.
     members_can_invite: bool,
@@ -273,6 +280,7 @@ pub(super) async fn version(
     steam: Option<axum::Extension<super::steam_link::SteamLinks>>,
     managed: Option<axum::Extension<Managed>>,
     claim: Option<axum::Extension<super::ClaimToken>>,
+    line: Option<axum::Extension<HostLine>>,
 ) -> Result<Json<Version>, ApiError> {
     let links = LinkedServices {
         discord: discord.is_some(),
@@ -281,6 +289,7 @@ pub(super) async fn version(
         steam: steam.is_some(),
         managed: managed.is_some(),
         claim: claim.is_some(),
+        owner_reset_url: owner_reset_url(line.as_deref()),
     };
     answer(&state, &links).await.map(Json)
 }
@@ -292,6 +301,12 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
     let video_limits = state.store.video_limits().await?;
     let display = state.store.module_display().await?;
     let claimed = state.store.is_bootstrapped().await?;
+    let raised_hands_enabled = state.store.raised_hands_enabled().await?;
+    let mut capabilities = capabilities(state.clone()).await;
+    // An app from before the switch reads only this list, and would offer a hand that never goes up.
+    if !raised_hands_enabled {
+        capabilities.retain(|name| *name != Capability::RaisedHands.wire_name());
+    }
     let offered = |service| links.portal.as_ref().is_some_and(|it| it.offers(service));
     let discord_link_enabled = links.discord || offered(super::linked_accounts::DISCORD);
     let slack_link_enabled = links.slack || offered(super::slack_link::SLACK);
@@ -321,12 +336,14 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
         slack_link_enabled,
         steam_link_enabled: links.steam,
         managed: links.managed,
+        owner_reset_url: links.owner_reset_url.clone(),
         read_only: state.hub.is_read_only(),
         screen_share_max_height: state.store.screen_share_max_height().await?,
         video_codec_preference: video_limits.codec.as_str(),
         video_max_bitrate_kbps: video_limits.max_bitrate_kbps,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
         soundboard_enabled: state.store.soundboard_enabled().await?,
+        raised_hands_enabled,
         members_can_invite: state.store.members_can_invite().await?,
         trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,
@@ -342,7 +359,7 @@ pub(crate) async fn answer(state: &AppState, links: &LinkedServices) -> Result<V
         poll_max_options: crate::store::MAX_OPTIONS,
         max_attachment_bytes: super::attachments::effective_attachment_max(state).await?,
         min_client_version: min_client_version(),
-        capabilities: capabilities(state.clone()).await,
+        capabilities,
         identity: ServerIdentityDto {
             public_key: BASE64.encode(identity.public_key()),
             fingerprint: identity.fingerprint_hex(),

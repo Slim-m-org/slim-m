@@ -4,6 +4,7 @@
 //! leave is closed by a finished room, a stale heartbeat or a restart instead.
 
 use super::{CALL_HISTORY_RETENTION_DAYS, Store, now_ms};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, UserId};
 
 mod encrypted_calls;
@@ -296,7 +297,7 @@ impl Store {
 
 /// The part of `joined..left` that no span in `others` covers.
 fn alone_for(joined: i64, left: i64, mut others: Vec<(i64, i64)>) -> i64 {
-    others.sort_unstable();
+    others.arrange();
     let mut covered = 0;
     let mut reach = joined;
     for (start, end) in others {

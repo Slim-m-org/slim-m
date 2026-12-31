@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use super::{AddError, MAX_IMAGE_BYTES, MAX_NAME_LEN, NameProblem};
+use crate::arrange::Arrange as _;
 use crate::media::Media;
 use crate::store::Store;
 
@@ -218,7 +219,7 @@ fn sorted_entries(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     for entry in listing {
         entries.push(entry?.path());
     }
-    entries.sort();
+    entries.arrange();
     Ok(entries)
 }
 

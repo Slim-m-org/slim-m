@@ -25,6 +25,8 @@ pub enum ReadError {
     Forbidden,
     /// It is not there, or a file's address ran out.
     NotFound,
+    /// The webhook does not work any more: it was deleted, or its address was changed.
+    Webhook,
     /// Reading is over: nothing else will be answered.
     Ended(End),
     /// Discord refused the request itself.
@@ -54,6 +56,7 @@ impl fmt::Display for ReadError {
             Self::OtherBot => f.write_str("that token belongs to another bot"),
             Self::Forbidden => f.write_str("the bot may not read this"),
             Self::NotFound => f.write_str("Discord does not have this any more"),
+            Self::Webhook => f.write_str("the webhook on Discord does not work any more"),
             Self::Ended(end) => end.fmt(f),
             Self::NoContent => f.write_str("Message Content Intent is switched off for the bot in Discord's developer portal, so Discord sends messages without their text; switch it on and go on, nothing is lost"),
             Self::Refused { status, code } => {

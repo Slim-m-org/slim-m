@@ -31,6 +31,8 @@ pub(super) async fn reasons(
         let copy = state.store.latest_discord_import().await?;
         let is_copying = copy.is_some_and(|copy| copy.state == ImportState::Running);
         add(is_copying, "discord_import");
+        let is_in_step = state.discord_links.keeps_awake(state).await?;
+        add(is_in_step, "discord_link");
     }
     Ok(because)
 }

@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use slimm_discord::ids::Snowflake;
 
 use crate::discord::import::{
-    Check, Choice, ExportStatus, Gone, Options, PART_MAX, Progress, Removal, Removed, Report,
-    Status,
+    Check, Choice, ExportStatus, Gone, HostMove, Options, PART_MAX, Progress, Removal, Removed,
+    Report, Status,
 };
 use crate::http::AppState;
 use crate::http::error::ApiError;
@@ -27,6 +27,10 @@ pub(super) struct OverviewDto {
     pub gone: Vec<GoneDto>,
     /// The server that a removal takes out, whose name it asks for.
     pub copied: Option<CopiedDto>,
+    /// Optimized files are videos too, which are made smaller after the copy.
+    pub has_video_transcoder: bool,
+    /// How the move stands on the page of whoever hosts this Space, if somebody does and says so.
+    pub host_move: Option<HostMove>,
 }
 
 #[derive(Serialize)]
@@ -119,6 +123,8 @@ pub(in crate::http) struct ImportDto {
     /// agreement, structure, people, history or finishing.
     pub phase: &'static str,
     pub bot_name: String,
+    /// The bot of whoever hosts this server, whose token the owner never had.
+    pub bot_of_host: bool,
     pub guild_id: Option<String>,
     pub guild_name: Option<String>,
     /// The address the owner is shown as the one that receives everything.
@@ -175,6 +181,7 @@ pub(in crate::http) struct OptionsDto {
     pub identity: bool,
     pub private_threads: bool,
     pub files: bool,
+    pub optimize_files: bool,
     pub avatars: bool,
     pub everyone_rights: bool,
     pub check: Check,
@@ -195,6 +202,7 @@ impl From<Options> for OptionsDto {
             identity: options.identity,
             private_threads: options.private_threads,
             files: options.files,
+            optimize_files: options.optimize_files,
             avatars: options.avatars,
             everyone_rights: options.everyone_rights,
             check: options.check,
@@ -215,6 +223,8 @@ impl TryFrom<OptionsDto> for Options {
             private_threads: dto.private_threads,
             files: dto.files,
             files_that_fit: false,
+            optimize_files: dto.optimize_files,
+            hosted: false,
             avatars: dto.avatars,
             everyone_rights: dto.everyone_rights,
             check: dto.check,
@@ -236,6 +246,7 @@ impl From<Status> for ImportDto {
             state: status.state,
             phase: status.phase,
             bot_name: status.bot_name,
+            bot_of_host: status.bot_of_host,
             guild_id,
             guild_name,
             space: status.space,

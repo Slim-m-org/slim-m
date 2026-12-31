@@ -29,8 +29,7 @@ fn missing_access() -> Response {
 }
 
 fn readable(fake: &Fake, channel: u64) -> Result<Cow<'_, Chan>, Box<Response>> {
-    let known = fake.chan(channel);
-    let Some(chan) = known.filter(|chan| !fake.is_removed_channel(chan)) else {
+    let Some(chan) = fake.chan(channel) else {
         return Err(Box::new(error(
             StatusCode::NOT_FOUND,
             10003,
@@ -76,7 +75,6 @@ pub async fn messages(
         Some(after) => newer(&fake, &chan, after, limit),
         None => older(&fake, &chan, page.before.unwrap_or(u64::MAX >> 1), limit),
     };
-    let found: Vec<Value> = found.into_iter().map(|m| fake.as_it_is_now(m)).collect();
     Json(found).into_response()
 }
 
@@ -88,12 +86,12 @@ fn older(fake: &Fake, chan: &Chan, before: u64, limit: usize) -> Vec<Value> {
         .rev()
         .filter(|a| a.id < before && !fake.is_deleted(a.id))
         .take(limit)
-        .map(|a| a.value)
+        .map(|a| fake.present(a.value))
         .collect();
     let mut slot = world.slot_below(chan, before);
     while let Some(n) = slot.filter(|_| found.len() < limit) {
         if !world.is_deleted(chan, n) && !fake.is_deleted(world.id_at(chan, n)) {
-            found.push(build(world, fake.base(), chan, n));
+            found.push(fake.present(build(world, fake.base(), chan, n)));
         }
         slot = n.checked_sub(1);
     }
@@ -108,38 +106,30 @@ fn newer(fake: &Fake, chan: &Chan, after: u64, limit: usize) -> Vec<Value> {
     let mut found: Vec<Value> = (first..chan.size)
         .filter(|n| !world.is_deleted(chan, *n) && !fake.is_deleted(world.id_at(chan, *n)))
         .take(limit)
-        .map(|n| build(world, fake.base(), chan, n))
+        .map(|n| fake.present(build(world, fake.base(), chan, n)))
         .collect();
     let room = limit - found.len();
     let live = fake.added(chan.id).into_iter();
     found.extend(
         live.filter(|a| a.id > after && !fake.is_deleted(a.id))
             .take(room)
-            .map(|a| a.value),
+            .map(|a| fake.present(a.value)),
     );
     found.reverse();
     found
 }
 
-impl Fake {
-    /// A message as a reader gets it.
-    pub fn message_now(&self, channel: u64, id: u64) -> Option<Value> {
-        let chan = self.chan(channel)?;
-        find(self, &chan, id)
-    }
-}
-
-fn find(fake: &Fake, chan: &Chan, id: u64) -> Option<Value> {
+pub(super) fn find(fake: &Fake, chan: &Chan, id: u64) -> Option<Value> {
     if fake.is_deleted(id) {
         return None;
     }
     if let Some(added) = fake.added(chan.id).into_iter().find(|a| a.id == id) {
-        return Some(fake.as_it_is_now(added.value));
+        return Some(fake.present(added.value));
     }
     let world = fake.world();
     let n = world.slot_below(chan, id + 1)?;
     (world.id_at(chan, n) == id && !world.is_deleted(chan, n))
-        .then(|| fake.as_it_is_now(build(world, fake.base(), chan, n)))
+        .then(|| fake.present(build(world, fake.base(), chan, n)))
 }
 
 pub async fn message(State(fake): State<Fake>, Path((channel, id)): Path<(u64, u64)>) -> Response {
@@ -178,30 +168,37 @@ pub async fn pins(
         .and_then(from_iso)
         .unwrap_or(u64::MAX);
     let limit = page.limit.unwrap_or(50).min(50);
-    let world = fake.world();
-    let chan = &*chan;
-    let mut items: Vec<Value> = fake
-        .pinned_since(chan.id)
+    let mut items = pinned(&fake, &chan);
+    items.retain(|(at, _)| *at < before);
+    items.sort_unstable_by_key(|(at, _)| std::cmp::Reverse(*at));
+    items.truncate(limit + 1);
+    let mut items: Vec<Value> = items
         .into_iter()
-        .filter(|(at, _)| *at < before)
-        .filter_map(|(at, id)| Some((at, find(&fake, chan, id)?)))
-        .map(|(at, message)| json!({ "pinned_at": iso(at), "message": message }))
+        .filter_map(|(at, id)| {
+            Some(json!({ "pinned_at": iso(at), "message": find(&fake, &chan, id)? }))
+        })
         .collect();
-    let slots = if fake.is_blind(chan) { 0 } else { chan.size };
-    for n in (0..slots).rev() {
-        let at = ms_of(world.id_at(chan, n)) + 3_600_000;
-        let gone = world.is_deleted(chan, n) || fake.is_deleted(world.id_at(chan, n));
-        if at >= before || gone || !is_pinned(world, chan, n) {
-            continue;
-        }
-        items.push(json!({ "pinned_at": iso(at), "message": build(world, fake.base(), chan, n) }));
-        if items.len() > limit {
-            break;
-        }
-    }
     let more = items.len() > limit;
     items.truncate(limit);
     Json(json!({ "items": items, "has_more": more })).into_response()
+}
+
+/// Every pin of a channel: when, and which message.
+fn pinned(fake: &Fake, chan: &Chan) -> Vec<(u64, u64)> {
+    if fake.is_blind(chan) {
+        return Vec::new();
+    }
+    let world = fake.world();
+    let slots =
+        (0..chan.size).filter(|n| is_pinned(world, chan, *n) && !world.is_deleted(chan, *n));
+    let mut all: Vec<(u64, u64)> = slots
+        .map(|n| world.id_at(chan, n))
+        .map(|id| (ms_of(id) + 3_600_000, id))
+        .collect();
+    all.retain(|(_, id)| !fake.has_moved_pin(*id));
+    all.extend(fake.moved_pins(chan.id));
+    all.retain(|(_, id)| !fake.is_deleted(*id));
+    all
 }
 
 #[derive(Deserialize)]
@@ -219,19 +216,13 @@ pub async fn reactors(
         Ok(chan) => chan,
         Err(refusal) => return *refusal,
     };
-    let Some(message) = find(&fake, &chan, id) else {
+    if find(&fake, &chan, id).is_none() {
         return error(StatusCode::NOT_FOUND, 10008, "Unknown Message");
-    };
-    let wanted = emoji.split(':').next().unwrap_or(&emoji);
-    let count = message["reactions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|r| r["emoji"]["name"] == wanted)
-        .and_then(|r| r["count"].as_u64())
-        .unwrap_or(0);
+    }
+    let reactors = fake.reactors(channel, id, &emoji);
     let people = &fake.world().people;
-    let users: Vec<Value> = (0..count.min(people.count))
+    let users: Vec<Value> = (0..people.count)
+        .filter(|n| reactors.contains(&people.id(*n)))
         .filter(|n| page.after.is_none_or(|after| people.id(*n) > after))
         .take(page.limit.unwrap_or(25).min(100))
         .map(|n| people.user(n))
@@ -273,7 +264,7 @@ pub async fn search(State(fake): State<Fake>, RawQuery(query): RawQuery) -> Resp
     }
     // A channel's threads are counted with it, as on Discord.
     let opened: Vec<Chan> = fake.opened().into_iter().map(|(chan, ..)| chan).collect();
-    let made = fake.made();
+    let made = fake.made_channels();
     let all = fake.world().channels.iter().chain(&opened).chain(&made);
     let family: Vec<&Chan> = all
         .filter(|c| is_asked(c.id) || (c.is_thread() && c.parent.is_some_and(is_asked)))

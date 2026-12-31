@@ -76,7 +76,7 @@ void main() {
   ) async {
     final h = await _withUnsentOnSecond(tester, size: const Size(390, 844));
 
-    expect(find.text('Add a server'), findsNothing);
+    expect(find.text('Add a Space'), findsNothing);
     await tester.tap(find.widgetWithText(AppButton, 'Sign out'));
     await _settle(tester);
 

@@ -18,6 +18,7 @@ ServerEvent? coreFrame(Map<String, dynamic> decoded) {
     'reports.changed' => const ReportsChanged(),
     'join_requests.changed' => const JoinRequestsChanged(),
     'admin_alerts.changed' => const AdminAlertsChanged(),
+    'discord_import.changed' => const DiscordImportChanged(),
     'pong' => const PongEvent(),
     'error' => ErrorEvent(decoded['message'] as String? ?? 'unknown'),
     'dm.changed' when decoded['channel_id'] is String =>
@@ -182,6 +183,8 @@ ServerEvent? overlayFrame(Map<String, dynamic> decoded) {
             : null,
       ),
     'blocks.changed' => const BlocksChanged(),
+    'space_list.changed' => const SpaceListChanged(),
+    'host.changed' => const HostChanged(),
     'account_notifications.changed' when decoded['scope'] is String =>
       AccountNotificationsChanged(scope: decoded['scope'] as String),
     'category_mute.changed'
@@ -287,6 +290,7 @@ ServerEvent? rosterFrame(Map<String, dynamic> decoded) {
           decoded['activity'],
         ),
         devices: PresenceDevice.parseAll(decoded['devices']),
+        elsewhere: decoded['elsewhere'] == true,
         visibility: decoded['visibility'] as String?,
       ),
     'member.timeout' when decoded['user_id'] is String => MemberTimeoutChanged(

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'copied_mentions.dart';
 import 'database.dart';
 import 'message_store.dart';
 import 'message_store_cursors.dart' as cursors_impl;
@@ -179,6 +180,7 @@ Future<void> _keepNewerState(
           ..where((m) => m.id.equals(message.id)))
         .write(MessagesCompanion(
       content: Value(edit.content),
+      copiedMentions: Value(encodeMentions(edit.mentions)),
       editedAt: Value(edit.editedAt),
     ));
   }

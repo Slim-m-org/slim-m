@@ -12,7 +12,6 @@ library;
 
 import 'dart:async';
 
-import '../features/canvas/providers/canvas_recent_colours.dart';
 import '../features/canvas/providers/canvas_tools_hidden.dart';
 import '../features/settings/providers/my_themes.dart';
 import '../features/settings/providers/theme_selection.dart';
@@ -39,9 +38,11 @@ import '../features/modules/providers/module_sound_settings.dart';
 import '../features/modules/providers/module_display_settings.dart';
 import '../desktop/providers/desktop_message_text_settings.dart';
 import '../features/messages/providers/reply_mention_preference.dart';
+import '../features/messages/providers/video_volume.dart';
 import '../features/voice/providers/soundboard_settings.dart';
 import '../features/voice/providers/other_audio_setting.dart';
 import 'preference_controller.dart';
+import 'recent_colours.dart';
 import 'providers.dart';
 import '../features/channels/providers/dm_list.dart';
 import '../features/channels/providers/rail_width_preference.dart';
@@ -74,7 +75,7 @@ final Map<String, RestorablePreference Function(ProviderContainer)>
 restorablePreferences = {
   'theme': (c) => c.read(themeSelectionProvider.notifier),
   'my themes': (c) => c.read(myThemesProvider.notifier),
-  'canvas recent colours': (c) => c.read(canvasRecentColoursProvider.notifier),
+  'recent colours': (c) => c.read(recentColoursProvider.notifier),
   'canvas tools hidden': (c) => c.read(canvasToolsHiddenProvider.notifier),
   'space default theme': (c) => c.read(spaceDefaultSlotProvider.notifier),
   'time format': (c) => c.read(timeFormatControllerProvider.notifier),
@@ -88,6 +89,7 @@ restorablePreferences = {
       c.read(mediaAutoDownloadControllerProvider.notifier),
   'gif autoplay': (c) => c.read(gifAutoplayControllerProvider.notifier),
   'link previews': (c) => c.read(linkPreviewDisplayControllerProvider.notifier),
+  'video volume': (c) => c.read(videoVolumeProvider.notifier),
   'message page size': (c) =>
       c.read(messagePageSizeControllerProvider.notifier),
   'message density': (c) => c.read(messageDensityControllerProvider.notifier),

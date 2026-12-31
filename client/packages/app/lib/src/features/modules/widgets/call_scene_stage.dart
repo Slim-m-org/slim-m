@@ -11,12 +11,14 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../voice/widgets/stage_cover.dart';
 import '../providers/call_scene_choice.dart';
 import '../providers/module_rooms.dart';
 import 'module_scene.dart';
@@ -79,8 +81,7 @@ class CallSceneStage extends ConsumerWidget {
     return Semantics(
       container: true,
       label: scene.title,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.s12),
+      child: _Card(
         decoration: BoxDecoration(
           color: tokens.surfaceSunken,
           border: Border.all(color: tokens.borderSubtle),
@@ -144,6 +145,33 @@ class CallSceneStage extends ConsumerWidget {
     }
     return api.RunModuleCommandResult(ok: true, output: result.scene);
   }
+}
+
+/// The scene's box. Its title, with the close button, starts below a notice
+/// that hangs over it, for as long as the title then still fits.
+class _Card extends StatelessWidget {
+  const _Card({required this.decoration, required this.child});
+
+  final Decoration decoration;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final title = AppTouchTargets.of(context)
+          ? AppSizes.rowTouch
+          : AppSizes.rowPointer;
+      final spare = box.maxHeight - title - AppSpacing.s8 - AppSpacing.s16;
+      final top = math.min(StageCover.of(context) + AppSpacing.s4, spare);
+      return Container(
+        padding: const EdgeInsets.all(
+          AppSpacing.s12,
+        ).copyWith(top: math.max(AppSpacing.s12, top)),
+        decoration: decoration,
+        child: child,
+      );
+    },
+  );
 }
 
 class _Title extends StatelessWidget {

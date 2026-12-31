@@ -86,10 +86,7 @@ class FavoriteTile extends ConsumerWidget {
     return switch (preview) {
       AsyncData(value: final Uint8List bytes) => AnimationGate(
         child: Image(
-          image: ResizeImage(
-            BoundedMemoryImage(bytes),
-            width: decodeEdge(context, 160),
-          ),
+          image: SizedPicture(bytes, width: decodeEdge(context, 160)),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
         ),

@@ -22,6 +22,7 @@ import '../../touch_targets.dart';
 import 'list_row_label.dart';
 import 'list_row_reveal.dart';
 import 'list_row_scopes.dart';
+import 'list_row_surface.dart';
 
 export 'list_row_scopes.dart';
 
@@ -68,7 +69,7 @@ class AppListRow extends StatefulWidget {
     this.wraps = false,
   });
 
-  /// The label and [meta] run onto more lines instead of being cut, and the row
+  /// The label, [subtitle] and [meta] run onto more lines instead of being cut, and the row
   /// grows with them; its usual height is then the least it takes.
   final bool wraps;
 
@@ -268,6 +269,18 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
       ),
     );
 
+    final visual = ListRowSurface(
+      selected: widget.selected,
+      focused: _focused,
+      hovered: _hovered,
+      pressed: pressed,
+      wraps: widget.wraps,
+      rowHeight: rowHeight,
+      radius: radius,
+      selectionMarkerKey: AppListRow.selectionMarkerKey,
+      child: content,
+    );
+
     final semanticParts = <String>[
       widget.semanticLabel ?? widget.label,
       if (widget.subtitle != null) widget.subtitle!,
@@ -296,9 +309,9 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
                 opaque: false,
                 onEnter: (_) => setState(() => _pointerInside = true),
                 onExit: (_) => setState(() => _pointerInside = false),
-                child: _gestures(_visual(tokens, rowHeight, radius, content)),
+                child: _gestures(visual),
               )
-            : _gestures(_visual(tokens, rowHeight, radius, content)),
+            : _gestures(visual),
       ),
     );
   }
@@ -406,104 +419,6 @@ class _AppListRowState extends State<AppListRow> with PressTracking {
 
   bool get _revealsExtra =>
       widget.revealTrailingExtraOnHover && widget.trailingExtra != null;
-
-  // Two fill layers on the motion spec's two clocks: the selection tint
-  // fades over the panel duration while hover shifts at press speed, and
-  // one AnimatedContainer cannot serve both.
-  // Height on a plain box: density is layout, not motion, and animating it
-  // smears a settings change. The AnimatedContainer carries only the tint.
-  Widget _visual(
-    AppTokens tokens,
-    double rowHeight,
-    BorderRadius radius,
-    Widget content,
-  ) {
-    final hoverFill = !widget.selected && (pressed || _hovered);
-    final hoverColor = AppRaisedSurfaceScope.of(context)
-        ? AppRaisedSurfaceScope.wash(tokens, pressed: pressed)
-        : tokens.surfaceRaised;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: rowHeight,
-        maxHeight: widget.wraps ? double.infinity : rowHeight,
-      ),
-      child: AnimatedContainer(
-        duration: AppMotion.reduced(context, AppMotion.base),
-        curve: AppMotion.entrance,
-        decoration: BoxDecoration(
-          color: widget.selected ? tokens.accentSoft : Colors.transparent,
-          borderRadius: radius,
-        ),
-        foregroundDecoration: _focused
-            ? BoxDecoration(
-                border: Border.all(color: tokens.focusRing, width: 2),
-                borderRadius: radius,
-              )
-            : null,
-        child: Stack(
-          // Expand, or the row's content takes its intrinsic height and a Stack
-          // aligns it top-start: the icon, label and unread dot all sat above
-          // the centre of a 30pt row, and higher still on a 44pt touch one.
-          // A wrapping row has no height to expand into, so its content sets it.
-          fit: widget.wraps ? StackFit.passthrough : StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: AnimatedContainer(
-                duration: AppMotion.reduced(context, AppMotion.fast),
-                curve: AppMotion.entrance,
-                decoration: BoxDecoration(
-                  color: hoverFill ? hoverColor : Colors.transparent,
-                  borderRadius: radius,
-                ),
-              ),
-            ),
-            if (widget.wraps)
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: rowHeight),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.s4),
-                  child: content,
-                ),
-              )
-            else
-              content,
-            if (widget.selected && !AppSelectionMarkerScope.ownedAbove(context))
-              _selectionMarker(tokens),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _selectionMarker(AppTokens tokens) {
-    return Positioned(
-      left: 0,
-      top: 5,
-      bottom: 5,
-      width: 2,
-      // Grows from centre (scaleY 0 to 1) as selection arrives, per
-      // the motion spec; a tween rather than an implicit container so
-      // the growth also plays on the frame the marker first mounts.
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: AppMotion.reduced(context, AppMotion.base),
-        curve: AppMotion.entrance,
-        builder: (context, t, child) => Transform.scale(
-          scaleY: t,
-          child: child,
-        ),
-        child: DecoratedBox(
-          key: AppListRow.selectionMarkerKey,
-          decoration: BoxDecoration(
-            color: tokens.accentFill,
-            // A literal 2px in the source rather than an AppRadii
-            // step; ported as-is rather than rounded to a token.
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ),
-    );
-  }
 
   Map<Type, Action<Intent>> _activateActions() {
     final onTap = widget.onTap;

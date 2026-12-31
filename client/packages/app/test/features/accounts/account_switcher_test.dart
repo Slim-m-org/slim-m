@@ -68,7 +68,7 @@ void main() {
     expect(find.text('First'), findsOneWidget);
     expect(find.text('Second'), findsOneWidget);
     expect(find.text('second.example'), findsOneWidget);
-    expect(find.text('Add a server'), findsOneWidget);
+    expect(find.text('Add a Space'), findsOneWidget);
     expect(find.bySemanticsLabel('Sign out of Second'), findsOneWidget);
   });
 
@@ -129,17 +129,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(h.host.active!.account!.origin, _second);
-    expect(find.text('Add a server'), findsNothing);
+    expect(find.text('Add a Space'), findsNothing);
   });
 
-  testWidgets('Add a server opens an empty account to sign in with', (
+  testWidgets('Add a Space opens an empty account to sign in with', (
     tester,
   ) async {
     final h = await twoServers(tester);
     await tester.pumpWidget(HostRoot(host: h.host, child: _header()));
     await _open(tester);
 
-    await tester.tap(find.text('Add a server'));
+    await tester.tap(find.text('Add a Space'));
     await tester.pumpAndSettle();
 
     expect(h.host.active!.account, isNull);
@@ -168,7 +168,7 @@ void main() {
     await _open(tester);
 
     expect(find.byType(BottomSheet), findsOneWidget);
-    expect(find.text('Add a server'), findsOneWidget);
+    expect(find.text('Add a Space'), findsOneWidget);
   });
 
   testWidgets('Ctrl+2 jumps to the second server, Ctrl+9 to none', (

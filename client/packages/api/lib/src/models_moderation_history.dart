@@ -182,6 +182,21 @@ enum AuditLogAction {
 
   /// No to the subject, who asked for a copied account.
   claimRequestDecline,
+
+  /// A change of permissions ended the subject's place on a call; the actor is null.
+  voiceAccessLost,
+
+  /// Somebody who waited to be let in was let in.
+  joinAccept,
+
+  /// Somebody who waited was turned down and their account deleted.
+  joinDecline,
+
+  /// The host of this Space made the owner a code for a new password.
+  hostResetCode,
+
+  /// The host of this Space turned the owner's two-factor sign-in off.
+  hostSecondStepOff,
   unknown;
 
   static AuditLogAction parse(String wire) => switch (wire) {
@@ -216,6 +231,11 @@ enum AuditLogAction {
         'bot_items_revoked' => AuditLogAction.botItemsRevoked,
         'claim_request_accept' => AuditLogAction.claimRequestAccept,
         'claim_request_decline' => AuditLogAction.claimRequestDecline,
+        'voice_access_lost' => AuditLogAction.voiceAccessLost,
+        'join_accept' => AuditLogAction.joinAccept,
+        'join_decline' => AuditLogAction.joinDecline,
+        'host_reset_code' => AuditLogAction.hostResetCode,
+        'host_second_step_off' => AuditLogAction.hostSecondStepOff,
         _ => AuditLogAction.unknown,
       };
 }

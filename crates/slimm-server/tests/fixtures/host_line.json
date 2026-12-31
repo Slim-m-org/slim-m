@@ -1,0 +1,87 @@
+{
+  "key": {
+    "data_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "from_space": "zjWF7sC9igUzu56f23jSyCTOt5irkjyRaihkax49T6w",
+    "from_host": "pcKP2S_iKZPs4f_5Wacej_d14_sntsYXDg2La27A8To"
+  },
+  "states": {
+    "nothing": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": null, "servers": { "known": "no", "list": [] }, "ask": null, "trip": null, "came": null,
+      "way_back": null, "post": null, "notes": []
+    },
+    "link_first": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": null, "servers": { "known": "no", "list": [] },
+      "ask": { "url": "https://start.example/agree#word=made-up-word", "until": 1767571200000, "server": null },
+      "trip": null, "came": null, "way_back": null, "post": null, "notes": []
+    },
+    "asked": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": { "state": "asked", "server": "Harbour Hikers", "counts": null, "free_bytes": null, "trouble": null, "left_at": null },
+      "servers": { "known": "yes", "list": [{ "guild": "5000", "name": "Harbour Hikers", "is_theirs": false, "taken_by": null }] },
+      "ask": { "url": "https://start.example/agree#word=made-up-word", "until": 1767571200000, "server": "Harbour Hikers" },
+      "trip": { "for": "bring", "said": "needs_owner" }, "came": null, "way_back": null, "post": null, "notes": []
+    },
+    "refused": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": { "state": "refused", "server": "Harbour Hikers", "counts": null, "free_bytes": null, "trouble": null, "left_at": 1767100000000 },
+      "servers": { "known": "yes", "list": [] }, "ask": null, "trip": null, "came": null, "way_back": null, "post": null, "notes": []
+    },
+    "counting": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": { "state": "chosen", "server": "Harbour Hikers", "counts": null, "free_bytes": 5000000000, "trouble": null, "left_at": null },
+      "servers": { "known": "yes", "list": [{ "guild": "5000", "name": "Harbour Hikers", "is_theirs": true, "taken_by": null }] },
+      "ask": null, "trip": { "for": "bring", "said": "ok" }, "came": { "name": "maya", "which": "a-made-up-word" }, "way_back": null, "post": null, "notes": []
+    },
+    "counted": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": {
+        "state": "chosen", "server": "Harbour Hikers",
+        "counts": { "messages": 5134, "channels": 6, "hidden_channels": 2, "people": 14, "file_bytes": 1000000, "seconds": 40 },
+        "free_bytes": 5000000000, "trouble": null, "left_at": null, "can_optimize_files": true
+      },
+      "servers": { "known": "yes", "list": [{ "guild": "5000", "name": "Harbour Hikers", "is_theirs": true, "taken_by": null }] },
+      "ask": null, "trip": { "for": "bring", "said": "ok" }, "came": { "name": "maya", "which": "a-made-up-word" }, "way_back": null, "post": null, "notes": []
+    },
+    "copying": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": {
+        "state": "copying", "server": "Harbour Hikers",
+        "counts": { "messages": 5134, "channels": 6, "hidden_channels": 0, "people": 14, "file_bytes": 1000000, "seconds": 40 },
+        "free_bytes": 5000000000, "trouble": null, "left_at": null
+      },
+      "servers": { "known": "yes", "list": [] },
+      "ask": null, "trip": null, "came": null, "way_back": { "since": 1767100000000, "opens_page": true }, "post": null, "notes": []
+    },
+    "trouble": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": {
+        "state": "paused", "server": "Harbour Hikers",
+        "counts": { "messages": 5134, "channels": 6, "hidden_channels": null, "people": 14, "file_bytes": 9000000000, "seconds": null },
+        "free_bytes": 1000000, "trouble": "disk_full", "left_at": null
+      },
+      "servers": { "known": "away", "list": [] },
+      "ask": null, "trip": null, "came": null, "way_back": null, "post": null, "notes": []
+    },
+    "done_bot_leaves": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": { "state": "done", "server": "Harbour Hikers", "counts": null, "free_bytes": 4000000000, "trouble": null, "left_at": null },
+      "servers": { "known": "yes", "list": [] }, "ask": null, "trip": null, "came": null, "way_back": null, "post": null, "notes": []
+    },
+    "done": {
+      "bot": { "name": "slim-m importer", "is_offered": true },
+      "move": { "state": "done", "server": "Harbour Hikers", "counts": null, "free_bytes": 4000000000, "trouble": null, "left_at": 1767103440000 },
+      "servers": { "known": "yes", "list": [] }, "ask": null, "trip": null, "came": null,
+      "way_back": { "since": 1767100000000, "opens_page": false },
+      "post": { "state": "posted", "url": "https://discord.example/channels/5000/1/2" }, "notes": ["closing"]
+    }
+  },
+  "person": { "id": "1", "username": "maya", "global_name": "Maya", "avatar": null },
+  "reset": {
+    "code": { "state": "code", "code": "made-up-code", "expires_at": 1767100900000, "username": "maya" },
+    "waits": { "state": "waits", "open_at": 1767186400000 },
+    "stopped": { "state": "stopped", "until": 1767704800000 },
+    "not_owner": { "state": "not_owner" }
+  }
+}

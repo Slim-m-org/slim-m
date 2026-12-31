@@ -42,6 +42,21 @@ Owner's answers on 2026-11-13:
 - Reading the list and the audio is open to every member.
   Clips are not per channel, for the same reason emoji are not.
 
+## Clips copied from Discord
+
+The owner, 2026-12-30, about their copied Space: the bot did not copy the soundboard items.
+
+- The sounds of a copied Discord server become clips of the Space, with their name, emoji and volume (migration 0507, `is_copied` and `volume`).
+- They do not count towards the 48, so starter clips and clips people add take no place from them, and they take none from those.
+- Discord allows 5.2 seconds and an encoder fills up its last frames, so they may last 5.5 seconds; an upload stays at 5.
+- Discord hands out MP3 or Ogg.
+  Ogg is stored as it came, with its length read from the page times, because turning it into MP3 or WAV here needs a decoder that adds 80 to 195 KB to the program.
+  The app does not repack it; on a device that cannot play it, the open picker and the settings say so by the clip's name.
+- `volume` scales the clip before the listener's own settings, and cannot be changed yet.
+- Past 15 clips the picker and the settings have a search, and only the tiles near the view are built.
+  The search does not take the focus by itself, because a push-to-talk key would type into it.
+- The settings show how many clips there are and no "of 48", because the list does not say which ones are copied; a full Space answers when somebody adds one.
+
 ## Emoji
 
 The owner, 2026-11-16: "treat them like custom emojis where we upload them and such and perhaps we can attach an emoji with them".

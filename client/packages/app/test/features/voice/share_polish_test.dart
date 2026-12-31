@@ -80,6 +80,9 @@ void main() {
               onMoveStart: () {},
               onResizeStart: (ResizeEdge _) {},
               onClose: () {},
+              fullScreen: false,
+              onFullScreen: () {},
+              hasFocus: () => false,
             ),
           ),
         ),
@@ -98,7 +101,7 @@ void main() {
     final bottom = tester.getRect(find.byKey(popOutBottomScrimKey));
     expect(top.top, 0);
     expect(top.width, 640);
-    expect(top.height, kPopOutScrimHeight);
+    expect(top.height, kPopOutTopScrimHeight);
     expect(bottom.bottom, 400);
     await teardownFixture(tester, fixture.container, fixture.db);
   });

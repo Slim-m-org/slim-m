@@ -37,10 +37,12 @@ import 'attachment_view.dart';
 import 'author_avatar.dart';
 import 'author_label.dart';
 import 'bounded_fade_box.dart';
+import 'copied_mention_names.dart';
 import 'message_inline.dart' show rewriteMentions;
 import 'message_jump.dart';
 import 'message_row_identity.dart';
 import 'message_text.dart';
+import '../../members/widgets/name_ground.dart';
 import '../../members/widgets/role_color.dart';
 
 /// How much of the parent's own text is shown before it is cut off.
@@ -154,7 +156,10 @@ class ThreadParentCard extends ConsumerWidget {
       );
       final snippet = previewSnippet(
         hasText
-            ? rewriteMentions(content, ref.watch(mentionNamesProvider))
+            ? rewriteMentions(
+                watchWithPeople(ref, content, parent.copiedMentions),
+                ref.watch(mentionNamesProvider),
+              )
             : pollQuestion ?? '',
         maxRunes: _snippetMaxRunes,
         channelNames: watchChannelNames(ref, content),
@@ -169,15 +174,28 @@ class ThreadParentCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _header(author, posted, tokens),
+                _header(
+                  author,
+                  posted,
+                  nameColor:
+                      memberNameColor(
+                        author.profile,
+                        NameGround.message.of(context),
+                      ) ??
+                      tokens.textPrimary,
+                ),
                 if (hasText)
                   BoundedFadeBox(
                     key: const ValueKey('thread-parent-body'),
                     maxHeight: threadParentMaxBodyHeight,
                     child: MessageBody(
                       content: content,
+                      copiedMentions: parent.copiedMentions,
                       maskedLinks: ref.watch(
-                        writesMaskedLinksProvider(parent.parentAuthorId),
+                        writesMaskedLinksProvider((
+                          authorId: parent.parentAuthorId,
+                          at: parent.parentCreatedAt,
+                        )),
                       ),
                       knownUsernames: knownUsernamesFrom(members),
                       knownRoleNames: knownRoleNamesFrom(members),
@@ -262,12 +280,14 @@ class ThreadParentCard extends ConsumerWidget {
   }
 
   /// The channel row's own name-then-time line; the time is left off when the server sent none.
-  Widget _header(ShownAuthor author, PostedAs posted, AppTokens tokens) {
+  Widget _header(
+    ShownAuthor author,
+    PostedAs posted, {
+    required Color nameColor,
+  }) {
     final sentAt = parent.parentCreatedAt;
     final nameStyle = AppText.body.copyWith(
-      color:
-          memberNameColor(author.profile, tokens.surfaceBase) ??
-          tokens.textPrimary,
+      color: nameColor,
       fontWeight: AppWeights.semi,
     );
     if (sentAt == null) {

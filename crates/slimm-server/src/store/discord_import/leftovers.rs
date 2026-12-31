@@ -150,6 +150,8 @@ impl Store {
         }
         for sql in [
             "DELETE FROM discord_objects WHERE guild_id = ?1",
+            "DELETE FROM copied_expressions WHERE guild_id = ?1",
+            "DELETE FROM copied_emoji_limits WHERE guild_id = ?1",
             "UPDATE imported_people SET guilds =
                 (SELECT json_group_array(value) FROM json_each(imported_people.guilds) WHERE value != ?1)
               WHERE EXISTS (SELECT 1 FROM json_each(imported_people.guilds) WHERE value = ?1)",

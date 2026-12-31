@@ -20,6 +20,7 @@ use super::super::messages::parse_uuid;
 use super::super::names::validate_name;
 use super::super::new_account::{self, Act};
 use super::super::write_refusal;
+use crate::arrange::Arrange as _;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -232,7 +233,7 @@ pub(crate) async fn past_user_limit(state: &AppState, channel_id: ChannelId, use
         .iter()
         .map(|p| (p.joined_at_ms.unwrap_or(0), p.sid.as_str(), p.user_id.0))
         .collect();
-    order.sort_unstable();
+    order.arrange();
     order.dedup_by_key(|entry| entry.2);
     let rank = order.iter().position(|entry| entry.2 == user.0);
     rank.is_some_and(|rank| rank as i64 >= channel.room.user_limit)

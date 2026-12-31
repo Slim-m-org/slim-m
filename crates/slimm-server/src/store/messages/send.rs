@@ -93,6 +93,7 @@ impl Store {
             slow_mode_window_ms,
             read_by_author,
             hides_previews,
+            to_discord,
             wake,
         } = rules;
         let NewMessage {
@@ -204,6 +205,10 @@ impl Store {
 
         if hides_previews {
             hide_new_previews(&mut tx, id, now).await?;
+        }
+
+        if let Some(answer) = to_discord {
+            crate::store::discord_link::send_to_discord(&mut tx, (id, answer), channel_id).await?;
         }
 
         let author_read = match read_by_author {

@@ -46,7 +46,7 @@ class VoiceAudioDevices {
       // The warm-up must know whether a call holds the devices; see [HardwareAudioDevices.inCall].
       devices ??
           HardwareAudioDevices(
-            inCall: () => _host.room() != null,
+            inCall: () => keepsMicShut,
             chosenInput: () => switching.chosenInput,
           ),
       liveOutput: liveOutput,
@@ -110,15 +110,44 @@ class VoiceAudioDevices {
   Future<List<AudioDevice>> outputs() => _list(switching.outputs);
 
   /// A device list that cannot be read must not stop a join.
-  Future<void> forgetUnplugged() async {
+  Future<void> forgetUnplugged([Future<ListedAudioDevices>? listed]) async {
+    if (switching.nothingChosen) return;
     try {
-      await switching.forgetUnpluggedPreferences();
+      await switching.forgetUnpluggedPreferences(listed: await listed);
     } catch (error, stack) {
       AppLog.swallowed(
           LogTag.voice,
           'Could not forget unplugged audio devices; keeping the saved ones',
           error,
           stack);
+    }
+  }
+
+  Future<ListedAudioDevices>? _ahead;
+  bool _joiningShut = false;
+
+  /// Whether listing must not open the microphone: a call holds the devices, or is being joined without it.
+  bool get keepsMicShut => _joiningShut || _host.room() != null;
+
+  /// Lists the devices for [readyToJoin], beside whatever the join asks of the server first.
+  /// Only the list: a join starts by putting the choices back, so what to use is decided there.
+  ///
+  /// Not on Windows, where an empty list opens the microphone for a moment.
+  void checkAhead() {
+    _ahead = switching.listingMayOpenMic || switching.nothingChosen
+        ? null
+        : (switching.list()..ignore());
+  }
+
+  /// [forgetUnplugged] for a join; nothing to look up when neither device was chosen.
+  Future<void> readyToJoin({required bool opensMic}) async {
+    final ahead = _ahead;
+    _ahead = null;
+    _joiningShut = !opensMic;
+    try {
+      await forgetUnplugged(ahead);
+    } finally {
+      _joiningShut = false;
     }
   }
 

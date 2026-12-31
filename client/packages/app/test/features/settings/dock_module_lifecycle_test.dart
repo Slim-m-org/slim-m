@@ -15,11 +15,11 @@ import 'package:slimm_app/src/features/settings/providers/dock_connector_token.d
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/dock_module_screen.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/dock_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 import '../../support/fake_api.dart';
 import '../../support/toast_host.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -127,14 +127,14 @@ Future<ProviderContainer> _open(WidgetTester tester, _Harness harness) async {
       child: MaterialApp.router(
         theme: buildTheme(Brightness.dark, AppTokens.dark),
         routerConfig: GoRouter(
-          initialLocation: Routes.adminDock,
+          initialLocation: Routes.spaceSettings,
           routes: [
             GoRoute(
-              path: Routes.adminDock,
+              path: Routes.spaceSettings,
               builder: (context, state) => const DockScreen(),
             ),
             GoRoute(
-              path: '${Routes.adminDock}/:moduleId',
+              path: Routes.adminDockModulePattern,
               builder: (context, state) =>
                   DockModuleScreen(moduleId: state.pathParameters['moduleId']!),
             ),

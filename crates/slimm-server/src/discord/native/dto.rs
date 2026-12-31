@@ -114,6 +114,8 @@ pub(crate) struct Attachment {
     pub(crate) voice: bool,
     pub(crate) duration_ms: Option<i64>,
     pub(crate) waveform: Option<Vec<u8>>,
+    pub(crate) width: Option<i64>,
+    pub(crate) height: Option<i64>,
     /// Whether only one person and the bot may fetch it. No native answer says so.
     #[serde(skip)]
     pub(crate) private: bool,

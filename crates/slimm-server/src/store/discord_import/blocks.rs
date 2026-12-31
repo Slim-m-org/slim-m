@@ -58,7 +58,7 @@ pub(super) async fn recognise_slack_people(
 }
 
 /// Which of these people asked to be left out.
-pub(super) async fn blocked_among(
+pub(in crate::store) async fn blocked_among(
     conn: &mut SqliteConnection,
     key: &[u8; 32],
     ids: impl Iterator<Item = Snowflake>,

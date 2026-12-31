@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_app/src/routing/call_press.dart';
 import 'package:slimm_app/src/features/channels/screens/channel_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_stage_layout.dart';
 import 'package:slimm_app/src/features/channels/widgets/compact_channel_app_bar.dart';
@@ -83,7 +84,7 @@ void main() {
 
     s.router.go('/channels');
     await tester.pumpAndSettle();
-    s.router.go('/channels/$callChannelId');
+    s.router.go('/channels/$callChannelId', extra: CallPress());
     await tester.pumpAndSettle();
 
     expect(find.byType(CallStageLayout), findsOneWidget);

@@ -13,9 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:slimm_api/api.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/emoji_screen.dart';
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/routing/modal_page.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/routing/settings_pages.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -92,8 +90,7 @@ Future<void> _pumpEmoji(WidgetTester tester, Size size) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final phone = size.width < kCompactWidth;
-  final target = phone ? Routes.adminEmoji : Routes.spaceSettingsPane('emoji');
+  final target = Routes.spaceSettingsPane('emoji');
   final router = GoRouter(
     initialLocation: '/',
     routes: [
@@ -107,11 +104,6 @@ Future<void> _pumpEmoji(WidgetTester tester, Size size) async {
         ),
       ),
       GoRoute(path: Routes.spaceSettings, pageBuilder: spaceSettingsPage),
-      GoRoute(
-        path: Routes.adminEmoji,
-        pageBuilder: (context, state) =>
-            modalPage(context, const EmojiScreen()),
-      ),
     ],
   );
   final container = ProviderContainer(
@@ -152,7 +144,7 @@ void main() {
         await _pumpEmoji(tester, size);
         expect(find.text('Custom emoji'), findsOneWidget);
 
-        await tester.tap(find.text('Create emoji'));
+        await tester.tap(find.bySemanticsLabel('Create emoji').first);
         await _frames(tester);
 
         expect(find.text('Choose files'), findsOneWidget);
@@ -167,7 +159,7 @@ void main() {
     testWidgets('a click outside the Create emoji surface closes only it at '
         '$width', (tester) async {
       await _pumpEmoji(tester, size);
-      await tester.tap(find.text('Create emoji'));
+      await tester.tap(find.bySemanticsLabel('Create emoji').first);
       await _frames(tester);
       expect(find.text('Choose files'), findsOneWidget);
 
@@ -182,7 +174,7 @@ void main() {
       tester,
     ) async {
       await _pumpEmoji(tester, size);
-      await tester.tap(find.text('Create emoji'));
+      await tester.tap(find.bySemanticsLabel('Create emoji').first);
       await _frames(tester);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -197,7 +189,7 @@ void main() {
     tester,
   ) async {
     await _pumpEmoji(tester, _desktop);
-    await tester.tap(find.text('Create emoji'));
+    await tester.tap(find.bySemanticsLabel('Create emoji').first);
     await _frames(tester);
 
     final title = tester.getRect(find.text('Create emoji').last);
@@ -211,7 +203,7 @@ void main() {
     tester,
   ) async {
     await _pumpEmoji(tester, _phone);
-    await tester.tap(find.text('Create emoji'));
+    await tester.tap(find.bySemanticsLabel('Create emoji').first);
     await _frames(tester);
 
     final choose = tester.getRect(find.text('Choose files'));

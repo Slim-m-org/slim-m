@@ -108,7 +108,7 @@ fn spawn_expiry(
     (user_id, generation): (UserId, u64),
     first: Instant,
 ) {
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         let mut due = first;
         loop {
             let ended_early = tokio::select! {

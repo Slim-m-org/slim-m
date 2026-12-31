@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// Storage's backup row and alert list: the last verified time, the failure, the stale warning,
-/// recovered alerts, and the mute.
+/// Server health's backup row and alert list: the last verified time, the
+/// failure, the stale warning and recovered alerts; and the switch for being
+/// told of them, in the personal notification settings.
 library;
 
 import 'dart:async';
@@ -11,12 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/admin_alerts/providers/admin_alerts.dart';
 import 'package:slimm_app/src/features/admin_alerts/widgets/backup_status_card.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/storage_screen.dart';
+import 'package:slimm_app/src/features/settings/screens/admin/server_health_pane.dart';
+import 'package:slimm_app/src/features/settings/widgets/personal_status_sections.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/mid_flight_capture.dart';
 import '../../ui_snapshot_support.dart';
 import 'alerts_harness.dart';
+
+const _notifications = NotificationsSection(hasPushChannel: false);
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
@@ -29,12 +33,14 @@ Future<FakeServer> _pump(
   FakeServer server, {
   Size size = const Size(390, 844),
   Brightness brightness = Brightness.light,
+  Widget pane = const ServerHealthPane(),
+  int permissions = manageServerBit,
   void Function(ProviderContainer container)? withContainer,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  final container = server.container(permissions: manageServerBit);
+  final container = server.container(permissions: permissions);
   addTearDown(container.dispose);
   withContainer?.call(container);
   addTearDown(server.events.close);
@@ -49,9 +55,7 @@ Future<FakeServer> _pump(
             brightness,
             brightness == Brightness.light ? AppTokens.light : AppTokens.dark,
           ),
-          home: const Scaffold(
-            body: SingleChildScrollView(child: StoragePane()),
-          ),
+          home: Scaffold(body: SingleChildScrollView(child: pane)),
         ),
       ),
     ),
@@ -161,7 +165,7 @@ void main() {
     });
   });
 
-  testWidgets('Storage shows the backup notes and the sealing pause', (
+  testWidgets('Server health shows the backup notes and the sealing pause', (
     tester,
   ) async {
     final server = FakeServer()
@@ -200,14 +204,18 @@ void main() {
     expect(find.byKey(const Key('backup-sealing-paused-row')), findsNothing);
   });
 
-  testWidgets('Storage shows Never before any backup ran', (tester) async {
+  testWidgets('Server health shows Never before any backup ran', (
+    tester,
+  ) async {
     await _pump(tester, FakeServer());
 
     expect(_detail(tester), contains('Never'));
     expect(find.byKey(const Key('backup-status-warning')), findsNothing);
   });
 
-  testWidgets('Storage shows a failure with the warning badge', (tester) async {
+  testWidgets('Server health shows a failure with the warning badge', (
+    tester,
+  ) async {
     final server = FakeServer()
       ..backup = {
         'state': 'failed',
@@ -242,20 +250,39 @@ void main() {
     expect(find.byKey(const Key('admin-alerts-empty')), findsNothing);
   });
 
-  testWidgets('requests for old messages lead to where they are answered', (
+  testWidgets('an open alert dealt with on another page leads there', (
     tester,
   ) async {
     final server = FakeServer()
-      ..alerts = [alertJson(kind: claimRequestsAlert), alertJson()];
+      ..alerts = [
+        alertJson(kind: 'backup'),
+        alertJson(kind: claimRequestsAlert),
+        alertJson(),
+      ];
     await _pump(tester, server);
-    expect(find.text('View'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('admin-alert-$claimRequestsAlert-')),
-        matching: find.text('View'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('View'), findsNWidgets(2));
+    for (final kind in [claimRequestsAlert, lowDiskAlert]) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('admin-alert-$kind-')),
+          matching: find.text('View'),
+        ),
+        findsOneWidget,
+        reason: kind,
+      );
+    }
+    expect(find.bySemanticsLabel('View disk space'), findsOneWidget);
+  });
+
+  testWidgets('open alerts stand above the recovered ones', (tester) async {
+    final server = FakeServer()
+      ..alerts = [
+        alertJson(raisedAt: 1699990000000, resolvedAt: 1699999000000),
+        alertJson(kind: 'backup', detail: 'The nightly backup failed.'),
+      ];
+    await _pump(tester, server);
+    double top(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+    expect(top('admin-alert-backup-'), lessThan(top('admin-alert-disk_low-')));
   });
 
   testWidgets('no alerts says so', (tester) async {
@@ -264,11 +291,22 @@ void main() {
     expect(find.byKey(const Key('admin-alerts-empty')), findsOneWidget);
   });
 
-  testWidgets('the mute switch saves and the list reloads', (tester) async {
+  testWidgets('only somebody who gets server alerts can switch them', (
+    tester,
+  ) async {
     final server = FakeServer();
-    await _pump(tester, server);
+    await _pump(tester, server, pane: _notifications, permissions: 0);
+    expect(find.text('Server alerts'), findsNothing);
+    expect(server.requests, isNot(contains('GET /space/alerts')));
+  });
 
-    final toggle = find.bySemanticsLabel('Mute server alerts');
+  testWidgets('switching server alerts off saves and the list reloads', (
+    tester,
+  ) async {
+    final server = FakeServer();
+    await _pump(tester, server, pane: _notifications);
+
+    final toggle = find.bySemanticsLabel('Notify me of server alerts');
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await _settle(tester);
@@ -278,23 +316,23 @@ void main() {
     expect(server.requests.where((r) => r == 'GET /space/alerts').length, 2);
   });
 
-  testWidgets('a mute that fails says so inline and offers a retry', (
+  testWidgets('a switch that fails says so inline and offers a retry', (
     tester,
   ) async {
     final server = FakeServer()..failMute = true;
-    await _pump(tester, server);
+    await _pump(tester, server, pane: _notifications);
 
-    final toggle = find.bySemanticsLabel('Mute server alerts');
+    final toggle = find.bySemanticsLabel('Notify me of server alerts');
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await _settle(tester);
 
-    final error = find.byKey(const Key('admin-alerts-mute-error'));
+    final error = find.byKey(const Key('server-alerts-error'));
     expect(error, findsOneWidget);
     expect(
       find.descendant(
         of: error,
-        matching: find.textContaining('Could not change the alert mute'),
+        matching: find.textContaining('Could not change server alerts'),
       ),
       findsOneWidget,
     );
@@ -309,7 +347,7 @@ void main() {
     expect(error, findsNothing);
   });
 
-  testWidgets('leaving Storage mid-save still refreshes the alert list', (
+  testWidgets('leaving the page mid-save still refreshes the alert list', (
     tester,
   ) async {
     final server = FakeServer()..muteGate = Completer<void>();
@@ -317,13 +355,14 @@ void main() {
     await _pump(
       tester,
       server,
+      pane: _notifications,
       withContainer: (made) {
         container = made;
         made.listen(adminAlertsProvider, (_, _) {});
       },
     );
 
-    final toggle = find.bySemanticsLabel('Mute server alerts');
+    final toggle = find.bySemanticsLabel('Notify me of server alerts');
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await _settle(tester);

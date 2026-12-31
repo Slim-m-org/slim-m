@@ -8,7 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/join_wait/widgets/join_requests_banner_host.dart';
+import 'package:slimm_app/src/features/settings/providers/join_gate_providers.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/joining_screen.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_search.dart';
 import 'package:slimm_app/src/permissions.dart';
 
 import '../../support/join_server.dart';
@@ -135,6 +137,8 @@ void main() {
     server.checks = {...server.checks, 'known_account_available': false};
     await pumpJoin(tester, server, _page, size: _tall);
 
+    await tester.tap(find.text('More checks'));
+    await settleJoin(tester);
     expect(find.text('Require an old account'), findsNothing);
     expect(find.text('Require an email address'), findsOneWidget);
     expect(find.text('Invited people skip the approval'), findsNothing);
@@ -145,6 +149,183 @@ void main() {
     expect(what, 'PATCH /space/join-checks');
     expect(body, {'approval': true});
     expect(find.text('Invited people skip the approval'), findsOneWidget);
+  });
+
+  testWidgets('a crowd that waits leaves the settings in reach', (
+    tester,
+  ) async {
+    final server = JoinServer(
+      permissions: Perm.manageServer | Perm.kickMembers,
+    );
+    for (var i = 1; i <= 60; i++) {
+      server.addWaiting('Person $i');
+    }
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('Let in'), findsNWidgets(5));
+    expect(find.text('60 people'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Who can join')).dy, lessThan(800));
+
+    await tester.tap(find.text('Show more'));
+    await settleJoin(tester);
+    expect(find.text('Let in'), findsNWidgets(50));
+    await tester.ensureVisible(find.text('Show more'));
+    await tester.tap(find.text('Show more'));
+    await settleJoin(tester);
+    expect(find.text('Let in'), findsNWidgets(60));
+    expect(find.text('Show more'), findsNothing);
+  });
+
+  testWidgets('a moderator, who has only the list, gets it whole', (
+    tester,
+  ) async {
+    final server = JoinServer(permissions: Perm.kickMembers);
+    for (var i = 1; i <= 8; i++) {
+      server.addWaiting('Person $i');
+    }
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('Let in'), findsNWidgets(8));
+    expect(find.text('Show more'), findsNothing);
+    expect(find.text('8 people'), findsNothing);
+  });
+
+  testWidgets('the rare checks are folded, with how many are on', (
+    tester,
+  ) async {
+    final server = JoinServer(permissions: Perm.manageServer)..hasLimit = false;
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('All off'), findsOneWidget);
+    expect(find.text('Trial accounts'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    // Set to follow who may join, which only the server can tell is on now.
+    server
+      ..hasLimit = true
+      ..checks = {
+        ...server.checks,
+        'returning': 'auto',
+        'returning_active': true,
+        'email': true,
+      };
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('3 on'), findsOneWidget);
+    await tester.tap(find.text('More checks'));
+    await settleJoin(tester);
+    for (final label in [
+      'Check for banned people',
+      'Require an old account',
+      'Require an email address',
+      'New account limits',
+      'Trial accounts',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+  });
+
+  testWidgets('who may join decides whether an automatic check counts', (
+    tester,
+  ) async {
+    final server = JoinServer(permissions: Perm.manageServer)
+      ..hasLimit = false
+      ..joinPolicy = 'invite';
+    server.checks = {...server.checks, 'returning': 'auto'};
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('None needed now'), findsOneWidget);
+    await tester.tap(find.text('People with an invite'));
+    await settleJoin(tester);
+    await tester.tap(find.text('Anyone with the address').last);
+    await settleJoin(tester);
+    expect(find.text('1 on'), findsOneWidget);
+  });
+
+  testWidgets(
+    'trial accounts let people in, so they are not counted as a check',
+    (tester) async {
+      final server = JoinServer(permissions: Perm.manageServer)
+        ..hasLimit = false
+        ..hasTrials = true;
+      await pumpJoin(tester, server, _page, size: _tall);
+      expect(find.text('Trial accounts on'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      server.checks = {...server.checks, 'email': true};
+      await pumpJoin(tester, server, _page, size: _tall);
+      expect(find.text('1 on'), findsOneWidget);
+    },
+  );
+
+  testWidgets('failing mail opens the checks, and they stay open once it is '
+      'turned off', (tester) async {
+    final server = JoinServer(permissions: Perm.manageServer);
+    server.checks = {...server.checks, 'email': true, 'email_failing': true};
+    await pumpJoin(tester, server, _page, size: _tall);
+    const failing = 'The last email could not be sent. Check the mail server.';
+    expect(find.text(failing), findsOneWidget);
+
+    await tester.tap(_toggle('Require an email address'));
+    await settleJoin(tester);
+    expect(server.sent.single.$2, {'email': false});
+    expect(find.text(failing), findsNothing);
+    expect(find.text('Require an email address'), findsOneWidget);
+
+    await tester.tap(find.text('More checks'));
+    await settleJoin(tester);
+    expect(find.text('Require an email address'), findsNothing);
+  });
+
+  testWidgets('settings search opens the fold for a check inside it', (
+    tester,
+  ) async {
+    final sought = ValueNotifier<String?>('Trial accounts');
+    addTearDown(sought.dispose);
+    await pumpJoin(
+      tester,
+      JoinServer(permissions: Perm.manageServer),
+      SettingsHighlight(notifier: sought, child: _page),
+      size: _tall,
+    );
+    expect(find.text('Trial accounts'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the card is named only below people who wait', (tester) async {
+    final server = JoinServer(
+      permissions: Perm.manageServer | Perm.kickMembers,
+    );
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('How to join'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    server.addWaiting('Ada');
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('How to join'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    // The failure stands in the same place as the people would.
+    server
+      ..waiting.clear()
+      ..failsWaiting = true;
+    await pumpJoin(tester, server, _page, size: _tall);
+    expect(find.text('Could not load who is waiting.'), findsOneWidget);
+    expect(find.text('How to join'), findsOneWidget);
+  });
+
+  testWidgets('a pause that does not load says so, one the server lacks does '
+      'not', (tester) async {
+    for (final (error, says) in [
+      (const api.ServerException('boom', 500), findsOneWidget),
+      (const api.NotFoundException('no'), findsNothing),
+    ]) {
+      await pumpJoin(
+        tester,
+        JoinServer(permissions: Perm.manageServer),
+        _page,
+        size: _tall,
+        overrides: [joinGateProvider.overrideWith((ref) => throw error)],
+      );
+      expect(find.text('Could not load whether joining is paused.'), says);
+      expect(find.text('Pause new members'), findsNothing);
+      expect(find.text('Who can join'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('pausing keeps the rules as they are saved', (tester) async {
@@ -166,7 +347,6 @@ void main() {
     await pumpJoin(tester, server, _page, size: _tall);
     expect(find.text('Who can join'), findsOneWidget);
     expect(find.text('Approve new people'), findsNothing);
-    expect(find.text('Rules channel'), findsOneWidget);
     expect(find.text('Waiting to join'), findsNothing);
   });
 }

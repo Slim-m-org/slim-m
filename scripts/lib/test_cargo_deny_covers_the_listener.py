@@ -57,7 +57,7 @@ class CargoDenyCoversTheListenerTest(unittest.TestCase):
     def test_the_license_gate_scans_the_listener_lockfile(self) -> None:
         text = workflow("licenses.yml")
         self.assertEqual(listener_steps(text, "licenses"), 1)
-        self.assertEqual(deny_steps(text, "licenses"), 2)
+        self.assertEqual(deny_steps(text, "licenses"), 3)
 
     def test_the_license_gate_runs_when_only_the_listener_lockfile_changes(self) -> None:
         self.assertIn('"crates/slimm-listener/Cargo.lock"', workflow("licenses.yml"))
@@ -65,7 +65,7 @@ class CargoDenyCoversTheListenerTest(unittest.TestCase):
     def test_the_advisory_watchdog_scans_the_listener_lockfile(self) -> None:
         text = workflow("advisory-watchdog.yml")
         self.assertEqual(listener_steps(text, "advisories"), 1)
-        self.assertEqual(deny_steps(text, "advisories"), 2)
+        self.assertEqual(deny_steps(text, "advisories"), 3)
 
     def test_a_listener_finding_reaches_the_issue(self) -> None:
         text = workflow("advisory-watchdog.yml")

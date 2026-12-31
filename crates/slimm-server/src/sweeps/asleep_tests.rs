@@ -264,6 +264,7 @@ async fn copied_messages_ring_the_poll_ends() {
         cards: Vec::new(),
         components: None,
         reactions: Vec::new(),
+        nameless: Vec::new(),
         poll: Some(Poll {
             question: "When".into(),
             options: vec![("now".into(), 0), ("later".into(), 0)],

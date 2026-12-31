@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 
 use super::pack::{self, Entry, Pack, Source};
 use super::{Asked, DATABASE, FACTS, FOLDER, FORMAT, MEDIA, MEDIA_FOLDERS, MODULES, SUMS, Way};
+use crate::arrange::Arrange as _;
 use crate::config::Config;
 use crate::state::AppState;
 
@@ -143,7 +144,7 @@ impl Packer {
         let key = inner.state.store.database_key().cloned();
         let (folder, config) = (inner.folder.clone(), inner.config.clone());
         let (media, id) = (inner.media.clone(), inner.id.clone());
-        tokio::task::spawn_blocking(move || {
+        crate::blocking::blocking(move || {
             match std::fs::remove_dir_all(&folder) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error)?,
                 _ => std::fs::create_dir_all(folder.join("modules"))?,
@@ -182,7 +183,7 @@ fn media_files(media: &Path, folder: &Path) -> anyhow::Result<Vec<Entry>> {
             });
         }
     }
-    entries.sort_by(|one, other| one.name.cmp(&other.name));
+    entries.arrange_by(|one, other| one.name.cmp(&other.name));
     Ok(entries)
 }
 

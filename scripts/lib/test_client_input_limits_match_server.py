@@ -42,7 +42,7 @@ MIRRORS = {
     "pollQuestion": ("store/polls.rs", "MAX_QUESTION_CHARS"),
     "pollOption": ("store/polls.rs", "MAX_OPTION_CHARS"),
     "emojiName": ("emoji.rs", "MAX_NAME_LEN"),
-    "roleColors": ("store/roles.rs", "ROLE_COLOR_COUNT"),
+    "roleColors": ("store/roles/role_color.rs", "ROLE_COLOR_COUNT"),
     "attachmentsPerMessage": ("store/attachments.rs", "MAX_ATTACHMENTS_PER_MESSAGE"),
     "callNote": ("http/voice/voice_transcript_marks.rs", "MAX_NOTE_CHARS"),
     "screenNote": ("http/ws/signals_screen_annotation.rs", "MAX_ANNOTATION_TEXT_CHARS"),

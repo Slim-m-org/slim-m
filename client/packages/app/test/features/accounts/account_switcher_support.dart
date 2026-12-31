@@ -47,16 +47,19 @@ class HostRoot extends StatelessWidget {
 }
 
 /// Two signed-in servers, the first on screen, on a view [size] wide.
+/// [before] runs ahead of the start, on an empty key store.
 Future<AccountHarness> twoServers(
   WidgetTester tester, {
   Size size = const Size(1280, 800),
   List<Override> extraOverrides = const [],
+  Future<void> Function(AccountHarness h)? before,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final h = AccountHarness(extraOverrides: extraOverrides);
   await tester.runAsync(() async {
+    await before?.call(h);
     await h.seed('https://first.example', user: 'ann', active: true);
     await h.seed('https://second.example', user: 'bea');
     await h.boot();

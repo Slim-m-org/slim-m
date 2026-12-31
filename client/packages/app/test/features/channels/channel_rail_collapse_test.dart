@@ -63,6 +63,15 @@ class _FixedOverrides extends ChannelNotificationOverridesController {
   }
 }
 
+final _mine = collapsedCategoriesStorageKey(_tokens.userId);
+
+const _other = api.TokenPair(
+  userId: 'u2',
+  accessToken: 'a2',
+  refreshToken: 'r2',
+  accessExpiresAt: 0,
+);
+
 Finder get _headerDot => find.descendant(
   of: find.byType(SectionLabel),
   matching: find.byKey(AppListRow.unreadDotKey),
@@ -151,7 +160,7 @@ void main() {
     expect(_shown(tester, 'beta'), isFalse);
     expect(container.read(collapsedCategoriesProvider), {'cat1'});
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList(collapsedCategoriesKey), ['cat1']);
+    expect(prefs.getStringList(_mine), ['cat1']);
     expect(
       tester.getBottomLeft(find.text('Lounge')).dy,
       openBottom,
@@ -162,7 +171,7 @@ void main() {
 
     expect(_shown(tester, 'alpha'), isTrue);
     expect(container.read(collapsedCategoriesProvider), isEmpty);
-    expect(prefs.getStringList(collapsedCategoriesKey), isEmpty);
+    expect(prefs.getStringList(_mine), isEmpty);
   });
 
   testWidgets('a manager can fold from the header too', (tester) async {
@@ -183,6 +192,34 @@ void main() {
     );
 
     expect(_shown(tester, 'alpha'), isFalse);
+  });
+
+  testWidgets('every account starts from the list kept for all of them', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      channels: [_channel('alpha')],
+      collapsedAtStart: {'cat1'},
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(_mine), ['cat1']);
+
+    await _pressHeader(tester);
+    expect(prefs.getStringList(_mine), isEmpty);
+
+    final other = ProviderContainer(
+      overrides: [
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: _other)),
+        preferencesProvider.overrideWith(
+          (ref) => SharedPreferences.getInstance(),
+        ),
+      ],
+    );
+    addTearDown(other.dispose);
+    other.read(collapsedCategoriesProvider);
+    await tester.pump();
+    expect(other.read(collapsedCategoriesProvider), {'cat1'});
   });
 
   testWidgets('a folded category still shows the selected channel', (

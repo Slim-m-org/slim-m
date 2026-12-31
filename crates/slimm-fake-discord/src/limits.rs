@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! Discord's limits: a bucket of five per channel that refills one a second
-//! (measured), separate per channel, and fifty requests a second over all.
+//! (measured), separate per channel, and fifty requests a second over all. Webhooks together
+//! have thirty messages a minute in each channel or thread (measured).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -18,6 +19,8 @@ pub struct Limits {
     pub burst: f64,
     pub refill: f64,
     pub global: u32,
+    /// Webhook messages that one channel or thread takes a minute, from all webhooks together.
+    pub posts_a_minute: f64,
     /// Multiplies every rate, so a test does not wait for real seconds.
     pub speed: f64,
     pub off: bool,
@@ -29,8 +32,20 @@ impl Default for Limits {
             burst: 5.0,
             refill: 1.0,
             global: 50,
+            posts_a_minute: 30.0,
             speed: 1.0,
             off: false,
+        }
+    }
+}
+
+impl Limits {
+    /// Webhooks take five in two seconds, a reaction a quarter of one.
+    fn refill_of(&self, route: &str) -> f64 {
+        match route.split_once(' ') {
+            Some(("POST", path)) if path.starts_with("/webhooks/") => 2.5 * self.refill,
+            Some(("PUT" | "DELETE", path)) if path.contains("/reactions/") => 4.0 * self.refill,
+            _ => self.refill,
         }
     }
 }
@@ -73,7 +88,7 @@ impl Gate {
         if let Some(wait) = self.over_global() {
             return Verdict::Refuse(Box::new(refusal(wait, None, "global")));
         }
-        let rate = self.limits.refill * self.limits.speed;
+        let rate = self.limits.refill_of(route) * self.limits.speed;
         let mut buckets = self.buckets.lock().expect("no panic holds this");
         let now = Instant::now();
         let bucket = buckets.entry(route.to_owned()).or_insert(Bucket {
@@ -93,6 +108,29 @@ impl Gate {
             return Verdict::Refuse(Box::new(refusal(wait, Some(headers), "user")));
         }
         Verdict::Pass(headers)
+    }
+
+    /// Whether a channel takes one more webhook message; the refusal otherwise.
+    pub fn take_post(&self, place: u64) -> Option<Response> {
+        if self.limits.off {
+            return None;
+        }
+        let most = self.limits.posts_a_minute;
+        let rate = most / 60.0 * self.limits.speed;
+        let mut buckets = self.buckets.lock().expect("no panic holds this");
+        let now = Instant::now();
+        let bucket = buckets.entry(format!("posts/{place}")).or_insert(Bucket {
+            tokens: most,
+            at: now,
+        });
+        bucket.tokens = (bucket.tokens + (now - bucket.at).as_secs_f64() * rate).min(most);
+        bucket.at = now;
+        if bucket.tokens < 1.0 {
+            let wait = Duration::from_secs_f64((1.0 - bucket.tokens) / rate);
+            return Some(refusal(wait, None, "shared"));
+        }
+        bucket.tokens -= 1.0;
+        None
     }
 
     fn over_global(&self) -> Option<Duration> {

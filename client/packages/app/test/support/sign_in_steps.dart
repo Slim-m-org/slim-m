@@ -16,11 +16,15 @@ Finder signInField(String label) =>
 
 Finder signInButton(String label) => find.widgetWithText(AppButton, label);
 
-/// Takes the older-server way to the create step, which a server without
-/// `username_check` offers as a button.
+/// Takes the way to the create step that is offered as a button: quiet on a
+/// known Space, full width at first contact.
 Future<void> chooseCreateInstead(WidgetTester tester) async {
-  await tester.ensureVisible(signInButton('Create an account instead'));
-  await tester.tap(signInButton('Create an account instead'));
+  final quiet = signInButton('Create an account instead');
+  final button = quiet.evaluate().isNotEmpty
+      ? quiet
+      : signInButton('Create an account');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
   await pumpFrames(tester);
 }
 
@@ -34,6 +38,7 @@ Future<void> submitUntilCreateStep(
 }) async {
   await tester.enterText(signInField('Username'), username);
   await tester.enterText(signInField('Password'), password);
+  await tester.ensureVisible(signInButton(button));
   await tester.tap(signInButton(button));
   await pumpFrames(tester, frames: 30);
 }

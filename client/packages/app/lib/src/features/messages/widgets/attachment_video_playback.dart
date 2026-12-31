@@ -28,7 +28,9 @@ class AttachmentPlayback {
     required api.Attachment attachment,
     required VideoController Function() createController,
     required void Function() onPlaybackError,
-  }) : _createController = createController,
+  }) : _apiClient = apiClient,
+       _attachment = attachment,
+       _createController = createController,
        _reopener = StaleTokenReopener(
          player: player,
          source: source,
@@ -43,6 +45,8 @@ class AttachmentPlayback {
 
   final Player player;
   final AttachmentVideoSource source;
+  final api.SlimmApi _apiClient;
+  final api.Attachment _attachment;
   final VideoController Function() _createController;
   final StaleTokenReopener _reopener;
   final void Function() _onPlaybackError;
@@ -88,10 +92,23 @@ class AttachmentPlayback {
     );
   }
 
+  /// Where the player finds the file; the web fetches all of it here.
+  Future<Media> fetch({required void Function(double? progress) onProgress}) =>
+      source.open(
+        apiClient: _apiClient,
+        attachment: _attachment,
+        onProgress: onProgress,
+      );
+
   /// Opens [media] paused; the render context comes first because mpv picks its video output when a file opens, so without one the file plays as audio over black.
-  Future<void> openPaused(Media media) {
+  ///
+  /// [volume] is set before that, since a player starts at full volume.
+  Future<void> openPaused(Media media, {required double volume}) async {
     controller;
-    return player.open(media, play: false);
+    if (player.state.volume != volume) await player.setVolume(volume);
+    // The row may have gone meanwhile.
+    if (_holders == 0) return;
+    await player.open(media, play: false);
   }
 
   /// Takes a share in the playback; every call needs a matching [release].

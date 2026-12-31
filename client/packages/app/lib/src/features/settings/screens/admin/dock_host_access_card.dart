@@ -43,7 +43,7 @@ final dockHostCapabilities = <String, DockCapability>{
     label: 'Post messages',
     description: 'Posts as whoever runs it, marked "via" this module.',
     warning: (_) =>
-        'Can post messages in your space as whoever runs it, marked as '
+        'Can post messages in your Space as whoever runs it, marked as '
         'this module.',
   ),
   api.kNetFetchCapability: (
@@ -60,7 +60,7 @@ final dockHostCapabilities = <String, DockCapability>{
   ),
   'events': (
     label: 'Hear about events',
-    description: 'Is told when things happen in your space.',
+    description: 'Is told when things happen in your Space.',
     warning: _eventsWarning,
   ),
   'data.store': (

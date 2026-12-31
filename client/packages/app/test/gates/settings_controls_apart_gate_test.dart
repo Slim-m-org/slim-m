@@ -146,7 +146,7 @@ void main() {
     },
     '/settings/space': {
       'audit-log': 'deleted 6 channels',
-      'debug-logs': 'The call dropped.',
+      'server-health&page=logs': 'The call dropped.',
       'dock': 'Code Blocks',
       'bots': 'Jukebox',
       'webhooks': 'sonarr',
@@ -197,9 +197,10 @@ void main() {
                     .whereType<SettingsPanesScaffold>()
                     .single
                     .groups)
-              ...group.panes,
+              for (final page in group.panes)
+                if (page.tabs.isEmpty) page else ...page.tabs,
           ];
-          expect(panes.map((p) => p.id), containsAll(some.keys));
+          final looked = <String>{};
           for (final pane in panes) {
             for (final page in [null, ...pane.subPages.keys]) {
               final query = page == null ? '' : '&page=$page';
@@ -207,15 +208,17 @@ void main() {
               await tester.pump(const Duration(milliseconds: 400));
               unawaited(router.push('$screen?pane=${pane.id}$query'));
               problems['${pane.id}$query'] = await _look(tester);
-              final text = page == null ? some[pane.id] : null;
+              looked.add('${pane.id}$query');
+              final text = some['${pane.id}$query'];
               if (text == null) continue;
               expect(
                 find.textContaining(text, findRichText: true),
                 findsWidgets,
-                reason: pane.id,
+                reason: '${pane.id}$query',
               );
             }
           }
+          expect(looked, containsAll(some.keys));
           problems.removeWhere((_, found) => found.isEmpty);
           expect(problems, isEmpty);
           expect(tester.takeException(), isNull);

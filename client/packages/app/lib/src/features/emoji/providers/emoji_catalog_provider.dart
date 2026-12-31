@@ -23,6 +23,7 @@ import '../../../providers/cache_for.dart';
 import '../../../providers/providers.dart';
 import '../../../semaphore.dart';
 import 'emoji_fetch_failure.dart';
+import 'emoji_keys.dart';
 import 'emoji_list.dart';
 
 /// Emoji name (already lower-case, the server normalises it) to emoji id, for
@@ -72,6 +73,24 @@ final unknownBotEmojiProvider = Provider<String>((ref) {
 });
 
 const removedEmojiWords = 'removed emoji';
+
+/// What the unlisted emoji `:name:` is called. Copied messages have more emoji of other servers
+/// than the list names, and any of those has its picture under its name.
+final unlistedEmojiProvider = Provider.autoDispose.family<String, String>((
+  ref,
+  token,
+) {
+  final words = ref.watch(unknownBotEmojiProvider);
+  if (words != removedEmojiWords) return words;
+  final image = customEmojiImageProvider(emojiNameOf(token));
+  final picture = ref.watch(image);
+  // A server still fetches those of a new copy, and tells of a changed set when it has more.
+  ref.listen(customEmojiProvider, (_, next) {
+    if (next is AsyncData && picture.hasError) ref.invalidate(image);
+  });
+  if (picture.hasValue) return withPlainEmojiNames(token);
+  return picture.hasError ? removedEmojiWords : 'emoji';
+});
 
 /// How many [customEmojiImageProvider] fetches may be in flight at once in one
 /// Space, across every family member. Each Space has its own, so one that hangs
@@ -182,8 +201,8 @@ Future<void> _takeSlot(Semaphore slots, _Pause pause) async {
 }
 
 /// The most recently used emoji images whose bytes stay in memory unwatched.
-final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
-  (ref) => KeepAliveCache(96),
+final _recentEmojiImagesProvider = Provider<FileKeepAliveCache>(
+  (ref) => FileKeepAliveCache(desktopMb: 12, phoneMb: 6),
 );
 
 /// One emoji's image bytes, by emoji id.
@@ -223,15 +242,24 @@ final _recentEmojiImagesProvider = Provider<KeepAliveCache>(
 /// leaving this emoji's answer permanently broken for a cell still on screen.
 /// The same holds for a dropped connection or a 5xx, see [isPassingEmojiFailure].
 final customEmojiImageProvider = FutureProvider.autoDispose
-    .family<Uint8List, String>((ref, emojiId) async {
+    .family<Uint8List, String>((ref, emojiId) {
       final recent = ref.read(_recentEmojiImagesProvider);
-      recent.hold(ref, emojiId);
-      try {
-        return await _loadEmojiImage(ref, emojiId);
-      } catch (_) {
-        recent.release(emojiId);
-        rethrow;
-      }
+      return recent.file(
+        ref,
+        emojiId,
+        name: serverScopedKey(ref.watch(serverUrlProvider), 'emoji-$emojiId'),
+        load: () async {
+          try {
+            return await _loadEmojiImage(ref, emojiId);
+          } on NotFoundException {
+            // Held as the answer, or each row that scrolls by would ask again.
+            rethrow;
+          } catch (_) {
+            recent.release(emojiId);
+            rethrow;
+          }
+        },
+      );
     });
 
 /// A queued fetch nobody watches any more.

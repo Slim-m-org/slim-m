@@ -20,7 +20,11 @@ Widget _harness(int count, void Function(String) onChanged) => MaterialApp(
         value: 'c0',
         choices: [
           for (var i = 0; i < count; i++)
-            SettingsChoice(value: 'c$i', label: '#channel-$i'),
+            SettingsChoice(
+              value: 'c$i',
+              label: '#channel-$i',
+              detail: i == 7 ? 'Where the music goes' : null,
+            ),
         ],
         onChanged: onChanged,
       ),
@@ -67,6 +71,22 @@ void main() {
       await tester.tap(find.text('#channel-24'));
       await tester.pump(const Duration(seconds: 1));
       expect(picked, 'c24');
+    });
+
+    testWidgets('$name: a line under a name is shown and searched', (
+      tester,
+    ) async {
+      await _open(tester, size, 25, (_) {});
+      await tester.enterText(
+        find.byKey(const ValueKey('choice-search')),
+        'music',
+      );
+      await tester.pump();
+      expect(find.text('#channel-24'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Where the music goes')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('#channel-7')).dy),
+      );
     });
 
     testWidgets('$name: a short list keeps no search field', (tester) async {

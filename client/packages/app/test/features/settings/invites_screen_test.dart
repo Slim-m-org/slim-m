@@ -21,8 +21,10 @@ import 'package:slimm_app/src/features/settings/screens/admin/invites_screen.dar
 import 'package:slimm_app/src/widgets/toast_overlay.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
-import 'package:slimm_app/src/action_labels.dart';
+import '../../support/async_wait.dart';
 import '../../support/fake_api.dart';
+import '../../support/invite_sheet.dart';
+import '../../support/space_screens.dart';
 import '../../support/toast_host.dart';
 
 const _tokens = TokenPair(
@@ -71,7 +73,7 @@ Future<ProviderContainer> _pump(
       container: container,
       child: MaterialApp(
         theme: buildTheme(Brightness.light, AppTokens.light),
-        home: const InvitesScreen(),
+        home: const InvitesTabScreen(),
         builder: (context, child) => Stack(
           children: [
             child ?? const SizedBox.shrink(),
@@ -162,13 +164,15 @@ void main() {
       );
     });
 
+    await openInviteSheet(tester);
     await tester.enterText(find.byType(TextField).first, '5');
-    await tester.tap(find.text(ActionLabels.createInvite));
-    await tester.pumpAndSettle();
+    await submitInvite(tester);
 
     expect(posts, hasLength(1));
     expect(posts.single.$2, {'max_uses': 5});
-    expect(find.text('fresh-code'), findsOneWidget);
+    expect(find.text('Uses allowed'), findsNothing, reason: 'the sheet closed');
+    expect(find.text('Your new invite'), findsOneWidget);
+    expect(find.textContaining('/invite/fresh-code'), findsOneWidget);
   });
 
   testWidgets('an empty "Uses allowed" still creates an unlimited invite', (
@@ -199,12 +203,14 @@ void main() {
     });
 
     // Blank is the deliberate way to ask for unlimited; it must still work.
-    await tester.tap(find.text(ActionLabels.createInvite));
-    await tester.pumpAndSettle();
+    await openInviteSheet(tester);
+    await submitInvite(tester);
 
     expect(posts, hasLength(1));
     expect(posts.single, isEmpty, reason: 'no max_uses key means unlimited');
-    expect(find.text('fresh-code'), findsOneWidget);
+    expect(find.text('Uses allowed'), findsNothing, reason: 'the sheet closed');
+    expect(find.text('Your new invite'), findsOneWidget);
+    expect(find.textContaining('/invite/fresh-code'), findsOneWidget);
   });
 
   testWidgets(
@@ -235,6 +241,7 @@ void main() {
       });
 
       // Digits alone reach the field; an int too long to parse is what remains.
+      await openInviteSheet(tester);
       await tester.enterText(find.byType(TextField).first, '9' * 25);
       await tester.pump();
       expect(
@@ -242,11 +249,10 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text(ActionLabels.createInvite));
-      await tester.pumpAndSettle();
+      await submitInvite(tester);
 
       expect(posted, isFalse);
-      expect(find.text('fresh-code'), findsNothing);
+      expect(find.textContaining('fresh-code'), findsNothing);
     },
   );
 
@@ -276,24 +282,22 @@ void main() {
         );
       });
 
+      await openInviteSheet(tester);
       // This type deliberately escapes uncaught; a zone catches it here instead.
       Object? escaped;
       await runZonedGuarded(() async {
-        await tester.tap(find.text(ActionLabels.createInvite));
+        await tester.tap(inviteSheetSubmit());
         await tester.pump();
         await tester.pump();
       }, (error, stack) => escaped = error);
 
       expect(escaped, isA<TypeError>());
       expect(find.text('Creating...'), findsNothing);
-      expect(find.text(ActionLabels.createInvite), findsOneWidget);
-
-      final button = tester.widget<AppButton>(find.byType(AppButton));
-      expect(button.disabled, isFalse);
+      expect(tester.widget<AppButton>(inviteSheetSubmit()).disabled, isFalse);
     },
   );
 
-  /// The create card used to render `e.message` in a `SnackBar`, so a
+  /// The create form used to render `e.message` in a `SnackBar`, so a
   /// dropped connection surfaced its own Dart exception string.
   testWidgets(
     'a create that cannot reach the server shows a safe sentence inline',
@@ -316,8 +320,8 @@ void main() {
         );
       });
 
-      await tester.tap(find.text(ActionLabels.createInvite));
-      await tester.pumpAndSettle();
+      await openInviteSheet(tester);
+      await submitInvite(tester);
 
       expect(errorToasts(tester), isEmpty);
       expect(find.byType(AppErrorState), findsOneWidget);
@@ -347,6 +351,8 @@ void main() {
       );
     });
 
+    await tester.tap(find.text('Past invites'));
+    await pumpFrames(tester);
     expect(find.text('10/10 uses · Never expires'), findsOneWidget);
     expect(
       find.text('FULLY USED'),
@@ -361,10 +367,11 @@ void main() {
   testWidgets('a genuinely expired invite is labelled that way', (
     tester,
   ) async {
+    final expiresAt = DateTime(1970, 1, 5, 12).millisecondsSinceEpoch;
     await _pump(tester, (request) {
       if (request.method == 'GET' && request.url.path == '/invites') {
         return http.Response(
-          '[${_inviteJson('GH56IJ78KL', expiresAt: 1, usable: false)}]',
+          '[${_inviteJson('GH56IJ78KL', expiresAt: expiresAt, usable: false)}]',
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -376,7 +383,10 @@ void main() {
       );
     });
 
+    await tester.tap(find.text('Past invites'));
+    await pumpFrames(tester);
     expect(find.text('EXPIRED'), findsOneWidget);
+    expect(find.text('0 uses · Expired 1970-01-05'), findsOneWidget);
     expect(find.text('FULLY USED'), findsNothing);
   });
 
@@ -449,7 +459,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a member the Space lets invite sees their own invites, no card', (
+  testWidgets('a member the Space lets invite sees their own, no button', (
     tester,
   ) async {
     final container = ProviderContainer(
@@ -485,10 +495,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('mine-123'), findsWidgets);
-    expect(find.text('Uses allowed'), findsNothing);
+    expect(inviteCreateButton(), findsNothing);
   });
 
-  testWidgets('a full page offers Show more and appends the next page after '
+  testWidgets('a full page offers Load more and appends the next page after '
       'the last code', (tester) async {
     final befores = <String?>[];
     await _pump(tester, (request) {
@@ -509,14 +519,14 @@ void main() {
     expect(befores, [null]);
     expect(find.text('last-page'), findsNothing);
 
-    final more = find.text('Show more');
+    final more = find.text('Load more');
     await tester.ensureVisible(more);
     await tester.pumpAndSettle();
     await tester.tap(more);
     await tester.pumpAndSettle();
 
     expect(befores, [null, 'code-${invitePageSize - 1}']);
-    expect(find.text('Show more'), findsNothing);
+    expect(find.text('Load more'), findsNothing);
     expect(find.text('last-page', skipOffstage: false), findsOneWidget);
   });
 }

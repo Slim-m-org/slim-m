@@ -42,12 +42,15 @@ impl Store {
                FROM space_removals r
                JOIN users u ON u.id = r.user_id
                LEFT JOIN users c ON u.deleted_at IS NOT NULL AND c.deleted_at IS NULL AND c.id =
-                    (SELECT p.user_id FROM discord_members m
+                    (SELECT p.user_id FROM
+                       (SELECT snowflake, user_id FROM discord_members
+                        UNION ALL SELECT snowflake, user_id FROM ban_covered_people) m
                        JOIN imported_people p ON p.snowflake = m.snowflake
                       WHERE m.user_id = r.user_id LIMIT 1)
                WHERE u.deleted_at IS NULL
                   OR (r.may_return = 0
                       AND (EXISTS (SELECT 1 FROM discord_members m WHERE m.user_id = r.user_id)
+                           OR EXISTS (SELECT 1 FROM ban_covered_people m WHERE m.user_id = r.user_id)
                            OR EXISTS (SELECT 1 FROM join_marks m WHERE m.user_id = r.user_id)
                            OR EXISTS (SELECT 1 FROM join_addresses a WHERE a.user_id = r.user_id)))
                ORDER BY r.removed_at DESC"#,

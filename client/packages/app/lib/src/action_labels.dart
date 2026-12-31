@@ -47,15 +47,9 @@ abstract final class ActionLabels {
   /// This device's media and cache options, not the Space's limits.
   static const mediaAndCache = 'Media and cache';
 
-  /// The Space's message retention and canvas cap, not this device's options.
-  static const retentionAndLimits = 'Retention and limits';
+  /// New messages from a copied Discord server, and replies to them.
+  static const keepUpWithDiscord = 'Discord sync';
 
-  /// The Space's call defaults: screen-share quality and noise suppression.
-  static const spaceVoice = 'Voice and screen share';
-
-  /// The Space settings group for what bounds the Space: calls, retention, storage.
-  static const limitsGroup = 'Limits';
-
-  /// The Space settings group for what happened in the Space and how it is running.
-  static const insightGroup = 'Insight';
+  /// The Space's page for how long messages stay and how large files may be, not this device's options.
+  static const messagesAndFiles = 'Messages and files';
 }

@@ -8,7 +8,18 @@ use super::tally_frames::{OwnVoteDto, PollOptionCountDto};
 use crate::http::link_preview::LinkPreviews;
 use crate::hub::{CanvasEvent, CastBallot, Event, MessageEvent};
 use crate::ids::UserId;
-use crate::store::Ballot;
+use crate::store::{Ballot, Channel, Store};
+
+/// A channel as a live frame tells of it. What the sync with Discord does there is read now, so
+/// that a frame never undoes a later one.
+pub(super) async fn with_sync(
+    store: &Store,
+    channel: &Channel,
+    restricted: bool,
+) -> Result<ChannelDto, ()> {
+    let sync = store.discord_sync_of(channel.id).await.map_err(|_| ())?;
+    Ok(ChannelDto::with_restricted(channel.clone(), restricted).synced(sync))
+}
 
 /// The frame for `event`, `None` for an event no channel frame carries, or the event
 /// back when its frame is built per viewer from the store.
@@ -20,7 +31,9 @@ pub(super) fn to_frame(
     Ok(Some(match event {
         per_viewer @ (Event::Message(MessageEvent::Created { .. })
         | Event::Message(MessageEvent::Edited { .. })
-        | Event::Message(MessageEvent::ReactionsChanged { .. })) => {
+        | Event::Message(MessageEvent::ReactionsChanged { .. })
+        | Event::ChannelCreated(..)
+        | Event::ChannelUpdated(..)) => {
             return Err(Box::new(per_viewer));
         }
         Event::Message(MessageEvent::Deleted {
@@ -179,13 +192,6 @@ pub(super) fn to_frame(
         } => ServerFrame::TypingStopped {
             channel_id: channel_id.to_string(),
             user_id: user_id.to_string(),
-        },
-        // Cloned only here, past every filter in `authorize`; see `MessageEvent::Created`'s own note.
-        Event::ChannelCreated(channel, restricted) => ServerFrame::ChannelCreated {
-            channel: ChannelDto::with_restricted((*channel).clone(), restricted),
-        },
-        Event::ChannelUpdated(channel, restricted) => ServerFrame::ChannelUpdated {
-            channel: ChannelDto::with_restricted((*channel).clone(), restricted),
         },
         // A lock changes what its people may do there, which is what this frame has a client ask.
         Event::OverwriteChanged { channel_id, .. } | Event::ThreadChanged { channel_id } => {
@@ -360,21 +366,21 @@ pub(super) fn to_frame(
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
+        | Event::ImportChanged
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
+        | Event::HostChanged { .. }
         | Event::AccountNotificationsChanged { .. }
-        | Event::EphemeralMessage { .. }
+        | Event::BotReply(_)
         | Event::InteractionCreated { .. }
         | Event::InviteCreated { .. }
         | Event::InviteEnded { .. }
         | Event::ThreadMembersChanged { .. }
-        | Event::CommandTaken { .. }
-        | Event::InteractionAnswered { .. }
         | Event::ConnectorRun(_)
-        | Event::InteractionForm { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::SpaceListChanged { .. }
         | Event::VoiceMoved { .. }
         | Event::VoiceRemoved { .. }
         | Event::CallRingDeclined(_)

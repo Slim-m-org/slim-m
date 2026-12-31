@@ -8,7 +8,6 @@
 /// `command_palette_test.dart` and `command_palette_search_test.dart`.
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/palette/widgets/command_palette_compact.dart';
@@ -16,11 +15,60 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../command_palette_harness.dart';
+import 'package:flutter/rendering.dart';
+import '../../ui_snapshot_support.dart' show loadRealFonts;
 
 const _compact = Size(390, 844);
 const _wide = Size(1400, 900);
 
 void main() {
+  setUpAll(loadRealFonts);
+
+  testWidgets('the hint of the search field fits a phone', (tester) async {
+    final setup = setupPalette();
+    await pump(tester, setup.container, size: _compact);
+    await pressCtrlK(tester);
+
+    final hint = find.descendant(
+      of: find.byKey(const Key('command-palette-input')),
+      matching: find.textContaining('Search'),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
+      isFalse,
+    );
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
+  testWidgets('another window size keeps what was typed and the cursor in it', (
+    tester,
+  ) async {
+    final setup = setupPalette();
+    await pump(tester, setup.container, size: _wide);
+    await pressCtrlK(tester);
+    final input = find.byKey(const Key('command-palette-input'));
+    await tester.enterText(input, 'https://example.org');
+
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    for (final size in [_compact, _wide]) {
+      tester.view.physicalSize = size;
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.descendant(of: input, matching: find.text('https://example.org')),
+        findsOneWidget,
+      );
+      expect(
+        tester.testTextInput.isVisible && tester.testTextInput.hasAnyClients,
+        isTrue,
+        reason: 'typing goes on at $size',
+      );
+    }
+
+    await teardown(tester, setup.container, setup.db);
+  });
+
   testWidgets(
     'below kCompactWidth the palette is a full-bleed shell with a Cancel '
     'button and no keyboard-hint footer',

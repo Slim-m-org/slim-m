@@ -1,87 +1,68 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The six preset swatches and a custom one, at the inset of a settings card.
+/// One of the profile's colours: a settings row that opens the picker.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../widgets/color_swatch_row.dart';
+import '../../../widgets/colour_picking.dart';
+import '../../settings/widgets/settings_colour_row.dart';
 import '../../settings/widgets/settings_section_header.dart';
-
-/// Spoken names for [AppCanvasColors.cursors], in the same order.
-const _colourNames = ['Pink', 'Purple', 'Blue', 'Orange', 'Green', 'Magenta'];
-
-/// The six presets and the custom swatch.
-const int _tiles = 7;
 
 class ColourChoiceRow extends StatelessWidget {
   const ColourChoiceRow({
     super.key,
     required this.label,
-    required this.preset,
-    required this.custom,
-    required this.onPreset,
-    required this.onCustom,
-    required this.pickerStart,
+    required this.colour,
+    required this.onPicked,
     this.error,
     this.onDismissError,
   });
 
-  /// What is being chosen, read before each swatch's name.
   final String label;
 
-  /// The chosen preset's index, or null when it is [custom] or not known.
-  final int? preset;
-  final Color? custom;
+  /// The colour in use, or null while the profile has not loaded.
+  final Color? colour;
 
-  /// Null, like [onCustom], while the profile has not loaded.
-  final ValueChanged<int>? onPreset;
-  final ValueChanged<Color>? onCustom;
-
-  /// The colour the custom picker opens on.
-  final Color pickerStart;
+  /// Told only of a colour other than the one in use, so a preset stays one.
+  final ValueChanged<Color>? onPicked;
 
   final String? error;
   final VoidCallback? onDismissError;
 
-  Future<void> _pick(BuildContext context) async {
-    final colour = await showAppColourPicker(context, initial: pickerStart);
-    if (colour != null && context.mounted) onCustom?.call(colour);
+  Future<void> _pick(BuildContext context, Color current) async {
+    final picked = await pickAppColour(context, initial: current, label: label);
+    final next = picked?.colour;
+    if (next == null || !context.mounted) return;
+    if (hexOfColour(next) != hexOfColour(current)) onPicked?.call(next);
   }
 
   @override
   Widget build(BuildContext context) {
     final inset = SettingsRowMetrics.of(context).inset;
-    return LayoutBuilder(
-      builder: (context, box) {
-        // Touch tiles may not fit inside the row inset on a phone, so the row then uses the card's full width.
-        final spare =
-            (box.maxWidth - ColorSwatchRow.widthOf(context, _tiles)) / 2;
-        final side = spare.clamp(0.0, inset);
-        return Padding(
-          padding: EdgeInsets.fromLTRB(side, 0, side, AppSpacing.s12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpacing.s8,
-            children: [
-              ColorSwatchRow(
-                label: label,
-                colors: AppCanvasColors.cursors,
-                names: _colourNames,
-                selected: preset,
-                onSelect: onPreset,
-                custom: CustomSwatch(
-                  label: 'Custom',
-                  colour: custom,
-                  onTap: onCustom == null ? null : () => _pick(context),
-                ),
-              ),
-              if (error case final error?)
-                AppErrorState(message: error, onDismiss: onDismissError),
-            ],
-          ),
-        );
-      },
+    final colour = this.colour;
+    final row = SettingsColourRow(
+      label: label,
+      colour: colour,
+      value: colour == null ? '' : hexOfColour(colour),
+      onTap: colour == null || onPicked == null
+          ? null
+          : (row) => unawaited(_pick(row, colour)),
+    );
+    final error = this.error;
+    if (error == null) return row;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: EdgeInsets.fromLTRB(inset, 0, inset, AppSpacing.s12),
+          child: AppErrorState(message: error, onDismiss: onDismissError),
+        ),
+      ],
     );
   }
 }

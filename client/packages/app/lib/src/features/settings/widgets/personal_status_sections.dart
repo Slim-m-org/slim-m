@@ -19,6 +19,8 @@ import '../providers/notification_sound_settings.dart';
 import '../../../providers/app_badge_sync.dart';
 import '../../../push/providers/notification_settings_opener.dart';
 import '../../../push/providers/push_controller.dart';
+import '../../admin_alerts/providers/admin_alerts.dart';
+import '../../admin_alerts/widgets/server_alerts_row.dart';
 import '../../voice/widgets/call_sounds_card.dart';
 import 'notification_troubleshooting_card.dart' show TestNotificationRow;
 import 'notification_schedule_allow_lists.dart';
@@ -56,6 +58,7 @@ class NotificationsSection extends ConsumerWidget {
     final uiSoundsEnabled = ref.watch(uiSoundSettingsProvider);
     final hapticsEnabled = ref.watch(hapticsSettingsProvider);
     final style = notificationBannerStyle(status);
+    final serverAlerts = ref.watch(adminAlertsProvider).valueOrNull;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,6 +90,8 @@ class NotificationsSection extends ConsumerWidget {
             if (isLinuxHost) const _DesktopMessageTextRow(),
             if (pushPreviewAvailable()) const PushContentPreviewRow(),
             const NotificationScheduleSection(),
+            if (serverAlerts != null)
+              ServerAlertsRow(muted: serverAlerts.muted),
             if (TestNotificationRow.supported) const TestNotificationRow(),
           ],
         ),

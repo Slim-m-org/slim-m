@@ -15,6 +15,7 @@ import '../../../providers/toasts.dart';
 import '../../../routing/router.dart';
 import '../../../routing/router_position.dart';
 import '../../../routing/routes.dart';
+import 'call_encryption.dart';
 import 'voice_controller.dart';
 
 class VoiceMoveFollower {
@@ -48,6 +49,12 @@ class VoiceMoveFollower {
     if (_ref.read(voiceControllerProvider).channelId != event.fromChannelId) {
       return;
     }
+    final word = controller.serverWord;
+    if (word.heldElsewhere(event.fromChannelId) ||
+        word.movedAway(event.fromChannelId)) {
+      return;
+    }
+    _ref.read(callEncryptionProvider.notifier).movesTo(event.toChannelId);
     // Joined first, so the new call's page finds its call under way instead of asking to switch.
     unawaited(controller.joinMoved(event.toChannelId));
     // Whoever looks at something else stays there.
@@ -64,11 +71,12 @@ class VoiceMoveFollower {
   void _onAfkDisconnect(String channelId) {
     final controller = _ref.read(voiceControllerProvider.notifier);
     if (_ref.read(voiceControllerProvider).channelId != channelId) return;
-    controller.serverWord.noteMovedAway(channelId);
-    _ref
-        .read(toastsProvider.notifier)
-        .show('You were disconnected for being silent too long.');
+    controller.serverWord.noteMovedAway(channelId, because: _silentTooLong);
+    _ref.read(toastsProvider.notifier).show(_silentTooLong);
   }
+
+  static const _silentTooLong =
+      'You were disconnected for being silent too long.';
 }
 
 /// Watched from the signed-in shell so it lives for the session.

@@ -1,7 +1,7 @@
 # 0061 - Space settings gets a bigger panel and a wider cap for list panes
 
 Date: 2026-10-08
-Status: accepted
+Status: accepted, the pages it names are now tabs of the pages in [0181](0181-one-short-space-settings-list.md)
 
 ## Why this exists
 
@@ -19,6 +19,7 @@ At 1280, 1440 and 1920 the panel was the same 860 wide, so a busy pane such as r
 - `SettingsPane.wide` opts a pane into `kSettingsWideContentMax` 880 (the room left beside the 240 nav).
   Only grids and lists set it: roles, channel permissions, emoji, invites, removed members.
   Forms and prose keep `kContentColumnMax` 720 so line lengths stay readable.
+  Since [0181](0181-one-short-space-settings-list.md) the list of members is one of them, and a page with one wide tab is wide on every tab.
 - `AppContentColumn` and `kContentColumnMax` are not changed; other screens share them.
 - Personal settings keeps the standard panel; the owner's note was about Space settings.
 - `kSettingsTwoPaneWidth` (800) is untouched: the panel only gets wider above the compact width, and a phone is still the whole window.

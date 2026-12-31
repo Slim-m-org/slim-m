@@ -20,6 +20,7 @@ on:
       - "vendor/**"
       - "crates/**/Cargo.toml"
       - "crates/slimm-listener/Cargo.lock"
+      - "crates/slimm-video-transcoder/Cargo.lock"
       - "deny.toml"
       - "client/pubspec.yaml"
       - "client/pubspec.lock"
@@ -53,6 +54,13 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:
           manifest-path: crates/slimm-listener/Cargo.toml
+          command: check licenses
+          command-arguments: "-A license-exception-not-encountered"
+
+      # So is the video transcoder.
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          manifest-path: crates/slimm-video-transcoder/Cargo.toml
           command: check licenses
           command-arguments: "-A license-exception-not-encountered"
 

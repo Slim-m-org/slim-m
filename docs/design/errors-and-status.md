@@ -21,7 +21,8 @@ This is the rule that answers both.
    It sits next to what it is about: the canvas floats `CanvasNotice` just above the dock whose tools and call controls it concerns.
    There the board's own state comes before the call: an error that stops the pen or a failed load, then ink still saving, then a failure the user can dismiss, and only then a failed call.
    Each notice ahead of the call clears by itself or has a close, so the call is never hidden for good; a failed call that cannot be retried has a close too.
-   The call stage floats `CallStageNotice` in the band its header always keeps above the tiles, so a notice never reaches a control of the stage.
+   The call stage floats `CallStageNotice` over the band above the tiles, which is one row tall with or without a notice, so nothing moves.
+   A notice taller than that row hangs over the top of the stage, and what must be pressed at the top of a tile, and its microphone mark, moves below it (`StageCover`).
    From 720 px of stage width it sits beside the count and timer; under that it takes their place, and the "being transcribed" mark stays visible beside it.
    There no sound either way comes first, then what failed, then a broadcast still to start, then lines that clear themselves, then people not connected yet, and last an unstable connection.
    Where a large text size would leave the message no readable width, its button becomes an icon (`StatusAction`), and a tap on the icon or the words opens the whole message where it is cut.
@@ -37,4 +38,4 @@ This is the rule that answers both.
 - `AppInput.errorText` and `helperText`: `client/packages/design_system/lib/src/components/forms/input.dart`.
 - The notice pill and its severities: `client/packages/app/lib/src/widgets/status_pill.dart`; `StatusBanner` is the same pill in flow, with a timer per severity.
 - The canvas: `canvas_notice.dart` for the floating slot; the anchored chips are `canvas_outside_board_notice.dart` and the hidden-ink chip in `canvas_zoom_indicator.dart`.
-- The call stage: `call_stage_notice.dart` picks the notice and its order, `call_stage_header.dart` keeps the band it floats in. `CallAudioBanner` is rule 4 and stays in flow under it.
+- The call stage: `call_stage_notice.dart` picks the notice and its order, `call_stage_header.dart` places it over the band and the stage. `CallAudioBanner` is rule 4 and stays in flow; while one is up a notice starts below it, and the count and timer stay.

@@ -19,6 +19,7 @@ use crate::ids::UserId;
 use crate::media;
 use crate::ratelimit::Class;
 use crate::store::AttachmentSummary;
+use crate::video_sizes;
 
 #[derive(Deserialize)]
 pub(super) struct SelectRequest {
@@ -102,6 +103,7 @@ pub(crate) async fn store_gif(
         .await?;
     drop(placing);
     drop(reservation);
+    let video = video_sizes::of_new(&state.store, &state.media, &sha256, content_type).await;
     Ok(AttachmentDto::from(AttachmentSummary {
         id: hex_id,
         filename,
@@ -110,6 +112,8 @@ pub(crate) async fn store_gif(
         spoiler: false,
         voice: None,
         transcript: None,
+        video,
+        gif: None,
         original: None,
     }))
 }

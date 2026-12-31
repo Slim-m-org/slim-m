@@ -48,7 +48,7 @@ This was deliberately not fixed autonomously. Constructing it turns a dormant pa
 - **Play internal testers.** There is no Play Developer API credential anywhere on this box; `~/.secrets/slim-m/` holds only the Firebase service account, which is scoped to messaging. Tester lists live in Play Console and each tester must accept an opt-in link.
 - **Reviewer protection on the `release` and `testflight` GitHub Environments.** They exist and are ungated.
 - **An optional GPG signing secret** for the Linux client checksums.
-- **Making the `slim-m-voice-bridge` package public on GHCR**, once, after its first publish. Until then self-hosters cannot pull the image. The steps are in [RELEASING.md](RELEASING.md#server-server-vversion).
+- **Making the `slim-m-voice-bridge` and `slim-m-video-transcoder` packages public on GHCR**, once, after their first publish. Until then self-hosters cannot pull the images. The steps are in [RELEASING.md](RELEASING.md#server-server-vversion).
 
 ## 5. Continuous deployment now reaches production without a human
 
@@ -388,7 +388,7 @@ No release-PR conflict of the kind sections 6 and 9 describe has recurred; the o
 ## 21. Invite links are https, with a landing page (updated 2026-10-18)
 
 The web client is now an optional image (`slim-m-web`, `COMPOSE_PROFILES=web`, routed at `/app`), and the live deployment serves it.
-Invites are shared as `https://<server>/invite/<code>`: the server answers that path with a small self-contained page showing the space and offering "Open in slim-m" (`slimm://join`), "Open in browser" (shown only when `/app/version.json` answers, so a deployment without the web client degrades to the app and download links) and the downloads.
+Invites are shared as `https://<server>/invite/<code>`: the server answers that path with a small self-contained page showing the space and offering "Open in app" (`slimm://join`), "Open in web" (left out when `/app/version.json` says there is no web client, so such a deployment degrades to the app and download links) and the downloads.
 The `slimm://` form is still accepted wherever a link is pasted or tapped, and the https form is accepted when pasted into "join a server".
 A proxy that routes only some paths to the server (the live Traefik rule keeps `/app`, `/privacy` and `/support` elsewhere) needs nothing extra, because `/invite/` falls to the server.
 
@@ -401,7 +401,7 @@ The browser that comes back from Discord has no slim session, so only the app ca
 `GET /links/discord/callback` now links nothing.
 It trades the code, reads the Discord account and holds it as a pending link under a fresh one-time handoff code, whose hash is all the server keeps (`link_handoffs`, migration 0180).
 The starter never sees that code, which is what the state they hold could not give.
-The page it answers hands back to the app with an "Open slim-m" button on `slimm://discord-link?code=`, an "Open in browser" button on the web client's `/app/#/link/discord?code=` (shown only when `/app/version.json` answers), and the code itself, to paste into the dialog that "Link" opens under Settings, Connections.
+The page it answers hands back to the app with an "Open in app" button on `slimm://discord-link?code=`, an "Open in web" button on the web client's `/app/#/link/discord?code=` (left out when `/app/version.json` says there is no web client), and the code itself, to paste into the dialog that "Link" opens under Settings, Connections.
 `POST /me/links/discord/complete` finishes it with the app's own bearer.
 It links only when that bearer is the account that started the link, and any other caller gets a 404 that reads like a wrong or expired code and spends the pending link.
 A code works once and lives ten minutes, like the state.

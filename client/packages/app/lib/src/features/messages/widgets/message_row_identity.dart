@@ -16,11 +16,12 @@ import '../../../format.dart';
 import '../../settings/providers/display_density.dart';
 import '../../settings/providers/display_preferences.dart';
 import '../../members/providers/user_profiles.dart';
-import '../../move_server/providers/move_server_words.dart';
+import '../../move_server/widgets/copied_mark.dart';
 import '../providers/posted_as.dart';
 import 'author_avatar.dart';
 import 'author_label.dart';
 import 'author_profile_tap_target.dart';
+import '../../members/widgets/name_ground.dart';
 import '../../members/widgets/role_color.dart';
 
 /// `HH:mm` or a 12-hour equivalent, following [use24Hour]. Fixed width
@@ -320,9 +321,13 @@ class MessageRowHeader extends ConsumerWidget {
     this.assumeBot = false,
     this.nameReserve = 0,
     this.dated = false,
+    this.ground = NameGround.message,
   });
 
   final Message message;
+
+  /// The row the name lies on.
+  final NameGround ground;
 
   /// Passed to [MessageTimeMark.dated].
   final bool dated;
@@ -363,7 +368,7 @@ class MessageRowHeader extends ConsumerWidget {
       resolution: resolution,
       posted: posted,
     );
-    final nameColor = memberNameColor(resolution.profile, tokens.surfaceBase);
+    final nameColor = memberNameColor(resolution.profile, ground.of(context));
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.s4),
       child: Row(
@@ -398,7 +403,7 @@ class MessageRowHeader extends ConsumerWidget {
           ],
           if (resolution.profile case final person? when person.isImported) ...[
             const SizedBox(width: AppSpacing.s4),
-            AppBadge(variant: AppBadgeVariant.tag, label: cameFrom(person)),
+            CopiedMark(person),
           ],
           if (resolution.profile?.trial ?? false) ...[
             const SizedBox(width: AppSpacing.s8),

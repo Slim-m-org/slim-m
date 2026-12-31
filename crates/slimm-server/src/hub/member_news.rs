@@ -30,7 +30,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::TypingStopped { .. }
         | Event::Canvas(_)
         | Event::Message(_)
-        | Event::EphemeralMessage { .. }
+        | Event::BotReply(_)
         | Event::ThreadChanged { .. }
         | Event::ThreadMembersChanged { .. }
         | Event::DmChanged { .. }
@@ -57,9 +57,6 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::CallCard(_)
         | Event::CallKeys(_)
         | Event::InteractionCreated { .. }
-        | Event::InteractionAnswered { .. }
-        | Event::InteractionForm { .. }
-        | Event::CommandTaken { .. }
         | Event::ConnectorRun(_)
         | Event::ModuleRoomChanged(_)
         // A bot never waits.
@@ -68,10 +65,12 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::SessionRevoked(_)
         | Event::AccountSessionsRevoked { .. }
         | Event::NewDeviceSignIn { .. }
+        | Event::SpaceListChanged { .. }
         | Event::ReadStateChanged { .. }
         | Event::NotificationOverrideChanged { .. }
         | Event::CategoryMuteChanged { .. }
         | Event::BlocksChanged { .. }
+        | Event::HostChanged { .. }
         | Event::AccountNotificationsChanged { .. }
         | Event::CallRingDeclined(_)
         // Names nobody.
@@ -91,6 +90,7 @@ pub(crate) fn news_about(event: &Event) -> Option<UserId> {
         | Event::ReportsChanged
         | Event::JoinRequestsChanged
         | Event::AdminAlertsChanged
+        | Event::ImportChanged
         | Event::Park(_) => None,
     }
 }

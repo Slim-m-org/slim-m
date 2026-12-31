@@ -77,7 +77,7 @@ No message is pushed to an account that waits.
 The screens are in `features/join_wait`.
 `JoinWaitController` decides whether the account waits, `SyncHold` keeps the socket closed meanwhile, and the router sends every other page to `/waiting`.
 The app remembers per server that the account waits, so the next start opens on the waiting screen instead of a broken connection.
-Whoever may let people in finds them under Space settings, Joining, and a banner above the shell says that somebody waits.
+Whoever may let people in finds them under Space settings, Joining and invites, and a banner above the shell says that somebody waits.
 Everything else about joining is on that page as well.
 
 An app from before the checks does not know the code: it shows an almost empty channel list and "Offline, retrying" until the account is in.

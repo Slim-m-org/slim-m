@@ -11,6 +11,7 @@ use slimm_discord::ids::Snowflake;
 
 use super::caller::{Ask, At, Caller, switch};
 use super::threads::Thread;
+use crate::arrange::Arrange as _;
 use crate::discord::Discord;
 use crate::discord::fault::{Answer, OrUnknown};
 use crate::discord::view::is_archived;
@@ -54,7 +55,7 @@ async fn shown(
         }
         all.push((person.user_id, one));
     }
-    all.sort_by_key(|(_, one)| one.user_id);
+    all.arrange_by_key(|(_, one)| one.user_id);
     Ok(all)
 }
 

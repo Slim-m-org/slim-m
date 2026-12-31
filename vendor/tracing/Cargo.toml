@@ -1,0 +1,40 @@
+# tracing 0.1.44 (Eliza Weisman and the Tokio contributors, MIT) without its `log` records; see README.md.
+[package]
+name = "tracing"
+version = "0.1.44"
+edition = "2018"
+rust-version = "1.65"
+license = "MIT"
+description = "tracing 0.1.44 whose macros make no records for the log crate"
+publish = false
+
+# The original's `log` cfg is renamed to one that is never set, so rustc must not report it.
+[lints.rust]
+unexpected_cfgs = "allow"
+
+[features]
+default = ["std", "attributes"]
+std = ["tracing-core/std"]
+attributes = ["tracing-attributes"]
+# Asked for by sqlx and axum. It does nothing here.
+log = []
+log-always = ["log"]
+async-await = []
+valuable = ["tracing-core/valuable"]
+max_level_off = []
+max_level_error = []
+max_level_warn = []
+max_level_info = []
+max_level_debug = []
+max_level_trace = []
+release_max_level_off = []
+release_max_level_error = []
+release_max_level_warn = []
+release_max_level_info = []
+release_max_level_debug = []
+release_max_level_trace = []
+
+[dependencies]
+pin-project-lite = "0.2.9"
+tracing-attributes = { version = "0.1.31", optional = true }
+tracing-core = { version = "0.1.36", default-features = false }

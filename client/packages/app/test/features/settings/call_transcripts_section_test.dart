@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The Space's call transcript settings (decision 0113): the mode and the
-/// retention window on the Voice pane, each patching only its own field, and
-/// the mode disabled with the reason when the server has no listener.
+/// Transcripts on the Calls page (decision 0113): the mode and how long the
+/// text is kept, each patching only its own field, and the reason once where
+/// the server has no listener.
 library;
 
 import 'dart:convert';
@@ -12,12 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
-import 'package:slimm_app/src/features/settings/screens/admin/space_voice_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_section_header.dart';
 import 'package:slimm_app/src/features/settings/widgets/settings_toggle_row.dart';
 import 'package:slimm_app/src/providers/providers.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/settings_select.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -109,6 +111,8 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await _frames(tester);
 }
 
+const _keep = 'Keep transcripts';
+
 final _voiceSwitch = find.byWidgetPredicate(
   (w) => w is SettingsToggleRow && w.label == 'Transcribe voice messages',
 );
@@ -140,8 +144,9 @@ void main() {
       ) async {
         final patches = await _open(tester, size: size, retentionDays: 7);
 
-        await _tap(tester, '90 days');
-        await _tap(tester, 'Forever');
+        await choose(tester, _keep, '90 days');
+        await _frames(tester);
+        await choose(tester, _keep, 'Forever');
 
         expect(patches, [
           {'call_transcript_retention_days': 90},
@@ -156,7 +161,7 @@ void main() {
   ) async {
     final patches = await _open(tester, retentionDays: 90);
 
-    await _tap(tester, '7 days');
+    await choose(tester, _keep, '7 days');
     expect(
       find.text('Delete call transcripts older than 7 days?'),
       findsOneWidget,
@@ -185,7 +190,6 @@ void main() {
   ) async {
     final patches = await _open(tester);
 
-    expect(find.text('Voice messages'), findsOneWidget);
     tester.widget<SettingsToggleRow>(_voiceSwitch).onChanged!(true);
     await _frames(tester);
     expect(patches, [
@@ -206,12 +210,35 @@ void main() {
     expect(patches, isEmpty);
   });
 
-  testWidgets('the retention card names call transcripts only', (tester) async {
-    await _open(tester, retentionDays: 90);
+  testWidgets(
+    'a server without any listener has one closed row, which says why '
+    'and still opens',
+    (tester) async {
+      final patches = await _open(
+        tester,
+        available: false,
+        voiceAvailable: false,
+        voiceStored: true,
+      );
+      expect(find.text('Transcripts'), findsOneWidget);
+      expect(find.text('Call transcripts'), findsNothing);
+      expect(find.text('Voice commands'), findsNothing);
 
-    expect(find.text('Call transcript retention'), findsOneWidget);
-    expect(find.text('Transcript retention'), findsNothing);
-  });
+      expect(
+        find.text('Needs the call listener, which this server is not running.'),
+        findsOneWidget,
+      );
+
+      await _tap(tester, 'Transcripts');
+      expect(find.text('Call transcripts'), findsOneWidget);
+      expect(find.text('Voice commands'), findsOneWidget);
+      tester.widget<SettingsToggleRow>(_voiceSwitch).onChanged!(false);
+      await _frames(tester);
+      expect(patches, [
+        {'transcribe_voice_messages': false},
+      ], reason: 'what was left on can still be switched off');
+    },
+  );
 
   testWidgets(
     'a stored-on voice switch can still be turned off without a listener',
@@ -247,18 +274,19 @@ void main() {
     },
   );
 
-  testWidgets('a failed load shows the error inside the retention card too', (
+  testWidgets('a failed load shows one error inside the transcripts card', (
     tester,
   ) async {
     await _open(tester, failSettings: true);
 
-    final inRetention = find.descendant(
+    final inCard = find.descendant(
       of: find.ancestor(
-        of: find.text('Call transcript retention'),
+        of: find.text('Transcripts'),
         matching: find.byWidgetPredicate((w) => w is SettingsSectionCard),
       ),
-      matching: find.text('Could not load this setting.'),
+      matching: find.text('Could not load these settings.'),
     );
-    expect(inRetention, findsOneWidget);
+    expect(inCard, findsOneWidget);
+    expect(find.text('Call transcripts'), findsNothing);
   });
 }

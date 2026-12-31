@@ -37,6 +37,10 @@ const double kComposerFoldWidth = 390;
 
 typedef _ComposerAction = (IconData icon, String label, VoidCallback onPressed);
 
+/// The box's own insets, public so a bar above it can put its ends over the box's buttons.
+const EdgeInsets kComposerBarPadding = EdgeInsets.fromLTRB(12, 5, 10, 5);
+const double kComposerBarBorder = 1;
+
 class ComposerActionBar extends ConsumerWidget {
   const ComposerActionBar({
     super.key,
@@ -156,12 +160,15 @@ class ComposerActionBar extends ConsumerWidget {
         key: const Key('composer-action-bar'),
         decoration: BoxDecoration(
           color: tokens.surfaceRaised,
-          border: Border.all(color: tokens.borderSubtle),
+          border: Border.all(
+            color: tokens.borderSubtle,
+            width: kComposerBarBorder,
+          ),
           borderRadius: BorderRadius.circular(AppRadii.card),
         ),
         child: ComposerScrollbarFrame(
           builder: (context, scrollController) => Padding(
-            padding: const EdgeInsets.fromLTRB(12, 5, 10, 5),
+            padding: kComposerBarPadding,
             child: recording
                 ? ComposerVoiceBar(
                     channelId: channelId,

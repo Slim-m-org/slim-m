@@ -127,7 +127,7 @@ impl ControlSocket {
 /// Answers one supervisor at a time, for as long as the process lives.
 pub(super) fn spawn(control: Control) {
     #[cfg(unix)]
-    tokio::spawn(async move {
+    crate::blocking::detached(async move {
         loop {
             match control.socket.0.accept().await {
                 Ok((stream, _)) => {
@@ -310,6 +310,7 @@ impl Control {
                 "could not write down what memory held"
             );
         }
+        self.state.discord_links.fall_asleep().await;
         let closed = tokio::time::timeout(CLOSE_WITHIN, self.state.store.close()).await;
         if closed.is_err() {
             tracing::warn!("the database did not close in time");

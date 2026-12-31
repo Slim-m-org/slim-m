@@ -147,7 +147,7 @@ void main() {
     );
   });
 
-  testWidgets('a delivered link finishes the link and opens Profile', (
+  testWidgets('a delivered link finishes the link and pushes no page', (
     tester,
   ) async {
     final rig = await _pump(tester);
@@ -160,7 +160,7 @@ void main() {
     expect(rig.completions.map(jsonDecode), [
       {'code': _code},
     ]);
-    expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+    expect(rig.location, Routes.channels);
     await _teardown(tester, rig);
   });
 
@@ -215,7 +215,7 @@ void main() {
   );
 
   testWidgets(
-    'the web client\'s redirect finishes the link and shows Profile',
+    'the web client\'s redirect finishes the link over the channels',
     (tester) async {
       final rig = await _pump(tester, light: false);
       rig.container.read(routerProvider).go(Routes.channels);
@@ -227,7 +227,7 @@ void main() {
       expect(rig.completions.map(jsonDecode), [
         {'code': _code},
       ]);
-      expect(rig.location, Routes.personalSettingsPane(connectionsPane));
+      expect(rig.location, Routes.channels);
       await _teardown(tester, rig);
     },
   );

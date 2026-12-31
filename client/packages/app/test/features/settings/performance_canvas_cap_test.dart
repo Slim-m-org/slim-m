@@ -14,10 +14,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart'
+    show canvasFoldKey;
 import 'package:slimm_app/src/providers/providers.dart';
-import 'package:slimm_app/src/features/settings/screens/admin/performance_screen.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
+
+import '../../support/async_wait.dart';
+import '../../support/settings_select.dart';
+import '../../support/space_screens.dart';
 
 const _tokens = api.TokenPair(
   userId: 'admin',
@@ -56,6 +61,14 @@ http.Response _json(Map<String, dynamic> body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+Future<void> openCanvas(WidgetTester tester) async {
+  final fold = find.byKey(canvasFoldKey);
+  await tester.ensureVisible(fold);
+  await tester.pump();
+  await tester.tap(fold);
+  await pumpFrames(tester, frames: 30);
+}
+
 void main() {
   testWidgets('the canvas cap section shows the current cap and patches a new '
       'one', (tester) async {
@@ -81,15 +94,11 @@ void main() {
     await tester.pumpWidget(_app(container));
     await tester.pumpAndSettle();
 
-    expect(find.text('Canvas object cap'), findsOneWidget);
-
-    // The section sits below the fold in the test viewport; scroll first.
-    await tester.ensureVisible(find.text('5,000'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('5,000'));
-    await tester.pumpAndSettle();
+    await openCanvas(tester);
+    await choose(tester, 'Objects on one canvas', '5,000');
 
     expect(patchedCaps, [5000]);
+    expect(find.text('5,000 objects'), findsOneWidget);
   });
 
   testWidgets('states the estimated memory consequence, grounded in the measured '
@@ -113,9 +122,10 @@ void main() {
     await tester.pumpWidget(_app(container));
     await tester.pumpAndSettle();
 
+    await openCanvas(tester);
     // The default cap (20,000) is a real measured anchor, not an extrapolation.
     expect(
-      find.textContaining('36.2 MB'),
+      find.text('About 36 MB of memory for each full canvas.'),
       findsOneWidget,
       reason: 'the 20,000 anchor is a real measurement, not a guess',
     );
@@ -126,31 +136,17 @@ void main() {
       reason: 'settings copy names no doc paths; the reasoning lives in code',
     );
 
-    await tester.ensureVisible(find.text('50,000'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('50,000'));
-    await tester.pumpAndSettle();
+    await choose(tester, 'Objects on one canvas', '50,000');
 
     // Past every measured anchor: the estimate must say so plainly.
-    expect(find.textContaining('36.2 MB'), findsNothing);
     expect(
-      find.textContaining('Past what was measured'),
+      find.textContaining('Very roughly'),
       findsOneWidget,
       reason: 'an extrapolated estimate must still say it is one',
     );
   });
 
-  AppSegmentedControl capControl(WidgetTester tester) =>
-      tester.widget<AppSegmentedControl>(
-        find.byWidgetPredicate(
-          (w) =>
-              w is AppSegmentedControl &&
-              w.semanticLabel == 'Canvas object cap',
-        ),
-      );
-
-  testWidgets('an off-preset cap gets its own selected segment and states the '
-      'real number', (tester) async {
+  testWidgets('an off-preset cap is a choice of its own', (tester) async {
     final client = MockClient((request) async {
       if (request.url.path == '/space/retention') {
         return _json({'retention_days': 0});
@@ -165,11 +161,10 @@ void main() {
 
     await tester.pumpWidget(_app(container));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('5,000'));
+    expect(find.text('1,000 objects'), findsOneWidget);
+    await openCanvas(tester);
 
-    final control = capControl(tester);
-    expect(control.options[control.selectedIndex].label, '1,000');
-    expect(find.textContaining('1,000 objects'), findsOneWidget);
+    expect(shownChoice(tester, 'Objects on one canvas'), '1,000');
   });
 
   testWidgets('a failed cap load shows a retryable error, not a default '
@@ -195,8 +190,9 @@ void main() {
     await tester.pumpWidget(_app(container));
     await tester.pumpAndSettle();
 
+    await openCanvas(tester);
     expect(find.text('Could not load the canvas object cap.'), findsOneWidget);
-    expect(find.text('20,000'), findsNothing);
+    expect(find.textContaining('20,000'), findsNothing);
 
     final retry = find.descendant(
       of: find.widgetWithText(
@@ -206,11 +202,11 @@ void main() {
       matching: find.text('Retry'),
     );
     await tester.ensureVisible(retry);
+    await tester.pump();
     await tester.tap(retry);
     await tester.pumpAndSettle();
 
     expect(find.text('Could not load the canvas object cap.'), findsNothing);
-    await tester.ensureVisible(find.text('10,000'));
-    expect(capControl(tester).selectedIndex, 1);
+    expect(shownChoice(tester, 'Objects on one canvas'), '10,000');
   });
 }

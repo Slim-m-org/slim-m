@@ -23,6 +23,7 @@ import 'package:slimm_app/src/providers/admin_providers.dart' show botsProvider;
 import '../../support/async_wait.dart';
 import '../../support/bot_menu.dart';
 import '../../support/fake_api.dart';
+import '../../support/space_screens.dart';
 
 const _newToken = 'slimbot_fresh0123456789';
 
@@ -162,10 +163,10 @@ void main() {
 
     expect(posted, ['/bots/bot-helper/token']);
     expect(find.textContaining(_newToken), findsOneWidget);
-    await tester.tap(find.widgetWithText(AppButton, 'Copy env block'));
+    await tester.tap(find.byTooltip('Copy .env lines'));
     await tester.pump();
     expect(copied, contains('SLIMM_BOT_TOKEN=$_newToken'));
-    expect(find.text('For a slim-m bot'), findsNothing, reason: 'one token');
+    expect(find.text('Discord token'), findsNothing, reason: 'one token');
 
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     await tester.pumpAndSettle();
@@ -196,25 +197,24 @@ void main() {
       await pumpFrames(tester, frames: 30);
 
       final order = [
-        'For a slim-m bot',
+        'Token',
         _newToken,
-        'For a bot written for Discord',
+        'Discord token',
         theirs,
-      ].map((text) => tester.getRect(find.text(text)).top).toList();
-      expect(order, [...order]..sort());
+      ].map((text) => tester.getRect(find.text(text)).center.dy).toList();
+      expect(order[1], moreOrLessEquals(order[0], epsilon: 1));
+      expect(order[3], moreOrLessEquals(order[2], epsilon: 1));
+      expect(order[2], greaterThan(order[1]));
       for (final label in [
         'Copy token',
         'Copy Discord token',
         'Copy address',
       ]) {
-        await tester.tap(find.widgetWithText(AppButton, label));
+        await tester.tap(find.byTooltip(label));
         await tester.pump();
       }
       expect(copied, [_newToken, theirs, 'http://localhost:8080']);
-      expect(
-        find.text('Address, instead of https://discord.com'),
-        findsOneWidget,
-      );
+      expect(find.text('http://localhost:8080'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.widgetWithText(AppButton, 'Done'));
@@ -320,12 +320,16 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
+    await openCreateSheet(tester, 'Create bot');
     await tester.enterText(find.byType(TextField).first, 'helper2');
-    await tester.tap(find.widgetWithText(AppButton, 'Create bot'));
+    await tester.tap(createSubmit('Create bot'));
     await tester.pumpAndSettle();
     final create = find.widgetWithText(AppButton, 'Create bot');
     expect(tester.widget<AppButton>(create).onPressed, isNull);
-    expect(find.text('Copy or dismiss the token above first.'), findsOneWidget);
+    expect(
+      find.text('Press Done before you create another bot.'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.widgetWithText(AppButton, 'Done'));
     await tester.pumpAndSettle();

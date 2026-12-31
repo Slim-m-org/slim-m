@@ -26,6 +26,7 @@ use super::messages::row::{IdProbe, NewRow, insert_message_row, may_answer, prob
 use super::poll_runoff::Runoff;
 use super::read_state::mark_read_by_author;
 use super::{SendRules, Sent, Store, now_ms};
+use crate::arrange::Arrange as _;
 use crate::hidden_chars::draws_nothing;
 use crate::ids::{ChannelId, MessageId, UserId};
 
@@ -211,6 +212,7 @@ impl Store {
             slow_mode_window_ms,
             read_by_author,
             hides_previews,
+            to_discord: _,
             wake,
         } = rules.into();
         let NewPoll {
@@ -384,7 +386,7 @@ impl Store {
             }
             (Ballot::Ranked(ranking), PollKind::Ranked) => ranking,
             (Ballot::Several(mut picks), PollKind::Several) => {
-                picks.sort_unstable();
+                picks.arrange();
                 picks
             }
             (_, kind) => return Err(VoteError::WrongBallot(kind)),

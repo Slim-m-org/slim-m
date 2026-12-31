@@ -236,7 +236,7 @@ pub(crate) async fn change(
     });
     let state = view.voice_state(bot, Some(channel)).await?;
     let server = server_update(&token, guild, origin);
-    tokio::spawn(bridge::follow(
+    crate::blocking::detached(bridge::follow(
         discord.clone(),
         native.lookup(),
         call,

@@ -11,8 +11,9 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-const Duration _window = Duration(milliseconds: 300);
-const double _slop = 24;
+/// How soon, and how near, a second press makes a double click.
+const Duration kDoubleClickWindow = Duration(milliseconds: 300);
+const double kDoubleClickSlop = 24;
 
 /// Calls [onDoubleClick] once the second primary press lands within the
 /// window and slop of the first one that started on [child].
@@ -77,7 +78,7 @@ class _DoubleClickDetectorState extends State<DoubleClickDetector> {
     _firstPointer = e.pointer;
     _firstAt = e.position;
     _firstTime = e.timeStamp;
-    _expiry = Timer(_window, _disarm);
+    _expiry = Timer(kDoubleClickWindow, _disarm);
     _routed = true;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobal);
   }
@@ -99,8 +100,8 @@ class _DoubleClickDetectorState extends State<DoubleClickDetector> {
       return;
     }
     if (!_isPrimaryDown(e) || _secondPointer != null) return;
-    final close = (e.position - _firstAt).distance <= _slop;
-    if (close && e.timeStamp - _firstTime <= _window) {
+    final close = (e.position - _firstAt).distance <= kDoubleClickSlop;
+    if (close && e.timeStamp - _firstTime <= kDoubleClickWindow) {
       _secondPointer = e.pointer;
       _expiry?.cancel();
     } else {

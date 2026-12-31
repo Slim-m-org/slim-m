@@ -16,8 +16,10 @@ import 'audio_engine_line.dart';
 import 'broadcast_bridge.dart';
 import 'camera_switching.dart' show CameraTrackFactory;
 import 'camera_devices.dart';
+import 'call_seal.dart';
 import 'camera_join.dart';
 import 'desktop_sources.dart';
+import 'freed_memory.dart';
 import 'input_gate.dart';
 import 'join_audio_probe.dart';
 import 'join_timings.dart';
@@ -28,6 +30,7 @@ import 'mic_recovery.dart';
 import 'mic_release.dart';
 import 'pulse_audio.dart';
 import 'replaced_captures.dart';
+import 'sealed_room.dart';
 import 'share_audio_isolation.dart';
 import 'signal_route.dart';
 import 'start_bitrate_room.dart';
@@ -38,6 +41,7 @@ import 'voice_audio_session.dart';
 import 'voice_call_flow.dart';
 import 'voice_health_watch.dart';
 import 'voice_input_gate.dart';
+import 'voice_join_mic.dart';
 import 'voice_listener_audio.dart';
 import 'voice_log.dart';
 import 'voice_mic_readiness.dart';
@@ -56,10 +60,14 @@ import 'audio_device_switching.dart';
 /// Builds the LiveKit room a session drives. The injection seam.
 typedef RoomFactory = lk.Room Function();
 
+/// Builds the room of an encrypted call around its [CallSeal].
+typedef SealedRoomFactory = lk.Room Function(CallSeal seal);
+
 /// Builds every collaborator of a [VoiceSession] and holds what they share.
 class VoiceSessionCore {
   VoiceSessionCore({
     RoomFactory? roomFactory,
+    SealedRoomFactory? sealedRoomFactory,
     BroadcastBridge? broadcast,
     DesktopSources? desktopSources,
     CameraDevices? cameraDevices,
@@ -83,11 +91,16 @@ class VoiceSessionCore {
     VoiceAudioSession? audioSession,
     bool Function()? mayConfigureInputGate,
     ReplacedCaptures? replacedCaptures,
+    FreedMemory? freedMemory,
   })  : replaced = replacedCaptures ?? ReplacedCaptures(),
+        // An injected room has nothing native behind it that was freed.
+        freedMemory = freedMemory ??
+            (roomFactory == null ? FreedMemory() : FreedMemory.untouched()),
         audioSession = audioSession ?? VoiceAudioSession(),
         joinTimings = joinTimings ?? JoinTimings(),
         signal = SignalRoute(signalOpen ?? (_, __) async => null) {
     createRoom = roomFactory ?? _buildRoom;
+    createSealedRoom = sealedRoomFactory ?? _buildSealedRoom;
     listener = VoiceListenerAudio(
       VoiceListenerAudioHost(
         room: () => flow.room,
@@ -136,6 +149,7 @@ class VoiceSessionCore {
     );
     devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;
+    final onPhone = mobile ?? lk.lkPlatformIsMobile();
     readiness = VoiceMicReadiness(
       VoiceMicReadinessHost(
         hasRoom: () => flow.room != null,
@@ -146,7 +160,7 @@ class VoiceSessionCore {
         diag: diag,
       ),
       grace: micReleaseGrace,
-      mobile: mobile ?? lk.lkPlatformIsMobile(),
+      mobile: onPhone,
     );
     micRecovery = VoiceMicRecovery(
       VoiceMicRecoveryHost(
@@ -173,6 +187,20 @@ class VoiceSessionCore {
       // An injected room has no sound stack to watch unless a test brings one.
       watchDevices: audioDevices != null || roomFactory == null,
       osMicBlocked: osMicBlocked,
+    );
+    joinMic = VoiceJoinMic(
+      VoiceJoinMicHost(
+        wanted: (asked) =>
+            readiness.mayPublish && micRecovery.wantedAtJoin(asked),
+        enable: () => micRecovery.setEnabled(true),
+        options: plainOpenOptions,
+        applyGate: () => unawaited(micGate.apply()),
+        note: (line) => joinProbe.noteEvent(line),
+      ),
+      mic,
+      early: !onPhone && !LiveKitMicPort.recordsUntilToldToStop,
+      // An injected room has no native capture behind it, unless a test brings a microphone.
+      opensAhead: roomFactory == null || micPort != null,
     );
     share = VoiceScreenShare(
       VoiceScreenShareHost(
@@ -245,10 +273,14 @@ class VoiceSessionCore {
   /// The microphone captures this session's swaps replaced, freed when its call ends.
   final ReplacedCaptures replaced;
 
+  /// Told whenever a share or a whole call was let go of.
+  final FreedMemory freedMemory;
+
   /// Why the last attempt failed; see [VoiceSession.lastError].
   Object? lastError;
 
   late final RoomFactory createRoom;
+  late final SealedRoomFactory createSealedRoom;
   late final VoiceCallFlow flow;
 
   /// Lets other audio keep playing in a call that asks for it.
@@ -260,6 +292,7 @@ class VoiceSessionCore {
   late final VoiceInputGate micGate;
   late final VoiceMicReadiness readiness;
   late final VoiceMicRecovery micRecovery;
+  late final VoiceJoinMic joinMic;
   late final VoiceScreenShare share;
   late final VoiceStatsWiring stats;
   late final VoiceVideoReceive video;
@@ -304,6 +337,12 @@ class VoiceSessionCore {
   /// Settings has chosen; see [VoiceAudioDevices].
   lk.Room _buildRoom() => buildRoomWithStartBitrate(
         devices.switching.roomOptions(receiveRoomOptions()),
+        signal: signal,
+      );
+
+  lk.Room _buildSealedRoom(CallSeal seal) => buildSealedRoom(
+        devices.switching.roomOptions(receiveRoomOptions()),
+        seal,
         signal: signal,
       );
 

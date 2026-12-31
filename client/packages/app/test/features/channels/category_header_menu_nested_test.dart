@@ -145,6 +145,8 @@ void main() {
     await pumpFrames(tester);
 
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList(collapsedCategoriesKey), ['music']);
+    expect(prefs.getStringList(collapsedCategoriesStorageKey(_tokens.userId)), [
+      'music',
+    ]);
   });
 }

@@ -15,8 +15,8 @@ import 'admin_setup_steps.dart';
 /// Wider than the member welcome card: the sections are settings panes.
 const double kAdminSetupCardWidth = 640;
 
-/// The tallest step fits without scrolling; every step uses it so the footer never jumps.
-const double kAdminSetupCardHeight = 640;
+/// As tall as the window allows up to this; one height for every step, so the footer never jumps.
+const double kAdminSetupCardHeight = 760;
 
 class AdminSetupFlow extends ConsumerStatefulWidget {
   const AdminSetupFlow({super.key});
@@ -67,6 +67,7 @@ class _AdminSetupFlowState extends ConsumerState<AdminSetupFlow> {
       subtitle: _step.subtitle,
       cardWidth: kAdminSetupCardWidth,
       cardHeight: kAdminSetupCardHeight,
+      bodyGap: 0,
       continueLabel: last ? 'Finish' : 'Continue',
       onContinue: _next,
       skipLabel: 'Close',

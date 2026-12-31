@@ -37,8 +37,14 @@ class AppSheetHeader extends StatelessWidget {
   final Widget? trailing;
   final EdgeInsetsGeometry padding;
 
+  /// A header's tooltips open above it, as below lies the caption or the first field.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TooltipTheme(
+        data: TooltipTheme.of(context).copyWith(preferBelow: false),
+        child: Builder(builder: _header),
+      );
+
+  Widget _header(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

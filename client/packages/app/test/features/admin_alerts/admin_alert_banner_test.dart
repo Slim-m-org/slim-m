@@ -11,6 +11,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/admin_alerts/providers/admin_alerts.dart';
 import 'package:slimm_app/src/features/admin_alerts/widgets/admin_alert_banner_host.dart';
 import 'package:slimm_app/src/routing/routes.dart';
+import 'package:slimm_app/src/routing/space_panes.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/mid_flight_capture.dart';
@@ -41,7 +42,7 @@ Future<GoRouter> _pump(
         ),
       ),
       GoRoute(
-        path: Routes.adminStorage,
+        path: Routes.spaceSettings,
         builder: (context, state) => const Text('storage pane'),
       ),
     ],
@@ -98,7 +99,7 @@ void main() {
     await tester.tap(find.byKey(const Key('admin-alert-view')));
     await _settle(tester);
 
-    expect(router.state.uri.path, Routes.adminStorage);
+    expect(router.state.uri.path, Routes.spaceSettings);
   });
 
   testWidgets('a recovered alert shows no banner', (tester) async {
@@ -214,8 +215,15 @@ void main() {
         api.AdminAlert(kind: kind, subject: '', detail: '', raisedAt: 1);
     expect(
       adminAlertPlace(of(claimRequestsAlert)),
-      Routes.adminAccountRecovery,
+      Routes.spaceSettingsPane(SpacePane.joining),
     );
-    expect(adminAlertPlace(of('disk_low')), Routes.adminStorage);
+    expect(
+      adminAlertPlace(of('disk_low')),
+      Routes.spaceSettingsPane(SpacePane.storage),
+    );
+    expect(
+      adminAlertPlace(of('push_relay')),
+      Routes.spaceSettingsPane(SpacePane.health),
+    );
   });
 }

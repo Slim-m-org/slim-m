@@ -165,7 +165,7 @@ class CompactChannelAppBar extends ConsumerWidget
       titleSpacing: 0,
       title: _Title(
         name: channel?.name ?? '',
-        topic: departure?.label ?? channel?.topic,
+        topic: departure?.label ?? channel?.about,
         isVoice: isVoice,
         glyph: ChannelGlyphKind.of(channel?.kind ?? 'text'),
         restricted: channel?.restricted ?? false,

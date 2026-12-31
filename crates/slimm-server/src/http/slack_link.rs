@@ -171,6 +171,8 @@ async fn complete(
         .link_slack_account(ctx.user_id, &account, identity);
     if let Some(claim) = linked.await.map_err(|err| link_error(SLACK, err))? {
         import::announce_claim(&state, ctx.user_id, claim).await;
+    } else {
+        import::link_changed(&state).await?;
     }
     super::joining::links_changed(&state, &ctx).await?;
     Ok(Json(account.into()))
@@ -182,8 +184,11 @@ async fn unlink(
     Authed(ctx): Authed,
 ) -> Result<StatusCode, ApiError> {
     enforce(&state, &parts, Some(&ctx), Class::Write)?;
-    state.store.unlink_account(ctx.user_id, SLACK).await?;
+    let was_linked = state.store.unlink_account(ctx.user_id, SLACK).await?;
     super::joining::links_changed(&state, &ctx).await?;
+    if was_linked {
+        import::link_changed(&state).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

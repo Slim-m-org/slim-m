@@ -16,7 +16,7 @@ import time
 
 from e2e_voice_volume import loudest_output
 
-VOICE_LABEL = "Volume for you"
+VOICE_LABEL = "Voice volume"
 SCREEN_LABEL = "Stream volume"
 MEASURE_SECONDS = 3
 MEASURE_TRIES = 3

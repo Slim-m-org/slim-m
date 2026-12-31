@@ -9,6 +9,7 @@
   const title = document.getElementById("found-title");
   const choices = document.getElementById("choices");
   const note = document.getElementById("found-note");
+  const bare = document.getElementById("found-bare");
 
   const problems = {
     empty: "Paste an invite link or address first.",
@@ -65,25 +66,19 @@
 
   function show(place) {
     const host = place.server.replace(/^https?:\/\//, "");
-    const app = link("Get the app", "/start/app/", "");
-    if (place.code) {
-      const query = `server=${encodeURIComponent(place.server)}&code=${encodeURIComponent(place.code)}`;
-      const page = `${place.server}/invite/${encodeURIComponent(place.code)}`;
-      title.textContent = `Your invite to ${host}`;
-      choices.replaceChildren(
-        link("Open the invite", page, "btn main"),
-        link("I have the app", `slimm://join?${query}`, "btn"),
-      );
-      note.replaceChildren('Nothing happened? Use "Open the invite". It also has the app for your device.');
-    } else {
-      title.textContent = host;
-      choices.replaceChildren(link("Open in the browser", `${place.server}/app/`, "btn main"));
-      note.replaceChildren(
-        `If the browser version doesn't open, use the app: choose "Connect to a Space" and enter ${host}. `,
-        "You'll usually need an invite code too. ",
-        app,
-      );
-    }
+    const server = encodeURIComponent(place.server);
+    const code = place.code && encodeURIComponent(place.code);
+    // The Space's own page goes straight on to its web client, and says so where there is none.
+    const web = `${place.server}/${code ? `invite/${code}` : ""}#web`;
+    title.textContent = code ? `Your invite to ${host}` : host;
+    choices.replaceChildren(
+      link("Open in app", `slimm://join?server=${server}${code ? `&code=${code}` : ""}`, "btn main"),
+      link("Open in web", web, "btn"),
+    );
+    note.replaceChildren(
+      "Nothing opened? ", link("Get the app", "/start/app/", ""), " or ", link("Open in web", web, ""),
+    );
+    bare.hidden = Boolean(code);
     found.hidden = false;
     title.focus();
   }

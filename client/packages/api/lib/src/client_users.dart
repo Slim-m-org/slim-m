@@ -177,4 +177,22 @@ extension SlimmApiUsers on SlimmApi {
         '/users/$userId/banner',
         query: version == null ? null : {'v': '$version'},
       );
+
+  /// Uploads (or replaces) the picture on the caller's call tile, which stands on it from then on.
+  Future<UserProfile> uploadCallTilePicture(List<int> bytes) async {
+    final json = await send('POST', '/me/call-tile-picture', bytes: bytes);
+    return UserProfile.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Removes that picture; a tile that stood on it is the banner again.
+  Future<void> deleteCallTilePicture() =>
+      send('DELETE', '/me/call-tile-picture', expectNoContent: true);
+
+  /// Fetches the bytes of the picture on a user's call tile; 404 for a user with none.
+  /// [version] is the profile's `call_tile_picture_updated_at`, as for [fetchBanner].
+  Future<FetchedBytes> fetchCallTilePicture(String userId, {int? version}) =>
+      fetchBytes(
+        '/users/$userId/call-tile-picture',
+        query: version == null ? null : {'v': '$version'},
+      );
 }

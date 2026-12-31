@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 """Every media file a snapshot references, as (directory, name, size or None, sha256 or None).
 
-A sealed attachment is named, sized and digested as stored, a plain one by its own sha256, and
+A sealed attachment is named, sized and digested as stored, a plain one by its own sha256 unless
+a smaller file took its place, which has a recorded one, and
 a picture as its profile_files row records it; backup_side_files.py adds the banners, icons,
 linked pictures, kept originals and set-aside ciphertext. The backup, the drill, the restore
 and the mirror prune all read the files from here, so they agree on what a snapshot needs.
@@ -15,13 +16,23 @@ import sqlite_read_only
 ATTACHMENTS, AVATARS = "attachments", "avatars"
 
 
+def _stored_attachments(conn):
+    """(sha256, suffix, size, digest or None) of each attachment row; full_size says a smaller file
+    took its place, which has a digest of its own."""
+    have = {row[1] for row in conn.execute("PRAGMA table_info(attachments)")}
+    small = "full_size, small_sha256" if "full_size" in have else "0, NULL"
+    rows = conn.execute(f"SELECT sha256, size, {small} FROM attachments").fetchall()
+    return [(blob, backup_side_files.SMALL_SUFFIX if full else "", size,
+             path_guard.sha256_hex(digest) if digest else None) for blob, size, full, digest in rows]
+
+
 def attachment_files(conn):
     """(files, malformed): the file of each attachment row, and why a row named none."""
     sealed = sealed_names.SealedBlobs(conn)
     files, malformed = [], list(sealed.malformed)
-    for blob, size in conn.execute("SELECT sha256, size FROM attachments").fetchall():
+    for blob, suffix, size, small in _stored_attachments(conn):
         try:
-            files.append((ATTACHMENTS, *sealed.content_file(path_guard.sha256_hex(blob), "", size)))
+            files.append((ATTACHMENTS, *sealed.content_file(path_guard.sha256_hex(blob), suffix, size, small)))
         except path_guard.PathValidationError as error:
             malformed.append(str(error))
     return files, malformed
@@ -36,13 +47,13 @@ def plain_twins(conn):
     """
     sealed = sealed_names.SealedBlobs(conn)
     twins = []
-    for blob, size in conn.execute("SELECT sha256, size FROM attachments").fetchall():
+    for blob, suffix, size, small in _stored_attachments(conn):
         try:
             digest = path_guard.sha256_hex(blob)
         except path_guard.PathValidationError:
             continue
-        if sealed.only_set_aside(digest, ""):
-            twins.append((ATTACHMENTS, digest, size, digest))
+        if sealed.only_set_aside(digest, suffix):
+            twins.append((ATTACHMENTS, digest + suffix, size, small if suffix else digest))
     return twins
 
 

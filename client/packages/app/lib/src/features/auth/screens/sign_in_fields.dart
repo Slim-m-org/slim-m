@@ -7,9 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../members/providers/profile_copy_controller.dart';
+import '../../members/widgets/profile_source_picker.dart';
 import '../widgets/join_expectations.dart';
 import '../widgets/sign_in_credential_fields.dart';
 import '../widgets/sign_in_error.dart';
+import 'sign_in_cursor.dart';
 import 'sign_in_form_parts.dart';
 import 'sign_in_join_steps.dart';
 
@@ -35,6 +38,12 @@ class SignInFields extends StatelessWidget {
     required this.onSubmit,
     required this.onEdited,
     required this.onRecoverAccount,
+    required this.profileFrom,
+    required this.onProfileFrom,
+    required this.space,
+    required this.choosePassword,
+    this.wayOn,
+    this.cursor,
   });
 
   final HeldInvite invite;
@@ -63,6 +72,18 @@ class SignInFields extends StatelessWidget {
   final VoidCallback onEdited;
   final VoidCallback onRecoverAccount;
 
+  /// The Space a new account's profile comes from; null starts fresh.
+  final ProfileSource? profileFrom;
+  final ValueChanged<ProfileSource?> onProfileFrom;
+
+  /// What sentences call this Space.
+  final String space;
+  final Widget? wayOn;
+  final SignInCursor? cursor;
+
+  /// Whether the create step emptied the password, so the notice asks for one.
+  final bool choosePassword;
+
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -73,6 +94,8 @@ class SignInFields extends StatelessWidget {
         creatingAccount: creatingAccount,
         noAccountNamed: noAccountNamed,
         push: !showsInvite,
+        space: space,
+        choosePassword: choosePassword,
       ),
       // Each band brings its own gap, so a step not yet open leaves none behind.
       if (!showsInvite || errorFor(SignInErrorField.invite) != null)
@@ -86,6 +109,8 @@ class SignInFields extends StatelessWidget {
           onChanged: onInviteChanged,
           onSubmit: onInviteSubmit,
         ),
+      if (creatingAccount && showAccount && !trial)
+        JoinProfileChoice(selected: profileFrom, onChanged: onProfileFrom),
       AppRevealBand(
         child: showAccount
             ? Padding(
@@ -101,6 +126,9 @@ class SignInFields extends StatelessWidget {
                   onSubmit: onSubmit,
                   onEdited: onEdited,
                   onRecoverAccount: onRecoverAccount,
+                  wayOn: wayOn,
+                  usernameFocus: cursor?.username,
+                  passwordFocus: cursor?.password,
                 ),
               )
             : null,

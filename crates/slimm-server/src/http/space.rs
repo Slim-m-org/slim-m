@@ -59,6 +59,8 @@ struct SpaceSettingsDto {
     strong_noise_suppression: bool,
     /// Whether clips can be played into calls.
     soundboard_enabled: bool,
+    /// Whether hands can be raised in calls.
+    raised_hands_enabled: bool,
     /// Whether every member may create invites, not only holders of CREATE_INVITE.
     members_can_invite: bool,
     /// Whether invites that allow it may create passwordless trial accounts.
@@ -109,6 +111,7 @@ struct UpdateSpaceSettingsDto {
     description: Option<String>,
     strong_noise_suppression: Option<bool>,
     soundboard_enabled: Option<bool>,
+    raised_hands_enabled: Option<bool>,
     members_can_invite: Option<bool>,
     trial_accounts: Option<bool>,
     hide_bots_in_member_list: Option<bool>,
@@ -184,6 +187,7 @@ async fn dto(state: &AppState) -> Result<SpaceSettingsDto, ApiError> {
         icon_updated_at: landing.icon_updated_at,
         strong_noise_suppression: state.store.strong_noise_suppression().await?,
         soundboard_enabled: state.store.soundboard_enabled().await?,
+        raised_hands_enabled: state.store.raised_hands_enabled().await?,
         members_can_invite: state.store.members_can_invite().await?,
         trial_accounts: state.store.trial_accounts_enabled().await?,
         hide_bots_in_member_list: state.store.hide_bots_in_member_list().await?,
@@ -377,6 +381,7 @@ async fn update(
         && body.description.is_none()
         && body.strong_noise_suppression.is_none()
         && body.soundboard_enabled.is_none()
+        && body.raised_hands_enabled.is_none()
         && body.members_can_invite.is_none()
         && body.trial_accounts.is_none()
         && body.hide_bots_in_member_list.is_none()
@@ -394,7 +399,7 @@ async fn update(
         && body.new_account_limit_seconds.is_none()
     {
         return Err(ApiError::BadRequest(
-            "send name, join_policy, totp_policy, description, strong_noise_suppression, soundboard_enabled, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging, new_account_limit_seconds or a voice command setting",
+            "send name, join_policy, totp_policy, description, strong_noise_suppression, soundboard_enabled, raised_hands_enabled, members_can_invite, trial_accounts, hide_bots_in_member_list, a module display switch, a welcome field, a call transcript setting, transcribe_voice_messages, debug_logging, new_account_limit_seconds or a voice command setting",
         ));
     }
     if body.transcribe_voice_messages == Some(true) && !state.call_audio.is_enabled() {
@@ -431,6 +436,7 @@ async fn update(
         || body.description.is_some()
         || body.strong_noise_suppression.is_some()
         || body.soundboard_enabled.is_some()
+        || body.raised_hands_enabled.is_some()
         || body.members_can_invite.is_some()
         || body.trial_accounts.is_some()
         || body.new_account_limit_seconds.is_some()
@@ -472,6 +478,7 @@ async fn update(
         description,
         strong_noise_suppression: body.strong_noise_suppression,
         soundboard_enabled: body.soundboard_enabled,
+        raised_hands_enabled: body.raised_hands_enabled,
         members_can_invite: body.members_can_invite,
         trial_accounts: body.trial_accounts,
         hide_bots_in_member_list: body.hide_bots_in_member_list,
@@ -493,6 +500,9 @@ async fn update(
     // Everything above that `/version` shows, so every member's client re-reads it.
     if changes_version {
         state.hub.publish(Event::SpaceSettingsChanged);
+    }
+    if body.raised_hands_enabled == Some(false) {
+        super::voice::voice_hands::lower_everywhere(&state).await;
     }
     if body.members_can_invite == Some(false) {
         revoke_member_invites(&state, ctx.user_id).await?;

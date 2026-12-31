@@ -44,6 +44,7 @@ Future<void> upsertChannels(
           roomLocked: Value(channel.roomLocked),
           canvasEnabled: Value(channel.canvasEnabled),
           voiceEnabled: Value(channel.voiceEnabled),
+          discordSync: Value(channel.discordSync),
         ),
         onConflict: DoUpdate(
           (_) => ChannelsCompanion.custom(
@@ -68,6 +69,7 @@ Future<void> upsertChannels(
             roomLocked: Variable(channel.roomLocked),
             canvasEnabled: Variable(channel.canvasEnabled),
             voiceEnabled: Variable(channel.voiceEnabled),
+            discordSync: Variable(channel.discordSync?.name),
           ),
         ),
       );

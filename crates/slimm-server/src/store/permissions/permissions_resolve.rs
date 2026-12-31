@@ -19,6 +19,7 @@ use super::super::DM_CHANNEL_KIND;
 use super::super::channels::channel_row::{CHANNEL_COLUMNS, ChannelRow};
 use super::super::dms::{BLOCKED_DENY, DM_BASE};
 use super::super::{Channel, Store};
+use crate::arrange::Arrange as _;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::permissions::Permissions;
 
@@ -59,7 +60,7 @@ impl ResolvedChannels {
 /// below stay as short as the distinct set.
 fn distinct<T: Copy + Ord>(ids: impl IntoIterator<Item = T>) -> Vec<T> {
     let mut ids: Vec<T> = ids.into_iter().collect();
-    ids.sort();
+    ids.arrange();
     ids.dedup();
     ids
 }

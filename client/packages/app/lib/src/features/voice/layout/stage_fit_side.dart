@@ -19,7 +19,9 @@ const double _columnShare = 0.2;
 const double _columnMin = 160;
 const double _columnMax = 320;
 const double _naturalHeight = 0.8;
-const double _tallestAspect = 0.8;
+
+/// The narrowest a person's tile gets anywhere on the stage.
+const double stageSideTallestAspect = 0.8;
 const double _widestAspect = 2.2;
 
 /// The content laid out beside a column of [people] tiles, the whole block
@@ -57,7 +59,7 @@ const double _widestAspect = 2.2;
   return (block: shifted, tiles: tiles);
 }
 
-/// Several tiles stretch towards [height], no taller than [_tallestAspect] allows; one stays at its natural shape.
+/// Several tiles stretch towards [height], no taller than [stageSideTallestAspect] allows; one stays at its natural shape.
 List<double>? _tileHeights(
   int people,
   double width,
@@ -68,7 +70,10 @@ List<double>? _tileHeights(
   final aspect = width / stretched;
   if (aspect > _widestAspect) return null;
   if (people > 1) {
-    return List.filled(people, math.min(stretched, width / _tallestAspect));
+    return List.filled(
+      people,
+      math.min(stretched, width / stageSideTallestAspect),
+    );
   }
   return [math.min(width * _naturalHeight, stretched)];
 }

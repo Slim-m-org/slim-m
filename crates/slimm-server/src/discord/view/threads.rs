@@ -8,6 +8,7 @@ use slimm_discord::channel::{
 use slimm_discord::time::iso;
 
 use super::View;
+use crate::arrange::Arrange as _;
 use crate::discord::channel_extras::{ChannelExtras, ThreadExtra};
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::store::{Channel, ThreadMember as Person};
@@ -180,7 +181,7 @@ impl View {
         let private = visible.iter().map(|(channel, _)| channel);
         let private: Vec<&Channel> = private.filter(|one| one.private_under.is_some()).collect();
         threads.extend(self.private_threads(&private).await?);
-        threads.sort_by_key(|(_, thread)| thread.id);
+        threads.arrange_by_key(|(_, thread)| thread.id);
         Ok(threads)
     }
 }

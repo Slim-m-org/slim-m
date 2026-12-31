@@ -13,7 +13,6 @@ api.SpaceCapacity _capacity({
   int? free = 400 * _gib,
   int? total = 500 * _gib,
   int? limit,
-  String binding = 'connections',
   bool voice = false,
 }) => api.SpaceCapacity(
   cores: cores,
@@ -23,7 +22,7 @@ api.SpaceCapacity _capacity({
   diskFreeBytes: free,
   diskTotalBytes: total,
   estimate: api.SpaceCapacityEstimate(
-    binding: binding,
+    binding: 'connections',
     connectionLimit: 1024,
     membersMin: 340,
     membersMax: 770,
@@ -44,13 +43,6 @@ void main() {
     );
   });
 
-  test('the limit line says whether more hardware helps', () {
-    final memory = _capacity(binding: 'memory').estimate;
-    final capped = _capacity().estimate;
-    expect(limitSummary(memory), contains('More memory raises it'));
-    expect(limitSummary(capped), contains('will not raise this'));
-  });
-
   test('nothing is ever said to hold about 0 people', () {
     api.SpaceCapacityEstimate people(int low, int high) =>
         api.SpaceCapacityEstimate(
@@ -66,7 +58,7 @@ void main() {
   test('voice is never stated as this machine alone', () {
     expect(voiceSummary(_capacity()), 'Voice is not set up on this server.');
     final text = voiceSummary(_capacity(voice: true));
-    expect(text, contains('may be on another machine'));
+    expect(text, startsWith('If calls run on this machine'));
     expect(text, contains('about 40 to 70 people'));
   });
 

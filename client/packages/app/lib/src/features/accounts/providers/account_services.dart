@@ -19,6 +19,7 @@ import '../../../push/providers/push_controller.dart';
 import '../../messages/providers/retention_sweep.dart';
 import 'account_providers.dart';
 import 'account_runtime.dart';
+import 'account_screens.dart';
 import 'account_slot.dart';
 import 'person_departure.dart';
 import '../../../providers/sync_controller.dart';
@@ -31,6 +32,8 @@ import '../../auth/providers/session_ended.dart';
 import '../../channels/providers/channel_notification_overrides_controller.dart';
 import '../../members/providers/activity_publisher.dart';
 import '../../members/providers/presence_activity_reporter.dart';
+import '../../members/providers/profile_copy_controller.dart'
+    show heldPicturesProvider;
 import '../../screen_overlay/providers/screen_overlay_controller.dart';
 import '../../voice/providers/call_restore.dart';
 import '../../voice/providers/soundboard_player.dart';
@@ -40,6 +43,7 @@ import '../../voice/providers/voice_server_presence.dart';
 import '../../voice/providers/voice_notice_controller.dart';
 import '../../voice/providers/voice_notification_controller.dart';
 import '../../members/providers/blocks_controller.dart';
+import '../../space_list/providers/space_list_providers.dart';
 import '../../settings/providers/notification_schedule_controller.dart';
 import '../../settings/providers/notification_schedule_zone_sync.dart';
 import '../../settings/providers/notification_sound_controller.dart';
@@ -57,6 +61,7 @@ void startAccountServices(ProviderContainer container) {
   container.read(pushControllerProvider);
   container.read(directRouteProvider);
   container.read(viewingReporterProvider);
+  container.read(accountScreensProvider);
   container.read(desktopMessageNotifierProvider);
   container.read(desktopCallNotifierProvider);
   container.read(desktopSpokenConfirmNotifierProvider);
@@ -85,6 +90,8 @@ void startAccountServices(ProviderContainer container) {
   container.listen(sessionEndedProvider, (_, _) {});
   container.listen(personDepartureProvider, (_, _) {});
   container.listen(rememberUsernameProvider, (_, _) {});
+  container.listen(spaceListWatchProvider, (_, _) {});
+  container.listen(heldPicturesProvider, (_, _) {});
   // Only a browser signs out in a way it cannot finish alone.
   if (container.read(webPageProvider) != null) {
     container.read(pendingSignOutsProvider).start();

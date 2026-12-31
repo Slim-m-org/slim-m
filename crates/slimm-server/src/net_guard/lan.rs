@@ -293,7 +293,7 @@ impl Resolve for LanGuardResolver {
                 .collect();
             let ips: Vec<IpAddr> = resolved.iter().map(SocketAddr::ip).collect();
             let allowed =
-                tokio::task::spawn_blocking(move || all_allowed_with_local_approval(&ips)).await?;
+                crate::blocking::blocking(move || all_allowed_with_local_approval(&ips)).await?;
             if resolved.is_empty() || !allowed {
                 return Err("blocked address refused".into());
             }

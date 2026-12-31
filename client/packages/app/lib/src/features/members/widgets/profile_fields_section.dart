@@ -83,6 +83,20 @@ class _ProfileFieldsSectionState extends ConsumerState<ProfileFieldsSection> {
     });
   }
 
+  /// Takes up what another device or a copy from another Space wrote, unless somebody is typing here.
+  void _follow(api.Me me) {
+    if (!_seeded) return;
+    final pronouns = me.pronouns ?? '';
+    final about = me.about ?? '';
+    if (_pronouns.text == _savedPronouns && !_pronounsFocus.hasFocus) {
+      _pronouns.text = _savedPronouns = pronouns;
+    }
+    if (_about.text == _savedAbout && !_aboutFocus.hasFocus) {
+      _about.text = _savedAbout = about;
+    }
+    _publishDraft();
+  }
+
   void _onBlur(FocusNode node, Future<void> Function() save) {
     if (node.hasFocus) return;
     unawaited(save());
@@ -144,6 +158,9 @@ class _ProfileFieldsSectionState extends ConsumerState<ProfileFieldsSection> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    ref.listen(meProvider, (_, next) {
+      if (next.valueOrNull case final me? when !next.isLoading) _follow(me);
+    });
     final me = ref.watch(meProvider).valueOrNull;
     if (me != null) _seed(me);
 

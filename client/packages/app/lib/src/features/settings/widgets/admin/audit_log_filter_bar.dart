@@ -14,6 +14,7 @@ import '../../providers/admin_audit_choices.dart';
 import '../../providers/admin_audit_filter.dart';
 import '../../providers/admin_audit_log_controller.dart';
 import '../../providers/admin_audit_wording.dart';
+import '../settings_filter_field.dart';
 import '../settings_select_row.dart';
 import 'audit_log_filter_pickers.dart';
 import 'audit_log_filter_sheet.dart';
@@ -127,12 +128,10 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
     );
     final pickers = _pickers(ref);
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
-    final search = AppInput(
+    final search = SettingsFilterField(
       key: const ValueKey('audit-search'),
       controller: _search,
-      placeholder: 'Search the audit log',
-      semanticLabel: 'Search the audit log',
-      icon: const Icon(AppIcons.search, size: AppSizes.icon16),
+      label: 'Search the audit log',
       onChanged: _typed,
     );
     final buttons = [
@@ -148,62 +147,59 @@ class _AuditLogFilterBarState extends ConsumerState<AuditLogFilterBar> {
         ),
     ];
 
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.s8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.s8,
-        children: [
-          if (compact)
-            Row(
-              spacing: AppSpacing.s8,
-              children: [
-                Expanded(child: search),
-                AppIconButton(
-                  key: const ValueKey('audit-filter-button'),
-                  icon: AppIcons.filter,
-                  semanticLabel: 'Filters',
-                  touch: true,
-                  active: filter.isEmpty ? null : true,
-                  onPressed: () => unawaited(_openSheet()),
-                ),
-              ],
-            )
-          else
-            LayoutBuilder(
-              builder: (context, box) =>
-                  box.maxWidth >=
-                      MediaQuery.textScalerOf(context).scale(_oneRowWidth)
-                  ? Row(
-                      spacing: AppSpacing.s8,
-                      children: [
-                        Expanded(child: search),
-                        ...buttons,
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.s8,
-                      children: [
-                        search,
-                        Wrap(
-                          spacing: AppSpacing.s8,
-                          runSpacing: AppSpacing.s8,
-                          children: buttons,
-                        ),
-                      ],
-                    ),
-            ),
-          if (!filter.isEmpty)
-            _Chips(
-              filter: filter,
-              pickers: pickers,
-              names: widget.names,
-              touch: AppTouchTargets.of(context),
-              onChange: _change,
-            ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.s8,
+      children: [
+        if (compact)
+          Row(
+            spacing: AppSpacing.s8,
+            children: [
+              Expanded(child: search),
+              AppIconButton(
+                key: const ValueKey('audit-filter-button'),
+                icon: AppIcons.filter,
+                semanticLabel: 'Filters',
+                touch: true,
+                active: filter.isEmpty ? null : true,
+                onPressed: () => unawaited(_openSheet()),
+              ),
+            ],
+          )
+        else
+          LayoutBuilder(
+            builder: (context, box) =>
+                box.maxWidth >=
+                    MediaQuery.textScalerOf(context).scale(_oneRowWidth)
+                ? Row(
+                    spacing: AppSpacing.s8,
+                    children: [
+                      Expanded(child: search),
+                      ...buttons,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpacing.s8,
+                    children: [
+                      search,
+                      Wrap(
+                        spacing: AppSpacing.s8,
+                        runSpacing: AppSpacing.s8,
+                        children: buttons,
+                      ),
+                    ],
+                  ),
+          ),
+        if (!filter.isEmpty)
+          _Chips(
+            filter: filter,
+            pickers: pickers,
+            names: widget.names,
+            touch: AppTouchTargets.of(context),
+            onChange: _change,
+          ),
+      ],
     );
   }
 }

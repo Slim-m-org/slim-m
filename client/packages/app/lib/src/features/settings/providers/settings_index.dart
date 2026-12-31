@@ -38,7 +38,11 @@ class SettingsEntry {
     this.gate,
     this.gatedKeywords = const [],
     this.keywordGate,
+    this.place,
   });
+
+  /// Where a result says it is; null names the pane.
+  final String? place;
 
   /// App state the entry needs to exist, resolved by `settingsGatedEntries`.
   final SettingsGate? gate;
@@ -72,6 +76,7 @@ class SettingsEntry {
     keywords: [...keywords, ...more],
     conditional: conditional,
     available: available,
+    place: place,
   );
 
   /// Shown only on some platforms or in some states, so a render may lack it.
@@ -79,6 +84,13 @@ class SettingsEntry {
 }
 
 const personalSettingsIndex = <SettingsEntry>[
+  SettingsEntry(
+    'profile',
+    'Profile from another Space',
+    description: 'Name, picture, banner, colour, pronouns and about text.',
+    keywords: ['copy profile', 'import', 'avatar', 'same picture'],
+    conditional: true,
+  ),
   SettingsEntry(
     'profile',
     'How others see you',
@@ -100,7 +112,15 @@ const personalSettingsIndex = <SettingsEntry>[
     'profile',
     'Your tile in calls',
     description: 'Everyone in the call sees it.',
-    keywords: ['call tile', 'background', 'banner', 'colour', 'color'],
+    keywords: [
+      'call tile',
+      'background',
+      'banner',
+      'picture',
+      'image',
+      'colour',
+      'color',
+    ],
   ),
   SettingsEntry(
     'profile',
@@ -238,6 +258,13 @@ const personalSettingsIndex = <SettingsEntry>[
   ),
   SettingsEntry(
     _devicesPage,
+    'Your Spaces on new devices',
+    description: 'One Space you trust can remember the others.',
+    keywords: ['sync', 'servers', 'new phone', 'remember my spaces', 'list'],
+    conditional: true,
+  ),
+  SettingsEntry(
+    _devicesPage,
     'App lock',
     description: 'Locks slim-m on this device.',
     keywords: ['face id', 'fingerprint', 'biometric', 'passcode'],
@@ -302,6 +329,14 @@ const personalSettingsIndex = <SettingsEntry>[
     'notifications',
     'Notify me for',
     keywords: ['mentions', 'all messages', 'push'],
+  ),
+  SettingsEntry(
+    'notifications',
+    'Server alerts',
+    description: 'Pushes and banners when the server needs attention.',
+    keywords: ['mute alerts', 'server health', 'warning'],
+    gate: SettingsGate.manageServer,
+    conditional: true,
   ),
   SettingsEntry('notifications', 'When to notify'),
   SettingsEntry(

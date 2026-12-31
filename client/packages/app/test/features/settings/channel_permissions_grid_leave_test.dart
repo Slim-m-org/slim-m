@@ -17,8 +17,7 @@ import 'package:slimm_app/src/features/members/providers/member_presence.dart';
 import 'package:slimm_app/src/features/settings/providers/channel_permissions_selection.dart';
 import 'package:slimm_app/src/features/settings/screens/admin/channel_permissions_screen.dart';
 import 'package:slimm_app/src/features/settings/widgets/admin/channel_permissions_grid.dart';
-import 'package:slimm_app/src/features/settings/widgets/admin/channel_permissions_heading.dart';
-import 'package:slimm_app/src/features/settings/widgets/settings_sub_pages.dart';
+import 'package:slimm_app/src/features/settings/widgets/settings_panes.dart';
 import 'package:slimm_app/src/permissions.dart';
 import 'package:slimm_app/src/providers/admin_providers.dart';
 import 'package:slimm_app/src/providers/providers.dart';
@@ -27,6 +26,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/testing.dart';
 
 import '../../support/async_wait.dart';
+import '../../support/space_screens.dart';
 
 const _everyone = api.Role(
   id: 'role-everyone',
@@ -125,34 +125,39 @@ final _backToChannels = find.byTooltip('Back to channels');
 Future<void> _openRoutedOnChannel(WidgetTester tester) async {
   await _openGrid(tester, page: const ChannelPermissionsScreen());
   ProviderScope.containerOf(
-    tester.element(find.text('Channel permissions').first),
+    tester.element(find.text('Channels').first),
   ).read(channelPermissionsSelectionProvider.notifier).state = _channel;
   await pumpFrames(tester);
 }
 
-/// The Space settings pane: its heading beside the grid, both in one stack.
+/// The tab of Space settings, whose frame names the open channel and leads back.
 Future<void> _openPaneOnChannel(WidgetTester tester) async {
-  final stack = SettingsSubPageStack();
-  addTearDown(stack.dispose);
   await _openGrid(
     tester,
-    page: ProviderScope(
-      overrides: [
-        channelPermissionsSelectionProvider.overrideWith((ref) => _channel),
-      ],
-      child: Scaffold(
-        body: SettingsSubPages(
-          stack: stack,
-          child: const Column(
-            children: [
-              ChannelPermissionsHeading(),
-              Expanded(child: ChannelPermissionsPane()),
-            ],
-          ),
+    page: SettingsPanesScaffold(
+      title: 'Space settings',
+      backTooltip: 'Back',
+      backFallback: '/',
+      initialPaneId: 'channels',
+      groups: [
+        SettingsPaneGroup(
+          panes: [
+            SettingsPane(
+              id: 'channels',
+              label: 'Channels',
+              scrollable: false,
+              builder: (_) => const ChannelPermissionsPane(),
+              innerPage: openChannelPage,
+            ),
+          ],
         ),
-      ),
+      ],
     ),
   );
+  ProviderScope.containerOf(
+    tester.element(find.text('Channels')),
+  ).read(channelPermissionsSelectionProvider.notifier).state = _channel;
+  await pumpFrames(tester);
 }
 
 Future<void> _tapThenSettle(WidgetTester tester, Finder target) async {

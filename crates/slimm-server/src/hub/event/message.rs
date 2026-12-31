@@ -103,8 +103,8 @@ pub enum MessageEvent {
         message_id: MessageId,
         embeds: Arc<Vec<Embed>>,
     },
-    /// A bot changed which files its message has, by editing it. The whole list, like
-    /// `EmbedsChanged`.
+    /// The files of a message changed: a bot edited it, or files copied from Discord arrived
+    /// after it or were taken off there. The whole list, like `EmbedsChanged`.
     AttachmentsChanged {
         channel_id: ChannelId,
         message_id: MessageId,

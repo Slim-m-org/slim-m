@@ -20,7 +20,7 @@ const sharePausedMessage =
     "Your screen share is paused. The monitor you're sharing isn't available.";
 
 const shareWindowHiddenMessage =
-    'Your window share is paused. Bring the window back to go on.';
+    'Your window share is paused. Restore the window to resume.';
 
 const nothingSharedLabel = 'Nothing shared yet';
 

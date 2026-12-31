@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/canvas/providers/canvas_pen_style.dart';
-import 'package:slimm_app/src/features/canvas/providers/canvas_recent_colours.dart';
+import 'package:slimm_app/src/providers/recent_colours.dart';
 import 'package:slimm_app/src/widgets/control_slider_row.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_voice_canvas/voice_canvas.dart';
@@ -21,7 +21,7 @@ import '../../support/canvas_tools_row_fixtures.dart';
 
 Finder get _caret => find.byIcon(AppIcons.chevronDown);
 
-class _Recent extends CanvasRecentColours {
+class _Recent extends RecentColours {
   _Recent(this.colours);
 
   final List<String> colours;
@@ -170,7 +170,7 @@ void main() {
           tester,
           canvas: buildCanvasDockData(),
           overrides: [
-            canvasRecentColoursProvider.overrideWith(
+            recentColoursProvider.overrideWith(
               () => _Recent(['#112233', '#445566']),
             ),
           ],

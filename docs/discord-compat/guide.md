@@ -31,10 +31,9 @@ The only things the bot adds there are its `/move` command and the private repli
    It only copies the channels it can see.
 5. Copy the bot's token.
    Treat it like a password.
-6. In slim-m, the owner of the Space opens Space settings, then Configuration, then "Import a server".
-   Do this while the Space is new: choose "Import a server" under "Next steps" before anybody else joins.
-   The row in Space settings appears once an import exists.
-   Older apps call it "Move from Discord or Slack" and always show the row.
+6. In slim-m, the owner of the Space opens Space settings, then Import and export, then "Import a server".
+   Do this while the Space is new: until somebody else joins, "Next steps" offers it too.
+   Older apps call it "Move from Discord or Slack".
 7. Choose "A Discord server", paste the token and press "Check the bot".
 8. The app shows a code and the address of your Space.
    In your discord server, type `/move start` and put the code in the `code` field.
@@ -59,9 +58,12 @@ You can stop it at any time with `/move stop` in discord.
 - Reactions and poll votes, as numbers.
 - Roles and channel rights.
   Nobody reads more here than they did on discord.
-- Custom emoji.
-- The name and picture of your server, unless you turn that off.
-- The people, as accounts nobody can sign in to, marked "From Discord" until the person claims theirs.
+- Custom emoji, stickers and soundboard sounds.
+  Stickers become emoji here.
+  Nobody is named as the one who added them, so when somebody asks you to take out what is theirs, delete a sound with their voice by hand.
+- The name, picture and banner of your server, unless you turn that off.
+  A banner the Space has already stays.
+- The people, as accounts nobody can sign in to, marked with a small Discord mark until the person claims theirs.
 - Bans, so that somebody who was banned on discord cannot claim their old account.
 
 The field by field list is in [mapping.md](mapping.md).
@@ -75,14 +77,15 @@ The field by field list is in [mapping.md](mapping.md).
 - Who reacted and who voted.
 - Deleted messages and earlier versions of edited ones.
 - Channels the bot cannot see.
-- Invites, webhooks, scheduled events, soundboard sounds, AutoMod rules, onboarding and the welcome screen.
+- Invites, webhooks, scheduled events, AutoMod rules, onboarding and the welcome screen.
 - The age limit on a channel.
   The report names those channels, so you can close them to a role.
 - Your bots.
   Their old messages come along, but you add the bots here yourself.
 
 Some things look different.
-Role colours become the nearest of ten.
+Role colours are the exact ones.
+A name whose colour would be hard to read on somebody's theme is drawn lighter or darker there, as far as it needs.
 Channel names are cut at 64 characters and topics at 256.
 A right that exists on discord and not here is named in the report.
 Rights with power over others are never given to everyone, and you give the roles that hold them by hand.
@@ -131,7 +134,7 @@ To get their old messages, they do one of these.
 - Link their discord account under Settings, Connections.
   This only works if whoever runs the slim-m server has set up discord linking (the `SLIMM_DISCORD_CLIENT_ID` settings in [OPERATING.md](../OPERATING.md#every-server-setting), or a [sign-in portal](../portal.md)).
 - Say "This was me", on the card of their old name or under Settings, Connections, "Claim an old account".
-  You or another administrator answer under Space settings, Account recovery, whenever you have time.
+  You or another administrator answer under Space settings, Joining and invites, whenever you have time.
   It never comes to be without an answer.
 - Enter a claim code in the same place, "I have a code".
   An administrator opens the profile of the copied person and picks "Code to claim this account...".
@@ -145,8 +148,8 @@ Somebody who does not want their words here can ask an administrator to remove t
 
 ## What your bots need
 
-- A bot of its own in slim-m, made under Space settings, Bots, with the roles it needs.
-- The token shown "For a bot written for Discord".
+- A bot of its own in slim-m, made under Space settings, Modules and bots, Bots, with the roles it needs.
+- The "Discord token" shown when the bot is made.
 - Your Space's address, for example `https://chat.example.com`, in place of `https://discord.com`.
   Requests go to `/api/v10` there and live events to `/gateway`.
   It takes an address setting in the bot or a one-line change, and slim-m does not ship a tool that does it for you.

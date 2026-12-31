@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The admin's controls for the invite landing card: a live preview of the
-/// card a visitor will see, then the Space's name, a short description, a
-/// banner and an icon.
+/// card a visitor will see, then its banner and picture, then the Space's name
+/// and a short description.
 library;
 
 import 'dart:async';
@@ -13,6 +13,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../providers/member_presence.dart';
+import '../../../permissions.dart';
+import '../../../providers/admin_providers.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/server_info.dart';
 import '../../../providers/bounded_image_decode.dart';
@@ -52,7 +54,10 @@ final _bannerBytesProvider = FutureProvider.autoDispose.family<Uint8List, int>(
 );
 
 class InviteLandingSection extends ConsumerStatefulWidget {
-  const InviteLandingSection({super.key});
+  const InviteLandingSection({super.key, this.showHeading = true});
+
+  /// False under a page heading that already names the section.
+  final bool showHeading;
 
   /// The backdrop the preview card is drawn on.
   static const Key stageKey = Key('invite_landing_stage');
@@ -181,7 +186,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
   }
 
   Future<void> _chooseIcon() async {
-    final bytes = await _pickBytes('pick an icon photo');
+    final bytes = await _pickBytes('pick a Space picture');
     if (bytes != null) await _setIcon(bytes);
   }
 
@@ -197,7 +202,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       maxEdge: _iconEdge,
       maxBytes: _iconMaxBytes,
     );
-    await _run('upload the icon', () async {
+    await _run('upload the Space picture', () async {
       await container.read(memberActionsProvider).uploadSpaceIcon(safe);
       container.invalidate(serverInfoProvider);
     });
@@ -205,7 +210,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
 
   Future<void> _removeIcon() {
     final container = ProviderScope.containerOf(context, listen: false);
-    return _run('remove the icon', () async {
+    return _run('remove the Space picture', () async {
       await container.read(memberActionsProvider).deleteSpaceIcon();
       container.invalidate(serverInfoProvider);
     });
@@ -217,8 +222,8 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return switch (ref.watch(_bannerBytesProvider(updatedAt))) {
       AsyncData(:final value) => Image(
-        image: ResizeImage(
-          BoundedMemoryImage(value),
+        image: SizedPicture(
+          value,
           width: decodeEdge(context, MediaQuery.sizeOf(context).width),
         ),
         fit: BoxFit.cover,
@@ -237,7 +242,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
     final loaded = settings.valueOrNull;
     if (loaded == null) {
       return SettingsSectionCard(
-        title: 'Space profile',
+        title: widget.showHeading ? 'Space profile' : null,
         children: settings.hasError
             ? [
                 SettingsCardBlock(
@@ -265,8 +270,10 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsSectionCard(
-          title: 'Space profile',
-          description: 'How the Space looks in invites.',
+          title: widget.showHeading ? 'Space profile' : null,
+          description: widget.showHeading
+              ? 'How the Space looks in invites.'
+              : null,
           children: _profileRows(loaded),
         ),
         if (_changeCount > 0) ...[
@@ -296,12 +303,15 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
 
   Widget _pictureRow({
     required String label,
+    required String what,
     required bool isSet,
     required VoidCallback onChoose,
     required VoidCallback onRemove,
   }) => SettingsDetailRow(
     icon: AppIcons.image,
     title: label,
+    stackTrailingWhenNarrow: true,
+    stackBelowWidth: 240,
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       spacing: AppSpacing.s8,
@@ -311,8 +321,7 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
           variant: AppButtonVariant.secondary,
           size: AppButtonSize.sm,
           disabled: _busy,
-          semanticLabel:
-              '${isSet ? 'Replace' : 'Choose'} ${label.toLowerCase()}',
+          semanticLabel: '${isSet ? 'Replace' : 'Choose'} $what',
           onPressed: onChoose,
         ),
         if (isSet)
@@ -320,13 +329,16 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
             icon: AppIcons.dismiss,
             size: AppIconButtonSize.sm,
             iconSize: AppSizes.icon16,
-            semanticLabel: 'Remove ${label.toLowerCase()}',
-            tooltip: 'Remove ${label.toLowerCase()}',
+            semanticLabel: 'Remove $what',
+            tooltip: 'Remove $what',
             onPressed: _busy ? null : onRemove,
           ),
       ],
     ),
   );
+
+  bool get _mayEdit =>
+      ref.watch(myPermissionsProvider).hasPermission(Perm.manageServer);
 
   /// The card as typed, before saving: an emptied name falls back to the saved one.
   Widget _card(api.SpaceSettings loaded, int memberCount) {
@@ -339,6 +351,9 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
           memberCount: memberCount,
           description: _description.text.trim(),
           banner: _banner(loaded.bannerUpdatedAt),
+          onAddBanner: loaded.bannerUpdatedAt == null && _mayEdit
+              ? () => _busy ? null : unawaited(_chooseBanner())
+              : null,
           icon: loaded.iconUpdatedAt == null
               ? null
               : SpaceIcon(
@@ -393,6 +408,31 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
     final iconSet = loaded.iconUpdatedAt != null;
     return [
       _preview(loaded),
+      _droppable(
+        label: 'Drop to set the banner',
+        onImage: _setBanner,
+        child: _pictureRow(
+          label: 'Banner',
+          what: 'banner',
+          isSet: bannerSet,
+          onChoose: _chooseBanner,
+          onRemove: () => _run(
+            'remove the banner',
+            () => ref.read(memberActionsProvider).deleteSpaceBanner(),
+          ),
+        ),
+      ),
+      _droppable(
+        label: 'Drop to set the Space picture',
+        onImage: _setIcon,
+        child: _pictureRow(
+          label: 'Space picture',
+          what: 'Space picture',
+          isSet: iconSet,
+          onChoose: _chooseIcon,
+          onRemove: _removeIcon,
+        ),
+      ),
       SettingsCardBlock(
         children: [
           SettingsField(
@@ -421,29 +461,6 @@ class _InviteLandingSectionState extends ConsumerState<InviteLandingSection>
             ),
           ),
         ],
-      ),
-      _droppable(
-        label: 'Drop to set the banner',
-        onImage: _setBanner,
-        child: _pictureRow(
-          label: 'Banner',
-          isSet: bannerSet,
-          onChoose: _chooseBanner,
-          onRemove: () => _run(
-            'remove the banner',
-            () => ref.read(memberActionsProvider).deleteSpaceBanner(),
-          ),
-        ),
-      ),
-      _droppable(
-        label: 'Drop to set the icon',
-        onImage: _setIcon,
-        child: _pictureRow(
-          label: 'Icon',
-          isSet: iconSet,
-          onChoose: _chooseIcon,
-          onRemove: _removeIcon,
-        ),
       ),
       if (actionError != null)
         SettingsCardBlock(

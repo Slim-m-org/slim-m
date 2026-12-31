@@ -70,6 +70,8 @@ pub struct Bot {
     pub prefix: Option<String>,
     /// What it may do through the Discord-compatible API beside its role.
     pub discord_rights: DiscordRights,
+    /// Named here because the public profile leaves out one the tile does not stand on.
+    pub call_tile_picture_updated_at: Option<i64>,
 }
 
 /// A newly created bot and the one time its token is ever legible.
@@ -219,6 +221,7 @@ impl Store {
                 permissions,
                 prefix: prefix.map(str::to_owned),
                 discord_rights,
+                call_tile_picture_updated_at: None,
             },
             token,
         })
@@ -241,7 +244,7 @@ impl Store {
         let rights = self.all_discord_rights().await?;
         let rows = sqlx::query!(
             r#"SELECT u.id AS "user_id!: UserId", u.username, u.display_name,
-                      u.created_at, u.bot_prefix,
+                      u.created_at, u.bot_prefix, u.call_tile_picture_updated_at,
                       t.name AS token_name, t.last_used_at,
                       r.id AS "role_id: RoleId", r.permissions AS "permissions: Permissions"
                FROM users u
@@ -273,6 +276,7 @@ impl Store {
                 permissions: r.permissions.unwrap_or(Permissions::NONE),
                 prefix: r.bot_prefix,
                 discord_rights: rights.get(&r.user_id).copied().unwrap_or_default(),
+                call_tile_picture_updated_at: r.call_tile_picture_updated_at,
             })
             .collect())
     }

@@ -38,6 +38,7 @@ VoiceParticipant _p(
   isSpeaking: false,
   isMuted: false,
   isScreenSharing: sharing,
+  shareSurface: local ? ShareSurface.window : ShareSurface.screen,
   isCameraOn: camera,
 );
 
