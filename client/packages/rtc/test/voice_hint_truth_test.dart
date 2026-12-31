@@ -176,6 +176,26 @@ void main() {
     expect(call.marked, {'bob'});
   });
 
+  // The same starved Bob sends in bursts: 36 to 52 ms of jitter at Alice, 0 lost.
+  test('a sender who sends in bursts is not said to have a bad connection', () {
+    final call = _Call();
+    for (var i = 0; i < 2; i++) {
+      call.round({
+        'bob': _in(conceal: 0.3, packets: 140, jitterMs: 42),
+        'carol': _in(jitterMs: 5),
+      });
+    }
+    expect(call.cause, ConnectionCause.unclear);
+    expect(call.marked, {'bob'});
+  });
+
+  test('uneven arrival on every voice while we send fine is our line', () {
+    final call = _Call();
+    final uneven = _in(conceal: 0.2, jitterMs: 60);
+    call.round({'alice': uneven, 'carol': uneven});
+    expect(call.cause, ConnectionCause.connection);
+  });
+
   // After the starvation: a 1.7 s buffer draining with no gap left.
   test('a delay still draining with no gaps marks nobody', () {
     final call = _Call();

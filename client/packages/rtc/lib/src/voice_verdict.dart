@@ -38,12 +38,15 @@ const double kPoorRttMs = 400;
 const double kAllArrivedShare = 0.8;
 
 /// Whether the path a voice came over is measured bad in [last], its latest
-/// interval: lost packets, uneven arrival or the round trip its owner reports.
+/// interval: lost packets or the round trip its owner reports. Not jitter,
+/// which a sender too busy to send evenly makes on a clean path.
 bool lineFault(HealthInterval? last, {int? theirPingMs}) =>
     last != null &&
     ((last.lossShare ?? 0) >= kArrivalFaultShare ||
-        (last.jitterMs ?? 0) >= kUnevenArrivalMs ||
         (theirPingMs ?? 0) >= kPoorRttMs);
+
+/// Whether packets arrived unevenly in [last].
+bool uneven(HealthInterval? last) => (last?.jitterMs ?? 0) >= kUnevenArrivalMs;
 
 /// Whether fewer packets came in [last] than a voice sends, for any reason.
 bool starved(HealthInterval? last) =>
@@ -77,6 +80,7 @@ class VoiceEvidence {
     required this.faulty,
     required this.starved,
     required this.silent,
+    required this.jittery,
     required this.held,
   });
 
@@ -102,6 +106,9 @@ class VoiceEvidence {
 
   /// Not one packet came in its latest interval.
   final bool silent;
+
+  /// See [uneven].
+  final bool jittery;
 
   /// The cause it was already given, kept until it recovers.
   final ConnectionCause? held;
@@ -140,8 +147,9 @@ Verdict judgeCall({
     }
   }
   final together = poor.length > 1 && _atOnce(poor, voices.length);
-  if (together &&
-      (poor.every((v) => v.faulty) || poor.every((v) => v.silent))) {
+  // On every voice at once jitter is our line's, unless we cannot keep up.
+  bool ours(VoiceEvidence v) => v.faulty || (v.jittery && !sendShort);
+  if (together && (poor.every(ours) || poor.every((v) => v.silent))) {
     return shared(ConnectionCause.connection);
   }
   final deviceShows = sendShort && !linkTroubled && !poor.any((v) => v.faulty);

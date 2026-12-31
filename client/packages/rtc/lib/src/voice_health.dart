@@ -420,6 +420,7 @@ class VoiceHealth {
             ),
             starved: starved(e.value.last),
             silent: e.value.last?.receivedPackets == 0,
+            jittery: uneven(e.value.last),
             held: e.value.held,
           ),
     ];

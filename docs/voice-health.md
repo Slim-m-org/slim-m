@@ -20,6 +20,7 @@ Below a quarter the second copy of each packet repairs nearly all of it, and cou
 `kPoorConcealmentShare` is 5%, the point where concealment is heard as static.
 `kRecoveredConcealmentShare` is 3%, the plan's ceiling at 5% loss with 30 ms jitter.
 A voice is poor for its gaps alone.
+One voice's jitter names nobody: a sender too busy to send evenly makes it on a clean path.
 `kPoorJitterBufferMs` (160 ms) and `kRecoveredJitterBufferMs` (120 ms) only pick what the minute line reports and whether gaps count as ours, since a delay still draining breaks up no sound.
 `kPoorRttMs` is 400 ms, the ITU-T G.114 planning ceiling, and `kRecoveredRttMs` is 300 ms.
 `kPoorSendLossShare` is 5% and `kRecoveredSendLossShare` is 3%, for loss on our own audio as the far end reports it.
@@ -34,8 +35,8 @@ A stream that stays bad says only that we hear gaps.
 
 | Cause | When | What shows |
 | --- | --- | --- |
-| `person` | A voice is poor, its latest sample shows 2% loss, 30 ms jitter or a 400 ms ping of its owner, another voice is clean and our own link was not just in trouble | A mark on their tile |
-| `connection` | Our round trip or send loss is poor, or several voices are and all of them show loss or jitter (or none delivers a packet) | "Your connection is unstable." |
+| `person` | A voice is poor, its latest sample shows 2% loss or a 400 ms ping of its owner, another voice is clean and our own link was not just in trouble | A mark on their tile |
+| `connection` | Our round trip or send loss is poor, or several voices are and all of them show loss, or jitter while we send fine (or none delivers a packet) | "Your connection is unstable." |
 | `device` | Several voices have gaps with every packet in, our sampling timer runs late, or we send under 85% of our packets for two samples | "This device is too busy for clear sound." |
 | `unclear` | Poor, and none of the above | A neutral mark on the poor voices' tiles, no notice |
 
