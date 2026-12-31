@@ -179,12 +179,11 @@ class VoiceSfuConnect {
     } on CallNotJoined catch (refused) {
       failJoin(superseded, refused.message);
     } on api.ApiException catch (e, stack) {
-      if (e is api.ConflictException && e.isOnCallElsewhere) {
-        return _yieldComeback(
-          channelId,
-          superseded,
-          VoiceRejoin.onCallElsewhere,
-        );
+      final staysOut = e is api.ConflictException
+          ? VoiceRejoin.whyStaysOut(e)
+          : null;
+      if (staysOut != null) {
+        return _yieldComeback(channelId, superseded, staysOut);
       }
       if (e is api.ConflictException) {
         final canEncrypt = _encryption.version != null;

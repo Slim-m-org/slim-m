@@ -40,9 +40,8 @@ AskBeforeRestart voiceRestartAsk({
       error,
       stack,
     );
-    if (error.isOnCallElsewhere) {
-      rejoin.noteMovedAway(channelId, because: VoiceRejoin.onCallElsewhere);
-    }
+    final because = VoiceRejoin.whyStaysOut(error);
+    if (because != null) rejoin.noteMovedAway(channelId, because: because);
     return null;
   } on api.ApiException catch (error, stack) {
     if (!_isRefusal(error)) rethrow;

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A person's last word about their call, which is all that says whether a client may bring it
-//! back by itself. Only a person's own join, hang-up or a move of them writes here.
+//! back by itself. A person's own join or hang-up writes here, and a moderator moving or removing them.
 
 use sqlx::Row;
 
 use super::{Store, now_ms};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::voice::VoiceDevice;
+
+/// The device on record once a moderator removed them: no device of theirs, so none comes back.
+const REMOVED: DeviceId = DeviceId(uuid::Uuid::nil());
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const HANG_UP_KEPT_MS: i64 = DAY_MS;
@@ -19,6 +22,13 @@ pub struct CallChoice {
     /// The device they hung up on since, which can be another than the one that holds the call.
     pub hung_up_on: Option<DeviceId>,
     pub changed_at: i64,
+}
+
+impl CallChoice {
+    /// Whether a moderator's removal is the last word, and not the person's own hang-up.
+    pub fn is_removal(&self) -> bool {
+        self.hung_up_on == Some(REMOVED)
+    }
 }
 
 impl Store {
@@ -67,6 +77,29 @@ impl Store {
         .bind(channel_id.0)
         .bind(device_id.0)
         .bind(now_ms().saturating_sub(i64::try_from(left_ms).unwrap_or(i64::MAX)))
+        .execute(&self.writer)
+        .await?;
+        Ok(())
+    }
+
+    /// A moderator removed `user_id` from the call in `channel_id`: only their own Join brings them
+    /// back. A call they have since chosen elsewhere is left alone.
+    pub async fn remove_from_call(
+        &self,
+        user_id: UserId,
+        channel_id: ChannelId,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "INSERT INTO voice_call_choices (user_id, channel_id, device_id, tab, hung_up_on, changed_at)
+             VALUES (?1, ?2, ?3, NULL, ?3, ?4)
+             ON CONFLICT (user_id) DO UPDATE SET device_id = excluded.device_id, tab = NULL,
+                 hung_up_on = excluded.hung_up_on, changed_at = excluded.changed_at
+             WHERE channel_id = excluded.channel_id",
+        )
+        .bind(user_id.0)
+        .bind(channel_id.0)
+        .bind(REMOVED.0)
+        .bind(now_ms())
         .execute(&self.writer)
         .await?;
         Ok(())

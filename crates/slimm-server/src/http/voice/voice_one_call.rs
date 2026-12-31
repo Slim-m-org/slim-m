@@ -17,6 +17,9 @@ use crate::voice::{RoomParticipant, VoiceDevice, VoiceError};
 /// The `code` of a comeback refused because the member's call is somewhere else by now.
 const ELSEWHERE_CODE: &str = "on_call_elsewhere";
 
+/// The `code` of a comeback refused because a moderator removed the member from the call.
+const REMOVED_CODE: &str = "removed_from_call";
+
 /// Settles the member's other calls after a join into `joined` at `joined_at_ms`.
 ///
 /// The call the member chose last is the one kept. A join into it ends every call
@@ -100,6 +103,9 @@ pub(in crate::http) async fn check_comeback(
         state.store.choose_call(user_id, channel_id, device).await?;
         choice = state.store.call_choice(user_id).await?;
     }
+    let was_removed = choice
+        .as_ref()
+        .is_some_and(|choice| choice.channel_id == channel_id && choice.is_removal());
     let is_this_call = |choice: &CallChoice| holds(choice, channel_id, device);
     let stays_out = if comeback.automatic {
         !choice.as_ref().is_some_and(is_this_call)
@@ -114,6 +120,13 @@ pub(in crate::http) async fn check_comeback(
                 && (choice.hung_up_on.is_some() || choice.device != *device)
         })
     };
+    if stays_out && was_removed {
+        return Err(ApiError::Coded {
+            status: StatusCode::CONFLICT,
+            message: "this account was removed from the call",
+            code: REMOVED_CODE,
+        });
+    }
     if stays_out {
         return Err(ApiError::Coded {
             status: StatusCode::CONFLICT,

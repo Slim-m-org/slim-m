@@ -194,6 +194,9 @@ class ConflictException extends ApiException {
   /// Mirrors `ELSEWHERE_CODE` in the server's `http/voice/voice_one_call.rs`.
   static const onCallElsewhereCode = 'on_call_elsewhere';
 
+  /// The [code] of a comeback refused because a moderator removed this account from the call.
+  static const removedFromCallCode = 'removed_from_call';
+
   /// Deletes still wait, so ending the Discord link needs a choice about them.
   bool get needsHeldChoice => code == 'held_deletes';
 

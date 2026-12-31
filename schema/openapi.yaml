@@ -11191,7 +11191,9 @@ paths:
         itself after a drop sends `automatic=true`, and is refused with a 409
         carrying `code: on_call_elsewhere` unless the record still says this
         channel on this device with no hang-up since. With nothing on record
-        only a device that is in the room at that moment is let through. A connection that walks
+        only a device that is in the room at that moment is let through. After a
+        moderator removed the member the 409 carries `code: removed_from_call`,
+        until the member asks to join again. A connection that walks
         back in on a token the SFU renewed, after a hang-up or after another
         room or device was chosen, is removed. Bots are exempt from all of
         this.
@@ -21332,7 +21334,7 @@ components:
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `voice_muted` on a 403 from `speakTts` and
             `playSoundboardClip`: a moderator muted the caller in calls.
-            `on_call_elsewhere` on a 409 from
+            `on_call_elsewhere` or `removed_from_call` on a 409 from
             `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
             400 and `name_taken` on a 409 from adding or renaming a soundboard
             clip.

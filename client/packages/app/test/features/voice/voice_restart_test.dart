@@ -94,6 +94,22 @@ void main() {
     expect(controller.state.rejoining, isFalse);
   });
 
+  test('somebody ejected stays out and is told why', () async {
+    final ask = await joined();
+    server.later = (_) async => http.Response(
+      '{"error":"removed","code":"removed_from_call"}',
+      409,
+      headers: _json,
+    );
+
+    expect(await ask('first'), isNull);
+    session.dropWith(VoiceDisconnect.connectionLost);
+    await pumpEventQueue();
+
+    expect(controller.state.error, 'You were removed from this call.');
+    expect(controller.state.rejoining, isFalse);
+  });
+
   test('no answer is thrown, and a later one is used', () async {
     final ask = await joined();
     server.later = (n) async => n == 1 ? http.Response('', 503) : _token('two');

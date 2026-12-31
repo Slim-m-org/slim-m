@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_rtc/rtc.dart';
 
 import 'call_restore.dart' show forgetCallToRestore;
@@ -77,6 +78,18 @@ class VoiceRejoin {
   /// Shown when this device stayed out of a call because its person took one elsewhere, over by now or not.
   static const onCallElsewhere =
       'You joined a call on another device, so this one did not rejoin.';
+
+  /// Shown when this device stayed out of a call a moderator had removed its person from.
+  static const removedFromCall = 'You were removed from this call.';
+
+  /// What to say when the server let this device not come back by itself, or null when [error]
+  /// is about something else.
+  static String? whyStaysOut(api.ConflictException error) =>
+      switch (error.code) {
+        api.ConflictException.onCallElsewhereCode => onCallElsewhere,
+        api.ConflictException.removedFromCallCode => removedFromCall,
+        _ => null,
+      };
 
   /// Whether [channelId]'s place on record is not this device's to end: another device holds
   /// the call, or the SFU blamed one for the drop and nothing has cleared it yet.

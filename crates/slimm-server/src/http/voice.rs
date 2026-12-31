@@ -427,6 +427,8 @@ async fn kick(
             .await?;
     }
 
+    // Before the SFU lets go: an app that missed the goodbye asks to come back at once.
+    state.store.remove_from_call(target, channel_id).await?;
     voice_take_out::take_out_or_fail(&state, channel_id, target).await?;
     if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await {
         tracing::warn!(
