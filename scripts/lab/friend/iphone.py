@@ -127,6 +127,38 @@ class Driver(Common):
     def simctl(self, what, *words, **more):
         return simctl(what, self.device, *words, **more)
 
+    # A Mac this busy takes seconds for one look, so every wait grows with what the last look took.
+    look_s, SLOWEST, MOST_MORE_S = 0, 6, 45
+
+    def patience(self, seconds):
+        """Capped, so that the story's own limit on an answer still holds."""
+        return min(seconds * min(self.SLOWEST, max(1, self.look_s)), seconds + self.MOST_MORE_S)
+
+    def locate(self, name=None, role=None, exact=False, nth=0, timeout=10, by="both"):
+        return super().locate(name, role, exact, nth, self.patience(timeout), by)
+
+    def do_find_any(self, names, timeout=10):
+        return super().do_find_any(names, self.patience(timeout))
+
+    def do_gone(self, name, role=None, exact=False, timeout=10):
+        return super().do_gone(name, role, exact, self.patience(timeout))
+
+    def _until(self, check, seconds, complaint):
+        super()._until(check, self.patience(seconds), complaint)
+
+    def do_reveal(self, name, role=None, drags=4):
+        """While the keyboard is up, pushes the page up until the thing is in sight; tells how often."""
+        for done in range(drags):
+            if self.matches(name, role):
+                return done
+            board = next(below(self.tree(), KEYBOARD), None)
+            if not board:
+                return done
+            top = board[0]["y"]
+            self.do_drag(12, top - 40, 12, top - 240, speed=500)
+            time.sleep(0.7)
+        return drags
+
     # The app's life.
     def do_fresh(self, app):
         """The app newly installed, as on a phone that never had it: the app itself drops what an earlier install left in the keychain."""
@@ -179,7 +211,9 @@ class Driver(Common):
         """The app's own things as a person sees them; `every` also gives the nameless ones, the keyboard and what lies outside the screen."""
         if time.monotonic() - self.looked > 5:
             self.answer_windows()
+        begin = time.monotonic()
         tree = self.tree()
+        self.look_s = time.monotonic() - begin
         for offer in [item for item in tree if tidy(item["label"]) in LATER and ROLES.get(item["type"]) == "button"][:1]:
             self.say_yes([offer], offer)
             tree = self.tree()

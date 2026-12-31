@@ -145,7 +145,7 @@ class Ready(unittest.TestCase):
             self.assertEqual(ready.busy(), (70.0, [("mds_stores", "41.2"), ("Backboard Server", "9.0")]))
 
     def test_calm_means_several_looks_in_a_row(self):
-        for looks, calm in (([60, 10, 60, 60, 60], True), ([10] * 9, False)):
+        for looks, calm in (([60, 10, 60, 60, 60], True), ([10] * 40, False)):
             with mock.patch.object(ready, "busy", side_effect=[(idle, []) for idle in looks]), mock.patch.object(ready.time, "time", side_effect=range(0, 10000, 20)), mock.patch("builtins.print"):
                 self.assertEqual(ready.calm(), calm)
 
@@ -263,6 +263,37 @@ class Waiting(unittest.TestCase):
     def test_only_noise_is_sent_away(self):
         listing = "PID\tStatus\tLabel\n12\t0\tcom.apple.chronod\n-\t0\tcom.apple.apsd\n13\t0\tcom.apple.assetsd\n14\t0\tUIKitApplication:top.npcserver.slimm[1]"
         self.assertEqual(ready.noisy(listing), ["com.apple.chronod"])
+        self.assertEqual(ready.noisy("1\t0\tcom.apple.photoanalysisd\n2\t0\tcom.apple.photolibraryd"), ["com.apple.photoanalysisd"])
+
+
+class BusyMac(unittest.TestCase):
+    """One look takes seconds: waits grow with it, and a button behind the keyboard is brought into sight."""
+
+    def test_waits_grow_with_the_time_one_look_takes(self):
+        phone = Phone([TOP])
+        self.assertEqual(phone.patience(10), 10)
+        phone.look_s = 3
+        self.assertEqual(phone.patience(10), 30)
+        phone.look_s = 40
+        self.assertEqual((phone.patience(10), phone.patience(40)), (55, 85))
+
+    def test_the_page_is_pushed_up_until_the_button_shows(self):
+        hidden, shown = [TOP, *BOARD], [TOP, thing(9, "Create account", (24, 400, 354, 44)), *BOARD]
+
+        class Scrolls(Phone):
+            def do_drag(self, x, y, x2, y2, hold=0.05, speed=800):
+                self.did.append(("drag", y, y2))
+                self.now = shown
+
+        phone = Scrolls(hidden)
+        with mock.patch.object(iphone.time, "sleep"):
+            self.assertEqual(phone.do_reveal("Create account", "button"), 1)
+        self.assertEqual(phone.did, [("drag", 543, 343)])
+
+    def test_without_a_keyboard_nothing_is_pushed(self):
+        phone = Phone([TOP])
+        self.assertEqual(phone.do_reveal("Create account", "button"), 0)
+        self.assertEqual(phone.did, [])
 
 
 class TooSmall(unittest.TestCase):

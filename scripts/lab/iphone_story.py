@@ -49,6 +49,7 @@ def beside(friend):
 def account(friend, password, founder=False):
     friend.fill(name="Username", role="field", text=friend.name, timeout=40)
     friend.fill(name="Password", role="field", text=password, secret=True)
+    friend.ask("reveal", within=240, name="Create account", role="button")  # The keyboard leaves it below the edge of the page.
     friend.tap(name="Create account", role="button")
     # The first person of a Space is asked what it is for. The page slides over the channels, which are seen for a moment before it.
     if founder:

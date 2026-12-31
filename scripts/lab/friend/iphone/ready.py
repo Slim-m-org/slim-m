@@ -83,7 +83,10 @@ def settle(data):
 
 # What a new phone does on its own for its first quarter hour, none of which the app or the test needs. It left 0 % of a 3 core Mac free.
 NOISY = re.compile(r"com\.apple\.(healthd|healthappd|chronod|amsengagementd|cloudd|bird|icloudmailagent|intelligenceplatformd|intelligencetasksd|intelligenceflowd"
-                   r"|siriinferenced|siriknowledged|assistantd|assistant_service|ScreenTimeAgent|newsd|weatherd)$")
+                   r"|siriinferenced|siriknowledged|assistantd|assistant_service|ScreenTimeAgent|newsd|weatherd"
+                   # Search, looking through photos, shortcuts, and keeping a watch, a calendar and accounts in step.
+                   r"|searchd|corespotlightd|spotlightknowledged|photoanalysisd|mediaanalysisd|BackgroundShortcutRunner|mobileassetd|triald|suggestd|duetexpertd"
+                   r"|companionappd|NPKCompanionAgent|bulletindistributord|addressbooksyncd|dataaccessd|remindd|SafariBookmarksSyncAgent)$")
 
 
 def noisy(listing):
@@ -221,7 +224,7 @@ def busy():
     return float(re.search(r"([\d.]+)% idle", last)[1]), re.findall(r"^(\S.*?)\s+([\d.]+)\s*$", last[last.index("COMMAND"):], re.M)
 
 
-def calm(free=45, looks=3, patience=240):
+def calm(free=45, looks=3, patience=600):
     """Waits until the processor was mostly free several times in a row. False when it never was."""
     begin, good = time.time(), 0
     while good < looks:
