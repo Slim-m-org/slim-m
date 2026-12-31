@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.143.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.142.0...server-v0.143.0) (2026-12-31)
+
+
+### Features
+
+* unread threads in the channel list, clearer call connection info and calls that stay ended ([#2770](https://github.com/Slim-m-org/slim-m/issues/2770)) ([d17d7eb](https://github.com/Slim-m-org/slim-m/commit/d17d7ebb934b7626380be0637b576d80f41d9f72))
+
 ## [0.142.0](https://github.com/Slim-m-org/slim-m/compare/server-v0.141.0...server-v0.142.0) (2026-12-31)
 
 
