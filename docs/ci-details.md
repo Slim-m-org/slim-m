@@ -1169,6 +1169,8 @@ Both desktop jobs and the signing jobs name the `release` environment, whose dep
 
 ## main-builds
 
+Every step that pushes an image goes through `.github/actions/push-image`, which tries a second time on the same runner because GHCR now and then refuses a finished image (`blob unknown to registry`); `scripts/lib/test_image_pushes_try_twice.py` holds that.
+
 ### What triggers it, and the one filter step that replaces two workflows
 
 A single `on.push.paths` list cannot tell a client-only merge from a server-only one, so the trigger is deliberately wide (`client/**`, `crates/**` or `packaging/**`, minus a release commit's own `client/CHANGELOG.md` and `client/pubspec.yaml`, plus the root server files and every local action and reusable workflow the file calls) and a `changes` job built on `dorny/paths-filter` narrows that into the three booleans (`client`, `server`, `packaging`) every downstream job gates on.

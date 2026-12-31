@@ -36,7 +36,7 @@ runs:
           echo "EOF"
         } >> "$GITHUB_OUTPUT"
 
-    - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+    - uses: ./.github/actions/push-image
       if: inputs.mode == 'push'
       with:
         context: .
@@ -48,7 +48,7 @@ runs:
         provenance: mode=max
 
     # Never cached: a stale layer must not reach a signed artifact, as for the server image.
-    - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+    - uses: ./.github/actions/push-image
       if: inputs.mode == 'build'
       id: build
       with:
