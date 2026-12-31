@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.177.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.176.0...client-v0.177.0) (2026-12-31)
+
+
+### Features
+
+* unread threads in the channel list, clearer call connection info and calls that stay ended ([#2770](https://github.com/Slim-m-org/slim-m/issues/2770)) ([d17d7eb](https://github.com/Slim-m-org/slim-m/commit/d17d7ebb934b7626380be0637b576d80f41d9f72))
+
 ## [0.176.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.175.0...client-v0.176.0) (2026-12-31)
 
 
