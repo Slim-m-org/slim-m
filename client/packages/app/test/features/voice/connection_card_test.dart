@@ -38,6 +38,8 @@ Future<ProviderContainer> _pump(
   double scale = 1,
   ConnectionReading reading = _theirs,
   VoidCallback? onProfile,
+  int marks = 1,
+  Alignment at = Alignment.center,
 }) async {
   _poor.value = {'user-bob'};
   tester.view
@@ -64,13 +66,21 @@ Future<ProviderContainer> _pump(
           child: child!,
         ),
         home: Scaffold(
-          body: Center(
-            child: CallParticipantTile(
-              participant: _bob,
-              poorConnection: true,
-              width: tile.width,
-              height: tile.height,
-              onTap: onProfile == null ? null : (_) => onProfile(),
+          body: Align(
+            alignment: at,
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (var i = 0; i < marks; i++)
+                  CallParticipantTile(
+                    key: ValueKey('tile-$i'),
+                    participant: _bob,
+                    poorConnection: true,
+                    width: tile.width,
+                    height: tile.height,
+                    onTap: onProfile == null ? null : (_) => onProfile(),
+                  ),
+              ],
             ),
           ),
         ),
@@ -80,11 +90,13 @@ Future<ProviderContainer> _pump(
   return container;
 }
 
-Future<TestGesture> _hover(WidgetTester tester) async {
+Future<TestGesture> _hover(WidgetTester tester, [Finder? mark]) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.addPointer(location: Offset.zero);
   addTearDown(mouse.removePointer);
-  await mouse.moveTo(tester.getCenter(find.byKey(poorConnectionBadgeKey)));
+  await mouse.moveTo(
+    tester.getCenter(mark ?? find.byKey(poorConnectionBadgeKey)),
+  );
   await tester.pump();
   return mouse;
 }
@@ -101,7 +113,7 @@ Rect _card(WidgetTester tester) =>
 void main() {
   setUpAll(loadRealFonts);
 
-  testWidgets('hover shows the card beside the tile and leaving closes it', (
+  testWidgets('hover shows the card above the tile and leaving closes it', (
     tester,
   ) async {
     await _pump(tester);
@@ -110,7 +122,8 @@ void main() {
     final mouse = await _hover(tester);
     expect(find.text('Bob'), findsNWidgets(2));
     expect(find.text('Ping 240 ms · Lost 6%'), findsOneWidget);
-    expect(_card(tester).overlaps(face), isFalse);
+    final tile = tester.getRect(find.byKey(const ValueKey('tile-0')));
+    expect(_card(tester).bottom, lessThan(tile.top));
     expect(tester.getRect(find.byKey(callTileAvatarKey)), face);
     expect(tester.getRect(find.byKey(poorConnectionBadgeKey)), mark);
     await mouse.moveTo(Offset.zero);
@@ -118,20 +131,77 @@ void main() {
     expect(find.byKey(connectionCardKey), findsNothing);
   });
 
-  testWidgets('a press keeps it open until a press outside', (tester) async {
+  testWidgets('a mouse click pins nothing and opens no profile', (
+    tester,
+  ) async {
+    var profiles = 0;
+    await _pump(tester, onProfile: () => profiles++);
+    final mouse = await _hover(tester);
+    await mouse.down(tester.getCenter(find.byKey(poorConnectionBadgeKey)));
+    await mouse.up();
+    await _settle(tester);
+    expect(find.byKey(connectionCardKey), findsOneWidget);
+    await mouse.moveTo(Offset.zero);
+    await _settle(tester);
+    expect(find.byKey(connectionCardKey), findsNothing);
+    expect(profiles, 0);
+  });
+
+  testWidgets('two marks never show two cards', (tester) async {
+    await _pump(tester, marks: 2);
+    final second = find.byKey(poorConnectionBadgeKey).last;
+    await tester.tap(find.byKey(poorConnectionBadgeKey).first);
+    await tester.pump();
+    await tester.tap(second);
+    await tester.pump();
+    expect(find.byKey(connectionCardKey), findsOneWidget);
+    final mouse = await _hover(tester, second);
+    await mouse.moveTo(
+      tester.getCenter(find.byKey(poorConnectionBadgeKey).first),
+    );
+    await tester.pump();
+    expect(find.byKey(connectionCardKey), findsOneWidget);
+  });
+
+  testWidgets('a touch card goes on a tap elsewhere or after a while', (
+    tester,
+  ) async {
     var profiles = 0;
     await _pump(tester, onProfile: () => profiles++);
     await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await _settle(tester);
+    await tester.pump();
     expect(find.byKey(connectionCardKey), findsOneWidget);
-    expect(profiles, 0);
     await tester.tapAt(const Offset(5, 5));
-    await _settle(tester);
+    await tester.pump();
     expect(find.byKey(connectionCardKey), findsNothing);
+    await tester.tap(find.byKey(poorConnectionBadgeKey));
+    await tester.pump(connectionCardTouchTime);
+    await tester.pump();
+    expect(find.byKey(connectionCardKey), findsNothing);
+    expect(profiles, 0);
   });
 
-  testWidgets('it goes by itself when the connection recovers', (tester) async {
-    await _pump(tester);
+  testWidgets('a tile at the top gets its card below', (tester) async {
+    await _pump(tester, at: Alignment.topCenter);
+    await _hover(tester);
+    final tile = tester.getRect(find.byKey(const ValueKey('tile-0')));
+    expect(_card(tester).top, greaterThan(tile.bottom));
+  });
+
+  testWidgets('with no room above or below it stands beside', (tester) async {
+    await _pump(
+      tester,
+      window: const Size(700, 260),
+      tile: const Size(200, 220),
+    );
+    await _hover(tester);
+    final tile = tester.getRect(find.byKey(const ValueKey('tile-0')));
+    expect(_card(tester).overlaps(tile), isFalse);
+    expect(_card(tester).left, greaterThan(tile.right));
+  });
+
+  testWidgets('the sheet goes when the connection recovers', (tester) async {
+    await _pump(tester, window: const Size(390, 700));
     await tester.tap(find.byKey(poorConnectionBadgeKey));
     await _settle(tester);
     _poor.value = {};
@@ -140,7 +210,7 @@ void main() {
     expect(find.byKey(connectionCardKey), findsNothing);
   });
 
-  testWidgets('the keyboard reaches it, opens it and closes it', (
+  testWidgets('keyboard focus shows it and moving on takes it away', (
     tester,
   ) async {
     FocusManager.instance.highlightStrategy =
@@ -154,11 +224,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(connectionCardKey), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await _settle(tester);
-    expect(find.byKey(connectionCardKey), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await _settle(tester);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pump();
     await tester.pump();
     expect(find.byKey(connectionCardKey), findsNothing);
   });
@@ -180,6 +247,7 @@ void main() {
       find.bySemanticsLabel(RegExp('Ping 240 ms · Lost 6%')),
       findsOneWidget,
     );
+    await tester.pump(connectionCardTouchTime);
     semantics.dispose();
   });
 
@@ -232,6 +300,7 @@ void main() {
       expect(screen.contains(_card(tester).topLeft), isTrue);
       expect(screen.contains(_card(tester).bottomRight), isTrue);
       expect(tester.takeException(), isNull);
+      await tester.pump(connectionCardTouchTime);
     });
   }
 }

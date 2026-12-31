@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
-/// The unstable-connection mark on a call tile and the small card it opens
-/// beside the tile: on hover or focus to read, on a press to keep open (a sheet
-/// on a compact window, desktop-vs-mobile.md rule 3).
+/// The unstable-connection mark on a call tile and the small card it shows by
+/// the tile. A mouse reads it on hover and a keyboard on focus, and neither can
+/// pin it. Touch has no hover, so a tap opens it: a sheet on a compact window
+/// (desktop-vs-mobile.md rule 3), else the card for a few seconds.
 library;
 
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
-import '../../../widgets/anchored_popover.dart';
-import '../../../widgets/anchored_popover_or_sheet.dart';
+import '../../../widgets/message_context_menu_layout.dart'
+    show menuScreenMargin;
 import '../providers/voice_health.dart';
 import 'call_tile_badges.dart' show kTileBadgeSize;
 
@@ -24,6 +29,9 @@ const ownConnectionTitle = 'Your connection is unstable';
 const _theirs = 'Connection is unstable';
 
 const double _cardWidth = 220;
+
+/// How long a card opened by touch stays.
+const connectionCardTouchTime = Duration(seconds: 5);
 
 /// `Ping 240 ms · Lost 6%`, with only the parts that are known; null when none is.
 String? connectionNumbers(ConnectionReading reading) {
@@ -70,11 +78,43 @@ class ConnectionCard extends ConsumerWidget {
   }
 }
 
-Widget _surface(VoiceParticipant participant) => AppMenu(
-  width: _cardWidth,
-  padding: const EdgeInsets.all(AppSpacing.s12),
-  children: [ConnectionCard(participant: participant)],
-);
+/// Above [tile] or else below it, so it covers no face on the same row; beside
+/// it only when neither fits, and always inside the window.
+class _ByTile extends SingleChildLayoutDelegate {
+  const _ByTile({required this.tile, required this.padding});
+
+  final Rect tile;
+  final EdgeInsets padding;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.loose(constraints.biggest).deflate(padding);
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    double within(double value, double low, double high) =>
+        value.clamp(low, math.max(low, high));
+    final maxLeft = size.width - padding.right - child.width;
+    final maxTop = size.height - padding.bottom - child.height;
+    final left = within(tile.left, padding.left, maxLeft);
+    final above = tile.top - AppSpacing.s8 - child.height;
+    if (above >= padding.top) return Offset(left, above);
+    final below = tile.bottom + AppSpacing.s8;
+    if (below <= maxTop) return Offset(left, below);
+    final right = tile.right + AppSpacing.s8;
+    final side = right <= maxLeft
+        ? right
+        : tile.left - AppSpacing.s8 - child.width;
+    return Offset(
+      within(side, padding.left, maxLeft),
+      within(tile.top, padding.top, maxTop),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_ByTile old) =>
+      tile != old.tile || padding != old.padding;
+}
 
 /// The glyph, and what opens from it; [tile] is what the card stands beside.
 class PoorConnectionBadge extends ConsumerStatefulWidget {
@@ -93,68 +133,97 @@ class PoorConnectionBadge extends ConsumerStatefulWidget {
 }
 
 class _PoorConnectionBadgeState extends ConsumerState<PoorConnectionBadge> {
-  final _preview = OverlayPortalController();
-  Rect _beside = Rect.zero;
+  /// The one mark whose card is up, so two never stand open at once.
+  static _PoorConnectionBadgeState? _current;
+
+  final _portal = OverlayPortalController();
+  Rect _tile = Rect.zero;
+  Timer? _expiry;
   bool _hovered = false;
   bool _focused = false;
 
-  /// Set by a press, so focus coming back from the closed card opens nothing.
-  bool _pressed = false;
-  bool _opened = false;
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    if (identical(_current, this)) _current = null;
+    super.dispose();
+  }
 
-  void _sync() {
-    if (!_hovered && !_focused && !_opened) _pressed = false;
-    final wanted = !_pressed && (_hovered || _focused);
-    if (wanted == _preview.isShowing) return;
-    if (!wanted) return _preview.hide();
+  void _show() {
+    if (!identical(_current, this)) _current?._hide();
+    _current = this;
     final box = widget.tile.findRenderObject()! as RenderBox;
     final overlay = Overlay.of(context, rootOverlay: true).context;
-    _beside =
+    _tile =
         box.localToGlobal(Offset.zero, ancestor: overlay.findRenderObject()) &
         box.size;
-    _preview.show();
+    if (!_portal.isShowing) _portal.show();
+  }
+
+  void _hide() {
+    _expiry?.cancel();
+    if (identical(_current, this)) _current = null;
+    if (_portal.isShowing) _portal.hide();
   }
 
   void _hover(bool value) {
     _hovered = value;
-    _sync();
+    _hovered || _focused ? _show() : _hide();
   }
 
-  Future<void> _open() async {
-    _pressed = true;
-    _opened = true;
-    if (_preview.isShowing) _preview.hide();
+  void _focus(bool value) {
+    setState(() => _focused = value);
+    _hovered || _focused ? _show() : _hide();
+  }
+
+  /// A finger's or a screen reader's way in; a mouse has [_hover].
+  void _open() {
+    if (MediaQuery.sizeOf(context).width >= kCompactWidth) {
+      _show();
+      _expiry?.cancel();
+      _expiry = Timer(connectionCardTouchTime, _hide);
+      return;
+    }
+    _hide();
     final participant = widget.participant;
-    await showAnchoredPopoverOrSheet<void>(
-      widget.tile,
-      semanticLabel: 'Connection of ${participant.name}',
-      popoverBuilder: (_) => _CloseOnRecovery(
-        identity: participant.identity,
-        child: _surface(participant),
-      ),
-      sheetBuilder: (_) => _CloseOnRecovery(
-        identity: participant.identity,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.s16),
-          child: ConnectionCard(participant: participant),
+    unawaited(
+      showAppSheet<void>(
+        widget.tile,
+        semanticLabel: 'Connection of ${participant.name}',
+        builder: (_) => _CloseOnRecovery(
+          identity: participant.identity,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.s16),
+            child: ConnectionCard(participant: participant),
+          ),
         ),
       ),
     );
-    _opened = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppOverlayPortal(
-      controller: _preview,
+      controller: _portal,
       overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: (context) => IgnorePointer(
-        child: AnchoredPopover(
-          origin: _beside.topLeft,
-          anchorSize: _beside.size,
-          above: MediaQuery.sizeOf(context).width < kCompactWidth,
-          child: _surface(widget.participant),
+      overlayChildBuilder: (context) => Positioned.fill(
+        child: IgnorePointer(
+          child: CustomSingleChildLayout(
+            delegate: _ByTile(
+              tile: _tile,
+              padding:
+                  MediaQuery.paddingOf(context) +
+                  const EdgeInsets.all(menuScreenMargin),
+            ),
+            child: SingleChildScrollView(
+              child: AppMenu(
+                width: _cardWidth,
+                padding: const EdgeInsets.all(AppSpacing.s12),
+                children: [ConnectionCard(participant: widget.participant)],
+              ),
+            ),
+          ),
         ),
       ),
       child: Semantics(
@@ -164,43 +233,44 @@ class _PoorConnectionBadgeState extends ConsumerState<PoorConnectionBadge> {
             '${widget.participant.name}, connection is unstable, show details',
         onTap: _open,
         child: FocusableActionDetector(
-          mouseCursor: SystemMouseCursors.click,
-          onShowFocusHighlight: (value) {
-            setState(() => _focused = value);
-            _sync();
-          },
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) => _open(),
-            ),
-          },
+          onShowFocusHighlight: _focus,
           child: AppTouchHitArea(
             alignment: Alignment.topLeft,
             // Not the detector's hover highlight, which is off while the last input was a touch.
             child: MouseRegion(
               onEnter: (_) => _hover(true),
               onExit: (_) => _hover(false),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _open,
-                child: Container(
-                  width: kTileBadgeSize,
-                  height: kTileBadgeSize,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceRaised,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _focused ? tokens.focusRing : tokens.borderSubtle,
-                      width: _focused ? 2 : 1,
+              child: TapRegion(
+                onTapOutside: (_) {
+                  if (_expiry?.isActive ?? false) _hide();
+                },
+                // Takes a mouse press too, so it never falls through to the tile.
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapUp: (press) {
+                    if (press.kind != PointerDeviceKind.mouse) _open();
+                  },
+                  child: Container(
+                    width: kTileBadgeSize,
+                    height: kTileBadgeSize,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceRaised,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _focused
+                            ? tokens.focusRing
+                            : tokens.borderSubtle,
+                        width: _focused ? 2 : 1,
+                      ),
                     ),
-                  ),
-                  child: Icon(
-                    AppIcons.connectionPoor,
-                    key: poorConnectionBadgeKey,
-                    size: 12,
-                    color: tokens.warnText,
+                    child: Icon(
+                      AppIcons.connectionPoor,
+                      key: poorConnectionBadgeKey,
+                      size: 12,
+                      color: tokens.warnText,
+                    ),
                   ),
                 ),
               ),
