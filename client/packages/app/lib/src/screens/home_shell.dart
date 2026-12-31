@@ -64,6 +64,7 @@ import '../features/settings/widgets/rules_gate_banner_host.dart';
 import '../features/voice/widgets/push_to_talk_listener.dart';
 import '../features/voice/widgets/raised_hand_notices.dart';
 import '../features/channels/widgets/rail_slot.dart';
+import '../widgets/connect_stall_watcher.dart';
 import '../widgets/read_only_banner_host.dart';
 import '../widgets/pane_reading_order.dart';
 import '../widgets/shell_focus_anchor.dart';
@@ -183,11 +184,13 @@ class HomeShell extends ConsumerWidget {
       ),
     );
     // The one place a link window opens from when nothing else asked for it.
-    return LinkOutcomes(
-      tellsDone: true,
-      child: FirstRunGate(
-        child: AdminSetupGate(
-          child: SpaceListQuestionGate(child: ResetLinkHost(child: shell)),
+    return ConnectStallWatcher(
+      child: LinkOutcomes(
+        tellsDone: true,
+        child: FirstRunGate(
+          child: AdminSetupGate(
+            child: SpaceListQuestionGate(child: ResetLinkHost(child: shell)),
+          ),
         ),
       ),
     );

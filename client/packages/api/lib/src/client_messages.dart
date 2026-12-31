@@ -365,10 +365,10 @@ extension SlimmApiMessages on SlimmApi {
   /// Filtered by what they can see now rather than when they saved it: an
   /// entry whose channel they can no longer view is left out, though the
   /// entry itself is kept server-side in case access returns.
-  Future<List<SavedMessage>> listSavedMessages() async {
-    final json = await send('GET', '/saved');
-    return readEach(json as List<dynamic>, SavedMessage.fromJson);
-  }
+  ///
+  /// As the server wrote it, for a client that keeps a copy; read it with [readEach].
+  Future<List<dynamic>> savedMessagesJson() async =>
+      await send('GET', '/saved') as List<dynamic>;
 
   /// Where the copy of the Discord message [number] is, or null when there is
   /// none that the caller may see.

@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, SessionEnd, TokenPair;
 
+import '../../../providers/kept_names.dart';
 import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../providers/providers.dart';
 import '../../../spotify/spotify_link.dart';
@@ -46,6 +47,8 @@ Future<void> forgetPersonOnDevice(
     await _attempt('what was kept for the account', () async {
       final prefs = await read(preferencesProvider.future);
       await prefs.remove(blockedIdsKey(userId));
+      await prefs.remove(keptSpaceNameKey(userId));
+      await prefs.remove(keptOwnNameKey(userId));
       await prefs.remove(totpCodesUnseenKey(userId));
       await prefs.remove(profileCopyLeftKey(userId));
     });

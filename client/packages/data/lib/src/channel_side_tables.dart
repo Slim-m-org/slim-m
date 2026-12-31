@@ -92,3 +92,22 @@ class StoreOwners extends Table {
   @override
   Set<Column> get primaryKey => {slot};
 }
+
+/// The last saved-messages list the server answered with, so it can be read with no connection.
+///
+/// A copy, never the truth: each answer replaces it whole, and a message the server
+/// reports deleted, or a channel it takes away, leaves it at once.
+@DataClassName('SavedCopyRow')
+class SavedCopies extends Table {
+  TextColumn get messageId => text()();
+  TextColumn get channelId => text()();
+
+  /// Orders the list, newest save first.
+  IntColumn get savedAt => integer()();
+
+  /// The server's own JSON for the entry.
+  TextColumn get body => text()();
+
+  @override
+  Set<Column> get primaryKey => {messageId};
+}

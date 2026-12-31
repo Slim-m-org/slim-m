@@ -11,12 +11,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:slimm_design_system/design_system.dart';
 
 import '../../channels/providers/channel_permissions.dart';
 import '../../../permissions.dart';
 import '../../../providers/admin_providers.dart' show rolesProvider;
 import '../../../providers/effective_me.dart' show meProvider;
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../../widgets/answer_wait.dart';
 import '../../../widgets/load_error_block.dart';
 import '../../../routing/routes.dart';
 import '../widgets/settings_notice.dart';
@@ -66,12 +67,14 @@ class SpaceSettingsScreen extends ConsumerWidget {
           backTooltip: _backTooltip,
           backFallback: Routes.channels,
           scrollable: false,
-          child: me.hasError && !me.isLoading
+          child: me.hasError && !me.isLoading && !ref.watch(saysOfflineProvider)
               ? LoadErrorBlock(
                   message: 'Could not load your permissions.',
                   onRetry: () => ref.invalidate(meProvider),
                 )
-              : const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
+              : const AnswerWait(
+                  message: 'Space settings open when the server answers.',
+                ),
         );
       }
       return const SettingsScreenScaffold(

@@ -52,6 +52,7 @@ import '../../voice/providers/hold_music_controller.dart';
 import '../../voice/providers/hold_music_sync.dart';
 import '../../voice/providers/voice_controller.dart';
 import '../../../providers/admin_providers.dart';
+import '../../messages/providers/saved_messages_controller.dart';
 
 /// Brings up sync, push, notifications and the session-lifetime watchers the
 /// home shell holds while it is mounted, so an account out of view keeps
@@ -68,6 +69,7 @@ void startAccountServices(ProviderContainer container) {
   container.read(callAudioPriorityProvider);
   container.read(desktopSpokenConfirmNotifierProvider);
   container.listen(blocksProvider, (_, _) {});
+  container.listen(savedCopyKeeperProvider, (_, _) {});
   container.listen(channelNotificationOverridesProvider, (_, _) {});
   container.listen(roleChangeWatcherProvider, (_, _) {});
   container.listen(timeoutExpiryWatcherProvider, (_, _) {});

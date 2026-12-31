@@ -278,6 +278,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                 ],
               ),
             ),
+            const RailOfflineNotice(),
             const AdminAlertRailNotice(),
             RailUserFooter(activeChannelId: selected),
           ],

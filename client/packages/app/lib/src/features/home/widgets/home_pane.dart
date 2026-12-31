@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 import '../../../whats_new/providers/whats_new_controller.dart';
 import '../../../routing/breakpoints.dart';
 import '../../../widgets/space_icon.dart';
+import '../../../providers/kept_names.dart';
 import '../../../providers/server_info.dart';
 import '../../admin_setup/widgets/owner_checklist.dart';
 import '../../first_run/providers/first_run_controller.dart';
@@ -56,7 +57,7 @@ class _HomePaneState extends ConsumerState<HomePane> {
         ? ref.watch(copyStoryProvider)
         : (standing: CopyStanding.none, words: null);
     final info = ref.watch(serverInfoProvider).valueOrNull;
-    final name = info?.displayName ?? _fallbackName;
+    final name = ref.watch(keptSpaceNameProvider) ?? _fallbackName;
     final description = info?.spaceDescription?.trim();
     final iconUpdatedAt = info?.iconUpdatedAt;
     // Keycaps only where a keyboard is; a finger cannot press any of these.

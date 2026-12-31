@@ -3,11 +3,13 @@
 /// and the signed-in user's footer.
 library;
 
-import '../../voice/widgets/rail_mini_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/kept_names.dart';
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../voice/widgets/rail_mini_player.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../../widgets/build_version_label.dart';
@@ -70,11 +72,9 @@ class RailHeader extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final server = ref.watch(serverInfoProvider);
     // Latched past the first failure, so a retry loop does not flip this dot.
-    final syncStatus = displaySyncStatus(
-      ref.watch(syncControllerProvider),
-      ref.watch(hasFailedSinceLiveProvider),
-    );
+    final syncStatus = ref.watch(shownSyncStatusProvider);
     final failure = ref.watch(syncFailureProvider);
+    final stored = ref.watch(hasStoredSpaceProvider).valueOrNull ?? false;
     final titleBarNamesBuild = ref.watch(desktopWindowShellProvider).frameless;
     // The decoration bleeds to the screen edge while [SafeArea] insets only
     // the content, so the rail's own colour fills the status-bar strip.
@@ -105,7 +105,7 @@ class RailHeader extends ConsumerWidget {
                         ),
                         Flexible(
                           child: Text(
-                            server.valueOrNull?.displayName ?? 'slim-m',
+                            ref.watch(keptSpaceNameProvider) ?? 'slim-m',
                             overflow: TextOverflow.ellipsis,
                             style: AppText.body.copyWith(
                               color: tokens.textPrimary,
@@ -114,7 +114,9 @@ class RailHeader extends ConsumerWidget {
                           ),
                         ),
                         if (!titleBarNamesBuild) const BuildVersionLabel(),
-                        if (syncStatus == SyncStatus.offline)
+                        // With stored messages [RailOfflineNotice] says it in full at the rail's foot; a refusal keeps its word.
+                        if (syncStatus == SyncStatus.offline &&
+                            (failure == SyncFailure.refused || !stored))
                           Flexible(
                             child: Padding(
                               padding: const EdgeInsets.only(
@@ -157,10 +159,11 @@ class RailConnectionBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Latched past the first failure, so a retry loop does not flip this bar.
-    final status = displaySyncStatus(
-      ref.watch(syncControllerProvider),
-      ref.watch(hasFailedSinceLiveProvider),
-    );
+    final status = ref.watch(shownSyncStatusProvider);
+    // A resting offline, before the first connect or just after a drop, is no news yet.
+    final stored =
+        ref.watch(saysOfflineProvider) &&
+        (ref.watch(hasStoredSpaceProvider).valueOrNull ?? false);
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Offline (messages have stopped) carries the warn tone; connecting is transient and stays neutral.
     final (label, icon, color) = switch (status) {
@@ -171,7 +174,7 @@ class RailConnectionBar extends ConsumerWidget {
       ),
       SyncStatus.offline => (
         // Drops "retrying" for a refusal: it does keep trying, and saying so would invite a wait for something that cannot arrive.
-        connectionLabel(status, ref.watch(syncFailureProvider)),
+        connectionLabel(status, ref.watch(syncFailureProvider), stored: stored),
         AppIcons.retry,
         tokens.warnText,
       ),
@@ -217,6 +220,27 @@ class RailConnectionBar extends ConsumerWidget {
   }
 }
 
+/// The rail's one notice while offline with stored messages to read.
+///
+/// At the foot, over the server alert: it comes while the list is in use, so it
+/// takes its room from the bottom of the list and moves nothing a pointer is on.
+/// An answer from something else has [ForeignAnswerNotice] instead.
+class RailOfflineNotice extends ConsumerWidget {
+  const RailOfflineNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(saysOfflineProvider) &&
+          ref.watch(shownSyncStatusProvider) == SyncStatus.offline &&
+          (ref.watch(hasStoredSpaceProvider).valueOrNull ?? false) &&
+          !const {
+            SyncFailure.refused,
+            SyncFailure.foreign,
+          }.contains(ref.watch(syncFailureProvider))
+      ? const RailConnectionBar()
+      : const SizedBox.shrink();
+}
+
 /// Marks the profile name in the user bar.
 const railFooterNameKey = Key('rail-footer-name');
 
@@ -249,8 +273,7 @@ class RailUserFooter extends ConsumerWidget {
   /// live regardless of which channel is on screen. It is also what lights the Notes button.
   ///
   /// This row's status line is the person's own presence word from
-  /// [presenceForProvider], whatever the socket is doing: the Space's
-  /// connection is [SpaceConnectionDot]'s job in [RailHeader], not this one's.
+  /// [presenceForProvider], which says offline while there is no connection.
   final String? activeChannelId;
 
   @override
@@ -355,9 +378,10 @@ class _UserBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final me = ref.watch(meProvider);
     final selfId = ref.watch(sessionProvider).tokens?.userId;
-    final statusLabel = ref.watch(ownPresenceProvider).word;
+    final statusLabel = selfId == null
+        ? null
+        : ref.watch(presenceForProvider(selfId)).word;
     // A typed status joins the presence word rather than replacing it, so both facts the member pane shows about you show here too (design review note 7).
     final statusText = selfId == null
         ? null
@@ -408,7 +432,7 @@ class _UserBar extends ConsumerWidget {
                           children: [
                             Text(
                               key: railFooterNameKey,
-                              me.valueOrNull?.displayName ?? '',
+                              ref.watch(keptOwnNameProvider) ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppText.ui.copyWith(

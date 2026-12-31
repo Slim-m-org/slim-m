@@ -6,7 +6,6 @@
 /// that people return to. It reads the local store, so it works offline.
 library;
 
-import '../../../routing/call_press.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -17,7 +16,11 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
-import '../../../providers/sync_controller.dart';
+import '../../../sync/providers/sync_failure.dart';
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../../routing/call_press.dart';
+import '../../../routing/breakpoints.dart';
+import '../../../widgets/connect_stall_watcher.dart';
 import '../../../routing/close_screen.dart';
 import '../../../routing/routes.dart';
 import '../../../widgets/pointer_hold.dart';
@@ -50,13 +53,11 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
   @override
   Widget build(BuildContext context) {
     final channels = ref.watch(dmChannelsProvider);
+    // Over a wide home the rail says it; opened by a notification there is no home behind this.
     final offline =
-        displaySyncStatus(
-          ref.watch(syncControllerProvider),
-          ref.watch(hasFailedSinceLiveProvider),
-        ) ==
-        SyncStatus.offline;
-    return Scaffold(
+        !(LayoutClass.of(context).showsBothPanes && context.canPop()) &&
+        ref.watch(saysOfflineProvider);
+    final page = Scaffold(
       key: const ValueKey('all-messages-screen'),
       appBar: AppBar(
         title: const Text('Direct messages'),
@@ -127,6 +128,7 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
         ),
       ),
     );
+    return ConnectStallWatcher(child: page);
   }
 
   /// Enter in the search opens the first hit, so a name and Enter is enough.
@@ -208,7 +210,7 @@ class _OfflineNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Text(
-      'Offline. Showing what is saved on this device.',
+      offlineWithStoredSentence,
       style: AppText.caption.copyWith(color: tokens.textSecondary),
     );
   }

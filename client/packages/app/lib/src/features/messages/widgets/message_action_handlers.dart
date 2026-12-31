@@ -30,6 +30,7 @@ import '../providers/message_api_actions.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
 import '../providers/message_selection.dart';
+import '../providers/saved_messages_controller.dart';
 import '../../app_commands/providers/app_command_runs.dart';
 import '../../app_commands/widgets/app_command_menu.dart';
 import '../../channels/providers/pins_controller.dart';
@@ -190,10 +191,12 @@ Future<void> saveMessageForLater(
   BuildContext context,
   Message message,
 ) async {
+  final keeper = ref.read(savedCopyKeeperProvider.notifier);
   final failure = await runGuarded(
     whatFailed: 'save the message',
     action: () => ref.read(messageApiActionsProvider).saveMessage(message.id),
   );
+  if (failure == null) keeper.changed();
   if (!context.mounted) return;
   if (failure != null) {
     showMenuFailure(context, failure);

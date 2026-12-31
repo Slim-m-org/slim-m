@@ -33,6 +33,7 @@ import '../../members/providers/presence_view.dart' show aroundUserIdsProvider;
 import '../../messages/providers/message_search_query.dart';
 import '../../../providers/providers.dart';
 import '../../../providers/store_stream.dart';
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../members/providers/user_profiles.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import '../../channels/widgets/category_tree.dart' show categoryPaths;
@@ -327,6 +328,12 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
 
   @override
   Widget build(BuildContext context) {
+    // A search that got nowhere runs again by itself once the server answers.
+    ref.listen(saysOfflineProvider, (was, now) {
+      if (was == true && !now && (_messages.failed || _messages.loading)) {
+        unawaited(_messages.retry());
+      }
+    });
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final storeAsync = ref.watch(storeProvider);
     final members = ref.watch(membersProvider).valueOrNull ?? const [];
@@ -482,6 +489,9 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
     final asked =
         _filtering ||
         query.isNotEmpty && parsePaletteQuery(_query).scope == PaletteScope.all;
+    // Offline, a failed request is still a question nobody was asked.
+    final offline = ref.watch(saysOfflineProvider);
+    final unanswered = _messages.loading || offline && _messages.failed;
     return PaletteResultsList(
       sections: sections,
       highlighted: _highlighted,
@@ -494,9 +504,16 @@ class _CommandPaletteContentState extends ConsumerState<_CommandPaletteContent>
       menuHandle: _menu,
       notice: (
         forbidden: asked && _messages.forbidden,
-        failed: _messages.failed && !_field.typingValue,
+        failed: _messages.failed && !offline && !_field.typingValue,
+        waiting:
+            asked &&
+            unanswered &&
+            _messages.results.isEmpty &&
+            !_field.typingValue,
         retry: () => _messages.retry(),
-        announcement: paletteAnnouncement(_messages, _messagesOnly, query),
+        announcement: offline && unanswered
+            ? ''
+            : paletteAnnouncement(_messages, _messagesOnly, query),
       ),
     );
   }

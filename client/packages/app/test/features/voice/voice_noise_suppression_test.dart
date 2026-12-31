@@ -234,6 +234,7 @@ void main() {
     final session = await _pump(tester, spaceStrong: true);
     final voice = _container(tester).read(voiceControllerProvider.notifier);
     await voice.input.restoreNoiseSuppression();
+    await tester.pump();
     expect(session.lastStrongNoiseSuppression, isTrue);
 
     voice.input.setNoiseSuppression(NoiseSuppressionChoice.standard);

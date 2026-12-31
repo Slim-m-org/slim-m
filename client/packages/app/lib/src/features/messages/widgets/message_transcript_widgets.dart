@@ -9,6 +9,8 @@
 /// shows.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
@@ -17,6 +19,7 @@ import '../providers/posted_as.dart';
 import '../providers/message_editing.dart';
 import '../providers/message_extras.dart';
 import '../../../providers/sync_controller.dart';
+import '../../../sync/providers/sync_status.dart';
 import '../../../routing/breakpoints.dart';
 
 /// Who a DM is between, which picks its start-of-history copy and mark.
@@ -159,8 +162,12 @@ class HistoryTopAffordance extends StatelessWidget {
     super.key,
     required this.failed,
     required this.loading,
+    this.offline = false,
     this.onRetry,
   });
+
+  /// Whether the app says there is no connection, so nothing is being asked.
+  final bool offline;
 
   final bool failed;
 
@@ -185,28 +192,76 @@ class HistoryTopAffordance extends StatelessWidget {
         gutter,
         AppSpacing.s8,
       ),
-      child: failed
+      child: offline
+          ? const _NeedsConnection()
+          : failed
           ? AppErrorState(
               message: 'Could not load earlier messages.',
               onRetry: onRetry,
             )
           : loading
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const AppSpinner(size: AppSpinnerSize.sm),
-                const SizedBox(width: AppSpacing.s8),
-                Text(
-                  'Loading earlier messages...',
-                  style: AppText.caption.copyWith(color: tokens.textSecondary),
-                ),
-              ],
-            )
+          ? const _LoadingEarlier()
           : Text(
               'There is more history above.',
               textAlign: TextAlign.center,
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
+    );
+  }
+}
+
+class _NeedsConnection extends StatelessWidget {
+  const _NeedsConnection();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Text(
+      'Earlier messages need a connection.',
+      textAlign: TextAlign.center,
+      style: AppText.caption.copyWith(color: tokens.textSecondary),
+    );
+  }
+}
+
+/// A page on its way: a spinner, then the quiet line once the server is silent.
+class _LoadingEarlier extends StatefulWidget {
+  const _LoadingEarlier();
+
+  @override
+  State<_LoadingEarlier> createState() => _LoadingEarlierState();
+}
+
+class _LoadingEarlierState extends State<_LoadingEarlier> {
+  late final Timer _timer;
+  var _silent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(connectPatience, () => setState(() => _silent = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_silent) return const _NeedsConnection();
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const AppSpinner(size: AppSpinnerSize.sm),
+        const SizedBox(width: AppSpacing.s8),
+        Text(
+          'Loading earlier messages...',
+          style: AppText.caption.copyWith(color: tokens.textSecondary),
+        ),
+      ],
     );
   }
 }

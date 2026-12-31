@@ -7,11 +7,16 @@
 /// Linux preferences store holding a truncated file.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:slimm_api/api.dart' show AppLog;
+import 'package:slimm_api/api.dart'
+    show AppLog, SessionStore, SlimmApi, TokenPair;
 import 'package:slimm_app/src/diagnostics/debug_log.dart';
 import 'package:slimm_rtc/rtc.dart' show VoiceSessionState;
 import 'package:slimm_app/src/desktop/providers/desktop_splash_preference.dart';
@@ -72,6 +77,49 @@ List<String> _recorded(ProviderContainer container) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a server that never answers does not hold the startup restores',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final asked = <String>[];
+      final session = SessionStore(
+        tokens: const TokenPair(
+          userId: 'u',
+          accessToken: 'a',
+          refreshToken: 'r',
+          accessExpiresAt: 0,
+        ),
+      );
+      final container = _wired(
+        ProviderContainer(
+          overrides: [
+            preferencesProvider.overrideWith((ref) async => prefs),
+            sessionProvider.overrideWithValue(session),
+            apiProvider.overrideWith((ref) {
+              final api = SlimmApi(
+                baseUrl: Uri.parse('http://localhost:8080'),
+                session: session,
+                httpClient: MockClient((request) {
+                  asked.add(request.url.path);
+                  return Completer<http.Response>().future;
+                }),
+              );
+              ref.onDispose(api.close);
+              return api;
+            }),
+          ],
+        ),
+      );
+
+      await restoreStartupPreferences(
+        container,
+      ).timeout(const Duration(seconds: 2));
+
+      expect(asked, contains('/version'));
+    },
+  );
 
   group('with an unreadable preferences file', () {
     test('every startup restore completes instead of rejecting', () async {
