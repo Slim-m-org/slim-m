@@ -32,6 +32,7 @@ This is the rule that answers both.
 4. **A banner is only for a page-level state the user must act on.**
    An update to install, a new sign-in to confirm, rules to accept, a role being viewed as: these stay in flow as `AppCallout` or `AppErrorState`, with the button that resolves them.
    If nothing on the banner can be done, it is status (rule 3) or it should not be shown.
+   A banner that arrives or leaves by itself after the page is up must not push anything a pointer could be on: the operator alert sits at the foot of the channel rail, where it takes room from the bottom of the list.
 
 ## Where the code is
 
