@@ -275,7 +275,11 @@ async fn round(job: &Job) -> Result<(), Trouble> {
     if !job.carries_all {
         return Ok(());
     }
-    for id in store.channels_new_to_discord(job.since).await? {
+    for (id, made_at) in store.channels_new_to_discord(job.since).await? {
+        // Its news is on the way and wakes this again. Without it, it looks closed for a while.
+        if job.heard().is_to_come(id, made_at) {
+            continue;
+        }
         // One that is being brought from there just now.
         if number_of(id.0, Kind::Channel, job.hand.key()).is_some() {
             continue;
@@ -285,7 +289,7 @@ async fn round(job: &Job) -> Result<(), Trouble> {
             // One that is not for everybody here would have to bring its rules along.
             let start = match store.channel_restricted(id).await? {
                 true => Start::Closed,
-                false if job.was_always_open(id) => Start::First,
+                false if job.heard().was_always_open(id) => Start::First,
                 false => Start::Newest,
             };
             store.expect_discord_channel(id, &base, start).await?;

@@ -2,10 +2,13 @@
 //! A channel that opens later begins at its newest message: what was said before stays where it
 //! was said, whichever way somebody asks for it.
 
+use std::sync::Arc;
+
 use serde_json::json;
+use slimm_server::hub::Event;
 use uuid::Uuid;
 
-use super::world::{Linked, Member, until};
+use super::world::{Linked, Member, number, until};
 
 /// Says something about a message that must not cross: an answer, new words and a pin.
 async fn speak_of(link: &Linked, who: &Member, (channel, secret): (u64, Uuid)) {
@@ -372,4 +375,89 @@ async fn an_edit_from_behind_closed_doors_stays_there() {
     assert_eq!(link.words(copy).await.as_deref(), Some("as it was"));
     link.fake().say_anew(general, said, "for everybody");
     link.until_words(copy, Some("for everybody")).await;
+}
+
+/// The news of a new channel can be behind what is already said in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_said_before_the_link_hears_of_a_channel_goes_too() {
+    let link = Linked::new("link-said-before-heard").await;
+    let keeper = link.keeper().await;
+    let other = make_here(&link, &keeper, "hall").await;
+    made_there(&link, "hall").await;
+    let store = &link.side.state.store;
+    let channel = store.create_channel("Unheard", "text").await.unwrap();
+    let here = channel.id.0;
+    let first = link
+        .say_in(&keeper, here, json!({ "content": "right away" }))
+        .await;
+    link.react(&keeper, first, "\u{1F44D}", true).await;
+    let path = format!("/channels/{here}/messages/{first}");
+    let (status, _) = link
+        .ask(&keeper, ("PUT", &format!("{path}/pin")), json!({}))
+        .await;
+    assert!(status.is_success());
+    let (status, thread) = link
+        .ask(&keeper, ("POST", &format!("{path}/thread")), json!({}))
+        .await;
+    assert!(status.is_success(), "{status} {thread}");
+    let thread = thread["id"].as_str().unwrap().parse().unwrap();
+    link.say_in(&keeper, thread, json!({ "content": "in its thread" }))
+        .await;
+
+    // A round of the watch over channels that runs before the news, seen by the name it tells.
+    let other = format!("/channels/{other}");
+    let (status, _) = link
+        .ask(&keeper, ("PATCH", &other), json!({ "name": "Lobby" }))
+        .await;
+    assert!(status.is_success());
+    until("the new name there", async || {
+        let mut all = link.fake().made().into_iter();
+        all.find(|channel| channel["name"] == "lobby")
+    })
+    .await;
+    link.side
+        .state
+        .hub
+        .publish(Event::ChannelCreated(Arc::new(channel), false));
+
+    let there = made_there(&link, "unheard").await;
+    let said = link.there(there, "right away").await;
+    let said = number(&said);
+    link.there(said, "in its thread").await;
+    link.settled().await;
+    let bot = link.fake().world().people.id(1);
+    assert!(
+        link.fake()
+            .reactors(there, said, "\u{1F44D}")
+            .contains(&bot)
+    );
+    assert_eq!(link.fake().message(there, said).unwrap()["pinned"], true);
+}
+
+/// Discord can take long to make the channel, and nobody is judged by rights it has not got.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_said_while_the_channel_is_being_made_waits() {
+    let link = Linked::new("link-said-while-made").await;
+    let ann = link.member("ann", None).await;
+    let keeper = link.keeper().await;
+    link.fake().faults().change(|plan| plan.error_every = 1);
+    let made = make_here(&link, &keeper, "slow").await;
+    let said = link
+        .say_in(&ann, made, json!({ "content": "right away" }))
+        .await;
+    until("the link to look at the words", async || {
+        let sql = "SELECT EXISTS (SELECT 1 FROM discord_link_messages WHERE message_id = ?1)
+                       OR EXISTS (SELECT 1 FROM discord_link_outbox WHERE message_id = ?1 AND not_before > 0)";
+        sqlx::query_scalar::<_, bool>(sql)
+            .bind(said)
+            .fetch_one(&link.side.pool)
+            .await
+            .unwrap()
+            .then_some(())
+    })
+    .await;
+    link.fake().faults().change(|plan| plan.error_every = 0);
+    link.side.state.hub.publish(Event::CategoryChanged);
+    let there = made_there(&link, "slow").await;
+    link.there(there, "right away").await;
 }

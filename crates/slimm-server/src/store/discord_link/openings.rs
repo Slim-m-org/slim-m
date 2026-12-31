@@ -25,6 +25,33 @@ pub(crate) enum Start {
     Closed,
 }
 
+/// What happened in a channel before it had its row, which the triggers did not note: its
+/// threads, then what was said, reacted to and pinned in it and in them.
+const ALL_SAID_SO_FAR: [&str; 4] = [
+    "INSERT INTO discord_link_channels (channel_id, parent, mode, seq_from, read_to)
+     SELECT t.id, c.channel_id, c.mode, 0, 0 FROM channels t
+       JOIN messages m ON m.id = t.parent_message_id
+       JOIN discord_link_channels c ON c.channel_id = m.channel_id AND c.mode IN ('both', 'out')
+      WHERE c.channel_id = ?1 AND t.deleted_at IS NULL ON CONFLICT DO NOTHING",
+    "INSERT INTO discord_link_outbox (message_id, line, channel_id)
+     SELECT m.id, 'words', m.channel_id FROM messages m
+       JOIN discord_link_channels c ON c.channel_id = m.channel_id
+      WHERE (c.channel_id = ?1 OR c.parent = ?1) AND m.deleted_at IS NULL
+      ORDER BY c.parent IS NOT NULL, m.seq ON CONFLICT DO NOTHING",
+    "INSERT INTO discord_link_outbox (message_id, line, channel_id)
+     SELECT m.id, 'marks', m.channel_id FROM messages m
+       JOIN discord_link_channels c ON c.channel_id = m.channel_id
+      WHERE (c.channel_id = ?1 OR c.parent = ?1) AND m.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM reactions r WHERE r.message_id = m.id)
+     ON CONFLICT DO NOTHING",
+    "INSERT INTO discord_link_outbox (message_id, line, channel_id)
+     SELECT m.id, 'pin', m.channel_id FROM messages m
+       JOIN discord_link_channels c ON c.channel_id = m.channel_id
+      WHERE (c.channel_id = ?1 OR c.parent = ?1) AND m.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM pinned_messages p WHERE p.message_id = m.id)
+     ON CONFLICT DO NOTHING",
+];
+
 /// No message has a higher number, so nothing of the channel is noted.
 const NOTHING: i64 = i64::MAX;
 
@@ -59,17 +86,13 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         if new.rows_affected() == 1 {
-            let more = match start {
-                Start::First => Some(
-                    "INSERT INTO discord_link_outbox (message_id, line, channel_id)
-                     SELECT id, 'words', channel_id FROM messages WHERE channel_id = ?1 AND deleted_at IS NULL
-                      ORDER BY seq ON CONFLICT DO NOTHING",
-                ),
-                Start::Newest => Some(OPEN),
-                Start::Closed => None,
+            let more: &[&str] = match start {
+                Start::First => &ALL_SAID_SO_FAR,
+                Start::Newest => &[OPEN],
+                Start::Closed => &[],
             };
-            if let Some(more) = more {
-                sqlx::query(more).bind(id).execute(&mut *tx).await?;
+            for sql in more {
+                sqlx::query(*sql).bind(id).execute(&mut *tx).await?;
             }
         }
         tx.commit().await?;

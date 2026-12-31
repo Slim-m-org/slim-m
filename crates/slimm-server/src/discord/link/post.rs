@@ -74,8 +74,12 @@ async fn made_same(job: &Job, channel: ChannelId, waiting: &Waiting) -> Result<D
     if pairs.is_empty() && !is_wanted {
         return Ok(Done::Told);
     }
-    let may_cross = rights::is_open_now(job, &linked, Side::Here).await?
-        && may_write(job, &linked, (&message, pairs.is_empty())).await?;
+    let is_open = rights::is_open_now(job, &linked, Side::Here).await?;
+    // Nobody's rights there can be judged before the channel is made, and no is for good.
+    if is_open && job.head_of(&linked).await?.is_none() {
+        return Ok(Done::Wait);
+    }
+    let may_cross = is_open && may_write(job, &linked, (&message, pairs.is_empty())).await?;
     // It may have been closed and opened again since it was read, or opened by the look itself.
     if unmoved(job, &linked).await?.is_none() {
         return Ok(Done::Again);
