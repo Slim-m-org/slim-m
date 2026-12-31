@@ -61,11 +61,17 @@ const _knownWords = {
 /// Model words that are also first names, each kept only right after its product.
 const _onlyAfter = {'max': 'airpods', 'scarlett': 'focusrite'};
 
-/// Model codes such as `WH-1000XM4`, `G435` or `MV7`.
-final _modelCode = RegExp(r'^[A-Z]{1,4}-?\d{1,5}[A-Z0-9]{0,5}$');
+/// Codes of known product lines only: a serial number, a nickname with a year
+/// and a part of a Bluetooth address have the same shape.
+final _modelCode = RegExp(r'^(?:'
+    r'W[FHI]-(?:CH|SP|XB|C)?\d{3,4}(?:XM\d|N)?|'
+    r'ATH-[A-Z]{1,3}\d{2,4}[A-Z]{0,2}|AT\d{4}(?:USB)?|ATR\d{4}[A-Z]?|'
+    r'G\d{3}X?|C9\d{2}[A-Z]?|H\d{3}[A-Z]?|MV\d{1,2}[A-Z]?|SM\d{1,2}[A-Z]?|'
+    r'QC\d{2}|Q[29]U|HD\d{3}[A-Z]?|DT\d{3}'
+    r')$');
 
 final _possessive =
-    RegExp(r"[\p{L}\p{M}\p{N}-]+['’]s?(?!\p{L})", unicode: true);
+    RegExp(r"[\p{L}\p{M}\p{N}-]+['’‘`´′＇]s?(?!\p{L})", unicode: true);
 
 /// Letters of every script stay in a word, so no part of a longer name reads as a known one.
 final _wordBreak = RegExp(r'[^\p{L}\p{M}\p{N}-]+', unicode: true);

@@ -136,6 +136,32 @@ void main() {
     });
   });
 
+  test('codes that belong to one device or person never get through', () {
+    const cases = {
+      'Headset F4:0E:B5:D2:A1:C7': 'Headset',
+      'bluez_input.F4_0E_B5_D2_A1_C7': 'input',
+      'Buds AA1122334455': 'Buds',
+      'Jabra SN12345': 'Jabra',
+      'KIM2001 AirPods': 'AirPods',
+      'MAX1990 Headset': 'Headset',
+      'Blue´s Buds': 'Buds',
+      'Blue`s Buds': 'Buds',
+      '/home/zzkevin/zzmic.wav': '',
+    };
+    cases.forEach((raw, shared) {
+      expect(publicDeviceName(raw), shared, reason: raw);
+    });
+  });
+
+  test('well known model codes stay readable', () {
+    for (final code in [
+      'WH-1000XM4', 'WF-1000XM5', 'WH-CH720N', 'G435', 'G733', 'C920', //
+      'MV7', 'SM7B', 'QC35', 'Q2U', 'AT2020USB', 'ATR2100X', 'HD560S', 'H390',
+    ]) {
+      expect(publicDeviceName('Headset ($code)'), 'Headset $code');
+    }
+  });
+
   test('a model word that is also a name stays beside its maker', () {
     expect(publicDeviceName('AirPods Max'), 'AirPods Max');
     expect(publicDeviceName('Focusrite Scarlett Solo'), 'Focusrite Scarlett');

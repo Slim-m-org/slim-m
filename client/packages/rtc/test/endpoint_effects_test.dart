@@ -41,7 +41,7 @@ void main() {
     );
     expect(line, contains('enhancements=on'));
     expect(line, contains('apos=1 [$_apo]'));
-    expect(line, startsWith('Windows mic effects: $_guid'));
+    expect(line, startsWith('Windows mic effects: enhancements='));
   });
 
   test('reports enhancements off when system effects are disabled', () async {
