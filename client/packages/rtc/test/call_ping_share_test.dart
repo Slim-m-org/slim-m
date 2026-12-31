@@ -179,7 +179,10 @@ void main() {
 
   test('a ping arriving on the call reaches the session', () async {
     final room = InstantRoom();
-    final session = VoiceSession(roomFactory: () => room);
+    final session = VoiceSession(
+      roomFactory: () => room,
+      audioDevices: NoDevices(),
+    );
     addTearDown(session.dispose);
     await session.join(url: 'wss://call.invalid', token: 't');
 
