@@ -133,7 +133,7 @@ async fn whoever_says_no_or_comes_too_late_links_nothing() {
     .await;
     assert_eq!(no.status(), StatusCode::OK);
     let page = text_body(no).await;
-    assert!(page.contains("cancelled") && !page.contains("slack-link?code="));
+    assert!(page.contains("canceled") && !page.contains("slack-link?code="));
 
     let state = "s".repeat(43);
     let late = one.store.create_link_state(one.ada, "slack", &state, 1);
