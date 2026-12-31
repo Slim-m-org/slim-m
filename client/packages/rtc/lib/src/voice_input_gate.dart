@@ -23,6 +23,7 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
+    this.studioChanged = _ignore,
   });
 
   final void Function() refresh;
@@ -31,9 +32,13 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
+
+  /// Hears each change of Studio, which the encoder follows.
+  final void Function(bool on) studioChanged;
 }
 
 bool _always() => true;
+void _ignore(bool _) {}
 
 /// Owns the gate's settings and pushes them to the native [InputGateMonitor].
 class VoiceInputGate {
@@ -175,6 +180,7 @@ class VoiceInputGate {
     final before = switching.effectiveProcessing;
     _studio = enabled;
     _host.diag('voice-ns: studio ${enabled ? 'on' : 'off'}');
+    _host.studioChanged(enabled);
     _host.refresh();
     unawaited(apply());
     if (switching.effectiveProcessing != before) {

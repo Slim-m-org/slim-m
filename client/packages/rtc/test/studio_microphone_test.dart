@@ -165,26 +165,19 @@ void main() {
     expect(mic.restarts, isEmpty);
   });
 
-  test('a room built under Studio publishes the microphone at 128 kbps', () {
+  test(
+      'a room is published with room for Studio only where the answer sets the rate',
+      () {
     final switching = AudioDeviceSwitching(_NoDevices());
-    int? bitrate() => switching
-        .roomOptions(const lk.RoomOptions())
-        .defaultAudioPublishOptions
-        .encoding
-        ?.maxBitrate;
-    final usual = bitrate();
+    lk.AudioPublishOptions options() =>
+        switching.roomOptions(receiveRoomOptions()).defaultAudioPublishOptions;
+    expect(options().encoding?.maxBitrate, kMicrophoneBitrate);
 
-    switching.studio = () => true;
+    switching.soundInAnswer = true;
 
-    expect(bitrate(), kStudioMicrophoneBitrate);
-    expect(usual, isNot(kStudioMicrophoneBitrate));
-    // livekit_client inverts the flag: true switches redundant audio off.
-    expect(
-        switching
-            .roomOptions(const lk.RoomOptions())
-            .defaultAudioPublishOptions
-            .red,
-        isTrue);
+    expect(options().encoding?.maxBitrate, kStudioMicrophoneBitrate);
+    // livekit_client inverts the flag: false keeps redundant audio on.
+    expect(options().red, isFalse);
   });
 
   test('a host without the native chain has no Studio', () async {

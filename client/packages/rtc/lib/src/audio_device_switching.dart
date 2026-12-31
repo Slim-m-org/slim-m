@@ -69,6 +69,9 @@ class AudioDeviceSwitching {
   /// Whether the person picked Studio, which opens the capture with every filter off.
   bool Function() studio = _never;
 
+  /// Whether the answer sets the microphone's rate, so it is published with room up to Studio's.
+  bool soundInAnswer = false;
+
   /// [processing] as the next capture opens with it.
   VoiceProcessing get effectiveProcessing {
     if (studio()) return const VoiceProcessing.none();
@@ -136,9 +139,9 @@ class AudioDeviceSwitching {
   /// after a live switch; see [selectInput]/[selectOutput] for the mid-call
   /// path.
   lk.RoomOptions roomOptions(lk.RoomOptions base) => base.copyWith(
-        // The send bitrate is fixed at publish: the fork's setParameters does not move it.
-        defaultAudioPublishOptions:
-            studio() ? microphonePublishOptions(studio: true) : null,
+        defaultAudioPublishOptions: soundInAnswer
+            ? microphonePublishOptions(upTo: kStudioMicrophoneBitrate)
+            : null,
         defaultAudioCaptureOptions: captureOptions(),
         defaultAudioOutputOptions: lk.AudioOutputOptions(
           deviceId:
