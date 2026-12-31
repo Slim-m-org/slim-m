@@ -15,6 +15,7 @@ import 'call_link.dart';
 import 'call_ping_share.dart';
 import 'call_stats.dart';
 import 'join_audio_probe.dart';
+import 'voice_audio_facts.dart';
 import 'voice_health.dart';
 import 'voice_models.dart';
 
@@ -219,7 +220,11 @@ class VoiceHealthWatch {
 
   /// Samples while the call is up; the call's summary is logged when it ends,
   /// not when it is only reconnecting.
+  /// The call's audio facts, looked at while a call is up.
+  VoiceAudioFacts? audioFacts;
+
   void sync(VoiceSessionState state) {
+    audioFacts?.follow(state);
     switch (state) {
       case VoiceSessionState.connected:
         glitchWatch.start();

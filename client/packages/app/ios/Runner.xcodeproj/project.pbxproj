@@ -15,6 +15,7 @@
 		7A11C0DE00AE000000000016 /* CallLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000B /* CallLiveActivity.swift */; };
 		7A11C0DE00AE000000000017 /* CallActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000A /* CallActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7A11C0DE00AE000000000018 /* CallLiveActivityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */; };
+		7A11C0DEA0D1000000000004 /* AudioFactsChannelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DEA0D1000000000003 /* AudioFactsChannelTests.swift */; };
 		7A11C0DE000D000000000004 /* ChannelCallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000003 /* ChannelCallTests.swift */; };
 		7A11C0DE000D000000000002 /* LockScreenCallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000D000000000001 /* LockScreenCallControls.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -75,6 +76,7 @@
 		7A11C0DE000B000000000091 /* ProtectedDataChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000B000000000090 /* ProtectedDataChannel.swift */; };
 		7A11C0DE000B0000000000F4 /* SoundClipChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000B0000000000F3 /* SoundClipChannel.swift */; };
 		7A11C0DE000B000000000015 /* HoldMusicChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000B000000000004 /* HoldMusicChannel.swift */; };
+		7A11C0DEA0D1000000000002 /* AudioFactsChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DEA0D1000000000001 /* AudioFactsChannel.swift */; };
 		7A11C0DE0008000000000005 /* callkit_ringtone.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0008000000000002 /* callkit_ringtone.wav */; };
 		7A11C0DE0008000000000006 /* direct_message.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0008000000000003 /* direct_message.wav */; };
 		7A11C0DE0008000000000007 /* group_message.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE0008000000000004 /* group_message.wav */; };
@@ -161,6 +163,7 @@
 		7A11C0DE00AE00000000000A /* CallActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CallActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A11C0DE00AE00000000000B /* CallLiveActivity.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallLiveActivity.swift; sourceTree = "<group>"; };
 		7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CallLiveActivityTests.swift; sourceTree = "<group>"; };
+		7A11C0DEA0D1000000000003 /* AudioFactsChannelTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioFactsChannelTests.swift; sourceTree = "<group>"; };
 		7A11C0DE000D000000000003 /* ChannelCallTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChannelCallTests.swift; sourceTree = "<group>"; };
 		7A11C0DE000D000000000001 /* LockScreenCallControls.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LockScreenCallControls.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
@@ -219,6 +222,7 @@
 		7A11C0DE000B000000000090 /* ProtectedDataChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProtectedDataChannel.swift; sourceTree = "<group>"; };
 		7A11C0DE000B0000000000F3 /* SoundClipChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SoundClipChannel.swift; sourceTree = "<group>"; };
 		7A11C0DE000B000000000004 /* HoldMusicChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HoldMusicChannel.swift; sourceTree = "<group>"; };
+		7A11C0DEA0D1000000000001 /* AudioFactsChannel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AudioFactsChannel.swift; sourceTree = "<group>"; };
 		7A11C0DE0008000000000002 /* callkit_ringtone.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../../../../assets/audio/notifications/callkit_ringtone.wav"; sourceTree = "<group>"; };
 		7A11C0DE0008000000000003 /* direct_message.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../../../../assets/audio/notifications/direct_message.wav"; sourceTree = "<group>"; };
 		7A11C0DE0008000000000004 /* group_message.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "../../../../assets/audio/notifications/group_message.wav"; sourceTree = "<group>"; };
@@ -286,6 +290,7 @@
 				7A11C0DE000B000000000002 /* BadgeCountTests.swift */,
 				7A11C0DE000C00000000000D /* ShareIntakeRulesTests.swift */,
 				7A11C0DE00AE00000000000C /* CallLiveActivityTests.swift */,
+				7A11C0DEA0D1000000000003 /* AudioFactsChannelTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -422,6 +427,7 @@
 				7A11C0DE000B000000000090 /* ProtectedDataChannel.swift */,
 				7A11C0DE000B0000000000F1 /* RoutePickerView.swift */,
 				7A11C0DE000B000000000004 /* HoldMusicChannel.swift */,
+				7A11C0DEA0D1000000000001 /* AudioFactsChannel.swift */,
 				7A11C0DE000B0000000000F3 /* SoundClipChannel.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				7A11C0DE0009000000000001 /* AppLockWindowChannel.swift */,
@@ -724,6 +730,7 @@
 				7A11C0DE000C000000000016 /* ShareIntakeRules.swift in Sources */,
 				7A11C0DE000C000000000017 /* ShareIntakeRulesTests.swift in Sources */,
 				7A11C0DE00AE000000000018 /* CallLiveActivityTests.swift in Sources */,
+				7A11C0DEA0D1000000000004 /* AudioFactsChannelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -747,6 +754,7 @@
 				7A11C0DE000B000000000091 /* ProtectedDataChannel.swift in Sources */,
 				7A11C0DE000B0000000000F2 /* RoutePickerView.swift in Sources */,
 				7A11C0DE000B000000000015 /* HoldMusicChannel.swift in Sources */,
+				7A11C0DEA0D1000000000002 /* AudioFactsChannel.swift in Sources */,
 				7A11C0DE000B0000000000F4 /* SoundClipChannel.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,

@@ -160,7 +160,7 @@ class AudioDeviceSwitching {
         : '${opened.autoGainControl != processing.autoGainControl ? ' (agc off: the chain levels)' : ''}'
             '${opened.noiseSuppression != processing.noiseSuppression ? ' (ns off: the chain filters)' : ''}';
     final line =
-        'voice-ns: capture options device=${deviceId ?? 'default'} ${opened.summary}$why';
+        'voice-ns: capture options device=${deviceId == null ? 'default' : 'picked'} ${opened.summary}$why';
     if (line != _loggedOptions) {
       _loggedOptions = line;
       log?.call(line);

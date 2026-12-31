@@ -39,6 +39,7 @@ import 'start_bitrate_room.dart';
 import 'video_orphans.dart';
 import 'video_quality.dart';
 import 'voice_audio_devices.dart';
+import 'voice_audio_facts_wiring.dart';
 import 'voice_audio_session.dart';
 import 'voice_call_flow.dart';
 import 'voice_health_watch.dart';
@@ -150,6 +151,19 @@ class VoiceSessionCore {
       gate: gate,
       mic: mic,
       switching: devices.switching,
+    );
+    healthWatch.audioFacts = wireAudioFacts(
+      // Injected devices mean a test, which must not talk to the real sound server.
+      pulse:
+          pulse ?? (audioDevices == null ? PulseAudio() : PulseAudio.inert()),
+      devices: devices,
+      micGate: micGate,
+      listener: listener,
+      healthWatch: healthWatch,
+      mic: mic,
+      room: () => flow.room,
+      diag: diag,
+      onPhone: mobile ?? lk.lkPlatformIsMobile(),
     );
     devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;

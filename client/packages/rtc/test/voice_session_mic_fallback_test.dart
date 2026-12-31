@@ -368,7 +368,7 @@ void main() {
       expect(
         rig.logs,
         contains('Microphones: USB headset | '
-            'SteelSeries Sonar - Microphone | Desk mic'),
+            'SteelSeries Sonar Microphone | Desk mic'),
       );
       expect(
         rig.logs.where(
@@ -378,7 +378,7 @@ void main() {
       expect(
         rig.logs.where((l) => l.contains('(usb)') || l.contains('(sys)')),
         isEmpty,
-        reason: 'labels are logged, raw device ids are not',
+        reason: 'maker and model words are logged, raw device ids are not',
       );
       expect(
         rig.logs.where((l) => l.startsWith('Audio devices (fallback)')),

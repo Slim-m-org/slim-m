@@ -17,6 +17,7 @@ import '../../../widgets/control_menu_entries.dart';
 import '../../../widgets/control_options_menu.dart';
 import '../../../widgets/control_swatch_row.dart' show ControlOptionEntry;
 import '../providers/noise_suppression.dart';
+import '../providers/phone_quality.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import 'call_device_options.dart';
@@ -119,6 +120,9 @@ class _MicOptionsMenuState extends ConsumerState<MicOptionsMenu> {
                 devices: _inputs,
                 selectedId: settings.audioInputDeviceId,
                 onPick: notifier.setAudioInputDevice,
+                phoneQuality:
+                    ref.watch(phoneQualityInputsProvider).valueOrNull ??
+                    const {},
               ),
             ),
           if (gated) const ControlInline(_inputMeter),

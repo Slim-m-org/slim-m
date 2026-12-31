@@ -132,6 +132,7 @@ No mode writes passwords, tokens or message text.
 ## Debug reports from members
 
 "Send debug log" in Settings puts a member's app log under Space settings, Server health, Logs, for 30 days (10 per person).
+For each call the log also holds the microphone and speaker type (built in, USB, Bluetooth, hands-free), sample rate, channels, maker and model words from their names (no other words, so no person's name) and the sound settings in use.
 The text starts with the date, time zone, app version, system, window size, call state and whether the last run ended on screen (a crash out of focus is not told apart from a quit), and the log holds `step` lines naming screens and actions (decision 0170).
 Manage server reads and deletes them.
 The "Read debug logs" permission reads them and nothing else, so a bot that sorts reports needs no other right: give it a role with that permission alone.
