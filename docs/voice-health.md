@@ -19,7 +19,8 @@ Below a quarter the second copy of each packet repairs nearly all of it, and cou
 
 `kPoorConcealmentShare` is 5%, the point where concealment is heard as static.
 `kRecoveredConcealmentShare` is 3%, the plan's ceiling at 5% loss with 30 ms jitter.
-`kPoorJitterBufferMs` is 160 ms, the plan's ceiling at 50 ms jitter, and `kRecoveredJitterBufferMs` is 120 ms.
+A voice is poor for its gaps alone.
+`kPoorJitterBufferMs` (160 ms) and `kRecoveredJitterBufferMs` (120 ms) only pick what the minute line reports and whether gaps count as ours, since a delay still draining breaks up no sound.
 `kPoorRttMs` is 400 ms, the ITU-T G.114 planning ceiling, and `kRecoveredRttMs` is 300 ms.
 `kPoorSendLossShare` is 5% and `kRecoveredSendLossShare` is 3%, for loss on our own audio as the far end reports it.
 `kPoorSustain` is 5 seconds: a stream must stay bad that long before the hint shows.
@@ -33,19 +34,23 @@ A stream that stays bad says only that we hear gaps.
 
 | Cause | When | What shows |
 | --- | --- | --- |
-| `person` | Some voices are poor and at least one other is clean | A mark on their tile |
-| `connection` | Our round trip or send loss is poor, or several voices are | "Your connection is unstable." |
-| `device` | Several voices have gaps with every packet in, or our sampling timer runs late | "This device is too busy for clear sound." |
-| `unclear` | Poor, with no clean voice to compare against | A neutral mark on the poor voices' tiles, no notice |
+| `person` | A voice is poor, its latest sample shows 2% loss, 30 ms jitter or a 400 ms ping of its owner, another voice is clean and our own link was not just in trouble | A mark on their tile |
+| `connection` | Our round trip or send loss is poor, or several voices are and all of them show loss or jitter (or none delivers a packet) | "Your connection is unstable." |
+| `device` | Several voices have gaps with every packet in, our sampling timer runs late, or we send under 85% of our packets for two samples | "This device is too busy for clear sound." |
+| `unclear` | Poor, and none of the above | A neutral mark on the poor voices' tiles, no notice |
+
+For 12 s after our own link was last in trouble (`kLinkSettle`: poor round trip or send loss, every voice short at once, or a reconnect) nobody new is blamed or marked.
 
 `connection` and `device` show one notice and mark nobody.
-`unclear` shows no notice of its own, and its mark blames nobody: the card says "The connection is unstable." with that person's ping and loss.
+`unclear` shows no notice of its own, and its mark blames nobody: the card says "The sound is breaking up." with that person's ping and loss.
+A ping that rounds to 0 ms is left out.
 
 - "Several" is every voice heard, or at least two and at least half of them that turned poor within 10 s of each other (`kBadTogether`).
   Two of six, or two that turned poor far apart, are two people.
 - A clean voice is one that is not poor and whose last interval was not bad.
   Somebody who just joined has no interval yet, and a muted person has no reading, so neither counts.
 - A call of two is `unclear`, unless our own numbers or our timer say more.
+- Late packets alone name nobody and no cause: a stall of the network and of this device look alike.
 - "Every packet in" means at least 80% of the expected 20 ms packets arrived, lost plus late under 2%, jitter under 30 ms and a jitter buffer under 160 ms.
   A line that delivers nothing therefore reads as `connection`, not `device`.
 - The timer is late when the 5 s sampling timer fires 1 s or more behind, and that is remembered for 15 s.
@@ -58,7 +63,8 @@ A stream that stays bad says only that we hear gaps.
 - A reconnect drops the gates and the verdict.
 
 A busy device is inferred, not measured: nothing reads the audio threads themselves.
-A server or a shared path that delays every voice reads as `connection`.
+A server or a shared path that loses or jitters every voice reads as `connection`.
+A call that is down sounds one error chime, however often its words change while it tries to come back.
 
 ## Where it shows
 
