@@ -23,7 +23,7 @@ use crate::hub::{Event, MessageEvent};
 use crate::ids::{ChannelId, MessageId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{CopiedMention, OpenThreadError, ThreadListItem};
+use crate::store::{CopiedMention, OpenThreadError, ThreadListItem, UnreadThread};
 
 /// Every body here is a small JSON document; refused well before axum's 2 MB default.
 const BODY_LIMIT: usize = 64 * 1024;
@@ -37,6 +37,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/channels/{channel_id}/thread-parent", get(thread_parent))
         .route("/channels/{channel_id}/threads", get(list))
+        .route("/threads/unread", get(unread))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }
 
@@ -290,4 +291,55 @@ async fn list(
         ThreadListItemDto::new(item, whom.unwrap_or_default())
     };
     Ok(Json(items.into_iter().map(dto).collect()))
+}
+
+/// One row of `GET /threads/unread`.
+#[derive(Serialize)]
+struct UnreadThreadDto {
+    id: String,
+    parent_channel_id: String,
+    parent_message_id: String,
+    parent_content: String,
+    parent_author_id: Option<String>,
+    unread_count: i64,
+    mention_count: i64,
+    first_unread_message_id: String,
+    latest_seq: i64,
+    last_reply_at: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copied_mentions: Vec<CopiedMention>,
+}
+
+impl UnreadThreadDto {
+    fn new(thread: UnreadThread, copied_mentions: Vec<CopiedMention>) -> Self {
+        Self {
+            id: thread.thread_channel_id.to_string(),
+            parent_channel_id: thread.parent_channel_id.to_string(),
+            parent_message_id: thread.parent_message_id.to_string(),
+            parent_content: thread.parent_content,
+            parent_author_id: thread.parent_author_id.map(|id| id.to_string()),
+            unread_count: thread.unread_count,
+            mention_count: thread.mention_count,
+            first_unread_message_id: thread.first_unread_message_id.to_string(),
+            latest_seq: thread.latest_seq,
+            last_reply_at: thread.last_reply_at,
+            copied_mentions,
+        }
+    }
+}
+
+/// `GET /threads/unread`: the caller's threads with unread replies, across every channel they can
+/// see. Nothing about a channel the caller cannot view is in the answer.
+async fn unread(
+    AuthedLimited(ctx): AuthedLimited<AUTHED_READ>,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<UnreadThreadDto>>, ApiError> {
+    let threads = state.store.unread_threads(ctx.user_id).await?;
+    let parents: Vec<MessageId> = threads.iter().map(|t| t.parent_message_id).collect();
+    let mut mentions = state.store.mentions_in_messages(&parents).await?;
+    let dto = |thread: UnreadThread| {
+        let whom = mentions.remove(&thread.parent_message_id);
+        UnreadThreadDto::new(thread, whom.unwrap_or_default())
+    };
+    Ok(Json(threads.into_iter().map(dto).collect()))
 }

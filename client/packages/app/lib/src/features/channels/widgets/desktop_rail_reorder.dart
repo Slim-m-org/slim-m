@@ -37,6 +37,7 @@ class DesktopRailReorder extends StatefulWidget {
     required this.sections,
     required this.collapsed,
     required this.rowBuilder,
+    this.belowRowBuilder,
     required this.carriedRowBuilder,
     required this.headerBuilder,
     this.carriedHeaderBuilder,
@@ -49,6 +50,7 @@ class DesktopRailReorder extends StatefulWidget {
   final List<ChannelSection> sections;
   final Set<String> collapsed;
   final Widget Function(Channel channel, bool longPressDrags) rowBuilder;
+  final Widget? Function(Channel channel)? belowRowBuilder;
 
   /// Builds the floating copy, which cannot reuse the original's global keys.
   final Widget Function(Channel channel)? carriedRowBuilder;
@@ -213,6 +215,7 @@ class _DesktopRailReorderState extends State<DesktopRailReorder>
                     widget.onReorder,
                   ),
                   child: widget.rowBuilder(channel, true),
+                  below: widget.belowRowBuilder?.call(channel),
                 ),
               ),
     ];
@@ -242,6 +245,14 @@ class _DesktopRailReorderState extends State<DesktopRailReorder>
               ),
         },
         child: item,
+      );
+    }
+    // A channel row is always in a column, so a thread row coming or going never remounts it.
+    if (!entry.isCategory && entry.id.startsWith('c:')) {
+      item = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [item, if (!entry.dimmed) ?entry.below],
       );
     }
     return KeyedSubtree(key: _keyFor(entry.id), child: item);
