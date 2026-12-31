@@ -14,7 +14,7 @@ import time
 import e2e_audio
 import e2e_browsers
 import e2e_labels as L
-from e2e_channel_row import _click_channel_row, channel_row_point
+from e2e_channel_row import _click_channel_row, press_channel_row
 from e2e_voice import _tap_label, sfu_participants
 
 SHOWN_WITHIN_SECONDS = 1.5
@@ -145,7 +145,7 @@ def _measure(a, b, c, room_id, bob_id, join_muted):
         join_muted(muted)
         # Off the channel just left, whose row would only reselect it.
         b.click(L.TEXT_CHANNEL, settle=1)
-        b.tap(*channel_row_point(b, L.VOICE_CHANNEL))
+        press_channel_row(b, L.VOICE_CHANNEL)
         if muted:
             _join_after_return(b)
         late += _report(f"join {how}", _watch(room_id, bob_id, True, probes))
