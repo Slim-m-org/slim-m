@@ -147,7 +147,7 @@ void main() {
 
     expect(session.lastStudioMicrophone, isTrue);
     expect(
-      find.text('Unprocessed microphone. Use headphones.'),
+      find.text('Sends your microphone unprocessed, so use headphones.'),
       findsOneWidget,
     );
     for (final label in _covered) {

@@ -30,7 +30,7 @@ class NoiseSuppressionSection extends ConsumerWidget {
       NoiseSuppressionChoice.strongest =>
         'Strongest removes the most noise and uses more CPU.',
       NoiseSuppressionChoice.studio =>
-        'Unprocessed microphone. Use headphones.',
+        'Sends your microphone unprocessed, so use headphones.',
       _ => 'Strong also removes keyboards, fans and room noise.',
     };
     final strongInactive = ref.watch(strongNoiseInactiveProvider);
