@@ -13,10 +13,12 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_app/src/features/channels/providers/unread_threads.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_sections.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/providers/sync_controller.dart';
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import 'fake_api.dart';
+import 'fake_sync.dart';
 
 const _tokens = api.TokenPair(
   userId: 'u-me',
@@ -94,6 +96,7 @@ Future<void> pumpRailThreads(
     ProviderScope(
       overrides: [
         sessionProvider.overrideWithValue(api.SessionStore(tokens: _tokens)),
+        syncControllerProvider.overrideWith(NoopSyncController.new),
         if (events != null) threadEventsProvider.overrideWithValue(events),
         mockApiOverride(
           (request) async => switch (request.url.path) {

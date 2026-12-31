@@ -95,7 +95,6 @@ void main() {
       await tester.pump(unreadThreadsRest);
       await tester.pump();
       await tester.pump();
-      await tester.pump();
     }
 
     listed = [unreadThreadJson('a')];
