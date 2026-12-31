@@ -36,10 +36,10 @@ A stream that stays bad says only that we hear gaps.
 | `person` | Some voices are poor and at least one other is clean | A mark on their tile |
 | `connection` | Our round trip or send loss is poor, or several voices are | "Your connection is unstable." |
 | `device` | Several voices have gaps with every packet in, or our sampling timer runs late | "This device is too busy for clear sound." |
-| `unclear` | Poor, with no clean voice to compare against | "The connection is unstable.", and a neutral mark on the poor voices' tiles |
+| `unclear` | Poor, with no clean voice to compare against | A neutral mark on the poor voices' tiles, no notice |
 
 `connection` and `device` show one notice and mark nobody.
-`unclear` shows its notice too, and its mark blames nobody: the card says "The connection is unstable." with that person's ping and loss.
+`unclear` shows no notice of its own, and its mark blames nobody: the card says "The connection is unstable." with that person's ping and loss.
 
 - "Several" is every voice heard, or at least two and at least half of them that turned poor within 10 s of each other (`kBadTogether`).
   Two of six, or two that turned poor far apart, are two people.

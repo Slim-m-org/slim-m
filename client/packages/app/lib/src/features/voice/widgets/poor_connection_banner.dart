@@ -16,11 +16,15 @@ import 'call_tile_badges.dart';
 /// The notice itself, for tests to find.
 const poorConnectionBannerKey = ValueKey('poor-connection-banner');
 
-/// Null while all is well or one person is marked on their own tile; the 5 s
+/// Null while all is well or the tiles carry the mark themselves; the 5 s
 /// and 10 s hysteresis is the model's own.
 CallNotice? poorConnectionNotice(WidgetRef ref, CloseCallNotice close) {
   final cause = ref.watch(connectionCauseProvider);
-  if (cause == null || cause == ConnectionCause.person) return null;
+  if (cause == null ||
+      cause == ConnectionCause.person ||
+      cause == ConnectionCause.unclear) {
+    return null;
+  }
   return (
     id: 'poor-connection',
     child: StatusPill(

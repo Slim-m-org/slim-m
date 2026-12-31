@@ -69,7 +69,6 @@ void main() {
   for (final (cause, words) in const [
     (ConnectionCause.connection, text),
     (ConnectionCause.device, 'This device is too busy for clear sound.'),
-    (ConnectionCause.unclear, 'The connection is unstable.'),
   ]) {
     testWidgets('$cause is said in words', (tester) async {
       await _pump(tester, cause);
@@ -83,10 +82,14 @@ void main() {
     });
   }
 
-  testWidgets('one person being poor is not our banner', (tester) async {
-    await _pump(tester, ConnectionCause.person);
-    expect(find.byKey(poorConnectionBannerKey), findsNothing);
-  });
+  for (final cause in const [ConnectionCause.person, ConnectionCause.unclear]) {
+    testWidgets('$cause is said by the tile, not by our banner', (
+      tester,
+    ) async {
+      await _pump(tester, cause);
+      expect(find.byKey(poorConnectionBannerKey), findsNothing);
+    });
+  }
 
   testWidgets('the banner goes away when the connection recovers', (
     tester,
