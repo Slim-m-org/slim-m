@@ -269,7 +269,13 @@ void main() {
       say(call.copyWith(state: VoiceSessionState.failed, error: 'lost'));
       say(call.copyWith(state: VoiceSessionState.connecting, rejoining: true));
       say(call.copyWith(state: VoiceSessionState.failed, error: 'no route'));
-      say(call.copyWith(state: VoiceSessionState.failed, error: 'ended'));
+      final attempt = call.copyWith(
+        state: VoiceSessionState.failed,
+        joining: true,
+      );
+      say(attempt.copyWith(rejoining: true));
+      // A refusal drops `rejoining` while the attempt still counts as joining.
+      say(attempt.copyWith(error: 'ended'));
       await pumpEventQueue();
 
       expect(setup.player.played, [NotificationSound.error]);
