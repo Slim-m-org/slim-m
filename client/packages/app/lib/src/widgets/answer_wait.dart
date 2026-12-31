@@ -13,9 +13,12 @@ import '../sync/providers/sync_status.dart';
 
 /// Shows [message] in place of the spinner at once while offline, or after [connectPatience].
 class AnswerWait extends ConsumerStatefulWidget {
-  const AnswerWait({required this.message, super.key});
+  const AnswerWait({required this.message, this.spinner = true, super.key});
 
   final String message;
+
+  /// False where something already stands, so only the line is added.
+  final bool spinner;
 
   @override
   ConsumerState<AnswerWait> createState() => _AnswerWaitState();
@@ -40,7 +43,9 @@ class _AnswerWaitState extends ConsumerState<AnswerWait> {
   @override
   Widget build(BuildContext context) {
     if (!_silent && !ref.watch(saysOfflineProvider)) {
-      return const Center(child: AppSpinner(size: AppSpinnerSize.lg));
+      return widget.spinner
+          ? const Center(child: AppSpinner(size: AppSpinnerSize.lg))
+          : const SizedBox.shrink();
     }
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Align(

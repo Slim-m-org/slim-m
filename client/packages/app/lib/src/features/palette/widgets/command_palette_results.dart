@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../widgets/answer_wait.dart';
 import '../../emoji/providers/emoji_catalog_provider.dart';
 import '../../members/providers/known_mention_names.dart';
 import '../../members/providers/member_presence.dart' show membersProvider;
@@ -26,11 +27,14 @@ typedef PaletteSection = ({
 typedef PaletteSearchNotice = ({
   bool forbidden,
   bool failed,
+  bool waiting,
   VoidCallback? retry,
   String announcement,
 });
 
 const double _resultsMaxHeight = 420;
+
+const _needsConnection = 'Search needs a connection.';
 
 /// The card's field, rules and footer, which a short window has to fit beside the results.
 const double _paletteChrome = 160;
@@ -82,7 +86,15 @@ class PaletteResultsList extends ConsumerWidget {
     final touch = AppTouchTargets.of(context);
     final empty = sections.isEmpty && !notice.forbidden;
     final Widget body;
-    if (empty && notice.failed) {
+    if (empty && notice.waiting) {
+      // AnswerWait centers in all it is given; here it takes its own height.
+      body = const IntrinsicHeight(
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.s8),
+          child: AnswerWait(message: _needsConnection),
+        ),
+      );
+    } else if (empty && notice.failed) {
       body = Padding(
         padding: const EdgeInsets.all(AppSpacing.s8),
         child: AppErrorState(message: 'Search failed.', onRetry: notice.retry),
@@ -108,6 +120,8 @@ class PaletteResultsList extends ConsumerWidget {
               children: [
                 ..._rows(lookups, touch),
                 if (notice.forbidden) ..._forbidden(tokens),
+                if (notice.waiting)
+                  const AnswerWait(message: _needsConnection, spinner: false),
                 if (notice.failed && !empty)
                   AppErrorState(
                     message: 'Search failed.',
