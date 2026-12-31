@@ -3,7 +3,6 @@
 /// nothing while it is fine.
 library;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,7 +70,9 @@ void main() {
     );
     expect(find.byKey(poorConnectionBadgeKey), findsOneWidget);
     expect(
-      find.bySemanticsLabel(RegExp('connection is unstable')),
+      find.bySemanticsLabel(
+        RegExp('Bob, .*microphone on, connection is unstable'),
+      ),
       findsOneWidget,
     );
     semantics.dispose();
@@ -119,41 +120,11 @@ void main() {
     expect(find.byKey(poorConnectionBadgeKey), findsNothing);
   });
 
-  testWidgets('hovering the glyph says it, and leaving takes it away', (
-    tester,
-  ) async {
+  testWidgets('the glyph does not lean on a tooltip', (tester) async {
     await tester.pumpWidget(
       _app(const CallParticipantTile(participant: _bob, poorConnection: true)),
     );
-    final glyph = tester.getCenter(find.byKey(poorConnectionBadgeKey));
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: const Offset(700, 500));
-    await tester.pump();
-    await mouse.moveTo(glyph);
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Connection is unstable.'), findsOneWidget);
-
-    await mouse.down(glyph);
-    await mouse.up();
-    await mouse.moveTo(const Offset(700, 500));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Connection is unstable.'), findsNothing);
-    await mouse.removePointer();
-  });
-
-  testWidgets('a tap on a touch screen says it, and it goes by itself', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(const CallParticipantTile(participant: _bob, poorConnection: true)),
-    );
-    await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Connection is unstable.'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Connection is unstable.'), findsNothing);
+    expect(find.byTooltip('connection is unstable'), findsNothing);
   });
 
   testWidgets('tapping the glyph does not open the profile', (tester) async {
@@ -168,11 +139,7 @@ void main() {
       ),
     );
     await tester.tap(find.byKey(poorConnectionBadgeKey));
-    await tester.tap(
-      find.byKey(poorConnectionBadgeKey),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
     expect(opened, 0);
   });
 

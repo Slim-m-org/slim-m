@@ -15,6 +15,7 @@ import '../layout/stage_fit_side.dart' show stageSideTallestAspect;
 import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'connection_card.dart';
 import 'call_tile_label.dart';
 import 'call_tile_parts.dart';
 import 'raised_hand_pill.dart';
@@ -26,11 +27,11 @@ import '../../members/widgets/user_avatar.dart';
 import '../providers/bot_in_call.dart';
 import 'video_label_pill.dart';
 
+export 'connection_card.dart' show poorConnectionBadgeKey;
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
         hearsBadgeKey,
-        poorConnectionBadgeKey,
         poorConnectionLabel,
         poorConnectionMessage;
 
@@ -429,6 +430,15 @@ class CallParticipantTile extends StatelessWidget {
           ),
         ),
         // Outside the tile's own semantics and tap target, so each is its own button.
+        if (poorConnection && !participant.isLocal && !_pending)
+          Positioned(
+            left: AppSpacing.s8,
+            top: tileBadgeTop(
+              context,
+              _height - layout.labelBand - kTileBadgeSize,
+            ),
+            child: PoorConnectionBadge(participant: participant, tile: context),
+          ),
         if (marks.isNotEmpty)
           CallTileMarks(
             participant: participant,

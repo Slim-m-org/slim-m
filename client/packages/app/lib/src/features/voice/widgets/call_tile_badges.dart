@@ -22,9 +22,6 @@ String poorConnectionMessage(VoiceParticipant p) {
   return '${label[0].toUpperCase()}${label.substring(1)}.';
 }
 
-/// The unstable-connection glyph on a call tile, for tests to find.
-const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
-
 /// The deafened glyph on a call tile, for tests to find.
 const deafenedBadgeKey = ValueKey('participant-deafened-badge');
 
@@ -209,43 +206,6 @@ class TileStateBadges extends StatelessWidget {
   );
 }
 
-/// A tile's poor-connection glyph: a pointer over it says what it stands for, and so does a
-/// finger's tap. Both go by themselves, so nothing is left lying over the picture.
-class PoorConnectionBadge extends StatelessWidget {
-  const PoorConnectionBadge({super.key, required this.participant});
-
-  final VoiceParticipant participant;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppTouchHitArea(
-      alignment: Alignment.topLeft,
-      // Keeps a press on the mark from opening the tile's profile.
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {},
-        excludeFromSemantics: true,
-        child: Tooltip(
-          message: poorConnectionMessage(participant),
-          triggerMode: TooltipTriggerMode.tap,
-          preferBelow: false,
-          excludeFromSemantics: true,
-          child: _badgeCircle(
-            tokens,
-            Icon(
-              AppIcons.connectionPoor,
-              key: poorConnectionBadgeKey,
-              size: 12,
-              color: tokens.warnText,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// How much room a tile's marks have.
 typedef CallTileRoom = ({double width, double faceHeight, double avatarSize});
 
@@ -324,7 +284,6 @@ class CallTileBadges extends StatelessWidget {
               stacked: stacked,
             ),
           ),
-        // Last, so the sentence the connection badge opens paints over the state badges.
         if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
           Positioned(
             left: AppSpacing.s8,
@@ -334,12 +293,13 @@ class CallTileBadges extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpacing.s4,
               children: [
+                // Room for the connection mark, which the tile draws as a button of its own.
+                if (!state.pending && poor)
+                  const SizedBox.square(dimension: kTileBadgeSize),
                 if (hearingLeft)
                   TileHearingBadge(deafened: participant.isDeafened),
                 if (!state.pending && participant.handRaised)
                   RaisedHandPill(identity: participant.identity),
-                if (!state.pending && poor)
-                  PoorConnectionBadge(participant: participant),
               ],
             ),
           ),

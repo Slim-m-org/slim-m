@@ -17,6 +17,7 @@ export 'src/native_webrtc_log.dart'
 export 'src/video_codec_policy.dart';
 export 'src/pulse_audio.dart';
 export 'src/audio_event_scope.dart';
+export 'src/call_ping_share.dart';
 export 'src/call_return.dart';
 export 'src/call_media_role.dart'
     show
@@ -104,6 +105,7 @@ export 'src/video_stall_watchdog.dart' show VideoTileHealth;
 export 'src/video_subscription_culler.dart';
 export 'src/voice_health.dart'
     show
+        ConnectionReading,
         VoiceHealth,
         kPoorConcealmentShare,
         kPoorJitterBufferMs,

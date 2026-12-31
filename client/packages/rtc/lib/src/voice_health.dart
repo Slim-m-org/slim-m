@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'audio_stats.dart';
+import 'call_ping_share.dart';
 import 'call_link.dart';
 import 'voice_reconnect_tracker.dart';
 import 'voice_health_summary.dart';
@@ -40,6 +41,12 @@ const Duration kRecoverSustain = Duration(seconds: 10);
 
 /// How far back the once-a-minute line and its window look.
 const Duration kHealthLogEvery = Duration(seconds: 60);
+
+/// How far back the loss a person is shown looks.
+const Duration kRecentLossSpan = Duration(seconds: 15);
+
+/// What can be said about one person's trouble: our own numbers when [own], else theirs.
+typedef ConnectionReading = ({bool own, int? pingMs, double? lossShare});
 
 /// The longest history kept per stream for the end-of-call summary.
 const int kHealthHistoryCap = 2880;
@@ -90,6 +97,7 @@ class _Stream {
   AudioReceiveSample? previousReceive;
   AudioSendSample? previousSend;
   final window = HealthWindow(kHealthLogEvery);
+  final recent = HealthWindow(kRecentLossSpan);
   final history = <HealthInterval>[];
   final gate = QualityGate();
   bool present = true;
@@ -106,11 +114,13 @@ class _Stream {
     previousReceive = null;
     gate.reset();
     window.clear();
+    recent.clear();
   }
 
   void add(HealthInterval interval) {
     quietReason = null;
     window.add(interval);
+    recent.add(interval);
     history.add(interval);
     if (history.length > kHealthHistoryCap) history.removeAt(0);
   }
@@ -124,6 +134,12 @@ class VoiceHealth {
   _Stream? _local;
   String? _localId;
   DateTime? _lastLogAt;
+
+  /// Pings told and heard over the call; see [CallPingShare].
+  late final CallPingShare pings = CallPingShare(clock: _clock);
+
+  /// Moves on every reading, so what shows [readingFor] knows to look again.
+  final ValueNotifier<int> sampled = ValueNotifier(0);
 
   /// Identities whose connection is bad right now; empty while all is well.
   final ValueNotifier<Set<String>> poorConnections = ValueNotifier(const {});
@@ -148,6 +164,27 @@ class VoiceHealth {
   /// The previous call's summary, kept until the next call ends.
   final ValueNotifier<CallHealthSummary?> lastCall = ValueNotifier(null);
 
+  /// Our own trouble when our stream is poor or everybody else's is, else [id]'s.
+  ConnectionReading readingFor(String id) {
+    final others = _remote.values.where((s) => s.present);
+    final own = (_local?.gate.poor ?? false) ||
+        (others.length > 1 && others.every((s) => s.gate.poor));
+    if (own) {
+      return (
+        own: true,
+        pingMs: _localPing?.round() ?? pingMs.value,
+        lossShare: _local?.recent.lossShare,
+      );
+    }
+    final stream = _remote[id];
+    return (
+      own: false,
+      pingMs: pings.pingOf(id),
+      lossShare:
+          stream != null && stream.present ? stream.recent.lossShare : null,
+    );
+  }
+
   bool get hasData =>
       _remote.values.any((s) => s.history.isNotEmpty) ||
       (_local?.history.isNotEmpty ?? false);
@@ -161,6 +198,7 @@ class VoiceHealth {
   }) {
     _remotePing = now.rttMs;
     _publishPing();
+    _tick();
     final stream = _remote.putIfAbsent(id, () => _Stream(name))
       ..name = name
       ..present = true;
@@ -189,6 +227,7 @@ class VoiceHealth {
   void observeLocal(String id, AudioSendSample now) {
     _localPing = now.pingMs;
     _publishPing();
+    _tick();
     final stream = _local ??= _Stream(id);
     _localId = id;
     final before = stream.previousSend;
@@ -311,8 +350,14 @@ class VoiceHealth {
     _remotePing = null;
     _clearLink();
     signalUrl = null;
+    pings.clear();
     _publishPing();
     _publish();
+    _tick();
+  }
+
+  void _tick() {
+    if (!_disposed) sampled.value++;
   }
 
   /// Publishes a reading of the call's legs; a sample landing after dispose is dropped.
@@ -332,6 +377,7 @@ class VoiceHealth {
     pingMs.dispose();
     link.dispose();
     lastCall.dispose();
+    sampled.dispose();
   }
 
   List<NamedWindow> _windows() => [
@@ -371,6 +417,7 @@ class VoiceHealth {
 
   void _publishPing() {
     final ping = _localPing ?? _remotePing;
+    pings.noteOwn(ping);
     final rounded = ping?.round();
     if (rounded != pingMs.value) pingMs.value = rounded;
   }
