@@ -543,7 +543,6 @@ class VoiceCallFlow {
     _core.micRecovery.syncWatch(next);
     _core.healthWatch.sync(next);
     _core.stats.syncDiagnostics(next);
-    _core.audioFacts.follow(next);
     _core.joinProbe.sync(next);
     final gate = _core.micGate;
     if (next == VoiceSessionState.connected) {

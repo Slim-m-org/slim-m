@@ -27,7 +27,7 @@ typedef AudioChain = ({
 });
 
 /// The microphone in use when it sounds like a phone call.
-typedef PhoneMic = ({String deviceId, bool betterExists});
+typedef PhoneMic = ({String deviceId, bool betterExists, bool headset});
 
 class VoiceAudioFactsHost {
   const VoiceAudioFactsHost({
@@ -121,6 +121,7 @@ class VoiceAudioFacts {
 
   /// Which microphones are in phone quality, also outside a call.
   Future<Set<String>> phoneQualityInputs() async {
+    if (!_host.offersNotice) return const {};
     try {
       final found = await _host.read();
       return {
@@ -182,6 +183,8 @@ class VoiceAudioFacts {
                 e.key != id &&
                 !e.value.phoneQuality &&
                 (e.value.rate != null || e.value.kind != AudioKind.unknown)),
+            headset: const {AudioKind.bluetooth, AudioKind.handsFree}
+                .contains(found.input?.kind),
           )
         : null;
   }

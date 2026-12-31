@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +17,12 @@ void main() {
   late AudioSnapshot now;
   late List<String> logged;
 
-  VoiceAudioFacts facts({bool offers = true}) => VoiceAudioFacts(
+  VoiceAudioFacts facts({
+    bool offers = true,
+    Stream<InputGateReading> Function()? readings,
+    List<String>? noted,
+  }) =>
+      VoiceAudioFacts(
         VoiceAudioFactsHost(
           read: () async => now,
           chain: () => (
@@ -28,8 +35,10 @@ void main() {
           volumeAbove100: () => false,
           codecStats: () async => const [],
           micOpen: () => true,
-          readings: Stream<InputGateReading>.empty,
-          note: (_) {},
+          readings: readings ?? Stream<InputGateReading>.empty,
+          note: (lines) => noted
+            ?..clear()
+            ..addAll(lines),
           diag: (line, {level = LogLevel.info}) => logged.add(line),
           offersNotice: offers,
           phoneMic: ValueNotifier<PhoneMic?>(null),
@@ -48,7 +57,8 @@ void main() {
       time.flushMicrotasks();
       expect(f.phoneMic.value, isNull);
       time.elapse(kAudioFactsInterval);
-      expect(f.phoneMic.value, (deviceId: 'a', betterExists: true));
+      expect(
+          f.phoneMic.value, (deviceId: 'a', betterExists: true, headset: true));
       now = const AudioSnapshot(inputs: {'a': _low, 'b': _good}, inputId: 'b');
       time.elapse(kAudioFactsInterval);
       expect(f.phoneMic.value, isNull);
@@ -62,7 +72,8 @@ void main() {
       final f = facts()..start();
       final phone = facts(offers: false)..start();
       time.elapse(kAudioFactsInterval);
-      expect(f.phoneMic.value, (deviceId: 'a', betterExists: false));
+      expect(f.phoneMic.value,
+          (deviceId: 'a', betterExists: false, headset: true));
       expect(phone.phoneMic.value, isNull);
       f.stop();
       phone.stop();
@@ -80,6 +91,26 @@ void main() {
       expect(logged.length, first * 2);
       expect(logged.last, 'audio-facts volume above 100%: no');
       f.stop();
+    });
+  });
+
+  test('a phone marks no microphone at all', () async {
+    expect(await facts(offers: false).phoneQualityInputs(), isEmpty);
+    expect(await facts().phoneQualityInputs(), {'a'});
+  });
+
+  test('the report says how long the gate was closed with the mic open', () {
+    fakeAsync((time) {
+      final gate = StreamController<InputGateReading>.broadcast();
+      final noted = <String>[];
+      final f = facts(readings: () => gate.stream, noted: noted)..start();
+      for (final voice in [true, false, false, false]) {
+        gate.add(InputGateReading(levelDb: -40, voice: voice));
+      }
+      time.elapse(kAudioFactsInterval);
+      expect(noted.last, 'audio-facts gate closed 75% of open-mic time');
+      f.stop();
+      expect(logged.last, 'audio-facts gate closed 75% of open-mic time');
     });
   });
 }
