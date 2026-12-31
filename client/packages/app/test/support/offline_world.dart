@@ -118,7 +118,15 @@ const storedChannels = [
 ];
 
 class OfflineApp {
-  OfflineApp(this.server, {this.stored = true, this.signedIn = true});
+  OfflineApp(
+    this.server, {
+    this.stored = true,
+    this.signedIn = true,
+    this.prefs = const {},
+  });
+
+  /// What an earlier run left behind.
+  final Map<String, Object> prefs;
 
   final OfflineServer server;
   final bool stored;
@@ -131,7 +139,7 @@ class OfflineApp {
     Size size = const Size(390, 844),
     bool lapsed = true,
   }) async {
-    SharedPreferences.setMockInitialValues(const {});
+    SharedPreferences.setMockInitialValues(prefs);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

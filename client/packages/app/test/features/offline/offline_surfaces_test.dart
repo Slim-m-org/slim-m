@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail.dart';
 import 'package:slimm_app/src/features/channels/widgets/channel_rail_frame.dart';
+import 'package:slimm_app/src/providers/kept_names.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/features/members/widgets/user_avatar.dart';
 import 'package:slimm_app/src/routing/router.dart';
 import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_app/src/sync/providers/sync_failure.dart';
@@ -56,7 +58,10 @@ void main() {
   testWidgets('your own row says offline, and the pane says why it is empty', (
     tester,
   ) async {
-    final app = OfflineApp(OfflineServer());
+    final app = OfflineApp(
+      OfflineServer(),
+      prefs: {keptOwnNameKey(selfId): 'Nick'},
+    );
     await app.boot(tester, size: _desktop);
     await _pass(tester, const Duration(seconds: 1));
     expect(_inRail(find.text('online')), findsOneWidget);
@@ -64,6 +69,15 @@ void main() {
     await _pass(tester, const Duration(seconds: 5));
     expect(_inRail(find.text('online')), findsNothing);
     expect(_inRail(find.text('offline')), findsOneWidget);
+    // The footer's picture keeps its initial, and its spoken name with it.
+    expect(
+      _inRail(
+        find.byWidgetPredicate(
+          (w) => w is UserAvatar && w.presence && w.name == 'Nick',
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(find.text(_members), findsOneWidget);
 
     // Past the request's own limit, where a failed read used to take over.
