@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_api/api.dart' show LogLevel;
 import 'package:slimm_rtc/rtc.dart';
-import 'package:slimm_rtc/src/audio_device_switching.dart';
 import 'package:slimm_rtc/src/voice_input_gate.dart';
 
 import 'support/session_fakes.dart';
