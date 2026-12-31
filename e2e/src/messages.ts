@@ -30,7 +30,7 @@ export async function expectSent(app: FlutterApp, text: string): Promise<void> {
 }
 
 /** The message's box once the list has stopped moving under it, so a pointer lands where the row is. */
-async function settledBox(app: FlutterApp, row: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+export async function settledBox(app: FlutterApp, row: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   let box = null as Awaited<ReturnType<Locator['boundingBox']>>;
   await expect(async () => {
     box = await row.boundingBox();

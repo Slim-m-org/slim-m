@@ -2,15 +2,14 @@
 import { expect, step, test } from '../fixtures';
 import type { FlutterApp } from '../flutter';
 import { L } from '../labels';
-import { openChannel, send, uniqueText } from '../messages';
+import { expectSent, openChannel, send, settledBox, uniqueText } from '../messages';
 
 const PHONE = { width: 360, height: 780 };
 
 /** A press on the message's own line, held long enough to read as a long press. */
 async function longPress(app: FlutterApp, text: string): Promise<void> {
-  const box = await app.text(text).last().boundingBox();
-  expect(box).not.toBeNull();
-  await app.page.mouse.move(box!.x + box!.width / 3, box!.y + box!.height - 12);
+  const box = await settledBox(app, app.text(text).last());
+  await app.page.mouse.move(box.x + box.width / 3, box.y + box.height - 12);
   await app.page.mouse.down();
   await app.page.waitForTimeout(900);
   await app.page.mouse.up();
@@ -57,7 +56,7 @@ test.describe('browser back on a phone', () => {
     const text = uniqueText('press me');
     await openChannel(alice, L.TEXT_CHANNEL);
     await send(alice, text);
-    await alice.see(text);
+    await expectSent(alice, text);
     const conversation = alice.page.url();
 
     await step('a long press opens the message actions', async () => {
