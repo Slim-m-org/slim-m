@@ -3,12 +3,16 @@
 /// short list of what to do next, until they put it away.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart' show Size, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:slimm_api/api.dart' show Version;
 import 'package:slimm_app/src/features/admin_setup/providers/admin_setup_controller.dart';
 import 'package:slimm_app/src/features/admin_setup/widgets/owner_checklist.dart';
 import 'package:slimm_app/src/features/home/widgets/home_pane.dart';
 import 'package:slimm_app/src/features/move_server/providers/host_move.dart';
+import 'package:slimm_app/src/providers/kept_names.dart';
 import 'package:slimm_app/src/providers/server_info.dart';
 import 'package:slimm_design_system/design_system.dart' show AppInput;
 
@@ -61,6 +65,22 @@ Future<void> _leave(WidgetTester tester, AdminSetupRig rig) async {
 
 void main() {
   group('the name', () {
+    testWidgets('the name last heard stands while the server says nothing', (
+      tester,
+    ) async {
+      await pumpAdminSetup(
+        tester,
+        open: false,
+        prefs: {keptSpaceNameKey('u1'): 'Lamplight'},
+        overrides: [
+          serverInfoProvider.overrideWith((ref) => Completer<Version>().future),
+        ],
+        shell: const HomePane(),
+      );
+      await settleSetup(tester);
+      expect(find.textContaining('Lamplight'), findsOneWidget);
+    });
+
     testWidgets('a Space that has one is not asked for it again', (
       tester,
     ) async {
