@@ -299,4 +299,26 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.178.0',
+    headline: 'Read your messages offline',
+    points: [
+      WhatsNewPoint(
+        'Without a connection, the app opens with your stored channels, '
+        'messages, saved messages and notes.',
+      ),
+      WhatsNewPoint(
+        'Studio, a new microphone mode on Windows and Linux, sends your '
+        'voice unprocessed in high quality. Use headphones with it.',
+      ),
+      WhatsNewPoint(
+        'A notice in calls tells you when your headset or microphone is in '
+        'phone quality, and lets you pick another one.',
+      ),
+      WhatsNewPoint(
+        'Debug logs include your audio setup, such as the kind of microphone '
+        'and the filters in use.',
+      ),
+    ],
+  ),
 ];
