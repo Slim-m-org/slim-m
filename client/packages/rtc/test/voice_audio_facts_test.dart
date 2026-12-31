@@ -94,6 +94,19 @@ void main() {
     });
   });
 
+  test('a bluetooth mic of unknown rate is not offered as the better one', () {
+    fakeAsync((time) {
+      now = const AudioSnapshot(inputs: {
+        'a': _low,
+        'bt': DeviceFacts(kind: AudioKind.bluetooth),
+      }, inputId: 'a');
+      final f = facts()..start();
+      time.elapse(kAudioFactsInterval);
+      expect(f.phoneMic.value?.betterExists, isFalse);
+      f.stop();
+    });
+  });
+
   test('a phone marks no microphone at all', () async {
     expect(await facts(offers: false).phoneQualityInputs(), isEmpty);
     expect(await facts().phoneQualityInputs(), {'a'});

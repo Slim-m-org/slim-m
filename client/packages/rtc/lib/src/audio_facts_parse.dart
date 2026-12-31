@@ -57,7 +57,10 @@ final _handsFreeProfile =
 
 DeviceFacts _pulseNode(Map<dynamic, dynamic> node, bool cardHandsFree) {
   final props = node['properties'] as Map? ?? const {};
-  final spec = _spec.firstMatch('${node['sample_specification']}');
+  // WirePlumber's stand-in runs at the graph's rate, not the headset's.
+  final spec = '${props['bluez5.loopback']}' == 'true'
+      ? null
+      : _spec.firstMatch('${node['sample_specification']}');
   return DeviceFacts(
     name: '${node['description'] ?? node['name']}',
     kind: cardHandsFree ? AudioKind.handsFree : _pulseKind(props),

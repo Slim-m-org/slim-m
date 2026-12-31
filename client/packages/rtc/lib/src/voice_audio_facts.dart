@@ -179,13 +179,17 @@ class VoiceAudioFacts {
     phoneMic.value = seenTwice
         ? (
             deviceId: id,
-            betterExists: found.inputs.entries.any((e) =>
-                e.key != id &&
-                !e.value.phoneQuality &&
-                (e.value.rate != null || e.value.kind != AudioKind.unknown)),
+            betterExists: found.inputs.entries
+                .any((e) => e.key != id && _isBetter(e.value)),
             headset: const {AudioKind.bluetooth, AudioKind.handsFree}
                 .contains(found.input?.kind),
           )
         : null;
   }
+
+  /// Without a rate, a Bluetooth mic may drop to phone quality once it opens.
+  bool _isBetter(DeviceFacts mic) =>
+      !mic.phoneQuality &&
+      (mic.rate != null ||
+          (mic.kind != AudioKind.unknown && mic.kind != AudioKind.bluetooth));
 }

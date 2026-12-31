@@ -33,9 +33,11 @@ class DeviceFacts {
   final int? rate;
   final int? channels;
 
-  bool get phoneQuality =>
-      kind == AudioKind.handsFree ||
-      (rate != null && rate! > 0 && rate! <= kPhoneQualityRate);
+  /// A measured rate decides; the hands-free kind only speaks where there is none.
+  bool get phoneQuality => switch (rate) {
+        final rate? when rate > 0 => rate <= kPhoneQualityRate,
+        _ => kind == AudioKind.handsFree,
+      };
 }
 
 /// Words that name a maker or a model; anything else in a device name is dropped.

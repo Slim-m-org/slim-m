@@ -29,7 +29,8 @@ const _sinks = '''
 const _loopback = '''
 [{"name":"bluez_input.AA:BB:CC","description":"WH-1000XM4","monitor_source":"",
   "sample_specification":"float32le 1ch 48000Hz",
-  "properties":{"device.api":"bluez5","device.bus":"bluetooth"}}]''';
+  "properties":{"device.api":"bluez5","device.bus":"bluetooth",
+    "bluez5.loopback":"true"}}]''';
 
 String _card(String profile) =>
     '[{"name":"bluez_card.AA_BB_CC","active_profile":"$profile"}]';
@@ -61,6 +62,8 @@ void main() {
     expect(mic(_card('headset-head-unit-cvsd')).phoneQuality, isTrue);
     expect(mic(_card('a2dp-sink')).kind, AudioKind.bluetooth);
     expect(mic(null).phoneQuality, isFalse);
+    // The stand-in runs at the graph's rate, which says nothing of the headset.
+    expect(mic(_card('a2dp-sink')).rate, isNull);
   });
 
   test('native maps are read per platform, and what is missing stays unknown',
@@ -116,6 +119,11 @@ void main() {
     expect(low.phoneQuality, isTrue);
     expect(hfp.phoneQuality, isTrue);
     expect(bt.phoneQuality, isFalse);
+    // Hands-free can carry 24 or 32 kHz, which is not phone quality.
+    for (final rate in [24000, 32000]) {
+      final wide = DeviceFacts(kind: AudioKind.handsFree, rate: rate);
+      expect(wide.phoneQuality, isFalse);
+    }
     expect(const DeviceFacts().phoneQuality, isFalse);
   });
 
