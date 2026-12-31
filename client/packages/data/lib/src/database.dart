@@ -164,7 +164,7 @@ extension MessageRowMapping on MessageRow {
 
 /// The schema this build reads and writes; two browser tabs share one open
 /// database only when they agree on it.
-const slimmSchemaVersion = 41;
+const slimmSchemaVersion = 42;
 
 @DriftDatabase(
   tables: [
@@ -174,7 +174,8 @@ const slimmSchemaVersion = 41;
     ChannelDrafts,
     PendingAttachments,
     CanvasPersonalLayouts,
-    StoreOwners
+    StoreOwners,
+    SavedCopies
   ],
 )
 class SlimmDatabase extends _$SlimmDatabase {
@@ -388,6 +389,7 @@ class SlimmDatabase extends _$SlimmDatabase {
           await _addColumnOnce(m, messages, messages.sentToDiscord);
           await _addColumnOnce(m, channels, channels.discordSync);
         }),
+        _UpgradeStep(42, () => m.createTable(savedCopies)),
       ];
 
   /// How each schema version is reached. Most add a column in place that the

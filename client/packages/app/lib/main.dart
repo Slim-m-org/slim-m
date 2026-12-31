@@ -2,6 +2,7 @@
 /// The slim-m client.
 library;
 
+import 'src/sync/providers/shown_sync_status.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
@@ -331,8 +332,16 @@ class _SlimMAppState extends ConsumerState<SlimMApp> {
   late final BootStallWatch _stall;
 
   void _askIfStalled() {
-    if (!_onDesktop && _coldLaunchCover) _stall.arm();
+    if (_onDesktop || !_coldLaunchCover) return;
+    _stall.arm();
+    // Only once bootstrap has restored the session, so the store opened is that account's.
+    if (!ref.read(sessionProvider).isSignedIn) return;
+    _stored ??= ref.listenManual(hasStoredSpaceProvider, (_, stored) {
+      if (stored.valueOrNull ?? false) _spendCover();
+    }, fireImmediately: true);
   }
+
+  ProviderSubscription<AsyncValue<bool>>? _stored;
 
   @override
   void initState() {

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_data/data.dart' show MessageStoreSaved;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../settings/widgets/settings_empty.dart';
@@ -34,6 +35,7 @@ import 'message_jump.dart';
 import 'message_preview_text.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../../widgets/sheet_item_list.dart';
+import '../../../providers/providers.dart';
 import '../providers/message_api_actions.dart';
 
 /// Marks the sizing box around the sheet's body, so a test can measure it
@@ -82,13 +84,18 @@ class _SavedMessagesSheet extends ConsumerWidget {
               AppSpacing.s8,
             ),
           ),
+          if (saved.valueOrNull?.offline ?? false)
+            _OfflineLine(onRetry: () => ref.invalidate(savedMessagesProvider)),
           ConstrainedBox(
             key: savedMessagesBodyBoxKey,
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(context).height * 0.5,
             ),
             child: AppAsyncView(
-              value: AppAsyncState(data: saved.valueOrNull, error: saved.error),
+              value: AppAsyncState(
+                data: saved.valueOrNull?.entries,
+                error: saved.error,
+              ),
               errorMessage: 'Could not load your saved messages.',
               onRetry: () => ref.invalidate(savedMessagesProvider),
               data: (context, list) {
@@ -106,10 +113,47 @@ class _SavedMessagesSheet extends ConsumerWidget {
                     saved: list[i],
                     router: router,
                     currentChannelId: currentChannelId,
+                    readOnly: saved.valueOrNull?.offline ?? false,
                   ),
                 );
               },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Says the list is the stored copy, and offers to ask again.
+class _OfflineLine extends StatelessWidget {
+  const _OfflineLine({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.s16,
+        0,
+        AppSpacing.s16,
+        AppSpacing.s8,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Offline copy. Removing needs a connection.',
+              style: AppText.caption.copyWith(color: tokens.textSecondary),
+            ),
+          ),
+          AppButton(
+            label: 'Retry',
+            variant: AppButtonVariant.ghost,
+            size: AppButtonSize.sm,
+            onPressed: onRetry,
           ),
         ],
       ),
@@ -126,8 +170,10 @@ class SavedMessageRow extends ConsumerStatefulWidget {
     required this.saved,
     required this.router,
     required this.currentChannelId,
+    this.readOnly = false,
   });
 
+  final bool readOnly;
   final api.SavedMessage saved;
   final GoRouter router;
   final String? currentChannelId;
@@ -146,6 +192,8 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
         await container
             .read(messageApiActionsProvider)
             .unsaveMessage(widget.saved.message.id);
+        final store = await container.read(storeProvider.future);
+        await store.dropSavedCopy(widget.saved.message.id);
         container.invalidate(savedMessagesProvider);
       },
     );
@@ -160,7 +208,7 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
       icon: AppIcons.removeFromList,
       semanticLabel: 'Remove from saved',
       size: AppIconButtonSize.sm,
-      onPressed: () => _remove(),
+      onPressed: widget.readOnly ? null : () => _remove(),
     ),
   );
 
@@ -231,7 +279,7 @@ class _SavedMessageRowState extends ConsumerState<SavedMessageRow>
             icon: AppIcons.removeFromList,
             semanticLabel: 'Remove from saved',
             size: AppIconButtonSize.sm,
-            onPressed: () => _remove(),
+            onPressed: widget.readOnly ? null : () => _remove(),
           ),
         ),
       ],

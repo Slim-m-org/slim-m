@@ -150,6 +150,8 @@ Future<List<String>> deleteChannelRows(
   await (db.delete(db.canvasPersonalLayouts)
         ..where((l) => l.channelId.equals(channelId)))
       .go();
+  await (db.delete(db.savedCopies)..where((s) => s.channelId.equals(channelId)))
+      .go();
   await (db.delete(db.channels)..where((c) => c.id.equals(channelId))).go();
   return dropped;
 }

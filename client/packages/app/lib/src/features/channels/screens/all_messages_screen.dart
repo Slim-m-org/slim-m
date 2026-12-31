@@ -6,6 +6,8 @@
 /// that people return to. It reads the local store, so it works offline.
 library;
 
+import '../../../sync/providers/sync_failure.dart';
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../../routing/call_press.dart';
 import 'dart:async';
 
@@ -50,12 +52,7 @@ class _AllMessagesScreenState extends ConsumerState<AllMessagesScreen> {
   @override
   Widget build(BuildContext context) {
     final channels = ref.watch(dmChannelsProvider);
-    final offline =
-        displaySyncStatus(
-          ref.watch(syncControllerProvider),
-          ref.watch(hasFailedSinceLiveProvider),
-        ) ==
-        SyncStatus.offline;
+    final offline = ref.watch(shownSyncStatusProvider) == SyncStatus.offline;
     return Scaffold(
       key: const ValueKey('all-messages-screen'),
       appBar: AppBar(
@@ -208,7 +205,7 @@ class _OfflineNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Text(
-      'Offline. Showing what is saved on this device.',
+      offlineWithStoredSentence,
       style: AppText.caption.copyWith(color: tokens.textSecondary),
     );
   }

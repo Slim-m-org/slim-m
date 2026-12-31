@@ -143,6 +143,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
           children: [
             // On every platform, title bar included - 0012's 2026-09-25 addendum.
             const RailHeader(),
+            const RailOfflineNotice(),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.s12,

@@ -4255,6 +4255,279 @@ class StoreOwnersCompanion extends UpdateCompanion<StoreOwnerRow> {
   }
 }
 
+class $SavedCopiesTable extends SavedCopies
+    with TableInfo<$SavedCopiesTable, SavedCopyRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SavedCopiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _messageIdMeta =
+      const VerificationMeta('messageId');
+  @override
+  late final GeneratedColumn<String> messageId = GeneratedColumn<String>(
+      'message_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _channelIdMeta =
+      const VerificationMeta('channelId');
+  @override
+  late final GeneratedColumn<String> channelId = GeneratedColumn<String>(
+      'channel_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _savedAtMeta =
+      const VerificationMeta('savedAt');
+  @override
+  late final GeneratedColumn<int> savedAt = GeneratedColumn<int>(
+      'saved_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+      'body', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [messageId, channelId, savedAt, body];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'saved_copies';
+  @override
+  VerificationContext validateIntegrity(Insertable<SavedCopyRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('message_id')) {
+      context.handle(_messageIdMeta,
+          messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta));
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('channel_id')) {
+      context.handle(_channelIdMeta,
+          channelId.isAcceptableOrUnknown(data['channel_id']!, _channelIdMeta));
+    } else if (isInserting) {
+      context.missing(_channelIdMeta);
+    }
+    if (data.containsKey('saved_at')) {
+      context.handle(_savedAtMeta,
+          savedAt.isAcceptableOrUnknown(data['saved_at']!, _savedAtMeta));
+    } else if (isInserting) {
+      context.missing(_savedAtMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+          _bodyMeta, body.isAcceptableOrUnknown(data['body']!, _bodyMeta));
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {messageId};
+  @override
+  SavedCopyRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SavedCopyRow(
+      messageId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}message_id'])!,
+      channelId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}channel_id'])!,
+      savedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}saved_at'])!,
+      body: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}body'])!,
+    );
+  }
+
+  @override
+  $SavedCopiesTable createAlias(String alias) {
+    return $SavedCopiesTable(attachedDatabase, alias);
+  }
+}
+
+class SavedCopyRow extends DataClass implements Insertable<SavedCopyRow> {
+  final String messageId;
+  final String channelId;
+
+  /// Orders the list, newest save first.
+  final int savedAt;
+
+  /// The server's own JSON for the entry.
+  final String body;
+  const SavedCopyRow(
+      {required this.messageId,
+      required this.channelId,
+      required this.savedAt,
+      required this.body});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['message_id'] = Variable<String>(messageId);
+    map['channel_id'] = Variable<String>(channelId);
+    map['saved_at'] = Variable<int>(savedAt);
+    map['body'] = Variable<String>(body);
+    return map;
+  }
+
+  SavedCopiesCompanion toCompanion(bool nullToAbsent) {
+    return SavedCopiesCompanion(
+      messageId: Value(messageId),
+      channelId: Value(channelId),
+      savedAt: Value(savedAt),
+      body: Value(body),
+    );
+  }
+
+  factory SavedCopyRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SavedCopyRow(
+      messageId: serializer.fromJson<String>(json['messageId']),
+      channelId: serializer.fromJson<String>(json['channelId']),
+      savedAt: serializer.fromJson<int>(json['savedAt']),
+      body: serializer.fromJson<String>(json['body']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'messageId': serializer.toJson<String>(messageId),
+      'channelId': serializer.toJson<String>(channelId),
+      'savedAt': serializer.toJson<int>(savedAt),
+      'body': serializer.toJson<String>(body),
+    };
+  }
+
+  SavedCopyRow copyWith(
+          {String? messageId, String? channelId, int? savedAt, String? body}) =>
+      SavedCopyRow(
+        messageId: messageId ?? this.messageId,
+        channelId: channelId ?? this.channelId,
+        savedAt: savedAt ?? this.savedAt,
+        body: body ?? this.body,
+      );
+  SavedCopyRow copyWithCompanion(SavedCopiesCompanion data) {
+    return SavedCopyRow(
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      channelId: data.channelId.present ? data.channelId.value : this.channelId,
+      savedAt: data.savedAt.present ? data.savedAt.value : this.savedAt,
+      body: data.body.present ? data.body.value : this.body,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedCopyRow(')
+          ..write('messageId: $messageId, ')
+          ..write('channelId: $channelId, ')
+          ..write('savedAt: $savedAt, ')
+          ..write('body: $body')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(messageId, channelId, savedAt, body);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SavedCopyRow &&
+          other.messageId == this.messageId &&
+          other.channelId == this.channelId &&
+          other.savedAt == this.savedAt &&
+          other.body == this.body);
+}
+
+class SavedCopiesCompanion extends UpdateCompanion<SavedCopyRow> {
+  final Value<String> messageId;
+  final Value<String> channelId;
+  final Value<int> savedAt;
+  final Value<String> body;
+  final Value<int> rowid;
+  const SavedCopiesCompanion({
+    this.messageId = const Value.absent(),
+    this.channelId = const Value.absent(),
+    this.savedAt = const Value.absent(),
+    this.body = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SavedCopiesCompanion.insert({
+    required String messageId,
+    required String channelId,
+    required int savedAt,
+    required String body,
+    this.rowid = const Value.absent(),
+  })  : messageId = Value(messageId),
+        channelId = Value(channelId),
+        savedAt = Value(savedAt),
+        body = Value(body);
+  static Insertable<SavedCopyRow> custom({
+    Expression<String>? messageId,
+    Expression<String>? channelId,
+    Expression<int>? savedAt,
+    Expression<String>? body,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (messageId != null) 'message_id': messageId,
+      if (channelId != null) 'channel_id': channelId,
+      if (savedAt != null) 'saved_at': savedAt,
+      if (body != null) 'body': body,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SavedCopiesCompanion copyWith(
+      {Value<String>? messageId,
+      Value<String>? channelId,
+      Value<int>? savedAt,
+      Value<String>? body,
+      Value<int>? rowid}) {
+    return SavedCopiesCompanion(
+      messageId: messageId ?? this.messageId,
+      channelId: channelId ?? this.channelId,
+      savedAt: savedAt ?? this.savedAt,
+      body: body ?? this.body,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (messageId.present) {
+      map['message_id'] = Variable<String>(messageId.value);
+    }
+    if (channelId.present) {
+      map['channel_id'] = Variable<String>(channelId.value);
+    }
+    if (savedAt.present) {
+      map['saved_at'] = Variable<int>(savedAt.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedCopiesCompanion(')
+          ..write('messageId: $messageId, ')
+          ..write('channelId: $channelId, ')
+          ..write('savedAt: $savedAt, ')
+          ..write('body: $body, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$SlimmDatabase extends GeneratedDatabase {
   _$SlimmDatabase(QueryExecutor e) : super(e);
   $SlimmDatabaseManager get managers => $SlimmDatabaseManager(this);
@@ -4268,6 +4541,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
   late final $CanvasPersonalLayoutsTable canvasPersonalLayouts =
       $CanvasPersonalLayoutsTable(this);
   late final $StoreOwnersTable storeOwners = $StoreOwnersTable(this);
+  late final $SavedCopiesTable savedCopies = $SavedCopiesTable(this);
   late final Index messagesChannelSeq = Index('messages_channel_seq',
       'CREATE INDEX messages_channel_seq ON messages (channel_id, seq DESC)');
   late final Index messagesAuthor = Index('messages_author',
@@ -4288,6 +4562,7 @@ abstract class _$SlimmDatabase extends GeneratedDatabase {
         pendingAttachments,
         canvasPersonalLayouts,
         storeOwners,
+        savedCopies,
         messagesChannelSeq,
         messagesAuthor,
         messagesPending,
@@ -6204,6 +6479,168 @@ typedef $$StoreOwnersTableProcessedTableManager = ProcessedTableManager<
     ),
     StoreOwnerRow,
     PrefetchHooks Function()>;
+typedef $$SavedCopiesTableCreateCompanionBuilder = SavedCopiesCompanion
+    Function({
+  required String messageId,
+  required String channelId,
+  required int savedAt,
+  required String body,
+  Value<int> rowid,
+});
+typedef $$SavedCopiesTableUpdateCompanionBuilder = SavedCopiesCompanion
+    Function({
+  Value<String> messageId,
+  Value<String> channelId,
+  Value<int> savedAt,
+  Value<String> body,
+  Value<int> rowid,
+});
+
+class $$SavedCopiesTableFilterComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get channelId => $composableBuilder(
+      column: $table.channelId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get savedAt => $composableBuilder(
+      column: $table.savedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get body => $composableBuilder(
+      column: $table.body, builder: (column) => ColumnFilters(column));
+}
+
+class $$SavedCopiesTableOrderingComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get messageId => $composableBuilder(
+      column: $table.messageId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get channelId => $composableBuilder(
+      column: $table.channelId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get savedAt => $composableBuilder(
+      column: $table.savedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get body => $composableBuilder(
+      column: $table.body, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SavedCopiesTableAnnotationComposer
+    extends Composer<_$SlimmDatabase, $SavedCopiesTable> {
+  $$SavedCopiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
+
+  GeneratedColumn<String> get channelId =>
+      $composableBuilder(column: $table.channelId, builder: (column) => column);
+
+  GeneratedColumn<int> get savedAt =>
+      $composableBuilder(column: $table.savedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+}
+
+class $$SavedCopiesTableTableManager extends RootTableManager<
+    _$SlimmDatabase,
+    $SavedCopiesTable,
+    SavedCopyRow,
+    $$SavedCopiesTableFilterComposer,
+    $$SavedCopiesTableOrderingComposer,
+    $$SavedCopiesTableAnnotationComposer,
+    $$SavedCopiesTableCreateCompanionBuilder,
+    $$SavedCopiesTableUpdateCompanionBuilder,
+    (
+      SavedCopyRow,
+      BaseReferences<_$SlimmDatabase, $SavedCopiesTable, SavedCopyRow>
+    ),
+    SavedCopyRow,
+    PrefetchHooks Function()> {
+  $$SavedCopiesTableTableManager(_$SlimmDatabase db, $SavedCopiesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SavedCopiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SavedCopiesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SavedCopiesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> messageId = const Value.absent(),
+            Value<String> channelId = const Value.absent(),
+            Value<int> savedAt = const Value.absent(),
+            Value<String> body = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SavedCopiesCompanion(
+            messageId: messageId,
+            channelId: channelId,
+            savedAt: savedAt,
+            body: body,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String messageId,
+            required String channelId,
+            required int savedAt,
+            required String body,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              SavedCopiesCompanion.insert(
+            messageId: messageId,
+            channelId: channelId,
+            savedAt: savedAt,
+            body: body,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$SavedCopiesTable, SavedCopyRow>(table),
+                    BaseReferences<_$SlimmDatabase, $SavedCopiesTable,
+                        SavedCopyRow>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$SavedCopiesTableProcessedTableManager = ProcessedTableManager<
+    _$SlimmDatabase,
+    $SavedCopiesTable,
+    SavedCopyRow,
+    $$SavedCopiesTableFilterComposer,
+    $$SavedCopiesTableOrderingComposer,
+    $$SavedCopiesTableAnnotationComposer,
+    $$SavedCopiesTableCreateCompanionBuilder,
+    $$SavedCopiesTableUpdateCompanionBuilder,
+    (
+      SavedCopyRow,
+      BaseReferences<_$SlimmDatabase, $SavedCopiesTable, SavedCopyRow>
+    ),
+    SavedCopyRow,
+    PrefetchHooks Function()>;
 
 class $SlimmDatabaseManager {
   final _$SlimmDatabase _db;
@@ -6222,4 +6659,6 @@ class $SlimmDatabaseManager {
       $$CanvasPersonalLayoutsTableTableManager(_db, _db.canvasPersonalLayouts);
   $$StoreOwnersTableTableManager get storeOwners =>
       $$StoreOwnersTableTableManager(_db, _db.storeOwners);
+  $$SavedCopiesTableTableManager get savedCopies =>
+      $$SavedCopiesTableTableManager(_db, _db.savedCopies);
 }

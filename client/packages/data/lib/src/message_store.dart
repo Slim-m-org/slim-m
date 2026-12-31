@@ -320,6 +320,7 @@ class MessageStore {
       await db.delete(db.channelDrafts).go();
       await db.delete(db.canvasPersonalLayouts).go();
       await db.delete(db.pendingAttachments).go();
+      await db.delete(db.savedCopies).go();
     });
     recentOps.clear();
     cursorStartedAbove.clear();

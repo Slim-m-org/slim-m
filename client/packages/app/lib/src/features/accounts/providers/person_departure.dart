@@ -6,6 +6,7 @@
 /// same person signs in again; somebody else signing in forgets it first.
 library;
 
+import '../../../providers/kept_names.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +47,8 @@ Future<void> forgetPersonOnDevice(
     await _attempt('what was kept for the account', () async {
       final prefs = await read(preferencesProvider.future);
       await prefs.remove(blockedIdsKey(userId));
+      await prefs.remove(keptSpaceNameKey(userId));
+      await prefs.remove(keptOwnNameKey(userId));
       await prefs.remove(totpCodesUnseenKey(userId));
       await prefs.remove(profileCopyLeftKey(userId));
     });
