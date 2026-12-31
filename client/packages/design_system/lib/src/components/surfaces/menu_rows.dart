@@ -45,7 +45,10 @@ class AppMenuValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final style = AppText.caption.copyWith(color: tokens.textSecondary);
+    // Measured in the font it is drawn in, or a value that fits is cut.
+    final style = DefaultTextStyle.of(context)
+        .style
+        .merge(AppText.caption.copyWith(color: tokens.textSecondary));
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: Semantics(
