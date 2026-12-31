@@ -258,4 +258,36 @@ void main() {
 
     expect(setup.player.played, [NotificationSound.error]);
   });
+
+  test(
+    'a refused return is one error chime however its words change',
+    () async {
+      final setup = await _wire();
+      final voice = setup.container.read(voiceControllerProvider.notifier);
+      void say(VoiceState state) => voice.state = state;
+      const call = VoiceState(channelId: 'dm');
+      say(call.copyWith(state: VoiceSessionState.failed, error: 'lost'));
+      say(call.copyWith(state: VoiceSessionState.connecting, rejoining: true));
+      say(call.copyWith(state: VoiceSessionState.failed, error: 'no route'));
+      final attempt = call.copyWith(
+        state: VoiceSessionState.failed,
+        joining: true,
+      );
+      say(attempt.copyWith(rejoining: true));
+      // A refusal drops `rejoining` while the attempt still counts as joining.
+      say(attempt.copyWith(error: 'ended'));
+      await pumpEventQueue();
+
+      expect(setup.player.played, [NotificationSound.error]);
+
+      say(call.copyWith(state: VoiceSessionState.connected));
+      say(call.copyWith(state: VoiceSessionState.failed, error: 'lost again'));
+      await pumpEventQueue();
+
+      expect(
+        setup.player.played.where((s) => s == NotificationSound.error),
+        hasLength(2),
+      );
+    },
+  );
 }

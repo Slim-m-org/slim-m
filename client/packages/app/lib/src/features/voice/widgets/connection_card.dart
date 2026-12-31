@@ -39,7 +39,8 @@ const connectionCardTouchTime = Duration(seconds: 5);
 String? connectionNumbers(ConnectionReading reading) {
   final loss = reading.lossShare;
   final parts = [
-    if (reading.pingMs case final ping?) 'Ping $ping ms',
+    // Under half a millisecond rounds to 0, which is no reading worth telling.
+    if (reading.pingMs case final ping? when ping > 0) 'Ping $ping ms',
     if (loss != null) 'Lost ${(loss * 100).round()}%',
   ];
   return parts.isEmpty ? null : parts.join(' · ');

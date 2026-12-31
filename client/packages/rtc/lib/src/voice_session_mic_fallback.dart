@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
 import 'audio_device_switching.dart';
+import 'audio_facts.dart';
 import 'mic_failure.dart';
 import 'mic_fallback.dart';
 import 'mic_port.dart';
@@ -108,7 +109,7 @@ class MicFallback {
     try {
       final names = [
         for (final d in await _host.switching().inputs())
-          d.label.isEmpty ? 'unnamed' : d.label,
+          logDeviceName(d.label),
       ].join(' | ');
       if (names == _loggedInputNames) return;
       _loggedInputNames = names;
@@ -184,11 +185,12 @@ class MicFallback {
   /// True when the attempt ends the run: the call moved on, or the mic works or cannot be checked.
   Future<bool> _tryOne(AudioDevice? candidate, int generation) async {
     final target = candidate?.label ?? 'the system default';
-    _host.log('Switching microphone to $target for this call only');
+    final logged = candidate == null ? target : logDeviceName(candidate.label);
+    _host.log('Switching microphone to $logged for this call only');
     if (!await _host.selectInput(candidate)) return false;
     if (!_live(generation)) return true;
     if (!await _host.restartCapture('fallback')) {
-      _host.log('Could not reopen the microphone on $target',
+      _host.log('Could not reopen the microphone on $logged',
           level: LogLevel.warning);
       return !_live(generation);
     }
@@ -199,16 +201,16 @@ class MicFallback {
     if (!_live(generation)) return true;
     final running = before == null || after == null ? null : before != after;
     if (running == false) {
-      _host.log('Microphone $target is not capturing either',
+      _host.log('Microphone $logged is not capturing either',
           level: LogLevel.warning);
       return false;
     }
     final shown = await _host.switching().inputDeviceInUse();
     if (!_live(generation)) return true;
     if (running == null) {
-      _host.log('Microphone fallback to $target could not be verified');
+      _host.log('Microphone fallback to $logged could not be verified');
     } else {
-      _host.log('Microphone fallback worked: $target');
+      _host.log('Microphone fallback worked: $logged');
       _host.watchdog().reset();
       _host.setStatus(MicStatus.ok);
     }

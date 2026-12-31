@@ -162,7 +162,7 @@ void main() {
         sample('bo', i, i * 1.0);
         sample('cy', i, 0);
       }
-      expect(health.readingFor('bo').cause, ConnectionCause.person);
+      expect(health.readingFor('bo').cause, ConnectionCause.unclear);
       for (var i = 3; i <= 5; i++) {
         sample('bo', i, i * 1.0);
         sample('cy', i, (i - 2) * 1.0);
@@ -179,7 +179,10 @@ void main() {
 
   test('a ping arriving on the call reaches the session', () async {
     final room = InstantRoom();
-    final session = VoiceSession(roomFactory: () => room);
+    final session = VoiceSession(
+      roomFactory: () => room,
+      audioDevices: NoDevices(),
+    );
     addTearDown(session.dispose);
     await session.join(url: 'wss://call.invalid', token: 't');
 

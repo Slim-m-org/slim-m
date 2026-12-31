@@ -252,9 +252,21 @@ class NotificationSoundController {
     unawaited(_player.stopLoop());
   }
 
+  /// Set once a call that is not up has sounded its failure; comeback attempts reword it.
+  bool _failureSounded = false;
+
   void _handleVoiceError(VoiceState? previous, VoiceState next) {
+    final up = next.state == VoiceSessionState.connected;
+    final asked = previous?.joining != true && next.joining && !next.rejoining;
+    if (up || asked || next.channelId != previous?.channelId) {
+      _failureSounded = false;
+    }
     if (next.error == null || next.error == previous?.error) return;
     if (!_ref.read(messageSoundSettingsProvider)) return;
+    if (!up) {
+      if (_failureSounded) return;
+      _failureSounded = true;
+    }
     unawaited(_player.play(NotificationSound.error));
   }
 

@@ -44,6 +44,9 @@ bool get hasDesktopCaptureChain => desktopChainRunsOn(lk.lkPlatform());
 
 bool get supportsStrongestNoiseSuppression => hasDesktopCaptureChain;
 
+/// Only where every step of the microphone chain is ours or libwebrtc's to turn off: Linux and Windows.
+bool get supportsStudioMicrophone => hasDesktopCaptureChain;
+
 /// `setInputGate` and `getInputGate`, against the native plugin or the
 /// browser's worklet.
 Future<Object?> invokeInputGate(String method, [Object? args]) =>

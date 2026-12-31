@@ -178,8 +178,9 @@ class LoopbackMicSource implements MicPreviewSource {
 }
 
 /// A preview over the real microphone, on this host's own device list.
-MicPreview systemMicPreview() => MicPreview(
-      source: LoopbackMicSource(
-        AudioDeviceSwitching(HardwareAudioDevices()),
-      ),
-    );
+/// [studio] is read at each open, so the meter shows what a call would send.
+MicPreview systemMicPreview({bool Function()? studio}) {
+  final switching = AudioDeviceSwitching(HardwareAudioDevices());
+  if (studio != null) switching.studio = studio;
+  return MicPreview(source: LoopbackMicSource(switching));
+}

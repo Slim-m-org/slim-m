@@ -15,7 +15,7 @@ import 'stage_cover.dart';
 /// What a poor-connection mark says after a name, on a tile or a roster avatar;
 /// [unclear] when nobody is to blame.
 String poorConnectionLabel({required bool unclear}) =>
-    unclear ? 'the connection is unstable' : 'connection is unstable';
+    unclear ? 'the sound is breaking up' : 'connection is unstable';
 
 /// The mark's glyph: a warning about them, or neutral when the cause is [unclear].
 Color poorConnectionColor(AppTokens tokens, {required bool unclear}) =>
@@ -26,7 +26,7 @@ String connectionCauseText(ConnectionCause cause) => switch (cause) {
   ConnectionCause.person => 'Connection is unstable',
   ConnectionCause.connection => 'Your connection is unstable',
   ConnectionCause.device => 'This device is too busy for clear sound',
-  ConnectionCause.unclear => 'The connection is unstable',
+  ConnectionCause.unclear => 'The sound is breaking up',
 };
 
 /// The deafened glyph on a call tile, for tests to find.

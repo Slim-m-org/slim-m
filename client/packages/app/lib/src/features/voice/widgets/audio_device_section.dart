@@ -22,7 +22,9 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../audio/sound_output_router.dart';
 import '../../settings/providers/notification_sound_controller.dart';
 import '../providers/mic_preview.dart';
+import '../providers/phone_quality.dart';
 import 'audio_route_picker.dart';
+import 'microphone_choices.dart';
 import '../providers/speaker_route_provider.dart';
 import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
@@ -31,11 +33,6 @@ import '../../settings/widgets/settings_hairline.dart';
 import '../../settings/widgets/settings_section_header.dart';
 import '../../settings/widgets/settings_select_row.dart';
 import '../../settings/widgets/settings_toggle_row.dart';
-
-/// [SettingsSelectRow] reserves null for "no choice known yet"; this sentinel
-/// stands in for the system default so a real, known choice can still be
-/// represented as a non-null [String] value.
-const _systemDefaultId = '';
 
 const speakerTestButtonKey = ValueKey('speaker-test-button');
 const windowsMicHelpKey = ValueKey('windows-mic-enhancements-help');
@@ -141,6 +138,8 @@ class _AudioDeviceSectionState extends ConsumerState<AudioDeviceSection> {
           listed: _listed,
           selectedId: settings.audioInputDeviceId,
           onChanged: settingsNotifier.setAudioInputDevice,
+          phoneQuality:
+              ref.watch(phoneQualityInputsProvider).valueOrNull ?? const {},
         ),
       // By platform, not width: it describes an OS setting, not a layout.
       if (micOptions && (widget.windows ?? isWindowsHost))
@@ -247,6 +246,7 @@ class _DevicePickerRow extends StatelessWidget {
     required this.selectedId,
     required this.onChanged,
     this.trailingAction,
+    this.phoneQuality = const {},
   });
 
   final String label;
@@ -261,6 +261,9 @@ class _DevicePickerRow extends StatelessWidget {
   final bool listed;
   final String? selectedId;
   final ValueChanged<AudioDevice?> onChanged;
+
+  /// Ids marked as sounding like a phone call.
+  final Set<String> phoneQuality;
 
   @override
   Widget build(BuildContext context) {
@@ -288,20 +291,13 @@ class _DevicePickerRow extends StatelessWidget {
           label: label,
           trailingAction: trailingAction,
           sheetTitle: label,
-          value: resolved?.id ?? _systemDefaultId,
-          choices: [
-            const SettingsChoice(
-              value: _systemDefaultId,
-              label: 'System default',
-            ),
-            for (final device in devices)
-              SettingsChoice(
-                value: device.id,
-                label: device.label.isEmpty ? 'Unnamed device' : device.label,
-              ),
-          ],
+          value: resolved?.id ?? systemDefaultDeviceId,
+          description: resolved != null && phoneQuality.contains(resolved.id)
+              ? phoneQualityMark
+              : null,
+          choices: audioDeviceChoices(devices, phoneQuality: phoneQuality),
           onChanged: (id) {
-            if (id == _systemDefaultId) return onChanged(null);
+            if (id == systemDefaultDeviceId) return onChanged(null);
             // The list can change between opening the sheet and picking.
             final device = devices.where((d) => d.id == id).firstOrNull;
             if (device != null) onChanged(device);

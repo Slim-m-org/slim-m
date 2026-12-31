@@ -12,6 +12,18 @@ Widget _host(Widget child) => MaterialApp(
     );
 
 void main() {
+  testWidgets('a value that fits as drawn is not cut', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const DefaultTextStyle(
+          style: TextStyle(letterSpacing: -6),
+          child: AppMenuValue('System default'),
+        ),
+      ),
+    );
+    expect(find.text('System default'), findsOneWidget);
+  });
+
   testWidgets('a filled segmented control spans the menu content width', (
     tester,
   ) async {

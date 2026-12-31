@@ -311,6 +311,7 @@ class VoiceCallFlow {
       noteTransport(_core.healthWatch.health.reconnect, event);
       _core.mic.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);
+      _core.micSound.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
       if (event is lk.RoomConnectedEvent && room == joining) _onAnswered();
       final replaced = audioReplacedBy(event);

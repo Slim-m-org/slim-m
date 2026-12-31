@@ -23,6 +23,7 @@ import '../providers/voice_controller.dart';
 import '../providers/voice_settings_controller.dart';
 import '../providers/voice_video_controls.dart';
 import 'camera_menu_preview.dart';
+import 'microphone_choices.dart';
 import 'video_quality_labels.dart';
 
 /// One width for the microphone, camera and share menus, wide enough for a device name and four noise suppression segments.
@@ -58,6 +59,7 @@ List<ControlOption> audioDeviceOptions({
   required List<AudioDevice> devices,
   required String? selectedId,
   required Future<void> Function(AudioDevice?) onPick,
+  Set<String> phoneQuality = const {},
 }) {
   final resolved = resolveAudioDevice(devices, selectedId);
   return [
@@ -70,6 +72,7 @@ List<ControlOption> audioDeviceOptions({
       ControlOption(
         label: device.label.isEmpty ? 'Unnamed device' : device.label,
         selected: device.id == resolved?.id,
+        value: phoneQuality.contains(device.id) ? phoneQualityMark : null,
         onSelected: () => unawaited(onPick(device)),
       ),
   ];
