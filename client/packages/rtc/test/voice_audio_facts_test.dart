@@ -34,7 +34,7 @@ void main() {
           ),
           volumeAbove100: () => false,
           codecStats: () async => const [],
-          publishedMime: () => null,
+          redAsked: () => false,
           micOpen: () => true,
           readings: readings ?? Stream<InputGateReading>.empty,
           note: (lines) => noted

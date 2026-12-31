@@ -16,8 +16,14 @@ lk.LocalAudioTrack? _micTrack(lk.Room? room) {
   return track is lk.LocalAudioTrack ? track : null;
 }
 
-/// The codec the microphone was published with, such as `audio/red`.
-String? micPublishedMime(lk.Room? room) => _micPublication(room)?.mimeType;
+/// Whether the microphone was published asking for redundant audio, by the rule
+/// livekit_client 2.13.2 sends: `red: false` asks for it, and an encrypted room never does.
+bool micRedAsked(lk.Room? room) {
+  final options = _micTrack(room)?.lastPublishOptions;
+  return room?.e2eeManager == null &&
+      options is lk.AudioPublishOptions &&
+      options.red == false;
+}
 
 /// A browser's capture settings with its label, or null without a track.
 Map<String, dynamic>? micTrackSettings(lk.Room? room) {

@@ -48,7 +48,7 @@ VoiceAudioFacts wireAudioFacts({
         ...?room()?.remoteParticipants.keys,
       ].any((id) => listener.volumeFor(id) > 1),
       codecStats: () => micCodecStats(room()),
-      publishedMime: () => micPublishedMime(room()),
+      redAsked: () => micRedAsked(room()),
       micOpen: () => mic.open,
       readings: () => micGate.gate.readings,
       note: healthWatch.diagnostics.noteAudioFacts,

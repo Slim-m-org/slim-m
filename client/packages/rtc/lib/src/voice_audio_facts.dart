@@ -35,7 +35,7 @@ class VoiceAudioFactsHost {
     required this.chain,
     required this.volumeAbove100,
     required this.codecStats,
-    required this.publishedMime,
+    required this.redAsked,
     required this.micOpen,
     required this.readings,
     required this.note,
@@ -48,7 +48,7 @@ class VoiceAudioFactsHost {
   final AudioChain Function() chain;
   final bool Function() volumeAbove100;
   final Future<List<CodecStats>> Function() codecStats;
-  final String? Function() publishedMime;
+  final bool Function() redAsked;
   final bool Function() micOpen;
   final Stream<InputGateReading> Function() readings;
 
@@ -141,7 +141,7 @@ class VoiceAudioFacts {
       final found = await _host.read();
       final codec = codecLine(
         await _host.codecStats(),
-        publishedMime: _host.publishedMime(),
+        redAsked: _host.redAsked(),
       );
       if (_timer == null) return;
       final chain = _host.chain();

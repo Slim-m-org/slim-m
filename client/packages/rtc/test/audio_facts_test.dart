@@ -209,7 +209,7 @@ void main() {
       ]),
       'audio-facts codec: opus red=on fec=on dtx=off target=48kbps',
     );
-    // With RED the sender's stats name only opus; the publication says it is on.
+    // With RED the sender's stats name only opus; the publish options say it is on.
     expect(
       codecLine([
         (
@@ -222,7 +222,7 @@ void main() {
           type: 'outbound-rtp',
           values: {'kind': 'audio', 'codecId': 'c'}
         ),
-      ], publishedMime: 'audio/red'),
+      ], redAsked: true),
       'audio-facts codec: opus red=on fec=on dtx=off target=unknown',
     );
     expect(codecLine(const []), isNull);
