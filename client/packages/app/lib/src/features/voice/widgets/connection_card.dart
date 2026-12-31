@@ -17,7 +17,12 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../widgets/message_context_menu_layout.dart'
     show menuScreenMargin;
 import '../providers/voice_health.dart';
-import 'call_tile_badges.dart' show connectionCauseText, kTileBadgeSize;
+import 'call_tile_badges.dart'
+    show
+        connectionCauseText,
+        kTileBadgeSize,
+        poorConnectionColor,
+        poorConnectionLabel;
 
 /// The unstable-connection glyph on a call tile, for tests to find.
 const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
@@ -62,7 +67,9 @@ class ConnectionCard extends ConsumerWidget {
         spacing: AppSpacing.s4,
         children: [
           Text(
-            theirs ? participant.name : connectionCauseText(reading.cause),
+            theirs
+                ? participant.name
+                : '${connectionCauseText(reading.cause)}.',
             style: AppText.ui.copyWith(color: tokens.textPrimary),
           ),
           if (numbers != null || theirs)
@@ -202,6 +209,7 @@ class _PoorConnectionBadgeState extends ConsumerState<PoorConnectionBadge> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final unclear = ref.watch(connectionUnclearProvider);
     return AppOverlayPortal(
       controller: _portal,
       overlayLocation: OverlayChildLocation.rootOverlay,
@@ -228,7 +236,8 @@ class _PoorConnectionBadgeState extends ConsumerState<PoorConnectionBadge> {
         container: true,
         button: true,
         label:
-            '${widget.participant.name}, connection is unstable, show details',
+            '${widget.participant.name}, '
+            '${poorConnectionLabel(unclear: unclear)}, show details',
         onTap: _open,
         child: FocusableActionDetector(
           onShowFocusHighlight: _focus,
@@ -267,7 +276,7 @@ class _PoorConnectionBadgeState extends ConsumerState<PoorConnectionBadge> {
                       AppIcons.connectionPoor,
                       key: poorConnectionBadgeKey,
                       size: 12,
-                      color: tokens.warnText,
+                      color: poorConnectionColor(tokens, unclear: unclear),
                     ),
                   ),
                 ),

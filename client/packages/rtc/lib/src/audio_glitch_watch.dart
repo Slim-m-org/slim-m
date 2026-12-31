@@ -185,7 +185,7 @@ class AudioGlitchWatch {
     if (source == null) return;
     try {
       final now = await source().timeout(kPollReadTimeout);
-      if (now != null) health.observeLocal(now);
+      now == null ? health.skipLocal() : health.observeLocal(now);
     } on Object catch (error, stack) {
       AppLog.swallowed(
         LogTag.voice,

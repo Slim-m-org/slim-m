@@ -15,7 +15,7 @@ enum ConnectionCause {
   /// Every packet arrived and there are still gaps, or our own timers run late.
   device,
 
-  /// Nothing to compare against, so no cause is claimed.
+  /// Nothing to compare against, so no cause is claimed; the poor voices keep a neutral mark.
   unclear,
 }
 
@@ -52,6 +52,7 @@ class VoiceEvidence {
     required this.poorSince,
     required this.stumbling,
     required this.gapsOnly,
+    required this.lossy,
     required this.held,
   });
 
@@ -66,11 +67,14 @@ class VoiceEvidence {
   /// See [gapsWithoutLoss].
   final bool gapsOnly;
 
-  /// The shared cause it was already part of, kept until it recovers.
+  /// Its packets went missing on the way, which no busy device of ours does.
+  final bool lossy;
+
+  /// The cause it was already given, kept until it recovers.
   final ConnectionCause? held;
 }
 
-/// The cause to tell, and whose tiles to mark: nobody's unless it is theirs.
+/// The cause to tell, and whose tiles to mark: nobody's when it is ours.
 typedef Verdict = ({ConnectionCause? cause, Set<String> marked});
 
 const Verdict kNoVerdict = (cause: null, marked: <String>{});
@@ -84,13 +88,18 @@ Verdict judgeCall({
   if (ownPoor) return shared(ConnectionCause.connection);
   final poor = voices.where((v) => v.poorSince != null).toList();
   if (poor.isEmpty) return kNoVerdict;
+  final marked = {for (final v in poor) v.id};
+  if (poor.every((v) => v.held == ConnectionCause.person)) {
+    return (cause: ConnectionCause.person, marked: marked);
+  }
   final witness = voices.any((v) => v.poorSince == null && !v.stumbling);
-  if (timersLate && !(witness && poor.every((v) => !v.gapsOnly))) {
+  if (timersLate && !poor.every((v) => v.lossy || (witness && !v.gapsOnly))) {
     return shared(ConnectionCause.device);
   }
-  final fresh = poor.where((v) => v.held == null).toList();
-  if (fresh.length < poor.length) {
-    return shared(poor.firstWhere((v) => v.held != null).held!);
+  for (final v in poor) {
+    if (v.held case final held? when held != ConnectionCause.person) {
+      return shared(held);
+    }
   }
   if (poor.length > 1 && _atOnce(poor, voices.length)) {
     return shared(
@@ -99,8 +108,10 @@ Verdict judgeCall({
           : ConnectionCause.connection,
     );
   }
-  if (!witness) return shared(ConnectionCause.unclear);
-  return (cause: ConnectionCause.person, marked: {for (final v in poor) v.id});
+  return (
+    cause: witness ? ConnectionCause.person : ConnectionCause.unclear,
+    marked: marked,
+  );
 }
 
 /// All of them, or at least half and turned bad together.

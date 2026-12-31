@@ -29,7 +29,11 @@ import 'video_label_pill.dart';
 
 export 'connection_card.dart' show poorConnectionBadgeKey;
 export 'call_tile_badges.dart'
-    show deafenedBadgeKey, hearsBadgeKey, poorConnectionLabel;
+    show
+        deafenedBadgeKey,
+        hearsBadgeKey,
+        poorConnectionColor,
+        poorConnectionLabel;
 
 /// What an encrypted call does to one person's tile.
 enum TilePrivacy {
@@ -83,6 +87,7 @@ class CallParticipantTile extends StatelessWidget {
     this.height,
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
+    this.connectionUnclear = false,
     this.privacy = TilePrivacy.fine,
     this.shareHidden = false,
     this.isBot = false,
@@ -101,6 +106,9 @@ class CallParticipantTile extends StatelessWidget {
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
+
+  /// Whether the cause cannot be told, so the tile blames nobody.
+  final bool connectionUnclear;
 
   /// Whether an encrypted call leaves them unheard here.
   final TilePrivacy privacy;
@@ -164,7 +172,7 @@ class CallParticipantTile extends StatelessWidget {
       if (!participant.isMuted && !participant.isDeafened) 'microphone on',
       if (privacy.caption case final caption?) caption.toLowerCase(),
       if (_botHears) 'can hear this call',
-      if (poorConnection) poorConnectionLabel,
+      if (poorConnection) poorConnectionLabel(unclear: connectionUnclear),
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
         shareHidden ? 'sharing their screen, hidden' : 'sharing their screen',

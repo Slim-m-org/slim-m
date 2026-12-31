@@ -16,7 +16,9 @@ import '../../members/providers/blocks_controller.dart';
 import '../../members/widgets/user_avatar.dart';
 import '../../voice/providers/bot_in_call.dart';
 import '../../voice/providers/voice_flags.dart';
+import '../../voice/providers/voice_health.dart';
 import '../../voice/widgets/call_facts.dart';
+import '../../voice/widgets/call_tile_badges.dart' show poorConnectionLabel;
 import '../widgets/canvas_participant_menu.dart';
 import '../widgets/canvas_roster_avatar.dart';
 import 'canvas_follow_targets.dart';
@@ -162,11 +164,20 @@ class CanvasPersonRow extends ConsumerWidget {
       return _row(context, null, isBot: false, shape: shape);
     }
     final isBot = watchIsBot(ref, participant);
+    final poor = ref.watch(
+      poorConnectionsProvider.select((s) => s.contains(participant.identity)),
+    );
+    final unclear = ref.watch(connectionUnclearProvider);
     return CanvasParticipantMenu(
       participant: participant,
       rootOverlay: rootOverlay,
-      builder: (context, open) =>
-          _row(context, open, isBot: isBot, shape: shape),
+      builder: (context, open) => _row(
+        context,
+        open,
+        isBot: isBot,
+        shape: shape,
+        connection: poor ? poorConnectionLabel(unclear: unclear) : null,
+      ),
     );
   }
 
@@ -175,13 +186,18 @@ class CanvasPersonRow extends ConsumerWidget {
     VoidCallback? open, {
     required bool isBot,
     required AppAvatarShape shape,
+    String? connection,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final participant = person.participant;
     final session = this.session;
     final followed = session?.followed == person.id;
     final state = _state(followed: followed, isBot: isBot);
-    final spoken = [if (isBot) 'bot', ...state.map((s) => s.toLowerCase())];
+    final spoken = [
+      if (isBot) 'bot',
+      ...state.map((s) => s.toLowerCase()),
+      ?connection,
+    ];
     // A person in the call keeps the toggle; one who is only on the board needs a cursor to follow.
     final canFollow =
         session != null &&

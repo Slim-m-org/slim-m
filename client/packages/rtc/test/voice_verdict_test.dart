@@ -124,7 +124,10 @@ void main() {
   test('a call of two claims no cause', () {
     final call = _Call()..round(lossy: ['ann']);
     expect(call.cause, ConnectionCause.unclear);
-    expect(call.marked, isEmpty);
+    expect(call.marked, {'ann'});
+    final reading = call.health.readingFor('ann');
+    expect(reading.cause, ConnectionCause.unclear);
+    expect(reading.lossShare, closeTo(0.4, 0.001));
   });
 
   test('with everybody else muted nobody can be compared with', () {
@@ -132,7 +135,7 @@ void main() {
       ..round(fine: ['bo', 'cy'])
       ..round(gaps: ['ann'], muted: ['bo', 'cy']);
     expect(call.cause, ConnectionCause.unclear);
-    expect(call.marked, isEmpty);
+    expect(call.marked, {'ann'});
   });
 
   test('our own bad round trip makes it ours, even with one voice bad', () {
@@ -175,6 +178,80 @@ void main() {
       ..round(fine: ['ann', 'bo', 'cy'])
       ..round(fine: ['ann', 'bo', 'cy']);
     expect(call.cause, isNull);
+  });
+
+  test('one bad read of the clean voice does not change the words', () {
+    final call = _Call()..round(fine: ['bo'], lossy: ['ann']);
+    final said = <ConnectionCause?>[];
+    call.health.cause.addListener(() => said.add(call.cause));
+    call.health.observeRemote(
+      'bo',
+      'bo',
+      const AudioReceiveSample(
+        totalSamples: 7 * _rate,
+        concealedSamples: _rate,
+        packetsReceived: 350,
+        clockRate: _rate,
+      ),
+    );
+    expect(said, isEmpty);
+    expect(call.marked, {'ann'});
+  });
+
+  test('a short trouble of ours does not take over a mark of long standing',
+      () {
+    final call = _Call();
+    for (var i = 0; i < 4; i++) {
+      call.round(fine: ['bo'], lossy: ['ann'], ownRtt: 20);
+    }
+    call.round(fine: ['bo'], lossy: ['ann'], ownRtt: 600);
+    expect(call.cause, ConnectionCause.connection);
+    for (var i = 0; i < 3; i++) {
+      call.round(fine: ['bo'], lossy: ['ann'], ownRtt: 20);
+    }
+    expect(call.cause, ConnectionCause.person);
+    expect(call.marked, {'ann'});
+  });
+
+  test('a late timer is no reason for packets that never came', () {
+    final call = _Call()
+      ..round(fine: ['ann'])
+      ..round(lossy: ['ann'], late: const Duration(seconds: 2));
+    expect(call.cause, ConnectionCause.unclear);
+  });
+
+  test('a stream that stops giving numbers takes its verdict with it', () {
+    final call = _Call()..round(lossy: ['ann']);
+    expect(call.cause, ConnectionCause.unclear);
+    for (var i = 0; i < 7; i++) {
+      call.round();
+    }
+    expect(call.cause, isNull);
+    expect(call.marked, isEmpty);
+  });
+
+  test('muting ourselves ends a notice about our own line', () {
+    final health = VoiceHealth();
+    AudioSendSample at(int five, {int? packets}) => AudioSendSample(
+          timestampMs: five * 5000,
+          packetsSent: packets ?? five * 250,
+          rttMs: 600,
+          pingMs: 20,
+        );
+    health
+      ..observeLocal(at(0))
+      ..observeLocal(at(1));
+    expect(health.cause.value, ConnectionCause.connection);
+    health
+      ..observeLocal(at(2, packets: 250))
+      ..observeLocal(at(3, packets: 250));
+    expect(health.cause.value, isNull);
+    health
+      ..observeLocal(at(4))
+      ..observeLocal(at(5));
+    expect(health.cause.value, ConnectionCause.connection);
+    health.skipLocal();
+    expect(health.cause.value, isNull);
   });
 
   test('a reconnect starts over', () {

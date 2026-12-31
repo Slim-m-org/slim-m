@@ -50,6 +50,9 @@ Future<ProviderContainer> _pump(
     overrides: [
       poorConnectionsProvider.overrideWith((ref) => ListenableState(_poor)),
       connectionReadingProvider.overrideWith((ref, id) => ref.watch(_reading)),
+      connectionCauseProvider.overrideWith(
+        (ref) => ListenableState(ValueNotifier(reading.cause)),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -272,15 +275,36 @@ void main() {
       pingMs: 610,
       lossShare: 0.09,
     ));
-    expect(find.text('Your connection is unstable'), findsOneWidget);
+    expect(find.text('Your connection is unstable.'), findsOneWidget);
     expect(find.text('Ping 610 ms · Lost 9%'), findsOneWidget);
     await read((
       cause: ConnectionCause.connection,
       pingMs: null,
       lossShare: null,
     ));
-    expect(find.text('Your connection is unstable'), findsOneWidget);
+    expect(find.text('Your connection is unstable.'), findsOneWidget);
     expect(find.text('Connection is unstable'), findsNothing);
+  });
+
+  testWidgets('a cause nobody can tell is marked and said without blame', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      reading: (cause: ConnectionCause.unclear, pingMs: 240, lossShare: 0.06),
+    );
+    final mark = tester.widget<Icon>(find.byKey(poorConnectionBadgeKey));
+    expect(mark.color, AppTokens.dark.textSecondary);
+    expect(
+      find.bySemanticsLabel('Bob, the connection is unstable, show details'),
+      findsOneWidget,
+    );
+    await _hover(tester);
+    expect(find.text('Bob'), findsOneWidget);
+    expect(find.text('The connection is unstable.'), findsOneWidget);
+    expect(find.text('Ping 240 ms · Lost 6%'), findsOneWidget);
+    semantics.dispose();
   });
 
   for (final (window, tile, scale) in const [

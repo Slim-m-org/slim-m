@@ -57,6 +57,9 @@ const int kHealthHistoryCap = 2880;
 /// A sampling timer this far behind says the device is not keeping up.
 const Duration kTimerLateBy = Duration(seconds: 1);
 
+/// A stream without a new interval for this long has no say any more.
+const Duration kStaleAfter = Duration(seconds: 30);
+
 class _Stream {
   _Stream(this.name);
 
@@ -72,6 +75,7 @@ class _Stream {
   /// False for screen-share audio, which says nothing about a voice.
   bool gated = true;
   DateTime? poorSince;
+  DateTime? readAt;
   ConnectionCause? held;
 
   /// Set when the track went missing, until the next minute line names it once.
@@ -92,8 +96,9 @@ class _Stream {
     recent.clear();
   }
 
-  void add(HealthInterval interval) {
+  void add(HealthInterval interval, DateTime at) {
     quietReason = null;
+    readAt = at;
     window.add(interval);
     recent.add(interval);
     history.add(interval);
@@ -115,8 +120,8 @@ class VoiceHealth {
   /// Moves on every reading, so what shows [readingFor] knows to look again.
   final ValueNotifier<int> sampled = ValueNotifier(0);
 
-  /// Identities whose own connection is bad right now; empty while all is well
-  /// and whenever [cause] is not [ConnectionCause.person].
+  /// Identities whose tile is marked: theirs for [ConnectionCause.person], and
+  /// blaming nobody for [ConnectionCause.unclear]. Empty for any other [cause].
   final ValueNotifier<Set<String>> poorConnections = ValueNotifier(const {});
 
   /// Whose trouble it is, null while the audio is fine.
@@ -150,9 +155,7 @@ class VoiceHealth {
 
   /// What [cause] says about [id], with the numbers that go with it.
   ConnectionReading readingFor(String id) {
-    final said = poorConnections.value.contains(id)
-        ? ConnectionCause.person
-        : cause.value ?? ConnectionCause.person;
+    final said = cause.value ?? ConnectionCause.person;
     if (said == ConnectionCause.connection || said == ConnectionCause.device) {
       return (
         cause: said,
@@ -195,7 +198,7 @@ class VoiceHealth {
     final interval = receiveInterval(before, now);
     if (interval == null) return;
     stream.previousReceive = now;
-    stream.add(interval);
+    stream.add(interval, _clock());
     final share = interval.concealShare;
     final buffer = interval.bufferMs;
     if (!gated) return;
@@ -223,9 +226,10 @@ class VoiceHealth {
     final interval = sendInterval(before, now);
     if (interval == null) return;
     stream.previousSend = now;
-    stream.add(interval);
+    stream.add(interval, _clock());
     final loss = interval.lossShare;
-    final rtt = interval.rttMs;
+    // The far end's report stands still while we send nothing, as when muted.
+    final rtt = interval.receivedPackets > 0 ? interval.rttMs : now.pingMs;
     _gate(
       stream,
       interval.seconds,
@@ -241,8 +245,19 @@ class VoiceHealth {
 
   void endRound() {
     _inRound = false;
+    _dropStale();
     _publish();
     _tick();
+  }
+
+  /// A stream that stopped giving numbers must not hold its last verdict.
+  void _dropStale() {
+    final now = _clock();
+    for (final s in [..._remote.values, if (_local case final l?) l]) {
+      final at = s.readAt;
+      if (!s.gated || s.recent.isEmpty || at == null) continue;
+      if (now.difference(at) >= kStaleAfter) s.forget('no fresh stats');
+    }
   }
 
   /// Told each time the sampling timer fires; a late one is remembered a while.
@@ -275,6 +290,12 @@ class VoiceHealth {
     final stream = _remote[id];
     if (stream == null) return;
     stream.forget('muted or no stats yet');
+    _publish();
+  }
+
+  /// Our microphone is not being sent, so nothing says how it arrives.
+  void skipLocal() {
+    _local?.forget('not sending');
     _publish();
   }
 
@@ -440,6 +461,7 @@ class VoiceHealth {
               e.value.recent,
               poorBufferMs: kPoorJitterBufferMs,
             ),
+            lossy: (e.value.recent.lossShare ?? 0) >= kArrivalFaultShare,
             held: e.value.held,
           ),
     ];
@@ -449,11 +471,7 @@ class VoiceHealth {
       timersLate: timersLate,
     );
     final said = verdict.cause;
-    if (said == ConnectionCause.connection || said == ConnectionCause.device) {
-      for (final s in _remote.values) {
-        if (s.gate.poor) s.held = said;
-      }
-    }
+    _hold(said);
     if (said != null) {
       _minuteCauses[said] = _causeNote(said, voices, timersLate);
     }
@@ -461,6 +479,20 @@ class VoiceHealth {
       poorConnections.value = verdict.marked;
     }
     cause.value = said;
+  }
+
+  /// Keeps [said] with every poor voice until it recovers, so the words do not
+  /// change with each read. One long found to be theirs stays theirs when a
+  /// shared trouble comes and goes.
+  void _hold(ConnectionCause? said) {
+    if (said == null || said == ConnectionCause.unclear) return;
+    for (final s in _remote.values) {
+      final since = s.poorSince;
+      if (!s.gate.poor || since == null) continue;
+      final settled = s.held == ConnectionCause.person &&
+          _clock().difference(since) > kBadTogether;
+      if (!settled) s.held = said;
+    }
   }
 
   /// The verdict and the numbers it rests on, for the minute line.

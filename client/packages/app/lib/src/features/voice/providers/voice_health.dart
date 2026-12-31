@@ -36,7 +36,12 @@ final connectionCauseProvider =
       ),
     );
 
-/// People whose own audio is breaking up while others' is fine.
+/// Whether the marks blame nobody, because the cause cannot be told.
+final connectionUnclearProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(connectionCauseProvider) == ConnectionCause.unclear,
+);
+
+/// People whose tile is marked: their own trouble, or a cause that cannot be told.
 final poorConnectionsProvider =
     StateNotifierProvider<ListenableState<Set<String>>, Set<String>>(
       (ref) => ListenableState(

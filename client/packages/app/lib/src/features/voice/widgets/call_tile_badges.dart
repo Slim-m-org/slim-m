@@ -12,8 +12,14 @@ import 'package:slimm_rtc/rtc.dart';
 import 'raised_hand_pill.dart';
 import 'stage_cover.dart';
 
-/// What a poor-connection mark says, on a tile or a roster avatar.
-const poorConnectionLabel = 'connection is unstable';
+/// What a poor-connection mark says after a name, on a tile or a roster avatar;
+/// [unclear] when nobody is to blame.
+String poorConnectionLabel({required bool unclear}) =>
+    unclear ? 'the connection is unstable' : 'connection is unstable';
+
+/// The mark's glyph: a warning about them, or neutral when the cause is [unclear].
+Color poorConnectionColor(AppTokens tokens, {required bool unclear}) =>
+    unclear ? tokens.textSecondary : tokens.warnText;
 
 /// [cause] in words; `person` is only ever said by a mark on their tile.
 String connectionCauseText(ConnectionCause cause) => switch (cause) {

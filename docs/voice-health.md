@@ -36,10 +36,10 @@ A stream that stays bad says only that we hear gaps.
 | `person` | Some voices are poor and at least one other is clean | A mark on their tile |
 | `connection` | Our round trip or send loss is poor, or several voices are | "Your connection is unstable." |
 | `device` | Several voices have gaps with every packet in, or our sampling timer runs late | "This device is too busy for clear sound." |
-| `unclear` | Poor, with no clean voice to compare against | "The connection is unstable." |
+| `unclear` | Poor, with no clean voice to compare against | "The connection is unstable.", and a neutral mark on the poor voices' tiles |
 
-Only `person` marks a tile.
-The other three show one notice and mark nobody.
+`connection` and `device` show one notice and mark nobody.
+`unclear` shows its notice too, and its mark blames nobody: the card says "The connection is unstable." with that person's ping and loss.
 
 - "Several" is every voice heard, or at least two and at least half of them that turned poor within 10 s of each other (`kBadTogether`).
   Two of six, or two that turned poor far apart, are two people.
@@ -49,8 +49,12 @@ The other three show one notice and mark nobody.
 - "Every packet in" means at least 80% of the expected 20 ms packets arrived, lost plus late under 2%, jitter under 30 ms and a jitter buffer under 160 ms.
   A line that delivers nothing therefore reads as `connection`, not `device`.
 - The timer is late when the 5 s sampling timer fires 1 s or more behind, and that is remembered for 15 s.
-  It does not override one poor voice that lost packets while another is clean.
-- A voice that was part of a `connection` or `device` verdict keeps it until it recovers, so the last one to recover is not marked.
+  It does not explain a voice that lost 2% or more of its packets, nor late packets while another voice is clean.
+- A voice keeps the cause it was given until it recovers, so the last one to recover from a shared fault is not marked, and one bad read of a clean voice does not change the words.
+  `unclear` is not kept.
+  Somebody marked for over 10 s stays marked after a shared fault of ours has come and gone.
+- While we send nothing, our round trip is read from the media path, because the far end's report stands still.
+- A stream without new numbers for 30 s has no say, and neither has our own once no microphone is sent.
 - A reconnect drops the gates and the verdict.
 
 A busy device is inferred, not measured: nothing reads the audio threads themselves.
@@ -60,7 +64,8 @@ A server or a shared path that delays every voice reads as `connection`.
 
 The notice sits in the call stage, under the header.
 It is a status the person did not ask for, so it pushes content down and never overlays it (rule 6 in `docs/design/desktop-vs-mobile.md`), and nothing shows while all is well.
-For `person`, a quiet warning glyph appears in the top-left corner of that tile.
+On a canvas it floats above the dock, after the board's own notices.
+For `person`, a quiet warning glyph appears in the top-left corner of that tile; for `unclear` the glyph is neutral.
 Tapping the glyph opens the connection card, because a hover tooltip never reaches a finger and must not be the only carrier.
 The glyph is a per-person marker on that person's tile, so rule 6 does not apply to it.
 The tile and the notice both carry a screen reader label.
