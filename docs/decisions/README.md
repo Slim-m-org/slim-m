@@ -188,3 +188,4 @@ Take the next free number from `origin/main` at the moment you open the PR, sinc
 | [0181](0181-one-short-space-settings-list.md) | One short list of Space settings, with tabs inside a page | accepted |
 | [0182](0182-ready-made-bots.md) | The app writes the compose file for our own bots | accepted |
 | [0183](0183-online-in-another-space.md) | A green ring for somebody online with another Space on their screen | accepted |
+| [0184](0184-offline-view.md) | What is stored shows at once, offline or not | accepted |
