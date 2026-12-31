@@ -121,6 +121,28 @@ void main() {
     expect(server.patches.last, {'profile_ring': true});
   });
 
+  testWidgets('the profile colour is offered only while the ring is on', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server);
+    final row = colourRow('Profile colour');
+    expect(tester.getTopLeft(row).dy, greaterThan(tester.getTopLeft(_ring).dy));
+    final chosen = hexOfColour(AppCanvasColors.cursors[0]);
+    expect(find.text(chosen), findsOneWidget);
+
+    await _tap(tester, _ring);
+    expect(row, findsNothing);
+
+    await _tap(tester, _ring);
+    expect(row, findsOne);
+    expect(find.text(chosen), findsOneWidget);
+    expect(server.patches, [
+      {'profile_ring': false},
+      {'profile_ring': true},
+    ]);
+  });
+
   testWidgets('each tile choice saves, and a colour offers its row', (
     tester,
   ) async {

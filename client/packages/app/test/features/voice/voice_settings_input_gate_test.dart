@@ -66,7 +66,7 @@ void main() {
   ) async {
     await _pump(tester);
     expect(_meter(), findsOneWidget);
-    expect(find.text('Line at -50 dB. Drag it to change.'), findsOneWidget);
+    expect(tester.widget<InputLevelMeter>(_meter()).thresholdDb, -50);
     expect(find.text('Voice activity sensitivity'), findsNothing);
   });
 

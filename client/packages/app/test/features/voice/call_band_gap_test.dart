@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_app/src/features/voice/widgets/call_stage_layout.dart';
+import 'package:slimm_app/src/features/voice/widgets/call_tile_badges.dart';
 import 'package:slimm_app/src/widgets/status_pill.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
@@ -20,7 +21,18 @@ final _facts = find.textContaining('2 in call');
 final _stage = find.byKey(callStageKey);
 final _pill = find.byKey(StatusPill.surfaceKey);
 const _person = ValueKey('person:alice');
-const _both = [callMe, callAlice];
+
+/// Muted, so each tile wears its microphone mark.
+final _both = [_muted(callMe), _muted(callAlice)];
+
+VoiceParticipant _muted(VoiceParticipant p) => VoiceParticipant(
+  identity: p.identity,
+  name: p.name,
+  isLocal: p.isLocal,
+  isSpeaking: false,
+  isMuted: true,
+  isScreenSharing: false,
+);
 
 VoiceParticipant _sharing(VoiceParticipant p) => VoiceParticipant(
   identity: p.identity,
@@ -101,7 +113,7 @@ void main() {
       expect(pill.bottom, greaterThan(tester.getRect(_stage).top));
       final marks = find.descendant(
         of: _stage,
-        matching: find.byIcon(AppIcons.mic),
+        matching: find.byKey(mutedBadgeKey),
       );
       expect(marks, findsNWidgets(2));
       for (final mark in [marks.first, marks.last]) {

@@ -60,7 +60,6 @@ class InputLevelMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     if (compact) return _bar(context, tokens);
-    final line = '${thresholdDb.round()} dB';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.s8,
@@ -77,12 +76,12 @@ class InputLevelMeter extends StatelessWidget {
           ],
         ),
         _bar(context, tokens),
-        Text(
-          auto
-              ? 'Automatic: the line follows your room, now at $line.'
-              : 'Line at $line. Drag it to change.',
-          style: AppText.caption.copyWith(color: tokens.textSecondary),
-        ),
+        if (auto)
+          Text(
+            'Automatic: the line follows your room, now at '
+            '${thresholdDb.round()} dB.',
+            style: AppText.caption.copyWith(color: tokens.textSecondary),
+          ),
       ],
     );
   }
@@ -131,9 +130,11 @@ class InputLevelMeter extends StatelessWidget {
           onIncrease: adjustable ? () => _nudge(1) : null,
           onDecrease: adjustable ? () => _nudge(-1) : null,
           child: ExcludeSemantics(
-            child: Focus(
+            child: _ValueOnAttention(
+              text: '${thresholdDb.round()} dB',
+              fraction: inputLevelFraction(thresholdDb),
               canRequestFocus: adjustable,
-              onKeyEvent: (_, event) => _onKey(event),
+              onKeyEvent: _onKey,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (d) => _dragTo(d.localPosition.dx, width),
@@ -182,6 +183,61 @@ class InputLevelMeter extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Shows the line's value over it while it is pointed at, pressed or keyed.
+class _ValueOnAttention extends StatefulWidget {
+  const _ValueOnAttention({
+    required this.text,
+    required this.fraction,
+    required this.canRequestFocus,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final String text;
+  final double fraction;
+  final bool canRequestFocus;
+  final KeyEventResult Function(KeyEvent) onKeyEvent;
+  final Widget child;
+
+  @override
+  State<_ValueOnAttention> createState() => _ValueOnAttentionState();
+}
+
+class _ValueOnAttentionState extends State<_ValueOnAttention> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: widget.canRequestFocus,
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    onKeyEvent: (_, event) => widget.onKeyEvent(event),
+    child: MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _pressed = true),
+        onPointerUp: (_) => setState(() => _pressed = false),
+        onPointerCancel: (_) => setState(() => _pressed = false),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            if (_hovered || _pressed || _focused)
+              SliderValueBubble(
+                text: widget.text,
+                fraction: widget.fraction,
+                inset: 0,
+                keepInside: true,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The trough and the level in it: neutral up to the line, accent past it.

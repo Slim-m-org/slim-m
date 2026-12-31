@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// The Identity card's two choices about how others see you: the ring on your
-/// profile card and what your call tile stands on. Neither shows on a server
-/// that cannot keep them.
+/// profile card, with its colour under it, and what your call tile stands on.
+/// A server that cannot keep them gets the colour alone.
 library;
 
 import 'dart:async';
@@ -21,6 +21,7 @@ import '../../voice/widgets/call_tile_preview.dart';
 import '../providers/member_actions.dart';
 import '../providers/profile_colour.dart';
 import 'colour_choice_row.dart';
+import 'profile_colour_row.dart';
 import 'profile_pick_state.dart';
 import 'wide_picture_flow.dart';
 
@@ -44,17 +45,26 @@ class _ProfileRingRowState extends ConsumerState<ProfileRingRow>
   Widget build(BuildContext context) {
     followServer();
     final me = ref.watch(meProvider).valueOrNull;
-    if (me?.callTile == null) return const SizedBox.shrink();
-    return _WithError(
-      error: pickError,
-      onDismiss: dismissPickError,
-      child: SettingsToggleRow(
-        label: 'Ring around your picture',
-        description: 'On your profile card, in your colour.',
-        semanticLabel: 'Ring around your picture',
-        value: picked ?? me!.profileRing,
-        onChanged: savePick,
-      ),
+    if (me?.callTile == null) return const ProfileColourRow();
+    final ring = picked ?? me!.profileRing;
+    // One child of the card, so no hairline parts the colour from its switch.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WithError(
+          error: pickError,
+          onDismiss: dismissPickError,
+          child: SettingsToggleRow(
+            label: 'Ring around your picture',
+            description: 'On your profile card, in your colour.',
+            semanticLabel: 'Ring around your picture',
+            value: ring,
+            onChanged: savePick,
+          ),
+        ),
+        if (ring) const ProfileColourRow(),
+      ],
     );
   }
 }

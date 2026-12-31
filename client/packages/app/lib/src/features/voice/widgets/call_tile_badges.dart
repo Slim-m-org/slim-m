@@ -74,13 +74,11 @@ Widget _badgeCircle(AppTokens tokens, Widget icon) => Container(
   child: icon,
 );
 
-bool _showsMicBadge(VoiceParticipant p) => p.isMuted || !p.isScreenSharing;
-
-/// How many badges [p]'s tile draws: deafened or, for a bot, [hears], the mic
-/// (muted, or live while not sharing) and sharing.
+/// How many badges [p]'s tile draws: deafened or, for a bot, [hears], muted
+/// and sharing. A live mic has no mark.
 int tileBadgeCount(VoiceParticipant p, {bool hears = false}) =>
     (p.isDeafened || hears ? 1 : 0) +
-    (_showsMicBadge(p) ? 1 : 0) +
+    (p.isMuted ? 1 : 0) +
     (p.isScreenSharing ? 1 : 0);
 
 /// Whether a row of [p]'s badges, anchored at the top right of a tile
@@ -193,19 +191,18 @@ class TileStateBadges extends StatelessWidget {
       children: [
         if (showHearing && (p.isDeafened || hears))
           TileHearingBadge(deafened: p.isDeafened),
-        if (_showsMicBadge(p))
-          _badgeCircle(tokens, _micIcon(tokens, p.isMuted)),
+        if (p.isMuted) _badgeCircle(tokens, _mutedIcon(tokens)),
         if (p.isScreenSharing && !shareHidden)
           _badgeCircle(tokens, _shareIcon(tokens)),
       ],
     );
   }
 
-  static Icon _micIcon(AppTokens tokens, bool muted) => Icon(
-    muted ? AppIcons.micOff : AppIcons.mic,
-    key: muted ? mutedBadgeKey : null,
+  static Icon _mutedIcon(AppTokens tokens) => Icon(
+    AppIcons.micOff,
+    key: mutedBadgeKey,
     size: 12,
-    color: muted ? tokens.textSecondary : tokens.accent,
+    color: tokens.textSecondary,
   );
 
   static Icon _shareIcon(AppTokens tokens) => Icon(
