@@ -2,7 +2,7 @@
 /// Attachment downloads, owned at app scope.
 ///
 /// Nothing here belongs to a widget: a download keeps running when the user
-/// switches channels, and the failure card reads it from anywhere. Each
+/// switches channels, and the download card reads it from anywhere. Each
 /// run streams the response into a [DownloadTarget] and can be cancelled,
 /// which closes the connection (the server stops reading the file when the
 /// socket goes) and deletes the partial file.
@@ -210,12 +210,9 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
     final run = _Run(target);
     _runs[id] = run;
     state = [
-      // Finished rows go, and so does this attachment's old failure: a retry replaces it.
+      // This file's old line goes: a retry or a second save replaces it.
       for (final t in state)
-        if (t.running ||
-            (t.phase == DownloadPhase.failed &&
-                t.attachment.id != attachment.id))
-          t,
+        if (t.attachment.id != attachment.id) t,
       DownloadTask(
         id: id,
         attachment: attachment,
@@ -326,10 +323,6 @@ class DownloadsController extends Notifier<List<DownloadTask>> {
             savedPath: target is PathedDownloadTarget ? target.savedPath : null,
           ),
         );
-
-        ref
-            .read(toastsProvider.notifier)
-            .show('Saved $name.', severity: AppToastSeverity.success);
       } else {
         dismiss(id);
       }

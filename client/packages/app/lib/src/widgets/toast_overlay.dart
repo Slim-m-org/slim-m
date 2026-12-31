@@ -6,7 +6,9 @@
 /// dialog, a sheet, the title bar - rather than inside the surface that fired
 /// it. Bottom-right where there is a pointer to dismiss with and room to spare
 /// (a wide window); top-centre on a phone, where the thumb is far from the top
-/// and a bottom toast would sit under the composer.
+/// and a bottom toast would sit under the composer. The download card is part
+/// of the same column, nearest the edge, and a bottom column rests above the
+/// composer and whatever else is a `BottomSurface`.
 library;
 
 import 'dart:math' as math;
@@ -15,30 +17,65 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../downloads/download_card.dart';
+import '../downloads/downloads_controller.dart';
+import '../providers/composer_extent.dart';
+import '../providers/bottom_surfaces.dart';
 import '../providers/dock_reservation.dart';
 import '../providers/toasts.dart';
 
-class ToastOverlay extends ConsumerWidget {
+class ToastOverlay extends ConsumerStatefulWidget {
   const ToastOverlay({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ToastOverlay> createState() => _ToastOverlayState();
+}
+
+class _ToastOverlayState extends ConsumerState<ToastOverlay> {
+  double _reach = 0;
+
+  void _measure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final layer = mounted ? context.findRenderObject() : null;
+      if (layer is! RenderBox || !layer.hasSize) return;
+      final reach = ref.read(bottomSurfacesProvider).reachIn(layer);
+      // The layer's own SafeArea already clears the bottom inset.
+      final above = math.max(0.0, reach - MediaQuery.paddingOf(context).bottom);
+      if ((above - _reach).abs() > 0.5) setState(() => _reach = above);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final toasts = ref.watch(toastsProvider);
-    if (toasts.isEmpty) return const SizedBox.shrink();
+    final downloading = ref.watch(
+      downloadsProvider.select((t) => t.isNotEmpty),
+    );
+    if (toasts.isEmpty && !downloading) return const SizedBox.shrink();
 
     final compact = MediaQuery.sizeOf(context).width < kCompactWidth;
     final alignment = compact ? Alignment.topCenter : Alignment.bottomRight;
     // Newest nearest its edge: last in a bottom column, first in a top one.
     final ordered = compact ? toasts.reversed.toList() : toasts;
     // A bottom toast rises over a call dock rather than covering its controls.
-    final lift = compact
-        ? 0.0
-        : math.max(
-            ref.watch(bottomDockReservationProvider),
-            ref.watch(cornerWindowLiftProvider),
-          );
+    var lift = 0.0;
+    if (!compact) {
+      // Watched so a composer that grows is measured again.
+      ref.watch(composerExtentProvider);
+      lift = math.max(
+        ref.watch(bottomDockReservationProvider),
+        ref.watch(cornerWindowLiftProvider),
+      );
+      _measure();
+      lift = math.max(lift, _reach);
+    }
+    const card = Padding(
+      key: ValueKey('downloads'),
+      padding: EdgeInsets.only(top: AppSpacing.s8),
+      child: DownloadCard(),
+    );
 
-    return SafeArea(
+    final column = SafeArea(
       child: Align(
         alignment: alignment,
         child: Padding(
@@ -53,6 +90,7 @@ class ToastOverlay extends ConsumerWidget {
                 ? CrossAxisAlignment.center
                 : CrossAxisAlignment.end,
             children: [
+              if (downloading && compact) card,
               for (final toast in ordered)
                 Padding(
                   key: ValueKey(toast.id),
@@ -76,10 +114,15 @@ class ToastOverlay extends ConsumerWidget {
                     ),
                   ),
                 ),
+              if (downloading && !compact) card,
             ],
           ),
         ),
       ),
+    );
+    // Above the router there is no overlay for a tooltip, nor a Material for text.
+    return Overlay.wrap(
+      child: Material(type: MaterialType.transparency, child: column),
     );
   }
 }

@@ -20,6 +20,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import '../../../format.dart' show formatPlaybackTime;
 import '../../messages/widgets/swipe_to_reply.dart' show SwipeToReplyOptOut;
+import '../../../downloads/download_state_icon.dart';
 
 /// Width of the inline volume slider beside the speaker button.
 const double kVideoVolumeSliderWidth = 72;
@@ -33,7 +34,7 @@ class VideoControlsBar extends StatelessWidget {
     required this.scrubMs,
     required this.volume,
     required this.isFullscreen,
-    required this.saving,
+    required this.save,
     this.low = false,
     required this.onPlayPause,
     required this.onScrub,
@@ -52,7 +53,7 @@ class VideoControlsBar extends StatelessWidget {
   /// 0 to 100, the range `Player.setVolume` takes.
   final double volume;
   final bool isFullscreen;
-  final bool saving;
+  final FileSave save;
 
   /// Leaves out the seek bar, for a frame under [height].
   final bool low;
@@ -204,13 +205,13 @@ class VideoControlsBar extends StatelessWidget {
               : const SizedBox.shrink(),
         ),
         if (showSave)
-          saving
-              ? const Padding(
-                  padding: EdgeInsets.all(AppSpacing.s8),
-                  child: AppSpinner(size: AppSpinnerSize.sm),
+          save.running
+              ? Padding(
+                  padding: const EdgeInsets.all(AppSpacing.s8),
+                  child: DownloadRing(fraction: save.fraction),
                 )
               : AppIconButton(
-                  icon: AppIcons.download,
+                  icon: save.saved ? AppIcons.check : AppIcons.download,
                   semanticLabel: 'Save video',
                   tooltip: 'Save',
                   variant: AppIconButtonVariant.ghost,

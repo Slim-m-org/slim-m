@@ -87,8 +87,7 @@ void main() {
     await started;
     expect(dialog.filenames, ['shot.jpg']);
     expect(tasks().single.name, 'shot.jpg');
-    final said = container.read(toastsProvider).single.message;
-    expect(said, 'Saved shot.jpg.');
+    expect(container.read(toastsProvider), isEmpty);
   });
 
   test('an attachment with no kept original starts nothing', () async {
