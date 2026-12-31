@@ -252,7 +252,14 @@ class MessageJumpController extends StateNotifier<MessageJumpState> {
     int token,
   ) async {
     // Seeded from the store, not trusted from the screen: a jump can run before any screen has built a frame for this channel.
-    history.syncOldest(await store.oldestLocalSeq(channelId));
+    final oldest = await store.oldestLocalSeq(channelId);
+    if (oldest == null) {
+      // Nothing held to page back from, as in a thread never opened here: the newest page comes first.
+      await history.hydrate();
+      final isStillEmpty = await store.oldestLocalSeq(channelId) == null;
+      return isStillEmpty || _token != token ? _Paged.stop : _Paged.more;
+    }
+    history.syncOldest(oldest);
     // A full window cannot take another page, so looking on would only spin.
     if (history.state.window >= channelWindowCeiling) return _Paged.stop;
     // Retried rather than left failed, or one stale failure wedges every jump at page zero forever.
@@ -357,6 +364,16 @@ final messageJumpProvider =
 /// Whether a jump into [channelId] is still looking for its message.
 bool jumpSeekingIn(MessageJumpState state, String channelId) =>
     state is MessageJumpSeeking && state.channelId == channelId;
+
+/// The token of a jump into [channelId] that is looking or has just arrived.
+int? jumpUnderWay(MessageJumpState state, String channelId) => switch (state) {
+  MessageJumpSeeking(channelId: final c, :final token) ||
+  MessageJumpArrived(
+    channelId: final c,
+    :final token,
+  ) when c == channelId => token,
+  _ => null,
+};
 
 /// A jump into [channelId] that ended without arriving: what to tell the
 /// person, which jump it was, and whether asking again could change anything.

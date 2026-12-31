@@ -138,11 +138,13 @@ At most three per channel, newest first, then "N more threads", which opens the 
 Tapping a row opens the thread at the first unread reply.
 The row's menu marks it read or mutes it.
 Private threads keep their fixed row.
+A thread on a blocked person's message, or on a bot's re-post of one, gets no row, and an open one is named only "Thread".
 
 Muting follows the channel rule, with the quieter of the thread's and the channel's setting:
 muted shows nothing, a mention included, and mentions-only shows a row only for a mention.
 A folded category shows the channel and its unread thread, as it does an unread channel.
 
 The server decides the list (`GET /threads/unread`, one statement for all channels) and the client reads it again when a thread gets a reply, when a listed thread's read marker moves, and after a reconnect.
+Replies alone cause at most one such read every three seconds, because every reply reaches everybody in the channel.
 Nothing is stored on the device, so reading on one device clears the row on the others.
 It does not yet cover threads in direct messages, or the server switcher's badge.

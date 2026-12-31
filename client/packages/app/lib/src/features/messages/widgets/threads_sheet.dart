@@ -25,6 +25,7 @@ import '../../members/providers/user_profiles.dart';
 import '../providers/repost_blocks.dart';
 import '../providers/repost_checker.dart';
 import 'author_label.dart';
+import 'thread_repost_check.dart';
 import 'message_preview_text.dart';
 import 'private_thread_row.dart';
 import '../../../widgets/sheet_item_list.dart';
@@ -162,28 +163,11 @@ class _CheckedThreadRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(blocksProvider.select((s) => s.ids.isNotEmpty)) &&
-        _mayRepost(ref)) {
-      ref.watch(threadsRepostCheckerProvider).check([
-        (channelId: channelId, messageId: thread.parentMessageId),
-      ]);
-    }
+    checkThreadForRepost(ref, (
+      channelId: channelId,
+      messageId: thread.parentMessageId,
+    ), thread.parentAuthorId);
     return ThreadRow(channelId: channelId, thread: thread, router: router);
-  }
-
-  /// Only a bot can re-post. An author who is gone or could not be looked up may have been one.
-  bool _mayRepost(WidgetRef ref) {
-    final authorId = thread.parentAuthorId;
-    if (authorId == null) return true;
-    return ref.watch(
-      userProfileProvider(authorId).select(
-        (author) => switch (author) {
-          AsyncData(:final value) => value?.isBot ?? true,
-          AsyncError() => true,
-          _ => false,
-        },
-      ),
-    );
   }
 }
 

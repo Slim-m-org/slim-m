@@ -35,9 +35,14 @@ impl Store {
     pub async fn unread_threads(&self, viewer: UserId) -> anyhow::Result<Vec<UnreadThread>> {
         use sqlx::Row;
 
-        // ?1 viewer, ?2 count cap, ?3 title length. `+author_id` keeps the lookup on the thread's own messages.
+        // ?1 viewer, ?2 count cap, ?3 title length. The viewer's own threads are picked first, so only their replies are read.
         let rows = sqlx::query(
-            "WITH open_threads AS (
+            "WITH named_in AS MATERIALIZED (
+               SELECT DISTINCT w.channel_id FROM message_mentions mm
+               CROSS JOIN messages w ON w.id = mm.message_id
+               WHERE mm.user_id = ?1 AND w.deleted_at IS NULL
+             ),
+             open_threads AS (
                SELECT c.id AS thread_id, pm.id AS parent_id, pm.channel_id AS parent_channel_id,
                       pm.author_id AS parent_author_id, substr(pm.content, 1, ?3) AS parent_content,
                       COALESCE(
@@ -48,6 +53,14 @@ impl Store {
                FROM channels c CROSS JOIN messages pm ON pm.id = c.parent_message_id
                WHERE c.parent_message_id IS NOT NULL AND c.deleted_at IS NULL
                  AND c.private_under IS NULL AND pm.deleted_at IS NULL
+                 AND (pm.author_id = ?1
+                  OR EXISTS (SELECT 1 FROM messages w INDEXED BY messages_author_channel_sent
+                              WHERE w.channel_id = c.id AND w.author_id = ?1)
+                  OR EXISTS (SELECT 1 FROM thread_members tm
+                              WHERE tm.channel_id = c.id AND tm.user_id = ?1)
+                  OR EXISTS (SELECT 1 FROM message_mentions mm
+                              WHERE mm.user_id = ?1 AND mm.message_id = pm.id)
+                  OR c.id IN (SELECT channel_id FROM named_in))
              ),
              unread AS (
                SELECT t.*, m.id AS message_id, m.seq AS seq,
@@ -55,7 +68,7 @@ impl Store {
                                WHERE mm.user_id = ?1 AND mm.message_id = m.id) AS mentioned
                FROM open_threads t CROSS JOIN messages m
                  ON m.channel_id = t.thread_id AND m.seq > t.read_to AND m.deleted_at IS NULL
-               WHERE (m.author_id IS NULL OR (+m.author_id != ?1 AND NOT EXISTS (
+               WHERE (m.author_id IS NULL OR (m.author_id != ?1 AND NOT EXISTS (
                         SELECT 1 FROM user_blocks b
                          WHERE b.blocker_id = ?1 AND b.blocked_id = m.author_id)))
              )
@@ -71,22 +84,13 @@ impl Store {
                       ORDER BY x.seq DESC LIMIT 1) AS last_reply_at
              FROM unread u
              GROUP BY thread_id
-             HAVING SUM(mentioned) > 0 OR (
-               (parent_author_id = ?1
-                OR EXISTS (SELECT 1 FROM messages w
-                            WHERE w.channel_id = u.thread_id AND +w.author_id = ?1)
-                OR EXISTS (SELECT 1 FROM thread_members tm
-                            WHERE tm.channel_id = u.thread_id AND tm.user_id = ?1)
-                OR EXISTS (SELECT 1 FROM message_mentions mm
-                            WHERE mm.user_id = ?1 AND mm.message_id = u.parent_id)
-                OR EXISTS (SELECT 1 FROM messages w JOIN message_mentions mm
-                              ON mm.user_id = ?1 AND mm.message_id = w.id
-                            WHERE w.channel_id = u.thread_id AND w.deleted_at IS NULL))
-               AND NOT EXISTS (SELECT 1 FROM thread_members tm
-                    WHERE tm.channel_id = u.thread_id AND tm.user_id = ?1
-                      AND tm.left_at IS NOT NULL
-                      AND tm.left_at >= COALESCE((SELECT MAX(w.created_at) FROM messages w
-                           WHERE w.channel_id = u.thread_id AND +w.author_id = ?1), -1)))
+             HAVING SUM(mentioned) > 0 OR NOT EXISTS (
+               SELECT 1 FROM thread_members tm
+                WHERE tm.channel_id = u.thread_id AND tm.user_id = ?1
+                  AND tm.left_at IS NOT NULL
+                  AND tm.left_at >= COALESCE((SELECT MAX(w.created_at)
+                       FROM messages w INDEXED BY messages_author_channel_sent
+                       WHERE w.channel_id = u.thread_id AND w.author_id = ?1), -1))
              ORDER BY last_reply_at DESC, thread_id DESC",
         )
         .bind(viewer)

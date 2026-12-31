@@ -89,6 +89,18 @@ class TranscriptScrollTracker {
     return position.pixels <= position.minScrollExtent + kTranscriptBottomSlop;
   }
 
+  /// The jump this channel was opened with or asked for, until its row is in place.
+  int? _awaitedJump;
+  int? _landedJump;
+
+  /// Told on every rebuild which jump is still looking or has just arrived here, if any.
+  void awaitJump(int? token) =>
+      _awaitedJump = token == _landedJump ? null : token;
+
+  /// [atLatest], but not while a jump is about to move the list elsewhere: the
+  /// newest message is only passed on the way.
+  bool get readsLatest => _awaitedJump == null && atLatest;
+
   bool get _scrolledAwayEnough {
     if (!controller.hasClients) return false;
     final position = controller.position;
@@ -126,7 +138,9 @@ class TranscriptScrollTracker {
       }
       _lastAwayPixels = pixels;
     }
-    if (wasAtLatest) markRead(_latestSeq, _lastReadSeq, _manuallyUnread);
+    if (wasAtLatest && _awaitedJump == null) {
+      markRead(_latestSeq, _lastReadSeq, _manuallyUnread);
+    }
   }
 
   /// A jump has put its row in place, which moves the list during layout and
@@ -134,6 +148,8 @@ class TranscriptScrollTracker {
   /// once: nobody scrolled there, so there is no direction to wait for.
   void landed() {
     if (_disposed || !controller.hasClients) return;
+    _landedJump = _awaitedJump ?? _landedJump;
+    _awaitedJump = null;
     _onScrollChanged();
     if (_scrolledAwayEnough) scrolledAway.value = true;
   }
@@ -141,7 +157,7 @@ class TranscriptScrollTracker {
   /// Marks read again against the last seqs seen, for a reader who could not
   /// see the newest message until now (a window just brought to the front).
   void markReadIfAtLatest() {
-    if (atLatest) markRead(_latestSeq, _lastReadSeq, _manuallyUnread);
+    if (readsLatest) markRead(_latestSeq, _lastReadSeq, _manuallyUnread);
   }
 
   /// Called on every transcript rebuild, so a scroll event arriving between

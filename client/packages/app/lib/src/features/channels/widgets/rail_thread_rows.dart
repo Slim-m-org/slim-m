@@ -16,9 +16,13 @@ import '../../../widgets/context_menu_region.dart';
 import '../../../widgets/count_pill.dart';
 import '../../../widgets/menu_host.dart';
 import '../../../widgets/menu_outcome.dart';
+import '../../members/providers/blocks_controller.dart';
+import '../../messages/providers/repost_blocks.dart';
 import '../../messages/providers/unread_indicator_rules.dart';
 import '../../messages/widgets/mark_read_action.dart';
 import '../../messages/widgets/message_preview_text.dart';
+import '../../messages/widgets/reply_target_summary.dart' show noTextPreview;
+import '../../messages/widgets/thread_repost_check.dart';
 import '../../messages/widgets/threads_sheet.dart';
 import '../providers/channel_notification_overrides_controller.dart';
 import '../providers/unread_threads.dart';
@@ -120,13 +124,26 @@ class _ThreadRailRowState extends ConsumerState<_ThreadRailRow> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final (:thread, :indicator) = widget.row;
+    checkThreadForRepost(ref, (
+      channelId: widget.channel.id,
+      messageId: thread.parentMessageId,
+    ), thread.parentAuthorId);
     final line = watchPreviewLine(
       ref,
       messageId: thread.parentMessageId,
       content: thread.parentContent,
       mentions: thread.copiedMentions,
     );
-    final title = line.isEmpty ? 'Thread' : line;
+    final hidden =
+        ref.watch(
+          blocksProvider.select((s) => s.contains(thread.parentAuthorId)),
+        ) ||
+        ref.watch(
+          blockedRepostIdsProvider.select(
+            (s) => s.contains(thread.parentMessageId),
+          ),
+        );
+    final title = hidden || line == noTextPreview ? 'Thread' : line;
     final mentions = indicator.mentioned ? thread.mentionCount : 0;
     final counted = switch (mentions) {
       0 => '',
