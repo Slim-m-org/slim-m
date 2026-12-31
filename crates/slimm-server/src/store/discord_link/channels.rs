@@ -304,9 +304,9 @@ impl Store {
     pub(crate) async fn channels_new_to_discord(
         &self,
         since: i64,
-    ) -> anyhow::Result<Vec<ChannelId>> {
-        Ok(sqlx::query_scalar(
-            "SELECT id FROM channels c
+    ) -> anyhow::Result<Vec<(ChannelId, i64)>> {
+        Ok(sqlx::query_as(
+            "SELECT id, created_at FROM channels c
               WHERE deleted_at IS NULL AND kind IN ('text', 'voice') AND parent_message_id IS NULL
                 AND private_under IS NULL
                 AND room_owner_id IS NULL AND room_lobby_id IS NULL AND created_at >= ?

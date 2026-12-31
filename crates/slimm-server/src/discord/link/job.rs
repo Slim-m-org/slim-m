@@ -19,6 +19,7 @@ use crate::discord::import::hand::Hand;
 use crate::ids::{ChannelId, MessageId, UserId};
 use crate::state::AppState;
 use crate::store::discord_link::{LinkedChannel, number_of};
+use crate::store::now_ms;
 
 /// What the owner of the Space chose; both are off at first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,8 +64,8 @@ pub(super) struct Job {
     /// Held while a channel is made on Discord and until its number is written down, or its own
     /// event would look like the news of another channel. What applies events never waits for it.
     pub making: tokio::sync::Mutex<()>,
-    /// Channels made here since the link listens that everybody could read all the time.
-    pub made_open: Mutex<HashSet<ChannelId>>,
+    /// What the link heard here of channels since it listens.
+    pub news_of_channels: Mutex<Heard>,
     /// Only deletes that were held back still cross, and then the link ends.
     pub is_ending: watch::Sender<bool>,
     /// Room for files that are in memory on their way to Discord, in KiB.
@@ -110,6 +111,49 @@ pub(super) struct Job {
     pub counted: Mutex<HashMap<Snowflake, Instant>>,
 }
 
+/// News of a channel can be behind what is already stored of it, so whoever decides by the news
+/// has to know whether they are here yet.
+pub(super) struct Heard {
+    /// News of everything made after this either came or is still to come.
+    since: i64,
+    /// Whether everybody could read the channel all the time since it was heard of.
+    open: HashMap<ChannelId, bool>,
+}
+
+impl Default for Heard {
+    fn default() -> Self {
+        Self {
+            since: i64::MAX,
+            open: HashMap::new(),
+        }
+    }
+}
+
+impl Heard {
+    pub fn of(&mut self, channel: ChannelId, is_open: bool) {
+        self.open.insert(channel, is_open);
+    }
+
+    /// Rules moved that can have closed any channel.
+    pub fn doubt_all(&mut self) {
+        self.open.values_mut().for_each(|is_open| *is_open = false);
+    }
+
+    /// The ear opened or lost something: what was made before now is not told any more.
+    pub fn start_over(&mut self) {
+        self.since = now_ms();
+        self.open.clear();
+    }
+
+    pub fn is_to_come(&self, channel: ChannelId, made_at: i64) -> bool {
+        made_at > self.since && !self.open.contains_key(&channel)
+    }
+
+    pub fn was_always_open(&self, channel: ChannelId) -> bool {
+        self.open.get(&channel).copied().unwrap_or(false)
+    }
+}
+
 /// All channels together hold this much of files in memory.
 pub(super) const ROOM_KIB: usize = 64 * 1024;
 
@@ -118,25 +162,9 @@ impl Job {
         *self.is_ending.borrow()
     }
 
-    /// `None` when something was missed: then nobody knows which channel was open all the time.
-    pub fn saw_channel(&self, seen: Option<(ChannelId, bool)>) {
-        let mut open = self
-            .made_open
-            .lock()
-            .expect("nothing panics under this lock");
-        match seen {
-            Some((id, true)) => drop(open.insert(id)),
-            Some((id, false)) => drop(open.remove(&id)),
-            None => open.clear(),
-        }
-    }
-
-    pub fn was_always_open(&self, id: ChannelId) -> bool {
-        let open = self
-            .made_open
-            .lock()
-            .expect("nothing panics under this lock");
-        open.contains(&id)
+    pub fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
+        let news = self.news_of_channels.lock();
+        news.expect("nothing panics under this lock")
     }
 
     pub fn guild(&self) -> Snowflake {

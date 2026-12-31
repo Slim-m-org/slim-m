@@ -47,6 +47,7 @@ pub(super) enum Done {
 pub(super) async fn listen(job: Arc<Job>) {
     loop {
         let mut events = job.state.hub.subscribe();
+        job.heard().start_over();
         // Something may have been said before the ear was open.
         job.news_here.notify_one();
         job.moved();
@@ -54,31 +55,31 @@ pub(super) async fn listen(job: Arc<Job>) {
             match events.recv().await {
                 Ok(Event::Message(_)) => job.news_here.notify_one(),
                 Ok(Event::ChannelCreated(channel, is_closed)) => {
-                    job.saw_channel(Some((channel.id, !is_closed)));
+                    job.heard().of(channel.id, !is_closed);
                     job.moved();
                 }
                 Ok(Event::ChannelUpdated(channel, is_closed)) => {
                     if is_closed {
-                        job.saw_channel(Some((channel.id, false)));
+                        job.heard().of(channel.id, false);
                         shut(&job, Some(channel.id)).await;
                     }
                     job.moved();
                 }
                 Ok(Event::OverwriteChanged { channel_id, .. }) => {
                     // It may have been closed for a moment that is over again.
-                    job.saw_channel(Some((channel_id, false)));
+                    job.heard().of(channel_id, false);
                     shut(&job, Some(channel_id)).await;
                     job.moved();
                 }
                 Ok(Event::CategoryChanged | Event::RoleChanged { .. }) => {
-                    job.saw_channel(None);
+                    job.heard().doubt_all();
                     shut(&job, None).await;
                     job.moved();
                 }
                 Ok(Event::ChannelDeleted { .. }) => job.moved(),
                 Ok(_) => {}
                 Err(RecvError::Lagged(_)) => {
-                    job.saw_channel(None);
+                    job.heard().start_over();
                     shut(&job, None).await;
                     job.news_here.notify_one();
                     job.moved();

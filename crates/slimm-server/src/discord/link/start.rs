@@ -226,7 +226,7 @@ impl Links {
             fell_behind: Notify::new(),
             knowing: tokio::sync::Mutex::default(),
             making: tokio::sync::Mutex::default(),
-            made_open: Mutex::default(),
+            news_of_channels: Mutex::default(),
             is_ending: watch::Sender::new(link.is_ending),
             room: tokio::sync::Semaphore::new(ROOM_KIB),
             news_here: Notify::new(),
