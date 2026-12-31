@@ -174,6 +174,11 @@ async fn act(
     if moved {
         calls.sent.push(user);
     }
+    if let Some((to, _)) = &destination
+        && let Err(err) = store.move_call_choice(user, from, *to).await
+    {
+        tracing::warn!(%err, "could not carry an idle member's call to the afk channel");
+    }
     match destination {
         Some((id, name)) => hub.publish(Event::VoiceMoved {
             user_id: user,

@@ -193,8 +193,12 @@ async fn join_rights(
     state: &AppState,
     user_id: UserId,
     channel_id: ChannelId,
+    is_comeback: bool,
 ) -> Result<(Permissions, Channel), ApiError> {
-    let permissions = voice_held::to_enter(state, user_id, channel_id).await?;
+    let permissions = match is_comeback {
+        true => voice_held::to_stay(state, user_id, channel_id).await?,
+        false => voice_held::to_enter(state, user_id, channel_id).await?,
+    };
     let needed = Permissions::VIEW_CHANNEL.union(Permissions::CONNECT);
     if !permissions.contains(needed) {
         let missing = needed.remove(permissions);
@@ -235,15 +239,23 @@ async fn token(
     let channel_id = ChannelId(parse_uuid(&channel_id)?);
     let device = TabParams { tab: params.tab }.device(ctx.device_id)?;
 
-    let (permissions, channel) = join_rights(&state, ctx.user_id, channel_id).await?;
-    self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
-    let now = super::module_hooks::check_permission(
-        &state,
-        ctx.user_id,
-        (super::module_hooks::Action::VoiceJoin, Some(channel_id)),
-        join_rights(&state, ctx.user_id, channel_id),
-    )
-    .await?;
+    let rights = || join_rights(&state, ctx.user_id, channel_id, params.automatic);
+    let (permissions, channel) = rights().await?;
+    let is_still_on = params.automatic
+        && voice_one_call::is_still_on(&state, ctx.user_id, channel_id, &device).await?;
+    let now = if is_still_on {
+        self::voice_rooms::check_rejoin(&state, &channel, ctx.user_id).await?;
+        None
+    } else {
+        self::voice_rooms::check_join(&state, &channel, ctx.user_id).await?;
+        super::module_hooks::check_permission(
+            &state,
+            ctx.user_id,
+            (super::module_hooks::Action::VoiceJoin, Some(channel_id)),
+            rights(),
+        )
+        .await?
+    };
     // The token carries what the caller holds now, not what they held before the hook.
     let (permissions, channel) = match now {
         Some((held, channel)) => {
@@ -293,10 +305,7 @@ async fn token(
                 .asked_calls()
                 .note(ctx.user_id, channel_id, grants, joining.can_encrypt);
             if comeback.is_a_press() && !state.store.is_bot(ctx.user_id).await? {
-                state
-                    .store
-                    .choose_call(ctx.user_id, channel_id, &device)
-                    .await?;
+                voice_one_call::choose(&state, ctx.user_id, channel_id, &device).await?;
             }
             Ok(Json(TokenResponse {
                 is_afk_channel: voice_grants::is_afk_channel(&state, channel_id).await,
@@ -341,10 +350,7 @@ async fn forget_heartbeat(
         return Ok(StatusCode::NO_CONTENT);
     }
     if !state.store.is_bot(ctx.user_id).await? {
-        state
-            .store
-            .hang_up_call(ctx.user_id, channel_id, ctx.device_id, params.left_ms)
-            .await?;
+        voice_one_call::hang_up(&state, &ctx, channel_id, params.left_ms).await?;
     }
     let was_really_on_the_call = state.voice.say_goodbye(ctx.user_id, channel_id);
     if was_really_on_the_call {

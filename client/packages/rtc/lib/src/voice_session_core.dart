@@ -14,6 +14,7 @@ import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 import 'audio_devices.dart';
 import 'audio_engine_line.dart';
 import 'broadcast_bridge.dart';
+import 'call_return.dart';
 import 'camera_switching.dart' show CameraTrackFactory;
 import 'camera_devices.dart';
 import 'call_seal.dart';
@@ -276,6 +277,9 @@ class VoiceSessionCore {
   /// Told whenever a share or a whole call was let go of.
   final FreedMemory freedMemory;
 
+  /// What each room of this session asks before it reconnects.
+  final returns = CallReturns();
+
   /// Why the last attempt failed; see [VoiceSession.lastError].
   Object? lastError;
 
@@ -338,12 +342,14 @@ class VoiceSessionCore {
   lk.Room _buildRoom() => buildRoomWithStartBitrate(
         devices.switching.roomOptions(receiveRoomOptions()),
         signal: signal,
+        comeback: returns.current,
       );
 
   lk.Room _buildSealedRoom(CallSeal seal) => buildSealedRoom(
         devices.switching.roomOptions(receiveRoomOptions()),
         seal,
         signal: signal,
+        comeback: returns.current,
       );
 
   void noteError(Object error) => lastError = error;

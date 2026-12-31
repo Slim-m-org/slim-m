@@ -236,6 +236,7 @@ class VoiceCallFlow {
       unawaited(_core.audioSession.end(owner: sessionOwner));
       return;
     }
+    _core.returns.next();
     final joining =
         seal == null ? _core.createRoom() : _core.createSealedRoom(seal);
     room = joining;
@@ -494,6 +495,8 @@ class VoiceCallFlow {
     // Synchronously, and before anything else; see this method's own doc.
     final leaving = room;
     room = null;
+    // Also before anything else, so no reconnect starts while the call ends.
+    _core.returns.current.end();
     _core.joinMic.drop();
     final videos = _core.videoOrphans.takeAll();
     _core.healthWatch.health.reconnect.ended('left the call');

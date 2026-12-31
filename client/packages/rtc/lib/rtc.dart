@@ -17,6 +17,7 @@ export 'src/native_webrtc_log.dart'
 export 'src/video_codec_policy.dart';
 export 'src/pulse_audio.dart';
 export 'src/audio_event_scope.dart';
+export 'src/call_return.dart';
 export 'src/call_media_role.dart'
     show
         applyCallMediaRole,

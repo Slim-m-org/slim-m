@@ -14,6 +14,9 @@ import 'video_quality_recorder.dart';
 
 class DeadVoiceSession with VideoQualityRecorder implements VoiceSession {
   @override
+  final returns = CallReturns();
+
+  @override
   Stream<VoiceSessionState> get states => const Stream.empty();
   @override
   Stream<void> get transportRestarts => const Stream.empty();

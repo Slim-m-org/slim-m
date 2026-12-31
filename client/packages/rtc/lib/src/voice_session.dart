@@ -27,6 +27,7 @@ import 'audio_glitch_watch.dart';
 import 'broadcast_bridge.dart';
 import 'call_diagnostics.dart';
 import 'call_stats_sampler.dart';
+import 'call_return.dart';
 import 'call_seal.dart';
 import 'camera_devices.dart';
 import 'camera_join.dart';
@@ -127,13 +128,14 @@ class VoiceSession {
 
   final VoiceSessionCore _core;
 
-  // Call lifecycle and state.
-
   VoiceSessionState get state => _core.flow.state;
   Stream<VoiceSessionState> get states => _core.flow.states;
 
   List<VoiceParticipant> get participants => _core.roster.participants;
   Stream<List<VoiceParticipant>> get participantChanges => _core.roster.changes;
+
+  /// What a room asks before it joins its call again; see [CallReturn].
+  CallReturns get returns => _core.returns;
 
   /// Why the last attempt failed, when [state] is [VoiceSessionState.failed].
   Object? get lastError => _core.lastError;
@@ -232,8 +234,6 @@ class VoiceSession {
   /// See [VoiceRoster.joinedByServer].
   void participantJoinedByServer(String identity) =>
       _core.roster.joinedByServer(identity);
-
-  // Microphone.
 
   /// Mutes or unmutes the local microphone; returns whether it ended in the requested state, since a token without SPEAK or a denied OS permission mean no and the UI must show what happened.
   Future<bool> setMicrophoneEnabled(bool enabled) => _core.joinProbe.noteToggle(

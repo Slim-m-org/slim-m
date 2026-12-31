@@ -4,6 +4,7 @@ library;
 
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import 'call_return.dart';
 import 'call_seal.dart';
 import 'signal_route.dart';
 import 'start_bitrate_room.dart';
@@ -13,8 +14,14 @@ lk.Room buildSealedRoom(
   lk.RoomOptions options,
   CallSeal seal, {
   SignalRoute? signal,
+  CallReturn? comeback,
 }) {
-  final room = buildRoomWithStartBitrate(options, signal: signal, seal: seal);
+  final room = buildRoomWithStartBitrate(
+    options,
+    signal: signal,
+    seal: seal,
+    comeback: comeback,
+  );
   room.events.listen((_) => seal.named(participantsIn(room)));
   room.onDispose(seal.close);
   return room;

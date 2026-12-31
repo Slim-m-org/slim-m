@@ -127,7 +127,11 @@ class VoiceRejoin {
     _heldElsewhere = channelId;
     onHeldElsewhere?.call();
     _callClock.forget();
-    _access.state = _current.copyWith(error: message, rejoining: false);
+    _access.state = _current.copyWith(
+      error: message,
+      rejoining: false,
+      endedElsewhere: true,
+    );
   }
 
   VoiceState get _current => _access.state;
@@ -186,6 +190,8 @@ class VoiceRejoin {
       error: blamed
           ? _checkingMessage
           : (moved ? _movedWhy : null) ?? dropped.message,
+      endedElsewhere:
+          moved || dropped == VoiceDisconnect.replacedByOtherDevice && !blamed,
       clearConnectedAt: true,
     );
     if (wasConnected && rejoinable && channelId != null) {
@@ -216,6 +222,7 @@ class VoiceRejoin {
     _access.state = _current.copyWith(
       error: VoiceDisconnect.replacedByOtherDevice.message,
       rejoining: false,
+      endedElsewhere: true,
     );
     return true;
   }

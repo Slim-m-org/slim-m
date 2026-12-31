@@ -49,6 +49,7 @@ pub(crate) mod encrypted_join;
 mod heartbeat;
 mod in_call;
 pub(crate) mod join_rules;
+mod left_behind;
 mod live_state;
 mod mint;
 mod move_permits;
@@ -82,6 +83,7 @@ pub use encrypted_calls::{
 };
 use heartbeat::{CallHeartbeats, IN_CALL_WITHIN};
 pub use in_call::Listing;
+pub use left_behind::LeftBehind;
 pub use live_state::RoomLiveState;
 pub use move_permits::MovePermits;
 pub use notice_windows::{NOTICE_WINDOW_MS, NoticeWindows};
@@ -192,6 +194,7 @@ pub struct VoiceService {
     /// Ephemeral like its siblings; see `voice::asked_calls`'s own doc.
     asked_calls: AskedCalls,
     move_permits: MovePermits,
+    left_behind: LeftBehind,
     /// Ephemeral like its siblings; see `voice::afk`'s own doc.
     afk: AfkTracker,
     /// Ephemeral like its siblings; see `voice::recent_joins`'s own doc.
@@ -235,6 +238,7 @@ impl VoiceService {
             notice_windows: NoticeWindows::default(),
             asked_calls: AskedCalls::default(),
             move_permits: MovePermits::default(),
+            left_behind: LeftBehind::default(),
             afk: AfkTracker::default(),
             recent_joins: RecentJoins::default(),
             raised_hands: RaisedHands::default(),
@@ -351,6 +355,11 @@ impl VoiceService {
     /// Who a bot moved into a call they may not connect to.
     pub fn move_permits(&self) -> &MovePermits {
         &self.move_permits
+    }
+
+    /// The devices each member's call was taken over from.
+    pub fn left_behind(&self) -> &LeftBehind {
+        &self.left_behind
     }
 
     /// The answered DM call each channel has going.

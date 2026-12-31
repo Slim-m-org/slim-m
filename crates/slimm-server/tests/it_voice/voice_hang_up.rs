@@ -19,6 +19,8 @@ use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 use support::livekit_webhook::webhook_request;
 use support::wait::{holds_within, wait_until};
 
+mod left_behind;
+
 const SFU_KEY: &str = "key";
 const SFU_SECRET: &str = "a-secret-at-least-32-chars-long!";
 
@@ -410,23 +412,6 @@ async fn only_the_device_that_holds_a_call_follows_a_move() {
     let (status, body) = world.asks(&world.den, &phone, "?moved=true").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     world.comes_back(&world.den, &phone).await;
-}
-
-/// Joining on the phone and hanging up the computer a moment later: the phone keeps the call.
-#[tokio::test]
-async fn a_hang_up_on_the_device_left_behind_does_not_end_the_call_that_moved() {
-    let world = World::start().await;
-    let (computer, phone) = (world.computer(), world.phone.clone());
-    world.joins(&world.lounge, &computer).await;
-    let (_, minted) = world.asks(&world.lounge, &phone, "").await;
-    world.hangs_up(&world.lounge, &computer).await;
-
-    world.sfu_lets_in(&world.lounge, &minted, "PA_2").await;
-
-    world.is_left_in(&world.lounge).await;
-    world
-        .stays_out(&world.lounge, &computer, "?automatic=true")
-        .await;
 }
 
 /// A goodbye held up on a slow network says when the person hung up, so a join made since stays.

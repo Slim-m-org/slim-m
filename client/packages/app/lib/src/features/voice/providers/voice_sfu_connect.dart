@@ -29,6 +29,7 @@ import 'other_audio_setting.dart';
 import 'voice_input_settings.dart';
 import 'voice_join_muted.dart';
 import 'voice_rejoin.dart';
+import 'voice_restart.dart';
 import 'voice_sfu_security.dart';
 import 'voice_state.dart';
 import 'voice_state_access.dart';
@@ -241,20 +242,19 @@ class VoiceSfuConnect {
     _session.prepareJoin();
     // A refused token ends the join before this is awaited.
     final asksMuted = _joinMuted.asksFor(_ref, channelId)..ignore();
-    final token = await _ref
-        .read(apiProvider)
-        .voiceToken(
-          channelId,
-          automatic: ask.automatic,
-          moved: ask.moved,
-          waitedMs: switch (ask.pressedAt) {
-            // A clock set back meanwhile must not make a number the server refuses.
-            final at? => max(0, clock.now().difference(at).inMilliseconds),
-            null => null,
-          },
-          encryption: _encryption.version,
-          agreesToNormal: hasAgreed,
-        );
+    final server = _ref.read(apiProvider);
+    final token = await server.voiceToken(
+      channelId,
+      automatic: ask.automatic,
+      moved: ask.moved,
+      waitedMs: switch (ask.pressedAt) {
+        // A clock set back meanwhile must not make a number the server refuses.
+        final at? => max(0, clock.now().difference(at).inMilliseconds),
+        null => null,
+      },
+      encryption: _encryption.version,
+      agreesToNormal: hasAgreed,
+    );
     timings.mark(JoinStage.tokenReceived);
     final mutedByChannel = await asksMuted;
     if (superseded()) return;
@@ -301,6 +301,15 @@ class VoiceSfuConnect {
             isRejoin: _rejoin.autoAttemptChannel == channelId,
           )
         : null;
+    _session.returns.ask = voiceRestartAsk(
+      server: server,
+      access: _access,
+      rejoin: _rejoin,
+      channelId: channelId,
+      joined: token,
+      encryption: _encryption.version,
+      agreesToNormal: hasAgreed,
+    );
     // A token that cannot publish gets no mic or camera request, which would only fail.
     final cameraAtJoin = _current.cameraEnabled && token.canPublish;
     if (seal == null) {

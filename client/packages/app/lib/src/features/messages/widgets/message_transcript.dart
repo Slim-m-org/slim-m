@@ -310,7 +310,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     });
   }
 
-  /// A short thread reads from the top (parent, replies, free space below); a channel stays bottom-anchored against its composer.
+  /// A short thread beside the chat reads from the top (parent, replies, free space below); at phone width it sits on the composer, as a channel does.
   @override
   Widget build(BuildContext context) => widget.channelIsThread
       ? Align(alignment: Alignment.topCenter, child: _transcript(context))
@@ -332,7 +332,9 @@ class _MessageTranscriptState extends State<MessageTranscript> {
     );
     // Shrink-wrapped, a thread lays out every row: affordable only while it is short.
     final shrinkWrap =
-        (widget.channelIsThread || widget.fitContent) &&
+        (widget.fitContent ||
+            (widget.channelIsThread &&
+                MediaQuery.sizeOf(context).width >= kCompactWidth)) &&
         items.length <= _shrinkWrapThreadMax;
     if (items.isEmpty) {
       return EmptyTranscript(

@@ -204,3 +204,18 @@ async fn a_member_already_in_a_locked_room_stays_when_the_sfu_reports_a_reconnec
         "a member already in the call was removed on a reconnect"
     );
 }
+
+/// The app asks before every reconnect, also once the SFU has let the old connection go.
+#[tokio::test]
+async fn a_member_whose_connection_dropped_comes_back_into_a_room_locked_since() {
+    let room = LockedRoom::start(false).await;
+    assert_eq!(room.mint(&room.guest).await, StatusCode::OK);
+    assert_eq!(room.heartbeat(&room.guest).await, StatusCode::NO_CONTENT);
+    room.lock().await;
+
+    let uri = format!("/channels/{}/voice/token?automatic=true", room.room);
+    let (status, body) = room.call("POST", &uri, &room.guest, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(room.mint(&room.guest).await, StatusCode::CONFLICT);
+}

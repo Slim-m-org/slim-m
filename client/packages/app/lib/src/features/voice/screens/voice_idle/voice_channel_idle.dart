@@ -36,6 +36,7 @@ class VoiceChannelIdle extends ConsumerWidget {
     this.onStopWaiting,
     this.errorMessage,
     this.canRetry = true,
+    this.endedElsewhere = false,
     this.recap,
     this.clock,
   });
@@ -56,6 +57,9 @@ class VoiceChannelIdle extends ConsumerWidget {
   final VoidCallback? onOpenCanvas;
   final String? errorMessage;
   final bool canRetry;
+
+  /// The call here ended for another device, so the way back reads Rejoin rather than a retry.
+  final bool endedElsewhere;
 
   /// The call this device just hung up here, shown above the join bar.
   final CallRecap? recap;
@@ -83,7 +87,8 @@ class VoiceChannelIdle extends ConsumerWidget {
     final othersHere = roster != null && roster.isNotEmpty;
     // A call you saw end, with someone in the room now, is a new call: nothing to rejoin or recap.
     final stale = ended != null && ended.callEnded && othersHere;
-    final rejoin = ended != null && !stale;
+    final rejoin = endedElsewhere || ended != null && !stale;
+    final failed = errorMessage != null && !endedElsewhere;
     final recapShown = ended != null && ended.isWorthShowing && !stale;
     // After a short grace the empty state stands in while the history loads, so Join is never held back long.
     if (calls.isEmpty && !recapShown) {
@@ -98,6 +103,7 @@ class VoiceChannelIdle extends ConsumerWidget {
           onStopWaiting: onStopWaiting,
           errorMessage: errorMessage,
           canRetry: canRetry,
+          endedElsewhere: endedElsewhere,
         ),
       );
     }
@@ -128,11 +134,12 @@ class VoiceChannelIdle extends ConsumerWidget {
                       ? null
                       : finished.first.endedAt,
                   now: now,
-                  onJoin: errorMessage == null ? onJoin : onRetry ?? onJoin,
+                  onJoin: failed ? onRetry ?? onJoin : onJoin,
                   onJoinWithMic: onJoinWithMic,
                   onStopWaiting: onStopWaiting,
                   errorMessage: errorMessage,
                   canRetry: canRetry,
+                  endedElsewhere: endedElsewhere,
                 ),
               ],
             ),

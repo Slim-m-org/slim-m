@@ -11,7 +11,7 @@ use super::super::error::ApiError;
 use super::voice_take_out::take_out;
 use crate::hub::{Event, VoiceRemovalReason};
 use crate::ids::{ChannelId, DeviceId, UserId};
-use crate::store::{CallChoice, now_ms};
+use crate::store::{CallChoice, SessionContext, now_ms};
 use crate::voice::{RoomParticipant, VoiceDevice, VoiceError};
 
 /// The `code` of a comeback refused because the member's call is somewhere else by now.
@@ -100,9 +100,7 @@ pub(in crate::http) async fn check_comeback(
         state.store.choose_call(user_id, channel_id, device).await?;
         choice = state.store.call_choice(user_id).await?;
     }
-    let is_this_call = |choice: &CallChoice| {
-        choice.hung_up_on.is_none() && choice.channel_id == channel_id && choice.device == *device
-    };
+    let is_this_call = |choice: &CallChoice| holds(choice, channel_id, device);
     let stays_out = if comeback.automatic {
         !choice.as_ref().is_some_and(is_this_call)
     } else if comeback.moved {
@@ -123,6 +121,61 @@ pub(in crate::http) async fn check_comeback(
             code: ELSEWHERE_CODE,
         });
     }
+    Ok(())
+}
+
+/// Whether `device` holds the member's call in `channel_id` and was heard from there lately, so
+/// what it asks for is its own connection back and it met the gates of the call already.
+pub(super) async fn is_still_on(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+    device: &VoiceDevice,
+) -> Result<bool, ApiError> {
+    if !state.voice.has_heartbeat(user_id, channel_id) {
+        return Ok(false);
+    }
+    let choice = state.store.call_choice(user_id).await?;
+    Ok(choice.is_some_and(|choice| holds(&choice, channel_id, device)))
+}
+
+fn holds(choice: &CallChoice, channel_id: ChannelId, device: &VoiceDevice) -> bool {
+    choice.hung_up_on.is_none() && choice.channel_id == channel_id && choice.device == *device
+}
+
+/// Records that the member pressed Join here, and which device their call was taken over from.
+pub(super) async fn choose(
+    state: &AppState,
+    user_id: UserId,
+    channel_id: ChannelId,
+    device: &VoiceDevice,
+) -> Result<(), ApiError> {
+    let before = state.store.call_choice(user_id).await?;
+    state.store.choose_call(user_id, channel_id, device).await?;
+    let before = before.filter(|choice| choice.hung_up_on.is_none());
+    state.voice.left_behind().took_over(
+        user_id,
+        device.device_id,
+        before.map(|choice| choice.device.device_id),
+    );
+    Ok(())
+}
+
+/// Records a hang-up, unless it comes from a device the call was taken over from: that one leaves
+/// a call it no longer holds.
+pub(super) async fn hang_up(
+    state: &AppState,
+    ctx: &SessionContext,
+    channel_id: ChannelId,
+    left_ms: u64,
+) -> Result<(), ApiError> {
+    if state.voice.left_behind().holds(ctx.user_id, ctx.device_id) {
+        return Ok(());
+    }
+    state
+        .store
+        .hang_up_call(ctx.user_id, channel_id, ctx.device_id, left_ms)
+        .await?;
     Ok(())
 }
 

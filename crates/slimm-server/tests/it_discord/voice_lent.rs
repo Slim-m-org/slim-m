@@ -135,6 +135,17 @@ async fn a_second_connection_is_not_let_in_beside_the_first() {
     assert!(call.is_put_out().await);
 }
 
+/// The app asks before it resumes a connection the media server still holds.
+#[tokio::test]
+async fn a_dropped_signal_does_not_end_the_stay() {
+    let call = inside("lent-resume").await;
+    let asked = "token?automatic=true";
+    assert_eq!(call.member_asks("POST", &call.games, asked).await, 200);
+    assert_eq!(call.member_beats(&call.games).await, 204);
+    call.games("participant_left", "PA_1").await;
+    assert_eq!(call.member_asks("POST", &call.games, asked).await, 403);
+}
+
 #[tokio::test]
 async fn the_move_opens_no_other_channel_and_nobody_else() {
     let call = barred("lent-other").await;

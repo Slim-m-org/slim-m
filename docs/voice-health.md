@@ -72,6 +72,9 @@ Five things of ours keep that from costing silence once the network is back:
 - `RoutedSignalClient` ends LiveKit's own check early.
   After a failed restart LiveKit asks the server for the reason, over a connect without any limit, and TCP's pauses held the repair for seconds after a longer loss.
 
+Before every resume and restart `CallEngine` also asks our server whether the call is still this device's, and dials nothing without a yes.
+While the media still flows, a server that is away is asked again for as long as that lasts, so a restart of our server ends no call and spends none of LiveKit's ten attempts.
+
 The browser gives a page no way to end a socket it is still opening, so the web app has the first of these only in part, and `TcpRace`, `ReachReturn` and the shorter check not at all.
 
 ## Uplink test

@@ -7,6 +7,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 
 import 'call_peer_configuration.dart';
+import 'call_return.dart';
 import 'call_seal.dart';
 import 'freeing_peer_connection.dart';
 import 'sealed_peer_connection.dart';
@@ -21,6 +22,7 @@ lk.Room buildRoomWithStartBitrate(
   lk.RoomOptions roomOptions, {
   SignalRoute? signal,
   CallSeal? seal,
+  CallReturn? comeback,
 }) =>
     lk.Room(
       roomOptions: roomOptions,
@@ -29,6 +31,7 @@ lk.Room buildRoomWithStartBitrate(
         peerConnectionCreate: _freeing(callPeerFactory(seal: seal)),
         signalClient: signal?.client(),
         seal: seal,
+        comeback: comeback,
       ),
     );
 
