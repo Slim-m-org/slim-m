@@ -82,12 +82,16 @@ class VoiceRejoin {
   /// Shown when this device stayed out of a call a moderator had removed its person from.
   static const removedFromCall = 'You were removed from this call.';
 
+  /// Shown when this device stayed out of a call that had ended without it hearing.
+  static const callEnded = 'This call has ended.';
+
   /// What to say when the server let this device not come back by itself, or null when [error]
   /// is about something else.
   static String? whyStaysOut(api.ConflictException error) =>
       switch (error.code) {
         api.ConflictException.onCallElsewhereCode => onCallElsewhere,
         api.ConflictException.removedFromCallCode => removedFromCall,
+        api.ConflictException.callEndedCode => callEnded,
         _ => null,
       };
 

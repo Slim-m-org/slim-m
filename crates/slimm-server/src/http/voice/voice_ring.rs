@@ -187,6 +187,7 @@ async fn ring(
         if let Some(own) = state.voice.rings().cancel(channel_id, ctx.user_id) {
             announce_replaced(&state, channel_id, ctx.user_id, (own.ring_id, ctx.user_id));
         }
+        crate::voice::note_call_ended(&state.store, channel_id, ctx.user_id).await;
         let ring_id = ended_at_once(&state, channel_id, CallRingOutcome::TimedOut);
         // Nothing rang, and a missed-call push would disturb them all the same.
         crate::voice::record_finished_call(
@@ -365,6 +366,15 @@ async fn decline(
     }
     if let Some(declined) = declined.filter(|declined| declined.ended) {
         let (ring_id, caller_id) = (declined.ring_id, declined.caller_id);
+        // Somebody who joined without being rung keeps the call going for the caller.
+        let live = state
+            .voice
+            .in_call_at(channel_id, std::time::Instant::now())
+            .iter()
+            .any(|user| *user != caller_id && *user != ctx.user_id);
+        if !live {
+            crate::voice::note_call_ended(&state.store, channel_id, caller_id).await;
+        }
         state.hub.publish(Event::CallRingEnded {
             channel_id,
             ring_id,
@@ -379,7 +389,9 @@ async fn decline(
         )
         .await;
         // They may have still been on an earlier answered call, which their own hangup can no longer end.
-        take_out(&state, channel_id, caller_id, "their ring was declined").await;
+        if !live {
+            take_out(&state, channel_id, caller_id, "their ring was declined").await;
+        }
     }
     Ok(StatusCode::NO_CONTENT)
 }

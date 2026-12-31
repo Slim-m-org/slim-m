@@ -20,6 +20,9 @@ const ELSEWHERE_CODE: &str = "on_call_elsewhere";
 /// The `code` of a comeback refused because a moderator removed the member from the call.
 const REMOVED_CODE: &str = "removed_from_call";
 
+/// The `code` of a comeback refused because the call ended under the member, as a ring does.
+const ENDED_CODE: &str = "call_ended";
+
 /// Settles the member's other calls after a join into `joined` at `joined_at_ms`.
 ///
 /// The call the member chose last is the one kept. A join into it ends every call
@@ -106,6 +109,9 @@ pub(in crate::http) async fn check_comeback(
     let was_removed = choice
         .as_ref()
         .is_some_and(|choice| choice.channel_id == channel_id && choice.is_removal());
+    let was_ended = choice
+        .as_ref()
+        .is_some_and(|choice| choice.channel_id == channel_id && choice.is_ended());
     let is_this_call = |choice: &CallChoice| holds(choice, channel_id, device);
     let stays_out = if comeback.automatic {
         !choice.as_ref().is_some_and(is_this_call)
@@ -115,8 +121,10 @@ pub(in crate::http) async fn check_comeback(
         // Only what was said after the press counts against it.
         let waited = i64::try_from(delayed.unwrap_or(0)).unwrap_or(i64::MAX);
         let pressed_at = now_ms().saturating_sub(waited);
+        // A ring running out is nobody's word, so a press made before it still counts.
         choice.is_some_and(|choice| {
-            choice.changed_at > pressed_at
+            !choice.is_ended()
+                && choice.changed_at > pressed_at
                 && (choice.hung_up_on.is_some() || choice.device != *device)
         })
     };
@@ -125,6 +133,13 @@ pub(in crate::http) async fn check_comeback(
             status: StatusCode::CONFLICT,
             message: "this account was removed from the call",
             code: REMOVED_CODE,
+        });
+    }
+    if stays_out && was_ended {
+        return Err(ApiError::Coded {
+            status: StatusCode::CONFLICT,
+            message: "this call has ended",
+            code: ENDED_CODE,
         });
     }
     if stays_out {
@@ -225,6 +240,11 @@ pub(super) async fn end_unchosen(state: &AppState, user_id: UserId, channel_id: 
             return false;
         }
     };
+    if choice.is_ended() && choice.channel_id == channel_id {
+        // Not announced: the announcement says another device took the call.
+        take_out(state, channel_id, user_id, "their call had ended").await;
+        return true;
+    }
     if choice.hung_up_on == Some(choice.device.device_id) || choice.channel_id != channel_id {
         end_call(state, user_id, channel_id).await;
         return true;

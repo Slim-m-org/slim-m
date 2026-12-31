@@ -11194,8 +11194,10 @@ paths:
         only a device that is in the room at that moment is let through. After the
         member was taken out (by a moderator, a block, the AFK timeout, lost
         access, or leaving the group) the 409 carries `code: removed_from_call`,
-        until the member asks to join again. A connection that walks
-        back in on a token the SFU renewed, after a hang-up or after another
+        until the member asks to join again. After the member's direct or
+        group call ended because nobody took it (declined or not answered) it
+        carries `code: call_ended`. A connection that walks back in on a token
+        the SFU renewed, after a hang-up, after such an end or after another
         room or device was chosen, is removed. Bots are exempt from all of
         this.
 
@@ -21362,8 +21364,8 @@ components:
             direct message. `not_author` on a 403 from editing a message the
             caller did not write. `voice_muted` on a 403 from `speakTts` and
             `playSoundboardClip`: a moderator muted the caller in calls.
-            `on_call_elsewhere` or `removed_from_call` on a 409 from
-            `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
+            `on_call_elsewhere`, `removed_from_call` or `call_ended` on a 409
+            from `mintVoiceToken` asked with `automatic=true`. `unusable_name` on a
             400 and `name_taken` on a 409 from adding or renaming a soundboard
             clip.
             `command_refused` on a 400 or 409 from sending text that spells a

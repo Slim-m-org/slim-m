@@ -11,6 +11,9 @@ use crate::voice::VoiceDevice;
 /// The device on record once they were removed: no device of theirs, so none comes back.
 const REMOVED: DeviceId = DeviceId(uuid::Uuid::nil());
 
+/// The same once their call ended under them, as a ring does; nobody removed them.
+const ENDED: DeviceId = DeviceId(uuid::Uuid::from_u128(1));
+
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const HANG_UP_KEPT_MS: i64 = DAY_MS;
 const CHOICE_KEPT_MS: i64 = 30 * DAY_MS;
@@ -28,6 +31,11 @@ impl CallChoice {
     /// Whether a removal is the last word, and not the person's own hang-up.
     pub fn is_removal(&self) -> bool {
         self.hung_up_on == Some(REMOVED)
+    }
+
+    /// Whether the last word is that the call ended, and nobody's choice.
+    pub fn is_ended(&self) -> bool {
+        self.hung_up_on == Some(ENDED)
     }
 }
 
@@ -58,7 +66,7 @@ impl Store {
 
     /// `user_id` hung up the call in `channel_id` on `device_id`. A goodbye to a call they have
     /// since left for another, or joined again within the last `left_ms`, changes nothing, and
-    /// neither does that of an app that was put out; one to a call from before this record is kept.
+    /// neither does that of an app that was put out or whose call ended; one to a call from before this record is kept.
     pub async fn hang_up_call(
         &self,
         user_id: UserId,
@@ -72,13 +80,14 @@ impl Store {
              ON CONFLICT (user_id) DO UPDATE SET hung_up_on = excluded.hung_up_on,
                  changed_at = excluded.changed_at
              WHERE channel_id = excluded.channel_id AND changed_at <= excluded.changed_at
-                 AND device_id != ?5",
+                 AND device_id NOT IN (?5, ?6)",
         )
         .bind(user_id.0)
         .bind(channel_id.0)
         .bind(device_id.0)
         .bind(now_ms().saturating_sub(i64::try_from(left_ms).unwrap_or(i64::MAX)))
         .bind(REMOVED.0)
+        .bind(ENDED.0)
         .execute(&self.writer)
         .await?;
         Ok(())
@@ -92,6 +101,26 @@ impl Store {
         channel_id: ChannelId,
         at: i64,
     ) -> anyhow::Result<()> {
+        self.close_call(user_id, channel_id, REMOVED, at).await
+    }
+
+    /// [`Self::remove_from_call`] for a call that ended under `user_id`.
+    pub async fn end_call_for(
+        &self,
+        user_id: UserId,
+        channel_id: ChannelId,
+        at: i64,
+    ) -> anyhow::Result<()> {
+        self.close_call(user_id, channel_id, ENDED, at).await
+    }
+
+    async fn close_call(
+        &self,
+        user_id: UserId,
+        channel_id: ChannelId,
+        word: DeviceId,
+        at: i64,
+    ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO voice_call_choices (user_id, channel_id, device_id, tab, hung_up_on, changed_at)
              SELECT ?1, ?2, ?3, NULL, ?3, ?4
@@ -102,7 +131,7 @@ impl Store {
         )
         .bind(user_id.0)
         .bind(channel_id.0)
-        .bind(REMOVED.0)
+        .bind(word.0)
         .bind(at)
         .execute(&self.writer)
         .await?;
