@@ -21,6 +21,7 @@ use support::wait::{holds_within, wait_until};
 
 mod left_behind;
 mod removed;
+mod taken_out;
 
 const SFU_KEY: &str = "key";
 const SFU_SECRET: &str = "a-secret-at-least-32-chars-long!";

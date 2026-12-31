@@ -10,7 +10,7 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::task::JoinHandle;
 
 use super::super::AppState;
-use super::voice_take_out::take_out;
+use super::voice_take_out::{put_out, take_out};
 use super::{voice_grants, voice_held, voice_join_gates};
 use crate::arrange::Arrange as _;
 use crate::hub::{Event, moves_permissions};
@@ -112,10 +112,14 @@ pub(in crate::http) async fn evict_refused_heartbeat(
 /// [`evict_refused_heartbeat`] for a permission change, which the moderation log hears of. Only
 /// for somebody who was on the call, since anybody may send a heartbeat to any channel.
 pub(super) async fn cut_off(state: &AppState, user_id: UserId, channel_id: ChannelId) {
-    let was_on = on_a_call(state).contains(&(user_id, channel_id));
-    if !evict_refused_heartbeat(state, user_id, channel_id).await || !was_on {
+    if !on_a_call(state).contains(&(user_id, channel_id)) {
+        evict_refused_heartbeat(state, user_id, channel_id).await;
         return;
     }
+    if !put_out(state, channel_id, user_id, "they lost access").await {
+        return;
+    }
+    tracing::info!(%channel_id, "removed a voice participant who lost access");
     if let Err(err) = state
         .store
         .record_voice_access_lost(user_id, channel_id)
@@ -153,7 +157,9 @@ pub(in crate::http) async fn evict_join_without_access(
     if stays && super::voice_one_call::end_unchosen(state, user_id, channel_id).await {
         return false;
     }
-    if !stays {
+    if !access {
+        put_out(state, channel_id, user_id, "they joined without access").await;
+    } else if !stays {
         evict_refused_heartbeat(state, user_id, channel_id).await;
     } else if held.is_some() {
         push_current_grants(state, user_id, channel_id, epoch).await;

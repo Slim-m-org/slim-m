@@ -76,7 +76,10 @@ pub(super) async fn listen(job: Arc<Job>) {
                     shut(&job, None).await;
                     job.moved();
                 }
-                Ok(Event::ChannelDeleted { .. }) => job.moved(),
+                Ok(Event::ChannelDeleted { channel_id }) => {
+                    job.heard().forget(channel_id);
+                    job.moved();
+                }
                 Ok(_) => {}
                 Err(RecvError::Lagged(_)) => {
                     job.heard().start_over();

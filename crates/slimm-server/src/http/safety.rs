@@ -21,7 +21,7 @@ use super::extract::{AUTHED_READ, Authed, AuthedLimited, Json, WRITE, enforce};
 use super::joining::is_shown;
 use super::messages::parse_uuid;
 use super::viewable_message::viewable_message;
-use super::voice::voice_take_out::take_out;
+use super::voice::voice_take_out::put_out;
 use crate::hub::Event;
 use crate::ids::{DeviceId, MessageId, UserId};
 use crate::ratelimit::Class;
@@ -245,7 +245,7 @@ async fn evict_blocked_from_shared_call(state: &AppState, blocker: UserId, block
             .push
             .notify_call_end(state.store.clone(), channel_id, ring_id, caller_id);
     }
-    take_out(state, channel_id, blocked, "they were blocked").await;
+    put_out(state, channel_id, blocked, "they were blocked").await;
 }
 
 async fn unblock(

@@ -18,7 +18,7 @@ use super::messages::parse_uuid;
 use super::names::validate_name;
 use super::new_account::{self, Act};
 use super::participant::{require_not_timed_out, require_participant};
-use super::voice::voice_take_out::take_out;
+use super::voice::voice_take_out::put_out;
 use crate::hub::Event;
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
@@ -220,7 +220,7 @@ async fn leave(
         channel_id,
     });
     // Best effort and after the news: the roster change has committed, so a leaver must not stay on the call.
-    take_out(&state, channel_id, ctx.user_id, "they left the group").await;
+    put_out(&state, channel_id, ctx.user_id, "they left the group").await;
     Ok(StatusCode::NO_CONTENT)
 }
 

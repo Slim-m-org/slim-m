@@ -23,7 +23,7 @@ use crate::hub::Event;
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::permissions::Permissions;
 use crate::ratelimit::Class;
-use crate::store::{Channel, DM_CHANNEL_KIND};
+use crate::store::{Channel, DM_CHANNEL_KIND, now_ms};
 use crate::voice::{
     CALL_CARD_VERSION, CallRingOutcome, RoomToken, RunningCall, VoiceDevice, VoiceError,
 };
@@ -428,7 +428,10 @@ async fn kick(
     }
 
     // Before the SFU lets go: an app that missed the goodbye asks to come back at once.
-    state.store.remove_from_call(target, channel_id).await?;
+    state
+        .store
+        .remove_from_call(target, channel_id, now_ms())
+        .await?;
     voice_take_out::take_out_or_fail(&state, channel_id, target).await?;
     if let Err(err) = voice_move::record_kick(&state, ctx.user_id, target, channel_id).await {
         tracing::warn!(

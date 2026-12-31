@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 //! A person's last word about their call, which is all that says whether a client may bring it
-//! back by itself. A person's own join or hang-up writes here, and a moderator moving or removing them.
+//! back by itself. A person's own join or hang-up writes here, and whoever moves or removes them.
 
 use sqlx::Row;
 
@@ -8,7 +8,7 @@ use super::{Store, now_ms};
 use crate::ids::{ChannelId, DeviceId, UserId};
 use crate::voice::VoiceDevice;
 
-/// The device on record once a moderator removed them: no device of theirs, so none comes back.
+/// The device on record once they were removed: no device of theirs, so none comes back.
 const REMOVED: DeviceId = DeviceId(uuid::Uuid::nil());
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -25,7 +25,7 @@ pub struct CallChoice {
 }
 
 impl CallChoice {
-    /// Whether a moderator's removal is the last word, and not the person's own hang-up.
+    /// Whether a removal is the last word, and not the person's own hang-up.
     pub fn is_removal(&self) -> bool {
         self.hung_up_on == Some(REMOVED)
     }
@@ -57,8 +57,8 @@ impl Store {
     }
 
     /// `user_id` hung up the call in `channel_id` on `device_id`. A goodbye to a call they have
-    /// since left for another, or joined again within the last `left_ms`, changes nothing; one to
-    /// a call from before this record is kept.
+    /// since left for another, or joined again within the last `left_ms`, changes nothing, and
+    /// neither does that of an app that was put out; one to a call from before this record is kept.
     pub async fn hang_up_call(
         &self,
         user_id: UserId,
@@ -71,33 +71,51 @@ impl Store {
              VALUES (?1, ?2, ?3, NULL, ?3, ?4)
              ON CONFLICT (user_id) DO UPDATE SET hung_up_on = excluded.hung_up_on,
                  changed_at = excluded.changed_at
-             WHERE channel_id = excluded.channel_id AND changed_at <= excluded.changed_at",
+             WHERE channel_id = excluded.channel_id AND changed_at <= excluded.changed_at
+                 AND device_id != ?5",
         )
         .bind(user_id.0)
         .bind(channel_id.0)
         .bind(device_id.0)
         .bind(now_ms().saturating_sub(i64::try_from(left_ms).unwrap_or(i64::MAX)))
+        .bind(REMOVED.0)
         .execute(&self.writer)
         .await?;
         Ok(())
     }
 
-    /// A moderator removed `user_id` from the call in `channel_id`: only their own Join brings them
-    /// back. A call they have since chosen elsewhere is left alone.
+    /// `user_id` was taken out of the call in `channel_id` at `at`: only their own Join brings them
+    /// back. One they chose since, or elsewhere, is left alone. A bot has no choices to record.
     pub async fn remove_from_call(
         &self,
         user_id: UserId,
         channel_id: ChannelId,
+        at: i64,
     ) -> anyhow::Result<()> {
         sqlx::query(
             "INSERT INTO voice_call_choices (user_id, channel_id, device_id, tab, hung_up_on, changed_at)
-             VALUES (?1, ?2, ?3, NULL, ?3, ?4)
+             SELECT ?1, ?2, ?3, NULL, ?3, ?4
+              WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND is_bot = 1)
              ON CONFLICT (user_id) DO UPDATE SET device_id = excluded.device_id, tab = NULL,
                  hung_up_on = excluded.hung_up_on, changed_at = excluded.changed_at
-             WHERE channel_id = excluded.channel_id",
+             WHERE channel_id = excluded.channel_id AND changed_at <= excluded.changed_at",
         )
         .bind(user_id.0)
         .bind(channel_id.0)
+        .bind(REMOVED.0)
+        .bind(at)
+        .execute(&self.writer)
+        .await?;
+        Ok(())
+    }
+
+    /// The same for whichever call `user_id` is on, unless they hung it up themselves.
+    pub async fn remove_from_every_call(&self, user_id: UserId) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE voice_call_choices SET device_id = ?2, tab = NULL, hung_up_on = ?2, changed_at = ?3
+              WHERE user_id = ?1 AND hung_up_on IS NULL",
+        )
+        .bind(user_id.0)
         .bind(REMOVED.0)
         .bind(now_ms())
         .execute(&self.writer)

@@ -131,7 +131,13 @@ impl Default for Heard {
 
 impl Heard {
     pub fn of(&mut self, channel: ChannelId, is_open: bool) {
-        self.open.insert(channel, is_open);
+        // News can pass each other, and one that was closed once stays doubtful.
+        let known = self.open.entry(channel).or_insert(is_open);
+        *known &= is_open;
+    }
+
+    pub fn forget(&mut self, channel: ChannelId) {
+        self.open.remove(&channel);
     }
 
     /// Rules moved that can have closed any channel.
@@ -146,13 +152,17 @@ impl Heard {
     }
 
     pub fn is_to_come(&self, channel: ChannelId, made_at: i64) -> bool {
-        made_at > self.since && !self.open.contains_key(&channel)
+        let is_late = now_ms().saturating_sub(made_at) > NEWS_MOST_MS;
+        made_at > self.since && !is_late && !self.open.contains_key(&channel)
     }
 
     pub fn was_always_open(&self, channel: ChannelId) -> bool {
         self.open.get(&channel).copied().unwrap_or(false)
     }
 }
+
+/// News that takes longer than this is lost, and then the channel begins at its newest message.
+const NEWS_MOST_MS: i64 = 30_000;
 
 /// All channels together hold this much of files in memory.
 pub(super) const ROOM_KIB: usize = 64 * 1024;
@@ -294,3 +304,29 @@ impl Told {
 
 /// Events run a little behind the answers Discord gives when it is asked.
 const COUNTED_LATELY: Duration = Duration::from_secs(3);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_channel_whose_news_never_comes_is_not_waited_for_for_ever() {
+        let channel = ChannelId::generate();
+        let heard = Heard {
+            since: now_ms() - 10 * NEWS_MOST_MS,
+            ..Heard::default()
+        };
+        assert!(heard.is_to_come(channel, now_ms()));
+        assert!(!heard.is_to_come(channel, now_ms() - 2 * NEWS_MOST_MS));
+        assert!(!heard.was_always_open(channel));
+    }
+
+    #[test]
+    fn late_news_of_an_open_channel_does_not_undo_that_it_was_closed() {
+        let channel = ChannelId::generate();
+        let mut heard = Heard::default();
+        heard.of(channel, false);
+        heard.of(channel, true);
+        assert!(!heard.was_always_open(channel));
+    }
+}

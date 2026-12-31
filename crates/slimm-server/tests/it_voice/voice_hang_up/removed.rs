@@ -87,3 +87,15 @@ async fn an_ejection_from_the_old_call_leaves_the_new_one_alone() {
 
     world.comes_back(&world.den, &computer).await;
 }
+
+/// The app that is put out says goodbye like any other, which is not its person's own hang-up.
+#[tokio::test]
+async fn the_goodbye_of_an_ejected_app_does_not_hide_the_ejection() {
+    let world = World::start().await;
+    let computer = world.computer();
+    world.joins(&world.lounge, &computer).await;
+    world.is_ejected(&world.lounge).await;
+    world.hangs_up(&world.lounge, &computer).await;
+
+    world.is_told_of_the_removal(&world.lounge, &computer).await;
+}

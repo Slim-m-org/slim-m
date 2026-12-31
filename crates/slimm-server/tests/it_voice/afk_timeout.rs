@@ -24,6 +24,7 @@ use support::fake_sfu::{RecordingRoomService, spawn_sfu};
 
 mod encrypted;
 mod plan;
+mod stays_out;
 
 struct World {
     store: Store,

@@ -11,7 +11,7 @@ use crate::hub::{Event, Hub, VoiceRemovalReason};
 use crate::ids::{ChannelId, UserId};
 use crate::permissions::Permissions;
 use crate::state::AppState;
-use crate::store::{AfkAction, AfkSettings, Store};
+use crate::store::{AfkAction, AfkSettings, Store, now_ms};
 use crate::voice::{RoomParticipant, VoiceService, finish_answered_call};
 
 /// How often silent members are looked for; a timeout is honoured to within this much.
@@ -162,9 +162,15 @@ async fn act(
         Destination::NoRoomNow => return,
     };
     // Tracking stays until the SFU lets them go, so the next pass tries again.
+    let at = now_ms();
     if let Err(err) = voice.remove_from_room(from, user).await {
         tracing::warn!(?err, %from, "could not take an idle member out of their call");
         return;
+    }
+    if destination.is_none()
+        && let Err(err) = store.remove_from_call(user, from, at).await
+    {
+        tracing::warn!(%err, "could not write down that an idle member is off their call");
     }
     voice.afk().forget(user, from);
     if voice.forget_heartbeat_reporting_removed(user, from) {
