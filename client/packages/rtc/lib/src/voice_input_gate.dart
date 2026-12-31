@@ -87,10 +87,11 @@ class VoiceInputGate {
   bool get supported => gate.supported;
 
   /// Whether quiet frames are being silenced.
-  bool get gateOn => gate.supported && _gateEnabled;
+  bool get gateOn => gate.supported && _gateEnabled && !_studio;
 
   /// Which noise filter really runs on the microphone.
   String get noiseFilter {
+    if (_studio) return 'studio';
     if (gate.supported && !strong.fellBack) {
       if (strong.nativeStrongest) return 'strongest';
       if (strong.nativeStrong) return 'strong';
