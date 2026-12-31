@@ -3,6 +3,8 @@
 /// the capture track in a browser, the runner's `slimm/audio_facts` channel elsewhere.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException;
@@ -34,6 +36,16 @@ class AudioSnapshot {
   DeviceFacts? get output => outputs[outputId];
 }
 
+/// How many reads on Linux one answer serves while no change is announced.
+const kFactsKeptFor = 12;
+
+typedef _PulseAnswer = ({
+  Map<String, DeviceFacts> inputs,
+  Map<String, DeviceFacts> outputs,
+  String? input,
+  String? output,
+});
+
 class AudioFactsReader {
   AudioFactsReader({
     required this.pulse,
@@ -61,22 +73,56 @@ class AudioFactsReader {
         final other => await _native(other.name.toLowerCase()),
       };
 
-  Future<AudioSnapshot> _linux() async {
+  StreamSubscription<void>? _changes;
+  Future<_PulseAnswer>? _kept;
+  int _served = 0;
+
+  /// While [on], Linux is asked again only once the sound server announces a
+  /// change: each `pactl` forks the app on its UI thread.
+  void follow({required bool on}) {
+    _kept = null;
+    if (!on) {
+      unawaited(_changes?.cancel());
+      _changes = null;
+      return;
+    }
+    _changes ??= pulse.deviceOrCardChanges.listen((_) => _kept = null);
+  }
+
+  Future<_PulseAnswer> _pulseAnswer() {
+    if (_changes == null) return _askPulse();
+    if (_kept == null || _served >= kFactsKeptFor) {
+      _served = 0;
+      _kept = _askPulse();
+    }
+    _served++;
+    return _kept!;
+  }
+
+  Future<_PulseAnswer> _askPulse() async {
     final sources = await pulse.listJson('sources');
     final sinks = await pulse.listJson('sinks');
     final bluetooth = '$sources$sinks'.contains('bluez_');
     final cards = bluetooth ? await pulse.listJson('cards') : null;
-    Future<String?> inUse(String? chosen, {required bool capture}) async {
-      if (chosen != null) return chosen;
-      return pulse.defaultNode(capture: capture);
-    }
+    return (
+      inputs: sources == null
+          ? const <String, DeviceFacts>{}
+          : parsePulseFacts(sources, cards: cards),
+      outputs: sinks == null
+          ? const <String, DeviceFacts>{}
+          : parsePulseFacts(sinks, cards: cards),
+      input: sources == null ? null : await pulse.defaultNode(capture: true),
+      output: sinks == null ? null : await pulse.defaultNode(capture: false),
+    );
+  }
 
+  Future<AudioSnapshot> _linux() async {
+    final found = await _pulseAnswer();
     return AudioSnapshot(
-      inputs:
-          sources == null ? const {} : parsePulseFacts(sources, cards: cards),
-      outputs: sinks == null ? const {} : parsePulseFacts(sinks, cards: cards),
-      inputId: await inUse(chosenInput(), capture: true),
-      outputId: await inUse(chosenOutput(), capture: false),
+      inputs: found.inputs,
+      outputs: found.outputs,
+      inputId: chosenInput() ?? found.input,
+      outputId: chosenOutput() ?? found.output,
       inputPicked: chosenInput() != null,
       outputPicked: chosenOutput() != null,
     );

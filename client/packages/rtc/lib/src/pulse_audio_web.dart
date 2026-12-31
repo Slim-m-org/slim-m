@@ -16,6 +16,8 @@ class PulseAudio {
 
   Stream<void> get deviceChanges => const Stream.empty();
 
+  Stream<void> get deviceOrCardChanges => const Stream.empty();
+
   Stream<void> get ownPlaybackStarts => const Stream.empty();
 
   Future<String?> listJson(String kind) async => null;

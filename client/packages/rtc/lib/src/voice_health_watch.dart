@@ -218,11 +218,11 @@ class VoiceHealthWatch {
   /// Cancels the sampling timer without ending the call's history.
   void stop() => glitchWatch.stop();
 
-  /// Samples while the call is up; the call's summary is logged when it ends,
-  /// not when it is only reconnecting.
   /// The call's audio facts, looked at while a call is up.
   VoiceAudioFacts? audioFacts;
 
+  /// Samples while the call is up; the call's summary is logged when it ends,
+  /// not when it is only reconnecting.
   void sync(VoiceSessionState state) {
     audioFacts?.follow(state);
     switch (state) {

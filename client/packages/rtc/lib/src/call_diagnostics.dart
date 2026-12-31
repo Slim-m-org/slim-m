@@ -80,10 +80,10 @@ class CallDiagnostics {
     }
   }
 
-  /// The Windows effects line read at call start; see [windowsMicEffectsLine].
   /// The latest audio facts block; see `VoiceAudioFacts`.
   void noteAudioFacts(List<String> lines) => _audioFacts = lines;
 
+  /// The Windows effects line read at call start; see [windowsMicEffectsLine].
   void noteEffectsLine(String line) => _effectsLine = line;
 
   void noteStats(VideoStatsSample sample) {

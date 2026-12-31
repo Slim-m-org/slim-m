@@ -8,7 +8,6 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:slimm_rtc/rtc.dart';
-import 'package:slimm_rtc/src/pulse_audio.dart';
 import 'package:slimm_rtc/src/voice_audio_facts.dart';
 
 import 'support/no_audio_devices.dart';

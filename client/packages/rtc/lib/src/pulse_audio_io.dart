@@ -98,7 +98,8 @@ Future<ProcessResult> runPactlWithin(
     return pactlTimedOutExit;
   });
   if (code == pactlTimedOutExit) {
-    AppLog.warning(LogTag.voice, 'pactl ${args.join(' ')} timed out');
+    AppLog.warning(LogTag.voice,
+        'pactl ${args.first == '-f' ? args.last : args.first} timed out');
     return ProcessResult(process.pid, code, '', 'timed out');
   }
   return ProcessResult(process.pid, code, await out, await err);
@@ -152,6 +153,13 @@ class PulseAudio {
   /// libwebrtc reports none of these on Linux, so a hot-plug was never seen.
   Stream<void> get deviceChanges => _enabled
       ? _subscribe().where(isDeviceEvent).map((_) {})
+      : const Stream.empty();
+
+  /// [deviceChanges], and a card switching profile, as a headset does for a call.
+  Stream<void> get deviceOrCardChanges => _enabled
+      ? _subscribe()
+          .where((line) => isDeviceEvent(line) || isCardChange(line))
+          .map((_) {})
       : const Stream.empty();
 
   /// Fires when a playback stream of this process starts. libwebrtc opens a new

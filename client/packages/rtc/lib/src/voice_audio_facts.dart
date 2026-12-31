@@ -32,6 +32,7 @@ typedef PhoneMic = ({String deviceId, bool betterExists, bool headset});
 class VoiceAudioFactsHost {
   const VoiceAudioFactsHost({
     required this.read,
+    required this.followDevices,
     required this.chain,
     required this.volumeAbove100,
     required this.codecStats,
@@ -45,6 +46,9 @@ class VoiceAudioFactsHost {
   });
 
   final Future<AudioSnapshot> Function() read;
+
+  /// Told while a call is up; see `AudioFactsReader.follow`.
+  final void Function({required bool on}) followDevices;
   final AudioChain Function() chain;
   final bool Function() volumeAbove100;
   final Future<List<CodecStats>> Function() codecStats;
@@ -72,6 +76,10 @@ class VoiceAudioFacts {
   StreamSubscription<InputGateReading>? _readings;
   Set<String> _logged = const {};
   String? _suspect;
+
+  /// Changes with every start and stop, so a late answer cannot reach the next call.
+  int _call = 0;
+  int? _asking;
   Duration _heard = Duration.zero;
   Duration _closed = Duration.zero;
   List<String> _lines = const [];
@@ -88,6 +96,8 @@ class VoiceAudioFacts {
 
   void start() {
     if (_timer != null) return;
+    _call++;
+    _host.followDevices(on: true);
     _logged = const {};
     _suspect = null;
     _heard = _closed = Duration.zero;
@@ -101,6 +111,8 @@ class VoiceAudioFacts {
     if (_timer == null) return;
     _timer?.cancel();
     _timer = null;
+    _call++;
+    _host.followDevices(on: false);
     unawaited(_readings?.cancel());
     _readings = null;
     if (_gateLine() case final line?) _host.diag(line);
@@ -136,14 +148,18 @@ class VoiceAudioFacts {
     }
   }
 
+  /// Skipped while the last one is unanswered: a stuck driver must not collect readers.
   Future<void> look() async {
+    final call = _call;
+    if (_asking == call) return;
+    _asking = call;
     try {
       final found = await _host.read();
       final codec = codecLine(
         await _host.codecStats(),
         redAsked: _host.redAsked(),
       );
-      if (_timer == null) return;
+      if (_timer == null || call != _call) return;
       final chain = _host.chain();
       String onOff(bool on) => on ? 'on' : 'off';
       _lines = [
@@ -162,6 +178,8 @@ class VoiceAudioFacts {
       _judge(found);
     } on Object catch (error, stack) {
       AppLog.swallowed(LogTag.voice, 'No audio facts', error, stack);
+    } finally {
+      if (_asking == call) _asking = null;
     }
   }
 

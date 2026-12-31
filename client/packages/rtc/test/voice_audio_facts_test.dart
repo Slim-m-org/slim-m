@@ -21,10 +21,12 @@ void main() {
     bool offers = true,
     Stream<InputGateReading> Function()? readings,
     List<String>? noted,
+    Future<AudioSnapshot> Function()? read,
   }) =>
       VoiceAudioFacts(
         VoiceAudioFactsHost(
-          read: () async => now,
+          followDevices: ({required on}) {},
+          read: read ?? () async => now,
           chain: () => (
             noiseFilter: 'standard',
             echoRemoval: true,
@@ -126,6 +128,47 @@ void main() {
       expect(noted.last, 'audio-facts gate closed 75% of open-mic time');
       f.stop();
       expect(logged.last, 'audio-facts gate closed 75% of open-mic time');
+    });
+  });
+
+  test('a device that never answers is asked once, not every five seconds', () {
+    fakeAsync((time) {
+      var asked = 0;
+      final f = facts(read: () {
+        asked++;
+        return Completer<AudioSnapshot>().future;
+      })
+        ..start();
+      time.elapse(kAudioFactsInterval * 5);
+      expect(asked, 1);
+      // The next call is not held up by it.
+      f
+        ..stop()
+        ..start();
+      time.flushMicrotasks();
+      expect(asked, 2);
+      f.stop();
+    });
+  });
+
+  test('an answer asked for in the last call says nothing about this one', () {
+    fakeAsync((time) {
+      final late = Completer<AudioSnapshot>();
+      var asked = 0;
+      final noted = <String>[];
+      final f = facts(
+        noted: noted,
+        read: () =>
+            ++asked == 1 ? late.future : Completer<AudioSnapshot>().future,
+      )..start();
+      time.flushMicrotasks();
+      f
+        ..stop()
+        ..start();
+      late.complete(now);
+      time.flushMicrotasks();
+      expect(noted, isEmpty);
+      f.stop();
     });
   });
 }

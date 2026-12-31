@@ -26,14 +26,16 @@ VoiceAudioFacts wireAudioFacts({
   required VoiceLog diag,
   required bool onPhone,
 }) {
+  final reader = AudioFactsReader(
+    pulse: pulse,
+    chosenInput: () => devices.inputInUse,
+    chosenOutput: () => devices.outputInUse,
+    webTrack: () => micTrackSettings(room()),
+  );
   final facts = VoiceAudioFacts(
     VoiceAudioFactsHost(
-      read: AudioFactsReader(
-        pulse: pulse,
-        chosenInput: () => devices.inputInUse,
-        chosenOutput: () => devices.outputInUse,
-        webTrack: () => micTrackSettings(room()),
-      ).read,
+      read: reader.read,
+      followDevices: reader.follow,
       chain: () {
         final processing = devices.switching.effectiveProcessing;
         return (
