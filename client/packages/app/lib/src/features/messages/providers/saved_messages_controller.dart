@@ -43,7 +43,7 @@ final savedMessagesProvider = StreamProvider.autoDispose<SavedList>((
   }
 });
 
-/// Skips an entry this build cannot read, as [api.SlimmApi.listSavedMessages] does.
+/// Skips an entry this build cannot read, as the server's other lists do.
 List<api.SavedMessage> _read(List<dynamic> json) =>
     api.readEach(json, api.SavedMessage.fromJson);
 
