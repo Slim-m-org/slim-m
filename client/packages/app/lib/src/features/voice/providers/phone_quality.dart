@@ -51,17 +51,11 @@ class PhoneMicNotice extends Notifier<PhoneMic?> {
   }
 
   PhoneMic? _toSay(PhoneMic? mic, PhoneMic? saying) {
-    if (saying != null && saying.deviceId != mic?.deviceId) {
-      _said.add(saying.deviceId);
-    }
-    if (mic == null || !mic.betterExists || _said.contains(mic.deviceId)) {
-      return null;
-    }
-    return mic;
+    if (mic == null || !mic.betterExists) return null;
+    if (mic.deviceId == saying?.deviceId) return mic;
+    // Noted as it is shown: a switch clears this before the old call's notice ends.
+    return _said.add(mic.deviceId) ? mic : null;
   }
 
-  void dismiss() {
-    if (state case final saying?) _said.add(saying.deviceId);
-    state = null;
-  }
+  void dismiss() => state = null;
 }

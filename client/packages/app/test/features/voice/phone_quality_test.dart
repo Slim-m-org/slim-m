@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:slimm_app/src/features/voice/providers/phone_quality.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/widgets/audio_device_section.dart';
 import 'package:slimm_app/src/features/voice/widgets/phone_quality_notice.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
+import 'voice_controller_harness.dart';
 import 'voice_settings_screen_harness.dart';
 
 const _headset = AudioDevice(id: 'hs', label: 'Headset');
@@ -122,5 +124,27 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Phone quality'), findsOneWidget);
+  });
+
+  test('the next call says it again, also when switching channels', () async {
+    final session = FakeSession();
+    final harness = VoiceHarness();
+    addTearDown(harness.dispose);
+    final controller = harness.controllerWith(session, voiceApi());
+    final said = harness.container.listen(phoneMicNoticeProvider, (_, _) {});
+    await controller.join('channel-1');
+    session.health.phoneMic.value = _mic();
+    expect(said.read()?.deviceId, 'hs');
+
+    // A switch names the new channel first, then ends the old call.
+    await controller.join('channel-2');
+    session.health.phoneMic.value = null;
+    expect(said.read(), isNull);
+    session.health.phoneMic.value = _mic();
+    expect(said.read()?.deviceId, 'hs');
+
+    session.health.phoneMic.value = null;
+    session.health.phoneMic.value = _mic();
+    expect(said.read(), isNull);
   });
 }
