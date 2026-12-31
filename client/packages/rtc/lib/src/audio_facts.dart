@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
 /// What a call report says about the microphone, speaker and sound chain.
 ///
-/// A device name can hold a person's name, so a shared line keeps only the
-/// words [publicDeviceName] knows; the raw name never leaves this process.
+/// A device name can hold a person's name, so a logged line keeps only the
+/// words [publicDeviceName] knows.
 library;
 
 enum AudioKind {
@@ -40,30 +40,62 @@ class DeviceFacts {
       };
 }
 
-/// Words that name a maker or a model; anything else in a device name is dropped.
+/// Words that name a maker, a model or a kind of device; anything else in a device name is dropped.
 const _knownWords = {
-  'airpods', 'akg', 'alienware', 'anker', 'apple', 'arctis', 'array', 'asus', //
-  'astro', 'audio', 'audio-technica', 'beats', 'beyerdynamic', 'blackshark',
-  'blue', 'bose', 'brio', 'buds', 'camera', 'cloud', 'corsair', 'creative',
-  'elgato', 'epos', 'focusrite', 'freebuds', 'galaxy', 'hands-free',
-  'headphones',
-  'headset', 'huawei', 'hyperx', 'iphone', 'ipad', 'jabra', 'jbl', 'kraken',
-  'lenovo', 'logitech', 'macbook', 'marshall', 'max', 'microphone', 'nvidia',
-  'oneplus', 'pixel', 'plantronics', 'poly', 'pro', 'quadcast', 'razer',
-  'realtek', 'rode', 'samson', 'samsung', 'scarlett', 'sennheiser', 'shure',
-  'sony', 'soundcore', 'speakers', 'steelseries', 'studio', 'turtle', 'usb',
-  'virtuoso', 'webcam', 'wireless', 'xbox', 'xiaomi', 'yeti',
+  'airpods', 'akg', 'alienware', 'analog', 'anker', 'apple', 'arctis', //
+  'array', 'asus', 'astro', 'audio', 'audio-technica', 'beats',
+  'beyerdynamic', 'blackshark', 'blue', 'bose', 'brio', 'broadcast', 'buds',
+  'built-in', 'cable', 'camera', 'cloud', 'corsair', 'creative', 'default',
+  'desk', 'device', 'digital', 'displayport', 'easyeffects', 'elgato', 'epos',
+  'focusrite', 'freebuds', 'galaxy', 'hands-free', 'hdmi', 'headphones',
+  'headset', 'huawei', 'hyperx', 'input', 'internal', 'ipad', 'iphone',
+  'jabra', 'jbl', 'kraken', 'krisp', 'lenovo', 'line', 'logitech', 'macbook',
+  'max', 'mic', 'microphone', 'mono', 'monitor', 'nvidia', 'obs', 'oneplus',
+  'output', 'pixel', 'plantronics', 'poly', 'pro', 'quadcast', 'razer',
+  'realtek', 'rode', 'rtx', 'samson', 'samsung', 'scarlett', 'sennheiser',
+  'shure', 'sonar', 'sony', 'soundcore', 'speakers', 'steam', 'steelseries',
+  'stereo', 'streaming', 'studio', 'surround', 'turtle', 'usb', 'virtual',
+  'virtuoso', 'voicemeeter', 'webcam', 'wireless', 'xbox', 'xiaomi', 'yeti',
 };
+
+/// Model words that are also first names, each kept only right after its product.
+const _onlyAfter = {'max': 'airpods', 'scarlett': 'focusrite'};
 
 /// Model codes such as `WH-1000XM4`, `G435` or `MV7`.
 final _modelCode = RegExp(r'^[A-Z]{1,4}-?\d{1,5}[A-Z0-9]{0,5}$');
 
-String publicDeviceName(String name) => [
-      for (final word in name.split(RegExp(r'[^A-Za-z0-9-]+')))
-        if (_knownWords.contains(word.toLowerCase()) ||
-            _modelCode.hasMatch(word))
-          word,
-    ].join(' ');
+final _possessive =
+    RegExp(r"[\p{L}\p{M}\p{N}-]+['’]s?(?!\p{L})", unicode: true);
+
+/// Letters of every script stay in a word, so no part of a longer name reads as a known one.
+final _wordBreak = RegExp(r'[^\p{L}\p{M}\p{N}-]+', unicode: true);
+
+String publicDeviceName(String name) {
+  final words = name.replaceAll(_possessive, ' ').split(_wordBreak);
+  bool keep(int i) {
+    final word = words[i];
+    final lower = word.toLowerCase();
+    if (_modelCode.hasMatch(word)) return true;
+    if (!_knownWords.contains(lower)) return false;
+    if (_onlyAfter[lower] case final product?) {
+      return i > 0 && words[i - 1].toLowerCase() == product;
+    }
+    // Samson is a maker only when its model follows.
+    return lower != 'samson' ||
+        (i + 1 < words.length && _modelCode.hasMatch(words[i + 1]));
+  }
+
+  return [
+    for (var i = 0; i < words.length; i++)
+      if (keep(i)) words[i],
+  ].join(' ');
+}
+
+/// [publicDeviceName] for a log line, which has to say something.
+String logDeviceName(String label) {
+  final shared = publicDeviceName(label);
+  return shared.isEmpty ? 'unnamed' : shared;
+}
 
 String deviceLine(String role, DeviceFacts? facts, {required bool picked}) {
   final name = publicDeviceName(facts?.name ?? '');

@@ -68,8 +68,7 @@ class AudioFactsReader {
     final cards = bluetooth ? await pulse.listJson('cards') : null;
     Future<String?> inUse(String? chosen, {required bool capture}) async {
       if (chosen != null) return chosen;
-      final node = await pulse.defaultNode(capture: capture);
-      return node == null ? null : '$pulseDevicePrefix$node';
+      return pulse.defaultNode(capture: capture);
     }
 
     return AudioSnapshot(

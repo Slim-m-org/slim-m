@@ -112,6 +112,40 @@ void main() {
     expect(publicDeviceName('Kevin'), '');
   });
 
+  test('a name that is also a model word never gets through', () {
+    const cases = {
+      "Max's Logitech G435 Wireless Headset": 'Logitech G435 Wireless Headset',
+      'Max’s iPhone Microphone': 'iPhone Microphone',
+      'AirPods de Max': 'AirPods',
+      'AirPods von Max’': 'AirPods',
+      "Scarlett's Headphones": 'Headphones',
+      'Headset Marshall': 'Headset',
+      'Samson Headset': 'Headset',
+      "Blue's Buds": 'Buds',
+      'Max': '',
+      'Maxíme': '',
+      'José García': '',
+      'Анна Петрова': '',
+      'Макс AirPods Max': 'AirPods Max',
+      '小明的AirPods': '',
+      'Max의 AirPods': 'AirPods',
+      'سماعة محمد': '',
+    };
+    cases.forEach((raw, shared) {
+      expect(publicDeviceName(raw), shared, reason: raw);
+    });
+  });
+
+  test('a model word that is also a name stays beside its maker', () {
+    expect(publicDeviceName('AirPods Max'), 'AirPods Max');
+    expect(publicDeviceName('Focusrite Scarlett Solo'), 'Focusrite Scarlett');
+    expect(publicDeviceName('Samson Q2U Microphone'), 'Samson Q2U Microphone');
+    expect(publicDeviceName('SteelSeries Sonar - Microphone'),
+        'SteelSeries Sonar Microphone');
+    expect(publicDeviceName('Built-in Audio Analog Stereo'),
+        'Built-in Audio Analog Stereo');
+  });
+
   test('phone quality needs a measured low rate or a certain hands-free kind',
       () {
     const low = DeviceFacts(rate: 16000, kind: AudioKind.usb);

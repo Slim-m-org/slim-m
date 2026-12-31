@@ -145,7 +145,7 @@ class AudioDeviceSwitching {
         isPulseDeviceId(_preferredInputId) ? null : _preferredInputId;
     final opened = effectiveProcessing;
     final line =
-        'voice-ns: capture options device=${deviceId ?? 'default'} ${opened.summary}'
+        'voice-ns: capture options device=${deviceId == null ? 'default' : 'picked'} ${opened.summary}'
         '${opened.autoGainControl != processing.autoGainControl ? ' (agc off: the chain levels)' : ''}'
         '${opened.noiseSuppression != processing.noiseSuppression ? ' (ns off: the chain filters)' : ''}';
     if (line != _loggedOptions) {
