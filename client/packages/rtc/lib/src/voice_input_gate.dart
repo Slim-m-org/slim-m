@@ -23,6 +23,7 @@ class VoiceInputGateHost {
     required this.diag,
     required this.reopenCapture,
     this.mayConfigure = _always,
+    this.onStudioChanged,
   });
 
   final void Function() refresh;
@@ -31,6 +32,9 @@ class VoiceInputGateHost {
 
   /// False while another account's call owns the process-wide native gate.
   final bool Function() mayConfigure;
+
+  /// The one part of Studio that is not the microphone's chain: the send bitrate.
+  final void Function(bool studio)? onStudioChanged;
 }
 
 bool _always() => true;
@@ -58,7 +62,7 @@ class VoiceInputGate {
         strongActive: r.strongActive,
         strongestActive: r.strongestActive,
         heard: r.levelDb > kInputFloorDb || !r.measured,
-        micOpen: mic.open,
+        micOpen: mic.open && !_studio,
         step: r.step,
       ),
     );
@@ -74,6 +78,7 @@ class VoiceInputGate {
   double _gateThresholdDb = kDefaultInputThresholdDb;
   bool _evenOutLoudSounds = true;
   bool _levelDisplayed = false;
+  bool _studio = false;
   NoiseFloorEstimator? _autoThreshold;
   StreamSubscription<InputGateReading>? _autoReadings;
   final _autoThresholds = StreamController<double>.broadcast();
@@ -166,8 +171,25 @@ class VoiceInputGate {
     }
   }
 
+  bool get studio => _studio;
+
+  /// Studio lays over every step here and in libwebrtc without changing what was chosen for them.
+  void setStudio(bool enabled) {
+    if (enabled == _studio || !gate.supported) return;
+    final before = switching.effectiveProcessing;
+    _studio = enabled;
+    _host.onStudioChanged?.call(enabled);
+    _host.diag('voice-ns: studio ${enabled ? 'on' : 'off'}');
+    _host.refresh();
+    unawaited(apply());
+    if (switching.effectiveProcessing != before) {
+      unawaited(_host.reopenCapture('studio microphone changed'));
+    }
+  }
+
   /// Gives the capture libwebrtc's own filters back when ours does not run, once per choice.
   Future<void> _fallBack() async {
+    if (_studio) return;
     final before = switching.effectiveProcessing;
     if (!strong.fallBack()) return;
     unawaited(apply());
@@ -180,17 +202,17 @@ class VoiceInputGate {
   /// quiet speech itself: libwebrtc's auto gain and suppression ahead of the
   /// filter spoil what it keeps and what it removes.
   bool get levelsNatively =>
-      gate.supported && strong.nativeStrong && !strong.fellBack;
+      !_studio && gate.supported && strong.nativeStrong && !strong.fellBack;
 
   /// Sends the current settings to the native gate.
   Future<void> apply() async {
     if (!_host.mayConfigure()) return;
     await gate.configure(
-      enabled: _gateEnabled,
+      enabled: _gateEnabled && !_studio,
       thresholdDb: _gateThresholdDb,
-      dynamics: _evenOutLoudSounds,
-      strongNoiseSuppression: strong.nativeStrong,
-      strongestNoiseSuppression: strong.nativeStrongest,
+      dynamics: _evenOutLoudSounds && !_studio,
+      strongNoiseSuppression: strong.nativeStrong && !_studio,
+      strongestNoiseSuppression: strong.nativeStrongest && !_studio,
       levelAfterSuppression: levelsNatively,
     );
   }

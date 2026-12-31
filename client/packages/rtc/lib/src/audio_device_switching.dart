@@ -65,8 +65,12 @@ class AudioDeviceSwitching {
   /// however [processing] reads: both run before our filter and spoil it.
   bool Function() levelsNatively = _never;
 
+  /// Whether the person picked Studio, which opens the capture with every filter off.
+  bool Function() studio = _never;
+
   /// [processing] as the next capture opens with it.
   VoiceProcessing get effectiveProcessing {
+    if (studio()) return const VoiceProcessing.none();
     if (!levelsNatively()) return processing;
     return processing.copyWith(
       autoGainControl: false,
@@ -144,10 +148,12 @@ class AudioDeviceSwitching {
     final deviceId =
         isPulseDeviceId(_preferredInputId) ? null : _preferredInputId;
     final opened = effectiveProcessing;
+    final why = studio()
+        ? ' (studio: unprocessed)'
+        : '${opened.autoGainControl != processing.autoGainControl ? ' (agc off: the chain levels)' : ''}'
+            '${opened.noiseSuppression != processing.noiseSuppression ? ' (ns off: the chain filters)' : ''}';
     final line =
-        'voice-ns: capture options device=${deviceId ?? 'default'} ${opened.summary}'
-        '${opened.autoGainControl != processing.autoGainControl ? ' (agc off: the chain levels)' : ''}'
-        '${opened.noiseSuppression != processing.noiseSuppression ? ' (ns off: the chain filters)' : ''}';
+        'voice-ns: capture options device=${deviceId ?? 'default'} ${opened.summary}$why';
     if (line != _loggedOptions) {
       _loggedOptions = line;
       log?.call(line);
@@ -231,11 +237,12 @@ class AudioDeviceSwitching {
   }
 
   /// A capture that opens [inputId] without a call, for the level preview.
-  lk.AudioCaptureOptions previewCaptureOptions(String? inputId) =>
-      lk.AudioCaptureOptions(
-        deviceId: isPulseDeviceId(inputId) ? null : inputId,
-        stopAudioCaptureOnMute: false,
-      );
+  lk.AudioCaptureOptions previewCaptureOptions(String? inputId) => studio()
+      ? rawCaptureOptions(inputId)
+      : lk.AudioCaptureOptions(
+          deviceId: isPulseDeviceId(inputId) ? null : inputId,
+          stopAudioCaptureOnMute: false,
+        );
 
   /// A capture with every libwebrtc processing stage off, for a raw sample.
   lk.AudioCaptureOptions rawCaptureOptions(String? inputId) =>

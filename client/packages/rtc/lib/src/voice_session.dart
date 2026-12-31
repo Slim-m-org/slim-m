@@ -306,6 +306,7 @@ class VoiceSession {
   /// Runs rnnoise on the microphone ahead of the gate; [strongest] adds DeepFilterNet.
   void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) =>
       _core.micGate.setStrongNoiseSuppression(enabled, strongest: strongest);
+  void setStudioMicrophone(bool on) => _core.micGate.setStudio(on);
 
   // Audio devices.
 

@@ -25,6 +25,11 @@ class VoiceProcessing {
     this.noiseSuppression = true,
   });
 
+  const VoiceProcessing.none()
+      : echoCancellation = false,
+        autoGainControl = false,
+        noiseSuppression = false;
+
   final bool echoCancellation;
   final bool autoGainControl;
   final bool noiseSuppression;

@@ -16,3 +16,6 @@ lk.AudioPublishOptions microphonePublishOptions() =>
 
 /// Bits per second, the livekit_client music preset the app already ran on.
 const int kMicrophoneBitrate = 48000;
+
+/// Studio's bits per second for the one microphone channel.
+const int kStudioMicrophoneBitrate = 128000;
