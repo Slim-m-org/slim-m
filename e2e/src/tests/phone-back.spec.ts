@@ -16,6 +16,13 @@ async function longPress(app: FlutterApp, text: string): Promise<void> {
   await app.page.mouse.up();
 }
 
+/** Waits out the relayout, since a click on a row of the wide layout that is going away is lost. */
+async function asPhone(app: FlutterApp): Promise<void> {
+  await app.page.setViewportSize(PHONE);
+  await app.seeNo('MEMBERS · ');
+  await app.flutterFrames(6);
+}
+
 /** What the phone's back gesture does in a mobile browser. */
 async function back(app: FlutterApp): Promise<void> {
   await app.page.evaluate(() => window.history.back());
@@ -25,7 +32,7 @@ async function back(app: FlutterApp): Promise<void> {
 test.describe('browser back on a phone', () => {
   test('closes a sheet on the channel list and leaves the list in place', async ({ signedIn }) => {
     const { alice } = signedIn;
-    await alice.page.setViewportSize(PHONE);
+    await asPhone(alice);
     // A history entry behind the list, so that a back which misses the sheet has a page to change.
     await openChannel(alice, L.TEXT_CHANNEL);
     await alice.click(L.BACK_TO_CHANNELS);
@@ -46,7 +53,7 @@ test.describe('browser back on a phone', () => {
 
   test('closes the message actions and stays in the conversation', async ({ signedIn }) => {
     const { alice } = signedIn;
-    await alice.page.setViewportSize(PHONE);
+    await asPhone(alice);
     const text = uniqueText('press me');
     await openChannel(alice, L.TEXT_CHANNEL);
     await send(alice, text);
@@ -55,12 +62,13 @@ test.describe('browser back on a phone', () => {
 
     await step('a long press opens the message actions', async () => {
       await longPress(alice, text);
-      await alice.see('Reply');
+      await expect(alice.exact('Reply')).toBeAttached();
     });
 
     await step('back closes them and the conversation stays', async () => {
       await back(alice);
-      await alice.seeNo('Reply');
+      // Quotes and thread counts in the channel contain the word too, so only the action's whole name counts.
+      await expect(alice.exact('Reply')).toHaveCount(0);
       await alice.see(text);
       await expect.poll(() => alice.page.url()).toBe(conversation);
     });
