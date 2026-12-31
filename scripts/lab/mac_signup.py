@@ -21,12 +21,18 @@ import mac_fill  # noqa: E402
 SUBJECTS = ("ours", "plain", "group", "obscured", "step")
 READERS = ("on", "off")
 FIRST = "first field: click, type"
+NOT_REACHED = "page not reached"
+BUTTON = "Create account"  # Only the page with Username and Password has it; the title says "your account".
 # row, field it is about, how the cursor gets there, what is typed; password words grow, so that replaced dots still differ
 STEPS = [("click Username, type", "username", "click", "maple"),
          ("click Password, type", "password", "click", "walnut"),
          ("away, click Username again, type", "username", "again", "cedar"),
          ("Tab to Password, type", "password", "Tab", "chestnutwood"),
          ("Shift+Tab to Username, type", "username", "Shift+Tab", "willow")]
+
+
+class NotReached(Exception):
+    pass
 
 
 def has(word, seen):
@@ -103,6 +109,28 @@ class Stage:
         done, after = self.arrived(spot, pasted, secret, before)
         return {"result": f"NO (paste {'ok' if done else 'no'})", **told, "after paste": after}
 
+    def form_reached(self):
+        """The button of the account page as the picture shows it, after pressing Continue on a Server page in the way; None if never."""
+        for _ in range(3):
+            for _ in range(6):
+                words = self.driver.words()
+                if found := eyes.lookalikes(BUTTON, words):
+                    return found[0]
+                time.sleep(1)
+            if onward := eyes.lookalikes("Continue", words, exact=True):
+                self.click(onward[0], 3)
+        return None
+
+    def to_form(self, url, spots):
+        """From the sheet, with its field already clicked, to the account page."""
+        self.driver.do_key("Control+a")
+        self.driver.do_key("Backspace")
+        self.driver.copy(url)
+        self.driver.do_key("Control+v")
+        time.sleep(1.5)
+        self.click(spots["continue"], 4)
+        return self.form_reached()
+
     # Where things are, learnt with the reader on.
     def _found(self, role, count=1, name=""):
         end = time.monotonic() + 30
@@ -114,6 +142,17 @@ class Stage:
                 raise RuntimeError(f"not {count} {role} {name!r}: {[(i['role'], i['name']) for i in self.driver.elements()]}"[:400])
             time.sleep(0.3)
 
+    def _first_under(self, top):
+        """The field right under a label: the account page has a Server field above, which must not count."""
+        end = time.monotonic() + 30
+        while True:
+            fields = [i for i in self.driver.elements() if i["role"] == "field" and i["y"] > top]
+            if fields:
+                return {k: min(fields, key=lambda i: i["y"])[k] for k in "xywh"}
+            if time.monotonic() > end:
+                raise NotReached(f"no field under {top}")
+            time.sleep(0.3)
+
     def learn(self, subject, app, url):
         self.open(app, "on", None if subject == "ours" else subject)
         spots = {}
@@ -121,16 +160,18 @@ class Stage:
             spots["connect"] = self._found("button", name="Connect to a Space")[0]
             self.click(spots["connect"], 2)
             spots["first"] = self._found("field")[0]
-            self.click(spots["first"])
-            self.driver.copy(url)
-            self.driver.do_key("Control+v")
-            time.sleep(2)
-        elif subject == "step":
-            spots["first"] = self._found("field")[0]
-        if "first" in spots:
             spots["continue"] = self._found("button", name="Continue")[0]
-            self.click(spots["continue"], 4)
-        spots["username"], spots["password"] = self._found("field", 2)
+            self.click(spots["first"])
+            if not (anchor := self.to_form(url, spots)):
+                raise NotReached("no account page")
+            spots["anchor"] = anchor
+            spots["username"], spots["password"] = (self._first_under(self._found("text", name=n)[0]["y"]) for n in ("Username", "Password"))
+        else:
+            if subject == "step":
+                spots["first"] = self._found("field")[0]
+                spots["continue"] = self._found("button", name="Continue")[0]
+                self.click(spots["continue"], 4)
+            spots["username"], spots["password"] = self._found("field", 2)
         self.shot(f"{subject}-learnt")
         return spots
 
@@ -143,12 +184,14 @@ class Stage:
             self.click(spots["first"])
             results[FIRST] = self.typed(spots["first"], "poplar")
             self.shot(f"{name}-0")
-            if subject == "ours":
-                self.driver.do_key("Control+a")
-                self.driver.copy(url)
-                self.driver.do_key("Control+v")
-                time.sleep(1.5)
-            self.click(spots["continue"], 4)
+            if subject != "ours":
+                self.click(spots["continue"], 4)
+            elif anchor := self.to_form(url, spots):
+                moved = anchor["y"] - spots["anchor"]["y"]
+                spots = {**spots, **{k: {**spots[k], "y": spots[k]["y"] + moved} for k in ("username", "password")}}
+            else:
+                self.shot(f"{name}-lost")
+                return {**results, **{step[0]: {"result": NOT_REACHED} for step in STEPS}}
         away = {**spots["username"], "y": spots["username"]["y"] - 60}
         secret_field = subject in ("ours", "obscured")
         for number, (row, field, how, word) in enumerate(STEPS, 1):
@@ -182,12 +225,24 @@ def table(results):
     return "\n".join(lines + ["| " + " | ".join([row, *(cell(c, row) for c in columns)]) + " |" for row in rows])
 
 
+def write(results, out):
+    (out / "signup.json").write_text(json.dumps({f"{s} {r}": v for (s, r), v in results.items()}, indent=1, ensure_ascii=False))
+    (out / "signup.md").write_text(table(results) + "\n")
+
+
 def play_all(stage, apps, url, out):
     results = {}
     for subject in SUBJECTS:
         app = apps["ours" if subject == "ours" else "form"]
         try:
             spots = stage.learn(subject, app, url)
+        except NotReached as error:
+            print(f"{subject}: {NOT_REACHED}: {error}", flush=True)
+            stage.shot(f"{subject}-lost")
+            for reader in READERS:
+                results[subject, reader] = {step[0]: {"result": NOT_REACHED} for step in STEPS}
+            write(results, out)
+            continue
         except Exception:  # One subject that cannot be learnt must not take the table with it.
             print(f"{subject} could not be learnt: {traceback.format_exc()[-900:]}", flush=True)
             stage.shot(f"{subject}-lost")
@@ -198,9 +253,7 @@ def play_all(stage, apps, url, out):
             except Exception as error:
                 results[subject, reader] = {"broke": {"result": f"broke: {type(error).__name__}: {error}"[:80]}}
                 print(f"{subject} {reader} broke: {traceback.format_exc()[-900:]}", flush=True)
-            (out / "signup.json").write_text(json.dumps({f"{s} {r}": v for (s, r), v in results.items()}, indent=1, ensure_ascii=False))
-            told = table(results)
-            (out / "signup.md").write_text(told + "\n")
+            write(results, out)
     return results
 
 
