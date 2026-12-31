@@ -193,9 +193,3 @@ class OfflineApp {
     await db.close();
   }
 }
-
-/// Every string on screen, once each, in paint order.
-List<String> shownTexts(WidgetTester tester) => {
-  for (final element in find.byWidgetPredicate((w) => w is RichText).evaluate())
-    (element.widget as RichText).text.toPlainText().trim(),
-}.where((t) => t.length > 1).toList();
