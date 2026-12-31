@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.176.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.175.0...client-v0.176.0) (2026-12-31)
+
+
+### Features
+
+* copy a Discord server from the app, Discord sync, and calls that stay ended ([#2766](https://github.com/Slim-m-org/slim-m/issues/2766)) ([5acb591](https://github.com/Slim-m-org/slim-m/commit/5acb591cd4a403cdb33eeaf834efa27229fe1aad))
+
 ## [0.175.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.174.0...client-v0.175.0) (2026-12-30)
 
 
