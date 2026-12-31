@@ -67,13 +67,30 @@ void main() {
   testWidgets('the connection bar appears on a compact layout when offline', (
     tester,
   ) async {
-    final fixture = await _pumpOffline(tester, const Size(390, 844));
+    final fixture = await _pumpOffline(
+      tester,
+      const Size(390, 844),
+      hasFailedSinceLive: true,
+    );
 
     expect(find.byType(RailConnectionBar), findsOneWidget);
     expect(find.text(offlineWithStoredSentence), findsOneWidget);
 
     await teardownFixture(tester, fixture.container, fixture.db);
   });
+
+  testWidgets(
+    'the moment before the first connect, or after a drop, claims no saved '
+    'messages yet',
+    (tester) async {
+      final fixture = await _pumpOffline(tester, const Size(390, 844));
+
+      expect(find.text('Offline, retrying'), findsOneWidget);
+      expect(find.text(offlineWithStoredSentence), findsNothing);
+
+      await teardownFixture(tester, fixture.container, fixture.db);
+    },
+  );
 
   testWidgets(
     'a wide layout shows no connection bar at all when offline; the header '

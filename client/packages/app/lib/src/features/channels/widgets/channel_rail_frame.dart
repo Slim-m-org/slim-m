@@ -160,7 +160,10 @@ class RailConnectionBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Latched past the first failure, so a retry loop does not flip this bar.
     final status = ref.watch(shownSyncStatusProvider);
-    final stored = ref.watch(hasStoredSpaceProvider).valueOrNull ?? false;
+    // A resting offline, before the first connect or just after a drop, is no news yet.
+    final stored =
+        ref.watch(saysOfflineProvider) &&
+        (ref.watch(hasStoredSpaceProvider).valueOrNull ?? false);
     final tokens = Theme.of(context).extension<AppTokens>()!;
     // Offline (messages have stopped) carries the warn tone; connecting is transient and stays neutral.
     final (label, icon, color) = switch (status) {
