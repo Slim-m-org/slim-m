@@ -122,7 +122,8 @@ class VoiceInputSettings {
   Future<void> restoreNoiseSuppression() async {
     _noiseSuppression = await loadNoiseSuppressionChoice(_ref);
     _applyNoiseSuppression();
-    await refreshSpaceNoiseSuppression();
+    // Not awaited: bootstrap waits on this restore, and a server that never answers kept the splash up.
+    unawaited(refreshSpaceNoiseSuppression());
   }
 
   /// Live, in-call equivalent of [restoreNoiseSuppression].
