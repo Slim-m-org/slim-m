@@ -257,7 +257,7 @@ class NotificationSoundController {
 
   void _handleVoiceError(VoiceState? previous, VoiceState next) {
     final up = next.state == VoiceSessionState.connected;
-    final asked = next.joining && !next.rejoining;
+    final asked = previous?.joining != true && next.joining && !next.rejoining;
     if (up || asked || next.channelId != previous?.channelId) {
       _failureSounded = false;
     }
