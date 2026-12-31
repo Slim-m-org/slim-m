@@ -9,6 +9,7 @@ import 'package:slimm_design_system/design_system.dart';
 
 import 'presence_controller.dart';
 import 'presence_elsewhere.dart';
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../../providers/providers.dart';
 
 /// What to draw for one person, given what the server [reported] about them.
@@ -63,6 +64,8 @@ final presenceForProvider = Provider.autoDispose.family<AppPresence, String>((
   final reported = ref.watch(
     presenceControllerProvider.select((map) => map[userId]),
   );
+  // Nobody can see a choice the server is not reached with.
+  if (isSelf && ref.watch(saysOfflineProvider)) return AppPresence.offline;
   final chosen = isSelf ? ref.watch(ownVisibilityProvider) : null;
   return resolvePresence(
     reported: reported,
@@ -74,13 +77,19 @@ final presenceForProvider = Provider.autoDispose.family<AppPresence, String>((
   );
 });
 
-/// What the signed-in user's own surfaces (the footer, the status menu, the
-/// tray) draw for them; [AppPresence.unknown] only with no session at all.
+/// What the signed-in user chose, for the status menu and the tray, connected or
+/// not; [AppPresence.unknown] only with no session at all.
 final ownPresenceProvider = Provider.autoDispose<AppPresence>((ref) {
   final selfId = ref.watch(sessionProvider).tokens?.userId;
   return selfId == null
       ? AppPresence.unknown
-      : ref.watch(presenceForProvider(selfId));
+      : resolvePresence(
+          reported: ref.watch(
+            presenceControllerProvider.select((map) => map[selfId]),
+          ),
+          isSelf: true,
+          chosen: ref.watch(ownVisibilityProvider),
+        );
 });
 
 /// [presenceForProvider] for many people at once, from one snapshot, for a

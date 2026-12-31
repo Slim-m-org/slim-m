@@ -8,6 +8,7 @@ import 'package:drift/drift.dart';
 import 'package:slimm_api/api.dart' as api;
 import 'database.dart';
 import 'message_store.dart';
+import 'message_store_saved.dart';
 
 String? joinMemberIds(List<String> ids) => ids.isEmpty ? null : ids.join(',');
 
@@ -115,6 +116,7 @@ Future<void> replaceChannels(MessageStore store, List<api.Channel> channels,
     for (final id in staleIds) {
       dropped.addAll(await deleteChannelRows(db, id));
     }
+    if (staleIds.isNotEmpty) await dropUnheldSavedCopies(db);
     store.onMessagesDropped?.call(dropped);
   });
 }

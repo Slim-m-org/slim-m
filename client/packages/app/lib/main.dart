@@ -2,7 +2,6 @@
 /// The slim-m client.
 library;
 
-import 'src/sync/providers/shown_sync_status.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
@@ -14,6 +13,7 @@ import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_platform/platform.dart';
 import 'package:slimm_rtc/rtc.dart' show forwardNativeWebrtcLogs;
 
+import 'src/sync/providers/shown_sync_status.dart';
 export 'src/desktop/startup_state.dart';
 
 import 'src/app_chrome.dart';

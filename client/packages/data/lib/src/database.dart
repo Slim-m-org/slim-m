@@ -389,7 +389,11 @@ class SlimmDatabase extends _$SlimmDatabase {
           await _addColumnOnce(m, messages, messages.sentToDiscord);
           await _addColumnOnce(m, channels, channels.discordSync);
         }),
-        _UpgradeStep(42, () => m.createTable(savedCopies)),
+        // An older build that ran in between signs people out without emptying a table it does not know.
+        _UpgradeStep(42, () async {
+          await m.deleteTable(savedCopies.actualTableName);
+          await m.createTable(savedCopies);
+        }),
       ];
 
   /// How each schema version is reached. Most add a column in place that the

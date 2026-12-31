@@ -79,7 +79,11 @@ void main() {
     'a wide layout shows no connection bar at all when offline; the header '
     'dot carries it instead',
     (tester) async {
-      final fixture = await _pumpOffline(tester, const Size(1400, 880));
+      final fixture = await _pumpOffline(
+        tester,
+        const Size(1400, 880),
+        hasFailedSinceLive: true,
+      );
 
       expect(find.text(offlineWithStoredSentence), findsOneWidget);
       expect(find.byType(SpaceConnectionDot), findsOneWidget);

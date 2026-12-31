@@ -3,13 +3,13 @@
 /// and the signed-in user's footer.
 library;
 
-import '../../../providers/kept_names.dart';
-import '../../../sync/providers/shown_sync_status.dart';
-import '../../voice/widgets/rail_mini_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../providers/kept_names.dart';
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../voice/widgets/rail_mini_player.dart';
 import '../../../desktop/desktop_window_shell.dart';
 import '../../../widgets/bottom_edge_safe_area.dart';
 import '../../../widgets/build_version_label.dart';
@@ -114,7 +114,7 @@ class RailHeader extends ConsumerWidget {
                           ),
                         ),
                         if (!titleBarNamesBuild) const BuildVersionLabel(),
-                        // With stored messages [RailOfflineNotice] says it in full below; a refusal keeps its word.
+                        // With stored messages [RailOfflineNotice] says it in full at the rail's foot; a refusal keeps its word.
                         if (syncStatus == SyncStatus.offline &&
                             (failure == SyncFailure.refused || !stored))
                           Flexible(
@@ -218,14 +218,22 @@ class RailConnectionBar extends ConsumerWidget {
 }
 
 /// The rail's one notice while offline with stored messages to read.
+///
+/// At the foot, over the server alert: it comes while the list is in use, so it
+/// takes its room from the bottom of the list and moves nothing a pointer is on.
+/// An answer from something else has [ForeignAnswerNotice] instead.
 class RailOfflineNotice extends ConsumerWidget {
   const RailOfflineNotice({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(shownSyncStatusProvider) == SyncStatus.offline &&
+      ref.watch(saysOfflineProvider) &&
+          ref.watch(shownSyncStatusProvider) == SyncStatus.offline &&
           (ref.watch(hasStoredSpaceProvider).valueOrNull ?? false) &&
-          ref.watch(syncFailureProvider) != SyncFailure.refused
+          !const {
+            SyncFailure.refused,
+            SyncFailure.foreign,
+          }.contains(ref.watch(syncFailureProvider))
       ? const RailConnectionBar()
       : const SizedBox.shrink();
 }
@@ -262,8 +270,7 @@ class RailUserFooter extends ConsumerWidget {
   /// live regardless of which channel is on screen. It is also what lights the Notes button.
   ///
   /// This row's status line is the person's own presence word from
-  /// [presenceForProvider], whatever the socket is doing: the Space's
-  /// connection is [SpaceConnectionDot]'s job in [RailHeader], not this one's.
+  /// [presenceForProvider], which says offline while there is no connection.
   final String? activeChannelId;
 
   @override
@@ -369,7 +376,9 @@ class _UserBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final selfId = ref.watch(sessionProvider).tokens?.userId;
-    final statusLabel = ref.watch(ownPresenceProvider).word;
+    final statusLabel = selfId == null
+        ? null
+        : ref.watch(presenceForProvider(selfId)).word;
     // A typed status joins the presence word rather than replacing it, so both facts the member pane shows about you show here too (design review note 7).
     final statusText = selfId == null
         ? null

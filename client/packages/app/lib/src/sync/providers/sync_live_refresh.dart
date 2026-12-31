@@ -19,6 +19,7 @@ import '../../providers/effective_me.dart';
 import '../../providers/server_info.dart';
 import 'sync_ephemeral_reset.dart';
 import 'sync_failure.dart';
+import 'shown_sync_status.dart';
 import 'sync_settling.dart';
 import 'sync_status.dart';
 
@@ -30,6 +31,8 @@ void afterSyncLive(
   required bool reconnect,
   required bool Function() isCurrent,
 }) {
+  // A read still out after a silence went to a server that never got it.
+  final wasSilent = ref.read(saysOfflineProvider);
   ref.read(syncResyncProvider.notifier).state++;
   ref.read(syncSettlingProvider.notifier).end();
   refreshAccountNotificationState(ref, reconnect: reconnect);
@@ -39,13 +42,14 @@ void afterSyncLive(
     rehydrateOpenChannels(ref.read);
     rereadOpenPins(ref);
   } else {
-    _rereadFailed(ref);
+    _rereadFailed(ref, wasSilent: wasSilent);
   }
   recoverOpenChannels(ref.read);
   refreshPresenceOnLive(ref);
   refreshDmCallsOnLive(ref);
   refreshServerInfo(ref, reconnect: reconnect);
   ref.read(hasFailedSinceLiveProvider.notifier).state = false;
+  ref.read(connectStalledProvider.notifier).state = false;
   ref.read(syncFailureProvider.notifier).state = null;
   // A DB read failure here must not read as this connect itself having failed; retryMessage's own catch already covers a failed resend.
   unawaited(
@@ -58,16 +62,18 @@ void afterSyncLive(
 }
 
 /// The first connection has no gap to make up, only reads that failed before it.
-void _rereadFailed(Ref ref) {
-  if (ref.exists(membersProvider) && ref.read(membersProvider).hasError) {
+void _rereadFailed(Ref ref, {required bool wasSilent}) {
+  bool lost(AsyncValue<Object?> read) =>
+      read.hasError || wasSilent && read.isLoading && !read.hasValue;
+  if (ref.exists(membersProvider) && lost(ref.read(membersProvider))) {
     refreshRosterAfterReconnect(ref);
   }
-  if (ref.exists(meProvider) && ref.read(meProvider).hasError) {
+  if (ref.exists(meProvider) && lost(ref.read(meProvider))) {
     refreshPermissionsAfterReconnect(ref);
   }
   for (final id in ref.read(mountedChannelsProvider).openChannelIds) {
     final roster = channelMembersProvider(id);
-    if (ref.exists(roster) && ref.read(roster).hasError) ref.invalidate(roster);
+    if (ref.exists(roster) && lost(ref.read(roster))) ref.invalidate(roster);
     final pins = pinsControllerProvider(id);
     if (ref.exists(pins) && ref.read(pins).failed) {
       unawaited(ref.read(pins.notifier).refresh());

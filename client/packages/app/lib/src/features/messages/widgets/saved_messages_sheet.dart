@@ -33,6 +33,7 @@ import '../../channels/widgets/channel_label.dart';
 import '../../channels/widgets/channel_rail.dart' show selectedChannelId;
 import 'message_jump.dart';
 import 'message_preview_text.dart';
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../../widgets/run_guarded.dart';
 import '../../../widgets/sheet_item_list.dart';
 import '../../../providers/providers.dart';
@@ -97,6 +98,9 @@ class _SavedMessagesSheet extends ConsumerWidget {
                 error: saved.error,
               ),
               errorMessage: 'Could not load your saved messages.',
+              loadingMessage: ref.watch(saysOfflineProvider)
+                  ? 'No answer from the server yet.'
+                  : null,
               onRetry: () => ref.invalidate(savedMessagesProvider),
               data: (context, list) {
                 if (list.isEmpty) {

@@ -18,6 +18,7 @@ import 'message_store_recent_ops.dart';
 import 'message_store_retention.dart' as retention_impl;
 import 'message_store_recovery.dart' as recovery_impl;
 import 'message_store_rows.dart' as rows_impl;
+import 'message_store_saved.dart';
 import 'message_store_cursors.dart' show CursorAdvance, ReadMarker;
 
 export 'message_store_authorship.dart';
@@ -174,8 +175,8 @@ class MessageStore {
       cursors_impl.setOpCursor(this, channelId, seq);
 
   /// Every message currently marked failed, across every channel - what
-  /// `SyncController` reads to retry each one once on reconnect. Order is
-  /// unspecified: nothing downstream cares which failed row goes first.
+  /// `SyncController` reads to retry each one once on reconnect, in the order
+  /// they were written: the ids sort by time, and so does the index.
   Future<List<Message>> failedMessages() async {
     // A literal, not a bound variable: only a literal lets sqlite use messages_failed.
     final query = db.select(db.messages)
@@ -298,6 +299,7 @@ class MessageStore {
         ids.addAll(await channels_impl.deleteChannelRows(db, threadId));
       }
       ids.addAll(await channels_impl.deleteChannelRows(db, channelId));
+      await dropUnheldSavedCopies(db);
       return ids;
     });
     onMessagesDropped?.call(dropped);
@@ -453,6 +455,7 @@ class MessageStore {
   }) async {
     recentOps.edited(messageId, content, editedAt, mentions);
     await rows_impl.writeEdit(db, messageId, content, editedAt, mentions);
+    await editSavedCopy(db, messageId, content, editedAt, mentions);
   }
 
   /// Applies a live edit: written over a row already held, and only remembered
@@ -465,13 +468,22 @@ class MessageStore {
       message.editedAt,
       message.copiedMentions,
     );
+    await editSavedCopy(
+      db,
+      message.id,
+      message.content,
+      message.editedAt,
+      message.copiedMentions,
+    );
     if (!await rows_impl.hasRow(db, message.id)) return;
     await applyMessage(message);
   }
 
   /// Clears a forward's snapshot once its original was removed; the note stays.
-  Future<void> removeForwardSnapshot(String messageId) =>
-      rows_impl.removeForwardSnapshot(db, messageId);
+  Future<void> removeForwardSnapshot(String messageId) async {
+    await rows_impl.removeForwardSnapshot(db, messageId);
+    await removeSavedForward(db, messageId);
+  }
 
   /// Hides a message's link-preview cards for good; a message not held is skipped.
   Future<void> markLinkPreviewsRemoved(String messageId) =>

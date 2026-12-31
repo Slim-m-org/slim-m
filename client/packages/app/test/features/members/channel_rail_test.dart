@@ -285,6 +285,7 @@ void main() {
       final setup = _setup(SyncStatus.live);
       await _pumpFooter(tester, setup.container, width: 390, textScale: scale);
       expect(tester.takeException(), isNull, reason: 'text scale $scale');
+      await tester.pumpWidget(const SizedBox());
       setup.container.dispose();
     }
   });

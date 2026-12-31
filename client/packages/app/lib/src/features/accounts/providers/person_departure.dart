@@ -6,12 +6,12 @@
 /// same person signs in again; somebody else signing in forgets it first.
 library;
 
-import '../../../providers/kept_names.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_api/api.dart' show AppLog, LogTag, SessionEnd, TokenPair;
 
+import '../../../providers/kept_names.dart';
 import '../../../diagnostics/debug_log.dart' show debugLogProvider;
 import '../../../providers/providers.dart';
 import '../../../spotify/spotify_link.dart';
