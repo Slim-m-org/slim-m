@@ -264,4 +264,39 @@ const List<WhatsNewEntry> whatsNewArchiveEntries13 = [
       ),
     ],
   ),
+  WhatsNewEntry(
+    version: '0.177.0',
+    headline: 'Unread threads in the channel list',
+    points: [
+      WhatsNewPoint(
+        'Threads with new replies show under their channel until you have '
+        'read them.',
+      ),
+      WhatsNewPoint(
+        'Opening a channel at an older message no longer marks everything '
+        'after it as read.',
+      ),
+      WhatsNewPoint(
+        'Hover the connection mark on a call tile to see ping and packet '
+        'loss.',
+      ),
+      WhatsNewPoint(
+        'The unstable connection notice says whose connection it is, or '
+        'stays neutral when that is not clear.',
+      ),
+      WhatsNewPoint(
+        'On Linux, call audio gets priority, for fewer dropouts when the '
+        'computer is busy.',
+      ),
+      WhatsNewPoint(
+        'A call nobody answered never reconnects by itself, and answering at '
+        'the last second still connects.',
+      ),
+      WhatsNewPoint('One notice per download, with its progress.'),
+      WhatsNewPoint(
+        'Server alerts for admins sit below the channel list and no longer '
+        'move it.',
+      ),
+    ],
+  ),
 ];
