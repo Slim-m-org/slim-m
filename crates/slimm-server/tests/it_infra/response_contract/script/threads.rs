@@ -48,6 +48,7 @@ pub(super) async fn thread_calls(
     .await;
     c.get("listThreads", &format!("/channels/{channel}/threads"), root)
         .await;
+    c.get("listUnreadThreads", "/threads/unread", root).await;
     thread_care_calls(c, root, &thread_id, bob).await;
     let private = c
         .json(

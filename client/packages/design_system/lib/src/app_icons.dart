@@ -494,6 +494,7 @@ abstract final class AppIcons {
 
   /// A button that opens another site in the browser, as a bot's link button does.
   static const IconData externalLink = LucideIcons.externalLink300;
+  static const IconData showInFolder = LucideIcons.folderOpen300;
 
   /// One program's windows in a share picker, apart from [windowRestore]'s single window.
   static const IconData shareApplication = LucideIcons.appWindow300;

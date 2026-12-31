@@ -110,6 +110,22 @@ void main() {
     expect(controller.state.rejoining, isFalse);
   });
 
+  test('a call that ended unheard is stayed out of and named so', () async {
+    final ask = await joined();
+    server.later = (_) async => http.Response(
+      '{"error":"this call has ended","code":"call_ended"}',
+      409,
+      headers: _json,
+    );
+
+    expect(await ask('first'), isNull);
+    session.dropWith(VoiceDisconnect.connectionLost);
+    await pumpEventQueue();
+
+    expect(controller.state.error, 'This call has ended.');
+    expect(controller.state.rejoining, isFalse);
+  });
+
   test('no answer is thrown, and a later one is used', () async {
     final ask = await joined();
     server.later = (n) async => n == 1 ? http.Response('', 503) : _token('two');

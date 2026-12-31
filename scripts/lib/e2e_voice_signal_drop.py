@@ -14,7 +14,7 @@ import os
 import time
 
 import e2e_labels as L
-from e2e_channel_row import _click_channel_row, channel_row_point
+from e2e_channel_row import _click_channel_row, press_channel_row
 from e2e_voice import _tap_label, participants_with_mics, sfu_participants, tracks_of
 
 # Milliseconds between the add-track request leaving and the socket closing.
@@ -119,7 +119,7 @@ def _one(a, b, room_id, delay):
     participants_with_mics(room_id, expected=1)
     closed = b.ev("window.__signalDrop.closed")
     b.ev(f"window.__signalDrop.delay={int(delay)}; window.__signalDrop.armed=true; 1")
-    b.tap(*channel_row_point(b, L.VOICE_CHANNEL))
+    press_channel_row(b, L.VOICE_CHANNEL)
     took = _wait(a, b, room_id, CONVERGE_SECONDS, ON,
                  f"socket closed {delay:.0f} ms after the publish request")
     assert b.ev("window.__signalDrop.closed") == closed + 1, \

@@ -206,6 +206,9 @@ class ChannelTranscriptPane extends ConsumerWidget {
       channelEphemeralMessagesProvider(channelId),
     );
     final jumpArrival = watchMessageJump(ref, channelId);
+    scrollTracker.awaitJump(
+      ref.watch(messageJumpProvider.select((s) => jumpUnderWay(s, channelId))),
+    );
     // Taken now: the flash can end after this pane is gone, when ref is not usable.
     final jump = ref.read(messageJumpProvider.notifier);
     final contextWindow = ref.watch(messageContextWindowProvider(channelId));
@@ -252,7 +255,7 @@ class ChannelTranscriptPane extends ConsumerWidget {
         );
         final atLatest = scrollTracker.atLatest;
         // Gated on the viewport: scrolled into history, this rebuild is a message arriving somewhere unread.
-        if (atLatest && contextWindow == null) {
+        if (scrollTracker.readsLatest && contextWindow == null) {
           onMarkRead(readUpTo, lastReadSeq, manuallyUnread);
         }
         return MessageTranscript(

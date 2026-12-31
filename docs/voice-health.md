@@ -19,26 +19,69 @@ Below a quarter the second copy of each packet repairs nearly all of it, and cou
 
 `kPoorConcealmentShare` is 5%, the point where concealment is heard as static.
 `kRecoveredConcealmentShare` is 3%, the plan's ceiling at 5% loss with 30 ms jitter.
-`kPoorJitterBufferMs` is 160 ms, the plan's ceiling at 50 ms jitter, and `kRecoveredJitterBufferMs` is 120 ms.
+A voice is poor for its gaps alone.
+One voice's jitter names nobody: a sender too busy to send evenly makes it on a clean path.
+`kPoorJitterBufferMs` (160 ms) and `kRecoveredJitterBufferMs` (120 ms) only pick what the minute line reports and whether gaps count as ours, since a delay still draining breaks up no sound.
 `kPoorRttMs` is 400 ms, the ITU-T G.114 planning ceiling, and `kRecoveredRttMs` is 300 ms.
 `kPoorSendLossShare` is 5% and `kRecoveredSendLossShare` is 3%, for loss on our own audio as the far end reports it.
 `kPoorSustain` is 5 seconds: a stream must stay bad that long before the hint shows.
 `kRecoverSustain` is 10 seconds: it must stay clearly good that long before the hint goes.
 An interval between the poor and recovered values changes nothing, which is what stops the hint flickering.
 
+## Whose trouble it is
+
+A stream that stays bad says only that we hear gaps.
+`judgeCall` in `voice_verdict.dart` names one cause from all streams at once, after each read of the whole call.
+
+| Cause | When | What shows |
+| --- | --- | --- |
+| `person` | A voice is poor, its latest sample shows 2% loss or a 400 ms ping of its owner, another voice is clean and our own link was not just in trouble | A mark on their tile |
+| `connection` | Our round trip or send loss is poor, or several voices are and all of them show loss, or jitter while we send fine (or none delivers a packet) | "Your connection is unstable." |
+| `device` | Several voices have gaps with every packet in, our sampling timer runs late, or we send under 85% of our packets for two samples | "This device is too busy for clear sound." |
+| `unclear` | Poor, and none of the above | A neutral mark on the poor voices' tiles, no notice |
+
+For 12 s after our own link was last in trouble (`kLinkSettle`: poor round trip or send loss, every voice short at once, or a reconnect) nobody new is blamed or marked.
+
+`connection` and `device` show one notice and mark nobody.
+`unclear` shows no notice of its own, and its mark blames nobody: the card says "The sound is breaking up." with that person's ping and loss.
+A ping that rounds to 0 ms is left out.
+
+- "Several" is every voice heard, or at least two and at least half of them that turned poor within 10 s of each other (`kBadTogether`).
+  Two of six, or two that turned poor far apart, are two people.
+- A clean voice is one that is not poor and whose last interval was not bad.
+  Somebody who just joined has no interval yet, and a muted person has no reading, so neither counts.
+- A call of two is `unclear`, unless our own numbers or our timer say more.
+- Late packets alone name nobody and no cause: a stall of the network and of this device look alike.
+- "Every packet in" means at least 80% of the expected 20 ms packets arrived, lost plus late under 2%, jitter under 30 ms and a jitter buffer under 160 ms.
+  A line that delivers nothing therefore reads as `connection`, not `device`.
+- The timer is late when the 5 s sampling timer fires 1 s or more behind, and that is remembered for 15 s.
+  It does not explain a voice that lost 2% or more of its packets, nor late packets while another voice is clean.
+- A voice keeps the cause it was given until it recovers, so the last one to recover from a shared fault is not marked, and one bad read of a clean voice does not change the words.
+  `unclear` is not kept.
+  Somebody marked for over 10 s stays marked after a shared fault of ours has come and gone.
+- While we send nothing, our round trip is read from the media path, because the far end's report stands still.
+- A stream without new numbers for 30 s has no say, and neither has our own once no microphone is sent.
+- A reconnect drops the gates and the verdict.
+
+A busy device is inferred, not measured: nothing reads the audio threads themselves.
+A server or a shared path that loses or jitters every voice reads as `connection`.
+A call that is down sounds one error chime, however often its words change while it tries to come back.
+
 ## Where it shows
 
-Our own bad connection shows as a warning banner in the call stage, under the header.
+The notice sits in the call stage, under the header.
 It is a status the person did not ask for, so it pushes content down and never overlays it (rule 6 in `docs/design/desktop-vs-mobile.md`), and nothing shows while all is well.
-On someone else's tile a quiet warning glyph appears in the top-left corner while their audio is poor.
-A remote flag cannot say whose connection is at fault, so the glyph says only that the connection is unstable.
-Tapping the glyph opens that sentence on the tile, because a hover tooltip never reaches a finger and must not be the only carrier.
+On a canvas it floats above the dock, after the board's own notices.
+For `person`, a quiet warning glyph appears in the top-left corner of that tile; for `unclear` the glyph is neutral.
+Tapping the glyph opens the connection card, because a hover tooltip never reaches a finger and must not be the only carrier.
 The glyph is a per-person marker on that person's tile, so rule 6 does not apply to it.
-The tile and the banner both carry a screen reader label.
+The tile and the notice both carry a screen reader label.
 
 The log gets one `[voice-health]` line about every 60 seconds, with each person's last minute of concealment, events, jitter, buffer, loss, level and round trip, but only when someone's minute reached a recovered threshold (3% concealment or send loss, a 120 ms buffer or a 300 ms round trip).
 A person whose last read gave no audio stats (muted or no report yet) is named with the reason, as `Bob: no audio (muted or no stats yet)`, instead of being left out.
 A person whose audio track went missing since the last line is named once as `Bob: no audio (no audio track)`, and is not listed again unless they come back and go missing again.
+A minute in which something showed also names the cause, with the numbers behind it:
+`cause=device (3 of 3 bad; own rtt=1ms loss=0.0%; timer late=1200ms; Ann loss=0.0% conceal=9.0% late=0 jitter=6ms, ...)`.
 A healthy minute goes only to the call diagnostics panel, which shows the latest one, so a long clean call no longer fills the 200-entry debug log and pushes out what went wrong.
 A transport reconnect is two lines: one when it starts and one when it ends, which carries its retry count and any escalation.
 When the call ends it gets a summary: p50 and p95 of concealment, jitter buffer, jitter, round trip and loss, for everyone pooled and for each person.
@@ -92,3 +135,14 @@ The server sends one copy of a share to every viewer, so a share watched by 4 pe
 The suggested quality is the tallest resolution at 30 fps that serves 4 viewers at once, never below 720p.
 Bitrates come from `ScreenShareQuality.bitrateTable`, and simulcast layers are not counted.
 The suggestion is advice only; the ceiling itself is still set under Screen share quality.
+
+## The connection card
+
+The mark on a tile opens a card with that person's ping and the share of their audio lost over the last 15 seconds.
+It takes the same verdict: if that turns to `connection` or `device` while the card is open, it shows that sentence and our own numbers.
+
+LiveKit reports nobody else's round trip, so each app sends its own to the call as a lossy data message on the topic `slimm.ping`.
+It is sent at most every 10 seconds, after a change of 20 ms or a fifth, and repeated after 20 seconds unchanged.
+A reader takes 0 to 10,000 ms, and drops a value after 30 seconds of silence.
+It needs the data grant a token already carries with the canvas permission, so a member without it shows no ping.
+In an encrypted call it is sent the same way and is not sealed: the call server can measure the same number itself.

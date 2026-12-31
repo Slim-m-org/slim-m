@@ -15,6 +15,7 @@ import '../layout/stage_fit_side.dart' show stageSideTallestAspect;
 import 'call_facts.dart';
 import 'call_tile_backdrop.dart';
 import 'call_tile_badges.dart';
+import 'connection_card.dart';
 import 'call_tile_label.dart';
 import 'call_tile_parts.dart';
 import 'raised_hand_pill.dart';
@@ -26,13 +27,13 @@ import '../../members/widgets/user_avatar.dart';
 import '../providers/bot_in_call.dart';
 import 'video_label_pill.dart';
 
+export 'connection_card.dart' show poorConnectionBadgeKey;
 export 'call_tile_badges.dart'
     show
         deafenedBadgeKey,
         hearsBadgeKey,
-        poorConnectionBadgeKey,
-        poorConnectionLabel,
-        poorConnectionMessage;
+        poorConnectionColor,
+        poorConnectionLabel;
 
 /// What an encrypted call does to one person's tile.
 enum TilePrivacy {
@@ -86,6 +87,7 @@ class CallParticipantTile extends StatelessWidget {
     this.height,
     this.contextMenuItemsBuilder,
     this.poorConnection = false,
+    this.connectionUnclear = false,
     this.privacy = TilePrivacy.fine,
     this.shareHidden = false,
     this.isBot = false,
@@ -104,6 +106,9 @@ class CallParticipantTile extends StatelessWidget {
 
   /// Whether this person's audio is breaking up; the tile then says so quietly.
   final bool poorConnection;
+
+  /// Whether the cause cannot be told, so the tile blames nobody.
+  final bool connectionUnclear;
 
   /// Whether an encrypted call leaves them unheard here.
   final TilePrivacy privacy;
@@ -167,7 +172,7 @@ class CallParticipantTile extends StatelessWidget {
       if (!participant.isMuted && !participant.isDeafened) 'microphone on',
       if (privacy.caption case final caption?) caption.toLowerCase(),
       if (_botHears) 'can hear this call',
-      if (poorConnection) poorConnectionLabel(participant),
+      if (poorConnection) poorConnectionLabel(unclear: connectionUnclear),
       if (participant.isSpeaking) 'speaking',
       if (participant.isScreenSharing)
         shareHidden ? 'sharing their screen, hidden' : 'sharing their screen',
@@ -429,6 +434,15 @@ class CallParticipantTile extends StatelessWidget {
           ),
         ),
         // Outside the tile's own semantics and tap target, so each is its own button.
+        if (poorConnection && !participant.isLocal && !_pending)
+          Positioned(
+            left: AppSpacing.s8,
+            top: tileBadgeTop(
+              context,
+              _height - layout.labelBand - kTileBadgeSize,
+            ),
+            child: PoorConnectionBadge(participant: participant, tile: context),
+          ),
         if (marks.isNotEmpty)
           CallTileMarks(
             participant: participant,

@@ -12,18 +12,22 @@ import 'package:slimm_rtc/rtc.dart';
 import 'raised_hand_pill.dart';
 import 'stage_cover.dart';
 
-/// What a poor-connection mark says about [p], on a tile or a roster avatar.
-String poorConnectionLabel(VoiceParticipant p) =>
-    p.isLocal ? 'your connection is unstable' : 'connection is unstable';
+/// What a poor-connection mark says after a name, on a tile or a roster avatar;
+/// [unclear] when nobody is to blame.
+String poorConnectionLabel({required bool unclear}) =>
+    unclear ? 'the sound is breaking up' : 'connection is unstable';
 
-/// [poorConnectionLabel] as a sentence, for text a person reads.
-String poorConnectionMessage(VoiceParticipant p) {
-  final label = poorConnectionLabel(p);
-  return '${label[0].toUpperCase()}${label.substring(1)}.';
-}
+/// The mark's glyph: a warning about them, or neutral when the cause is [unclear].
+Color poorConnectionColor(AppTokens tokens, {required bool unclear}) =>
+    unclear ? tokens.textSecondary : tokens.warnText;
 
-/// The unstable-connection glyph on a call tile, for tests to find.
-const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
+/// [cause] in words; `person` is only ever said by a mark on their tile.
+String connectionCauseText(ConnectionCause cause) => switch (cause) {
+  ConnectionCause.person => 'Connection is unstable',
+  ConnectionCause.connection => 'Your connection is unstable',
+  ConnectionCause.device => 'This device is too busy for clear sound',
+  ConnectionCause.unclear => 'The sound is breaking up',
+};
 
 /// The deafened glyph on a call tile, for tests to find.
 const deafenedBadgeKey = ValueKey('participant-deafened-badge');
@@ -209,43 +213,6 @@ class TileStateBadges extends StatelessWidget {
   );
 }
 
-/// A tile's poor-connection glyph: a pointer over it says what it stands for, and so does a
-/// finger's tap. Both go by themselves, so nothing is left lying over the picture.
-class PoorConnectionBadge extends StatelessWidget {
-  const PoorConnectionBadge({super.key, required this.participant});
-
-  final VoiceParticipant participant;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppTouchHitArea(
-      alignment: Alignment.topLeft,
-      // Keeps a press on the mark from opening the tile's profile.
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {},
-        excludeFromSemantics: true,
-        child: Tooltip(
-          message: poorConnectionMessage(participant),
-          triggerMode: TooltipTriggerMode.tap,
-          preferBelow: false,
-          excludeFromSemantics: true,
-          child: _badgeCircle(
-            tokens,
-            Icon(
-              AppIcons.connectionPoor,
-              key: poorConnectionBadgeKey,
-              size: 12,
-              color: tokens.warnText,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// How much room a tile's marks have.
 typedef CallTileRoom = ({double width, double faceHeight, double avatarSize});
 
@@ -324,7 +291,6 @@ class CallTileBadges extends StatelessWidget {
               stacked: stacked,
             ),
           ),
-        // Last, so the sentence the connection badge opens paints over the state badges.
         if (hearingLeft || (!state.pending && (poor || participant.handRaised)))
           Positioned(
             left: AppSpacing.s8,
@@ -334,12 +300,13 @@ class CallTileBadges extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpacing.s4,
               children: [
+                // Room for the connection mark, which the tile draws as a button of its own.
+                if (!state.pending && poor)
+                  const SizedBox.square(dimension: kTileBadgeSize),
                 if (hearingLeft)
                   TileHearingBadge(deafened: participant.isDeafened),
                 if (!state.pending && participant.handRaised)
                   RaisedHandPill(identity: participant.identity),
-                if (!state.pending && poor)
-                  PoorConnectionBadge(participant: participant),
               ],
             ),
           ),

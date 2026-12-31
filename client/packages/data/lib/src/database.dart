@@ -183,6 +183,20 @@ class SlimmDatabase extends _$SlimmDatabase {
   @override
   int get schemaVersion => slimmSchemaVersion;
 
+  /// drift 2.35.2 walks its live watches while ended ones are still being
+  /// dropped, and throws before the database file is closed. Nothing new is
+  /// queued once closing has begun, so asking again gets there.
+  @override
+  Future<void> close() async {
+    while (true) {
+      try {
+        return await super.close();
+      } on ConcurrentModificationError {
+        continue;
+      }
+    }
+  }
+
   /// An older build that opens this cache stamps its own lower version on it
   /// and keeps the newer columns, so the next upgrade meets columns it already has.
   Future<void> _addColumnOnce(

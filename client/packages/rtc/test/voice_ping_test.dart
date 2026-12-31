@@ -65,7 +65,6 @@ void main() {
       final health = VoiceHealth();
       expect(health.pingMs.value, isNull);
       health.observeLocal(
-        'me',
         const AudioSendSample(timestampMs: 0, pingMs: 41.6),
       );
       expect(health.pingMs.value, 42);

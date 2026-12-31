@@ -8,14 +8,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:slimm_api/api.dart' as api;
+import 'package:slimm_app/src/features/voice/providers/dm_call_ring_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/dm_call_start.dart';
+import 'package:slimm_app/src/features/voice/providers/voice_controller.dart';
 import 'package:slimm_app/src/features/voice/providers/voice_roster.dart';
 import 'package:slimm_app/src/features/voice/screens/voice_screen.dart';
 import 'package:slimm_app/src/features/voice/widgets/confirmed_join.dart';
 import 'package:slimm_app/src/providers/live_events.dart';
+import 'package:slimm_app/src/routing/router.dart';
+import 'package:slimm_app/src/routing/routes.dart';
 import 'package:slimm_design_system/design_system.dart';
 import 'package:slimm_rtc/rtc.dart';
 
@@ -25,9 +30,15 @@ void main() {
   late VoiceHarness harness;
   late StreamController<api.ServerEvent> events;
   late int rings;
+  late GoRouter router;
 
-  /// Presses Call on a direct message, [busy] in another call or not.
-  Future<void> call(WidgetTester tester, {required bool busy}) async {
+  /// Presses Call on a direct message, [busy] in another call or not;
+  /// [everyoneOnDnd] leaves nobody to ring.
+  Future<void> call(
+    WidgetTester tester, {
+    required bool busy,
+    bool everyoneOnDnd = false,
+  }) async {
     harness = VoiceHarness();
     events = StreamController<api.ServerEvent>.broadcast();
     rings = 0;
@@ -38,7 +49,9 @@ void main() {
           request.url.path.endsWith('/voice/ring')) {
         rings++;
         return http.Response(
-          '{"ring_id":"ring-$rings","timeout_ms":30000,"do_not_disturb":[]}',
+          everyoneOnDnd
+              ? '{"ring_id":"ring-$rings","timeout_ms":0,"do_not_disturb":["them"]}'
+              : '{"ring_id":"ring-$rings","timeout_ms":30000,"do_not_disturb":[]}',
           200,
         );
       }
@@ -47,11 +60,23 @@ void main() {
       return http.Response.fromStream(await rest.send(copy));
     });
     final session = FakeSession();
+    router = GoRouter(
+      initialLocation: Routes.channel('elsewhere'),
+      routes: [
+        GoRoute(
+          path: '/channels/:id',
+          builder: (_, state) => state.pathParameters['id'] == 'dm-1'
+              ? const Scaffold(body: VoiceScreen(channelId: 'dm-1', isDm: true))
+              : const SizedBox(),
+        ),
+      ],
+    );
     final controller = harness.controllerWith(
       session,
       client,
       extraOverrides: [
         liveEventsProvider.overrideWithValue(events.stream),
+        routerProvider.overrideWithValue(router),
         voiceRosterProvider.overrideWith(
           (ref, channelId) => Stream.value(const []),
         ),
@@ -61,18 +86,16 @@ void main() {
       await controller.join('voice-1');
       session.emitState(VoiceSessionState.connected);
     }
-    startDmCall(harness.container.read, 'dm-1');
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: harness.container,
-        child: MaterialApp(
+        child: MaterialApp.router(
           theme: buildTheme(Brightness.light, AppTokens.light),
-          home: const Scaffold(
-            body: VoiceScreen(channelId: 'dm-1', isDm: true),
-          ),
+          routerConfig: router,
         ),
       ),
     );
+    startDmCall(harness.container.read, 'dm-1');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
   }
@@ -81,6 +104,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await events.close();
     harness.dispose();
+    router.dispose();
     await tester.pump(const Duration(seconds: 5));
   }
 
@@ -89,8 +113,10 @@ void main() {
   ) async {
     await call(tester, busy: false);
     final seen = rings;
+    final voice = harness.container.read(voiceControllerProvider);
     await close(tester);
     expect(seen, 1);
+    expect(voice.channelId, 'dm-1');
   });
 
   testWidgets('switching after the first ring ran out rings again', (
@@ -116,5 +142,17 @@ void main() {
     final after = rings - before;
     await close(tester);
     expect(after, 1, reason: 'the caller is in the call and nobody is rung');
+  });
+
+  /// The answer to the ring can come before the page has begun its join.
+  testWidgets('nobody to ring leaves the caller in no call', (tester) async {
+    await call(tester, busy: false, everyoneOnDnd: true);
+    final voice = harness.container.read(voiceControllerProvider);
+    final why = harness.container
+        .read(dmCallRingControllerProvider)
+        .endedUnansweredIn('dm-1');
+    await close(tester);
+    expect(voice.channelId, isNull);
+    expect(why, OutgoingRingEndReason.doNotDisturb);
   });
 }

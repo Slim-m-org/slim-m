@@ -173,7 +173,9 @@ def _three_way(a, b, c, server, secret, sign_in, room_id, bob_id):
                           for v in seen))
         c.wait_for(ALICE_SCREEN)
         c.wait_for(BOB_SCREEN)
-        # Decision 0114, amended 2026-11-18: your own share shows its live local preview.
+        # Decision 0114, amended 2026-12-29: a browser cannot tell whether the screen holds slim-m, so the preview is asked for.
+        for sharer in (a, b):
+            sharer.click(L.SHOW_PREVIEW, settle=2)
         alice_id = next(who for who in sids if who != bob_id)
         _own_preview_and_the_other(pa, sids, alice_id)
         _own_preview_and_the_other(pb, sids, bob_id)

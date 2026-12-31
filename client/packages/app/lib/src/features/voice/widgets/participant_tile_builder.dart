@@ -56,6 +56,7 @@ Widget participantTile(
             (s) => s.contains(participant.identity),
           ),
         ),
+        connectionUnclear: ref.watch(connectionUnclearProvider),
         privacy: ref.watch(
           callPrivacyProvider.select((call) {
             final id = participant.identity;

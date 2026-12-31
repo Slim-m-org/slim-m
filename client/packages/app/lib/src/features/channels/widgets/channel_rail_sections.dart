@@ -20,6 +20,9 @@ import '../providers/channel_notification_overrides_controller.dart';
 import '../providers/channel_order_controller.dart'
     show categoryOrderControllerProvider;
 import '../providers/collapsed_categories_preference.dart';
+import '../providers/threads.dart';
+import '../providers/unread_threads.dart';
+import 'rail_thread_rows.dart';
 import '../../messages/providers/unread_indicator_rules.dart'
     show unreadIndicatorForChannel;
 import '../../../routing/routes.dart';
@@ -100,6 +103,10 @@ class _ChannelCategorySectionsState
       tree,
       canManage: widget.canManage,
     );
+    final openThreadId = dockedThreadBeside(
+      ref.watch(dockedThreadsProvider),
+      widget.selectedId,
+    );
     final view = RailView(
       sections: sections,
       byCategory: channelsByCategory(widget.channels),
@@ -107,6 +114,11 @@ class _ChannelCategorySectionsState
       collapsed: ref.watch(collapsedCategoriesProvider),
       overrides: ref.watch(channelNotificationOverridesProvider),
       selectedId: widget.selectedId,
+      threads: ref.watch(unreadThreadsByChannelProvider),
+      openThreadId: openThreadId,
+      openThread: openThreadId == null
+          ? null
+          : ref.watch(openRailThreadProvider(openThreadId)),
     );
 
     return ReorderableChannelRows(
@@ -116,6 +128,7 @@ class _ChannelCategorySectionsState
       rowBuilder: (channel, longPressDrags) =>
           _row(view, channel, longPressDrags),
       carriedRowBuilder: (channel) => _row(view, channel, true, carried: true),
+      belowRowBuilder: (channel) => _threadRows(view, channel),
       carriedRowInset: kRailRowInset,
       headerBuilder: (category) => _header(view, category),
       carriedHeaderBuilder: (category) =>
@@ -181,6 +194,21 @@ class _ChannelCategorySectionsState
             row: body,
           ),
         ),
+      ),
+    );
+  }
+
+  // Below the row and outside its drag and menu, which belong to the channel alone.
+  Widget? _threadRows(RailView view, Channel channel) {
+    final threads = view.threadsOf(channel);
+    if (threads.isEmpty) return null;
+    final depth = view.tree.depthOf(view.tree.byId[channel.categoryId]) + 1;
+    return Padding(
+      padding: EdgeInsets.only(left: kRailRowInset * (1 + depth)),
+      child: RailThreadRows(
+        channel: channel,
+        threads: threads,
+        openId: view.openThreadId,
       ),
     );
   }

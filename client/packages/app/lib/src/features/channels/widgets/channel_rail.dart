@@ -12,6 +12,7 @@ import 'package:slimm_api/api.dart' show SessionEnd;
 import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../admin_alerts/widgets/admin_alert_rail_notice.dart';
 import '../../../action_labels.dart';
 import '../../../permissions.dart';
 import '../providers/channel_order_controller.dart';
@@ -277,6 +278,7 @@ class _ChannelRailState extends ConsumerState<ChannelRail> {
                 ],
               ),
             ),
+            const AdminAlertRailNotice(),
             RailUserFooter(activeChannelId: selected),
           ],
         ),

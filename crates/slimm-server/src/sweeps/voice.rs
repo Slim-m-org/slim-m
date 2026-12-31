@@ -271,6 +271,7 @@ pub async fn sweep_stale_call_rings_at(
             });
             continue;
         }
+        voice::note_call_ended(store, channel_id, caller_id).await;
         hub.publish(hub::Event::CallRingEnded {
             channel_id,
             ring_id,

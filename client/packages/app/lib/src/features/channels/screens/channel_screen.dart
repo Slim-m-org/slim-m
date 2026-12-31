@@ -419,7 +419,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   bool readsOnArrival(String channelId) {
     if (!mounted || channelId != widget.channelId || !_watched) return false;
     return ref.read(messageContextWindowProvider(channelId)) == null &&
-        _scrollTracker.atLatest;
+        _scrollTracker.readsLatest;
   }
 
   @override

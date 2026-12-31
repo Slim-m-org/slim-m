@@ -92,7 +92,7 @@ use raised_hands::RaisedHands;
 pub use recent_joins::RecentJoins;
 pub use ring::{CallRingOutcome, CallRings, Canceled, Declined, RING_TIMEOUT, StaleRing};
 pub use roster::{RoomParticipant, RosterCache};
-pub(crate) use take_out::take_out;
+pub(crate) use take_out::{note_call_ended, take_out};
 use token::http_url_for;
 pub use token::{HOLDER_ATTRIBUTE, VoiceDevice};
 pub use webhook::{WebhookError, WebhookEvent, channel_for_room, is_screen_share_source};

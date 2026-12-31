@@ -12,6 +12,7 @@ import '../../providers/admin_providers.dart' show movesOwnPermissions;
 import '../../features/auth/providers/account_state_refresh.dart';
 import '../../features/channels/providers/arrival_readers.dart';
 import '../../features/channels/providers/channel_notification_overrides_controller.dart';
+import '../../features/channels/providers/unread_threads.dart';
 import '../../features/channels/providers/channel_refresher.dart';
 import 'imported_people_refresh.dart';
 import '../../features/channels/providers/last_text_channel.dart';
@@ -56,6 +57,7 @@ class SyncEventApplier {
     ServerEvent event,
   ) async {
     bool isCurrent() => _isCurrent(generation);
+    _ref.read(threadEventsProvider).add(event);
     switch (event) {
       case MessageCreated():
         await _onMessageCreated(event, api, store, isCurrent);

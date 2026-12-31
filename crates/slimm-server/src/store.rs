@@ -188,6 +188,7 @@ mod threads;
 mod timeouts;
 mod totp;
 mod totp_verify;
+mod unread_threads;
 mod uplink_tests;
 mod user_notes;
 mod users;
@@ -448,6 +449,7 @@ pub use trial_accounts::{
     MAX_LIVE_TRIAL_ACCOUNTS, TRIAL_IDLE_MS, TRIAL_SEEN_STEP_MS, TrialSignupError,
 };
 pub use trial_signup_retry::RepeatedSignup;
+pub use unread_threads::{MAX_UNREAD_THREADS, UnreadThread};
 pub use uplink_tests::{UPLINK_HISTORY_LEN, UplinkTest};
 pub use user_notes::UserNote;
 pub use users::ProfileUpdate;

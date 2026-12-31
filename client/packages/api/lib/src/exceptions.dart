@@ -197,6 +197,9 @@ class ConflictException extends ApiException {
   /// The [code] of a comeback refused because a moderator removed this account from the call.
   static const removedFromCallCode = 'removed_from_call';
 
+  /// The [code] of a comeback refused because the call ended, as when a ring is declined.
+  static const callEndedCode = 'call_ended';
+
   /// Deletes still wait, so ending the Discord link needs a choice about them.
   bool get needsHeldChoice => code == 'held_deletes';
 

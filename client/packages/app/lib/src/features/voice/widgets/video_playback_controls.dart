@@ -50,6 +50,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../messages/providers/video_volume.dart';
+import '../../../downloads/download_state_icon.dart';
 import 'video_controls_bar.dart';
 import 'video_touch_scrub.dart';
 
@@ -77,7 +78,7 @@ class VideoPlaybackControls extends ConsumerStatefulWidget {
     required this.onToggleFullscreen,
     required this.child,
     this.onSave,
-    this.saving = false,
+    this.save = kFileNotSaving,
     this.autoHideDelay = kVideoControlsAutoHide,
   });
 
@@ -94,8 +95,8 @@ class VideoPlaybackControls extends ConsumerStatefulWidget {
   /// Saves the clip; null leaves the save button out of the bar.
   final VoidCallback? onSave;
 
-  /// Whether a save of this clip is already running.
-  final bool saving;
+  /// Where a save of this clip is.
+  final FileSave save;
 
   /// [kVideoControlsAutoHide], except in a test, which shrinks it so a
   /// widget test never has to sit through a real three-second wait.
@@ -388,7 +389,7 @@ class _VideoPlaybackControlsState extends ConsumerState<VideoPlaybackControls>
               scrubMs: _scrubMs,
               volume: _volume,
               isFullscreen: widget.isFullscreen,
-              saving: widget.saving,
+              save: widget.save,
               low: low,
               onPlayPause: _togglePlay,
               onScrub: _scrub,

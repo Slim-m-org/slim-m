@@ -71,6 +71,7 @@ final _surfaces = <String, ({_Surface build, bool hasAvatar})>{
   ),
   'thread row': (
     build: () => ThreadRow(
+      channelId: 'c1',
       router: _router,
       thread: const api.ThreadListItem(
         id: 't1',

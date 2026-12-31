@@ -2,14 +2,17 @@
 /// A voice session's read of how the call's audio is doing.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:slimm_api/api.dart' show LogLevel;
+import 'package:slimm_api/api.dart' show AppLog, LogLevel, LogTag;
 
 import 'audio_glitch_watch.dart';
 import 'audio_stats.dart';
 import 'call_diagnostics.dart';
 import 'call_link.dart';
+import 'call_ping_share.dart';
 import 'call_stats.dart';
 import 'join_audio_probe.dart';
 import 'voice_health.dart';
@@ -36,7 +39,9 @@ class VoiceHealthWatchHost {
 class VoiceHealthWatch {
   VoiceHealthWatch(this._host, {DateTime Function()? clock})
       : _clock = clock ?? DateTime.now,
-        _pulse = SignalPulse(clock: clock);
+        _pulse = SignalPulse(clock: clock) {
+    health.pings.send = (data) => unawaited(_sendPing(data));
+  }
 
   final VoiceHealthWatchHost _host;
   final DateTime Function() _clock;
@@ -52,7 +57,6 @@ class VoiceHealthWatch {
     nameOf: _nameOf,
     local: _localVoiceStats,
     shareSources: _remoteShareStats,
-    localIdOf: () => _host.room()?.localParticipant?.identity ?? 'local',
     health: health,
     log: _log,
     note: diagnostics.noteHealthLine,
@@ -60,6 +64,24 @@ class VoiceHealthWatch {
 
   final _mediaSource = MediaSourceNote();
   final SignalPulse _pulse;
+
+  /// Takes a data message; true when [event] was one.
+  bool heard(lk.RoomEvent event) {
+    if (event is! lk.DataReceivedEvent) return false;
+    health.pings.receive(event.participant?.identity, event.topic, event.data);
+    return true;
+  }
+
+  /// Only for a member the call already lets send data; anybody else shares no ping.
+  Future<void> _sendPing(List<int> data) async {
+    final me = _host.room()?.localParticipant;
+    if (me == null || !me.permissions.canPublishData) return;
+    try {
+      await me.publishData(data, reliable: false, topic: kPingTopic);
+    } on Object catch (error, stack) {
+      AppLog.swallowed(LogTag.voice, 'Ping not shared', error, stack);
+    }
+  }
 
   void _log(String line, {LogLevel level = LogLevel.info}) {
     diagnostics.noteHealthLine(line);

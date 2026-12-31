@@ -4,7 +4,7 @@
 use super::{VoiceError, VoiceService, finish_answered_call};
 use crate::hub::{Event, Hub};
 use crate::ids::{ChannelId, UserId};
-use crate::store::Store;
+use crate::store::{Store, now_ms};
 
 /// Takes `user_id` off the call in `channel_id` and gives a call nobody is left on its length.
 ///
@@ -24,4 +24,12 @@ pub(crate) async fn take_out(
     }
     finish_answered_call(store, hub, voice, channel_id).await;
     removed
+}
+
+/// Writes down that `channel_id`'s call ended for `user_id`, so an app that missed it stays out.
+/// Call it before anyone hears of the end; best effort, like [`take_out`].
+pub(crate) async fn note_call_ended(store: &Store, channel_id: ChannelId, user_id: UserId) {
+    if let Err(err) = store.end_call_for(user_id, channel_id, now_ms()).await {
+        tracing::warn!(%err, %channel_id, "could not write down that a call ended");
+    }
 }

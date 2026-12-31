@@ -24,7 +24,7 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../accounts/providers/account_providers.dart';
-import '../../composer/providers/composer_extent.dart';
+import '../../../providers/composer_extent.dart';
 import '../../discord_sync/providers/discord_reply.dart';
 import '../../messages/providers/message_editing.dart';
 import '../../messages/providers/message_selection.dart';

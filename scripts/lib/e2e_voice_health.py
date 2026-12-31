@@ -112,7 +112,7 @@ def hint_turns_on_under_loss_and_off_after(a, b):
             c.wait_for(HINT, timeout=90)
             print(f"  {c.name}: hint after {time.time() - started:.0f}s")
             c.shot("voice-health-hint")
-            print(f"  {c.name}: the tile hint showed under {LOSSY}")
+            print(f"  {c.name}: the hint showed under {LOSSY}")
     finally:
         _netem("tc qdisc del dev eth0 root 2>/dev/null; true")
     for c in (a, b):
