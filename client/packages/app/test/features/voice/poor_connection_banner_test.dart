@@ -27,11 +27,11 @@ VoiceParticipant _who(String id, {bool local = false}) => VoiceParticipant(
   isScreenSharing: false,
 );
 
-Future<ValueNotifier<Set<String>>> _pump(
+Future<ValueNotifier<ConnectionCause?>> _pump(
   WidgetTester tester,
-  Set<String> poor,
+  ConnectionCause? cause,
 ) async {
-  final notifier = ValueNotifier<Set<String>>(poor);
+  final notifier = ValueNotifier<ConnectionCause?>(cause);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -39,7 +39,7 @@ Future<ValueNotifier<Set<String>>> _pump(
           _who('me', local: true),
           _who('bob'),
         ]),
-        poorConnectionsProvider.overrideWith(
+        connectionCauseProvider.overrideWith(
           (ref) => ListenableState(notifier),
         ),
       ],
@@ -62,32 +62,38 @@ void main() {
   const text = 'Your connection is unstable.';
 
   testWidgets('nothing shows while all is well', (tester) async {
-    await _pump(tester, {});
-    expect(find.text(text), findsNothing);
+    await _pump(tester, null);
+    expect(find.byKey(poorConnectionBannerKey), findsNothing);
   });
 
-  testWidgets('our own bad connection is said in words', (tester) async {
-    await _pump(tester, {'me'});
-    expect(
-      find.descendant(
-        of: find.byKey(poorConnectionBannerKey),
-        matching: find.text(text),
-      ),
-      findsOneWidget,
-    );
-  });
+  for (final (cause, words) in const [
+    (ConnectionCause.connection, text),
+    (ConnectionCause.device, 'This device is too busy for clear sound.'),
+    (ConnectionCause.unclear, 'The connection is unstable.'),
+  ]) {
+    testWidgets('$cause is said in words', (tester) async {
+      await _pump(tester, cause);
+      expect(
+        find.descendant(
+          of: find.byKey(poorConnectionBannerKey),
+          matching: find.text(words),
+        ),
+        findsOneWidget,
+      );
+    });
+  }
 
-  testWidgets('someone else being poor is not our banner', (tester) async {
-    await _pump(tester, {'bob'});
-    expect(find.text(text), findsNothing);
+  testWidgets('one person being poor is not our banner', (tester) async {
+    await _pump(tester, ConnectionCause.person);
+    expect(find.byKey(poorConnectionBannerKey), findsNothing);
   });
 
   testWidgets('the banner goes away when the connection recovers', (
     tester,
   ) async {
-    final poor = await _pump(tester, {'me'});
+    final cause = await _pump(tester, ConnectionCause.connection);
     expect(find.text(text), findsOneWidget);
-    poor.value = {};
+    cause.value = null;
     await tester.pump();
     expect(find.text(text), findsNothing);
   });
@@ -106,8 +112,8 @@ void main() {
           (ref, channelId) =>
               const Stream<List<VoiceRosterParticipant>>.empty(),
         ),
-        poorConnectionsProvider.overrideWith(
-          (ref) => ListenableState(ValueNotifier({'me'})),
+        connectionCauseProvider.overrideWith(
+          (ref) => ListenableState(ValueNotifier(ConnectionCause.connection)),
         ),
       ],
     );

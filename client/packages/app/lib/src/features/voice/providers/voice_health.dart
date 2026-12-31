@@ -25,7 +25,18 @@ class ListenableState<T> extends StateNotifier<T> {
   }
 }
 
-/// Identities whose audio is breaking up right now; empty while all is well.
+/// Whose trouble breaking-up audio is; null while all is well.
+final connectionCauseProvider =
+    StateNotifierProvider.autoDispose<
+      ListenableState<ConnectionCause?>,
+      ConnectionCause?
+    >(
+      (ref) => ListenableState(
+        ref.watch(voiceControllerProvider.notifier).health.cause,
+      ),
+    );
+
+/// People whose own audio is breaking up while others' is fine.
 final poorConnectionsProvider =
     StateNotifierProvider<ListenableState<Set<String>>, Set<String>>(
       (ref) => ListenableState(

@@ -67,9 +67,7 @@ void main() {
     expect(lines.single, contains('Ann'));
   });
 
-  test('our own poor flag carries the identity as it is at sample time',
-      () async {
-    var identity = 'local';
+  test('our own poor send is told as our connection, marking nobody', () async {
     AudioSendSample at(int s) => AudioSendSample(
           timestampMs: s * 1000,
           packetsSent: s * 50,
@@ -80,16 +78,15 @@ void main() {
     final watch = AudioGlitchWatch(
       sources: () => {},
       local: () async => at(second),
-      localIdOf: () => identity,
       log: (m, {LogLevel level = LogLevel.info}) {},
     );
-    identity = 'me';
 
     await watch.sample();
     second = 5;
     await watch.sample();
 
-    expect(watch.health.poorConnections.value, {'me'});
+    expect(watch.health.cause.value, ConnectionCause.connection);
+    expect(watch.health.poorConnections.value, isEmpty);
   });
 
   test('a healthy minute is noted for diagnostics but kept out of the log',

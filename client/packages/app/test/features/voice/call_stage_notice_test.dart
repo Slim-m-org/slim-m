@@ -85,7 +85,7 @@ class _Call {
   final WidgetTester tester;
   final FakeSession session;
   final harness = VoiceHarness();
-  final poor = ValueNotifier(<String>{});
+  final poor = ValueNotifier<ConnectionCause?>(null);
   late final VoiceController controller;
 
   Future<void> start(Size size, {double textScale = 1, String? heardBy}) async {
@@ -100,7 +100,7 @@ class _Call {
           (ref, channelId) =>
               const Stream<List<VoiceRosterParticipant>>.empty(),
         ),
-        poorConnectionsProvider.overrideWith((ref) => ListenableState(poor)),
+        connectionCauseProvider.overrideWith((ref) => ListenableState(poor)),
         callRosterGapProvider.overrideWith(_Gap.new),
         callAudioProvider.overrideWith(() => _Audio(heardBy)),
       ],
@@ -352,7 +352,7 @@ void main() {
   _onCall('one shows at a time, and closing it gives the next its turn', wide, (
     call,
   ) async {
-    call.poor.value = {'user-1'};
+    call.poor.value = ConnectionCause.connection;
     await call.settle();
     expect(find.text(_poor), findsOneWidget);
 
@@ -417,7 +417,7 @@ void main() {
   _onCall('no sound at all comes before what only failed or is slow', wide, (
     call,
   ) async {
-    call.poor.value = {'user-1'};
+    call.poor.value = ConnectionCause.connection;
     await call.connecting('Ada');
     expect(find.textContaining('Ada is in the call'), findsOneWidget);
     expect(find.text(_poor), findsNothing);
@@ -481,14 +481,14 @@ void main() {
       return (box! as RenderAnimatedOpacity).opacity.value;
     }
 
-    call.poor.value = {'user-1'};
+    call.poor.value = ConnectionCause.connection;
     await call.tester.pump();
     await call.tester.pump();
     expect(shown(), lessThan(0.1));
     await call.settle();
     expect(shown(), 1);
 
-    call.poor.value = {};
+    call.poor.value = null;
     await call.tester.pump();
     await call.tester.pump(AppMotion.base ~/ 2);
     expect(shown(), allOf(greaterThan(0), lessThan(1)));

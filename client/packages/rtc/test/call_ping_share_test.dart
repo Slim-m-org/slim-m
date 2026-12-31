@@ -130,42 +130,44 @@ void main() {
     test('their ping and their loss over the last few seconds', () {
       health.observeRemote('bo', 'Bo', _heard(0));
       health.observeRemote('bo', 'Bo', _heard(1, lost: 100));
-      expect(
-          health.readingFor('bo'), (own: false, pingMs: null, lossShare: 0.4));
+      expect(health.readingFor('bo'),
+          (cause: ConnectionCause.person, pingMs: null, lossShare: 0.4));
       hear('bo', 240);
       for (var i = 2; i <= 1 + kRecentLossSpan.inSeconds ~/ 5; i++) {
         health.observeRemote('bo', 'Bo', _heard(i, lost: 100));
       }
-      expect(health.readingFor('bo'), (own: false, pingMs: 240, lossShare: 0));
+      expect(health.readingFor('bo'),
+          (cause: ConnectionCause.person, pingMs: 240, lossShare: 0));
     });
 
     test('says nothing it does not know', () {
-      expect(
-          health.readingFor('bo'), (own: false, pingMs: null, lossShare: null));
+      expect(health.readingFor('bo'),
+          (cause: ConnectionCause.person, pingMs: null, lossShare: null));
     });
 
     test('our own numbers when what we send is poor', () {
-      health.observeLocal('me', _sent(0, rtt: 600));
-      health.observeLocal('me', _sent(1, rtt: 600, lost: 25));
+      health.observeLocal(_sent(0, rtt: 600));
+      health.observeLocal(_sent(1, rtt: 600, lost: 25));
       final reading = health.readingFor('bo');
-      expect(reading.own, isTrue);
+      expect(reading.cause, ConnectionCause.connection);
       expect(reading.pingMs, 600);
       expect(reading.lossShare, closeTo(25 / 275, 0.001));
     });
 
-    test('our own when everybody else is breaking up, not when one is', () {
+    test('a shared cause once everybody else is breaking up, not when one is',
+        () {
       void sample(String id, int five, double made) =>
           health.observeRemote(id, id, _heard(five, made: made));
       for (var i = 0; i <= 2; i++) {
         sample('bo', i, i * 1.0);
         sample('cy', i, 0);
       }
-      expect(health.readingFor('bo').own, isFalse);
+      expect(health.readingFor('bo').cause, ConnectionCause.person);
       for (var i = 3; i <= 5; i++) {
         sample('bo', i, i * 1.0);
         sample('cy', i, (i - 2) * 1.0);
       }
-      expect(health.readingFor('bo').own, isTrue);
+      expect(health.readingFor('bo').cause, ConnectionCause.device);
     });
 
     test('the end of a call forgets what was heard', () {

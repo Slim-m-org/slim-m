@@ -17,16 +17,13 @@ import 'package:slimm_rtc/rtc.dart';
 import '../../../widgets/message_context_menu_layout.dart'
     show menuScreenMargin;
 import '../providers/voice_health.dart';
-import 'call_tile_badges.dart' show kTileBadgeSize;
+import 'call_tile_badges.dart' show connectionCauseText, kTileBadgeSize;
 
 /// The unstable-connection glyph on a call tile, for tests to find.
 const poorConnectionBadgeKey = ValueKey('participant-poor-connection-badge');
 
 /// The open card, for tests to find.
 const connectionCardKey = ValueKey('connection-card');
-
-const ownConnectionTitle = 'Your connection is unstable';
-const _theirs = 'Connection is unstable';
 
 const double _cardWidth = 220;
 
@@ -54,6 +51,7 @@ class ConnectionCard extends ConsumerWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final reading = ref.watch(connectionReadingProvider(participant.identity));
     final numbers = connectionNumbers(reading);
+    final theirs = reading.cause == ConnectionCause.person;
     // Full width, or a menu centers a column as narrow as its longest line.
     return SizedBox(
       width: double.infinity,
@@ -64,12 +62,12 @@ class ConnectionCard extends ConsumerWidget {
         spacing: AppSpacing.s4,
         children: [
           Text(
-            reading.own ? ownConnectionTitle : participant.name,
+            theirs ? participant.name : connectionCauseText(reading.cause),
             style: AppText.ui.copyWith(color: tokens.textPrimary),
           ),
-          if (numbers != null || !reading.own)
+          if (numbers != null || theirs)
             Text(
-              numbers ?? _theirs,
+              numbers ?? connectionCauseText(ConnectionCause.person),
               style: AppText.caption.copyWith(color: tokens.textSecondary),
             ),
         ],

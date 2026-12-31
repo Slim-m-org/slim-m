@@ -26,7 +26,7 @@ const _bob = VoiceParticipant(
   isScreenSharing: false,
 );
 
-const _theirs = (own: false, pingMs: 240, lossShare: 0.06);
+const _theirs = (cause: ConnectionCause.person, pingMs: 240, lossShare: 0.06);
 
 final _poor = ValueNotifier<Set<String>>({'user-bob'});
 final _reading = StateProvider<ConnectionReading>((ref) => _theirs);
@@ -261,17 +261,25 @@ void main() {
       await tester.pump();
     }
 
-    await read((own: false, pingMs: null, lossShare: 0.12));
+    await read((cause: ConnectionCause.person, pingMs: null, lossShare: 0.12));
     expect(find.text('Lost 12%'), findsOneWidget);
-    await read((own: false, pingMs: 90, lossShare: null));
+    await read((cause: ConnectionCause.person, pingMs: 90, lossShare: null));
     expect(find.text('Ping 90 ms'), findsOneWidget);
-    await read((own: false, pingMs: null, lossShare: null));
+    await read((cause: ConnectionCause.person, pingMs: null, lossShare: null));
     expect(find.text('Connection is unstable'), findsOneWidget);
-    await read((own: true, pingMs: 610, lossShare: 0.09));
-    expect(find.text(ownConnectionTitle), findsOneWidget);
+    await read((
+      cause: ConnectionCause.connection,
+      pingMs: 610,
+      lossShare: 0.09,
+    ));
+    expect(find.text('Your connection is unstable'), findsOneWidget);
     expect(find.text('Ping 610 ms · Lost 9%'), findsOneWidget);
-    await read((own: true, pingMs: null, lossShare: null));
-    expect(find.text(ownConnectionTitle), findsOneWidget);
+    await read((
+      cause: ConnectionCause.connection,
+      pingMs: null,
+      lossShare: null,
+    ));
+    expect(find.text('Your connection is unstable'), findsOneWidget);
     expect(find.text('Connection is unstable'), findsNothing);
   });
 
@@ -289,7 +297,11 @@ void main() {
         window: window,
         tile: tile,
         scale: scale,
-        reading: (own: true, pingMs: 10000, lossShare: 1),
+        reading: (
+          cause: ConnectionCause.connection,
+          pingMs: 10000,
+          lossShare: 1,
+        ),
       );
       final mouse = await _hover(tester);
       expect(screen.contains(_card(tester).topLeft), isTrue);

@@ -105,6 +105,7 @@ export 'src/video_stall_watchdog.dart' show VideoTileHealth;
 export 'src/video_subscription_culler.dart';
 export 'src/voice_health.dart'
     show
+        ConnectionCause,
         ConnectionReading,
         VoiceHealth,
         kPoorConcealmentShare,

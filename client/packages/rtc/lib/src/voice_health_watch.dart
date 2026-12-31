@@ -57,7 +57,6 @@ class VoiceHealthWatch {
     nameOf: _nameOf,
     local: _localVoiceStats,
     shareSources: _remoteShareStats,
-    localIdOf: () => _host.room()?.localParticipant?.identity ?? 'local',
     health: health,
     log: _log,
     note: diagnostics.noteHealthLine,

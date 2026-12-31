@@ -12,15 +12,16 @@ import 'package:slimm_rtc/rtc.dart';
 import 'raised_hand_pill.dart';
 import 'stage_cover.dart';
 
-/// What a poor-connection mark says about [p], on a tile or a roster avatar.
-String poorConnectionLabel(VoiceParticipant p) =>
-    p.isLocal ? 'your connection is unstable' : 'connection is unstable';
+/// What a poor-connection mark says, on a tile or a roster avatar.
+const poorConnectionLabel = 'connection is unstable';
 
-/// [poorConnectionLabel] as a sentence, for text a person reads.
-String poorConnectionMessage(VoiceParticipant p) {
-  final label = poorConnectionLabel(p);
-  return '${label[0].toUpperCase()}${label.substring(1)}.';
-}
+/// [cause] in words; `person` is only ever said by a mark on their tile.
+String connectionCauseText(ConnectionCause cause) => switch (cause) {
+  ConnectionCause.person => 'Connection is unstable',
+  ConnectionCause.connection => 'Your connection is unstable',
+  ConnectionCause.device => 'This device is too busy for clear sound',
+  ConnectionCause.unclear => 'The connection is unstable',
+};
 
 /// The deafened glyph on a call tile, for tests to find.
 const deafenedBadgeKey = ValueKey('participant-deafened-badge');
