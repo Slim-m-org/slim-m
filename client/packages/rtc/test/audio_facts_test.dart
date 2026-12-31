@@ -2,6 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:slimm_rtc/src/audio_facts.dart';
 import 'package:slimm_rtc/src/audio_facts_parse.dart';
+import 'package:slimm_rtc/src/audio_facts_reader.dart';
 
 /// Recorded from `pactl -f json list sources` (PipeWire 1.6, pactl 17).
 const _sources = '''
@@ -175,5 +176,27 @@ void main() {
       'audio-facts codec: opus red=on fec=on dtx=off target=48kbps',
     );
     expect(codecLine(const []), isNull);
+  });
+
+  test("macOS's \"default\" entry and its twin are one device", () {
+    Map<String, Object> mic(String id, String name, {bool isDefault = false}) =>
+        {'id': id, 'default': isDefault, 'name': name, 'rate': 48000};
+    final raw = {
+      'inputs': [
+        mic('uid-a', 'Desk mic'),
+        mic('default', 'Desk mic', isDefault: true),
+        mic('uid-b', 'Webcam'),
+      ],
+    };
+    for (final chosen in [null, 'default']) {
+      final found = parseNativeSnapshot('macos', raw, chosenInput: chosen);
+      expect(found.inputs.keys, ['uid-a', 'uid-b']);
+      expect(found.inputId, 'uid-a');
+    }
+    // Alone it is all there is to go by.
+    final alone = parseNativeSnapshot('macos', {
+      'inputs': [mic('default', 'Desk mic', isDefault: true)],
+    });
+    expect(alone.inputId, 'default');
   });
 }

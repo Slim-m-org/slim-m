@@ -3,6 +3,7 @@
 /// the capture track in a browser, the runner's `slimm/audio_facts` channel elsewhere.
 library;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException;
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -128,12 +129,19 @@ AudioSnapshot parseNativeSnapshot(
 }) {
   (Map<String, DeviceFacts>, String?) side(String key, String? chosen) {
     final found = <String, DeviceFacts>{};
+    final devices = [
+      ...(raw[key] as List? ?? const []).whereType<Map<dynamic, dynamic>>(),
+    ];
     var inUse = chosen;
-    for (final device
-        in (raw[key] as List? ?? const []).whereType<Map<dynamic, dynamic>>()) {
+    for (final device in devices) {
       final id = '${device['id']}';
       found[id] = parseNativeFacts(platform, device);
       if (chosen == null && device['default'] == true) inUse = id;
+    }
+    // macOS lists the default device twice; its own id stands for both.
+    if (_defaultTwin(devices) case final twin?) {
+      found.remove('default');
+      if (inUse == 'default') inUse = twin;
     }
     return (found, inUse);
   }
@@ -148,4 +156,16 @@ AudioSnapshot parseNativeSnapshot(
     inputPicked: chosenInput != null,
     outputPicked: chosenOutput != null,
   );
+}
+
+String? _defaultTwin(List<Map<dynamic, dynamic>> devices) {
+  Map<dynamic, dynamic> facts(Map<dynamic, dynamic> device) => {...device}
+    ..remove('id')
+    ..remove('default');
+  final standard = devices.where((d) => d['id'] == 'default').firstOrNull;
+  if (standard == null) return null;
+  final wanted = facts(standard);
+  final twin =
+      devices.where((d) => d['id'] != 'default' && mapEquals(facts(d), wanted));
+  return twin.isEmpty ? null : '${twin.first['id']}';
 }
