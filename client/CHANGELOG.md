@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.178.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.177.0...client-v0.178.0) (2027-01-01)
+
+
+### Features
+
+* read messages offline, Studio microphone, phone quality notice ([#2774](https://github.com/Slim-m-org/slim-m/issues/2774)) ([410d1e3](https://github.com/Slim-m-org/slim-m/commit/410d1e35958ad78e96a8d035107f4ac30248d8bd))
+
 ## [0.177.0](https://github.com/Slim-m-org/slim-m/compare/client-v0.176.0...client-v0.177.0) (2026-12-31)
 
 
