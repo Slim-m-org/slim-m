@@ -56,6 +56,7 @@ class AppInput extends StatefulWidget {
     this.minLines,
     this.maxLines,
     this.quiet = false,
+    this.scrollPadding = const EdgeInsets.all(20),
   });
 
   final TextEditingController? controller;
@@ -133,6 +134,9 @@ class AppInput extends StatefulWidget {
   /// A hairline instead of the strong outline at rest, for a search field led by
   /// its own icon, where the fill and the icon already say what it is.
   final bool quiet;
+
+  /// Room kept clear around the field when focus scrolls it above the keyboard.
+  final EdgeInsets scrollPadding;
 
   @override
   State<AppInput> createState() => _AppInputState();
@@ -345,6 +349,7 @@ class _AppInputState extends State<AppInput> {
 
   Widget _textField(AppTokens tokens, TextStyle textStyle) {
     return TextField(
+      scrollPadding: widget.scrollPadding,
       controller: widget.controller,
       focusNode: _focusNode,
       // Live Text is noise in every field here; see its own library.
