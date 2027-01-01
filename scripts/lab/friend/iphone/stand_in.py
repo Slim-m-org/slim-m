@@ -183,7 +183,7 @@ def serve(folder):
 
 def sox(words):
     """Says a file, or keeps still until it is told to end and then gives all that was heard."""
-    if words[1] != "-t":
+    if "-" not in words:  # Only a recording writes to the pipe.
         ask("say", path=words[1])
         return
     ask("tape", on=True)
