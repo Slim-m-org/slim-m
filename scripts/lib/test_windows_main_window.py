@@ -115,7 +115,7 @@ class DartAndRunnerAgree(unittest.TestCase):
         body = main[main.index("Future<void> main("):]
         self.assertIn("await startPlatform(", body)
         # Nothing may precede the claim in main() except the binding it hands over.
-        self.assertLess(body.index("ensureInitialized()"), body.index("startPlatform("))
+        self.assertLess(body.index("ensureAppBinding()"), body.index("startPlatform("))
         self.assertLess(body.index("startPlatform("), body.index("createAccountHost("))
         startup = strip_c_comments((APP / "lib" / "src" / "desktop" / "platform_startup.dart").read_text())
         steps = startup[startup.index("Future<DesktopWindowShell> startPlatform("):]
