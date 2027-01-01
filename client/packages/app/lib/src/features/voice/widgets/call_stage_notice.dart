@@ -25,6 +25,7 @@ import 'call_privacy_notices.dart';
 import 'call_stage_header.dart';
 import 'local_screen_share_banner.dart';
 import 'mic_failure_banner.dart';
+import 'phone_quality_notice.dart';
 import 'poor_connection_banner.dart';
 import 'raised_hand_notices.dart';
 import 'share_paused_notice.dart';
@@ -99,6 +100,7 @@ class _CallStageNoticeState extends ConsumerState<CallStageNotice> {
       if (channelId != null) ?callLeftOutNotice(ref, channelId, _close),
       ?pendingPeersNotice(gap.connecting, _close),
       ?poorConnectionNotice(ref, _close),
+      ?phoneQualityNotice(ref),
     ];
   }
 

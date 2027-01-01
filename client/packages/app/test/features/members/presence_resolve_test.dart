@@ -10,6 +10,7 @@ import 'package:slimm_app/src/features/members/providers/presence_controller.dar
 import 'package:slimm_app/src/features/members/providers/presence_elsewhere.dart';
 import 'package:slimm_app/src/features/members/providers/presence_view.dart';
 import 'package:slimm_app/src/providers/providers.dart';
+import 'package:slimm_app/src/sync/providers/shown_sync_status.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../support/call_header_fixture.dart' show FakePresence;
@@ -165,15 +166,26 @@ void main() {
       accessExpiresAt: 0,
     );
 
-    ProviderContainer container(Map<String, api.PresenceState> seed) =>
-        ProviderContainer(
-          overrides: [
-            sessionProvider.overrideWithValue(api.SessionStore(tokens: tokens)),
-            presenceControllerProvider.overrideWith(
-              (ref) => FakePresence(ref, seed),
-            ),
-          ],
-        );
+    ProviderContainer container(
+      Map<String, api.PresenceState> seed, {
+      bool offline = false,
+    }) => ProviderContainer(
+      overrides: [
+        sessionProvider.overrideWithValue(api.SessionStore(tokens: tokens)),
+        presenceControllerProvider.overrideWith(
+          (ref) => FakePresence(ref, seed),
+        ),
+        // No server is reached from here, which is not what is asked.
+        saysOfflineProvider.overrideWithValue(offline),
+      ],
+    );
+
+    test('offline, nobody sees a choice, and the menu keeps it', () {
+      final c = container({'me': api.PresenceState.dnd}, offline: true);
+      addTearDown(c.dispose);
+      expect(c.read(presenceForProvider('me')), AppPresence.offline);
+      expect(c.read(ownPresenceProvider), AppPresence.dnd);
+    });
 
     test('one rule answers for the caller and for everybody else', () {
       final c = container({'other': api.PresenceState.away});

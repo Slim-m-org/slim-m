@@ -335,6 +335,8 @@ Booting in the background does not pay on these 3-core runners, since the boot s
 A booted simulator also keeps its own daemons busy (`diagnosticd`, `ApplePushService`, `SpringBoard`: about seven CPU-minutes over one 15 minute job), so it is shut down (13 s) before the release device build: that build's Xcode phase took 421 s with it left running and 321 s with it shut down, one run each, so that is a hint more than a measurement.
 The shutdown is best-effort, since simctl exits 149 for a device that is no longer booted and a cleanup step must not turn a required check red.
 The xcodebuild steps pipe only stdout through xcpretty, which drops every line it does not recognize, `Testing failed:` among them.
+The script shuts the simulator down when it ends: on 2026-12-31 three jobs whose steps had all passed stayed at "Complete job" until their time limit, where a good run ends the simulator's leftover processes.
+
 `run xctest` is `scripts/ios-xctest.sh`: it stops a run in which no test has started after 14 minutes (a healthy one is usually silent for 5 to 7 while the app launches, and has been for 11.5) or which prints nothing for 3 minutes after that, then shuts down, erases and boots the simulator and tries once more with the same limits, also on exit 70, so a hang costs about 32 minutes against the step's 40; a failing test is never run twice.
 Every `simctl` call there has its own limit, since an unbounded shutdown once hung a green job for an hour, and `scripts/lib/test_ios_xctest_retry.py` runs it against fake tools.
 A job that dies with "the hosted runner lost communication with the server" is not a test failure and no step can catch it: rerun the failed job, and dispatch `release.yml` again if `verify-client-ci` already failed on it.
@@ -954,6 +956,8 @@ Both jobs also run `.github/actions/release-supervisor-image`, which does the sa
 It signs the manifest-list digest, which covers both arch images and every tag that resolves to it.
 
 It also requires that *every* arch actually built, and that requirement has to be written out.
+Its limit is 60 minutes: the arm64 build takes 17 to 30, starts without a cache on purpose, and once hit a 30 minute limit seconds before its last push.
+
 `server-image` is a `fail-fast: false` matrix, so one arch can fail while the other succeeds.
 A job carrying any `if:` at all loses GitHub's implicit "every need succeeded" gate, and `server-image-merge`'s condition named only `verify-server-ci` - so a failed arch left it assembling a manifest out of whichever digests did arrive.
 That publishes a **single-arch** image under the version tag, `sha-<commit>` and, when `decide-latest-tag.sh` allows it, `latest`, with the job green and nothing saying an architecture is missing.
@@ -1166,6 +1170,8 @@ Before merging a change to this file, dispatch it from the branch against the ne
 Both desktop jobs and the signing jobs name the `release` environment, whose deployment rules, once the owner sets them to `main`, `client-v*` and `server-v*` tags, mean a branch dispatch builds and attaches nothing until the owner allows that branch for the run; the manifest is not signed from a branch.
 
 ## main-builds
+
+Every step that pushes an image goes through `.github/actions/push-image`, which tries a second time on the same runner because GHCR now and then refuses a finished image (`blob unknown to registry`); `scripts/lib/test_image_pushes_try_twice.py` holds that.
 
 ### What triggers it, and the one filter step that replaces two workflows
 

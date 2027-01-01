@@ -20,6 +20,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     ClipboardImageChannel.register(with: flutterViewController.engine.binaryMessenger)
     AutostartChannel.register(with: flutterViewController.engine.binaryMessenger)
+    AudioFactsChannel.register(with: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimm_design_system/design_system.dart';
 
+import '../../../sync/providers/shown_sync_status.dart';
 import '../../../sync/providers/sync_status.dart';
 import '../../../widgets/floating_clearance.dart';
 import '../../channels/providers/channel_history.dart';
@@ -37,7 +38,11 @@ class TranscriptTopSlot extends ConsumerWidget {
     required this.channelIsVoice,
     this.dmAudience = DmAudience.pair,
     required this.threadParent,
+    this.holdsFirst = false,
   });
+
+  /// Whether the channel's first message is loaded, so nothing can be earlier.
+  final bool holdsFirst;
 
   final String channelId;
   final ChannelHistory history;
@@ -52,7 +57,16 @@ class TranscriptTopSlot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!history.atStart) {
+      // A page asked of a server that was silent may never be answered.
+      ref.listen(saysOfflineProvider, (was, now) {
+        if (was == true && !now) {
+          ref.read(channelHistoryProvider(channelId).notifier).askAgain();
+        }
+      });
+      final offline = ref.watch(saysOfflineProvider);
+      if (offline && holdsFirst) return const SizedBox.shrink();
       return HistoryTopAffordance(
+        offline: offline,
         failed: history.failed,
         loading: history.loading,
         onRetry: onRetryOlder,

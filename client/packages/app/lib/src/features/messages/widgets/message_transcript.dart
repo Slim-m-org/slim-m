@@ -329,6 +329,7 @@ class _MessageTranscriptState extends State<MessageTranscript> {
       channelIsVoice: widget.channelIsVoice,
       dmAudience: widget.dmAudience,
       threadParent: widget.threadParent,
+      holdsFirst: messages.any((m) => m.seq == 1),
     );
     // Shrink-wrapped, a thread lays out every row: affordable only while it is short.
     final shrinkWrap =

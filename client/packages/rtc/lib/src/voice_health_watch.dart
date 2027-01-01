@@ -15,6 +15,7 @@ import 'call_link.dart';
 import 'call_ping_share.dart';
 import 'call_stats.dart';
 import 'join_audio_probe.dart';
+import 'voice_audio_facts.dart';
 import 'voice_health.dart';
 import 'voice_models.dart';
 
@@ -24,6 +25,7 @@ class VoiceHealthWatchHost {
     required this.room,
     required this.diag,
     this.signalDirect = _never,
+    this.sent = _ignore,
   });
 
   final lk.Room? Function() room;
@@ -32,7 +34,11 @@ class VoiceHealthWatchHost {
   /// Whether the call's signalling socket went over the server's own network; see `SignalRoute`.
   final bool Function() signalDirect;
 
+  /// Hears each reading of what the microphone sends.
+  final void Function(AudioSendSample sample) sent;
+
   static bool _never() => false;
+  static void _ignore(AudioSendSample _) {}
 }
 
 /// Samples the call's audio stats into [health] and [diagnostics].
@@ -167,7 +173,9 @@ class VoiceHealthWatch {
     diagnostics.noteTransport(transport);
     _noteLink(room, transport);
     _mediaSource.note(entries, _host.diag);
-    return parseAudioSend(entries);
+    final sample = parseAudioSend(entries);
+    if (sample != null) _host.sent(sample);
+    return sample;
   }
 
   /// The path as a receiver sees it, for a listener with no microphone published.
@@ -210,9 +218,13 @@ class VoiceHealthWatch {
   /// Cancels the sampling timer without ending the call's history.
   void stop() => glitchWatch.stop();
 
+  /// The call's audio facts, looked at while a call is up.
+  VoiceAudioFacts? audioFacts;
+
   /// Samples while the call is up; the call's summary is logged when it ends,
   /// not when it is only reconnecting.
   void sync(VoiceSessionState state) {
+    audioFacts?.follow(state);
     switch (state) {
       case VoiceSessionState.connected:
         glitchWatch.start();

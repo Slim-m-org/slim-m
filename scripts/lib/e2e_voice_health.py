@@ -14,7 +14,8 @@ import e2e_labels as L
 LIVEKIT_CONTAINER = os.environ.get("E2E_LK_CONTAINER", "slimm-e2e-lk")
 # The jitter buffer is what crosses its 160 ms line; the old 20ms 30ms profile sat at 140-190 ms.
 LOSSY = "delay 100ms 200ms loss 20%"
-HINT = "connection is unstable"
+# A call of two rarely tells whose connection it is, and then the tile's mark blames nobody (docs/voice-health.md).
+HINT = re.compile("connection is unstable|the sound is breaking up", re.I)
 MINUTE_PREFIX = "[voice-health] last 60s"
 CONCEAL_LIMIT = 2
 # The call stays on screen for a minute before Troubleshooting is opened once.
@@ -109,8 +110,8 @@ def hint_turns_on_under_loss_and_off_after(a, b):
     try:
         started = time.time()
         for c in (a, b):
-            c.wait_for(HINT, timeout=90)
-            print(f"  {c.name}: hint after {time.time() - started:.0f}s")
+            seen = c.wait_for(HINT, timeout=90)
+            print(f"  {c.name}: hint after {time.time() - started:.0f}s: {HINT.search(seen['t']).group(0)}")
             c.shot("voice-health-hint")
             print(f"  {c.name}: the hint showed under {LOSSY}")
     finally:

@@ -16,8 +16,6 @@ import 'package:slimm_data/data.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../ids.dart';
-import '../../../providers/app_lifecycle.dart';
-import '../../accounts/providers/account_slot.dart';
 import '../../members/providers/blocks_controller.dart';
 import '../providers/arrival_readers.dart';
 import '../providers/channel_drafts.dart';
@@ -31,6 +29,7 @@ import '../../messages/providers/message_jump.dart';
 import '../../messages/providers/pending_reply.dart';
 import '../providers/mounted_channels.dart';
 import '../../../providers/providers.dart';
+import '../providers/reader_watches.dart';
 import '../../messages/providers/reply_mention_preference.dart';
 import '../../../routing/breakpoints.dart';
 import '../../discord_sync/providers/discord_reply.dart';
@@ -396,9 +395,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
     _startReply(pending);
   }
 
-  /// The same test `ViewingReporter` applies before telling the server a channel is open.
-  bool get _watched =>
-      ref.read(appFocusedProvider) && ref.read(accountActiveProvider);
+  bool get _watched => ref.read(readerWatchesProvider);
 
   void _markReadUpToLatest(int seq, int lastReadSeq, bool manuallyUnread) {
     // A search's context window is not the live channel, so its bottom is not the newest message.
@@ -444,8 +441,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen>
   Widget build(BuildContext context) {
     final storeAsync = ref.watch(storeProvider);
     final layout = LayoutClass.of(context);
-    ref.listen(appFocusedProvider, (_, _) => _readWhatArrivedUnwatched());
-    ref.listen(accountActiveProvider, (_, _) => _readWhatArrivedUnwatched());
+    ref.listen(readerWatchesProvider, (_, _) => _readWhatArrivedUnwatched());
     ref.listen(pendingReplyProvider, (_, _) => _takePendingReply());
     final blocked = ref.watch(blocksProvider.select((state) => state.ids));
 

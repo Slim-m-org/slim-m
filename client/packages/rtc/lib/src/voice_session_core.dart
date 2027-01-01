@@ -26,6 +26,7 @@ import 'join_audio_probe.dart';
 import 'join_timings.dart';
 import 'livekit_setup_log.dart';
 import 'mic_failure.dart';
+import 'microphone_sound.dart';
 import 'mic_port.dart';
 import 'mic_recovery.dart';
 import 'mic_release.dart';
@@ -38,6 +39,7 @@ import 'start_bitrate_room.dart';
 import 'video_orphans.dart';
 import 'video_quality.dart';
 import 'voice_audio_devices.dart';
+import 'voice_audio_facts_wiring.dart';
 import 'voice_audio_session.dart';
 import 'voice_call_flow.dart';
 import 'voice_health_watch.dart';
@@ -114,6 +116,7 @@ class VoiceSessionCore {
         room: () => flow.room,
         diag: diag,
         signalDirect: () => signal.direct,
+        sent: (sample) => micSound.noteSent(sample),
       ),
     );
     // An injected room has no native capture behind it to gate.
@@ -143,13 +146,29 @@ class VoiceSessionCore {
         diag: diag,
         reopenCapture: reopenCapture,
         mayConfigure: mayConfigureInputGate ?? () => true,
+        studioChanged: (on) => unawaited(micSound.setStudio(on)),
       ),
       gate: gate,
       mic: mic,
       switching: devices.switching,
     );
+    healthWatch.audioFacts = wireAudioFacts(
+      // Injected devices mean a test, which must not talk to the real sound server.
+      pulse:
+          pulse ?? (audioDevices == null ? PulseAudio() : PulseAudio.inert()),
+      devices: devices,
+      micGate: micGate,
+      listener: listener,
+      healthWatch: healthWatch,
+      mic: mic,
+      room: () => flow.room,
+      diag: diag,
+      onPhone: mobile ?? lk.lkPlatformIsMobile(),
+    );
     devices.switching.replaced = replaced;
     devices.switching.levelsNatively = () => micGate.levelsNatively;
+    devices.switching.studio = () => micGate.studio;
+    devices.switching.soundInAnswer = _soundInAnswer != null;
     final onPhone = mobile ?? lk.lkPlatformIsMobile();
     readiness = VoiceMicReadiness(
       VoiceMicReadinessHost(
@@ -325,6 +344,12 @@ class VoiceSessionCore {
     diag('[call-join] $line', level: level);
   }
 
+  late final micSound = LiveMicrophoneSound(open: () => mic.open, diag: diag);
+
+  /// Only where Studio exists; elsewhere the answer stays the server's.
+  LiveMicrophoneSound? get _soundInAnswer =>
+      supportsStudioMicrophone ? micSound : null;
+
   late final processing = VoiceProcessingControl(
     switching: devices.switching,
     mic: mic,
@@ -343,6 +368,7 @@ class VoiceSessionCore {
         devices.switching.roomOptions(receiveRoomOptions()),
         signal: signal,
         comeback: returns.current,
+        sound: _soundInAnswer,
       );
 
   lk.Room _buildSealedRoom(CallSeal seal) => buildSealedRoom(
@@ -350,6 +376,7 @@ class VoiceSessionCore {
         seal,
         signal: signal,
         comeback: returns.current,
+        sound: _soundInAnswer,
       );
 
   void noteError(Object error) => lastError = error;

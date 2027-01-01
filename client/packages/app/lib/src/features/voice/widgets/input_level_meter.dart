@@ -31,6 +31,7 @@ class InputLevelMeter extends StatelessWidget {
     required this.thresholdDb,
     required this.status,
     required this.onChanged,
+    this.gated = true,
     this.levelDb,
     this.auto = false,
     this.compact = false,
@@ -42,6 +43,9 @@ class InputLevelMeter extends StatelessWidget {
 
   /// Null makes the line read-only, as it is while [auto] moves it.
   final ValueChanged<double>? onChanged;
+
+  /// False where nothing is ever silenced, which leaves a plain level without a line.
+  final bool gated;
 
   /// Null until a reading has arrived.
   final double? levelDb;
@@ -121,31 +125,38 @@ class InputLevelMeter extends StatelessWidget {
             : _lineHeight;
         return Semantics(
           label: semanticLabel,
-          value: auto
+          value: !gated
+              ? null
+              : auto
               ? 'Automatic, ${thresholdDb.round()} dB'
               : '${thresholdDb.round()} dB',
-          slider: true,
-          increasedValue: '${(thresholdDb + 1).round()} dB',
-          decreasedValue: '${(thresholdDb - 1).round()} dB',
+          slider: gated,
+          increasedValue: adjustable ? '${(thresholdDb + 1).round()} dB' : null,
+          decreasedValue: adjustable ? '${(thresholdDb - 1).round()} dB' : null,
           onIncrease: adjustable ? () => _nudge(1) : null,
           onDecrease: adjustable ? () => _nudge(-1) : null,
           child: ExcludeSemantics(
-            child: _ValueOnAttention(
-              text: '${thresholdDb.round()} dB',
-              fraction: inputLevelFraction(thresholdDb),
-              canRequestFocus: adjustable,
-              onKeyEvent: _onKey,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) => _dragTo(d.localPosition.dx, width),
-                onHorizontalDragUpdate: (d) =>
-                    _dragTo(d.localPosition.dx, width),
-                child: SizedBox(
-                  height: hitHeight,
-                  child: _trackWithLine(tokens, width, hitHeight),
-                ),
-              ),
-            ),
+            child: !gated
+                ? SizedBox(
+                    height: hitHeight,
+                    child: _trackWithLine(tokens, width, hitHeight),
+                  )
+                : _ValueOnAttention(
+                    text: '${thresholdDb.round()} dB',
+                    fraction: inputLevelFraction(thresholdDb),
+                    canRequestFocus: adjustable,
+                    onKeyEvent: _onKey,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => _dragTo(d.localPosition.dx, width),
+                      onHorizontalDragUpdate: (d) =>
+                          _dragTo(d.localPosition.dx, width),
+                      child: SizedBox(
+                        height: hitHeight,
+                        child: _trackWithLine(tokens, width, hitHeight),
+                      ),
+                    ),
+                  ),
           ),
         );
       },
@@ -153,7 +164,7 @@ class InputLevelMeter extends StatelessWidget {
   }
 
   Widget _trackWithLine(AppTokens tokens, double width, double hitHeight) {
-    final lineX = inputLevelFraction(thresholdDb) * width;
+    final lineX = gated ? inputLevelFraction(thresholdDb) * width : 0.0;
     return Stack(
       alignment: Alignment.centerLeft,
       clipBehavior: Clip.none,
@@ -164,22 +175,23 @@ class InputLevelMeter extends StatelessWidget {
           levelDb: levelDb,
           dimmed: status == InputLevelStatus.muted,
         ),
-        AnimatedPositioned(
-          duration: AppMotion.fast,
-          curve: Curves.easeOut,
-          left: lineX - 2,
-          top: (hitHeight - _lineHeight) / 2,
-          bottom: (hitHeight - _lineHeight) / 2,
-          child: Container(
-            key: const ValueKey('input-threshold-line'),
-            width: 4,
-            decoration: BoxDecoration(
-              color: auto ? tokens.textSecondary : tokens.textPrimary,
-              borderRadius: BorderRadius.circular(2),
-              border: Border.all(color: tokens.surfaceBase),
+        if (gated)
+          AnimatedPositioned(
+            duration: AppMotion.fast,
+            curve: Curves.easeOut,
+            left: lineX - 2,
+            top: (hitHeight - _lineHeight) / 2,
+            bottom: (hitHeight - _lineHeight) / 2,
+            child: Container(
+              key: const ValueKey('input-threshold-line'),
+              width: 4,
+              decoration: BoxDecoration(
+                color: auto ? tokens.textSecondary : tokens.textPrimary,
+                borderRadius: BorderRadius.circular(2),
+                border: Border.all(color: tokens.surfaceBase),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

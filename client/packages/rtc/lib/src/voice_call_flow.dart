@@ -311,6 +311,7 @@ class VoiceCallFlow {
       noteTransport(_core.healthWatch.health.reconnect, event);
       _core.mic.onRoomEvent(event);
       _core.micRecovery.onRoomEvent(event);
+      _core.micSound.onRoomEvent(event);
       _core.videoOrphans.onRoomEvent(event);
       if (event is lk.RoomConnectedEvent && room == joining) _onAnswered();
       final replaced = audioReplacedBy(event);
@@ -509,6 +510,8 @@ class VoiceCallFlow {
     _core.mic.onRoomEvent(lk.RoomDisconnectedEvent());
     _core.readiness.release.reset();
     _core.healthWatch.stop();
+    // A disposed session never reaches idle, which ends it otherwise.
+    _core.healthWatch.audioFacts?.stop();
     _core.setupLog.stop();
     _core.micGate.strong.reset();
     _stopArrivalWatch?.call();

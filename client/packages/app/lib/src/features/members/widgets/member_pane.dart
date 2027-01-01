@@ -13,6 +13,8 @@ import 'package:slimm_api/api.dart' as api;
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../../permissions.dart';
+import '../../../sync/providers/shown_sync_status.dart';
+import '../../../widgets/answer_wait.dart';
 import '../../../widgets/load_error_block.dart';
 import '../../../providers/admin_providers.dart';
 import '../providers/member_presence.dart';
@@ -44,6 +46,8 @@ bool memberPaneWanted(WidgetRef ref, Size size) =>
     ref.watch(memberPaneVisibleProvider) &&
     (size.height >= kMemberPaneAutoOpenMinHeight ||
         ref.watch(memberPaneOpenedByHandProvider));
+
+const _noMembersYet = 'Members show when the server answers.';
 
 /// 236px, `--surface-sunken`, a left hairline: the design's right member pane.
 class AppMemberPane extends ConsumerWidget {
@@ -119,14 +123,16 @@ class AppMemberPane extends ConsumerWidget {
           ),
           Expanded(
             child: membersAsync.when(
-              loading: () =>
-                  const Center(child: AppSpinner(size: AppSpinnerSize.lg)),
-              error: (error, _) => _MembersError(
-                error: error,
-                onRetry: () => channelId == null
-                    ? ref.invalidate(membersProvider)
-                    : ref.invalidate(channelMembersProvider(channelId)),
-              ),
+              loading: () => const AnswerWait(message: _noMembersYet),
+              // Offline is said once; a retry's spinner and error would take turns with it.
+              error: (error, _) => ref.watch(saysOfflineProvider)
+                  ? const AnswerWait(message: _noMembersYet)
+                  : _MembersError(
+                      error: error,
+                      onRetry: () => channelId == null
+                          ? ref.invalidate(membersProvider)
+                          : ref.invalidate(channelMembersProvider(channelId)),
+                    ),
               data: (_) => _RosterList(
                 channelId: channelId,
                 // The selection bar below the list takes this inset itself.

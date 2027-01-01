@@ -159,7 +159,7 @@ _Rig _join(
 }) {
   final joined = rig ?? _Rig();
   joined.session.micStatuses.listen(joined.statuses.add);
-  joined.session.setMicFallbackEnabled(enabled);
+  joined.session.micFallback.enabled = enabled;
   unawaited(() async {
     await joined.session.selectAudioInputDevice(chosen);
     await joined.session.selectAudioOutputDevice(output);
@@ -188,7 +188,7 @@ void main() {
       expect(rig.mic.restartDevices, isEmpty);
       expect(rig.session.audioInputInUse, 'usb');
       expect(rig.session.micStatus, MicStatus.ok);
-      expect(rig.session.micFallbackNotice, isNull);
+      expect(rig.session.micFallback.notice, isNull);
     });
   });
 
@@ -202,7 +202,7 @@ void main() {
 
       expect(rig.session.micStatus, MicStatus.unavailable);
       expect(rig.session.audioInputInUse, 'usb');
-      expect(rig.session.micFallbackNotice, isNull);
+      expect(rig.session.micFallback.notice, isNull);
       expect(rig.mic.restartDevices.whereType<String>(), isEmpty);
     });
   });
@@ -217,7 +217,7 @@ void main() {
 
       expect(rig.session.micStatus, MicStatus.unavailable);
       expect(rig.session.audioInputInUse, 'usb');
-      expect(rig.session.micFallbackNotice, isNull);
+      expect(rig.session.micFallback.notice, isNull);
       expect(rig.logs, isNot(contains(startsWith('Switching microphone'))));
     });
   });
@@ -231,7 +231,7 @@ void main() {
       _minutes(clock, 1);
 
       expect(rig.session.audioInputInUse, 'desk');
-      expect(rig.session.micFallbackNotice, 'Desk mic');
+      expect(rig.session.micFallback.notice, 'Desk mic');
       expect(rig.session.micStatus, MicStatus.ok);
       expect(
         rig.logs,
@@ -272,7 +272,7 @@ void main() {
 
       expect(rig.session.micStatus, MicStatus.unavailable);
       expect(rig.session.micFailure, MicFailureReason.stalled);
-      expect(rig.session.micFallbackNotice, isNull);
+      expect(rig.session.micFallback.notice, isNull);
       expect(
         rig.logs.where((l) => l.startsWith('Switching microphone to Desk')),
         hasLength(1),
@@ -303,7 +303,7 @@ void main() {
 
       expect(rig.session.audioInputInUse, isNull);
       expect(rig.session.micStatus, MicStatus.unavailable);
-      expect(rig.session.micFallbackNotice, isNull);
+      expect(rig.session.micFallback.notice, isNull);
     });
   });
 
@@ -368,7 +368,7 @@ void main() {
       expect(
         rig.logs,
         contains('Microphones: USB headset | '
-            'SteelSeries Sonar - Microphone | Desk mic'),
+            'SteelSeries Sonar Microphone | Desk mic'),
       );
       expect(
         rig.logs.where(
@@ -378,7 +378,7 @@ void main() {
       expect(
         rig.logs.where((l) => l.contains('(usb)') || l.contains('(sys)')),
         isEmpty,
-        reason: 'labels are logged, raw device ids are not',
+        reason: 'maker and model words are logged, raw device ids are not',
       );
       expect(
         rig.logs.where((l) => l.startsWith('Audio devices (fallback)')),

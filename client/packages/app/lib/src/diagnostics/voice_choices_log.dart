@@ -17,7 +17,9 @@ void logSavedVoiceChoices(SharedPreferences prefs) {
     LogTag.voice,
     'Saved voice choices loaded',
     context: {
-      'noiseSuppression': prefs.getString(noiseSuppressionKey) ?? 'unset',
+      'noiseSuppression': (prefs.getBool(studioMicrophoneKey) ?? false)
+          ? 'studio'
+          : prefs.getString(noiseSuppressionKey) ?? 'unset',
       'autoGain': prefs.getBool(autoGainKey)?.toString() ?? 'unset',
       'inputDevice': device == null ? 'unset' : 'set',
     },

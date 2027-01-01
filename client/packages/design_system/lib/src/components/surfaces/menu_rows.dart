@@ -45,7 +45,10 @@ class AppMenuValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final style = AppText.caption.copyWith(color: tokens.textSecondary);
+    // Measured in the font it is drawn in, or a short name is cut with room to spare.
+    final style = DefaultTextStyle.of(context)
+        .style
+        .merge(AppText.caption.copyWith(color: tokens.textSecondary));
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: Semantics(
@@ -120,7 +123,9 @@ class AppMenuSwitchRow extends StatelessWidget {
 
   final String label;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// Null greys the row out, for a switch something else has taken over.
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
@@ -128,11 +133,14 @@ class AppMenuSwitchRow extends StatelessWidget {
           toggled: value,
           child: AppMenuItem(
             label: label,
-            onTap: () => onChanged(!value),
+            onTap: onChanged == null ? null : () => onChanged!(!value),
             trailing: ExcludeFocus(
               child: ExcludeSemantics(
                 child: IgnorePointer(
-                  child: AppToggle(value: value, onChanged: (_) {}),
+                  child: AppToggle(
+                    value: value,
+                    onChanged: onChanged == null ? null : (_) {},
+                  ),
                 ),
               ),
             ),

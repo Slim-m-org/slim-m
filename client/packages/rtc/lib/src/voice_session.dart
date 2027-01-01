@@ -59,6 +59,7 @@ import 'voice_audio_session.dart';
 import 'voice_models.dart';
 import 'voice_processing.dart';
 import 'voice_session_core.dart';
+import 'voice_session_mic_fallback.dart' show MicFallback;
 
 export 'voice_first_audio.dart' show watchFirstAudio;
 export 'voice_session_core.dart' show RoomFactory, SealedRoomFactory;
@@ -250,14 +251,8 @@ class VoiceSession {
   /// Force-restarts the capture; the tap on a mic button that says it is unavailable.
   Future<bool> resetMicrophone() => _core.micRecovery.reset();
 
-  /// Whether a silent microphone is swapped for another, for this call only.
-  void setMicFallbackEnabled(bool enabled) =>
-      _core.micRecovery.fallback.enabled = enabled;
-
-  /// The microphone the call switched to on its own, until dismissed.
-  String? get micFallbackNotice => _core.micRecovery.fallback.notice;
-  Stream<String?> get micFallbackNotices => _core.micRecovery.fallback.notices;
-  void dismissMicFallbackNotice() => _core.micRecovery.fallback.dismissNotice();
+  /// Swapping a silent microphone for another; see [MicFallback].
+  MicFallback get micFallback => _core.micRecovery.fallback;
 
   /// Keeps the capture open while muted, so push to talk keys down instantly.
   Future<void> setKeepMicReady(bool keepReady) =>
@@ -306,6 +301,7 @@ class VoiceSession {
   /// Runs rnnoise on the microphone ahead of the gate; [strongest] adds DeepFilterNet.
   void setStrongNoiseSuppression(bool enabled, {bool strongest = false}) =>
       _core.micGate.setStrongNoiseSuppression(enabled, strongest: strongest);
+  void setStudioMicrophone(bool on) => _core.micGate.setStudio(on);
 
   // Audio devices.
 

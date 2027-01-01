@@ -284,6 +284,7 @@ const _deviceKeys = <String>{
   'slimm.voice.auto_watch_cameras',
   'slimm.voice.shortcut_overrides',
   'slimm.voice.speaker_preferred',
+  'slimm.voice.studio',
   'slimm.voice.let_other_audio_play',
   'slimm.voice.webrtc_noise_suppression',
   'slimm.whats_new.last_seen_version',

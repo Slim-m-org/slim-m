@@ -47,6 +47,16 @@ final hasFailedSinceLiveProvider = StateProvider<bool>((ref) {
   return false;
 });
 
+/// How long a connect may run before the screen stops calling it connecting.
+const connectPatience = Duration(seconds: 5);
+
+/// True once a connect has run past [connectPatience] with no answer, until one
+/// lands. Only what is shown reads it: nothing is retried or given up for it.
+final connectStalledProvider = StateProvider<bool>((ref) {
+  followSession(ref);
+  return false;
+});
+
 /// The [SyncStatus] to actually show, collapsing a retry's
 /// [SyncStatus.connecting] attempt into [SyncStatus.offline] once
 /// [hasFailedSinceLiveProvider] has latched: a session that has already

@@ -54,14 +54,14 @@ void main() {
 
       expect(tester.widget<AppToggle>(_toggle).value, isFalse);
       expect((await SharedPreferences.getInstance()).getBool(_key), isFalse);
-      expect(session.lastMicFallbackEnabled, isFalse);
+      expect(session.micFallback.enabled, isFalse);
     },
   );
 
   testWidgets('the call names the microphone it switched to, until dismissed', (
     tester,
   ) async {
-    final session = FakeSettingsSession()..micFallbackNotice = 'Desk mic';
+    final session = FakeSettingsSession()..micFallback.notice = 'Desk mic';
     await tester.pumpWidget(
       wrap(
         Consumer(
@@ -85,6 +85,6 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Switched to'), findsNothing);
-    expect(session.micFallbackNotice, isNull);
+    expect(session.micFallback.notice, isNull);
   });
 }
