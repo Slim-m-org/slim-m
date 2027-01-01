@@ -20,6 +20,7 @@ import psutil
 from PIL import Image
 
 from driver import Common, NotSeen, run, tidy, waiting
+from mac_sound import BUFFER
 
 APP = "top.npcserver.slimm"
 HOME = "com.apple.springboard"
@@ -70,7 +71,7 @@ class Tape:
 
     def __init__(self, device, path):
         self.path, self.start, self.last, self.count = path, None, 0.0, 0
-        self.process = subprocess.Popen(["sox", "-q", "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"],
+        self.process = subprocess.Popen(["sox", "-q", "--buffer", str(BUFFER), "-t", "coreaudio", device, "-t", "raw", "-r", str(RATE), "-e", "signed", "-b", "16", "-c", "1", "-", "remix", "1,2"],
                                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
