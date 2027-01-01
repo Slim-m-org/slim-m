@@ -29,5 +29,21 @@ class Update(unittest.TestCase):
         host.find.assert_called_once_with(name="Message #general", role="field")
 
 
+class Stuck(unittest.TestCase):
+    def test_a_start_that_hangs_tells_who_signed_and_who_asked(self):
+        friend = mock.Mock()
+        friend.ask.return_value = {"asked": [{"from": "SecurityAgent"}], "windows": [
+            {"owner": "SecurityAgent", "layer": 8, "w": 400, "h": 200}, {"owner": "slim-m", "layer": 0, "w": 360, "h": 260}]}
+        with mock.patch.object(mac_story, "signer", side_effect=["A1", "not set"]):
+            told = mac_story.stuck(friend, "no window", Path("old"), Path("new"))
+        self.assertIn("no window; signed by: before A1, after not set; other windows: ['SecurityAgent']", told)
+        self.assertIn("SecurityAgent'}]", told)
+        friend.look.assert_called_once_with("update-stuck")
+
+    def test_the_signer_is_read_from_what_codesign_says(self):
+        run = mock.Mock(return_value=mock.Mock(stderr="Identifier=x\nTeamIdentifier=not set\n"))
+        self.assertEqual(mac_story.signer("app", run), "not set")
+
+
 if __name__ == "__main__":
     unittest.main()

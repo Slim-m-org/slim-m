@@ -74,6 +74,23 @@ def short_computer_name(host=None, run=subprocess.run):
         rename(host)
 
 
+def signer(app, run=subprocess.run):
+    """Who signed an app. The login keychain lets another signer at a secret only after asking, with a password."""
+    told = run(["codesign", "-dv", "--verbose=2", str(app)], capture_output=True, text=True, timeout=30).stderr
+    return next((line.split("=", 1)[1] for line in told.splitlines() if line.startswith("TeamIdentifier=")), "unknown")
+
+
+def stuck(friend, error, old_app, new_app):
+    """What tells a question of the system, asked because the lab's build is signed unlike a release, from a fault of the app."""
+    with_care(friend.look, "update-stuck")
+    try:
+        around = friend.ask("around")
+    except FriendError as unseen:
+        around = {"asked": str(unseen)[:100], "windows": []}
+    others = sorted({w["owner"] for w in around["windows"] if w["layer"] < 1000 and w["w"] > 100 and w["h"] > 50} - {"slim-m", "Window Server", "Dock", "Finder"})
+    return f"{error}; signed by: before {signer(old_app)}, after {signer(new_app)}; other windows: {others}; macOS asked: {around['asked']}"
+
+
 def update(story, recorder, space, built, env):
     """Step 16: the version before is in use, the new one is put in its place, and the person goes on where they were."""
     place = recorder.private / "Applications/slim-m.app"
@@ -103,7 +120,10 @@ def update(story, recorder, space, built, env):
         old.look("before-the-update")
         old.stop()
         put(built / "slimm_app.app")
-        new = old.start(fresh=False)["version"]
+        try:
+            new = old.start(fresh=False)["version"]
+        except FriendError as error:
+            raise FriendError(stuck(old, error, built / "before/slim-m.app", place)) from error
         found = old.find_any(names=["Message #general", "general", "Username", "Connect to a Space"], timeout=60)
         old.look("after-the-update")
         if found in ("Username", "Connect to a Space"):
