@@ -17,6 +17,7 @@ Each run keeps its finished parts in the artifact `parts`, and `built_run` takes
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=1 -f steps=1-16
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f rounds=3 -f steps=1-6 -f built_run=<an earlier run>
 gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=keys -f built_run=<an earlier run>
+gh workflow run client-macos-ci.yml --ref lab/apple-mac -f only=paste -f rounds=30 -f built_run=<an earlier run>
 ```
 
 On any PC with Chrome, `espeak-ng` and the server's programs, two browsers play the same story, which tries the lab itself:
@@ -29,6 +30,11 @@ python3 -m unittest discover -s scripts/lab/tests
 
 `BUILT` holds `slimm-server`, `livekit`, `web/` (the web app's bundle) and on a Mac `slimm_app.app`.
 `OUT` gets one folder for each round: `events.jsonl` (each act with its time and what was seen), a small picture and the visible names after each step, the whole screen reader tree after a failed one, the app's log, the servers' logs, and what each friend heard.
+When a field takes no cursor, the browser friend's folder gets `focus-..-no-cursor.json`: the last 300 moves of the focus on that page, with where each tap landed and who called `focus()` and `blur()`.
+`focus-..-worked.json` is the same from a time that went well after a picture.
+`only=paste` does just that part, `rounds` times, each on a freshly loaded page and taking turns to paste a picture, pick one from a file or add none; its table and `results.json` tell which kind failed.
+A try takes at least 20 s because of the server's limit on uploads, so up to 60 tries fit into the step's time.
+
 `OUT/private` holds the database and what is on its way, and is never uploaded.
 
 ## What is where
@@ -38,12 +44,14 @@ python3 -m unittest discover -s scripts/lab/tests
 | `mac_story.py` | the Mac's rounds, step by step, and the table at the end |
 | `mac_keys.py` | the same key and menu sequences in TextEdit, a bare Flutter field and our app, as one table |
 | `mac_signup.py` | typing on our sign-up page and in bare Flutter forms, screen reader on and off (`only=signup`) |
+| `mac_paste.py` | the browser's message box after a picture, many times over (`only=paste`) |
 | `mac_probe.py` | what the helper can see and do on this Mac, tried before the story |
 | `slimlab/native.py` | the Space: server, LiveKit and web app as plain programs, on 127.0.0.1 only |
 | `slimlab/relay.py` | one friend's own way to the Space, which can be cut, slowed and made lossy |
 | `slimlab/acts.py`, `steps.py`, `story.py` | what people do, the sixteen steps, and rounds of them |
 | `friend/agent.py`, `driver.py` | a friend's helper and what all platforms share |
 | `friend/web.py` | the friend in a browser without a window |
+| `friend/focus_log.js` | where that browser's focus went, without keys or typed words |
 | `friend/macos.py` and `friend/mac_*.py` | the friend at the Mac app |
 | `slimlab/window_checks.py` | what the app's window has to do, see below |
 | `friend/voices.py`, `pattern.py` | sentences that can be recognised again, pictures that tell whose they are and when they were drawn |

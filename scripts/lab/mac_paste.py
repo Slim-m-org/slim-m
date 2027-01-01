@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PolyForm-Noncommercial-1.0.0
+"""Only the message box after a picture, many times over: two browsers, no Mac app. The workflow plays it with `only=paste`.
+
+    mac_paste.py BUILT OUT [--tries 20] [--seed 1]
+The typing one starts each try on a freshly loaded page: the other one sends a picture, then this one pastes a picture, picks one from a file or adds none, and types.
+"""
+import argparse
+import json
+import os
+import random
+import shutil
+import sys
+import time
+from pathlib import Path
+
+from slimlab import acts
+from slimlab.friend import Friend, FriendError
+from slimlab.native import Space
+from slimlab.recorder import Recorder
+
+KINDS = ("paste", "file", "none")
+EVERY = 20  # The server lets one account upload ten files at once and then one in 20 s.
+
+
+def outcome(error):
+    """The sender always pastes, so its own missing cursor says nothing about the kind of the try."""
+    if "no cursor in" not in error:
+        return "other"
+    return "sender: no cursor" if error.startswith("cas:") else "no cursor"
+
+
+def fresh_page(friend):
+    """Over plain http a reload signs out, so a fresh page starts with signing in."""
+    friend.ask("reload")
+    friend.fill(name="Username", role="field", text=friend.name, timeout=30)
+    friend.fill(name="Password", role="field", text=f"lab-pass-{friend.name}-1", secret=True)
+    friend.tap(name="Sign in", role="button", exact=True)
+    friend.find(name="Text", role="button", timeout=30)
+    time.sleep(2)  # The rows still move as the list fills, and a tap on a moving row folds the group instead.
+    if "general" not in acts.names(friend):
+        friend.tap(name="Text", role="button", exact=True)  # A group folded on an earlier page stays folded.
+    if not any(n.startswith("Message #general") for n in acts.names(friend)):
+        friend.tap(name="general", role="button", exact=True, still=1.5)
+    friend.find(name="Message #general", role="field", timeout=30)
+
+
+def attempt(kind, cas, dee, pick):
+    """The part of step 5 in which the failing person is: a picture arrives, then the message box is used."""
+    fresh_page(dee)
+    code, caption = pick.randrange(1, 16384), f"seen {pick.randrange(10**6)}"
+    acts.send_picture(cas, "general", code, caption)
+    dee.find(name=caption, timeout=30)
+    path = str(dee.recorder.private / f"picture-{code + 1}.png")
+    dee.ask("draw", path=path, code=code + 1)
+    dee.tap(name="Message #general", role="field")
+    time.sleep(0.4)
+    if kind == "paste":
+        dee.paste_file(path=path)
+    elif kind == "file":
+        dee.attach_file(path=path, name="Attach a file", role="button")
+    if kind != "none":
+        dee.find(name="Remove attachment", timeout=15)
+    reply = f"back {pick.randrange(10**6)}"
+    spot = dee.fill(name="Message #general", role="field", text=reply)
+    acts.send(dee)
+    cas.find(name=reply, timeout=30)
+    return spot.get("taps", 1)
+
+
+def table(results):
+    lines = ["| added before typing | tries | worked | needed a second tap | no cursor | failed otherwise |", "| --- | --- | --- | --- | --- | --- |"]
+    for kind in KINDS:
+        of = [r for r in results if r["kind"] == kind]
+        counts = [sum(r["outcome"] == o for r in of) for o in ("worked", "no cursor", "other")]
+        lines.append(f"| {kind} | {len(of)} | {counts[0]} | {sum(r.get('taps') == 2 for r in of)} | {counts[1]} | {counts[2]} |")
+    senders = sum(r["outcome"] == "sender: no cursor" for r in results)
+    return "\n".join([*lines, "", f"The sender, which always pastes, got no cursor {senders} times."])
+
+
+def play(given, recorder, results):
+    pick = random.Random(given.seed)
+    with Space(given.built, recorder.private / "space") as space:
+        cas, dee = (Friend(name, "web", recorder, space.way(), number) for number, name in enumerate(("cas", "dee"), 1))
+        kept = set()
+        try:
+            acts.found_space(dee, "lab-pass-dee-1")
+            acts.join(cas, space.link(acts.invite(dee), cas.way), "lab-pass-cas-1")
+            for number in range(1, given.tries + 1):
+                kind = KINDS[(number - 1) % len(KINDS)]
+                result, begun = {"try": number, "kind": kind}, time.monotonic()
+                try:
+                    result.update(outcome="worked", taps=attempt(kind, cas, dee, pick))
+                    if kind not in kept:
+                        kept.add(kind)
+                        dee.ask("focus_log", why=f"worked-{kind}")
+                except FriendError as error:
+                    result.update(outcome=outcome(str(error)), told=str(error)[:400])
+                    for friend in (cas, dee):
+                        try:
+                            friend.look(f"{number:02d}-{kind}")
+                            friend.tree(f"{number:02d}-{kind}")
+                        except FriendError as unseen:
+                            print("    ", str(unseen)[:200], flush=True)
+                if result["outcome"] != "worked":
+                    try:
+                        fresh_page(cas)  # The sender may be left with a picture in its box.
+                    except FriendError as error:
+                        print("    ", str(error)[:200], flush=True)
+                results.append(result)
+                recorder.write("story", f"try {number}", **result)
+                print(json.dumps(result), flush=True)
+                if number < given.tries:
+                    time.sleep(max(0, begun + EVERY - time.monotonic()))
+        finally:
+            for friend in (cas, dee):
+                friend.end()
+            for log in (recorder.private / "space/servers").glob("*.log"):
+                shutil.copy(log, recorder.folder)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("built", type=lambda p: Path(p).resolve())
+    parser.add_argument("out", type=lambda p: Path(p).resolve())
+    parser.add_argument("--tries", type=int, default=20)
+    parser.add_argument("--seed", type=int, default=1)
+    given = parser.parse_args()
+    recorder, results = Recorder(given.out / "tries", given.out / "private", seed=given.seed), []
+    try:
+        play(given, recorder, results)
+    finally:
+        text = table(results)
+        print(text, flush=True)
+        (given.out / "results.json").write_text(json.dumps(results, indent=1))
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as page:
+                page.write(text + "\n\n")
+        recorder.close()
+    return int(len(results) < given.tries or any(r["outcome"] != "worked" for r in results))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       only:
-        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run.
+        description: keys plays just the key and menu sequences, signup just the sign-up fields, both with the app of built_run; paste tries the browser's message box after a picture, rounds times, with no Mac app.
         required: false
         default: ''
       built_run:
@@ -126,18 +126,18 @@ jobs:
           tar -cf "$RUNNER_TEMP/parts/servers.tar" -C "$RUNNER_TEMP/servers" .
 
       - name: set up flutter (stable channel)
-        if: steps.have.outputs.app-mac == 'no' || inputs.only != ''
+        if: (steps.have.outputs.app-mac == 'no' || inputs.only != '') && inputs.only != 'paste'
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: 3.47.0
           cache: false
-      - if: steps.have.outputs.app-mac == 'no'
+      - if: steps.have.outputs.app-mac == 'no' && inputs.only != 'paste'
         uses: ./.github/actions/native-hooks-cache
         with:
           cache: 'false'
       - name: build the Mac app as a release does, with the made-up camera
-        if: steps.have.outputs.app-mac == 'no'
+        if: steps.have.outputs.app-mac == 'no' && inputs.only != 'paste'
         run: |
           set -euo pipefail
           (cd client && flutter pub get --enforce-lockfile)
@@ -155,7 +155,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: every part is there and is what it should be
-        if: inputs.only != 'keys'
+        if: inputs.only != 'keys' && inputs.only != 'paste'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/built" "$RUNNER_TEMP/out"
@@ -208,6 +208,18 @@ jobs:
           (cd "$RUNNER_TEMP/form" && flutter build macos --release)
           "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_signup.py "$RUNNER_TEMP/built" \
             "$RUNNER_TEMP/form/build/macos/Build/Products/Release/bare_form.app" "$RUNNER_TEMP/out/signup"
+      - name: the message box after a picture, in the browser, many times
+        if: inputs.only == 'paste'
+        timeout-minutes: 28
+        env:
+          ROUNDS: ${{ inputs.rounds }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/built" "$RUNNER_TEMP/out"
+          for part in web servers; do tar -xf "$RUNNER_TEMP/parts/$part.tar" -C "$RUNNER_TEMP/built"; done
+          "$RUNNER_TEMP/venv/bin/python" -u scripts/lab/mac_paste.py "$RUNNER_TEMP/built" "$RUNNER_TEMP/out/paste" \
+            --tries "$ROUNDS" --seed "$SEED"
       - name: the story
         if: inputs.only == ''
         timeout-minutes: 28
@@ -231,5 +243,6 @@ jobs:
           path: |
             ${{ runner.temp }}/out
             !${{ runner.temp }}/out/story/private
+            !${{ runner.temp }}/out/paste/private
             !${{ runner.temp }}/out/private-signup
           retention-days: 7

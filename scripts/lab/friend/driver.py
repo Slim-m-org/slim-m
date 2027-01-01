@@ -49,6 +49,9 @@ class Common:
     def close(self):
         pass
 
+    def focus_record(self, why):
+        """Keeps where the focus went, on a platform that can tell."""
+
     # Seeing.
     def words(self):
         """The text in the picture. Only the app itself is read: what lies around it spoils the reading of pale text."""
@@ -246,7 +249,9 @@ class Common:
                 try:
                     self._until(cursor, 3, f"no cursor in {what} after two taps")
                 except NotSeen as error:
+                    self.focus_record("no-cursor")  # Before the letter that is typed to see where keys go.
                     raise NotSeen(f"{error}; {self._keys_go()}") from error
+            self.focus_record("worked")
         time.sleep(0.1)
         self.do_type(text, delay)
         if not secret and not self.by_picture:
