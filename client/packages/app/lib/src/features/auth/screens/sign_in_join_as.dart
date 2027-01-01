@@ -24,7 +24,7 @@ class JoinAs {
   final Future<ProfileSnapshot> Function(ProfileSource source) readProfile;
   final bool Function() mounted;
 
-  /// Null is "Somebody new".
+  /// Null is "New profile".
   ProfileSource? from;
 
   /// Their name in [from], when it was known as the choice was made.

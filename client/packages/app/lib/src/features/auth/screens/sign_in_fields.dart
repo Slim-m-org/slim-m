@@ -8,7 +8,7 @@ import 'package:slimm_api/api.dart';
 import 'package:slimm_design_system/design_system.dart';
 
 import '../../members/providers/profile_copy_controller.dart';
-import '../../members/widgets/profile_source_picker.dart';
+import '../../members/widgets/join_profile_choice.dart';
 import '../widgets/join_expectations.dart';
 import '../widgets/sign_in_credential_fields.dart';
 import '../widgets/sign_in_error.dart';

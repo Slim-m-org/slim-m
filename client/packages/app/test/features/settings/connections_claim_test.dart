@@ -38,6 +38,12 @@ const _waiting = {
   'created_at': 5,
 };
 
+const _claimedOwls = {
+  'service': 'discord',
+  'name': 'Night Owls',
+  'claimed': {'messages': 3},
+};
+
 class _Server {
   _Server({this.from = const <String>[], this.linksDiscord = false});
 
@@ -189,18 +195,45 @@ void main() {
   testWidgets('who claimed by a code can still link their account', (
     tester,
   ) async {
-    final server = _Server(linksDiscord: true)
-      ..copied = [
-        {
-          'service': 'discord',
-          'name': 'Night Owls',
-          'claimed': {'messages': 3},
-        },
-      ];
+    final server = _Server(linksDiscord: true)..copied = [_claimedOwls];
     await server.show(tester);
     expect(find.text('Discord'), findsOneWidget);
     expect(find.text('Slack'), findsNothing);
     expect(_claimCard, findsNothing);
+  });
+
+  testWidgets('who has their old account is not asked to claim one', (
+    tester,
+  ) async {
+    final server = _Server(from: ['discord'], linksDiscord: true)
+      ..links = [
+        {'provider': 'discord', 'username': 'ben', 'linked_at': 1},
+      ]
+      ..copied = [_claimedOwls]
+      ..request = {..._waiting, 'state': 'accepted'};
+    server.container.listen(personalSearchEntriesProvider, (_, _) {});
+    await server.show(tester);
+    expect(find.text('Unlink'), findsOneWidget);
+    expect(_claimCard, findsNothing);
+    expect(server.searched('claim'), isEmpty);
+  });
+
+  testWidgets('an old account from Discord leaves the one from Slack open', (
+    tester,
+  ) async {
+    final server = _Server(from: ['discord', 'slack'], linksDiscord: true)
+      ..copied = [
+        _claimedOwls,
+        {'service': 'slack', 'name': 'Work', 'claimed': null},
+      ];
+    await server.show(tester);
+    expect(_claimCard, findsOneWidget);
+    expect(find.text('This Space was copied from Slack.'), findsOneWidget);
+    expect(
+      find.text('Linking Slack above makes your old messages yours.'),
+      findsOneWidget,
+    );
+    expect(find.text('I have a code'), findsOneWidget);
   });
 
   testWidgets('a linked Slack account stays, to be unlinked', (tester) async {
