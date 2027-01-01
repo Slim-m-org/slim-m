@@ -168,12 +168,23 @@ void main() {
 
   testWidgets('a row that was hovered once keeps its own box', (tester) async {
     await _hoverFirstRow(tester);
+    final emptied = <int>{};
     for (final id in binding.engine.children.keys) {
+      // The attached, empty overlay is the one thing told differently.
+      if (binding.engine.sent[id]![#rect] != binding.stock.sent[id]![#rect]) {
+        emptied.add(id);
+        continue;
+      }
       expect(
         binding.engine.boundsOf(id, clipped: false),
         binding.stock.boundsOf(id, clipped: false),
         reason: 'node $id ${binding.engine.labels[id]}',
       );
+    }
+    expect(emptied, isNotEmpty);
+    for (final id in emptied) {
+      expect(binding.engine.labels[id], isEmpty);
+      expect(binding.engine.sent[id]![#rect].size, const Size(1, 1));
     }
   });
 
