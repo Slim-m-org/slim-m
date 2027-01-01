@@ -299,6 +299,8 @@ class LocalNotifications {
   }
 
   Future<void> _initialize() async {
+    // Windows' init pumps the message loop and can draw a frame, so it must not run on a caller's build stack.
+    if (_isWindows) await Future<void>.delayed(Duration.zero);
     if (_isAndroid) {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
