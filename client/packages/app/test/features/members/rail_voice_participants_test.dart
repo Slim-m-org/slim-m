@@ -123,6 +123,12 @@ Future<void> _pump(
   }
 }
 
+/// The nodes a screen reader stops on: a merged child is part of its parent.
+SemanticsFinder _spoken(bool Function(SemanticsData) matches) =>
+    find.semantics.byPredicate(
+      (node) => !node.isMergedIntoParent && matches(node.getSemanticsData()),
+    );
+
 Future<void> _rightClick(WidgetTester tester, Finder target) async {
   final gesture = await tester.startGesture(
     tester.getCenter(target),
@@ -222,6 +228,48 @@ void main() {
       expect(data.flagsCollection.isButton, isTrue);
       expect(data.hasAction(SemanticsAction.tap), isTrue);
       expect(find.semantics.byLabel('Bot'), findsNothing);
+      semantics.dispose();
+    });
+  }
+
+  for (final (layout, size) in [
+    ('phone', const Size(390, 844)),
+    ('desktop', const Size(1280, 800)),
+  ]) {
+    testWidgets('a $layout row is one node with the name, press and menu', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, permissions: 0, size: size);
+      final actionable = _spoken(
+        (data) =>
+            data.hasAction(SemanticsAction.tap) ||
+            data.hasAction(SemanticsAction.longPress),
+      );
+      final row = actionable.evaluate().single.getSemanticsData();
+      expect(row.label, 'Bob');
+      expect(row.flagsCollection.isButton, isTrue);
+      expect(row.hasAction(SemanticsAction.tap), isTrue);
+      expect(row.hasAction(SemanticsAction.longPress), isTrue);
+
+      tester.semantics.longPress(_spoken((data) => data.label == 'Bob'));
+      await settleFrames(tester);
+      expect(find.semantics.byLabel('View profile'), findsOne);
+      // A phone sheet is modal, so the row behind it leaves the tree.
+      if (layout == 'desktop') {
+        expect(_spoken((data) => data.label == 'Bob'), findsOne);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('a $layout row still opens the card from a screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, permissions: 0, size: size, before: [_art]);
+      tester.semantics.tap(_spoken((data) => data.label == 'Bob'));
+      await settleFrames(tester);
+      expect(find.textContaining('Joined'), findsOneWidget);
       semantics.dispose();
     });
   }

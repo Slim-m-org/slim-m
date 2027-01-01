@@ -427,34 +427,38 @@ class ContextMenuRegionState extends State<ContextMenuRegion> {
           // Up, never down: only the up event belongs to the arena winner.
           onSecondaryTapUp: (details) =>
               _setOpen(true, pointerGlobal: details.globalPosition),
-          // Kept out of the semantics tree once the child owns its own node; see this file's own doc comment for why.
-          excludeFromSemantics: !widget.ownsFocusNode,
-          // GestureDetector, never a raw recognizer: it is what publishes SemanticsAction.longPress, which context_menu_reachability_test guards.
-          onLongPressDown: _tellsHold ? (_) => _setHolding(true) : null,
-          onLongPressCancel: _tellsHold ? () => _setHolding(false) : null,
-          // Carries the down position; bare onLongPress below fires right after it and carries none, kept only for its own SemanticsAction.longPress.
-          onLongPressStart: !widget.enableLongPress
-              ? null
-              : (details) {
-                  AppHaptics.impact();
-                  _setHolding(false);
-                  _setOpen(
-                    true,
-                    pinRow: false,
-                    pointerGlobal: details.globalPosition,
-                  );
-                },
-          onLongPress: !widget.enableLongPress
-              ? null
-              : () => _setOpen(true, pinRow: false),
-          // A child that wins the long press for itself ends ours without a cancel, so the finger lifting has to count too.
-          child: _tellsHold
-              ? Listener(
-                  onPointerUp: (_) => _setHolding(false),
-                  onPointerCancel: (_) => _setHolding(false),
-                  child: widget.child,
-                )
-              : widget.child,
+          // A screen reader has no right-click, so this would publish a tap that does nothing.
+          excludeFromSemantics: true,
+          child: GestureDetector(
+            // Kept out of the semantics tree once the child owns its own node; see this file's own doc comment for why.
+            excludeFromSemantics: !widget.ownsFocusNode,
+            // GestureDetector, never a raw recognizer: it is what publishes SemanticsAction.longPress, which context_menu_reachability_test guards.
+            onLongPressDown: _tellsHold ? (_) => _setHolding(true) : null,
+            onLongPressCancel: _tellsHold ? () => _setHolding(false) : null,
+            // Carries the down position; bare onLongPress below fires right after it and carries none, kept only for its own SemanticsAction.longPress.
+            onLongPressStart: !widget.enableLongPress
+                ? null
+                : (details) {
+                    AppHaptics.impact();
+                    _setHolding(false);
+                    _setOpen(
+                      true,
+                      pinRow: false,
+                      pointerGlobal: details.globalPosition,
+                    );
+                  },
+            onLongPress: !widget.enableLongPress
+                ? null
+                : () => _setOpen(true, pinRow: false),
+            // A child that wins the long press for itself ends ours without a cancel, so the finger lifting has to count too.
+            child: _tellsHold
+                ? Listener(
+                    onPointerUp: (_) => _setHolding(false),
+                    onPointerCancel: (_) => _setHolding(false),
+                    child: widget.child,
+                  )
+                : widget.child,
+          ),
         ),
       ),
     );
