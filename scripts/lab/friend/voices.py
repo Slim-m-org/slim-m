@@ -71,6 +71,20 @@ def by_pieces(clip, around, size=100, latest=400):
     return float(np.median(best))
 
 
+RATES = (0.89, 0.9, 0.91, 44100 / 48000, 48000 / 44100, 1.11)  # Lengths as shares of what was said; runs showed 0.89 to 0.92.
+
+
+def off_rate(said, heard):
+    """The length, as a share of what was said, at which a poorly matching sentence is there after all; None when it is not."""
+    found = (0.6, None)
+    for long in RATES:
+        want = normal(spectrum(np.interp(np.arange(0, len(said), 1 / long), np.arange(len(said)), said)))
+        best = max(((want * normal(heard[i:i + len(want)])).mean() for i in range(len(heard) - len(want) + 1)), default=0)
+        if best > found[0]:
+            found = (float(best), round(long, 3))
+    return found[1]
+
+
 def compare(mouth, ears, latest=4.0):
     said, said_at, rate = mouth
     heard, heard_at, _ = ears
@@ -101,6 +115,9 @@ def compare(mouth, ears, latest=4.0):
         results.append({"t": round(said_at + begin, 3), "long": round(end - begin, 2), "heard": bool(scores[best] > 0.45 or pieces > 0.6), "score": round(float(scores[best]), 3), "pieces": round(pieces, 2),
                         "delay_ms": round((max(0, int(first * rate)) / rate + best * HOP / rate + heard_at - said_at - begin) * 1000),
                         "missing_ms": int(missing.sum() * 10), "gaps_ms": gaps, "level_db": round(float(10 * np.log10((got.mean() + 1e-12) / (clip.sum(1).mean() + 1e-12))), 1)})
+        # A wrong rate leaves the sentence whole and fools the match; the verdict stays, and this says what happened.
+        if scores[best] < 0.55 and (long := off_rate(said[int(begin * rate):int(end * rate)], around)):
+            results[-1]["length_share"] = long
     return results
 
 

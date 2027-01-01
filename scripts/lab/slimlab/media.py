@@ -105,6 +105,8 @@ def report(recorder, names, part, cut=None, handed=None):
         if levels := [s["handed_level"] for s in sentences if s["verdict"] == "unrecorded"]:
             told[pair] += (f"; {len(levels)} NOT recognised: the recording of this device holds no call sound, the only proof is that the app's WebRTC"
                            f" handed incoming sound to its loudspeaker (peak {max(levels)} of 32767)")
+        if shares := [s["length_share"] for s in sentences if "length_share" in s]:
+            told[pair] += f"; {len(shares)} arrived whole but {'fast' if min(shares) < 1 else 'slow'}, in {min(shares):.0%} of the time said"
         if not sentences:
             told[pair] = UNSAID
     lacks = {who: gone for who, gone in missing.items() if max(gone.values(), default=0) > 0.3}
