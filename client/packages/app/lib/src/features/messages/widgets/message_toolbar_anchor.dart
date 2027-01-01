@@ -3,6 +3,8 @@
 /// Overlay ancestors do not reject pointers outside their box, so the plate stays clickable however short the row.
 library;
 
+import 'dart:ui' show SemanticsHitTestBehavior;
+
 import 'package:flutter/material.dart';
 import 'package:slimm_design_system/design_system.dart';
 
@@ -83,32 +85,47 @@ class _MessageToolbarAnchorState extends State<MessageToolbarAnchor>
     });
   }
 
+  Widget _plate(
+    BuildContext row,
+    ScrollableState? scrollable,
+    OverlayChildLayoutInfo info,
+  ) {
+    if (!widget.show && _fade.value == 0) return const SizedBox.shrink();
+    final rowTopRight = MatrixUtils.transformPoint(
+      info.childPaintTransform,
+      Offset(info.childSize.width, 0),
+    );
+    if (!_plateFits(row, scrollable, info, rowTopRight.dy)) {
+      return const SizedBox.shrink();
+    }
+    return Positioned(
+      top: rowTopRight.dy,
+      right: info.overlaySize.width - rowTopRight.dx + AppSizes.paneGutter,
+      child: IgnorePointer(
+        ignoring: !widget.show,
+        child: FadeTransition(
+          opacity: _fade,
+          child: _KeepsRowHovered(child: widget.toolbar),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scrollable = Scrollable.maybeOf(context);
     return AppOverlayPortal.layoutBuilder(
       controller: _portal,
-      overlayChildBuilder: (overlayContext, info) {
-        if (!widget.show && _fade.value == 0) return const SizedBox.shrink();
-        final rowTopRight = MatrixUtils.transformPoint(
-          info.childPaintTransform,
-          Offset(info.childSize.width, 0),
-        );
-        if (!_plateFits(context, scrollable, info, rowTopRight.dy)) {
-          return const SizedBox.shrink();
-        }
-        return Positioned(
-          top: rowTopRight.dy,
-          right: info.overlaySize.width - rowTopRight.dx + AppSizes.paneGutter,
-          child: IgnorePointer(
-            ignoring: !widget.show,
-            child: FadeTransition(
-              opacity: _fade,
-              child: _KeepsRowHovered(child: widget.toolbar),
-            ),
+      // The overlay child's node is pane-sized; empty, a browser lets it eat clicks.
+      overlayChildBuilder: (overlayContext, info) => Positioned.fill(
+        child: Semantics(
+          hitTestBehavior: SemanticsHitTestBehavior.transparent,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [_plate(context, scrollable, info)],
           ),
-        );
-      },
+        ),
+      ),
       child: widget.child,
     );
   }
