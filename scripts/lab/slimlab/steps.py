@@ -26,6 +26,22 @@ class Steps:
         return self.pick.randrange(10**6)
 
     # Messages.
+    def told_apart(self, writer, reader, text, timeout):
+        """One message, with the seconds until the server got it and until the reader's screen was found to show it, which on a busy machine is later."""
+        posted = len(writer.way.posted)
+        writer.fill(name="Message #general", role="field", text=text)
+        pressed = time.time()
+        acts.send(writer)
+        sent = time.time()
+        found = reader.find(name=text, timeout=timeout) or {}
+        seen = time.time()
+        told = {"arrived_after_s": round(seen - sent, 2)}
+        if after := writer.way.posted[posted:]:
+            told.update({"server got it after s": round(after[0] - pressed, 2), "seen after the server got it s": round(seen - after[0], 2)})
+        if looking := {key: found[key] for key in ("looks", "longest_look_s", "picture_reads_s") if key in found}:
+            told["the looking"] = looking
+        return told
+
     def in_channel(self):
         for friend in self.both:
             acts.open_channel(friend)
@@ -34,13 +50,13 @@ class Steps:
         """Each writes in turn, and the other sees it."""
         self.in_channel()
         took = {f.name: [] for f in self.both}
+        apart = {f.name: [] for f in self.both}
         for n in range(count * 2):
             writer, reader = self.both[n % 2], self.both[1 - n % 2]
-            text = self.line()
-            sent = acts.write(writer, "general", text)
-            reader.find(name=text, timeout=self.arrive_s)
-            took[writer.name].append(round(time.time() - sent, 2))
-        return {"arrived_after_s": took}
+            told = self.told_apart(writer, reader, self.line(), self.arrive_s)
+            took[writer.name].append(told.pop("arrived_after_s"))
+            apart[writer.name].append(told)
+        return {"arrived_after_s": took, "sent and seen": apart}
 
     def reaction(self):
         """Each gives one to a message of the other, whose screen then shows one more than before."""
@@ -217,13 +233,12 @@ class Steps:
         back = time.time()
         self.app.find(name=text, timeout=60)
         caught_up = round(time.time() - back, 1)
-        acts.write(self.app, "general", own)
-        self.web.find(name=own, timeout=max(20, self.arrive_s))
+        own_told = self.told_apart(self.app, self.web, own, max(20, self.arrive_s))
         in_call = [self.app_in_call(), acts.in_call(self.web)]
         # Each one's last sentence begins some 14 s into the talk, and has to fall where the delay is judged.
         time.sleep(max(0, back + media.SETTLE_S - 12 - time.time()))
         heard = self.talk("after-the-cut", 2, back=back)
-        return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "still in the call": in_call, **heard}
+        return {"ok": heard.pop("ok") and all(in_call), "how": how, "app said": during, "caught up after s": caught_up, "own message": own_told, "still in the call": in_call, **heard}
 
     def bad_line(self):
         """Each kind of bad line for one sentence each way and one message. With 20 % lost only the message and the call itself must survive."""

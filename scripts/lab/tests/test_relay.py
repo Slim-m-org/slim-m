@@ -138,6 +138,15 @@ class Relays(unittest.TestCase):
             self.assertEqual(("audio/ogg", b"OggS"), (told.headers["Content-Type"], told.read()))
         self.assertIn(b"come to", self.get("/soundboard/y/audio"))
 
+    def test_only_a_sent_message_is_noted(self):
+        self.get("/channels/c1/messages")
+        self.assertEqual(self.way.posted, [])
+        begin = time.time()
+        with urllib.request.urlopen(urllib.request.Request(self.way.url + "/channels/c1/messages", b"{}", method="POST"), timeout=3) as told:
+            told.read()
+        self.assertEqual(len(self.way.posted), 1)
+        self.assertGreaterEqual(self.way.posted[0], begin)
+
     def test_cut_and_back(self):
         for how in ("link", "silent"):
             self.way.cut(how)

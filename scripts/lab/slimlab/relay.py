@@ -197,6 +197,7 @@ class Way:
         self.up = [(new, old) for old, new in self.down]
         self.instead = {}  # What this friend gets for a path in place of the server's answer: kind and bytes.
         self.served = {}  # When each of those was first asked for.
+        self.posted = []  # When each message left the app, which tells sending late from seeing late.
         self.passing = asyncio.Event()
         self.passing.set()
 
@@ -285,6 +286,8 @@ class Way:
             if what == "door" and (path == b"/app" or path.startswith(b"/app/")):
                 await self._file(writer, path.decode())
                 continue
+            if head.startswith(b"POST ") and b"/channels/" in path and path.endswith(b"/messages"):
+                self.posted.append(time.time())
             if path.decode() in self.instead:
                 kind, body = self.instead[path.decode()]
                 self.served.setdefault(path.decode(), time.time())
