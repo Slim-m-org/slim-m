@@ -181,6 +181,9 @@ def stop_sharing(friend):
     to_call(friend)
     # The stage changes height as the shared picture gets its shape, and the button goes with it.
     friend.look("before-stop-sharing")
+    if friend.platform == "macos":
+        # The first click into a window behind another one only brings it forward, measured by mac_first_click.
+        friend.ask("foreground")
     friend.tap(name="Stop sharing", role="button", still=1.5)
     try:
         friend.gone(name="Stop sharing")

@@ -115,5 +115,46 @@ class Recover(unittest.TestCase):
         self.assertEqual(phone.shown, ["general"])
 
 
+class Sharer:
+    """A Mac app behind another window: a click only brings it forward, as macOS does."""
+
+    platform, name, phone = "macos", "cas", False
+
+    def __init__(self):
+        self.in_front, self.sharing = False, True
+
+    def ask(self, what, **given):
+        self.in_front = self.in_front or what == "foreground"
+
+    def visible(self):
+        return [{"name": "Leave call", "role": "button"}]
+
+    def find(self, **given):
+        return {"name": given.get("name"), "x": 0, "y": 0}
+
+    def find_any(self, names, timeout=10):
+        return names[0]
+
+    def look(self, why):
+        self.in_front = False
+
+    def tap(self, name, **given):
+        if name == "Stop sharing" and self.in_front:
+            self.sharing = False
+        self.in_front = True
+        return {"x": 0, "y": 0}
+
+    def gone(self, name):
+        if self.sharing:
+            raise acts.FriendError(f"{name} is still there")
+
+
+class StopSharing(unittest.TestCase):
+    def test_comes_back_to_the_app_before_pressing_the_button(self):
+        sharer = Sharer()
+        acts.stop_sharing(sharer)
+        self.assertFalse(sharer.sharing)
+
+
 if __name__ == "__main__":
     unittest.main()
