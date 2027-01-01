@@ -106,7 +106,23 @@ class Common:
         return {"screen": self.screen(), "items": self.elements(every=True)}
 
     def do_find(self, **what):
-        return self.locate(**what)
+        # A long wait says whether the looking was slow (the machine) or the thing came late (the app).
+        real, took, begin = self.matches, [], time.monotonic()
+
+        def timed(*given, **named):
+            at = time.monotonic()
+            try:
+                return real(*given, **named)
+            finally:
+                took.append(time.monotonic() - at)
+
+        self.matches = timed
+        try:
+            item = self.locate(**what)
+        finally:
+            del self.matches
+        waited = time.monotonic() - begin
+        return {**item, "waited_s": round(waited, 1), "looks": len(took), "longest_look_s": round(max(took, default=0), 1)} if waited > 5 else item
 
     def do_find_any(self, names, timeout=10):
         """The first of several things to turn up."""
