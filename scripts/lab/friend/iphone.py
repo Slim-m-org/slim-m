@@ -20,7 +20,7 @@ import psutil
 from PIL import Image
 
 from driver import Common, NotSeen, run, tidy, waiting
-from mac_sound import BUFFER, mix, tell_failed
+from mac_sound import BUFFER, mix, settle
 from played import Played
 
 APP = "top.npcserver.slimm"
@@ -370,9 +370,11 @@ class Driver(Common):
         file.write_text(json.dumps(payload))
         return self.simctl("push", APP, str(file))
 
+    voices = ()
+
     # Sound: the simulator takes the Mac's own devices, two silent wires (BlackHole): MOUTH is its microphone, and EARS gets what the app plays.
     def do_say(self, path):
-        self.voices.append(subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH], stdin=subprocess.DEVNULL))
+        self.voices = [*settle(self.voices), subprocess.Popen(["sox", "-q", path, "-t", "coreaudio", MOUTH], stdin=subprocess.DEVNULL)]
         return time.time()
 
     def do_record(self, folder):
@@ -385,7 +387,7 @@ class Driver(Common):
     def do_record_stop(self):
         if not self.tapes:
             return {}
-        tell_failed(self.voices)
+        self.voices = settle(self.voices)
         missing = {name: tape.stop() for name, tape in self.tapes.items()}
         starts = {name: tape.start for name, tape in self.tapes.items()}
         (self.folder / "sound.json").write_text(json.dumps({"rate": RATE, "starts": starts, "missing_s": missing}))
