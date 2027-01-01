@@ -9,13 +9,21 @@ import 'dart:ui' as ui;
 class EngineSemanticsTree {
   final children = <int, List<int>>{};
   final labels = <int, String>{};
+
+  /// Every field of a node as it was last sent, by the builder's own names.
+  final sent = <int, Map<Symbol, dynamic>>{};
   final _parents = <int, int>{};
 
   /// Every refusal, in the engine's own words.
   final refusals = <String>[];
 
-  void commit(Map<int, List<int>> update, [Map<int, String> names = const {}]) {
+  void commit(
+    Map<int, List<int>> update, [
+    Map<int, String> names = const {},
+    Map<int, Map<Symbol, dynamic>> fields = const {},
+  ]) {
     labels.addAll(names);
+    sent.addAll(fields);
     if (!_removeMoved(update)) return;
     final error = _refusal(update);
     if (error != null) {
@@ -119,19 +127,24 @@ class EngineSemanticsTree {
   }
 }
 
-/// Passes an update on, and tells [onBuilt] its children and words per node.
+/// Passes an update on, and tells [onBuilt] its children, words and fields per node.
 class EngineTreeBuilder implements ui.SemanticsUpdateBuilder {
   EngineTreeBuilder(this._to, this.onBuilt);
 
   final ui.SemanticsUpdateBuilder _to;
-  final void Function(Map<int, List<int>> update, Map<int, String> names)
+  final void Function(
+    Map<int, List<int>> update,
+    Map<int, String> names,
+    Map<int, Map<Symbol, dynamic>> fields,
+  )
   onBuilt;
   final _update = <int, List<int>>{};
   final _names = <int, String>{};
+  final _fields = <int, Map<Symbol, dynamic>>{};
 
   @override
   ui.SemanticsUpdate build() {
-    onBuilt(_update, _names);
+    onBuilt(_update, _names, _fields);
     return _to.build();
   }
 
@@ -141,6 +154,7 @@ class EngineTreeBuilder implements ui.SemanticsUpdateBuilder {
     if (invocation.memberName == #updateNode) {
       final id = named[#id] as int;
       _update[id] = List.of(named[#childrenInTraversalOrder] as Int32List);
+      _fields[id] = Map.of(named);
       _names[id] = '${named[#label]}${named[#value]}${named[#tooltip]}';
       return Function.apply(_to.updateNode, const [], named);
     }

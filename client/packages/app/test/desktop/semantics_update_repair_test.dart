@@ -21,11 +21,13 @@ class _Binding extends AutomatedTestWidgetsFlutterBinding {
   void Function(EngineSemanticsTree view)? replayLast;
 
   @override
-  ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() =>
-      EngineTreeBuilder(super.createSemanticsUpdateBuilder(), (update, names) {
-        engine.commit(update, names);
-        replayLast = (view) => view.commit(update, names);
-      });
+  ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() => EngineTreeBuilder(
+    super.createSemanticsUpdateBuilder(),
+    (update, names, fields) {
+      engine.commit(update, names, fields);
+      replayLast = (view) => view.commit(update, names, fields);
+    },
+  );
 }
 
 class _RepairedBinding extends _Binding with RepairsSemanticsUpdates {
@@ -34,7 +36,7 @@ class _RepairedBinding extends _Binding with RepairsSemanticsUpdates {
   @override
   ui.SemanticsUpdateBuilder createSemanticsUpdateBuilder() => EngineTreeBuilder(
     super.createSemanticsUpdateBuilder(),
-    (update, names) => stock.commit(update, names),
+    (update, names, fields) => stock.commit(update, names, fields),
   );
 }
 
@@ -168,6 +170,90 @@ void main() {
     ].join('\n');
     for (final told in ['Volume', '50%', 'About']) {
       expect(read, contains(told));
+    }
+  });
+
+  testWidgets('what floats over a page tells its place within its new parent', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Text('Under')));
+    final page = tester.element(find.text('Under'));
+    for (var opened = 0; opened < 2; opened++) {
+      showDialog<void>(
+        context: page,
+        builder: (_) =>
+            AlertDialog(content: Slider(value: 0.5, onChanged: (_) {})),
+      ).ignore();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final engine = binding.engine;
+      final owner = binding.renderViews.first.owner!.semanticsOwner!;
+      var floating = 0;
+      for (final MapEntry(key: parent, value: children)
+          in engine.children.entries) {
+        for (final id in children) {
+          final node = owner.getSemanticsNode(id)!;
+          if (node.getSemanticsData().traversalChildIdentifier == null) {
+            continue;
+          }
+          floating++;
+          expect(engine.sent[id]![#traversalParent], parent);
+        }
+      }
+      expect(floating, greaterThan(0));
+      expect(binding.hasScheduledFrame, isFalse, reason: 'asked only once');
+      Navigator.of(page).pop();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+  });
+
+  testWidgets('every field reaches the engine as the framework gave it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            const Material(child: TextField(maxLength: 9)),
+            Semantics(
+              container: true,
+              identifier: 'field',
+              label: 'label',
+              hint: 'hint',
+              headingLevel: 2,
+              link: true,
+              linkUrl: Uri.parse('https://example.com'),
+              role: ui.SemanticsRole.alert,
+              controlsNodes: const {'other'},
+              validationResult: ui.SemanticsValidationResult.invalid,
+              hitTestBehavior: ui.SemanticsHitTestBehavior.opaque,
+              localeForSubtree: const Locale('nl'),
+              child: const SizedBox.square(dimension: 9),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final given = binding.stock.sent;
+    final told = {
+      for (final id in binding.engine.children.keys)
+        id: binding.engine.sent[id]!,
+    };
+    final special = told.values.singleWhere((f) => f[#identifier] == 'field');
+    expect(special[#headingLevel], 2);
+    expect(special[#role], ui.SemanticsRole.alert);
+    expect(special[#hitTestBehavior], ui.SemanticsHitTestBehavior.opaque);
+    for (final MapEntry(key: id, value: fields) in told.entries) {
+      expect(
+        {...fields}..remove(#childrenInTraversalOrder),
+        {...given[id]!}..remove(#childrenInTraversalOrder),
+      );
     }
   });
 

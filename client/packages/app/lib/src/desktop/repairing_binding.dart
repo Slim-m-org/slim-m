@@ -54,7 +54,9 @@ mixin RepairsSemanticsUpdates on RendererBinding {
       view.updateSemantics(first.build());
     }
     plan.nodes.forEach((id, children) => repair.send(id, children, to));
-    _askFor(plan.missing, owner);
+    // A node that came may be asked for again: ids are reused, and it can move again.
+    _asked.removeAll(update.keys);
+    _askFor({...plan.missing, ...plan.misplaced}, owner);
   }
 
   /// Only the root's id 0 is shared between views, so any other node names its view.
@@ -80,10 +82,10 @@ mixin RepairsSemanticsUpdates on RendererBinding {
     return null;
   }
 
-  /// A listed node that was never sent is left out for one frame, then sent.
-  void _askFor(Set<int> missing, SemanticsOwner owner) {
+  /// Has the framework send [ids] with the next frame.
+  void _askFor(Set<int> ids, SemanticsOwner owner) {
     final nodes = [
-      for (final id in missing)
+      for (final id in ids)
         if (owner.getSemanticsNode(id) case final node? when _asked.add(id))
           node,
     ];

@@ -55,6 +55,7 @@ From the first refusal on, the engine also sends no accessibility events, and pa
 Windows has the same engine code and gets the same repair; Linux, the phones and the web have code of their own.
 `lib/src/desktop/semantics_update_repair.dart` keeps the last data per node and makes each update one the engine accepts: it adds what is missing, keeps back what nobody lists, and splits a nested move in two.
 It hides nothing that the framework lists, except a node that was never sent, for one frame.
+A node that gets a new parent without being sent is asked for again too, since its place is given within its parent.
 Upstream: flutter/flutter issues 182444, 193588, 196872 and 198684.
 *Remove it when* the Flutter in use has the engine changes #197435 and #195448 and no longer leaves the tree half changed after a refusal, and the stock half of `test/desktop/semantics_update_repair_test.dart` reports no refusals.
 No stable release had them on 2027-01-01 (3.50.4 has one of the framework's fixes, #193372).
