@@ -198,9 +198,10 @@ class Steps:
     def bad_line(self):
         """Each kind of bad line for one sentence each way and one message. With 20 % lost only the message and the call itself must survive."""
         self.on_call()
-        self.in_channel()
         told, good = {}, True
         for title, how in (("5 % lost", {"loss": 5}), ("20 % lost", {"loss": 20}), ("300 kbit", {"kbit": 300}), ("300 ms, unsteady", {"delay_ms": 300, "jitter_ms": 60})):
+            # Looking whether the call is still on closes a phone's call chat, where the message has to be read.
+            self.in_channel()
             self.app.network("slow", **how)
             before = dict(self.app.way.line.passed)
             try:
