@@ -24,6 +24,23 @@ class StayOfflineTest(unittest.TestCase):
         self.assertFalse(evicted)
 
 
+class SoundWithoutSignallingTest(unittest.TestCase):
+    def check(self, energy):
+        alice, bob = mock.Mock(), mock.Mock()
+        with mock.patch.object(net.e2e_audio.AudioProbe, "energy_over", return_value=energy):
+            net._sound_arrives_without_signalling(alice, bob)
+        return alice, bob
+
+    def test_sound_at_alice_passes_without_asking_her_ring(self):
+        alice, bob = self.check(0.35)
+        alice.wait_for.assert_not_called()
+        bob.wait_for.assert_called_once()
+
+    def test_silence_at_alice_fails(self):
+        with self.assertRaisesRegex(AssertionError, "audio energy"):
+            self.check(0.0)
+
+
 class NetworkCutTest(unittest.TestCase):
     def sent(self, act):
         client = Client("alice", 0)
